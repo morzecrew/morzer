@@ -238,6 +238,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 		targetURL       string
 		credentialsFile string
 		installation    string
+		prefixOnly      bool
 		mode            string
 		installUnits    bool
 	)
@@ -276,6 +277,10 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 					"--target and --credentials-file need --from-backup").
 					WithHint("they say which *backup* to read the identity out of; " +
 						"an export file is read from the path you gave")
+			}
+			if prefixOnly && targetURL == "" {
+				return domain.Usage("--prefix-only needs --target").
+					WithHint("it says how to read the target the backup is on")
 			}
 			if installation != "" && targetURL == "" {
 				// Whose backups to read on a target. The backups
@@ -316,8 +321,10 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 				if len(args) == 1 {
 					id = args[0]
 				}
-				found, err := readBackupIdentity(cmd.Context(), app,
-					id, identity, targetURL, credentialsFile, installation)
+				found, err := readBackupIdentity(cmd.Context(), app, id, identity, remoteRead{
+					target: targetURL, credentialsFile: credentialsFile,
+					installation: installation, prefixOnly: prefixOnly,
+				})
 				if err != nil {
 					return err
 				}
@@ -386,6 +393,8 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 		"credentials for --target, when the secret store that held them is gone")
 	cmd.Flags().StringVar(&installation, "installation", "",
 		"read this installation's backups on --target, when it holds several")
+	cmd.Flags().BoolVar(&prefixOnly, "prefix-only", false,
+		"read --target only under the installation's prefix, for a credential limited to it")
 	cmd.Flags().StringVar(&mode, "mode", "",
 		"dev rebuilds as a sandbox, which also drops the export's backup "+
 			"targets. Omitted keeps whatever the export was; a sandbox can never "+
@@ -403,21 +412,20 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 // an operator breaks it from outside — and the whole point of fetching one
 // named file is that breaking it costs kilobytes rather than the archive.
 func readBackupIdentity(
-	ctx context.Context, app *App, backupID, identity, targetURL, credentialsFile, installation string,
+	ctx context.Context, app *App, backupID, identity string, read remoteRead,
 ) (ops.BackupExport, error) {
-	if targetURL == "" && credentialsFile == "" {
+	if read.target == "" && read.credentialsFile == "" {
 		return ops.ExportFromBackup(app.Deps.Paths, ops.ExportFromBackupOptions{
 			BackupID:     backupID,
 			IdentityFile: identity,
 		})
 	}
 
-	creds, err := readCredentialsFile(credentialsFile)
+	creds, err := readCredentialsFile(read.credentialsFile)
 	if err != nil {
 		return ops.BackupExport{}, err
 	}
-	return ops.ExportFromRemoteBackup(ctx, app.Deps,
-		app.remoteOptions(targetURL, creds, installation), backupID, identity)
+	return ops.ExportFromRemoteBackup(ctx, app.Deps, app.remoteOptions(read, creds), backupID, identity)
 }
 
 // printImportNextSteps says what an operator must do next, and the one thing

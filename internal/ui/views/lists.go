@@ -416,7 +416,13 @@ func targetsDoc(d *ui.Doc, statuses []ops.TargetStatus) *ui.Doc {
 		if !s.Reachable {
 			state = t.Fail("unreachable: " + s.Error)
 		}
-		rows = append(rows, []string{s.URL, state, s.Latest})
+		target := s.URL
+		if s.PrefixOnly {
+			// Read only under this installation's prefix (RFC 0062
+			// decision 3), so what it holds at its root is not counted.
+			target += " (prefix only)"
+		}
+		rows = append(rows, []string{target, state, s.Latest})
 	}
 
 	d.Table(0, ui.Table{

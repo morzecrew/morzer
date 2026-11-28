@@ -1,3 +1,4 @@
-TARGET                  STATE                                           LATEST
-file:///srv/offsite     4 backup(s)                                     bkp_01KZP9ZZTKTQE1SS3JRZ
-s3://demo-backups/prod  unreachable: dial tcp 203.0.113.7:443: timeout
+TARGET                    STATE                                           LATEST
+file:///srv/offsite       4 backup(s)                                     bkp_01KZP9ZZTKTQE1SS3JRZ
+s3://fleet (prefix only)  2 backup(s)
+s3://demo-backups/prod    unreachable: dial tcp 203.0.113.7:443: timeout

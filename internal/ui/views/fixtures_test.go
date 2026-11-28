@@ -284,6 +284,7 @@ func listFixtures() []fixture {
 			name: "targets",
 			value: []ops.TargetStatus{
 				{URL: "file:///srv/offsite", Reachable: true, Backups: 4, Latest: "bkp_01KZP9ZZTKTQE1SS3JRZ"},
+				{URL: "s3://fleet", Reachable: true, Backups: 2, PrefixOnly: true},
 				{
 					URL: "s3://demo-backups/prod", Reachable: false,
 					// Short enough that the table shows every
