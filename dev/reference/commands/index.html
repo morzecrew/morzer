@@ -4155,6 +4155,10 @@ that user in root's place.</p>
 <td>Warns while the account does not linger, so its units stop at logout and do not start at boot. The remedy is <code>sudo loginctl enable-linger &lt;user&gt;</code>.</td>
 </tr>
 <tr>
+<td><code>runtime.tool-floor</code></td>
+<td>Fails while a tool of the installation's runtime is missing or older than the runtime can drive: Podman before 5.3, for the quadlet runtime. <code>init</code>, every command that changes the installation, and <code>exec</code> refuse a tool that is too old. A missing one is left to the commands that run it.</td>
+</tr>
+<tr>
 <td><code>network.unprivileged-ports</code></td>
 <td>Warns while the release publishes a port below <code>net.ipv4.ip_unprivileged_port_start</code>, which an engine without <code>CAP_NET_BIND_SERVICE</code> cannot bind.</td>
 </tr>
