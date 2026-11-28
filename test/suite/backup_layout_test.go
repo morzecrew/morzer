@@ -17,6 +17,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // RFC 0062: each installation's backups under a prefix of its own on a target
@@ -315,4 +316,29 @@ func readFetchedInstallation(dir string) (string, error) {
 		return "", err
 	}
 	return m.InstallationID, nil
+}
+
+// TestAFetchByIDDoesNotNeedEveryTargetToAnswer. A fetch by id used to stop at
+// the first target holding it; reading every target first made one that is
+// down fail a fetch the first could serve.
+func TestAFetchByIDDoesNotNeedEveryTargetToAnswer(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, _ := h.withTargets(t)
+	id := backUp(t, h, false)
+	require.NoError(t, os.RemoveAll(h.Backup.Dir(id)))
+
+	// A second target, added after the backup was taken, that does not
+	// answer.
+	down := fakes.NewBackupTarget()
+	down.FailWith = domain.BackupError(nil, "the target is down")
+	registry, err := target.NewRegistry(localdir.New(), down)
+	require.NoError(t, err)
+	h.Deps.Targets = registry
+	inst.Backup.Targets = append(inst.Backup.Targets, domain.BackupTargetConfig{URL: "memory:///backups"})
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+
+	fetched, err := ops.FetchRemote(ctx, h.Deps, ops.FetchOptions{BackupID: id})
+	require.NoError(t, err, "a target that is down failed a fetch the first target could serve")
+	assert.Contains(t, fetched.Summary, id)
 }

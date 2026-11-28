@@ -1008,7 +1008,15 @@ func findRemote(
 			return remoteChoice{}, err
 		}
 		for _, b := range backups {
-			listed = append(listed, remoteChoice{Target: target, Manifest: b.Manifest, Copies: b.Copies})
+			c := remoteChoice{Target: target, Manifest: b.Manifest, Copies: b.Copies}
+			// With the installation known, the first target holding the
+			// id has it: no other installation's backup can be named
+			// alike, so a later target that is down must not fail the
+			// fetch.
+			if id != "" && owner.complete() && b.Manifest.ID == id {
+				return c, nil
+			}
+			listed = append(listed, c)
 		}
 	}
 
