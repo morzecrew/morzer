@@ -262,9 +262,11 @@ the target holds. It reads the root as well, unless given `--prefix-only`.
 - **`backup list --remote` and `backup verify --remote`** cover every
   installation, and name each backup's installation (decision 12).
 - **`--installation <id>` with `--product <name>`** names the prefix outright,
-  so nothing above it is listed. With `--prefix-only` too, a credential limited
-  to that prefix works. `--installation` also selects among root-layout
-  manifests, since each names its installation (decision 13).
+  so `backups/` is not listed to find it. The root is still read, for that
+  installation's old-layout manifests, unless `--prefix-only` is given too.
+  With both, nothing above the prefix is listed, and a credential limited to
+  it works. Among root-layout manifests, `--installation` selects those
+  naming it (decision 13).
 
 ### 5.5 Older managers
 
@@ -308,7 +310,8 @@ the build, measured against a populated target (decision 7). A target marked
 - With no installation: a target holding one installation's backups is read
   as that installation's. A target holding several makes
   `installation import --from-backup` and `backup fetch` refuse and list them.
-  `--installation` with `--product` lists nothing above the prefix.
+  `--installation` with `--product` does not list `backups/`, and with
+  `--prefix-only` too lists nothing above the prefix.
 - On each adapter, through the contract battery: a prefix that does not exist
   yet lists as empty.
 - An export carries `prefix_only`, and an import restores it.
@@ -380,7 +383,7 @@ recommended.
 | 10 | `ASSUMED` | The prefix is applied above the port, by appending it to the path of the target handed to the adapter. `BackupTarget`, the three adapters and their stores are unchanged, and a listing of the prefix asks the store for nothing above it. The configured URL stays the target's identity: in messages, in RFC 0061's push record and in `backup.target-freshness`. A prefix that does not exist yet lists as empty, as a root that does not exist lists today on `file://` and `ssh://`. |
 | 11 | `ASSUMED` | A backup in both layouts counts once. Readers take the copy under the prefix, `installation import` keeps both as replicas (`recovery_backup.go:424-431`), and retention removes both. |
 | 12 | `ASSUMED` | **Refines decision 5.** On a machine with no installation, `backup list --remote` and `backup verify --remote` cover every installation on the target, and name each backup's installation. They choose no backup, so there is nothing to refuse. |
-| 13 | `ASSUMED` | **Refines decision 5.** With no installation, the reader lists `backups/`, or `backups/<product>/` with `--product`, to find the installations a target holds. `--installation <id>` with `--product <name>` names the prefix outright, so nothing above it is listed, and with `--prefix-only` a credential limited to it works. `--installation` also selects among root-layout manifests, since each names its installation. |
+| 13 | `ASSUMED` | **Refines decision 5.** With no installation, the reader lists `backups/`, or `backups/<product>/` with `--product`, to find the installations a target holds. `--installation <id>` with `--product <name>` names the prefix outright, so `backups/` is not listed. The root is still read unless `--prefix-only` is given too, and with both a credential limited to the prefix works. `--installation` also selects among root-layout manifests, since each names its installation. |
 | 14 | `ASSUMED` | **Refines decision 3.** `--prefix-only` is a field of the target's configuration, `prefix_only`, so `InstallationSchemaVersion` moves to 24 for the write path, as it has for every field added to the state. The export carries it. No command changes it on an existing target: `backup target remove` deletes nothing on the target, and adding it again with the flag records it. |
 | 15 | `ASSUMED` | **Refines decision 3.** A command reading a target named with `--target` takes the setting of the configured target it matches, as it takes its credentials (`targets.go:505-509`). For a target no installation records, the command takes `--prefix-only` itself. |
 | 16 | `ASSUMED` | **Phasing.** P1, the layout and every reader; P2, `--prefix-only`; P3, #437's docs (§12). P1 alone removes the collisions and the reads across installations, and P2 alone is what scoped credentials need. |
