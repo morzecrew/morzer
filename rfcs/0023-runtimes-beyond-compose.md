@@ -1,6 +1,6 @@
 # RFC 0023 — Runtimes beyond Compose
 
-- **Status:** 🚧 In progress — **P1a shipped 2026-08-12**: the leak inventory
+- **Status:** ✅ Complete — **P1a shipped 2026-08-12**: the leak inventory
   came to 19 mentions in three classes, and `tools/runtimecheck` now enforces the
   boundary depguard cannot see. It reversed §12.2's cost estimate along the way:
   the expensive leaks are a published environment variable and a default, not a
@@ -13,7 +13,7 @@
   hardware. **P2 is complete as of 2026-08-17**: `runtime:` then named 0.4.0 as
   the release that stops reading it and warns where somebody can act on it, and
   `release new` writes the current spelling (decisions 18–19). ~~What remains of
-  this RFC is P1b item 4 and everything after it.~~ **P1b is complete as of 2026-08-18**: item 4 was measured in a booted venue, and it answered a different question than it asked -- the file never survives a boot and never had to; the ordering decides the outcome and the `-` prefix decides whether a failure is loud or silent (decisions 21 and 22). **What remains of this RFC is P3, and it is no longer gated.** **2026-08-19:** `runtime:` stops being read in **0.3.0**, not 0.4.0 — decision 23 supersedes 18, and it withdraws a compatibility promise rather than moving a date, because no released manager reads `runtimes:` and so no version reads both spellings. **2026-11-13:** planning P3 found four questions this RFC had left open: which user the manager runs as, how a parameter reaches a unit field, row 22's mechanism, and what `Start` means under Quadlet. The author ruled all four (rows 26–29), and then three questions the first one reaches: where a user installation lives, how the manager chooses it, and whether Compose may use it (rows 30–32). **P3 shipped 2026-11-27**, in #434, #435 and #439–#443: the user layout, then the Quadlet adapter, wired in and loading a bundle's images. What building it decided is rows 33–61, and row 50 supersedes row 12. **P4, the acceptance stage, is next.**
+  this RFC is P1b item 4 and everything after it.~~ **P1b is complete as of 2026-08-18**: item 4 was measured in a booted venue, and it answered a different question than it asked -- the file never survives a boot and never had to; the ordering decides the outcome and the `-` prefix decides whether a failure is loud or silent (decisions 21 and 22). **What remains of this RFC is P3, and it is no longer gated.** **2026-08-19:** `runtime:` stops being read in **0.3.0**, not 0.4.0 — decision 23 supersedes 18, and it withdraws a compatibility promise rather than moving a date, because no released manager reads `runtimes:` and so no version reads both spellings. **2026-11-13:** planning P3 found four questions this RFC had left open: which user the manager runs as, how a parameter reaches a unit field, row 22's mechanism, and what `Start` means under Quadlet. The author ruled all four (rows 26–29), and then three questions the first one reaches: where a user installation lives, how the manager chooses it, and whether Compose may use it (rows 30–32). **P3 shipped 2026-11-27**, in #434, #435 and #439–#443: the user layout, then the Quadlet adapter, wired in and loading a bundle's images. What building it decided is rows 33–61, and row 50 supersedes row 12. ~~**P4, the acceptance stage, is next.**~~ **P4 shipped 2026-11-28** in #449, and the Podman floor it found in #450 (rows 62–66). **P5 is §15, and this RFC is complete.**
 - **Scope:** Grading the `ports.Runtime` seam by writing a second implementation
   of it — rootless Podman with Quadlet — and recording every place the port had
   to change to accommodate one. Covers the manifest's runtime dimension, the
@@ -383,6 +383,11 @@ refusal, which is also the first test that the refusal path is reachable.
 | 59 | Every file in `runtimes.quadlet.files` is named `<product>-<service>.<kind>`, and the service is the name without the prefix. `Validate` refuses a file without the prefix, a `ContainerName=`, `VolumeName=` or `NetworkName=` that does not start with it, and a named `Volume=` source that is neither a bundle `.volume` file nor prefixed | ASSUMED | Unit names are global in the user's manager, and container, volume and network names in the user's Podman. Compose keeps installations apart with the project (row 20), and Quadlet has nothing like it, so two products that both ship `web.container` would replace each other's unit. The manifest's references to services mean the same under both runtimes, and the vendor's files reach the machine unchanged. Rejected: renaming the files on install, for row 27's reason against templating, and refusing a collision, which keeps two vendors off one account. Ruled by the author 2026-11-26 -- see logs/quadlet-adapter.md (Q1). |
 | 60 | A `.container` with `[Service] Type=oneshot` is one `Up` never starts. `RunOneShot` runs any `.container` | ASSUMED | Compose keeps a one-shot out of `up` with a profile, and Quadlet has no profiles, while `Up` is given no manifest. `Type=oneshot` is systemd's own word for a unit that runs to completion, and Quadlet keeps it. `RunOneShot` runs any `.container`, as `compose run` runs any service. Rejected: an adapter option listing the one-shots, a second place to say what the unit already says. Ruled by the author 2026-11-26 -- see logs/quadlet-adapter.md (Q2). |
 | 61 | The Quadlet adapter removes `CONTAINER_HOST` and `CONTAINER_CONNECTION` from the commands it runs, so it drives the Podman its units run on | ASSUMED | With `CONTAINER_HOST` set, every `podman` command goes to that service, while systemd runs the units with the local Podman. Refusing the variable was the alternative; dropping it matches what the units do. Not built when this row was written. Ruled by the author 2026-11-27 -- see logs/quadlet-adapter.md ("Review of #443", and "Rulings on the P3b reconciliation"). |
+| 62 | Every drop-in the Quadlet adapter writes, a one-shot copy's included, carries `UnsetEnvironment=CONTAINER_HOST CONTAINER_CONNECTION` | ASSUMED | Row 61 drops the two variables from the adapter's commands because systemd runs the units on the local Podman. A unit runs Podman with the environment of the user's systemd manager, so a manager holding `CONTAINER_HOST` would run the units on that service while the adapter drove the local Podman. Measured: `podman image exists` under `systemd-run --user --setenv=CONTAINER_HOST=tcp://127.0.0.1:1` exits 125, and 0 with the two variables unset. Unset in the units, they leave row 61's reason true of both sides. Built in #447. Ruled by the author 2026-11-28 -- see logs/quadlet-adapter.md ("Review of #447", and "Rulings after #447"). |
+| 63 | The Quadlet adapter passes `CONTAINERS_CONF`, `CONTAINERS_STORAGE_CONF` and `CONTAINERS_REGISTRIES_CONF` through. It neither drops them nor passes an allow-list, and "Running on Podman" says to leave them unset or set them for the user's systemd manager too | ASSUMED | Row 61's reason reaches these. Set in a shell, each points the adapter's Podman at a configuration, a store or registries that the units' Podman does not read. Measured: a `CONTAINERS_CONF` naming a remote engine made `podman image exists` fail. `CONTAINER_HOST` has no reading under which a rootless Quadlet unit should honour it, but each of these is a configuration a user may set for their manager on purpose, and dropping it would override that. Reopened by a user who meets the mismatch. The fix then is to take these variables from the manager's environment (`systemctl --user show-environment`), not to drop them. Ruled by the author 2026-11-28 -- see logs/quadlet-adapter.md ("Row 61, CONTAINER_HOST", and "Rulings after #447"). |
+| 64 | The quadlet runtime needs Podman 5.3 or later. `init` refuses it on an older Podman, and `doctor` reports the version against that floor. The acceptance stage runs where Podman meets it | ASSUMED | Rows 27 and 45 rest on what Quadlet gained late: drop-ins in Podman 5.0, and in 5.3 a rootless Quadlet that reads `$XDG_RUNTIME_DIR/containers/systemd` and takes a variable in `PublishPort=` (Podman's `cmd/quadlet/main.go` and `pkg/systemd/quadlet/quadlet.go` at each tag). The first acceptance run, on Ubuntu 24.04's Podman 4.9.3, failed at the generator. Serving 4.9.3 meant reversing rows 27 and 45. The stage runs on `ubuntu-latest`, which is Ubuntu 26.04 with Podman 5.7.0. On a host with an older Podman, a release that also declares Compose installs with `--runtime compose`. Ruled by the author 2026-11-28 -- see logs/quadlet-acceptance.md (D-2, attempt 1, and "Ruling on the halt"). Built in #450. |
+| 65 | A runtime names the oldest version of a tool it requires through an optional capability, `ports.ToolFloorer`, and the Quadlet adapter holds `podman` to `>=5.3.0`. `init`, every command that takes the deployment lock, and `exec` refuse a tool below its runtime's floor before anything changes, where row 40 asks about the engine. A missing tool, or a version probe that fails, is not refused there. `doctor` reports the floor as `runtime.tool-floor` with an installation, and holds each runtime's tools to it without one | ASSUMED | Row 64 needs a floor, and `ToolRequirer` names a tool without a version. Compose names no floor, so the capability is optional. Changing `ToolRequirer`'s signature instead would have added nothing for §6, as row 53 did, and would have said the same about the port. For §6 it is the second addition the second adapter forced, after row 44: the floor is a fact about the second adapter's tool, and Compose never needed one. Added by execution 2026-11-28, accepted 2026-11-28 -- see logs/quadlet-podman-floor.md (the first entry, and "Correction") and logs/rfc-0023-p5.md ("Rulings"). |
+| 66 | A refusal from the Quadlet generator is reported by its `converting "<file>": <reason>` lines, the refused unit's alone when one is named, and by its first line only when it logs none | ASSUMED | The generator logs every file it loads before any reason, on Podman 6.1.1 as in 4.9.3's source, so a refusal reported by its first line named a file and no reason. Measured: a unit with `ExposeHostPort=${X}` gave six lines, the reason fifth. Built in #450. Added by execution 2026-11-28, accepted 2026-11-28 -- see logs/quadlet-podman-floor.md (the second entry) and logs/rfc-0023-p5.md ("Rulings"). |
 
 ## 6. The escape hatch, restated after measurement
 
@@ -499,9 +504,9 @@ for the declared runtime's presence, which is where an operator meets decision 5
   and bundled images (0011) are the two places to expect the design to come back —
   0012 already found that `oras-go` demands TLS where `docker pull` does not, and
   Podman's `registries.conf` is a third opinion about the same loopback registry.
-- **P4 — Acceptance.** A rootless Podman stage that installs, reconfigures a port
+- **P4 — Acceptance.** ✅ **Shipped 2026-11-28**, in #449 and #450 (rows 62–66). A rootless Podman stage that installs, reconfigures a port
   (0007's re-create-not-restart assertion), updates, rolls back and restores.
-- **P5 — The report.** What the port changed, what §6 nearly triggered, and
+- **P5 — The report.** ✅ **Shipped 2026-11-28**, as §15. What the port changed, what §6 nearly triggered, and
   whether the architecture claim survived.
 
 ## 11. Risks
@@ -727,6 +732,18 @@ architecture test is not yet de-risked.
 
 ## 13. Amendments
 
+**2026-11-28 — P4 and the Podman floor are reconciled: rows 62–66, and the
+report is §15.** Rows 62 and 63 finish what row 61 began: the units unset
+the two variables the adapter drops, and the `CONTAINERS_*` configuration
+passes through, with the docs saying to set it for the manager too. Row 64 is the floor P4's first run found, Podman
+5.3, and rows 65 and 66 are how it is enforced and how a refusal from the
+generator is reported. §6's count reaches two with row 65, which is the
+limit, and §15 says what that means. P4's plan rulings stay in its log:
+they decide how the stage runs, not what the manager does. The fix to
+`init`'s undo in #450 earns no row: it is a defect of one step, not a
+design of this RFC. Accepted by the author 2026-11-28 -- see
+logs/rfc-0023-p5.md ("Rulings").
+
 **2026-11-27 — P3 is reconciled: rows 33–61, and row 12 superseded.** Rows
 33–61 record what building P3 decided that the table did not, each citing the
 log entry that forced it. Most make concrete a mechanism the rows already
@@ -879,3 +896,89 @@ these gates to end, one layer along.
 - **The renames themselves are not P1's.** P1 classified; it changed no name. A
   rename sweep that lands before the manifest work of P2 would churn the same
   files twice.
+
+## 15. The report (P5, 2026-11-28)
+
+What the port changed, what §6 nearly triggered, and whether the
+architecture claim survived. Measured on `main` at `eb8959bc`, against the
+port as P3 found it, before #434. The commands are in
+[logs/rfc-0023-p5.md](../logs/rfc-0023-p5.md) ("Measured").
+
+### 15.1 What the port changed
+
+- **`ports.Runtime` has 14 methods, before and after.** P3 and P4 added
+  none and removed none.
+- **Optional capabilities went from 13 to 16.**
+  - `EngineScopeProber` (row 38). Row 32 forced it, not the second
+    adapter. Compose answers it.
+  - `EngineUnitNamer` (row 44). The second adapter forced it. Compose
+    answers it with `docker.service`, and Quadlet names no engine unit.
+  - `ToolFloorer` (row 65). The second adapter forced it. Quadlet answers
+    it, and Compose names no floor.
+- **One signature changed.** `ReadBundle` takes the product (row 53).
+- **Two comments were restated**, on `Stop` and `Start` (row 29). Read
+  literally, they promised that the same container comes back. They now
+  promise the definition, the values and every declared volume, and not a
+  container's writable layer.
+- **The contract suite gained one battery**, that `Start` brings back the
+  values a service was created with (row 29). The runtime, recreate and
+  start-keeps-values batteries run against Quadlet with no exemption.
+
+`EngineUnitNamer` is the instructive one. The systemd Supervisor had
+written Compose's answer, `docker.service`, into every unit it rendered.
+The leak inventory never counted it: `tools/runtimecheck` looks above
+`internal/adapters`, and this was one adapter naming another's engine.
+Only a second runtime made it a question.
+
+### 15.2 What §6 nearly triggered
+
+§6 closes this RFC as partially wrong if the second adapter forces more
+than two additions to the port, or forces a method Quadlet can only stub.
+
+- **The count is two, and two is the limit.** `EngineUnitNamer` and
+  `ToolFloorer` count. `EngineScopeProber` does not (row 38), and neither
+  does `ReadBundle`'s argument (row 53). Each of those readings was
+  recorded when its change was made, not at this count. A third forced
+  addition would have fired the hatch.
+- **The count measures how a change is spelled.** Row 65 could have
+  changed `ToolRequirer`'s signature instead, which counts as nothing, as
+  row 53 did, and would have said the same thing about the port. A hatch
+  of this kind is better written to count changed signatures too.
+- **No method is stubbed.** Every one of the 14 does its work on Quadlet.
+  The nearest was `Start`. Quadlet's stop removes the container, so
+  `Start` cannot bring the same one back. Row 29 ruled, before the adapter
+  existed, that `Start` meets `Stop`'s contract by bringing back the
+  definition and the values. The port's comments say so now, and the
+  start-keeps-values battery fails on either adapter if a start applies
+  values the service was not created with. Read literally, the old comment
+  makes `Start` a stub, and §6 fires. Row 29 records why it was not read
+  that way, and it was recorded before sunk effort could argue the case.
+
+### 15.3 Whether the architecture claim survived
+
+Yes, at its limit.
+
+- **A second implementation runs the whole lifecycle.** P4's stage
+  installs, changes a port and gets a new container, backs up a hot and a
+  cold volume, updates, rolls back, restores and runs `doctor`. It passes
+  on Podman 5.7.0 in CI and 6.1.1 locally
+  ([logs/quadlet-acceptance.md](../logs/quadlet-acceptance.md)).
+- **The boundary held.** `tools/runtimecheck` reports 19 known mentions
+  above `internal/adapters`, and no branch on a runtime. P3 added two,
+  both catalogue entries for the `podman` binary. The 17 before it are
+  unchanged.
+- **The contract held.** The three batteries pass against both adapters.
+  On 2026-11-28 they passed against Quadlet on Podman 6.1.1.
+- **What it cost**: three capabilities, one signature, two restated
+  comments, and a floor that leaves Ubuntu 24.04's Podman out (row 64).
+
+What this RFC leaves:
+
+- **The Quadlet contract batteries are not in CI.** `just test-podman`
+  runs them against the machine's own Podman. CI runs the acceptance
+  stage only, so a change that breaks a battery on Quadlet and nothing
+  the stage drives is not caught per pull request.
+- **One bundle on both runtimes is still not promised** (decision 4). A
+  release that declares both carries both sets of files.
+- **Shipping the runtime is a release's question.** Nothing here decides
+  which release first carries it.
