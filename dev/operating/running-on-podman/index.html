@@ -2418,8 +2418,9 @@ of Docker. Each service is a Quadlet <code>.container</code> unit that your own 
 manager starts, with no daemon in between. The installation belongs to you,
 as on <a href="../running-as-your-own-user/">rootless Docker</a>, and no <code>morzer</code> command
 needs <code>sudo</code>.</p>
-<p>This runtime exists on Linux only. It is new: the acceptance run does not
-exercise it yet.</p>
+<p>This runtime exists on Linux only. The acceptance run installs, reconfigures,
+updates, rolls back and restores an installation of it on Ubuntu 26.04's
+Podman 5.7.0.</p>
 <h2 id="before-you-start">Before you start<a class="headerlink" href="#before-you-start" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Podman with its Quadlet generator</strong>, which Podman installs as a systemd
@@ -2435,11 +2436,13 @@ exercise it yet.</p>
 <p><strong>A login session of your own</strong>, which sets <code>XDG_RUNTIME_DIR</code>. The units and
   the rendered secrets live there, on your tmpfs. <code>sudo -u</code> does not set it.</p>
 </li>
-<li><strong>One data home for you and your systemd manager.</strong> Podman keeps its
-  containers under <code>$XDG_DATA_HOME</code>, and your units run with your manager's
-  environment, not your shell's. If the two differ, <code>morzer</code> looks for the
-  containers in a store the units do not use, and <code>apply</code> waits for them
-  until its deadline. Leave <code>XDG_DATA_HOME</code> unset, or set it for your manager
+<li><strong>One data home and one Podman configuration for you and your systemd
+  manager.</strong> Podman keeps its containers under <code>$XDG_DATA_HOME</code>, and your
+  units run with your manager's environment, not your shell's. If the two
+  differ, <code>morzer</code> looks for the containers in a store the units do not use,
+  and <code>apply</code> waits for them until its deadline. The same holds for
+  <code>CONTAINERS_CONF</code>, <code>CONTAINERS_STORAGE_CONF</code> and
+  <code>CONTAINERS_REGISTRIES_CONF</code>. Leave each unset, or set it for your manager
   too, in <code>~/.config/environment.d/</code>.</li>
 <li><strong>The manager where only you and root can replace it</strong>, such as
   <code>~/.local/bin</code>, which is where the installer puts it when run without
