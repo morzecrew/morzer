@@ -838,6 +838,7 @@ Lists backups, newest first.
 | `--remote` | List what is on the configured backup targets instead. |
 | `--target` | List one target by URL, whether or not this installation configures it. |
 | `--credentials-file` | YAML file holding the target's credentials, for a machine whose secret state is not readable yet. |
+| `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 
 ### backup target
 
@@ -867,6 +868,10 @@ and the remedy should not be taking another backup.
 Copies a backup down from a target into this machine's backup store, and
 verifies it. Takes a backup id; the newest on the target when omitted.
 
+On a machine with an installation, only that installation's backups are
+candidates. On one with none, a target holding several installations' backups
+needs `--installation`, or an id only one of them holds.
+
 Restoring is a separate command on purpose: a backup that has come back from a
 bucket is one you should be able to look at before it overwrites a database.
 
@@ -874,6 +879,7 @@ bucket is one you should be able to look at before it overwrites a database.
 | --- | --- |
 | `--target` | Target URL to fetch from; the installation's targets when omitted. |
 | `--credentials-file` | YAML file holding the target's credentials, for a machine whose secret state is not readable yet. |
+| `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 
 ### backup verify
 
@@ -890,14 +896,15 @@ each component through a checksum and keeping nothing. A full transfer, and the
 only thing that notices rot on a target.
 
 Omitting the id means something different in each mode: locally it verifies the
-most recent backup, and with `--remote` it verifies **every** backup on every
-configured target, which is what a scheduled check wants.
+most recent backup, and with `--remote` it verifies **every** backup of this
+installation on every configured target, which is what a scheduled check wants.
 
 | Flag | Meaning |
 | --- | --- |
 | `--remote` | Check the copy on the configured backup targets; a full transfer. |
 | `--target` | Verify on one target by URL, whether or not this installation configures it. |
 | `--credentials-file` | YAML file holding the target's credentials, for a machine whose secret state is not readable yet. |
+| `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 
 ## restore
 

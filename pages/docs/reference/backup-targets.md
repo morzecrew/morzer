@@ -97,11 +97,20 @@ error you get instead.
 
 ```text
 <path or prefix>/
-  20260804T174743Z/
-    backup.json            plaintext
-    database.sql.age       encrypted to your recipients
-    secrets.sops.yaml.age
+  backups/
+    <product>/
+      <installation-id>/
+        20260804T174743Z/
+          backup.json            plaintext
+          database.sql.age       encrypted to your recipients
+          secrets.sops.yaml.age
 ```
+
+Each installation's backups are under a prefix of their own,
+`backups/<product>/<installation-id>/`, beside the `state/` and `fleet/`
+objects a fleet keeps on the same target. A manager older than 0.20.0 wrote
+each backup at the target's root instead, as `<path or prefix>/<id>/`. This
+release still reads, verifies and prunes those, and never moves them.
 
 The same layout on all three, and the same two rules everywhere:
 
@@ -118,27 +127,44 @@ database dump on a second machine.
 ## Several installations on one target
 
 A target can hold the backups of several installations, for example when every
-machine in a fleet is given the same URL. Retention on the target counts and
-removes only the installation's own backups: those whose manifest names its
-installation id and product. A backup whose manifest names no installation is
-never removed.
+machine in a fleet is given the same URL. Each installation writes under its
+own prefix, so two that back up in the same second keep both backups.
 
-Two things are still shared:
+On a machine with an installation, every command reads only that
+installation's backups: `backup list --remote`, `backup fetch`,
+`backup verify --remote`, `backup target list`, `doctor`'s target checks and
+retention. It reads its prefix, and the backups at the target's root whose
+manifest names its installation id and product. A backup in both places is
+one backup: it is listed once, read from the prefix, and retention removes
+both copies. A backup whose manifest names no installation is never read or
+removed. `--installation` on such a machine can only name its own
+installation.
 
-- **Backup ids.** An id is the second the backup was taken, so two
-  installations that back up in the same second write into one directory, and
-  the second push replaces the first's files.
-- **Credentials.** Retention lists, reads and deletes at the target's root, so
-  no credential can be limited to one installation's backups.
+On a machine with no installation, the same commands find the installations
+a target holds under `backups/`:
 
-To avoid both, give each installation a target with a prefix of its own, such
-as `s3://bucket/fleet/backups/<machine>`. The manager lists only one level under
-a target's root, so installations with separate prefixes never see each other's
-backups, and each credential can be limited to its prefix.
+- `backup list --remote` and `backup verify --remote` cover every
+  installation, and the listing names each backup's installation.
+- `backup fetch` and `installation import --from-backup` use the only
+  installation, when the target holds one. With several, they refuse and name
+  each one with its newest backup. Pass `--installation <id>`, or a backup id
+  that only one installation holds.
+- With `--installation <id>` and `--product <name>` together, nothing under
+  `backups/` is listed to find that installation's prefix.
 
-An installation re-created with `init` gets a new installation id. Its
-retention does not count the backups its predecessor left on the target, so
-remove those by hand or with a lifecycle rule.
+`installation import --from-backup` always reads this way, `--force` included,
+because it replaces the installation on the machine.
+
+Every read also lists the target's root, for the backups older managers wrote
+there. A credential limited to one installation's prefix cannot do that, so
+until the root no longer has to be read, give each installation a credential
+that can list the whole target.
+
+An installation re-created with `init` gets a new installation id, and so a
+new prefix. It no longer sees the backups its predecessor left, and its
+retention does not count them. Read them with
+`installation import --from-backup --installation <old-id>`, or remove them by
+hand or with a lifecycle rule.
 
 ## Recovering an identity without downloading the backup
 
@@ -162,6 +188,9 @@ that name.
 `--credentials-file` exists for the circle a rebuilt machine is in: the bucket
 credentials are in the secret state, the secret state is in the backup, and the
 backup is in the bucket.
+
+Recover with this release or later. A manager older than 0.20.0 looks only at
+the target's root, so it does not see a backup this one pushed.
 
 ## Hardening a bucket
 
