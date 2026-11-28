@@ -97,7 +97,9 @@ Verified against `a92ee78a`.
   `fleet/` object, or a manifest two levels down. A manifest whose id names a
   different directory is skipped too. A manifest that cannot be read fails the
   listing, because a short list cannot be told from a complete one
-  (`blob.go:160-174`).
+  (`blob.go:160-174`). A root that does not exist lists as empty on `file://`
+  and `ssh://`, as the state before the first push (`localdir.go:335-341`,
+  `sftp.go:778-787`).
 - **Ids.** `20060102T150405Z`, in UTC (`hookbackup/backup.go:216`), with a
   `-N` suffix only for a collision in the local store. Every manifest names
   its installation and product, as it has since the first commit
@@ -189,8 +191,7 @@ stays the target's identity: in messages, in the push record RFC 0061 keys on
 its canonical form, and in `backup.target-freshness` (decision 10).
 
 A prefix that does not exist yet, before the installation's first push, lists
-as empty. A root that does not exist still fails, as it does today
-(decision 10).
+as empty, as a root that does not exist lists today (decision 10).
 
 ### 5.2 Reading both layouts
 
@@ -309,7 +310,7 @@ the build, measured against a populated target (decision 7). A target marked
   `installation import --from-backup` and `backup fetch` refuse and list them.
   `--installation` with `--product` lists nothing above the prefix.
 - On each adapter, through the contract battery: a prefix that does not exist
-  yet lists as empty, and a root that does not exist still fails.
+  yet lists as empty.
 - An export carries `prefix_only`, and an import restores it.
 
 ## 7. Docs
@@ -376,7 +377,7 @@ recommended.
 | 7 | `OPEN` | **Whether a root listing reads one level only.** `Store.Keys` is recursive, so a root read walks every object on the target. Whether each adapter lists one level, with a delimiter on S3 and a directory read on `file://` and `ssh://`, is decided by the build, measured against a populated target. Ruled by the author 2026-11-28: left to the build. |
 | 8 | `ASSUMED` | **Where the design lives.** Recommended: this RFC, with a pointer amendment in RFC 0009's §12 when P1 ships. Was `OPEN`; ruled by the author 2026-11-28: as recommended. |
 | 9 | `ASSUMED` | **#437's docs.** Recommended: one docs PR straight after the build (P3), closing #437. It covers each kind of object on a target, which role reads, writes and deletes it, which prefix each command lists, and an example policy per role. Was `OPEN`; ruled by the author 2026-11-28: as recommended. |
-| 10 | `ASSUMED` | The prefix is applied above the port, by appending it to the path of the target handed to the adapter. `BackupTarget`, the three adapters and their stores are unchanged, and a listing of the prefix asks the store for nothing above it. The configured URL stays the target's identity: in messages, in RFC 0061's push record and in `backup.target-freshness`. A prefix that does not exist yet lists as empty, and a root that does not exist still fails. |
+| 10 | `ASSUMED` | The prefix is applied above the port, by appending it to the path of the target handed to the adapter. `BackupTarget`, the three adapters and their stores are unchanged, and a listing of the prefix asks the store for nothing above it. The configured URL stays the target's identity: in messages, in RFC 0061's push record and in `backup.target-freshness`. A prefix that does not exist yet lists as empty, as a root that does not exist lists today on `file://` and `ssh://`. |
 | 11 | `ASSUMED` | A backup in both layouts counts once. Readers take the copy under the prefix, `installation import` keeps both as replicas (`recovery_backup.go:424-431`), and retention removes both. |
 | 12 | `ASSUMED` | **Refines decision 5.** On a machine with no installation, `backup list --remote` and `backup verify --remote` cover every installation on the target, and name each backup's installation. They choose no backup, so there is nothing to refuse. |
 | 13 | `ASSUMED` | **Refines decision 5.** With no installation, the reader lists `backups/`, or `backups/<product>/` with `--product`, to find the installations a target holds. `--installation <id>` with `--product <name>` names the prefix outright, so nothing above it is listed, and with `--prefix-only` a credential limited to it works. `--installation` also selects among root-layout manifests, since each names its installation. |
