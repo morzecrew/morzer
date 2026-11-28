@@ -63,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `installation import --from-backup`. Without it, fetch and import refuse a
   target holding several.
 
+- `morzer backup target add --prefix-only` records a target that is read only
+  under the installation's prefix, so a credential limited to that prefix
+  works. Backups older managers left at its root are then not read or pruned.
+  The installation state moves to schema 24.
+
 ### Changed
 
 - A backup now goes under `backups/<product>/<installation-id>/` on its

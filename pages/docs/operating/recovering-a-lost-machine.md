@@ -119,6 +119,10 @@ When the target holds the backups of several installations, as one a whole
 fleet shares does, the import refuses and names each installation with its
 newest backup. Pass the one you are rebuilding with `--installation <id>`.
 
+When the bucket credential reaches only that installation's prefix, add
+`--prefix-only`. With `--installation` and `--product` as well, nothing above
+the prefix is listed, so the credential is enough.
+
 Recover with this release or later. A manager older than 0.20.0 looks only at
 the target's root, and does not see the backups this one pushed under
 `backups/<product>/<installation-id>/`.

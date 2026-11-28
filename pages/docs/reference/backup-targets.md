@@ -156,15 +156,39 @@ a target holds under `backups/`:
 because it replaces the installation on the machine.
 
 Every read also lists the target's root, for the backups older managers wrote
-there. A credential limited to one installation's prefix cannot do that, so
-until the root no longer has to be read, give each installation a credential
-that can list the whole target.
+there. A credential limited to one installation's prefix cannot do that: see
+[a credential limited to one installation](#a-credential-limited-to-one-installation).
 
 An installation re-created with `init` gets a new installation id, and so a
 new prefix. It no longer sees the backups its predecessor left, and its
 retention does not count them. Read them with
 `installation import --from-backup --installation <old-id>`, or remove them by
 hand or with a lifecycle rule.
+
+## A credential limited to one installation
+
+Add the target with `--prefix-only` when its credential can reach only the
+installation's own prefix:
+
+```sh
+morzer backup target add s3://backups.example/fleet \
+    --credentials fleet-key --prefix-only
+```
+
+A prefix-only target is never read at its root. The backups an older manager
+left there are then no longer listed, fetched, verified or pruned, so mark a
+target once the installation's old-layout backups have aged out, or keep a
+credential that can list the root until then. `backup target list` and
+`doctor` mark it `(prefix only)`.
+
+`backup target add` reads the target the way it will be read. Without
+`--prefix-only`, a credential limited to the prefix is refused, and the hint
+names the flag. To change the setting of a target you already have, remove it
+and add it again: removing a target deletes nothing on it.
+
+On a rebuilt machine, pass `--prefix-only` with `--target`, and name the
+installation with `--installation <id>` and `--product <name>`. Nothing above
+its prefix is then listed.
 
 ## Recovering an identity without downloading the backup
 
