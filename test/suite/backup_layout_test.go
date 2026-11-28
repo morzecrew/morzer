@@ -342,3 +342,33 @@ func TestAFetchByIDDoesNotNeedEveryTargetToAnswer(t *testing.T) {
 	require.NoError(t, err, "a target that is down failed a fetch the first target could serve")
 	assert.Contains(t, fetched.Summary, id)
 }
+
+// TestAMachineWhoseInstallationCannotBeReadDoesNotReadAsOneWithNone. Its
+// backups are on the target, or none are yet; read as a machine with no
+// installation, a fetch took a neighbour's newest because it was the only
+// installation there.
+func TestAMachineWhoseInstallationCannotBeReadDoesNotReadAsOneWithNone(t *testing.T) {
+	ctx := context.Background()
+	offsite := filepath.Join(t.TempDir(), "offsite")
+	h, neighbour := newHarness(t), newHarness(t)
+	inst := h.onSharedTarget(t, offsite, "inst_01AAAAAAAAAAAAAAAAAAAAAAAA")
+	neighbour.onSharedTarget(t, offsite, "inst_01BBBBBBBBBBBBBBBBBBBBBBBB")
+	backUp(t, neighbour, false)
+
+	objects, ok := h.Deps.Targets.(ports.ObjectStore)
+	require.True(t, ok)
+	h.Deps.Objects = objects
+	require.NoError(t, os.WriteFile(h.Paths.InstallationState(), []byte("{ not an installation"), 0o600))
+	// The fallback verifier, so a fetch of the neighbour's backup succeeds
+	// rather than failing on an engine that does not know it.
+	h.Deps.Backup = nil
+
+	from := ops.TargetOptions{URL: "file://" + offsite}
+	_, err := ops.FetchRemote(ctx, h.Deps, ops.FetchOptions{TargetOptions: from})
+	require.Error(t, err, "a machine whose installation could not be read fetched a neighbour's backup")
+	assert.Contains(t, domain.AsError(err).Hint, "--installation")
+
+	from.Installation = inst.ID
+	_, err = ops.ListRemote(ctx, h.Deps, from)
+	assert.NoError(t, err, "naming the installation did not let the target be read")
+}

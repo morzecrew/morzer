@@ -164,11 +164,29 @@ func (d *Deps) installationsOn(ctx context.Context, root ports.TargetRef, owner 
 // The installation here, when there is one, and --installation may only name
 // it: another installation's backups are reached through `installation import
 // --from-backup`, which replaces this one. With none, whatever the flags name.
+//
+// Only an installation that is not there reads as none. One that is there and
+// cannot be read is this machine's all the same, and reading the target as a
+// machine with none could hand it a neighbour's backup, so it takes
+// --installation to say whose.
 func (d *Deps) readerOwner(ctx context.Context, opts TargetOptions) (backupOwner, error) {
+	named := backupOwner{Product: opts.Product, InstallationID: opts.Installation}
+	if err := d.noSelection(); err != nil {
+		return backupOwner{}, err
+	}
+	exists, err := d.State.InstallationExists(ctx)
+	if err == nil && !exists {
+		// The state a recovery starts in, as targetsFor has it.
+		return named, nil
+	}
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
-		// Not fatal: the state a recovery starts in, as targetsFor has it.
-		return backupOwner{Product: opts.Product, InstallationID: opts.Installation}, nil
+		if opts.Installation != "" {
+			return named, nil
+		}
+		return backupOwner{}, domain.BackupError(err,
+			"cannot tell whose backups to read on the target: this machine's installation cannot be read").
+			WithHint("name it with --installation <id> to read the target as a machine with no installation")
 	}
 	if opts.Installation != "" && opts.Installation != inst.ID {
 		return backupOwner{}, domain.Usage(
