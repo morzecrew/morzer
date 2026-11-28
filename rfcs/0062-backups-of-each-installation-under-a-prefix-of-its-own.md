@@ -1,8 +1,10 @@
 # RFC 0062 — Backups of each installation under a prefix of its own
 
-- **Status:** 📝 Draft — proposed 2026-11-28 from #436 and #437, and ruled by
-  the author the same day: §11's `OPEN` rows as recommended, with decision 7
-  left to the build. P1 is built first.
+- **Status:** 🚧 In progress — P1 built 2026-11-28 in #453. Decisions 18–22
+  record what it added, from [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md).
+  ~~📝 Draft —~~ Proposed 2026-11-28 from #436 and #437, and ruled by the
+  author the same day: §11's `OPEN` rows as recommended, with decision 7 left
+  to the build. ~~P1 is built first.~~ P2 is next.
 - **Scope:** Where an installation's backups go on a backup target, and which
   of a target's backups each command reads. Covers a layout that puts every
   new backup under `backups/<product>/<installation-id>/`, reading the backups
@@ -393,6 +395,11 @@ recommended.
 | 15 | `ASSUMED` | **Refines decision 3.** A command reading a target named with `--target` takes the setting of the configured target it matches, as it takes its credentials (`targets.go:505-509`). For a target no installation records, the command takes `--prefix-only` itself. |
 | 16 | `ASSUMED` | **Phasing.** P1, the layout and every reader; P2, `--prefix-only`; P3, #437's docs (§12). P1 alone removes the collisions and the reads across installations, and P2 alone is what scoped credentials need. |
 | 17 | `ASSUMED` | **Refines decisions 4 and 5.** `installation import --from-backup` always reads as on a machine with no installation (§5.4), including with `--force` on a machine that has one. It replaces that installation, so the installation being replaced does not decide which backups it reads. It is the one command on such a machine that reads another installation's backups, and the route §9 gives back to a predecessor's. |
+| 18 | `ASSUMED` | *(2026-11-28, from the plan of #453)* **Refines decision 4.** On a machine with an installation, `--installation` may only name that installation. Naming another is refused, with a hint naming `installation import --from-backup`, the one command that reads another installation's backups (decision 17). See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (unlisted, attempt 1, 2026-11-28T21:44:50Z, `--installation` on a machine with one). |
+| 19 | `ASSUMED` | *(2026-11-28, from the plan of #453)* **Refines decision 13.** The CLI passes the product to a target reader only when `--product` or `MORZER_PRODUCT` chose it. With neither, the paths fall back to a placeholder, which names no installation's backups. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (unlisted, attempt 1, 2026-11-28T21:44:50Z, the product). |
+| 20 | `ASSUMED` | *(2026-11-28, from the plan of #453)* **Refines decision 1.** An installation id or product that is not one path segment, being empty, `.` or `..`, or holding a slash or a backslash, is refused before a prefix is built from it. Ids are ULIDs, but an imported installation keeps the id its export carried. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (unlisted, attempt 1, 2026-11-28T21:44:50Z, one path segment). |
+| 21 | `ASSUMED` | *(2026-11-28, from the plan of #453)* **Departs from decision 5.** With no installation, `backup fetch <id>` and `installation import --from-backup <id>` take the installation that holds that id when exactly one does. They refuse with no id, or with an id several installations hold. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (decision 5, attempt 1, 2026-11-28T21:44:50Z, departed). |
+| 22 | `ASSUMED` | *(2026-11-28, from the build of #453)* **Settles decision 7.** A root listing stays recursive. On a `file://` target of 12,000 objects it cost about 26 ms, against under a millisecond for one installation's prefix. S3 was not measured. A target marked prefix-only (P2) is never listed at the root. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (decision 7, attempt 1, 2026-11-28T22:04:13Z). |
 
 ## 12. Phasing
 
@@ -405,3 +412,4 @@ recommended.
   its docs and a changelog entry. Decisions 3, 14 and 15.
 - **P3 — the object layout, for #437.** A docs page on each kind of object on
   a target, and an example policy per role. Decision 9.
+  *(2026-11-28: P1 was built in #453.)*
