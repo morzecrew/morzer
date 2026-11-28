@@ -294,7 +294,7 @@ the build, measured against a populated target (decision 7). A target marked
   `backup verify --remote`, and are not counted by `backup target list`.
 - `backup.target-freshness` fails when the newest local backup never left,
   while another installation's backup with the same id is on the target.
-  Passes today.
+  Red today.
 - Retention counts both layouts. An installation with backups at the root and
   under its prefix keeps the newest `n` across both, and its root backups age
   out.
