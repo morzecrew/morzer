@@ -454,7 +454,7 @@ for the declared runtime's presence, which is where an operator meets decision 5
   No adapter. The classification came out as three classes rather than two
   (decision 7c), the number was 19 on the day, and the rule from decision 7 is
   `tools/runtimecheck` in CI. §2.1–2.3.
-- **P1b — The Podman host.** ⏳ **Partly answered 2026-08-16.** §12 items 5 and 6
+- **P1b — The Podman host.** ~~⏳ **Partly answered 2026-08-16.**~~ ✅ **Complete 2026-08-18**: item 4 was measured in a booted venue (decisions 21 and 22). §12 items 5 and 6
   are measured: rootless volume paths do not break 0010's staging, because 0010
   has no path to break, and 0011's registry is reachable over plain HTTP with
   `--tls-verify=false`. Item 4 — the `EnvironmentFile`-on-tmpfs question — is
@@ -468,7 +468,7 @@ for the declared runtime's presence, which is where an operator meets decision 5
   inherited a completion criterion that had nothing to do with it. A phase
   boundary drawn around a shared blocker holds only as long as the blocker was
   identified correctly for every member.
-- **P2 — Manifest and state.** 🚧 **Partly shipped 2026-08-16.** `runtimes:` map,
+- **P2 — Manifest and state.** ~~🚧 **Partly shipped 2026-08-16.**~~ ✅ **Complete 2026-08-17.** `runtimes:` map,
   decision 8 resolved (and decisions 9–11 added), kind fixed at `init` and
   carried through `--repair`, an undeclared runtime refused rather than
   substituted. ~~**Still open in P2:** `installation import` carrying the kind,
