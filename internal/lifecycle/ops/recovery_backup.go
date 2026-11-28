@@ -418,6 +418,11 @@ func ExportFromRemoteBackup(
 		return BackupExport{}, err
 	}
 
+	// Read as on a machine with no installation, whatever this one holds: an
+	// import replaces the installation here, so that installation does not
+	// decide which backups it reads (RFC 0062 decision 17).
+	owner := backupOwner{Product: opts.Product, InstallationID: opts.Installation}
+
 	// Only the manifests cross the network here, which is what `backup list
 	// --remote` already costs: they are the one plaintext file in a backup,
 	// so this works from a machine that has lost every key it ever had.
@@ -429,27 +434,47 @@ func ExportFromRemoteBackup(
 	// produce a copy that lists fine and fails to read, and taking the
 	// first and stopping would mean a recovery that fails while an intact
 	// copy sits on the next target. This is the one code path where that
-	// trade is obviously wrong.
+	// trade is obviously wrong. A backup in both layouts of one target is
+	// two replicas the same way (decision 11).
+	var listed []remoteChoice
+	for _, target := range targets {
+		found, listErr := d.readBackups(ctx, target, owner)
+		if listErr != nil {
+			return BackupExport{}, listErr
+		}
+		for _, b := range found {
+			listed = append(listed, remoteChoice{Target: target, Manifest: b.Manifest, Copies: b.Copies})
+		}
+	}
+	if len(listed) == 0 {
+		return BackupExport{}, domain.BackupError(domain.ErrNotFound,
+			"no backups were found on the target").
+			WithHint("this manager looked %s and at the target's root, and a manager "+
+				"older than this one writes only at the root; "+
+				"`morzer backup list --remote --target <url>` shows what is there",
+				lookedUnder(owner))
+	}
+
+	// One installation's backups, before one of them is chosen: with several
+	// on the target, which one's identity is wanted is the operator's to say
+	// (decision 5). An id that is not there at all is left for selectBackup
+	// to report.
+	picked, err := pickBackup(listed, backupID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return BackupExport{}, err
+	}
 	var (
 		manifests []ports.BackupManifest
 		replicas  = map[string][]ports.RemoteRef{}
 	)
-	for _, target := range targets {
-		found, listErr := d.Targets.List(ctx, target)
-		if listErr != nil {
-			return BackupExport{}, listErr
+	for _, c := range listed {
+		if err == nil && installationKey(c.Manifest) != installationKey(picked.Manifest) {
+			continue
 		}
-		for _, m := range found {
-			if _, seen := replicas[m.ID]; !seen {
-				manifests = append(manifests, m)
-			}
-			replicas[m.ID] = append(replicas[m.ID], ports.RemoteRef{Target: target, ID: m.ID})
+		if _, seen := replicas[c.Manifest.ID]; !seen {
+			manifests = append(manifests, c.Manifest)
 		}
-	}
-	if len(manifests) == 0 {
-		return BackupExport{}, domain.BackupError(domain.ErrNotFound,
-			"no backups were found on the target").
-			WithHint("`morzer backup list --remote --target <url>` shows what is there")
+		replicas[c.Manifest.ID] = append(replicas[c.Manifest.ID], c.Copies...)
 	}
 	sort.SliceStable(manifests, func(i, j int) bool {
 		return manifests[j].CreatedAt.Before(manifests[i].CreatedAt.Time)

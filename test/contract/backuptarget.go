@@ -70,6 +70,45 @@ func RunBackupTargetSuite(t *testing.T, newTarget BackupTargetFactory) {
 		assert.Empty(t, manifests)
 	})
 
+	// RFC 0062: an installation's backups live under a prefix of the
+	// target, which the lifecycle layer addresses as a target of its own.
+	t.Run("an installation's prefix lists nothing before its first push", func(t *testing.T) {
+		h := newTarget(t)
+		target, ref := h.Target, h.Ref
+
+		manifests, err := target.List(context.Background(), ref.Under("backups/demo/inst_01NEVERPUSHED"))
+		require.NoError(t, err,
+			"an installation's prefix before its first push is an empty listing; "+
+				"failing here would fail every installation's first backup on a shared target")
+		assert.Empty(t, manifests)
+	})
+
+	t.Run("a backup under a prefix is listed there and not at the root", func(t *testing.T) {
+		h := newTarget(t)
+		target, ref := h.Target, h.Ref
+		ctx := context.Background()
+		under := ref.Under("backups/demo/inst_01PREFIXED")
+
+		local := writeBackup(t, "20260101T000000Z", map[string]string{"db.sql.age": "bytes"})
+		remote, err := target.Push(ctx, under, local, "20260101T000000Z")
+		require.NoError(t, err)
+
+		listed, err := target.List(ctx, under)
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		assert.Equal(t, "20260101T000000Z", listed[0].ID)
+
+		atRoot, err := target.List(ctx, ref)
+		require.NoError(t, err)
+		assert.Empty(t, atRoot,
+			"a backup under a prefix sits two levels down; a root listing that "+
+				"offered it would read every installation's backups as its own")
+
+		back := filepath.Join(t.TempDir(), "fetched")
+		require.NoError(t, target.Fetch(ctx, remote, back))
+		assertSameTree(t, local, back)
+	})
+
 	t.Run("a pushed backup comes back byte for byte", func(t *testing.T) {
 		h := newTarget(t)
 		target, ref := h.Target, h.Ref

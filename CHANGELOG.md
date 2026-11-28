@@ -57,6 +57,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `morzer init --runtime` names. `release verify` checks each runtime's
   files, and `doctor` with no installation reports each runtime's tools.
 
+- `--installation` says whose backups to read on a target several
+  installations share, on a machine with none: for `backup fetch`,
+  `backup list --remote`, `backup verify --remote` and
+  `installation import --from-backup`. Without it, fetch and import refuse a
+  target holding several.
+
+### Changed
+
+- A backup now goes under `backups/<product>/<installation-id>/` on its
+  target, so installations sharing one no longer overwrite each other's.
+  Backups an older manager left at the root are still read and pruned. Recover
+  with this release or later: an older manager does not see these backups.
+
 ### Security
 
 - A machine that pins its vendor's key now checks the channel's signed index
@@ -75,6 +88,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   there.
 
 ### Fixed
+
+- On a target several installations share, `backup fetch`,
+  `backup list --remote`, `backup verify --remote`, `backup target list` and
+  `doctor` read only the installation's own backups. `backup fetch` with no id
+  could take another machine's newest, and `doctor` passed a backup that never
+  left if a neighbour's had its id.
 
 - On a backup target that several installations share, retention now
   removes only the installation's own backups. It used to count every backup

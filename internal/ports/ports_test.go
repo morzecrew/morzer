@@ -486,3 +486,29 @@ func TestAnUnhealthyServiceStillOccupiesItsVolume(t *testing.T) {
 			"so a restore would untar over files it still holds open")
 	}
 }
+
+// TestUnderKeepsTheTargetTheOperatorNamed. A target narrowed to an
+// installation's prefix is still the target the operator configured in every
+// message, and its path is the prefix below theirs.
+func TestUnderKeepsTheTargetTheOperatorNamed(t *testing.T) {
+	for raw, path := range map[string]string{
+		"file:///mnt/backups/":        "/mnt/backups/backups/demo/inst_01A",
+		"s3://bucket/fleet":           "/bucket/fleet/backups/demo/inst_01A",
+		"ssh://backup@host/srv/media": "/srv/media/backups/demo/inst_01A",
+	} {
+		ref, err := ports.TargetURL(raw)
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		under := ref.Under("backups/demo/inst_01A")
+		if under.Path != path {
+			t.Errorf("%s: path %q, want %q", raw, under.Path, path)
+		}
+		if under.String() != ref.String() {
+			t.Errorf("%s: names %q, want %q", raw, under.String(), ref.String())
+		}
+		if under.Scheme != ref.Scheme || under.Host != ref.Host || under.User != ref.User {
+			t.Errorf("%s: became another target: %+v", raw, under)
+		}
+	}
+}

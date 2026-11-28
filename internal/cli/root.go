@@ -1350,6 +1350,18 @@ func (a *App) attachBackupEngine(ctx context.Context, opts ...backupEngineOption
 	return nil
 }
 
+// chosenProduct is the product the operator named, or "" when nobody did. The
+// paths fall back to a placeholder then, which names no installation's backups
+// on a target (logs/rfc-0062-p1.md). When somebody did, it is the product the
+// paths resolved to, so --config wins over MORZER_PRODUCT here as it does
+// there.
+func (a *App) chosenProduct() string {
+	if !a.installationChosen() {
+		return ""
+	}
+	return a.Deps.Paths.Product
+}
+
 // installationChosen reports whether the operator said which installation this
 // command means, by any of the three documented routes.
 //

@@ -153,3 +153,30 @@ func ParseBackupTarget(raw string) (BackupTargetURL, error) {
 
 	return out, nil
 }
+
+// BackupsPrefix is where every installation's backups are, under a target's
+// root (RFC 0062 decision 1). Backups an older manager wrote are at the root
+// itself, one directory per id.
+const BackupsPrefix = "backups"
+
+// BackupPrefix is where one installation's backups are, under a target's root:
+// `backups/<product>/<installation-id>`, the shape `state/` and `fleet/` have.
+//
+// Refused rather than built when either part is not one path segment. Ids are
+// ULIDs, but an imported installation keeps the id its export carried, and a
+// prefix built from `..` or a slash would address another installation's
+// backups, or leave the target.
+func BackupPrefix(product, installationID string) (string, error) {
+	for _, part := range []string{product, installationID} {
+		if !isPathSegment(part) {
+			return "", ValidationError(nil,
+				"cannot place backups for installation %q of %q on a target: "+
+					"each must be one path segment", installationID, product)
+		}
+	}
+	return BackupsPrefix + "/" + product + "/" + installationID, nil
+}
+
+func isPathSegment(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
+}

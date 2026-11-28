@@ -212,6 +212,20 @@ func (r TargetRef) Canonical() string {
 	return out + r.Host + r.Path
 }
 
+// Under is the same target with prefix below its path, so an adapter handed it
+// reads and writes there as it would at a root (RFC 0062 decision 10).
+//
+// URL is kept, so a message still names the target the operator configured.
+// Canonical is not, which is why nothing keys on the Canonical of a ref built
+// here: the push record and `doctor` key on the configured target's.
+func (r TargetRef) Under(prefix string) TargetRef {
+	if r.URL == "" {
+		r.URL = r.Canonical()
+	}
+	r.Path = strings.TrimRight(r.Path, "/") + "/" + strings.Trim(prefix, "/")
+	return r
+}
+
 // Bucket returns the first path segment, which is the bucket for object
 // stores, and the prefix under it.
 func (r TargetRef) Bucket() (bucket, prefix string) {

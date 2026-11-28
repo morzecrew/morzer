@@ -1038,6 +1038,7 @@ func newBackupListCommand(app *App) *cobra.Command {
 		remote          bool
 		targetURL       string
 		credentialsFile string
+		installation    string
 	)
 
 	cmd := &cobra.Command{
@@ -1050,11 +1051,11 @@ func newBackupListCommand(app *App) *cobra.Command {
 			"key it ever had, which is the machine most likely to be running it.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireRemoteMode(remote, targetURL, credentialsFile); err != nil {
+			if err := requireRemoteMode(remote, targetURL, credentialsFile, installation); err != nil {
 				return err
 			}
 			if remote || targetURL != "" {
-				return app.listRemoteBackups(cmd, targetURL, credentialsFile)
+				return app.listRemoteBackups(cmd, targetURL, credentialsFile, installation)
 			}
 			if err := app.attachBackupEngine(cmd.Context()); err != nil {
 				return err
@@ -1075,6 +1076,8 @@ func newBackupListCommand(app *App) *cobra.Command {
 		"list one target by URL, whether or not this installation configures it")
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials, for a machine whose secret state is not readable yet")
+	f.StringVar(&installation, "installation", "",
+		"list one installation's backups, on a machine with no installation")
 	return cmd
 }
 
@@ -1083,26 +1086,40 @@ func newBackupListCommand(app *App) *cobra.Command {
 // Silently ignoring it is the worse failure: an operator who passed credentials
 // and got a local listing would reasonably conclude the target holds what this
 // machine holds.
-func requireRemoteMode(remote bool, targetURL, credentialsFile string) error {
-	if credentialsFile == "" || remote || targetURL != "" {
+func requireRemoteMode(remote bool, targetURL, credentialsFile, installation string) error {
+	if remote || targetURL != "" {
 		return nil
 	}
-	return domain.Usage("--credentials-file needs a target to apply to").
-		WithHint("add --remote for the configured targets, or --target <url> for one")
+	if credentialsFile != "" {
+		return domain.Usage("--credentials-file needs a target to apply to").
+			WithHint("add --remote for the configured targets, or --target <url> for one")
+	}
+	if installation != "" {
+		return domain.Usage("--installation needs a target to read").
+			WithHint("add --remote for the configured targets, or --target <url> for one")
+	}
+	return nil
+}
+
+// remoteOptions selects a target and whose backups on it a reader reads.
+func (a *App) remoteOptions(targetURL string, creds ports.TargetCredentials, installation string) ops.TargetOptions {
+	return ops.TargetOptions{
+		Options:      a.operationOptions(),
+		URL:          targetURL,
+		Credentials:  creds,
+		Installation: installation,
+		Product:      a.chosenProduct(),
+	}
 }
 
 // listRemoteBackups prints what is on a target.
-func (a *App) listRemoteBackups(cmd *cobra.Command, targetURL, credentialsFile string) error {
+func (a *App) listRemoteBackups(cmd *cobra.Command, targetURL, credentialsFile, installation string) error {
 	creds, err := readCredentialsFile(credentialsFile)
 	if err != nil {
 		return err
 	}
 
-	backups, err := ops.ListRemote(cmd.Context(), a.Deps, ops.TargetOptions{
-		Options:     a.operationOptions(),
-		URL:         targetURL,
-		Credentials: creds,
-	})
+	backups, err := ops.ListRemote(cmd.Context(), a.Deps, a.remoteOptions(targetURL, creds, installation))
 	if err != nil {
 		return err
 	}
@@ -1115,6 +1132,7 @@ func newBackupVerifyCommand(app *App) *cobra.Command {
 		remote          bool
 		targetURL       string
 		credentialsFile string
+		installation    string
 	)
 
 	cmd := &cobra.Command{
@@ -1128,7 +1146,7 @@ func newBackupVerifyCommand(app *App) *cobra.Command {
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: onlyFirst(app.completeValues(backups)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireRemoteMode(remote, targetURL, credentialsFile); err != nil {
+			if err := requireRemoteMode(remote, targetURL, credentialsFile, installation); err != nil {
 				return err
 			}
 			id := ""
@@ -1136,7 +1154,7 @@ func newBackupVerifyCommand(app *App) *cobra.Command {
 				id = args[0]
 			}
 			if remote || targetURL != "" {
-				return app.verifyRemoteBackups(cmd, id, targetURL, credentialsFile)
+				return app.verifyRemoteBackups(cmd, id, targetURL, credentialsFile, installation)
 			}
 			if err := app.attachBackupEngine(cmd.Context()); err != nil {
 				return err
@@ -1162,23 +1180,21 @@ func newBackupVerifyCommand(app *App) *cobra.Command {
 		"verify on one target by URL, whether or not this installation configures it")
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials, for a machine whose secret state is not readable yet")
+	f.StringVar(&installation, "installation", "",
+		"verify one installation's backups, on a machine with no installation")
 	return cmd
 }
 
 // verifyRemoteBackups checks the copies on a target.
-func (a *App) verifyRemoteBackups(cmd *cobra.Command, id, targetURL, credentialsFile string) error {
+func (a *App) verifyRemoteBackups(cmd *cobra.Command, id, targetURL, credentialsFile, installation string) error {
 	creds, err := readCredentialsFile(credentialsFile)
 	if err != nil {
 		return err
 	}
 
 	result, err := ops.VerifyRemote(cmd.Context(), a.Deps, ops.FetchOptions{
-		TargetOptions: ops.TargetOptions{
-			Options:     a.operationOptions(),
-			URL:         targetURL,
-			Credentials: creds,
-		},
-		BackupID: id,
+		TargetOptions: a.remoteOptions(targetURL, creds, installation),
+		BackupID:      id,
 	})
 	if err != nil {
 		return err

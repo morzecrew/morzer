@@ -155,6 +155,7 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 	var (
 		targetURL       string
 		credentialsFile string
+		installation    string
 	)
 
 	cmd := &cobra.Command{
@@ -183,12 +184,8 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 			}
 
 			result, err := ops.FetchRemote(cmd.Context(), app.Deps, ops.FetchOptions{
-				TargetOptions: ops.TargetOptions{
-					Options:     app.operationOptions(),
-					URL:         targetURL,
-					Credentials: creds,
-				},
-				BackupID: id,
+				TargetOptions: app.remoteOptions(targetURL, creds, installation),
+				BackupID:      id,
 			})
 			if err != nil {
 				return err
@@ -203,6 +200,8 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 		"target URL to fetch from; the installation's targets when omitted")
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials, for a machine whose secret state is not readable yet")
+	f.StringVar(&installation, "installation", "",
+		"fetch one installation's backup, on a machine with no installation and a target holding several")
 	return cmd
 }
 

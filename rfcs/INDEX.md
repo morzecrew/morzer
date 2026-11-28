@@ -45,8 +45,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   when an operator asks to keep them, and the Quadlet implementation with
   0023 P3.
 - **[0062 — Backups of each installation under a prefix of its own](0062-backups-of-each-installation-under-a-prefix-of-its-own.md).**
-  📝 Proposed 2026-11-28 from #436 and #437, and ruled by the author the same
-  day. P1, the layout and the readers, is built first.
+  🚧 P1, the layout and the readers, was built in #453. P2, a target read only
+  under the prefix, is next, then #437's docs.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -150,7 +150,7 @@ number in the filename in sync.
 | [0059](0059-ports-a-release-needs-by-address-protocol-and-profile.md) | Ports a release needs, by address, protocol and profile | ✅ Complete | A `requirements.ports` entry naming its address, protocol and profile, so preflight and `machine.ports` check what a release really publishes. |
 | [0060](0060-a-mac-loads-a-bundle-s-images-through-a-relay.md) | A Mac loads a bundle's images through a relay | ✅ Complete | Loading a bundle's own images on a Mac, where Docker Desktop's daemon cannot reach the manager's loopback, by relaying its pull through a container. |
 | [0061](0061-backup-state-a-fleet-can-see.md) | Backup state a fleet can see | ✅ Complete | Letting an authority reading fleet rows, and `doctor` on the machine, tell when an installation's backups would be lost with it: none left the machine, they stopped, or no recovery key. |
-| [0062](0062-backups-of-each-installation-under-a-prefix-of-its-own.md) | Backups of each installation under a prefix of its own | 📝 Draft | Keeping each installation's backups on a shared target under a prefix of its own, so ids cannot collide, each machine reads only its own, and a credential can be limited to one installation. |
+| [0062](0062-backups-of-each-installation-under-a-prefix-of-its-own.md) | Backups of each installation under a prefix of its own | 🚧 In progress | Keeping each installation's backups on a shared target under a prefix of its own, so ids cannot collide, each machine reads only its own, and a credential can be limited to one installation. |
 
 ## Status legend
 

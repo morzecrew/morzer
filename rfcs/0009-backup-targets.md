@@ -677,3 +677,13 @@ installation's id and product, and never one that names no installation. Two
 things remain: colliding ids, and credentials that cannot be limited to one
 installation. #436 proposes a layout that would remove both. Until then the
 reference page says to give each installation a target with its own prefix.
+
+### 2026-11-28 — each installation's backups under a prefix of its own
+
+The amendment of 2026-11-26 left two things to #436: colliding ids, and
+credentials that cannot be limited to one installation.
+[RFC 0062](0062-backups-of-each-installation-under-a-prefix-of-its-own.md)
+designs the layout that removes both. From its P1, a backup is pushed under
+`backups/<product>/<installation-id>/` rather than at the target's root, and
+every reader on a machine with an installation reads that prefix and the root,
+keeping only that installation's own backups. The credentials are its P2.

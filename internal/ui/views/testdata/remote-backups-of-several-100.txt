@@ -1,0 +1,4 @@
+ID                TAKEN                 INSTALLATION                          TARGET
+20261128T030000Z  2026-08-10 09:15:00Z  demo inst_01AAAAAAAAAAAAAAAAAAAAAAAA  s3://fleet-backups
+20261128T030000Z  2026-08-10 09:15:00Z  demo inst_01BBBBBBBBBBBBBBBBBBBBBBBB  s3://fleet-backups
+(release hidden: the terminal is too narrow)

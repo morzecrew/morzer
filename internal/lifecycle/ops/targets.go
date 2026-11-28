@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -155,24 +156,22 @@ func targetSummary(refs []ports.TargetRef) string {
 // its own; counting the others let each installation's retention delete the
 // rest past its own keep count. A manifest naming no installation is not
 // counted either, because nothing says it is this installation's to delete.
+//
+// Both layouts are counted together (RFC 0062 decision 2), so the backups an
+// older manager left at the root age out under the same keep count, and a
+// backup in both is one backup whose every copy goes (decision 11).
 func (d *Deps) remoteRetention(
 	ctx context.Context, inst domain.Installation, ref ports.TargetRef, policy ports.RetentionPolicy,
 ) ([]string, error) {
-	listed, err := d.Targets.List(ctx, ref)
+	backups, err := d.readBackups(ctx, ref, ownerOf(inst))
 	if err != nil {
 		return nil, err
 	}
-	var manifests []ports.BackupManifest
-	for _, m := range listed {
-		if m.InstallationID == inst.ID && m.Product == inst.Product {
-			manifests = append(manifests, m)
-		}
-	}
 
-	// List is newest-first, which is the order Prunes reads.
-	reasons := make([]string, len(manifests))
-	for i, m := range manifests {
-		reasons[i] = m.Reason
+	// Newest first, which is the order Prunes reads.
+	reasons := make([]string, len(backups))
+	for i, b := range backups {
+		reasons[i] = b.Manifest.Reason
 	}
 
 	var removed []string
@@ -180,11 +179,13 @@ func (d *Deps) remoteRetention(
 		if !prune {
 			continue
 		}
-		m := manifests[i]
-		if err := d.Targets.Remove(ctx, ports.RemoteRef{Target: ref, ID: m.ID}); err != nil {
-			return removed, err
+		b := backups[i]
+		for _, copyRef := range b.Copies {
+			if err := d.Targets.Remove(ctx, copyRef); err != nil {
+				return removed, err
+			}
 		}
-		removed = append(removed, m.ID)
+		removed = append(removed, b.Manifest.ID)
 	}
 	return removed, nil
 }
@@ -224,7 +225,9 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 			continue
 		}
 
-		manifests, err := d.Targets.List(ctx, ref)
+		// This installation's backups only, in both layouts (RFC 0062
+		// decision 4): another machine's newest is not this one's latest.
+		backups, err := d.readBackups(ctx, ref, ownerOf(inst))
 		if err != nil {
 			status.Error = domain.AsError(err).Message
 			out = append(out, status)
@@ -232,9 +235,9 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 		}
 
 		status.Reachable = true
-		status.Backups = len(manifests)
-		if len(manifests) > 0 {
-			status.Latest = manifests[0].ID
+		status.Backups = len(backups)
+		if len(backups) > 0 {
+			status.Latest = backups[0].Manifest.ID
 		}
 		out = append(out, status)
 	}
@@ -280,7 +283,9 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := d.Targets.List(ctx, resolved); err != nil {
+	// Probed the way it will be read: this installation's prefix and the
+	// root (RFC 0062 §5.3).
+	if _, err := d.readBackups(ctx, resolved, ownerOf(inst)); err != nil {
 		return Result{}, domain.BackupError(err, "the backup target %s does not answer", ref).
 			WithHint("it was not added; a target that cannot be reached fails " +
 				"every backup at the push step")
@@ -492,6 +497,13 @@ type TargetOptions struct {
 	// key must be able to break that circle from outside, or the recovery
 	// path only works on machines that did not need it.
 	Credentials ports.TargetCredentials
+
+	// Installation and Product name whose backups to read on a machine with
+	// no installation (RFC 0062 decision 13). On a machine with one,
+	// Installation may only name it. Product is set only when the operator
+	// chose one: the paths fall back to a placeholder when nobody did.
+	Installation string
+	Product      string
 }
 
 // RemoteBackup is one backup on one target.
@@ -561,20 +573,28 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 // Only manifests are transferred, and the manifest is the one plaintext file in
 // a backup -- so this works from a machine that has lost every key it ever had,
 // which is the machine most likely to be running it.
+//
+// On a machine with an installation, only its backups, in both layouts (RFC
+// 0062 decision 4). On one with none, every installation's the flags do not
+// narrow away, each named by its manifest (decision 12).
 func ListRemote(ctx context.Context, d *Deps, opts TargetOptions) ([]RemoteBackup, error) {
 	targets, err := d.targetsFor(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := d.readerOwner(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
 
 	var out []RemoteBackup
 	for _, target := range targets {
-		manifests, err := d.Targets.List(ctx, target)
+		backups, err := d.readBackups(ctx, target, owner)
 		if err != nil {
 			return nil, err
 		}
-		for _, m := range manifests {
-			out = append(out, RemoteBackup{Target: target.String(), Manifest: m})
+		for _, b := range backups {
+			out = append(out, RemoteBackup{Target: target.String(), Manifest: b.Manifest})
 		}
 	}
 
@@ -598,18 +618,24 @@ func VerifyRemote(ctx context.Context, d *Deps, opts FetchOptions) (Result, erro
 	if err != nil {
 		return Result{}, err
 	}
+	owner, err := d.readerOwner(ctx, opts.TargetOptions)
+	if err != nil {
+		return Result{}, err
+	}
 
 	var checked int
 	for _, target := range targets {
-		manifests, err := d.Targets.List(ctx, target)
+		backups, err := d.readBackups(ctx, target, owner)
 		if err != nil {
 			return Result{}, err
 		}
-		for _, m := range manifests {
-			if opts.BackupID != "" && m.ID != opts.BackupID {
+		for _, b := range backups {
+			if opts.BackupID != "" && b.Manifest.ID != opts.BackupID {
 				continue
 			}
-			if err := d.Targets.Verify(ctx, ports.RemoteRef{Target: target, ID: m.ID}); err != nil {
+			// The copy under the prefix, which every reader takes
+			// (RFC 0062 decision 11).
+			if err := d.Targets.Verify(ctx, b.Copies[0]); err != nil {
 				return Result{}, err
 			}
 			checked++
@@ -652,11 +678,16 @@ func FetchRemote(ctx context.Context, d *Deps, opts FetchOptions) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
-
-	target, manifest, err := findRemote(ctx, d, targets, opts.BackupID)
+	owner, err := d.readerOwner(ctx, opts.TargetOptions)
 	if err != nil {
 		return Result{}, err
 	}
+
+	choice, err := findRemote(ctx, d, targets, owner, opts.BackupID)
+	if err != nil {
+		return Result{}, err
+	}
+	target, manifest := choice.Target, choice.Manifest
 
 	// The id decides where every local path below points, and it arrived in a
 	// manifest on a target -- a file this manager may not have written. An id
@@ -682,7 +713,7 @@ func FetchRemote(ctx context.Context, d *Deps, opts FetchOptions) (Result, error
 	if err := atomicfs.RemoveAll(staging); err != nil {
 		return Result{}, err
 	}
-	if err := d.Targets.Fetch(ctx, ports.RemoteRef{Target: target, ID: manifest.ID}, staging); err != nil {
+	if err := d.Targets.Fetch(ctx, choice.Copies[0], staging); err != nil {
 		_ = atomicfs.RemoveAll(staging)
 		return Result{}, err
 	}
@@ -965,40 +996,40 @@ func readFetchedManifest(dir string) (ports.BackupManifest, error) {
 }
 
 // findRemote locates a backup across the targets, or the newest one when no id
-// was given.
+// was given, among the owner's backups. With no installation and several on
+// the targets, pickBackup refuses rather than guess (RFC 0062 decision 5).
 func findRemote(
-	ctx context.Context, d *Deps, targets []ports.TargetRef, id string,
-) (ports.TargetRef, ports.BackupManifest, error) {
-	var newest ports.BackupManifest
-	var newestTarget ports.TargetRef
-
+	ctx context.Context, d *Deps, targets []ports.TargetRef, owner backupOwner, id string,
+) (remoteChoice, error) {
+	var listed []remoteChoice
 	for _, target := range targets {
-		manifests, err := d.Targets.List(ctx, target)
+		backups, err := d.readBackups(ctx, target, owner)
 		if err != nil {
-			return ports.TargetRef{}, ports.BackupManifest{}, err
+			return remoteChoice{}, err
 		}
-		for _, m := range manifests {
-			if id != "" {
-				if m.ID == id {
-					return target, m, nil
-				}
-				continue
+		for _, b := range backups {
+			c := remoteChoice{Target: target, Manifest: b.Manifest, Copies: b.Copies}
+			// With the installation known, the first target holding the
+			// id has it: no other installation's backup can be named
+			// alike, so a later target that is down must not fail the
+			// fetch.
+			if id != "" && owner.complete() && b.Manifest.ID == id {
+				return c, nil
 			}
-			if newest.ID == "" || m.CreatedAt.After(newest.CreatedAt.Time) {
-				newest, newestTarget = m, target
-			}
+			listed = append(listed, c)
 		}
 	}
 
-	if newest.ID != "" {
-		return newestTarget, newest, nil
+	choice, err := pickBackup(listed, id)
+	if err == nil || !errors.Is(err, domain.ErrNotFound) {
+		return choice, err
 	}
 	if id != "" {
-		return ports.TargetRef{}, ports.BackupManifest{}, domain.BackupError(domain.ErrNotFound,
+		return remoteChoice{}, domain.BackupError(domain.ErrNotFound,
 			"no backup with id %q on %s", id, targetSummary(targets)).
 			WithHint("run `morzer backup list --remote` to see what is there")
 	}
-	return ports.TargetRef{}, ports.BackupManifest{}, domain.BackupError(domain.ErrNotFound,
+	return remoteChoice{}, domain.BackupError(domain.ErrNotFound,
 		"there are no backups on %s", targetSummary(targets))
 }
 
@@ -1047,15 +1078,14 @@ func (d *Deps) pushPreUpdateBackup(
 	var failed []string
 	var pushed []ports.RemoteRef
 	for _, target := range targets {
-		remote, err := d.Targets.Push(ctx, target, ref.Path, ref.ID)
-		if err != nil {
+		if _, err := d.pushInstallationBackup(ctx, inst, target, ref); err != nil {
 			st.Warn("the pre-update backup is on this machine but could not be "+
 				"copied to %s: %s. Run `morzer backup push %s` once it is reachable",
 				target, domain.AsError(err).Message, ref.ID)
 			failed = append(failed, target.String())
 			continue
 		}
-		pushed = append(pushed, remote)
+		pushed = append(pushed, ports.RemoteRef{Target: target, ID: ref.ID})
 	}
 	// Retention after the update prunes only where the copy landed.
 	st.Set(engine.KeyPushedBackups, pushed)

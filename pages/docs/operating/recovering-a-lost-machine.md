@@ -115,6 +115,14 @@ identity you are about to read is the only place it is written down.
 state, the secret state is in the backup, and the backup is in the bucket. An
 operator with an access key can start from outside it.
 
+When the target holds the backups of several installations, as one a whole
+fleet shares does, the import refuses and names each installation with its
+newest backup. Pass the one you are rebuilding with `--installation <id>`.
+
+Recover with this release or later. A manager older than 0.20.0 looks only at
+the target's root, and does not see the backups this one pushed under
+`backups/<product>/<installation-id>/`.
+
 From a backup already on this machine — one you fetched, or copied off a disk:
 
 ```sh

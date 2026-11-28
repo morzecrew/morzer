@@ -549,7 +549,7 @@ func TestARemovalWithBackupPushesItBeforePurging(t *testing.T) {
 
 	res, report := removeIt(t, h, ops.RemoveOptions{ConfirmedInstallationID: inst.ID, Backup: true, Purge: true})
 	assert.Equal(t, "push-backup", res.Record.Steps[2].ID)
-	entries, err := os.ReadDir(offsite)
+	entries, err := os.ReadDir(filepath.Join(offsite, domain.BackupsPrefix, inst.Product, inst.ID))
 	require.NoError(t, err)
 	var names []string
 	for _, e := range entries {

@@ -1,0 +1,3 @@
+ID                TAKEN                 RELEASE  INSTALLATION                          TARGET
+20261128T030000Z  2026-08-10 09:15:00Z  1.3.0    demo inst_01AAAAAAAAAAAAAAAAAAAAAAAA  s3://fleet-backups
+20261128T030000Z  2026-08-10 09:15:00Z  1.3.0    demo inst_01BBBBBBBBBBBBBBBBBBBBBBBB  s3://fleet-backups
