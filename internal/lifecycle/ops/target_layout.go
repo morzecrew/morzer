@@ -1,0 +1,268 @@
+package ops
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// backupOwner names the installation a read of a target is for (RFC 0062).
+//
+// Both set: the installation on this machine, or one named by --installation
+// and --product. An id alone: one named by --installation, whose product the
+// keys under `backups/` say. Neither: every installation the target holds,
+// which is a read on a machine with none.
+type backupOwner struct {
+	Product        string
+	InstallationID string
+}
+
+func ownerOf(inst domain.Installation) backupOwner {
+	return backupOwner{Product: inst.Product, InstallationID: inst.ID}
+}
+
+// complete reports whether the owner names one prefix outright.
+func (o backupOwner) complete() bool { return o.Product != "" && o.InstallationID != "" }
+
+// owns reports whether a manifest is this owner's. Wherever it sits: a manifest
+// under an installation's prefix that names another is not that installation's
+// to list, verify or prune.
+func (o backupOwner) owns(m ports.BackupManifest) bool {
+	return (o.InstallationID == "" || m.InstallationID == o.InstallationID) &&
+		(o.Product == "" || m.Product == o.Product)
+}
+
+// installationTarget is where an installation's backups go on a target.
+func installationTarget(root ports.TargetRef, product, installationID string) (ports.TargetRef, error) {
+	prefix, err := domain.BackupPrefix(product, installationID)
+	if err != nil {
+		return ports.TargetRef{}, err
+	}
+	return root.Under(prefix), nil
+}
+
+// targetBackup is one backup a target holds, with every place it is: the copy
+// under its installation's prefix first, then one an older manager left at the
+// root (RFC 0062 decision 11).
+type targetBackup struct {
+	Manifest ports.BackupManifest
+	Copies   []ports.RemoteRef
+}
+
+// installationKey says whose a backup is.
+func installationKey(m ports.BackupManifest) string { return m.Product + "/" + m.InstallationID }
+
+// readBackups lists the owner's backups on one target, in both layouts, newest
+// first: the owner's prefix, then the root, keeping only the manifests the
+// owner owns (RFC 0062 §5.2). A root listing never sees a backup under a
+// prefix, which sits more than one level down.
+//
+// An owner that names no prefix outright finds the prefixes first, from the
+// keys under `backups/` (§5.4).
+func (d *Deps) readBackups(ctx context.Context, root ports.TargetRef, owner backupOwner) ([]targetBackup, error) {
+	var places []ports.TargetRef
+	if owner.complete() {
+		ref, err := installationTarget(root, owner.Product, owner.InstallationID)
+		if err != nil {
+			return nil, err
+		}
+		places = append(places, ref)
+	} else {
+		found, err := d.installationsOn(ctx, root, owner)
+		if err != nil {
+			return nil, err
+		}
+		places = append(places, found...)
+	}
+	places = append(places, root)
+
+	var out []targetBackup
+	index := map[string]int{}
+	for _, place := range places {
+		manifests, err := d.Targets.List(ctx, place)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range manifests {
+			if !owner.owns(m) {
+				continue
+			}
+			copyRef := ports.RemoteRef{Target: place, ID: m.ID}
+			key := installationKey(m) + "/" + m.ID
+			if i, seen := index[key]; seen {
+				out[i].Copies = append(out[i].Copies, copyRef)
+				continue
+			}
+			index[key] = len(out)
+			out = append(out, targetBackup{Manifest: m, Copies: []ports.RemoteRef{copyRef}})
+		}
+	}
+
+	// The order List uses, ties by id descending, so retention reads the same
+	// order it always has.
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i].Manifest, out[j].Manifest
+		if a.CreatedAt.Equal(b.CreatedAt.Time) {
+			return a.ID > b.ID
+		}
+		return a.CreatedAt.After(b.CreatedAt.Time)
+	})
+	return out, nil
+}
+
+// installationsOn finds the installation prefixes a target holds, narrowed to
+// what the owner names: every key under `backups/`, or `backups/<product>/`,
+// read for its `<product>/<installation-id>` (RFC 0062 decision 13).
+func (d *Deps) installationsOn(ctx context.Context, root ports.TargetRef, owner backupOwner) ([]ports.TargetRef, error) {
+	if d.Objects == nil {
+		return nil, domain.Internal(nil, "no object store was wired to find the installations on a target")
+	}
+	// No trailing slash: an object key never ends in one, and the stores
+	// match a prefix by path segment.
+	prefix := domain.BackupsPrefix
+	if owner.Product != "" {
+		prefix += "/" + owner.Product
+	}
+	keys, err := d.Objects.ObjectKeys(ctx, root, prefix)
+	if err != nil {
+		return nil, err
+	}
+
+	seen := map[string]bool{}
+	var out []ports.TargetRef
+	for _, key := range keys {
+		// backups/<product>/<installation-id>/<backup-id>/backup.json
+		parts := strings.Split(key, "/")
+		if len(parts) != 5 || parts[0] != domain.BackupsPrefix || parts[4] != ports.BackupManifestFileName {
+			continue
+		}
+		product, id := parts[1], parts[2]
+		if (owner.Product != "" && product != owner.Product) ||
+			(owner.InstallationID != "" && id != owner.InstallationID) ||
+			seen[product+"/"+id] {
+			continue
+		}
+		ref, err := installationTarget(root, product, id)
+		if err != nil {
+			// Not a prefix this manager writes, so not one it reads.
+			continue
+		}
+		seen[product+"/"+id] = true
+		out = append(out, ref)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
+// readerOwner is whose backups a reader on this machine reads (RFC 0062
+// decisions 4 and 13).
+//
+// The installation here, when there is one, and --installation may only name
+// it: another installation's backups are reached through `installation import
+// --from-backup`, which replaces this one. With none, whatever the flags name.
+func (d *Deps) readerOwner(ctx context.Context, opts TargetOptions) (backupOwner, error) {
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		// Not fatal: the state a recovery starts in, as targetsFor has it.
+		return backupOwner{Product: opts.Product, InstallationID: opts.Installation}, nil
+	}
+	if opts.Installation != "" && opts.Installation != inst.ID {
+		return backupOwner{}, domain.Usage(
+			"this machine's installation is %s, and --installation names %s",
+			inst.ID, opts.Installation).
+			WithHint("another installation's backups are read by `morzer installation import " +
+				"--from-backup --installation <id>`, which replaces this one")
+	}
+	return ownerOf(inst), nil
+}
+
+// remoteChoice is one backup a reader picked, and where it is.
+type remoteChoice struct {
+	Target   ports.TargetRef
+	Manifest ports.BackupManifest
+	Copies   []ports.RemoteRef
+}
+
+// pickBackup chooses the backup id names, or the newest, among backups listed
+// across targets (RFC 0062 decision 5, as departed from in
+// logs/rfc-0062-p1.md).
+//
+// When the candidates belong to several installations, it refuses and names
+// them, newest backup first: with no id, which installation's newest is a
+// guess, and with an id that several hold, so is which one's backup it is. An
+// id only one installation holds names it.
+func pickBackup(listed []remoteChoice, id string) (remoteChoice, error) {
+	var candidates []remoteChoice
+	for _, c := range listed {
+		if id == "" || c.Manifest.ID == id {
+			candidates = append(candidates, c)
+		}
+	}
+	if len(candidates) == 0 {
+		return remoteChoice{}, domain.BackupError(domain.ErrNotFound, "no such backup")
+	}
+
+	// Newest first across every target. Each target's list already is.
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return candidates[i].Manifest.CreatedAt.After(candidates[j].Manifest.CreatedAt.Time)
+	})
+
+	var owners []string
+	newest := map[string]ports.BackupManifest{}
+	for _, c := range candidates {
+		key := installationKey(c.Manifest)
+		if _, seen := newest[key]; !seen {
+			owners = append(owners, key)
+			newest[key] = c.Manifest
+		}
+	}
+	if len(owners) > 1 {
+		names := make([]string, len(owners))
+		for i, key := range owners {
+			m := newest[key]
+			names[i] = fmt.Sprintf("%s of %s, newest %s", m.InstallationID, m.Product, m.ID)
+		}
+		what := "the backups of"
+		if id != "" {
+			what = "backup " + id + " for"
+		}
+		return remoteChoice{}, domain.Usage("the target holds %s %d installations", what, len(owners)).
+			WithHint("name one with --installation <id>: %s", strings.Join(names, "; "))
+	}
+	return candidates[0], nil
+}
+
+// pushInstallationBackup copies a backup under its installation's prefix on a
+// target (RFC 0062 decision 1). The ref it returns is where the copy is, also
+// when the push fails, so a cleanup removes what the push wrote; it is zero
+// only when no prefix could be built, and nothing was written.
+func (d *Deps) pushInstallationBackup(
+	ctx context.Context, inst domain.Installation, target ports.TargetRef, ref ports.BackupRef,
+) (ports.RemoteRef, error) {
+	dest, err := installationTarget(target, inst.Product, inst.ID)
+	if err != nil {
+		return ports.RemoteRef{}, err
+	}
+	at := ports.RemoteRef{Target: dest, ID: ref.ID}
+	if _, err := d.Targets.Push(ctx, dest, ref.Path, ref.ID); err != nil {
+		return at, err
+	}
+	return at, nil
+}
+
+// lookedUnder names where a reader looked for an owner's prefixes, for a hint
+// that has found nothing (RFC 0062 decision 6).
+func lookedUnder(o backupOwner) string {
+	switch {
+	case o.complete():
+		return "under " + domain.BackupsPrefix + "/" + o.Product + "/" + o.InstallationID + "/"
+	case o.Product != "":
+		return "under " + domain.BackupsPrefix + "/" + o.Product + "/"
+	default:
+		return "under " + domain.BackupsPrefix + "/"
+	}
+}

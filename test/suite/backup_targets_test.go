@@ -64,7 +64,7 @@ func TestABackupReachesItsTarget(t *testing.T) {
 
 	// The backup is on the target, whole, and its manifest is readable
 	// there without a key.
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	require.Len(t, manifests, 1)
 	assert.Equal(t, ref.ID, manifests[0].ID)
@@ -180,7 +180,7 @@ func TestAFailedPushKeepsWhatLandedWhole(t *testing.T) {
 	})
 	require.Error(t, err, "a target that could not be written to must fail the backup")
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, good))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, good)))
 	require.NoError(t, err)
 	require.Len(t, manifests, 1,
 		"the copy that reached a working target was deleted because a different "+
@@ -225,7 +225,7 @@ func TestPushIsTheRetryForAFailedPush(t *testing.T) {
 	ref, ok := result.Data.(ports.BackupRef)
 	require.True(t, ok, "the backup operation returned no backup reference")
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	require.Empty(t, manifests)
 
@@ -233,7 +233,7 @@ func TestPushIsTheRetryForAFailedPush(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, pushed.Summary, ref.ID)
 
-	manifests, err = localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err = localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	require.Len(t, manifests, 1)
 	assert.Equal(t, ref.ID, manifests[0].ID)
@@ -267,7 +267,7 @@ func TestALocalBackupLeavesTheTargetsAlone(t *testing.T) {
 			"a backup that pushes nothing planned a pass on the targets")
 	}
 
-	manifests, err := localdir.New().List(ctx, mustTarget(t, offsite))
+	manifests, err := localdir.New().List(ctx, mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	assert.Len(t, manifests, 3, "a backup that stayed on the machine pruned the target")
 }
@@ -292,7 +292,7 @@ func TestRetentionOnATargetKeepsTheSamePolicyAsLocally(t *testing.T) {
 		ids = append(ids, ref.ID)
 	}
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	require.Len(t, manifests, 2, "the target kept a different number of backups than the policy says")
 
@@ -352,15 +352,19 @@ func TestRetentionOnATargetLeavesOtherInstallationsBackupsAlone(t *testing.T) {
 		own = append(own, ref.ID)
 	}
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	// The neighbours' are at the root, where an older manager wrote them,
+	// and this installation's under its own prefix.
+	atRoot, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
 	require.NoError(t, err)
-	listed := idsOfManifests(manifests)
 	for id := range foreign {
-		assert.Contains(t, listed, id, "retention deleted a backup this installation did not take")
+		assert.Contains(t, idsOfManifests(atRoot), id, "retention deleted a backup this installation did not take")
 	}
-	assert.ElementsMatch(t, own[1:], listed[:2],
+	assert.Len(t, atRoot, len(foreign))
+
+	underPrefix, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, own[1:], idsOfManifests(underPrefix),
 		"this installation kept a different number of its own backups than the policy says")
-	assert.Len(t, listed, 2+len(foreign))
 }
 
 // TestAPreUpdateBackupIsExemptOnTheTargetToo. The exemption exists so the
@@ -388,7 +392,7 @@ func TestAPreUpdateBackupIsExemptOnTheTargetToo(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 
 	var found bool
@@ -445,7 +449,7 @@ func TestOnlyTheNewestPreUpdateBackupsSurviveRetention(t *testing.T) {
 
 	local, err := h.Deps.Backup.List(ctx)
 	require.NoError(t, err)
-	remote, err := localdir.New().List(ctx, mustTarget(t, offsite))
+	remote, err := localdir.New().List(ctx, mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	for where, ids := range map[string][]string{"locally": idsOfRefs(local), "on the target": idsOfManifests(remote)} {
 		assert.NotContains(t, ids, guards[0], "the oldest pre-update backup survived %s", where)
@@ -511,7 +515,7 @@ func TestRetentionFailingOnATargetDoesNotFailTheBackup(t *testing.T) {
 
 	// Both backups are still there: the prune failed, which is the point.
 	manifests, err := fake.List(context.Background(),
-		ports.TargetRef{Scheme: "memory", Path: "/backups"})
+		ports.TargetRef{Scheme: "memory", Path: h.ownDir(t, "/backups")})
 	require.NoError(t, err)
 	assert.Len(t, manifests, 2)
 
@@ -778,7 +782,7 @@ func TestRemovingATargetLeavesWhatIsAlreadyThere(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, result.Summary, "left alone")
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	assert.Len(t, manifests, 1,
 		"removing a target from the configuration deleted an off-site archive")
@@ -845,6 +849,15 @@ func TestAnInstallationFromANewerSchemaIsRefused(t *testing.T) {
 	err := inst.Validate()
 	require.Error(t, err)
 	assert.Contains(t, strings.ToLower(err.Error()), "newer manager")
+}
+
+// ownDir is where the harness's installation's backups go on a target whose
+// root is dir (RFC 0062 decision 1): the installation the backup engine names
+// in every manifest.
+func (h *harness) ownDir(t *testing.T, dir string) string {
+	t.Helper()
+	require.NotEmpty(t, h.Backup.InstallationID, "no installation was written")
+	return filepath.Join(dir, domain.BackupsPrefix, h.Backup.Product, h.Backup.InstallationID)
 }
 
 func mustTarget(t *testing.T, dir string) ports.TargetRef {
@@ -991,7 +1004,7 @@ func TestVerifyingATargetReadsTheBackupBack(t *testing.T) {
 	// Rot on the target: one byte changed in a component nobody has read
 	// since it was written. This is the state the check exists to find, and
 	// the local copy is untouched, so nothing else would notice.
-	component := filepath.Join(offsite, ref.ID, "db.sql.age")
+	component := filepath.Join(h.ownDir(t, offsite), ref.ID, "db.sql.age")
 	data, err := os.ReadFile(component)
 	require.NoError(t, err)
 	data[len(data)/2] ^= 0x01
@@ -1020,7 +1033,7 @@ func TestVerifyingATargetNoticesAMissingComponent(t *testing.T) {
 	ref, ok := result.Data.(ports.BackupRef)
 	require.True(t, ok)
 
-	require.NoError(t, os.Remove(filepath.Join(offsite, ref.ID, "db.sql.age")))
+	require.NoError(t, os.Remove(filepath.Join(h.ownDir(t, offsite), ref.ID, "db.sql.age")))
 
 	_, err = ops.VerifyRemote(context.Background(), h.Deps, ops.FetchOptions{})
 	require.Error(t, err)
@@ -1043,7 +1056,7 @@ func TestThePreUpdateBackupReachesTheTarget(t *testing.T) {
 	})
 	require.NoError(t, err, "%s", result.Record.Error)
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	require.Len(t, manifests, 1,
 		"the pre-update backup never left the machine")
@@ -1132,7 +1145,7 @@ func TestASuccessfulUpdatePrunesWhereItsBackupLanded(t *testing.T) {
 		t.Helper()
 		refs, err := h.Deps.Backup.List(ctx)
 		require.NoError(t, err)
-		manifests, err := fake.List(ctx, remote)
+		manifests, err := fake.List(ctx, ports.TargetRef{Scheme: remote.Scheme, Path: h.ownDir(t, remote.Path)})
 		require.NoError(t, err)
 		return idsOfRefs(refs), idsOfManifests(manifests)
 	}
@@ -1218,14 +1231,14 @@ func TestRetentionNeverRemovesTheLastCopyOnATarget(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	manifests, err := localdir.New().List(context.Background(), mustTarget(t, offsite))
+	manifests, err := localdir.New().List(context.Background(), mustTarget(t, h.ownDir(t, offsite)))
 	require.NoError(t, err)
 	assert.NotEmpty(t, manifests,
 		"retention emptied the target; the deployment's only off-machine copy is gone")
 
 	// And what survives is whole rather than merely listed.
 	require.NoError(t, localdir.New().Verify(context.Background(),
-		ports.RemoteRef{Target: mustTarget(t, offsite), ID: manifests[0].ID}))
+		ports.RemoteRef{Target: mustTarget(t, h.ownDir(t, offsite)), ID: manifests[0].ID}))
 }
 
 // TestACorruptFetchNeverReachesTheBackupStore.
@@ -1247,7 +1260,7 @@ func TestACorruptFetchNeverReachesTheBackupStore(t *testing.T) {
 	require.NoError(t, os.RemoveAll(h.Backup.Dir(ref.ID)))
 
 	// Rot on the target, after the manifest recorded the digest.
-	component := filepath.Join(offsite, ref.ID, "db.sql.age")
+	component := filepath.Join(h.ownDir(t, offsite), ref.ID, "db.sql.age")
 	require.NoError(t, os.WriteFile(component, []byte("not what was pushed"), 0o600))
 
 	_, err = ops.FetchRemote(context.Background(), h.Deps, ops.FetchOptions{})
@@ -1363,7 +1376,7 @@ func TestAFetchedBackupIsVerifiedWithNoReleaseInstalled(t *testing.T) {
 	require.NoError(t, os.RemoveAll(h.Backup.Dir(ref.ID)))
 
 	// Rot on the target, after the manifest recorded the digest.
-	component := filepath.Join(offsite, ref.ID, "db.sql.age")
+	component := filepath.Join(h.ownDir(t, offsite), ref.ID, "db.sql.age")
 	require.NoError(t, os.WriteFile(component, []byte("not what was pushed"), 0o600))
 
 	// No release, so no backup engine -- the state of a machine that is
@@ -1531,7 +1544,7 @@ func TestAFetchAcceptsADigestSpelledTheOtherWay(t *testing.T) {
 
 	// The same digests, spelled the way a different writer might: bare hex,
 	// upper case, no `sha256:` prefix. The bytes on the target are untouched.
-	manifestPath := filepath.Join(offsite, ref.ID, ports.BackupManifestFileName)
+	manifestPath := filepath.Join(h.ownDir(t, offsite), ref.ID, ports.BackupManifestFileName)
 	raw, err := os.ReadFile(manifestPath)
 	require.NoError(t, err)
 
@@ -1671,6 +1684,7 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 			h.Deps.Targets = &targetWithSwappedManifest{
 				listed: ports.BackupManifest{
 					SchemaVersion: 2, ID: id, Components: tc.listed,
+					InstallationID: inst.ID, Product: inst.Product,
 				},
 				staged: tc.staged,
 				body:   body,
@@ -1760,7 +1774,10 @@ func TestAFetchedBackupWithNoIdInItsManifestIsStillSelectable(t *testing.T) {
 	h.Deps.Targets = &targetWithSwappedManifest{
 		// What a remote listing reports: the id filled in from the
 		// directory the manifest was found in.
-		listed: ports.BackupManifest{SchemaVersion: 2, ID: id, Components: components},
+		listed: ports.BackupManifest{
+			SchemaVersion: 2, ID: id, Components: components,
+			InstallationID: inst.ID, Product: inst.Product,
+		},
 		// What is actually on the medium: a manifest naming no backup.
 		staged: ports.BackupManifest{SchemaVersion: 2, Components: components},
 		body:   body,

@@ -682,6 +682,7 @@ func TestIdentityComesOffATargetWithoutTheBackup(t *testing.T) {
 
 	fake := fakes.NewBackupTarget()
 	origin.Deps.Targets = fake
+	origin.Deps.Objects = fake
 
 	ref, err := origin.Deps.Backup.Create(ctx, ports.Scope{
 		Components: ports.AllComponents, Reason: "manual",
@@ -935,6 +936,7 @@ func TestAnIntactReplicaIsUsedWhenTheFirstIsDamaged(t *testing.T) {
 
 	fake := fakes.NewBackupTarget()
 	origin.Deps.Targets = fake
+	origin.Deps.Objects = fake
 
 	damaged := ports.TargetRef{Scheme: "memory", Path: "/one"}
 	intact := ports.TargetRef{Scheme: "memory", Path: "/two"}

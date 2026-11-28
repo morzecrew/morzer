@@ -291,14 +291,14 @@ func Push(ctx context.Context, d *Deps, opts PushOptions) (Result, error) {
 			}
 
 			for i, target := range targets {
-				if _, err := d.Targets.Push(ctx, target, ref.Path, ref.ID); err != nil {
+				if at, err := d.pushInstallationBackup(ctx, inst, target, ref); err != nil {
 					// Only this target's partial write is removed.
 					// The copies already placed on the targets
 					// before it are complete and verified, and
 					// deleting them would leave the deployment
 					// with less off-machine data than the retry
 					// started with.
-					d.unpush(ctx, []ports.RemoteRef{{Target: target, ID: ref.ID}})
+					d.unpush(ctx, []ports.RemoteRef{at})
 					// And those targets hold it, so the record
 					// says so (RFC 0061 decision 14). This one's
 					// copy was removed, and it may have been one
@@ -386,7 +386,7 @@ func stepPushBackup(d *Deps, inst domain.Installation) engine.Step {
 
 			pushed := make([]ports.RemoteRef, 0, len(targets))
 			for i, target := range targets {
-				remote, pushErr := d.Targets.Push(ctx, target, ref.Path, ref.ID)
+				at, pushErr := d.pushInstallationBackup(ctx, inst, target, ref)
 				if pushErr != nil {
 					// Only this target's partial write is
 					// removed -- not the copies that already
@@ -402,7 +402,7 @@ func stepPushBackup(d *Deps, inst domain.Installation) engine.Step {
 					// all -- worse than having none
 					// configured, and invisible until the
 					// machine was gone.
-					d.unpush(ctx, []ports.RemoteRef{{Target: target, ID: ref.ID}})
+					d.unpush(ctx, []ports.RemoteRef{at})
 					// The targets before it hold the backup whole,
 					// and the record says so (RFC 0061 decision 14).
 					// This one holds none of it now.
@@ -414,7 +414,10 @@ func stepPushBackup(d *Deps, inst domain.Installation) engine.Step {
 							"fix the target, then run `morzer backup push %s`",
 							ref.Path, ref.ID)
 				}
-				pushed = append(pushed, remote)
+				// The configured target, not where the copy is:
+				// retention reads both layouts from it, and the
+				// summary names it.
+				pushed = append(pushed, ports.RemoteRef{Target: target, ID: ref.ID})
 			}
 			d.notePushes(ctx, ref, targets)
 
@@ -442,6 +445,10 @@ func (d *Deps) unpush(ctx context.Context, refs []ports.RemoteRef) {
 	defer cancel()
 
 	for _, remote := range refs {
+		if remote.ID == "" {
+			// No prefix could be built, so the push wrote nothing.
+			continue
+		}
 		if err := d.Targets.Remove(cleanup, remote); err != nil {
 			logging.FromContext(ctx).Warn("cannot remove a partial backup copy",
 				"target", remote.Target.String(), "backup", remote.ID, "error", err)
