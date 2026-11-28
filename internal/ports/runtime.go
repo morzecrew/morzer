@@ -518,9 +518,9 @@ type ToolRequirer interface {
 //
 // Optional beside ToolRequirer: a runtime whose tools work at any version a
 // release would ask for has no floor to name, and a release states its own in
-// `requirements.tools`. For §6's count it is forced by Podman's history, not by
-// the second adapter: Quadlet gained what the adapter relies on in Podman 5.0
-// and 5.3 (logs/quadlet-podman-floor.md).
+// `requirements.tools`. For §6's count it is the second addition the second
+// adapter forced, after EngineUnitNamer: Quadlet gained what the adapter relies
+// on in Podman 5.0 and 5.3 (logs/quadlet-podman-floor.md).
 type ToolFloorer interface {
 	// ToolFloors maps a tool, named as RequiredTools names it, to the
 	// constraint its version must meet. A tool left out has no floor.

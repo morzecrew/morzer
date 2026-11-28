@@ -110,3 +110,17 @@ proposal: ASSUMED — a generator refusal is reported by its `converting` lines,
   fail on it, and `runtime.tool-floor` fails in `doctor`. Kept.
 
 **Drift count: 0.**
+
+### Correction, 2026-11-28
+
+The first entry under "Built" says §6 counts `ToolFloorer` as forced by
+Podman's history rather than by the second adapter. That is wrong. The
+floor is a fact about the second adapter's tool, and Compose never needed
+the capability. `ToolFloorer` is the second addition the second adapter
+forced, after `EngineUnitNamer` ("Governed, and counted for §6" in
+`logs/quadlet-adapter.md`). §6 allows two. Changing `ToolRequirer`'s
+signature instead would have counted as none, as `ReadBundle`'s change
+did, and would have said the same thing about the port. The P5 report
+carries the count. The port's comment now says the same.
+
+**Drift count: 0.**
