@@ -2649,11 +2649,19 @@ your backups would go somewhere nobody is watching, which is worse than the
 error you get instead.</p>
 <h2 id="layout-on-a-target">Layout on a target<a class="headerlink" href="#layout-on-a-target" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>&lt;path or prefix&gt;/
-  20260804T174743Z/
-    backup.json            plaintext
-    database.sql.age       encrypted to your recipients
-    secrets.sops.yaml.age
+  backups/
+    &lt;product&gt;/
+      &lt;installation-id&gt;/
+        20260804T174743Z/
+          backup.json            plaintext
+          database.sql.age       encrypted to your recipients
+          secrets.sops.yaml.age
 </code></pre></div>
+<p>Each installation's backups are under a prefix of their own,
+<code>backups/&lt;product&gt;/&lt;installation-id&gt;/</code>, beside the <code>state/</code> and <code>fleet/</code>
+objects a fleet keeps on the same target. A manager older than 0.20.0 wrote
+each backup at the target's root instead, as <code>&lt;path or prefix&gt;/&lt;id&gt;/</code>. This
+release still reads, verifies and prunes those, and never moves them.</p>
 <p>The same layout on all three, and the same two rules everywhere:</p>
 <ul>
 <li><strong>The manifest is written last.</strong> A push interrupted halfway leaves a
@@ -2667,25 +2675,40 @@ directory beside the encrypted ones — and copying those would put a plaintext
 database dump on a second machine.</p>
 <h2 id="several-installations-on-one-target">Several installations on one target<a class="headerlink" href="#several-installations-on-one-target" title="Permanent link">&para;</a></h2>
 <p>A target can hold the backups of several installations, for example when every
-machine in a fleet is given the same URL. Retention on the target counts and
-removes only the installation's own backups: those whose manifest names its
-installation id and product. A backup whose manifest names no installation is
-never removed.</p>
-<p>Two things are still shared:</p>
+machine in a fleet is given the same URL. Each installation writes under its
+own prefix, so two that back up in the same second keep both backups.</p>
+<p>On a machine with an installation, every command reads only that
+installation's backups: <code>backup list --remote</code>, <code>backup fetch</code>,
+<code>backup verify --remote</code>, <code>backup target list</code>, <code>doctor</code>'s target checks and
+retention. It reads its prefix, and the backups at the target's root whose
+manifest names its installation id and product. A backup in both places is
+one backup: it is listed once, read from the prefix, and retention removes
+both copies. A backup whose manifest names no installation is never read or
+removed. <code>--installation</code> on such a machine can only name its own
+installation.</p>
+<p>On a machine with no installation, the same commands find the installations
+a target holds under <code>backups/</code>:</p>
 <ul>
-<li><strong>Backup ids.</strong> An id is the second the backup was taken, so two
-  installations that back up in the same second write into one directory, and
-  the second push replaces the first's files.</li>
-<li><strong>Credentials.</strong> Retention lists, reads and deletes at the target's root, so
-  no credential can be limited to one installation's backups.</li>
+<li><code>backup list --remote</code> and <code>backup verify --remote</code> cover every
+  installation, and the listing names each backup's installation.</li>
+<li><code>backup fetch</code> and <code>installation import --from-backup</code> use the only
+  installation, when the target holds one. With several, they refuse and name
+  each one with its newest backup. Pass <code>--installation &lt;id&gt;</code>, or a backup id
+  that only one installation holds.</li>
+<li>With <code>--installation &lt;id&gt;</code> and <code>--product &lt;name&gt;</code> together, nothing under
+  <code>backups/</code> is listed to find that installation's prefix.</li>
 </ul>
-<p>To avoid both, give each installation a target with a prefix of its own, such
-as <code>s3://bucket/fleet/backups/&lt;machine&gt;</code>. The manager lists only one level under
-a target's root, so installations with separate prefixes never see each other's
-backups, and each credential can be limited to its prefix.</p>
-<p>An installation re-created with <code>init</code> gets a new installation id. Its
-retention does not count the backups its predecessor left on the target, so
-remove those by hand or with a lifecycle rule.</p>
+<p><code>installation import --from-backup</code> always reads this way, <code>--force</code> included,
+because it replaces the installation on the machine.</p>
+<p>Every read also lists the target's root, for the backups older managers wrote
+there. A credential limited to one installation's prefix cannot do that, so
+until the root no longer has to be read, give each installation a credential
+that can list the whole target.</p>
+<p>An installation re-created with <code>init</code> gets a new installation id, and so a
+new prefix. It no longer sees the backups its predecessor left, and its
+retention does not count them. Read them with
+<code>installation import --from-backup --installation &lt;old-id&gt;</code>, or remove them by
+hand or with a lifecycle rule.</p>
 <h2 id="recovering-an-identity-without-downloading-the-backup">Recovering an identity without downloading the backup<a class="headerlink" href="#recovering-an-identity-without-downloading-the-backup" title="Permanent link">&para;</a></h2>
 <p>Every backup carries the deployment's identity, and reading it does not require
 fetching the archive around it:</p>
@@ -2703,6 +2726,8 @@ that name.</p>
 <p><code>--credentials-file</code> exists for the circle a rebuilt machine is in: the bucket
 credentials are in the secret state, the secret state is in the backup, and the
 backup is in the bucket.</p>
+<p>Recover with this release or later. A manager older than 0.20.0 looks only at
+the target's root, so it does not see a backup this one pushed.</p>
 <h2 id="hardening-a-bucket">Hardening a bucket<a class="headerlink" href="#hardening-a-bucket" title="Permanent link">&para;</a></h2>
 <p>Give the manager <code>PutObject</code> and <code>GetObject</code>, withhold <code>DeleteObject</code>, run with
 <code>--no-prune-remote</code>, and let the bucket's own lifecycle rules do retention. The

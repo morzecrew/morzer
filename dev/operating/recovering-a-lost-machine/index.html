@@ -2705,6 +2705,12 @@ identity you are about to read is the only place it is written down.</p>
 <p><code>--credentials-file</code> breaks a circle: the bucket credentials live in the secret
 state, the secret state is in the backup, and the backup is in the bucket. An
 operator with an access key can start from outside it.</p>
+<p>When the target holds the backups of several installations, as one a whole
+fleet shares does, the import refuses and names each installation with its
+newest backup. Pass the one you are rebuilding with <code>--installation &lt;id&gt;</code>.</p>
+<p>Recover with this release or later. A manager older than 0.20.0 looks only at
+the target's root, and does not see the backups this one pushed under
+<code>backups/&lt;product&gt;/&lt;installation-id&gt;/</code>.</p>
 <p>From a backup already on this machine — one you fetched, or copied off a disk:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>--product<span class="w"> </span>demo<span class="w"> </span>installation<span class="w"> </span>import<span class="w"> </span>--from-backup<span class="w"> </span>--identity<span class="w"> </span>~/recovery.key
 </code></pre></div>

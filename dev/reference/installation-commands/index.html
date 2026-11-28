@@ -3026,6 +3026,10 @@ carries one.</p>
 <td>Credentials for <code>--target</code>, for when the secret store that held them is on the machine that died.</td>
 </tr>
 <tr>
+<td><code>--installation</code></td>
+<td>The installation whose backups to read on <code>--target</code>, when it holds several. Without it, a target holding several is refused, unless the backup id names one only one of them holds. See <a href="../backup-targets/#several-installations-on-one-target">several installations on one target</a>.</td>
+</tr>
+<tr>
 <td><code>--mode</code></td>
 <td>Rebuild as a sandbox with <code>dev</code>, which also <strong>drops the export's backup targets</strong>. Omitted keeps whatever the export was; a sandbox can never be imported as production. See <a href="../../operating/unattended-updates/#dev-mode-a-machine-that-is-a-sandbox-from-birth">dev mode</a>.</td>
 </tr>
