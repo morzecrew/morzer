@@ -1,0 +1,190 @@
+package suite
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/test/fakes"
+)
+
+// RFC 0062 P2: a target read only under the installation's prefix, for a
+// credential limited to it.
+
+// scopedTarget gives h an installation whose one target refuses every listing
+// above the installation's prefix, as a credential limited to it does. The
+// target is recorded prefix-only when marked is set.
+func scopedTarget(t *testing.T, h *harness, marked bool) (domain.Installation, *fakes.BackupTarget) {
+	t.Helper()
+	fake := fakes.NewBackupTarget()
+	h.Deps.Targets, h.Deps.Objects = fake, fake
+	h.Backup.Root = filepath.Join(h.Root, "var", "backups")
+	require.NoError(t, os.MkdirAll(h.Backup.Root, 0o700))
+
+	inst := h.install()
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "memory:///backups", PrefixOnly: marked}}
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	fake.ListableUnder = filepath.Join("/backups", domain.BackupsPrefix, inst.Product, inst.ID)
+	return inst, fake
+}
+
+// TestAPrefixOnlyTargetIsNeverReadAtItsRoot. Every reader on the machine, and
+// retention, works with a credential that cannot list the root.
+func TestAPrefixOnlyTargetIsNeverReadAtItsRoot(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, _ := scopedTarget(t, h, true)
+	inst.Policy.RetainBackups = 1
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+
+	backUp(t, h, true)
+	newest := backUp(t, h, true)
+
+	listed, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+	require.Len(t, listed, 1, "retention did not prune under the prefix")
+	assert.Equal(t, newest, listed[0].Manifest.ID)
+
+	_, err = ops.VerifyRemote(ctx, h.Deps, ops.FetchOptions{})
+	require.NoError(t, err)
+
+	statuses, err := ops.TargetList(ctx, h.Deps)
+	require.NoError(t, err)
+	require.Len(t, statuses, 1)
+	assert.True(t, statuses[0].Reachable, "backup target list read the root: %s", statuses[0].Error)
+	assert.True(t, statuses[0].PrefixOnly)
+
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	for _, id := range []string{"backup.target-reachable", "backup.target-freshness"} {
+		check := findCheck(t, report, id)
+		assert.Equal(t, string(events.CheckOK), check.Status, "%s: %s", id, check.Message)
+	}
+
+	require.NoError(t, os.RemoveAll(h.Backup.Dir(newest)))
+	_, err = ops.FetchRemote(ctx, h.Deps, ops.FetchOptions{})
+	require.NoError(t, err)
+}
+
+// TestATargetNotMarkedFailsOnACredentialLimitedToItsPrefix. Its root is read
+// too, and a refused root listing is an error naming the flag: never a shorter
+// list, which nothing downstream could tell from a whole one.
+func TestATargetNotMarkedFailsOnACredentialLimitedToItsPrefix(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	scopedTarget(t, h, false)
+
+	_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "--prefix-only")
+
+	_, err = ops.VerifyRemote(ctx, h.Deps, ops.FetchOptions{})
+	require.Error(t, err)
+	_, err = ops.FetchRemote(ctx, h.Deps, ops.FetchOptions{})
+	require.Error(t, err)
+
+	statuses, err := ops.TargetList(ctx, h.Deps)
+	require.NoError(t, err)
+	assert.False(t, statuses[0].Reachable, "a target whose root was refused read as reachable")
+}
+
+// TestTargetAddProbesTheWayTheTargetWillBeRead. With --prefix-only the prefix
+// is the whole probe, so a credential limited to it passes; without, the root
+// is probed too, and the refusal names the flag.
+func TestTargetAddProbesTheWayTheTargetWillBeRead(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, _ := scopedTarget(t, h, false)
+	inst.Backup.Targets = nil
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+	add := func(prefixOnly bool) error {
+		_, err := ops.TargetAdd(ctx, h.Deps, ops.TargetAddOptions{URL: "memory:///backups", PrefixOnly: prefixOnly})
+		return err
+	}
+
+	err := add(false)
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "--prefix-only")
+
+	require.NoError(t, add(true))
+	saved, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.Len(t, saved.Backup.Targets, 1)
+	assert.True(t, saved.Backup.Targets[0].PrefixOnly, "the setting was not recorded")
+}
+
+// TestPrefixOnlyOnATargetNoInstallationRecords. A rebuilt machine with a
+// scoped credential names the installation, and reads its prefix alone.
+func TestPrefixOnlyOnATargetNoInstallationRecords(t *testing.T) {
+	ctx := context.Background()
+	origin := newHarness(t)
+	inst, fake := scopedTarget(t, origin, true)
+	backUp(t, origin, false)
+
+	rebuilt := newHarness(t)
+	rebuilt.Deps.Targets, rebuilt.Deps.Objects = fake, fake
+	from := ops.TargetOptions{
+		URL: "memory:///backups", Installation: inst.ID, Product: inst.Product, PrefixOnly: true,
+	}
+
+	listed, err := ops.ListRemote(ctx, rebuilt.Deps, from)
+	require.NoError(t, err)
+	assert.Len(t, listed, 1)
+
+	from.PrefixOnly = false
+	_, err = ops.ListRemote(ctx, rebuilt.Deps, from)
+	require.Error(t, err, "the root was read without --prefix-only")
+	assert.Contains(t, domain.AsError(err).Hint, "--prefix-only")
+
+	from.PrefixOnly, from.Installation, from.Product = true, "", ""
+	_, err = ops.ListRemote(ctx, rebuilt.Deps, from)
+	require.Error(t, err, "backups/ was listed under a credential limited to one prefix")
+	assert.Contains(t, domain.AsError(err).Hint, "--installation")
+}
+
+// TestPrefixOnlyNeedsATarget. A configured target carries its own setting.
+func TestPrefixOnlyNeedsATarget(t *testing.T) {
+	h := newHarness(t)
+	scopedTarget(t, h, false)
+	_, err := ops.ListRemote(context.Background(), h.Deps, ops.TargetOptions{PrefixOnly: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--prefix-only needs --target")
+}
+
+// TestTheExportCarriesPrefixOnly. A rebuilt machine reads its targets as the
+// lost one did.
+func TestTheExportCarriesPrefixOnly(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	recoveryPath, recoveryPub := generateRecoveryKey(t)
+	origin := initOriginMachine(t, ctx, recoveryPub)
+
+	inst, err := origin.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "file:///srv/offsite", PrefixOnly: true}}
+	require.NoError(t, origin.Deps.State.SaveInstallation(ctx, inst))
+
+	exportPath := filepath.Join(t.TempDir(), "demo.export.yaml")
+	_, err = ops.Export(ctx, origin.Deps, ops.ExportOptions{Path: exportPath})
+	require.NoError(t, err)
+	export, err := ops.LoadExport(exportPath)
+	require.NoError(t, err)
+
+	rebuilt := newMachine(t, t.TempDir())
+	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+		SourcePath: exportPath, Export: export, IdentityFile: recoveryPath,
+	})
+	require.NoError(t, err)
+	imported, err := rebuilt.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.Len(t, imported.Backup.Targets, 1)
+	assert.True(t, imported.Backup.Targets[0].PrefixOnly,
+		"the rebuilt machine would read the root its credential cannot list")
+}

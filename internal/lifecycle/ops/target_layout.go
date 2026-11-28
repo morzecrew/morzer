@@ -66,7 +66,13 @@ func installationKey(m ports.BackupManifest) string { return m.Product + "/" + m
 //
 // An owner that names no prefix outright finds the prefixes first, from the
 // keys under `backups/` (§5.4).
-func (d *Deps) readBackups(ctx context.Context, root ports.TargetRef, owner backupOwner) ([]targetBackup, error) {
+//
+// A prefix-only target is never read at the root (decision 3), so a credential
+// limited to the prefix reads it, and the backups an older manager left there
+// are not listed, fetched or pruned.
+func (d *Deps) readBackups(
+	ctx context.Context, root ports.TargetRef, owner backupOwner, prefixOnly bool,
+) ([]targetBackup, error) {
 	var places []ports.TargetRef
 	if owner.complete() {
 		ref, err := installationTarget(root, owner.Product, owner.InstallationID)
@@ -81,13 +87,26 @@ func (d *Deps) readBackups(ctx context.Context, root ports.TargetRef, owner back
 		}
 		places = append(places, found...)
 	}
-	places = append(places, root)
+	if !prefixOnly {
+		places = append(places, root)
+	}
 
 	var out []targetBackup
 	index := map[string]int{}
-	for _, place := range places {
+	for i, place := range places {
 		manifests, err := d.Targets.List(ctx, place)
 		if err != nil {
+			if !prefixOnly && i == len(places)-1 {
+				// Everything above it answered, so this is the one
+				// listing a credential limited to the prefix refuses.
+				// Never a shorter list: nothing downstream can tell
+				// one from a whole one.
+				return nil, domain.BackupError(err,
+					"cannot list the root of %s, where older managers kept backups", root).
+					WithHint("if its credential is limited to this installation's prefix, read it " +
+						"only there: `morzer backup target add --prefix-only` for a configured " +
+						"target, or --prefix-only with --target")
+			}
 			return nil, err
 		}
 		for _, m := range manifests {
@@ -132,7 +151,10 @@ func (d *Deps) installationsOn(ctx context.Context, root ports.TargetRef, owner 
 	}
 	keys, err := d.Objects.ObjectKeys(ctx, root, prefix)
 	if err != nil {
-		return nil, err
+		return nil, domain.BackupError(err,
+			"cannot list %s/ on %s to find the installations it holds", prefix, root).
+			WithHint("name one with --installation <id> and --product <name>, which reads " +
+				"its prefix outright")
 	}
 
 	seen := map[string]bool{}
@@ -319,4 +341,32 @@ func ownedBackup(inst domain.Installation, ref ports.BackupRef) error {
 		ref.ID, m.InstallationID, m.Product, inst.ID).
 		WithHint("it was taken before this installation was replaced; a copy under this " +
 			"installation's prefix would be one no reader offers, so it is not pushed")
+}
+
+// prefixOnly is whether a target is read only under the installation's
+// prefix: as the installation records it, or as --prefix-only says (RFC 0062
+// decision 15). The flag can only narrow a read, so it is honoured for a
+// configured target too.
+func prefixOnly(targets []domain.BackupTargetConfig, ref ports.TargetRef, flag bool) bool {
+	if flag {
+		return true
+	}
+	for _, cfg := range targets {
+		parsed, err := ports.TargetURL(cfg.URL)
+		if err == nil && parsed.Canonical() == ref.Canonical() {
+			return cfg.PrefixOnly
+		}
+	}
+	return false
+}
+
+// prefixOnlyFor answers prefixOnly for the targets a read-only command
+// addresses. The installation is read for its settings when it can be, which
+// is not on a machine being recovered.
+func (d *Deps) prefixOnlyFor(ctx context.Context, opts TargetOptions) func(ports.TargetRef) bool {
+	var configured []domain.BackupTargetConfig
+	if inst, err := d.loadInstallation(ctx); err == nil {
+		configured = inst.Backup.Targets
+	}
+	return func(ref ports.TargetRef) bool { return prefixOnly(configured, ref, opts.PrefixOnly) }
 }

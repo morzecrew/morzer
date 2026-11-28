@@ -2071,7 +2071,11 @@ func (d *Deps) checkBackupTargets(inst domain.Installation, expectsOffMachine bo
 					problems = append(problems, fmt.Sprintf("%s (%s)", s.URL, s.Error))
 					continue
 				}
-				reached = append(reached, fmt.Sprintf("%s: %d backup(s)", s.URL, s.Backups))
+				where := s.URL
+				if s.PrefixOnly {
+					where += " (prefix only)"
+				}
+				reached = append(reached, fmt.Sprintf("%s: %d backup(s)", where, s.Backups))
 			}
 
 			if len(problems) > 0 {

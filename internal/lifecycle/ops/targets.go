@@ -163,7 +163,7 @@ func targetSummary(refs []ports.TargetRef) string {
 func (d *Deps) remoteRetention(
 	ctx context.Context, inst domain.Installation, ref ports.TargetRef, policy ports.RetentionPolicy,
 ) ([]string, error) {
-	backups, err := d.readBackups(ctx, ref, ownerOf(inst))
+	backups, err := d.readBackups(ctx, ref, ownerOf(inst), prefixOnly(inst.Backup.Targets, ref, false))
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +206,10 @@ type TargetStatus struct {
 
 	// Latest is the newest backup on the target.
 	Latest string `json:"latest,omitempty"`
+
+	// PrefixOnly is whether the target is read only under the
+	// installation's prefix (RFC 0062 decision 3).
+	PrefixOnly bool `json:"prefix_only,omitempty"`
 }
 
 // TargetStatuses probes every configured target.
@@ -216,7 +220,7 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 	out := make([]TargetStatus, 0, len(inst.Backup.Targets))
 
 	for _, cfg := range inst.Backup.Targets {
-		status := TargetStatus{URL: cfg.URL}
+		status := TargetStatus{URL: cfg.URL, PrefixOnly: cfg.PrefixOnly}
 
 		ref, err := d.resolveTarget(ctx, cfg)
 		if err != nil {
@@ -227,7 +231,7 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 
 		// This installation's backups only, in both layouts (RFC 0062
 		// decision 4): another machine's newest is not this one's latest.
-		backups, err := d.readBackups(ctx, ref, ownerOf(inst))
+		backups, err := d.readBackups(ctx, ref, ownerOf(inst), cfg.PrefixOnly)
 		if err != nil {
 			status.Error = domain.AsError(err).Message
 			out = append(out, status)
@@ -252,6 +256,10 @@ type TargetAddOptions struct {
 
 	// Credentials names a secret holding the target's credential document.
 	Credentials string
+
+	// PrefixOnly records that the target is never read at its root (RFC
+	// 0062 decision 3).
+	PrefixOnly bool
 }
 
 // TargetAdd records a new place this deployment's backups are kept.
@@ -278,24 +286,21 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 			WithHint("run `morzer backup target list` to see them all")
 	}
 
-	cfg := domain.BackupTargetConfig{URL: ref.String(), Credentials: opts.Credentials}
+	cfg := domain.BackupTargetConfig{URL: ref.String(), Credentials: opts.Credentials, PrefixOnly: opts.PrefixOnly}
 	resolved, err := d.resolveTarget(ctx, cfg)
 	if err != nil {
 		return Result{}, err
 	}
-	// Probed the way it will be read: this installation's prefix and the
-	// root (RFC 0062 §5.3).
-	if _, err := d.readBackups(ctx, resolved, ownerOf(inst)); err != nil {
-		return Result{}, domain.BackupError(err, "the backup target %s does not answer", ref).
-			WithHint("it was not added; a target that cannot be reached fails " +
-				"every backup at the push step")
-	}
 
-	// The reachability check above runs either way -- it reads and mutates
-	// nothing -- so a dry run still tells an operator whether the target they
-	// are about to add actually answers, which is the only question worth
-	// asking before adding one.
+	// The reachability check runs either way -- it reads and mutates nothing
+	// -- so a dry run still tells an operator whether the target they are
+	// about to add actually answers, which is the only question worth asking
+	// before adding one. Without the lock here; the real add probes again
+	// inside it.
 	if opts.DryRun {
+		if err := d.probeTarget(ctx, inst, resolved, cfg); err != nil {
+			return Result{}, err
+		}
 		return Result{
 			Summary: fmt.Sprintf("would add backup target %s, which answers", ref),
 			Data:    cfg,
@@ -328,6 +333,13 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 			if alreadyATarget(current, ref) {
 				return domain.Usage("%s is already a backup target", ref).
 					WithHint("run `morzer backup target list` to see them all")
+			}
+			// Probed against the installation read here, the one the
+			// target is added to: the prefix probed is the one it
+			// will be read under, which with --prefix-only is the
+			// whole probe.
+			if err := d.probeTarget(ctx, current, resolved, cfg); err != nil {
+				return err
 			}
 			current.Backup.Targets = append(current.Backup.Targets, cfg)
 			if err := d.saveInstallation(ctx, current); err != nil {
@@ -368,6 +380,24 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 		Summary: fmt.Sprintf("backup target %s added; the next backup will be copied there", ref),
 		Data:    cfg,
 	}, nil
+}
+
+// probeTarget reads a target the way it will be read: this installation's
+// prefix, and the root unless it is prefix-only (RFC 0062 §5.3).
+func (d *Deps) probeTarget(
+	ctx context.Context, inst domain.Installation, resolved ports.TargetRef, cfg domain.BackupTargetConfig,
+) error {
+	if _, err := d.readBackups(ctx, resolved, ownerOf(inst), cfg.PrefixOnly); err != nil {
+		// The reason a read gives, when it gives one: a root the
+		// credential cannot list names --prefix-only.
+		hint := "a target that cannot be reached fails every backup at the push step"
+		if inner := domain.AsError(err).Hint; inner != "" {
+			hint = inner
+		}
+		return domain.BackupError(err, "the backup target %s does not answer", resolved).
+			WithHint("it was not added; %s", hint)
+	}
+	return nil
 }
 
 // alreadyATarget reports whether this installation already keeps backups there.
@@ -504,6 +534,10 @@ type TargetOptions struct {
 	// chose one: the paths fall back to a placeholder when nobody did.
 	Installation string
 	Product      string
+
+	// PrefixOnly reads a target named with URL only under the prefix, as
+	// a configured target's own setting does (RFC 0062 decision 15).
+	PrefixOnly bool
 }
 
 // RemoteBackup is one backup on one target.
@@ -522,6 +556,13 @@ type RemoteBackup struct {
 func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.TargetRef, error) {
 	if d.Targets == nil {
 		return nil, domain.Internal(nil, "no backup target registry was wired")
+	}
+	// A configured target carries its own setting, so the flag has nothing
+	// to apply to without one named (logs/rfc-0062-p2.md).
+	if opts.PrefixOnly && opts.URL == "" {
+		return nil, domain.Usage("--prefix-only needs --target").
+			WithHint("a configured target is read as `backup target add --prefix-only` " +
+				"recorded it; name another with --target to read it only under the prefix")
 	}
 
 	if opts.URL != "" {
@@ -586,10 +627,11 @@ func ListRemote(ctx context.Context, d *Deps, opts TargetOptions) ([]RemoteBacku
 	if err != nil {
 		return nil, err
 	}
+	only := d.prefixOnlyFor(ctx, opts)
 
 	var out []RemoteBackup
 	for _, target := range targets {
-		backups, err := d.readBackups(ctx, target, owner)
+		backups, err := d.readBackups(ctx, target, owner, only(target))
 		if err != nil {
 			return nil, err
 		}
@@ -622,10 +664,11 @@ func VerifyRemote(ctx context.Context, d *Deps, opts FetchOptions) (Result, erro
 	if err != nil {
 		return Result{}, err
 	}
+	only := d.prefixOnlyFor(ctx, opts.TargetOptions)
 
 	var checked int
 	for _, target := range targets {
-		backups, err := d.readBackups(ctx, target, owner)
+		backups, err := d.readBackups(ctx, target, owner, only(target))
 		if err != nil {
 			return Result{}, err
 		}
@@ -683,7 +726,7 @@ func FetchRemote(ctx context.Context, d *Deps, opts FetchOptions) (Result, error
 		return Result{}, err
 	}
 
-	choice, err := findRemote(ctx, d, targets, owner, opts.BackupID)
+	choice, err := findRemote(ctx, d, targets, owner, opts.BackupID, d.prefixOnlyFor(ctx, opts.TargetOptions))
 	if err != nil {
 		return Result{}, err
 	}
@@ -1000,10 +1043,11 @@ func readFetchedManifest(dir string) (ports.BackupManifest, error) {
 // the targets, pickBackup refuses rather than guess (RFC 0062 decision 5).
 func findRemote(
 	ctx context.Context, d *Deps, targets []ports.TargetRef, owner backupOwner, id string,
+	only func(ports.TargetRef) bool,
 ) (remoteChoice, error) {
 	var listed []remoteChoice
 	for _, target := range targets {
-		backups, err := d.readBackups(ctx, target, owner)
+		backups, err := d.readBackups(ctx, target, owner, only(target))
 		if err != nil {
 			return remoteChoice{}, err
 		}
