@@ -898,6 +898,8 @@ only thing that notices rot on a target.
 Omitting the id means something different in each mode: locally it verifies the
 most recent backup, and with `--remote` it verifies **every** backup of this
 installation on every configured target, which is what a scheduled check wants.
+On a machine with no installation, it verifies every installation's backups on
+the target it is given, unless `--installation` names one.
 
 | Flag | Meaning |
 | --- | --- |
