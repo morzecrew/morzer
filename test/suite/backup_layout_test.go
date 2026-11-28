@@ -343,6 +343,29 @@ func TestAFetchByIDDoesNotNeedEveryTargetToAnswer(t *testing.T) {
 	assert.Contains(t, fetched.Summary, id)
 }
 
+// TestAPushRefusesABackupOfAnotherInstallation. After an import replaces the
+// installation here, the replaced one's backups are still on the machine. One
+// pushed under this installation's prefix would sit where no reader offers it,
+// since its manifest names the other.
+func TestAPushRefusesABackupOfAnotherInstallation(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, offsite := h.withTargets(t)
+	result, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual", Verify: true, Push: false})
+	require.NoError(t, err)
+	ref, ok := result.Data.(ports.BackupRef)
+	require.True(t, ok)
+
+	inst.ID = "inst_01REPLACEDREPLACEDREPLACE"
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+
+	_, err = ops.Push(ctx, h.Deps, ops.PushOptions{BackupID: ref.ID})
+	require.Error(t, err, "another installation's backup was pushed under this one's prefix")
+	assert.Contains(t, err.Error(), "inst_01TESTINSTALLATION")
+	_, statErr := os.Stat(filepath.Join(offsite, domain.BackupsPrefix))
+	assert.True(t, os.IsNotExist(statErr), "the refused push wrote to the target")
+}
+
 // TestAMachineWhoseInstallationCannotBeReadDoesNotReadAsOneWithNone. Its
 // backups are on the target, or none are yet; read as a machine with no
 // installation, a fetch took a neighbour's newest because it was the only

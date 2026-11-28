@@ -2,7 +2,10 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -266,6 +269,9 @@ func pickBackup(listed []remoteChoice, id string) (remoteChoice, error) {
 func (d *Deps) pushInstallationBackup(
 	ctx context.Context, inst domain.Installation, target ports.TargetRef, ref ports.BackupRef,
 ) (ports.RemoteRef, error) {
+	if err := ownedBackup(inst, ref); err != nil {
+		return ports.RemoteRef{}, err
+	}
 	dest, err := installationTarget(target, inst.Product, inst.ID)
 	if err != nil {
 		return ports.RemoteRef{}, err
@@ -288,4 +294,29 @@ func lookedUnder(o backupOwner) string {
 	default:
 		return "under " + domain.BackupsPrefix + "/"
 	}
+}
+
+// ownedBackup refuses to push a backup whose manifest names another
+// installation. One taken before an import replaced the installation here is
+// still on the machine, and under this installation's prefix it would sit
+// where no reader offers it, since readers keep only the manifests that name
+// their installation.
+func ownedBackup(inst domain.Installation, ref ports.BackupRef) error {
+	path := filepath.Join(ref.Path, ports.BackupManifestFileName)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return domain.BackupError(err, "cannot read the manifest of backup %s", ref.ID)
+	}
+	var m ports.BackupManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return domain.BackupError(err, "backup %s has no valid manifest at %s", ref.ID, path)
+	}
+	if m.InstallationID == inst.ID && m.Product == inst.Product {
+		return nil
+	}
+	return domain.BackupError(nil,
+		"backup %s belongs to installation %s of %s, not to this machine's, %s",
+		ref.ID, m.InstallationID, m.Product, inst.ID).
+		WithHint("it was taken before this installation was replaced; a copy under this " +
+			"installation's prefix would be one no reader offers, so it is not pushed")
 }
