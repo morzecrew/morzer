@@ -17,8 +17,8 @@ against putting a number anywhere it has to be maintained.
 A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
-**Being listed here is not the same as being scheduled.** Of the entries below,
-only **0023** has work anybody can pick up: 0027 and 0031 have each shipped
+**Being listed here is not the same as being scheduled.** None of the entries
+below has work anybody can pick up: 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -26,46 +26,6 @@ building P2 is the correct outcome. Each
 bullet says which it is, because 🚧 in the table cannot: the status records that a
 phase shipped, and a reader deciding what to work on needs the other half.
 
-- **[0023 — Runtimes beyond Compose](0023-runtimes-beyond-compose.md).** P1a
-  shipped: the leak inventory and the boundary checker. **P1b is two-thirds
-  answered.** A rootless Podman host settled §12 items 5 and 6 — 0010's volume
-  capture names no host path, so rootless storage roots break nothing, and
-  0011's registry is reachable over plain HTTP with `--tls-verify=false`.
-  **Item 4 is measured as of 2026-08-18, and P1b is complete.** It asked what a
-  tmpfs holds at boot; the answer is nothing, always, which turned out not to be
-  the question — the ordering decides it, and `EnvironmentFile=-` is what makes a
-  misconfigured boot report success (decisions 21 and 22). **P3 is no longer gated.**
-  **P2 is partly shipped**: the manifest gained `runtimes:` with `runtime:`
-  deprecated and still read, decision 8 resolved against the option §4.1
-  preferred, and the runtime fixed at `init` at installation schema 9. `import`
-  now refuses a runtime this manager cannot drive, `doctor` reports the one an
-  installation is fixed to, and the `tools.Docker` leak is closed by an optional
-  capability rather than a rename — there was no name in it to rename.
-  **P2 is complete but for one thing.** Its last item turned out to be a data
-  path rather than a tidy-up: `runtimes:` could not express a project while the
-  deprecated block's default supplied one, so the documented migration renamed
-  every volume of any deployment whose project was not its product name.
-  Runtimes now take an opaque `options` map, the installation records what it
-  was created with and refuses a release that changes it, and
-  `<PRODUCT>_COMPOSE_PROJECT` is supplied by the runtime rather than promised by
-  the core hook ABI. The leak inventory is **17**, down from 19 at P1.
-  **P2 is complete.** The deprecation of `runtime:` finally said something: it
-  would stop being read in **0.4.0**, and `release verify`, `init` and `update` said so
-  — no other command does, because a manifest the operator did not write and
-  cannot change is not something to be told about on every invocation. The
-  scaffold, which had been emitting the deprecated block all along, now writes
-  `runtimes:` and declares the manager version it needs. That declaration is what
-  exposed a manager built between tags understating its own version badly enough
-  to refuse the bundle its own scaffold had just written. ~~**What remains of this
-  RFC is P3, the Quadlet adapter, and the two phases behind it** — an acceptance
-  stage and the report that says whether the port survived being implemented
-  twice, which is the question the RFC was opened to answer.~~ **The removal came
-  early**: `runtime:` stops being read in **0.3.0**, not 0.4.0, because the
-  window 0.4.0 was buying turned out never to have existed — no released manager
-  reads `runtimes:`, so no version reads both (decision 23). **P3 shipped
-  2026-11-27**: a layout for an installation of a user's own, then the Quadlet
-  adapter, wired in and loading a bundle's images (decisions 33–61). **What
-  remains is P4**, a rootless Podman acceptance stage, and P5, the report.
 - **[0024 — The support bundle](0024-the-support-bundle.md).** ✅ Complete. The
   inventory, the archive, redaction proved against seeded values, `support
   redact --check`, an archive encrypted to the vendor and unreadable by the
@@ -148,7 +108,7 @@ number in the filename in sync.
 | [0020](0020-several-installations-on-one-machine.md) | Several installations on one machine | ✅ Complete | One machine holding more than one installation: saying which are there, and refusing to guess which one a command was meant for. |
 | [0021](0021-into-the-running-deployment.md) | Into the running deployment | ✅ Complete | The commands for when the deployment is running and something is wrong — logs, process state, resource use, and a command inside a container. |
 | [0022](0022-bootstrapping-the-manager.md) | Bootstrapping the manager | ✅ Complete | Getting the manager onto a machine in the first place: an install script that verifies what it downloaded, and instructions somebody has run. |
-| [0023](0023-runtimes-beyond-compose.md) | Runtimes beyond Compose | 🚧 In progress | Grading the runtime port by writing a second implementation of it — rootless Podman with Quadlet — on the theory that a port with one adapter is a guess rather than an abstraction. |
+| [0023](0023-runtimes-beyond-compose.md) | Runtimes beyond Compose | ✅ Complete | Grading the runtime port by writing a second implementation of it — rootless Podman with Quadlet — on the theory that a port with one adapter is a guess rather than an abstraction. |
 | [0024](0024-the-support-bundle.md) | The support bundle | ✅ Complete | One redacted archive an operator can hand to a stranger, because every command a vendor has runs before the bundle leaves their machine and none after. |
 | [0025](0025-attesting-an-installation.md) | Attesting an installation | ✅ Complete | Making the manager's evidence leave the machine as a signed statement, and binding the feature to a verifier that can fail for a reason other than corruption. |
 | [0026](0026-fleet-as-a-read-model.md) | Fleet as a read model | ✅ Complete | Seeing many machines without a control plane: each publishes one signed row to a bucket, the reader can never act, and a roster names who is expected and which key each signs with. |
