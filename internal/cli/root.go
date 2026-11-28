@@ -1350,6 +1350,16 @@ func (a *App) attachBackupEngine(ctx context.Context, opts ...backupEngineOption
 	return nil
 }
 
+// chosenProduct is the product the operator named, or "" when nobody did. The
+// paths fall back to a placeholder then, which names no installation's backups
+// on a target (logs/rfc-0062-p1.md).
+func (a *App) chosenProduct() string {
+	if a.Flags.product != "" {
+		return a.Flags.product
+	}
+	return os.Getenv(ProductEnv)
+}
+
 // installationChosen reports whether the operator said which installation this
 // command means, by any of the three documented routes.
 //

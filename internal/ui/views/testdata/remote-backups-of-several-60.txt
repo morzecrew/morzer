@@ -1,0 +1,4 @@
+ID                INSTALLATION            TARGET
+20261128T030000Z  demo inst_01AAAAAAAAA…  s3://fleet-backups
+20261128T030000Z  demo inst_01BBBBBBBBB…  s3://fleet-backups
+(release, taken hidden: the terminal is too narrow)

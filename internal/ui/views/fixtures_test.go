@@ -259,6 +259,28 @@ func listFixtures() []fixture {
 			fields: []string{"bkp_01KZP9ZZTKTQE1SS3JRZ", "s3://demo-backups/prod", "1.3.0"},
 		},
 		{
+			// Read on a machine with no installation, from a target two
+			// share: each row names whose it is (RFC 0062 decision 12).
+			name: "remote-backups-of-several",
+			value: []ops.RemoteBackup{
+				{
+					Target: "s3://fleet-backups",
+					Manifest: ports.BackupManifest{
+						ID: "20261128T030000Z", CreatedAt: at, ReleaseVersion: version("1.3.0"),
+						Product: "demo", InstallationID: "inst_01AAAAAAAAAAAAAAAAAAAAAAAA",
+					},
+				},
+				{
+					Target: "s3://fleet-backups",
+					Manifest: ports.BackupManifest{
+						ID: "20261128T030000Z", CreatedAt: at, ReleaseVersion: version("1.3.0"),
+						Product: "demo", InstallationID: "inst_01BBBBBBBBBBBBBBBBBBBBBBBB",
+					},
+				},
+			},
+			fields: []string{"inst_01AAAAAAAAAAAAAAAAAAAAAAAA", "inst_01BBBBBBBBBBBBBBBBBBBBBBBB", "s3://fleet-backups"},
+		},
+		{
 			name: "targets",
 			value: []ops.TargetStatus{
 				{URL: "file:///srv/offsite", Reachable: true, Backups: 4, Latest: "bkp_01KZP9ZZTKTQE1SS3JRZ"},

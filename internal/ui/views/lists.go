@@ -368,25 +368,40 @@ func renderedDoc(d *ui.Doc, files []ports.RenderedFile) *ui.Doc {
 // copies are somewhere else, and a listing that dropped where would answer a
 // different question.
 func remoteBackupsDoc(d *ui.Doc, backups []ops.RemoteBackup) *ui.Doc {
+	// Whose each backup is, once a listing holds more than one
+	// installation's, as one on a machine with none can (RFC 0062
+	// decision 12). A machine's own listing only ever holds its own.
+	owners := map[string]bool{}
+	for _, b := range backups {
+		owners[b.Manifest.Product+"/"+b.Manifest.InstallationID] = true
+	}
+	several := len(owners) > 1
+
 	rows := make([][]string, 0, len(backups))
 	for _, b := range backups {
-		rows = append(rows, []string{
+		row := []string{
 			b.Manifest.ID,
 			b.Manifest.CreatedAt.Format(stamp),
 			b.Manifest.ReleaseVersion.String(),
-			b.Target,
-		})
+		}
+		if several {
+			row = append(row, b.Manifest.Product+" "+b.Manifest.InstallationID)
+		}
+		rows = append(rows, append(row, b.Target))
 	}
 
+	columns := []ui.Column{
+		{Header: "id", Essential: true},
+		{Header: "taken"},
+		{Header: "release"},
+	}
+	if several {
+		columns = append(columns, ui.Column{Header: "installation", Essential: true})
+	}
 	d.Table(0, ui.Table{
-		Columns: []ui.Column{
-			{Header: "id", Essential: true},
-			{Header: "taken"},
-			{Header: "release"},
-			{Header: "target", Essential: true},
-		},
-		Rows:  rows,
-		Empty: "no backups on the target",
+		Columns: append(columns, ui.Column{Header: "target", Essential: true}),
+		Rows:    rows,
+		Empty:   "no backups on the target",
 	})
 	return d
 }
