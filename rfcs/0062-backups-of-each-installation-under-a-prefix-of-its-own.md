@@ -268,6 +268,10 @@ the target holds. It reads the root as well, unless given `--prefix-only`.
   it works. Among root-layout manifests, `--installation` selects those
   naming it (decision 13).
 
+`installation import --from-backup` reads this way on a machine that has an
+installation too, which `--force` lets it replace. The installation it
+replaces does not decide what it reads (decision 17).
+
 ### 5.5 Older managers
 
 A manager older than this release reads only the root. It does not see a
@@ -337,8 +341,9 @@ the build, measured against a populated target (decision 7). A target marked
 - **A command that changes an existing target's settings.** Removing the
   target and adding it again does it.
 - **Reading another installation's backups on a machine with an
-  installation.** Decision 4 leaves it out. The route is
-  `installation import --from-backup --installation <id>`.
+  installation**, with any command but `installation import`. Decision 4
+  leaves it out. Import replaces the installation, so it reads as on a
+  machine with none, and is the route (decision 17).
 
 ## 9. Risks
 
@@ -350,7 +355,7 @@ the build, measured against a populated target (decision 7). A target marked
   filter does not match the predecessor's manifests. Its retention already
   ignores them (#438), and now its reads do too. Accepted: the route back is
   `installation import --from-backup --installation <old-id>`, with `--force`
-  on a machine that has an installation.
+  on a machine that has an installation (decision 17).
 - **A target not marked prefix-only lists its whole root on every read**,
   until decision 7 is settled. Accepted: every read costs that today.
 - **A credential limited to the prefix fails every read on a target not
@@ -387,13 +392,14 @@ recommended.
 | 14 | `ASSUMED` | **Refines decision 3.** `--prefix-only` is a field of the target's configuration, `prefix_only`, so `InstallationSchemaVersion` moves to 24 for the write path, as it has for every field added to the state. The export carries it. No command changes it on an existing target: `backup target remove` deletes nothing on the target, and adding it again with the flag records it. |
 | 15 | `ASSUMED` | **Refines decision 3.** A command reading a target named with `--target` takes the setting of the configured target it matches, as it takes its credentials (`targets.go:505-509`). For a target no installation records, the command takes `--prefix-only` itself. |
 | 16 | `ASSUMED` | **Phasing.** P1, the layout and every reader; P2, `--prefix-only`; P3, #437's docs (§12). P1 alone removes the collisions and the reads across installations, and P2 alone is what scoped credentials need. |
+| 17 | `ASSUMED` | **Refines decisions 4 and 5.** `installation import --from-backup` always reads as on a machine with no installation (§5.4), including with `--force` on a machine that has one. It replaces that installation, so the installation being replaced does not decide which backups it reads. It is the one command on such a machine that reads another installation's backups, and the route §9 gives back to a predecessor's. |
 
 ## 12. Phasing
 
 - **P1 — the layout and the readers.** Push under the prefix, read both
   layouts, retention across both, and the selection on a machine with no
   installation. Also RFC 0009's pointer amendment, the reference and recovery
-  docs, and a changelog entry. Decisions 1, 2, 4–8 and 10–13.
+  docs, and a changelog entry. Decisions 1, 2, 4–8, 10–13 and 17.
 - **P2 — `--prefix-only`.** The target setting, installation schema 24, the
   flag on every command that reads a target, the probe in `backup target add`,
   its docs and a changelog entry. Decisions 3, 14 and 15.
