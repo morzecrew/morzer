@@ -224,9 +224,14 @@ func pickBackup(listed []remoteChoice, id string) (remoteChoice, error) {
 		return remoteChoice{}, domain.BackupError(domain.ErrNotFound, "no such backup")
 	}
 
-	// Newest first across every target. Each target's list already is.
+	// Newest first across every target, ties by id descending, the order
+	// each target's list already has.
 	sort.SliceStable(candidates, func(i, j int) bool {
-		return candidates[i].Manifest.CreatedAt.After(candidates[j].Manifest.CreatedAt.Time)
+		a, b := candidates[i].Manifest, candidates[j].Manifest
+		if a.CreatedAt.Equal(b.CreatedAt.Time) {
+			return a.ID > b.ID
+		}
+		return a.CreatedAt.After(b.CreatedAt.Time)
 	})
 
 	var owners []string
