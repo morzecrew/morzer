@@ -41,14 +41,16 @@ variable that is not here resolves to its `:-` fallback or to empty.
 | `<PRODUCT>_PROFILE` | The active deployment profiles, comma-joined in layering order: one name for one, empty for none. |
 | `<PRODUCT>_DOMAIN` | The canonical domain. **Absent** when the installation has none, so carry a `:-` fallback. |
 
-Two families take their names from your manifest:
+Three families take their names from your release:
 
 | Family | One per | Example |
 | --- | --- | --- |
 | `<PRODUCT>_IMAGE_<NAME>` | entry in `images` | `app` → `${DEMO_IMAGE_APP}` |
 | `<PRODUCT>_PARAM_<NAME>` | entry in [`parameters`](parameters.md) | `http_port` → `${DEMO_PARAM_HTTP_PORT}` |
+| `<PRODUCT>_ENV_FILE_<SERVICE>` | service that takes a secret as a [variable](manifest.md#env) | `app` → `env_file: ${DEMO_ENV_FILE_APP}` |
 
-`-` and `.` in an image name become `_`: `web-ui` is `DEMO_IMAGE_WEB_UI`.
+`-` and `.` in an image or service name become `_`: `web-ui` is
+`DEMO_IMAGE_WEB_UI`.
 Parameter names are already restricted to lowercase, digits and underscores, so
 they only upper-case.
 

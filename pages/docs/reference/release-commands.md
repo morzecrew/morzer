@@ -142,6 +142,13 @@ includes it. One that leaves the bundle, such as a remote one, or whose path
 Compose would interpolate first, is not read, so the services are not checked
 for that bundle.
 
+A secret declaring [`env`](manifest.md#env) is checked against the Compose
+files as well: its services must name `${<PRODUCT>_ENV_FILE_<SERVICE>}` as
+their `env_file`, two services must not map to one variable, and a service's
+`environment:` must not set the same variable, which would win over the file.
+Each such secret also gets a warning, because `docker inspect` prints a
+variable and never a file.
+
 It matters because the alternative is worse: without it, a template with an
 unterminated action passes `verify` and fails during an operator's `apply`,
 part-way through a journaled operation, on a machine belonging to someone who
