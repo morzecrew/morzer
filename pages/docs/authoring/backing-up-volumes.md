@@ -147,8 +147,8 @@ compatibility:
   min_manager_version: "0.20.0"
 ```
 
-Its backups then hold the configuration and the installation export, and are
-accepted. `release verify` refuses the key beside anything that says the
+Its backups then hold the configuration and, when the installation has a
+recovery key, the installation export, and are accepted. `release verify` refuses the key beside anything that says the
 product keeps data, such as a backup hook or a named volume. Declared for a
 product whose data sits on a bind mount, it loses that data without a word, as
 a bind mount always would. See
