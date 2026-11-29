@@ -1,9 +1,11 @@
 # RFC 0064 — A secret delivered as an environment variable
 
-- **Status:** 📝 Draft — Proposed 2026-11-29 from #448, and ruled by the
-  author the same day: decisions 1–5 and 7 as recommended, and decision 6
-  left to the build. Decision 13, found in review, is left to the build too.
-  One PR builds it.
+- **Status:** ✅ Complete — P1 built 2026-11-29. Decisions 16–22 record what
+  the build settled and added, from
+  [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md). ~~📝 Draft —~~ Proposed
+  2026-11-29 from #448, and ruled by the author the same day: decisions 1–5
+  and 7 as recommended, and decision 6 left to the build. Decision 13, found
+  in review, is left to the build too. ~~One PR builds it.~~
 - **Scope:** A field on a secret's declaration, `env`, naming the variable the
   services it lists get its value as, and how each runtime hands the value
   over: a per-service env file morzer renders beside the secret files, named
@@ -291,9 +293,17 @@ Decisions 6 and 13, left to the build.
 | 13 | `OPEN` | **How the env file is written, so each runtime passes a value byte for byte.** Compose interpolates `$` in an unquoted or double-quoted value, and a single-quoted one cannot hold a `'`; Podman's `--env-file` reads a line as it is. The form per runtime, and whether it needs a newer Compose, is decided by the build on real runtimes. A value the chosen form cannot carry is refused when it is set, as a newline is (decision 3). |
 | 14 | `ASSUMED` | `release verify` refuses a service whose Compose `environment:` names a variable an `env` secret delivers to it, since `environment:` wins over `env_file:` even when empty. |
 | 15 | `ASSUMED` | **Refines decision 4.** The re-create covers every path that restarts for a changed secret: `restartDependents` and `config apply`'s `stepRestartForSecrets`, which both call `RestartServices` today. |
+| 16 | `ASSUMED` | *(2026-11-29, from the build)* **Settles decision 13.** The env file is written per runtime: `VAR="value"` with `\`, `"` and `$` escaped by a backslash for Compose, which interpolates an unquoted value, and `VAR=value` as is for Quadlet, since Podman takes the rest of the line literally. A value holding a NUL, a line feed or a carriage return is refused. No newer Compose is needed, and the vendor keeps the short `env_file` syntax. Measured on Compose 5.5.1 and Podman 6.1.1. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 13, attempt 1, 2026-11-29T20:20:52Z, resolved). |
+| 17 | `ASSUMED` | *(2026-11-29, from the build)* **Settles decision 6.** A missing env file is left to fail the Compose command that loads the project: `compose config` and `compose up` refuse it, so nothing starts without its secret, while `required: false` would start the service without it. `apply --startup` renders before anything starts at boot. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 6, attempt 1, 2026-11-29T20:20:52Z, resolved). |
+| 18 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decision 15.** `RestartServices` re-creates the services that take an `env` secret through `Runtime.Up` with `Services` and `ForceRecreate`, and restarts the rest. The runtime port gains no method; the plan's `Recreate` was not needed. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 15, attempt 1, 2026-11-29T20:24:33Z, the port already re-creates). |
+| 19 | `ASSUMED` | *(2026-11-29, from the plan of the build)* **Refines decision 9.** `Deps.RenderSecrets` writes the env files after the secret files, so every render path writes both. A service that takes no `env` secret gets no env file and no `ENV_FILE` variable. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 9, attempt 1, 2026-11-29T20:14:52Z, where the files render). |
+| 20 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decisions 2 and 15.** `ports.RuntimeConfig` gains `EnvFiles`, each service that takes an `env` secret mapped to its env file. The Compose variable is built from it, the Quadlet drop-in reads it, and `RestartServices` re-creates what it names. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 2, attempt 1, 2026-11-29T20:21:32Z, EnvFiles). |
+| 21 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decision 3.** `secret set` and `secret edit` refuse a value no env file can carry before storing it. `config apply` and a desired-state document are refused by their render step, which puts every value back. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 3, attempt 1, 2026-11-29T20:21:32Z, the set paths). |
+| 22 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decision 13.** Each runtime adapter writes its own line through an optional `ports.EnvFileFormatter`. A runtime without one refuses an `env` secret. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 13, attempt 1, 2026-11-29T20:49:02Z, EnvFileFormatter). |
 
 ## 12. Phasing
 
 - **P1 — the field and both runtimes.** The schema field and its rules, the
   env file, the Compose variable and its checks, the Quadlet drop-in, the
   re-create on a change, the docs and a changelog entry. Decisions 1–15.
+  *(2026-11-29: P1 was built.)*
