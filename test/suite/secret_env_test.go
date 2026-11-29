@@ -10,10 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // RFC 0064: a secret a stock image reads from its environment alone reaches it
@@ -61,11 +64,12 @@ func TestEachServiceGetsAnEnvFileOfTheSecretsItTakes(t *testing.T) {
 	require.NoError(t, h.renderEnv(t))
 	app, err := os.ReadFile(envFile(t, h, "app"))
 	require.NoError(t, err)
-	assert.Equal(t, "DB_PASSWORD=p$w'd\"\\x\n", string(app),
+	const dbLine = `DB_PASSWORD="p\$w'd\"\\x"` + "\n" // the Compose form, escaped and quoted
+	assert.Equal(t, dbLine, string(app),
 		"an unset optional secret has no line, so the image's own default applies")
 	db, err := os.ReadFile(envFile(t, h, "db"))
 	require.NoError(t, err)
-	assert.Equal(t, "DB_PASSWORD=p$w'd\"\\x\n", string(db))
+	assert.Equal(t, dbLine, string(db))
 	info, err := os.Stat(envFile(t, h, "app"))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o400), info.Mode().Perm())
@@ -75,7 +79,7 @@ func TestEachServiceGetsAnEnvFileOfTheSecretsItTakes(t *testing.T) {
 	require.NoError(t, h.renderEnv(t))
 	app, err = os.ReadFile(envFile(t, h, "app"))
 	require.NoError(t, err)
-	assert.Equal(t, "DB_PASSWORD=p$w'd\"\\x\nSMTP_PASSWORD=mail-secret\n", string(app), "one line per secret, sorted")
+	assert.Equal(t, dbLine+`SMTP_PASSWORD="mail-secret"`+"\n", string(app), "one line per secret, sorted")
 
 	inst, err := h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
@@ -143,4 +147,15 @@ func envFile(t *testing.T, h *harness, service string) string {
 	path, err := h.Deps.Paths.EnvFile(service)
 	require.NoError(t, err)
 	return path
+}
+
+// The fake stands in for Compose unless told otherwise, so it writes the line
+// each real adapter writes for its runtime; a fake that wrote Podman's form for
+// Compose would bless a file Compose interpolates (#464).
+func TestTheFakeWritesEachRuntimesEnvFileLine(t *testing.T) {
+	const value = `a$HOME'b"c\d`
+	assert.Equal(t, compose.New(nil).EnvFileLine("PW", value), fakes.NewRuntime().EnvFileLine("PW", value))
+	podman := fakes.NewRuntime()
+	podman.RuntimeName = quadlet.Name
+	assert.Equal(t, quadlet.New(nil).EnvFileLine("PW", value), podman.EnvFileLine("PW", value))
 }
