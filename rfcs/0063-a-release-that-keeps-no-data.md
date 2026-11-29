@@ -159,8 +159,10 @@ enough.
 
 A named volume the bundle's files define is refused beside the key too: on
 Compose a key under a file's top-level `volumes:`, read as `ReadBundle` reads
-the files, and on Quadlet a `.volume` unit. Only what the files cannot show,
-such as a remote `include`, is left to §5.4.
+the files, and on Quadlet a `.volume` unit, or a `Volume=` whose source is a
+name rather than a path, which Podman creates as a named volume
+(`quadlet/volumes.go:71-90`). Only what the files cannot show, such as a remote
+`include`, is left to §5.4.
 
 ### 5.3 The backup
 
@@ -210,8 +212,8 @@ the key reads on any manager that reads its schema: nothing in it is new.
   it is refused, naming the key, and so is a floor below 0.20.0 and any value
   but `none`. Red today: the key is unknown.
 - **Volumes in the files.** A Compose file with a top-level `volumes:` entry,
-  and a Quadlet bundle with a `.volume` unit, each fail `release verify` beside
-  the key.
+  a Quadlet bundle with a `.volume` unit, and one with `Volume=cache:/data`,
+  each fail `release verify` beside the key.
 - **The engine.** A release with the key, no hook and no named volume gives a
   backup holding `config` and `export`, and `config` alone on an installation
   with no recovery key. Without the key the same project is
@@ -264,7 +266,7 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 3 | `ASSUMED` | **What it cannot be declared beside.** A `backup` or `restore` operation, `backup.volumes`, `backup.off_machine: expected`, a `migrate` operation, or the database schema keys. `release verify` refuses each. Was `OPEN`; ruled by the author 2026-11-29: as recommended. |
 | 4 | `ASSUMED` | **Named volumes at runtime.** They are captured as usual, and `doctor`'s `backup.volume-coverage` warns that the release says it keeps no data. The declaration cannot hide data. Was `OPEN`; ruled by the author 2026-11-29: as recommended. |
 | 5 | `ASSUMED` | **The floor.** A release declaring the key needs manager 0.20.0, enforced by the manifest's rules as `off_machine`'s is. Was `OPEN`; ruled by the author 2026-11-29: as recommended. |
-| 6 | `ASSUMED` | **Refines decisions 3 and 4.** `release verify` refuses a named volume the bundle's files define beside the key: a key under a Compose file's top-level `volumes:`, read without Docker as `ReadBundle` reads the files, or a Quadlet `.volume` unit. Decision 4 covers what the files cannot show, such as a remote `include`. Decision 4 was ruled on the premise that Compose volumes need Docker to find, which holds only for their resolved names: the files alone define them (`compose/bundle.go:25-34`). |
+| 6 | `ASSUMED` | **Refines decisions 3 and 4.** `release verify` refuses a named volume the bundle's files define beside the key: a key under a Compose file's top-level `volumes:`, read without Docker as `ReadBundle` reads the files, or a Quadlet `.volume` unit or `Volume=` with a name for its source. Decision 4 covers what the files cannot show, such as a remote `include`. Decision 4 was ruled on the premise that Compose volumes need Docker to find, which holds only for their resolved names: the files alone define them (`compose/bundle.go:25-34`). |
 | 7 | `ASSUMED` | The installed release's declaration decides, since its data is what is on the machine. An update to a release with the key is backed up under the one it replaces. |
 | 8 | `ASSUMED` | The backup's manifest gains no field. A backup with no product data is recognised by its components: no `database`, `files` or `volumes` record. |
 | 9 | `ASSUMED` | **Refines decision 4.** With no named volume, `backup.volume-coverage` passes, saying the release keeps no data, and reports no bind mount or anonymous volume. |
