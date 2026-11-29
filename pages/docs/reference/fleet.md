@@ -90,6 +90,9 @@ report says the check did not happen:
 morzer fleet publish --json | jq -r '.data.targets[] | select(.unchecked) | .url'
 ```
 
+What else a machine's credential and a reader's must grant on the target, with
+an example policy for each, is in [objects on a target](objects-on-a-target.md).
+
 ## Reading
 
 ```sh

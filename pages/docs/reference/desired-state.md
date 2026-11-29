@@ -79,6 +79,8 @@ The machine lists `state/<product>/<installation-id>`, so a read-only credential
 with listing on that prefix is all [`sync.credentials`](parameters.md#installation-settings-are-not-parameters)
 needs. A credential that can list other installations' prefixes tells the
 machine which installations exist, even though it cannot read their documents.
+The authority's credential, and the rest of what is on the target, are in
+[objects on a target](objects-on-a-target.md).
 
 ## A cycle
 

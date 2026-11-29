@@ -74,6 +74,7 @@ nav = [
         "reference/index.md",
         "reference/commands.md",
         "reference/backup-targets.md",
+        "reference/objects-on-a-target.md",
         "reference/secret-commands.md",
         "reference/release-commands.md",
         "reference/installation-commands.md",

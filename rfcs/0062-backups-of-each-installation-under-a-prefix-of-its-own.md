@@ -1,12 +1,16 @@
 # RFC 0062 — Backups of each installation under a prefix of its own
 
-- **Status:** 🚧 In progress — P1 built 2026-11-28 in #453, and P2 the same
-  day in #455. Decisions 18–24 record what P1 added, from
-  [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md), and 25–32 what P2 added,
-  from [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md). ~~📝 Draft —~~ Proposed
-  2026-11-28 from #436 and #437, and ruled by the author the same day: §11's
-  `OPEN` rows as recommended, with decision 7 left to the build. ~~P1 is built
-  first.~~ ~~P2 is next.~~ P3, #437's docs, is next.
+- **Status:** ✅ Complete — P3, #437's docs, written 2026-11-29, after the S3
+  bucket check was fixed for a credential limited to the prefix (decision 33,
+  from [logs/rfc-0062-s3-probe.md](../logs/rfc-0062-s3-probe.md)). Decisions
+  34–35 record what P3 found, from
+  [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md). ~~🚧 In progress —~~ P1 built
+  2026-11-28 in #453, and P2 the same day in #455. Decisions 18–24 record what
+  P1 added, from [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md), and 25–32 what
+  P2 added, from [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md). ~~📝 Draft —~~
+  Proposed 2026-11-28 from #436 and #437, and ruled by the author the same day:
+  §11's `OPEN` rows as recommended, with decision 7 left to the build. ~~P1 is
+  built first.~~ ~~P2 is next.~~ ~~P3, #437's docs, is next.~~
 - **Scope:** Where an installation's backups go on a backup target, and which
   of a target's backups each command reads. Covers a layout that puts every
   new backup under `backups/<product>/<installation-id>/`, reading the backups
@@ -413,6 +417,8 @@ recommended.
 | 31 | `ASSUMED` | *(2026-11-29, from the review of #455)* **Refines decision 28.** The probe in `backup target add` is bounded by `--timeout`, or 30 seconds without one, as `doctor` bounds its own per target. It holds the deployment lock, so a silent target would otherwise block every backup. An ssh listing tears its connection down when the bound ends, as a push already did. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 2, 2026-11-29T00:21:45Z, the probe's bound). |
 | 32 | `ASSUMED` | *(2026-11-29, from the review of #455)* `--credentials-file` needs `--target` on every command that reads a target. Without one, each configured target is read with its own stored credentials, and a file given was never used. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 2, 2026-11-29T00:21:45Z, a credentials file with no target). |
 | 33 | `ASSUMED` | *(2026-11-29, found writing P3)* **Refines decision 10.** The `s3://` adapter checks the bucket by listing one key under the target's own prefix rather than with a HeadBucket, which S3 authorises by `s3:ListBucket` with no prefix and so refused decision 3's credential limited to the prefix. A missing bucket keeps its refusal; nothing else in the adapters changes. See [logs/rfc-0062-s3-probe.md](../logs/rfc-0062-s3-probe.md) (decision 10, attempt 1, 2026-11-29T15:55:48Z). |
+| 34 | `ASSUMED` | *(2026-11-29, from the plan of P3)* **Refines decision 9.** #437's docs are a reference page of their own, [`objects-on-a-target.md`](../pages/docs/reference/objects-on-a-target.md), linked from the backup targets, fleet, desired state and attestations references. See [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md) (decision 9, attempt 1, 2026-11-29T15:58:15Z). |
+| 35 | `ASSUMED` | *(2026-11-29, from the build of P3)* **Refines decision 3.** A credential limited to the installation's prefix covers its backups. The machine's credential also needs its `fleet/<product>/<id>/` prefix, and `PutObject` on `attestations/`, which every installation shares and which cannot be narrowed to one. See [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md) (decision 3, attempt 1, 2026-11-29T15:58:15Z). |
 
 ## 12. Phasing
 
@@ -427,3 +433,4 @@ recommended.
   a target, and an example policy per role. Decision 9.
   *(2026-11-28: P1 was built in #453.)*
   *(2026-11-28: P2 was built in #455.)*
+  *(2026-11-29: P3 was written, after the S3 bucket check was fixed.)*
