@@ -1563,6 +1563,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../objects-on-a-target/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-folder-tree" viewBox="0 0 24 24"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1ZM20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1ZM3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Objects on a target
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../secret-commands/" class="md-nav__link">
         
   
@@ -2855,6 +2884,9 @@ keeps its backups on:</p>
 <p>They are not backups and never appear as one: <code>backup list</code> reports a directory
 only when it holds a <code>backup.json</code>, so nothing here can be restored from or
 counted by retention.</p>
+<p>The prefix is not per installation: every installation on a target writes its
+statements into the one <code>attestations/</code>, so a credential that pushes them can
+list them all. See <a href="../objects-on-a-target/#the-machine">objects on a target</a>.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed push does not fail the operation — the opposite of a backup</p>
 <p><code>morzer backup</code> fails when a push fails, because reporting success for data

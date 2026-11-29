@@ -1563,6 +1563,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../objects-on-a-target/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-folder-tree" viewBox="0 0 24 24"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1ZM20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1ZM3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Objects on a target
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../secret-commands/" class="md-nav__link">
         
   
@@ -2827,6 +2856,8 @@ credential the one that breaks the feature, so the row is published and the
 report says the check did not happen:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>publish<span class="w"> </span>--json<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span><span class="s1">'.data.targets[] | select(.unchecked) | .url'</span>
 </code></pre></div>
+<p>What else a machine's credential and a reader's must grant on the target, with
+an example policy for each, is in <a href="../objects-on-a-target/">objects on a target</a>.</p>
 <h2 id="reading">Reading<a class="headerlink" href="#reading" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>ls<span class="w"> </span>s3://bucket/prefix
 </code></pre></div>
