@@ -2694,13 +2694,14 @@ stores the value; anything else stores nothing and exits 130. This is how a past
 landed twice, came from the wrong clipboard or never arrived is caught before
 any service restarts. <code>--yes</code> stores without asking, and a piped value is never
 asked about.</p>
-<p>After storing the value, <code>set</code>, <code>generate</code>, <code>rotate</code> and <code>edit</code> render the
+<p>After storing the value, <code>set</code>, <code>generate</code>, <code>rotate</code>, <code>edit</code> and <code>remove</code> render the
 secrets again and restart the services that declare a dependency on what
 changed. When the deployment has no containers at all, as before the first
 <code>apply</code>, they restart nothing and render nothing: whatever creates them renders
 first. A container that exists in any state, stopped or unhealthy included, is
 rendered for and restarted. So a release with several values only you have can be given them
-one at a time. A declared service behind a profile that is not active is not
+one at a time. While <code>morzer stop</code> is in force they render but restart nothing,
+and <code>morzer start</code> brings the services back with the new value. A declared service behind a profile that is not active is not
 restarted: it reads the file when the profile is turned on and it is created.
 If the render or the restart fails, the error says the change was stored, and
 the exit code says which failed: <code>6</code> for the render, <code>7</code> for the runtime.</p>
@@ -2802,8 +2803,14 @@ can change, so one from Homebrew is not found; <code>vi</code> is in <code>/usr/
 <h2 id="secret-remove">secret remove<a class="headerlink" href="#secret-remove" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>secret<span class="w"> </span>remove<span class="w"> </span>&lt;name&gt;
 </code></pre></div>
-<p>Deletes a secret. A secret the release declares as required will then be
-reported missing by <code>doctor</code>.</p>
+<p>Deletes a secret, then renders the secrets again and restarts the services
+that declare it, as <a href="#secret-set"><code>secret set</code></a> does. An optional secret's file
+is left empty, and the summary names what restarted.</p>
+<p>A secret the release declares as required is refused, because the next <code>apply</code>
+would fail; <code>--force</code> removes it anyway. A required secret is not rendered
+without a value, so then nothing is rendered or restarted: the services that
+read it keep the old value until <code>secret set</code> stores a new one, and <code>doctor</code>
+reports it missing.</p>
 <h2 id="secret-render">secret render<a class="headerlink" href="#secret-render" title="Permanent link">&para;</a></h2>
 <p>Renders secrets to the tmpfs directory the product reads. <code>apply</code> does this as
 one of its steps; running it directly is for recovering a <code>/run</code> that was
