@@ -36,18 +36,22 @@ func derivingBundle(t *testing.T, call, floor string) string {
 // the bundle as too new instead, and loading checks it, so release verify and
 // every manager that has the functions refuse a bundle that does not declare it.
 func TestABundleCallingADerivedFunctionNeedsTheFloor(t *testing.T) {
-	for _, call := range []string{
-		`{{ hash "x" }}`, `{{ intRange "x" 0 9 }}`,
-		`{{ pick "x" (split "," "a,b") }}`, `{{ join (shuffle "x" (split "," "a,b")) "," }}`,
+	for _, tc := range []struct{ name, call string }{
+		{"hash", `{{ hash "x" }}`},
+		{"intRange", `{{ intRange "x" 0 9 }}`},
+		{"pick", `{{ pick "x" (split "," "a,b") }}`},
+		{"shuffle", `{{ join (shuffle "x" (split "," "a,b")) "," }}`},
 	} {
-		_, err := release.Load(derivingBundle(t, call, "0.19.1"))
-		require.Error(t, err, call)
-		msg := domain.AsError(err).Message
-		assert.Contains(t, msg, "configuration[0].template: templates/application.yaml.tmpl calls", call)
-		assert.Contains(t, msg, domain.DerivedValuesMinManagerVersion, call)
-		assert.Contains(t, msg, "0.19.1", call)
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := release.Load(derivingBundle(t, tc.call, "0.19.1"))
+			require.Error(t, err)
+			msg := domain.AsError(err).Message
+			assert.Contains(t, msg, "configuration[0].template: templates/application.yaml.tmpl calls")
+			assert.Contains(t, msg, domain.DerivedValuesMinManagerVersion)
+			assert.Contains(t, msg, "0.19.1")
 
-		_, err = release.Load(derivingBundle(t, call, domain.DerivedValuesMinManagerVersion))
-		require.NoError(t, err, "a bundle at the floor was refused: %s", call)
+			_, err = release.Load(derivingBundle(t, tc.call, domain.DerivedValuesMinManagerVersion))
+			require.NoError(t, err, "a bundle at the floor was refused")
+		})
 	}
 }
