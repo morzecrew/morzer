@@ -1333,6 +1333,18 @@ const BackupNoDataMinManagerVersion = "0.20.0"
 // data.
 func (b BackupSpec) KeepsNoData() bool { return b.Data == BackupDataNone }
 
+// EffectiveCompatibility is the compatibility the gates read. A product that
+// keeps no data keeps no database either, so `backup.data: none` answers the
+// schema questions as `compatibility.database: none` does, without the
+// release having to say both (RFC 0063 §5.2).
+func (m Manifest) EffectiveCompatibility() Compatibility {
+	c := m.Compatibility
+	if m.Backup.KeepsNoData() && c.Database == "" {
+		c.Database = DatabaseNone
+	}
+	return c
+}
+
 // OffMachineExpectation is what a product expects of where its backups go.
 type OffMachineExpectation string
 

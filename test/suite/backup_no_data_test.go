@@ -162,3 +162,38 @@ func TestAnUpdateFromAReleaseThatKeepsNoDataNeedsNoForce(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, backups, 1, "the update did not back up before it changed anything")
 }
+
+// keepNoData turns a staged release into one that declares its product keeps
+// no data and says nothing about a database, as RFC 0063 §5.2 allows.
+func keepNoData(t *testing.T, dir string) {
+	t.Helper()
+	for _, edit := range [][2]string{
+		{"  migrate:\n    kind: hook\n    command: [\"hooks/migrate\"]\n    timeout: 10m\n", ""},
+		{"  backup:\n    kind: hook\n    command: [\"hooks/backup\"]\n    timeout: 60m\n", ""},
+		{"  restore:\n    kind: hook\n    command: [\"hooks/restore\"]\n    timeout: 120m\n", ""},
+		{"backup:\n  volumes:\n    uploads: {consistency: hot}\n", "backup:\n  data: none\n"},
+		{"  database_schema_min: 12\n", ""},
+		{"  database_schema_max: 14\n", ""},
+		{"  database_schema_produces: 14\n", ""},
+		{`min_manager_version: "0.0.0"`, `min_manager_version: "` + domain.BackupNoDataMinManagerVersion + `"`},
+	} {
+		patchManifest(t, dir, edit[0], edit[1])
+	}
+}
+
+// TestAnUnattendedUpdateToAReleaseThatKeepsNoDataIsNotRefused: a release
+// that keeps no data keeps no database, so the unattended gate does not ask it
+// what its migrations leave behind (RFC 0063 §1 and §5.2).
+func TestAnUnattendedUpdateToAReleaseThatKeepsNoDataIsNotRefused(t *testing.T) {
+	h, _, _, _ := followingHarnessWith(t, keepNoData)
+	h.setHookEnv()
+	applyBaseline(t, h)
+	armAutoApply(t, h)
+
+	res, err := ops.RunUnattended(context.Background(), h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	assert.NotContains(t, res.Assessment.Why(), "database_schema_produces",
+		"the gate asked a release that keeps no data about its migrations")
+	assert.True(t, res.Applied, "an unattended update of a release that keeps no data was held: %s",
+		res.Assessment.Why())
+}

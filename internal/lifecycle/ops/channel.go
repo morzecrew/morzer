@@ -807,7 +807,7 @@ func (d *Deps) assessUnattended(
 	}
 
 	assessment := domain.AssessUnattended(
-		installed.Manifest.Compatibility, target.Manifest.Compatibility, inst)
+		installed.Manifest.EffectiveCompatibility(), target.Manifest.EffectiveCompatibility(), inst)
 
 	if report := domain.CheckUpgrade(current.Version, target.Version(),
 		target.Manifest.Compatibility, d.ManagerVersion,

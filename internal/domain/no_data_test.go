@@ -67,3 +67,14 @@ func TestABackupDataDeclarationOtherThanNoneIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `backup.data: must be "none", or absent, got "ephemeral"`)
 }
+
+// A product that keeps no data keeps no database, so the gates read a release
+// declaring only backup.data: none as compatibility.database: none (§5.2).
+func TestAReleaseThatKeepsNoDataKeepsNoDatabaseForTheGates(t *testing.T) {
+	m := manifestWithNoData()
+	assert.Empty(t, m.Compatibility.Database, "the declaration is read, not rewritten")
+	assert.Equal(t, DatabaseNone, m.EffectiveCompatibility().Database)
+
+	m.Backup.Data = ""
+	assert.Empty(t, m.EffectiveCompatibility().Database, "a release with data says nothing of a database")
+}
