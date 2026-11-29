@@ -97,9 +97,23 @@ func (t *Target) store(ctx context.Context, ref ports.TargetRef) (*bucketStore, 
 		return nil, err
 	}
 
-	exists, err := store.client.BucketExists(ctx, store.bucket)
-	if err != nil {
-		return nil, t.unreachable(ref, err)
+	// One key listed under the target's own prefix rather than a HeadBucket.
+	// S3 authorises HeadBucket by s3:ListBucket with no prefix, so a
+	// credential whose ListBucket is limited to the installation's prefix,
+	// which is what --prefix-only is for (RFC 0062 decision 3), was refused
+	// here before the operation began. The listing needs exactly the grant
+	// the operation after it does.
+	exists := true
+	for object := range store.client.ListObjectsIter(ctx, store.bucket, minio.ListObjectsOptions{
+		Prefix: store.prefix, MaxKeys: 1,
+	}) {
+		if object.Err != nil {
+			if minio.ToErrorResponse(object.Err).Code != "NoSuchBucket" {
+				return nil, t.unreachable(ref, object.Err)
+			}
+			exists = false
+		}
+		break
 	}
 	if !exists {
 		return nil, domain.BackupError(domain.ErrNotFound,
@@ -113,12 +127,12 @@ func (t *Target) store(ctx context.Context, ref ports.TargetRef) (*bucketStore, 
 
 // bucket is the same without the probe, and the object-store half uses it.
 //
-// **Measured, RFC 0026 §10.3.** `BucketExists` is a HeadBucket, which needs
-// `s3:ListBucket`. Probing before a single-object write therefore made
-// `s3:PutObject`-only credentials fail with "the bucket does not exist, or
-// these credentials cannot see it" -- and those credentials are exactly what
-// RFC 0026 §9 tells an operator to give a machine that publishes into a bucket
-// its neighbours also write to. The mitigation the design rests on was not
+// **Measured, RFC 0026 §10.3.** The probe was a HeadBucket then and is a
+// listing now, and both need `s3:ListBucket`. Probing before a single-object
+// write therefore made `s3:PutObject`-only credentials fail with "the bucket
+// does not exist, or these credentials cannot see it" -- and those credentials
+// are exactly what RFC 0026 §9 tells an operator to give a machine that
+// publishes into a bucket its neighbours also write to. The mitigation the design rests on was not
 // configurable, and the reason had nothing to do with the feature.
 //
 // Nothing is lost by skipping it here. These operations are one call each, so a
