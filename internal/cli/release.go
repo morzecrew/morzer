@@ -651,7 +651,8 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			"the bundle's runtime files and its manifest disagree:\n  - %s",
 			strings.Join(problems, "\n  - ")).
 			WithHint("declare the image or parameter, or correct the variable; " +
-				"a secret's services must be ones the runtime files define")
+				"a secret's services must be ones the runtime files define; " +
+				"a release declaring backup.data: none defines no named volume")
 	}
 	return nil
 }
