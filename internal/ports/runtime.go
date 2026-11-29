@@ -170,12 +170,26 @@ type RuntimeConfig struct {
 
 	// Env is passed to the runtime process, typically carrying the
 	// variables Compose files interpolate. It never contains secret
-	// values: secrets reach containers as files, not environment.
+	// values: a secret reaches a container as a file, or through an env
+	// file named in EnvFiles, never through this map.
 	Env map[string]string
+
+	// EnvFiles maps each service that takes a secret as an environment
+	// variable to the env file it reads (RFC 0064). Paths, never values:
+	// the values are in the files.
+	EnvFiles map[string]string
 
 	// Profiles are runtime-level service profiles, distinct from the
 	// manifest's deployment profiles (which select files, not services).
 	Profiles []string
+}
+
+// EnvFileFormatter is a runtime that can hand a container a secret through an
+// env file, and writes each line in the form its own CLI reads back byte for
+// byte: Compose interpolates `$` in an unquoted value, and Podman takes the
+// rest of the line as it is (RFC 0064 decision 13).
+type EnvFileFormatter interface {
+	EnvFileLine(variable, value string) string
 }
 
 // Rendered is the resolved configuration Validate produces.
@@ -688,6 +702,11 @@ type BundleFiles struct {
 
 	// Variables are the names the files interpolate.
 	Variables []string
+
+	// Environment is, for each service, the variable names its
+	// `environment:` sets. Compose gives them precedence over an
+	// `env_file:`, even when empty (RFC 0064 decision 14).
+	Environment map[string][]string
 }
 
 // ServiceDefinition is one service's declared definition hash against its

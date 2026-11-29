@@ -431,6 +431,37 @@ func TestVerifyRefusesWhatTheRuntimeFilesNeedAndTheManifestDoesNotDeclare(t *tes
 	r.Run("release", "verify", r.Bundle).ExitCode(0)
 }
 
+// TestVerifyChecksTheEnvFileASecretIsDeliveredThrough: a secret a stock image
+// reads from its environment reaches it only through the env_file the Compose
+// file names, and an environment: entry for the same variable wins over it,
+// even empty (RFC 0064 decisions 1, 5 and 14).
+func TestVerifyChecksTheEnvFileASecretIsDeliveredThrough(t *testing.T) {
+	r := clitest.New(t)
+	edit := func(rel, old, new string) {
+		t.Helper()
+		path := filepath.Join(r.Bundle, rel)
+		original, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(original), old)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+	}
+	edit("manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`)
+	edit("secrets.schema.yaml", "    required: false\n    services: [app]\n",
+		"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+
+	r.Run("release", "verify", r.Bundle).Failed().
+		SaysAll(`service "app" takes a secret as a variable`, "DEMO_ENV_FILE_APP")
+
+	edit("compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    env_file: ${DEMO_ENV_FILE_APP}\n")
+	r.Run("release", "verify", r.Bundle).ExitCode(0).
+		OutputContains("warning: secret smtp_password reaches app as the variable SMTP_PASSWORD")
+
+	edit("compose/compose.yaml", "      DEMO_LOG_LEVEL:", "      SMTP_PASSWORD: \"\"\n      DEMO_LOG_LEVEL:")
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains(`service "app" sets SMTP_PASSWORD in its environment`)
+}
+
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it

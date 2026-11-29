@@ -179,10 +179,21 @@ func TestTheParameterFileCarriesEachValueAsItWasSet(t *testing.T) {
 // The parameter file is referenced without the `-`, so a unit started before
 // the manager rendered it fails rather than running on empty values (row 21).
 func TestTheDropInNamesTheParameterCopyWithoutTheDash(t *testing.T) {
-	got := string(dropInFor(unitFile{kind: kindContainer}, "/run/user/1/x/parameters.env", "abc"))
+	got := string(dropInFor(unitFile{kind: kindContainer}, "/run/user/1/x/parameters.env", "abc", ""))
 	assert.Contains(t, got, "\nEnvironmentFile=/run/user/1/x/parameters.env\n")
 	assert.NotContains(t, got, "EnvironmentFile=-")
 	assert.Contains(t, got, "Label="+definitionLabel+"=abc")
+}
+
+// A container whose service takes a secret as a variable gets the env file
+// under [Container], where Podman passes it to the container, and a value is
+// written as it is: Podman takes the rest of the line literally (RFC 0064).
+func TestTheDropInNamesTheEnvFileOfAServiceThatTakesOne(t *testing.T) {
+	got := string(dropInFor(unitFile{kind: kindContainer}, "/run/user/1/x/parameters.env", "abc", "/run/demo/env/app.env"))
+	container, _, _ := strings.Cut(got, "[Service]")
+	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/app.env\n")
+	assert.NotContains(t, string(dropInFor(unitFile{kind: kindContainer}, "/p.env", "abc", "")), "app.env")
+	assert.Equal(t, `PW=a$HOME'b"c\d`, (&Runtime{}).EnvFileLine("PW", `a$HOME'b"c\d`))
 }
 
 // A unit runs Podman with the user's manager's environment, so every drop-in,
@@ -191,7 +202,7 @@ func TestTheDropInNamesTheParameterCopyWithoutTheDash(t *testing.T) {
 func TestEveryUnitRunsPodmanHere(t *testing.T) {
 	const unset = "\nUnsetEnvironment=CONTAINER_HOST CONTAINER_CONNECTION\n"
 	for _, kind := range []string{kindContainer, kindVolume, kindNetwork} {
-		assert.Contains(t, string(dropInFor(unitFile{kind: kind}, "/run/user/1/x/parameters.env", "abc")), unset, kind)
+		assert.Contains(t, string(dropInFor(unitFile{kind: kind}, "/run/user/1/x/parameters.env", "abc", "")), unset, kind)
 	}
 
 	dir := t.TempDir()

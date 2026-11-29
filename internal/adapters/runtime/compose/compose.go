@@ -128,6 +128,15 @@ func (r *Runtime) command(cfg ports.RuntimeConfig, timeout time.Duration, argv .
 // point of the port method is that nothing higher up has to.
 func (r *Runtime) Name() string { return "compose" }
 
+// EnvFileLine writes VAR="value" with a backslash, a quote and a dollar
+// escaped. Unquoted, Compose interpolates `$` in an env file's value, and a
+// single-quoted value cannot hold a `'` (logs/rfc-0064-p1.md, step 0).
+func (r *Runtime) EnvFileLine(variable, value string) string {
+	return variable + `="` + envFileEscaper.Replace(value) + `"`
+}
+
+var envFileEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`)
+
 var _ ports.EngineUnitNamer = (*Runtime)(nil)
 
 // EngineUnit is the Docker daemon's systemd unit, which the manager's units

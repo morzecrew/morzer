@@ -1,0 +1,53 @@
+//go:build podman
+
+package suite
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// RFC 0064 on real Quadlet: morzer's drop-in names the env file, its value
+// reaches the container byte for byte, and a restart, which runs a new
+// container, takes a changed one (decisions 2, 4 and 13).
+func TestQuadletDeliversAnEnvSecretByteForByte(t *testing.T) {
+	requirePodman(t)
+	ctx := context.Background()
+	pullPodman(t, quadletBusybox)
+	rt, cfg := quadletProject(t, map[string]string{
+		"app.container": fmt.Sprintf(`[Container]
+Image=%s
+RunInit=true
+Exec=sh -c "while true; do sleep 1; done"
+`, quadletBusybox),
+	})
+	envFile := filepath.Join(t.TempDir(), "app.env")
+	write := func(value string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine("PW", value)+"\n"), 0o600))
+	}
+	cfg.EnvFiles = map[string]string{"app": envFile}
+	read := func() string {
+		t.Helper()
+		res, err := rt.Exec(ctx, cfg, "app", []string{"sh", "-c", `printf %s "$PW"`})
+		require.NoError(t, err)
+		return res.Stdout
+	}
+
+	value := `a$HOME'b"c\d \n #x  `
+	write(value)
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+	assert.Equal(t, value, read(), "the value did not reach the container as written")
+
+	write("changed")
+	require.NoError(t, rt.Restart(ctx, cfg, []string{"app"}))
+	assert.Equal(t, "changed", read(), "a restart kept the old environment")
+}

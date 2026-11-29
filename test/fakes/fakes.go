@@ -223,6 +223,10 @@ func (r *Runtime) Name() string {
 	return r.RuntimeName
 }
 
+// EnvFileLine writes the value as it is, as Podman reads one; the Compose and
+// Quadlet adapters carry the real encodings, measured against each runtime.
+func (r *Runtime) EnvFileLine(variable, value string) string { return variable + "=" + value }
+
 // namespace is what this fake names containers after, resolved the way the
 // compose adapter resolves a project: the option when the manifest set one, the
 // product otherwise.

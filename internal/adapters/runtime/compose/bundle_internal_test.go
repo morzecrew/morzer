@@ -78,3 +78,32 @@ func TestReadBundleSaysWhenAnIncludeIsOutOfReach(t *testing.T) {
 		assert.True(t, got.ServicesPartial, inc)
 	}
 }
+
+// TestReadBundleReportsEachServicesEnvironment: Compose gives `environment:`
+// precedence over `env_file:`, so verify needs the names in both spellings
+// (RFC 0064 decision 14).
+func TestReadBundleReportsEachServicesEnvironment(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  app:
+    image: x
+    environment:
+      PASSWORD: ""
+      LOG: info
+  db:
+    image: y
+    environment: ["USER=me", "PASSWORD"]
+  web:
+    image: z
+`), 0o600))
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"app": {"LOG", "PASSWORD"}, "db": {"PASSWORD", "USER"}}, got.Environment)
+}
+
+// TestTheEnvFileLineReachesComposeAsWritten. Unquoted, Compose interpolates
+// `$` in an env file's value; escaped and double-quoted, every byte arrives
+// (logs/rfc-0064-p1.md, step 0).
+func TestTheEnvFileLineReachesComposeAsWritten(t *testing.T) {
+	assert.Equal(t, `PW="a\$HOME'b\"c\\d"`, (&Runtime{}).EnvFileLine("PW", `a$HOME'b"c\d`))
+}

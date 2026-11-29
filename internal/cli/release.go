@@ -342,6 +342,18 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 			if err := checkBundleIntegrity(rel, app.bundleRuntimes); err != nil {
 				return err
 			}
+			// A warning, since an image that reads its password from the
+			// environment alone leaves nothing better, and the vendor is
+			// the one who can choose a file instead (RFC 0064 decision 5).
+			if schema, err := release.LoadSecretSchema(rel); err == nil {
+				for _, d := range schema.Secrets {
+					if d.Env != "" {
+						fmt.Fprintf(app.Stream.Err, "warning: secret %s reaches %s as the variable %s, "+
+							"which `docker inspect` and `podman inspect` print; prefer a file "+
+							"wherever the image reads one\n", d.Name, strings.Join(d.Services, ", "), d.Env)
+					}
+				}
+			}
 
 			// After integrity, not before: a bundle whose SHA256SUMS
 			// disagrees with its contents has a more fundamental
@@ -622,6 +634,9 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					"%s%s is interpolated, and no image or parameter in the manifest sets it", label, v))
 			}
 		}
+		if runtime.Name() == domain.LegacyRuntimeName {
+			problems = append(problems, envFileProblems(rel, schema, read, label)...)
+		}
 		// A file that includes others defines services this did not
 		// read, and refusing one of those would refuse a correct bundle.
 		if !read.ServicesPartial {
@@ -644,6 +659,50 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				"a secret's services must be ones the runtime files define")
 	}
 	return nil
+}
+
+// envFileProblems is what a Compose project gets wrong about the secrets it
+// takes as variables (RFC 0064 decisions 1, 11 and 14): a service whose env
+// file the files never name, two services one variable would name, a service
+// whose `environment:` would shadow the variable, and an ENV_FILE variable no
+// secret sets. Quadlet needs none of it: morzer's own drop-in names the file.
+func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
+	var problems []string
+	byService := schema.EnvByService()
+	interpolated := map[string]bool{}
+	for _, v := range read.Variables {
+		interpolated[v] = true
+	}
+	named := map[string]string{}
+	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		variable := ops.EnvFileVariable(rel.Name(), service)
+		if other, taken := named[variable]; taken {
+			problems = append(problems, fmt.Sprintf(
+				"%sservices %q and %q would both read %s", label, other, service, variable))
+			continue
+		}
+		named[variable] = service
+		if !interpolated[variable] {
+			problems = append(problems, fmt.Sprintf(
+				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
+				label, service, variable))
+		}
+		for _, decl := range byService[service] {
+			if slices.Contains(read.Environment[service], decl.Env) {
+				problems = append(problems, fmt.Sprintf(
+					"%sservice %q sets %s in its environment, which wins over the env file that delivers secret %q",
+					label, service, decl.Env, decl.Name))
+			}
+		}
+	}
+	prefix := ops.EnvFileVariable(rel.Name(), "")
+	for _, v := range read.Variables {
+		if _, ok := named[v]; strings.HasPrefix(v, prefix) && !ok {
+			problems = append(problems, fmt.Sprintf(
+				"%s%s is interpolated, and no secret delivers a variable to that service", label, v))
+		}
+	}
+	return problems
 }
 
 // checkTemplatesRender renders every declared template against a synthetic

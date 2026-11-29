@@ -61,8 +61,18 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 				WithHint("%s", yaml.FormatError(err, false, true))
 		}
 		if defined, ok := doc["services"].(map[string]any); ok {
-			for service := range defined {
+			for service, body := range defined {
 				services[service] = true
+				if def, ok := body.(map[string]any); ok {
+					for _, name := range environmentNames(def["environment"]) {
+						if out.Environment == nil {
+							out.Environment = map[string][]string{}
+						}
+						if !slices.Contains(out.Environment[service], name) {
+							out.Environment[service] = append(out.Environment[service], name)
+						}
+					}
+				}
 			}
 		}
 		included, complete := includes(doc["include"])
@@ -82,6 +92,27 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	out.Services = slices.Sorted(maps.Keys(services))
 	out.Variables = slices.Sorted(maps.Keys(variables))
 	return out, nil
+}
+
+// environmentNames is the variables a service's `environment:` sets, in its
+// map spelling and its list one, `NAME=value` or a bare `NAME`.
+func environmentNames(v any) []string {
+	var out []string
+	switch env := v.(type) {
+	case map[string]any:
+		for name := range env {
+			out = append(out, name)
+		}
+	case []any:
+		for _, entry := range env {
+			if s, ok := entry.(string); ok {
+				name, _, _ := strings.Cut(s, "=")
+				out = append(out, name)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // includes returns the bundle-relative paths an `include` names, in its short

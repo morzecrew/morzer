@@ -64,7 +64,7 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	}
 	_, statErr := os.Stat(filepath.Join(dir, parametersFile))
 	first := errors.Is(statErr, os.ErrNotExist)
-	if err := install(dir, b, cfg.Env, installOptions{parameters: first, containers: first}); err != nil {
+	if err := install(dir, b, cfg.Env, installOptions{parameters: first, containers: first, envFiles: cfg.EnvFiles}); err != nil {
 		return ports.ExitResult{}, err
 	}
 

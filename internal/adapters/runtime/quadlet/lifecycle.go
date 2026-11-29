@@ -85,7 +85,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 		}
 	}
 
-	if err := install(dir, b, cfg.Env, installOptions{parameters: true, containers: true}); err != nil {
+	if err := install(dir, b, cfg.Env, installOptions{parameters: true, containers: true, envFiles: cfg.EnvFiles}); err != nil {
 		return err
 	}
 	if opts.RemoveOrphans {

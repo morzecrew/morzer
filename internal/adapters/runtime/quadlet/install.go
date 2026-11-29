@@ -94,11 +94,18 @@ func environmentFile(env map[string]string) ([]byte, error) {
 
 // dropInFor is the drop-in an installed file gets: the parameter copy for every
 // unit, and for a container its definition hash.
-func dropInFor(u unitFile, parameters, hash string) []byte {
+func dropInFor(u unitFile, parameters, hash, envFile string) []byte {
 	var b strings.Builder
 	b.WriteString("# Written by morzer. Edits are replaced at the next apply.\n")
 	if u.kind == kindContainer {
-		b.WriteString("[Container]\nLabel=" + definitionLabel + "=" + hash + "\n\n")
+		b.WriteString("[Container]\nLabel=" + definitionLabel + "=" + hash + "\n")
+		// The secrets the service takes as variables (RFC 0064 decision 2).
+		// Podman reads the file at each start, and a start runs a new
+		// container, so a restart picks up a changed value.
+		if envFile != "" {
+			b.WriteString("EnvironmentFile=" + envFile + "\n")
+		}
+		b.WriteString("\n")
 	}
 	// Without the `-`: a unit started before the manager rendered the file
 	// fails rather than running on empty values (RFC 0023 row 21).
@@ -146,6 +153,9 @@ type installOptions struct {
 	// containers writes the `.container` files. A one-shot before the
 	// first Up writes them; one after leaves the running definitions alone.
 	containers bool
+
+	// envFiles is RuntimeConfig.EnvFiles: each service's env file.
+	envFiles map[string]string
 }
 
 // install writes the bundle's files into dir with their drop-ins.
@@ -174,7 +184,7 @@ func install(dir string, b bundle, env map[string]string, opts installOptions) e
 		if err := os.MkdirAll(drop, 0o700); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
-		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env))); err != nil {
+		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env), opts.envFiles[u.service])); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
 	}

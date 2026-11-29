@@ -261,6 +261,16 @@ func (p Paths) SecretsRenderDir() string { return filepath.Join(p.RunDir, "secre
 func (p Paths) EditDir() string      { return filepath.Join(p.RunDir, "edit") }
 func (p Paths) GeneratedDir() string { return filepath.Join(p.RunDir, "generated") }
 
+// EnvDir holds an env file for each service that takes a secret as a
+// variable, beside the secrets on RunDir's tmpfs (RFC 0064). The runtime's
+// own CLI reads them, so they are the manager's and no container mounts them.
+func (p Paths) EnvDir() string { return filepath.Join(p.RunDir, "env") }
+
+// EnvFile is service's env file under EnvDir.
+func (p Paths) EnvFile(service string) string {
+	return filepath.Join(p.EnvDir(), service+".env")
+}
+
 // Release storage.
 
 func (p Paths) ReleasesDir() string { return filepath.Join(p.OptDir, "releases") }
