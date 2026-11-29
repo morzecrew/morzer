@@ -365,10 +365,10 @@ func (a *App) checkRemovals(ctx context.Context, removed []string) error {
 		return nil
 	}
 
-	schema, err := a.secretSchema(ctx)
-	if err != nil {
+	schema, installed, err := a.installedSecretSchema(ctx)
+	if err != nil || !installed {
 		// No release installed: nothing declares anything required.
-		return nil
+		return err
 	}
 
 	var required []string

@@ -215,29 +215,59 @@ func newSecretRemoveCommand(app *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Delete a secret",
-		Long: "Removes the value from the encrypted state.\n\n" +
+		Long: "Removes the value from the encrypted state, then renders the secrets\n" +
+			"again and restarts the services that declare it, as `secret set` does.\n" +
+			"An optional secret's file is left empty.\n\n" +
 			"Refuses when the installed release declares the secret required, because\n" +
 			"the next `apply` would fail on a machine that was working a moment ago.\n" +
-			"`--force` is how you say you mean it.",
+			"`--force` is how you say you mean it. A required secret is not rendered\n" +
+			"without a value, so then nothing is rendered or restarted, and the\n" +
+			"services that read it keep the old value until it is set again.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
 			// Removing a secret the release requires would make the
 			// next `apply` fail, so it needs an explicit --force.
-			schema, err := app.secretSchema(cmd.Context())
-			if err == nil {
-				if decl, ok := schema.Declaration(name); ok && decl.Required && !app.Flags.force {
-					return domain.Usage(
-						"secret %q is required by the installed release", name).
-						WithHint("removing it will make the next `apply` fail; pass --force if you mean to")
-				}
+			schema, _, err := app.installedSecretSchema(cmd.Context())
+			if err != nil {
+				return err
+			}
+			decl, declared := schema.Declaration(name)
+			required := declared && decl.Required
+			if required && !app.Flags.force {
+				return domain.Usage(
+					"secret %q is required by the installed release", name).
+					WithHint("removing it will make the next `apply` fail; pass --force if you mean to")
+			}
+			// Before anything is removed: the render after would refuse,
+			// leaving the services on the old value (RFC 0055 decision 5).
+			if err := app.Deps.RefuseUnencryptedDisk(cmd.Context()); err != nil {
+				return err
 			}
 
 			if err := app.Deps.Secrets.Remove(cmd.Context(), name); err != nil {
 				return err
 			}
-			app.finish(ops.Result{Summary: "removed secret " + name})
+
+			if required {
+				// The render refuses a required secret with no value, and
+				// would fail with the removal already stored (#454).
+				app.notice(ui.Callout{Title: "not restarted", Body: []string{
+					fmt.Sprintf("The installed release requires %s, and a required secret is not "+
+						"rendered without a value, so nothing was rendered or restarted.", name),
+					fmt.Sprintf("The services that read it keep the old value until `morzer secret set %s` "+
+						"stores a new one. Until then the next `apply` fails.", name),
+				}})
+				app.finish(ops.Result{Summary: "removed secret " + name})
+				return nil
+			}
+
+			restarted, err := app.restartDependents(cmd.Context(), []string{name})
+			if err != nil {
+				return err
+			}
+			app.finish(ops.Result{Summary: secretChangeSummary("removed", name, restarted)})
 			return nil
 		},
 	}
@@ -403,15 +433,17 @@ func newSecretRecipientsCommand(app *App) *cobra.Command {
 func (a *App) generatorFor(ctx context.Context, name, kind string, length int, alphabet string) (domain.Generator, error) {
 	gen := domain.Generator{Kind: domain.GeneratorPassword}
 
-	if schema, err := a.secretSchema(ctx); err == nil {
-		if decl, ok := schema.Declaration(name); ok {
-			gen = decl.Generator
-			if !decl.Generator.Auto() && kind == "" {
-				return domain.Generator{}, domain.Usage(
-					"the release declares no generator for secret %q", name).
-					WithHint("supply the value with `morzer secret set %s`, "+
-						"or pass --kind to generate one anyway", name)
-			}
+	schema, _, err := a.installedSecretSchema(ctx)
+	if err != nil {
+		return domain.Generator{}, err
+	}
+	if decl, ok := schema.Declaration(name); ok {
+		gen = decl.Generator
+		if !decl.Generator.Auto() && kind == "" {
+			return domain.Generator{}, domain.Usage(
+				"the release declares no generator for secret %q", name).
+				WithHint("supply the value with `morzer secret set %s`, "+
+					"or pass --kind to generate one anyway", name)
 		}
 	}
 
@@ -435,16 +467,29 @@ func (a *App) generatorFor(ctx context.Context, name, kind string, length int, a
 
 // secretSchema loads the installed release's secret declarations.
 func (a *App) secretSchema(ctx context.Context) (domain.SecretSchema, error) {
-	current, err := a.Deps.State.CurrentRelease(ctx)
-	if err != nil || current.IsZero() {
+	schema, installed, err := a.installedSecretSchema(ctx)
+	if err == nil && !installed {
 		return domain.SecretSchema{}, domain.InstallationError(domain.ErrReleaseNotFound,
 			"no release is installed, so no secret schema is known")
 	}
+	return schema, err
+}
+
+// installedSecretSchema is the installed release's secret schema. installed
+// is false with no error only when no release is recorded: one that is
+// recorded and cannot be read is an error, never a release that declares
+// nothing, which would make a required secret optional (#456).
+func (a *App) installedSecretSchema(ctx context.Context) (schema domain.SecretSchema, installed bool, err error) {
+	current, err := a.Deps.State.CurrentRelease(ctx)
+	if err != nil || current.IsZero() {
+		return domain.SecretSchema{}, false, err
+	}
 	rel, err := release.Load(current.Root)
 	if err != nil {
-		return domain.SecretSchema{}, err
+		return domain.SecretSchema{}, false, err
 	}
-	return release.LoadSecretSchema(rel)
+	schema, err = release.LoadSecretSchema(rel)
+	return schema, err == nil, err
 }
 
 // restartDependents restarts only the services that declare a dependency on
@@ -468,17 +513,17 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 		}
 	}()
 
-	schema, err := a.secretSchema(ctx)
-	if err != nil {
+	schema, installed, err := a.installedSecretSchema(ctx)
+	if err != nil || !installed {
 		// No release installed: nothing is running to restart.
-		return nil, nil
+		return nil, err
 	}
 
 	services := schema.ServicesFor(names)
 
 	current, err := a.Deps.State.CurrentRelease(ctx)
-	if err != nil || current.IsZero() {
-		return nil, nil
+	if err != nil {
+		return nil, err
 	}
 	rel, err := release.Load(current.Root)
 	if err != nil {
@@ -518,26 +563,40 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 		// Only the names a file was rendered for: one the release does not
 		// declare is stored and never rendered, and one `secret edit`
 		// removed has had its file pruned.
-		var written []string
+		// Only a removed optional secret renders empty: no command stores
+		// an empty value.
+		var written, emptied []string
 		for _, f := range files {
-			if slices.Contains(names, f.Name) {
+			switch {
+			case !slices.Contains(names, f.Name):
+			case f.Size == 0:
+				emptied = append(emptied, f.Name)
+			default:
 				written = append(written, f.Name)
 			}
 		}
-		if len(written) > 0 {
+		if len(written)+len(emptied) > 0 {
 			// Not "the next apply": a template holds the secret's path,
 			// so no configuration file changes, and a container that
 			// mounts the file holds the replaced one until it restarts,
 			// or through Docker Desktop's file sharing finds none. A value
 			// set to what it was leaves the file in place, unless its mode
 			// or owner had changed.
-			a.notice(ui.Callout{Title: "nothing restarted", Body: []string{
-				fmt.Sprintf("No service declares %s, so none was restarted. Its file under %s has the new value.",
-					strings.Join(written, ", "), a.Deps.Paths.SecretsRenderDir()),
-				"Whatever opens the file reads the new value. Where the file was replaced, as it is " +
-					"whenever the value changes, a container that mounts it reads the old one until it " +
+			var body []string
+			for _, group := range []struct {
+				names []string
+				holds string
+			}{{written, "has the new value"}, {emptied, "is empty now"}} {
+				if len(group.names) > 0 {
+					body = append(body, fmt.Sprintf("No service declares %s, so none was restarted. Its file under %s %s.",
+						strings.Join(group.names, ", "), a.Deps.Paths.SecretsRenderDir(), group.holds))
+				}
+			}
+			a.notice(ui.Callout{Title: "nothing restarted", Body: append(body,
+				"Whatever opens the file reads the new value. Where the file was replaced, as it is "+
+					"whenever the value changes, a container that mounts it reads the old one until it "+
 					"restarts, and on a Mac no file at all.",
-			}})
+			)})
 		}
 		return nil, nil
 	}

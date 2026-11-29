@@ -20,6 +20,7 @@ func TestASecretChangeWithFileVaultOffStoresNothing(t *testing.T) {
 		{"rotate", "db_password"},
 		{"set", "db_password"},
 		{"edit", "db_password"},
+		{"remove", "smtp_password"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			app, _ := restartApp(t)
