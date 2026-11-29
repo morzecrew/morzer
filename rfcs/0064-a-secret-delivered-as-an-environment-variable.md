@@ -191,7 +191,11 @@ writes nothing. A bundle that names the file itself is already refused
 
 A change to a secret declaring `env` re-creates the services that take it on
 Compose, rather than restarting them, because a restarted container keeps the
-environment it was created with. On Quadlet a start runs a new container, so a
+environment it was created with. That holds on every path that restarts for a
+changed secret: `restartDependents`, behind `secret set`, `generate`,
+`rotate`, `edit` and `remove` (`secret.go:576`), and `config apply`'s
+`stepRestartForSecrets` (`config_apply.go:787-795`), which a secret-only
+change and a desired-state document's secrets take. On Quadlet a start runs a new container, so a
 restart reads the file again. Neither has been measured here, and the build
 checks both against a real runtime.
 
@@ -222,7 +226,8 @@ A schema using `env` needs manager 0.20.0, checked when the schema loads, as
   whose `environment:` names the variable. A real Compose
   run passes a value holding `$`, `'`, `"` and `\` through `env_file:`
   unchanged, and so does Podman's `EnvironmentFile=`. A changed secret re-creates the
-  service, and the new container has the new value. Red today.
+  service, through `secret set` and through a secret-only `config apply`, and
+  the new container has the new value. Red today.
 - **Quadlet.** The drop-in names the file. On real Podman, the unit's
   container has the value, and a restart after a change has the new one.
 - **Redaction.** A support bundle and the logs of an installation with an
@@ -283,9 +288,10 @@ Decisions 6 and 13, left to the build.
 | 12 | `ASSUMED` | **Phasing.** One PR, both runtimes, with its docs and changelog entry. |
 | 13 | `OPEN` | **How the env file is written, so each runtime passes a value byte for byte.** Compose interpolates `$` in an unquoted or double-quoted value, and a single-quoted one cannot hold a `'`; Podman's `--env-file` reads a line as it is. The form per runtime, and whether it needs a newer Compose, is decided by the build on real runtimes. A value the chosen form cannot carry is refused when it is set, as a newline is (decision 3). |
 | 14 | `ASSUMED` | `release verify` refuses a service whose Compose `environment:` names a variable an `env` secret delivers to it, since `environment:` wins over `env_file:` even when empty. |
+| 15 | `ASSUMED` | **Refines decision 4.** The re-create covers every path that restarts for a changed secret: `restartDependents` and `config apply`'s `stepRestartForSecrets`, which both call `RestartServices` today. |
 
 ## 12. Phasing
 
 - **P1 — the field and both runtimes.** The schema field and its rules, the
   env file, the Compose variable and its checks, the Quadlet drop-in, the
-  re-create on a change, the docs and a changelog entry. Decisions 1–14.
+  re-create on a change, the docs and a changelog entry. Decisions 1–15.
