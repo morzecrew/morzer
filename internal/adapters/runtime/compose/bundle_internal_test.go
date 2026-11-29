@@ -121,3 +121,41 @@ func TestReadBundleReportsEachServicesEnvironment(t *testing.T) {
 func TestTheEnvFileLineReachesComposeAsWritten(t *testing.T) {
 	assert.Equal(t, `PW="a\$HOME'b\"c\\d"`, (&Runtime{}).EnvFileLine("PW", `a$HOME'b"c\d`))
 }
+
+// TestReadBundleResolvesExtends: Compose merges what a service extends into
+// it, so an inherited `environment:` wins over its env file as its own would.
+// Followed in the same file and into a file inside the bundle; one that
+// leaves the bundle is not (#464).
+func TestReadBundleResolvesExtends(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o600))
+	}
+	write("compose/compose.yaml", `services:
+  base:
+    image: x
+    environment: {PASSWORD: inherited}
+  app:
+    extends: {service: base}
+    env_file: ${DEMO_ENV_FILE_APP}
+  worker:
+    extends: base
+  web:
+    extends: {service: common, file: common.yaml}
+  far:
+    extends: {service: common, file: ../../outside.yaml}
+`)
+	write("compose/common.yaml", "services:\n  common:\n    image: y\n    environment: [TOKEN=1]\n"+
+		"    env_file: ${DEMO_ENV_FILE_WEB}\n")
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose/compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"PASSWORD"}, got.Environment["app"])
+	assert.Equal(t, []string{"PASSWORD"}, got.Environment["worker"], "the short spelling")
+	assert.Equal(t, []string{"TOKEN"}, got.Environment["web"], "a file inside the bundle")
+	assert.Equal(t, []ports.EnvFileEntry{{Variables: []string{"DEMO_ENV_FILE_WEB"}}}, got.EnvFiles["web"],
+		"an inherited env_file is the service's too")
+	assert.Empty(t, got.Environment["far"], "a file outside the bundle is not read")
+	assert.NotContains(t, got.Services, "common", "a file only extended defines no service of the project")
+}

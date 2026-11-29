@@ -517,6 +517,29 @@ func TestVerifyReadsAManagedEnvFileOnlyAsWritten(t *testing.T) {
 	r.Run("release", "verify", r.Bundle).ExitCode(0)
 }
 
+// TestVerifyRefusesAnInheritedEnvironmentEntry: an `environment:` a service
+// extends is merged into it, and wins over its env file as its own would
+// (#464).
+func TestVerifyRefusesAnInheritedEnvironmentEntry(t *testing.T) {
+	r := clitest.New(t)
+	edit := func(rel, old, new string) {
+		t.Helper()
+		path := filepath.Join(r.Bundle, rel)
+		original, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(original), old)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+	}
+	edit("manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`)
+	edit("secrets.schema.yaml", "    required: false\n    services: [app]\n",
+		"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+	edit("compose/compose.yaml", "services:\n  app:\n",
+		"services:\n  defaults:\n    image: x\n    profiles: [never]\n    environment:\n      SMTP_PASSWORD: \"\"\n"+
+			"  app:\n    extends: {service: defaults}\n    env_file: ${DEMO_ENV_FILE_APP}\n")
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains(`service "app" sets SMTP_PASSWORD in its environment`)
+}
+
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it
