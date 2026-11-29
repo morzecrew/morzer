@@ -18,7 +18,7 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0063** has work anybody can pick up: 0027 and 0031 have each shipped
+only **0063** and **0064** have work anybody can pick up: 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -46,6 +46,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   0023 P3.
 - **[0063 — A release that keeps no data](0063-a-release-that-keeps-no-data.md).**
   📝 Proposed 2026-11-29 from #445, and ruled by the author the same day. One
+  PR builds it.
+- **[0064 — A secret delivered as an environment variable](0064-a-secret-delivered-as-an-environment-variable.md).**
+  📝 Proposed 2026-11-29 from #448, and ruled by the author the same day. One
   PR builds it.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
@@ -78,7 +81,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0064**. Before creating an RFC, glance at the table
+The next free number is **0065**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -152,6 +155,7 @@ number in the filename in sync.
 | [0061](0061-backup-state-a-fleet-can-see.md) | Backup state a fleet can see | ✅ Complete | Letting an authority reading fleet rows, and `doctor` on the machine, tell when an installation's backups would be lost with it: none left the machine, they stopped, or no recovery key. |
 | [0062](0062-backups-of-each-installation-under-a-prefix-of-its-own.md) | Backups of each installation under a prefix of its own | ✅ Complete | Keeping each installation's backups on a shared target under a prefix of its own, so ids cannot collide, each machine reads only its own, and a credential can be limited to one installation. |
 | [0063](0063-a-release-that-keeps-no-data.md) | A release that keeps no data | 📝 Draft | Letting a release say its product keeps no data, so its backups hold the configuration and the export alone, and an update, attended or not, needs no `--force`. |
+| [0064](0064-a-secret-delivered-as-an-environment-variable.md) | A secret delivered as an environment variable | 📝 Draft | Letting a secret reach a service as an environment variable, through an env file morzer renders per service, for stock images that read a password from the environment alone. |
 
 ## Status legend
 
