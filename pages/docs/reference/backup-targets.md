@@ -216,8 +216,9 @@ the target's root, so it does not see a backup this one pushed.
 Give the manager `PutObject` and `GetObject`, withhold `DeleteObject`, run with
 `--no-prune-remote`, and let the bucket's own lifecycle rules do retention. The
 manager then cannot delete a backup even if the host is compromised. An update
-still applies retention on the targets, and reports that step's failure
-without stopping; see [objects on a target](objects-on-a-target.md#the-machine).
+that takes a pre-update backup still applies retention on the targets, and
+reports that step's failure without stopping; see
+[objects on a target](objects-on-a-target.md#the-machine).
 
 !!! warning "Withholding `DeleteObject` is necessary and not sufficient"
 
