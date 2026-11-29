@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -31,6 +32,8 @@ func TestABackupOfAReleaseThatKeepsNoDataIsAccepted(t *testing.T) {
 		{Components: []ports.Component{ports.ComponentDatabase}},
 	} {
 		f := newVolumeFixture(t, domain.BackupSpec{Data: domain.BackupDataNone}, true)
+		require.NoError(t, os.MkdirAll(filepath.Dir(f.paths.InstallationFile()), 0o700))
+		require.NoError(t, os.WriteFile(f.paths.InstallationFile(), []byte("schema_version: 1\n"), 0o600))
 		f.runtime.Storage = ports.ProjectStorage{
 			Binds: []ports.BindMount{{Source: "/srv/conf", Services: []string{"app"}}},
 		}
@@ -39,9 +42,16 @@ func TestABackupOfAReleaseThatKeepsNoDataIsAccepted(t *testing.T) {
 		require.NoError(t, err, "a release that keeps no data could not back up (scope %v)", scope.Components)
 		manifest, err := f.engine.Inspect(ctx, ref)
 		require.NoError(t, err)
+		var held []ports.Component
 		for _, c := range manifest.Components {
 			assert.NotContains(t, []ports.Component{ports.ComponentDatabase, ports.ComponentFiles, ports.ComponentVolumes},
 				c.Component, "a backup of no data claimed product data")
+			held = append(held, c.Component)
+		}
+		// The configuration is what such a backup is for, whenever the
+		// scope asks for it.
+		if len(scope.Components) == 0 || slices.Contains(scope.Components, ports.ComponentConfig) {
+			assert.Contains(t, held, ports.ComponentConfig, "the backup dropped the configuration (scope %v)", scope.Components)
 		}
 	}
 
