@@ -839,7 +839,7 @@ Lists backups, newest first.
 | `--target` | List one target by URL, whether or not this installation configures it. |
 | `--credentials-file` | YAML file holding the credentials of the target `--target` names, for a machine whose secret state is not readable yet. |
 | `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
-| `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. A configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
+| `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 
 ### backup target
 
@@ -882,7 +882,7 @@ bucket is one you should be able to look at before it overwrites a database.
 | `--target` | Target URL to fetch from; the installation's targets when omitted. |
 | `--credentials-file` | YAML file holding the credentials of the target `--target` names, for a machine whose secret state is not readable yet. |
 | `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
-| `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. A configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
+| `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 
 ### backup verify
 
@@ -910,7 +910,7 @@ the target it is given, unless `--installation` names one.
 | `--target` | Verify on one target by URL, whether or not this installation configures it. |
 | `--credentials-file` | YAML file holding the credentials of the target `--target` names, for a machine whose secret state is not readable yet. |
 | `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
-| `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. A configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
+| `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 
 ## restore
 
