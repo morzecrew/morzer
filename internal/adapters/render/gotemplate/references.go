@@ -24,7 +24,7 @@ import (
 // shape and its keys: the keys are the bundle's own declarations, and the shape
 // is the view a real render executes against.
 func CheckReferences(rel domain.Release, schema domain.SecretSchema, name string, raw []byte) error {
-	tmpl, err := parse(name, raw)
+	tmpl, err := parse(name, raw, syntheticInstallationID)
 	if err != nil {
 		return err
 	}
