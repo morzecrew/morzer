@@ -139,7 +139,7 @@ func (r *Runtime) DefinitionDrift(ctx context.Context, cfg ports.RuntimeConfig) 
 	var out []ports.ServiceDefinition
 	for _, s := range b.started() {
 		u, _ := b.service(s)
-		def := ports.ServiceDefinition{Service: s, Declared: definition(u, cfg.Env, cfg.EnvFiles[u.service])}
+		def := ports.ServiceDefinition{Service: s, Declared: definition(u, cfg.Env, cfg.EnvFiles[u.service], cfg.EnvFileVariables[u.service])}
 		if c, ok := containers[b.containerName(u)]; ok {
 			def.Running = []string{c.Config.Labels[definitionLabel]}
 		}

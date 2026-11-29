@@ -242,9 +242,9 @@ func TestAOneShotTakesItsServicesEnvFile(t *testing.T) {
 // does not.
 func TestTheDefinitionFollowsTheValuesAUnitNames(t *testing.T) {
 	u := unitFile{text: []byte("[Container]\nPublishPort=${DEMO_PARAM_PORT}:80\nExec=sh -c \"echo $$HOME\"\n")}
-	before := definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "1"}, "")
-	assert.NotEqual(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8081", "OTHER": "1"}, ""))
-	assert.Equal(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "2"}, ""))
+	before := definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "1"}, "", nil)
+	assert.NotEqual(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8081", "OTHER": "1"}, "", nil))
+	assert.Equal(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "2"}, "", nil))
 	assert.Equal(t, []string{"DEMO_PARAM_PORT"}, variables(u.text), "`$$` is a literal dollar, not a variable")
 }
 
@@ -253,10 +253,16 @@ func TestTheDefinitionFollowsTheValuesAUnitNames(t *testing.T) {
 // takes none hashes as before, so an upgrade re-creates nothing (#464).
 func TestTheDefinitionFollowsTheEnvFile(t *testing.T) {
 	u := unitFile{text: []byte("[Container]\nImage=x\n")}
-	before := definition(u, nil, "")
+	before := definition(u, nil, "", nil)
 	sum := sha256.Sum256(u.text)
 	assert.Equal(t, hex.EncodeToString(sum[:]), before, "a unit with no env file hashes as before")
-	assert.NotEqual(t, before, definition(u, nil, "/run/demo/env/app.env"))
+	assert.NotEqual(t, before, definition(u, nil, "/run/demo/env/app.env", []string{"PW"}))
+
+	// A renamed variable changes what the container runs with; the names
+	// are hashed and never the values, since the hash is a label.
+	assert.NotEqual(t,
+		definition(u, nil, "/run/demo/env/app.env", []string{"PW"}),
+		definition(u, nil, "/run/demo/env/app.env", []string{"PASSWORD"}))
 }
 
 func TestAWordReachesTheContainerAsOneArgument(t *testing.T) {

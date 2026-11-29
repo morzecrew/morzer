@@ -89,6 +89,8 @@ func TestEachServiceGetsAnEnvFileOfTheSecretsItTakes(t *testing.T) {
 		"app": envFile(t, h, "app"), "db": envFile(t, h, "db"),
 	}, cfg.EnvFiles)
 	assert.Equal(t, envFile(t, h, "app"), cfg.Env["DEMO_ENV_FILE_APP"])
+	assert.Equal(t, map[string][]string{"app": {"DB_PASSWORD", "SMTP_PASSWORD"}, "db": {"DB_PASSWORD"}},
+		cfg.EnvFileVariables, "the names each env file sets, which the Quadlet hash takes")
 	for k, v := range cfg.Env {
 		assert.NotContains(t, v, "mail-secret", "%s carries a secret value", k)
 	}

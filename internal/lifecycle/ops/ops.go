@@ -1711,9 +1711,10 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		return ports.RuntimeConfig{}, err
 	}
 	var envFiles map[string]string
-	for service := range schema.EnvByService() {
+	var envVariables map[string][]string
+	for service, decls := range schema.EnvByService() {
 		if envFiles == nil {
-			envFiles = map[string]string{}
+			envFiles, envVariables = map[string]string{}, map[string][]string{}
 		}
 		path, err := d.Paths.EnvFile(service)
 		if err != nil {
@@ -1721,6 +1722,9 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		}
 		envFiles[service] = path
 		env[EnvFileVariable(rel.Name(), service)] = path
+		for _, decl := range decls {
+			envVariables[service] = append(envVariables[service], decl.Env)
+		}
 	}
 
 	declared := rel.Manifest.DeclaredRuntimes()
@@ -1739,6 +1743,8 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		WorkingDir: rel.Root,
 		Env:        env,
 		EnvFiles:   envFiles,
+
+		EnvFileVariables: envVariables,
 	}, nil
 }
 

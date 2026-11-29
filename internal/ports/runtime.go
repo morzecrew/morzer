@@ -179,6 +179,10 @@ type RuntimeConfig struct {
 	// the values are in the files.
 	EnvFiles map[string]string
 
+	// EnvFileVariables is, for each service in EnvFiles, the variables its
+	// env file sets, sorted: names, never values.
+	EnvFileVariables map[string][]string
+
 	// Profiles are runtime-level service profiles, distinct from the
 	// manifest's deployment profiles (which select files, not services).
 	Profiles []string

@@ -86,3 +86,38 @@ Exec=sh -c "while true; do sleep 1; done"
 	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
 	assert.Equal(t, "now-set", read(), "Up left the service on the environment it had before the env file")
 }
+
+// A release that renames the variable a secret is delivered as changes what
+// the container must run with, so Up re-creates it (#464).
+func TestQuadletUpRecreatesAServiceWhoseEnvVariableIsRenamed(t *testing.T) {
+	requirePodman(t)
+	ctx := context.Background()
+	pullPodman(t, quadletBusybox)
+	rt, cfg := quadletProject(t, map[string]string{
+		"app.container": fmt.Sprintf(`[Container]
+Image=%s
+RunInit=true
+Exec=sh -c "while true; do sleep 1; done"
+`, quadletBusybox),
+	})
+	envFile := filepath.Join(t.TempDir(), "app.env")
+	set := func(variable string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine(variable, "the-value")+"\n"), 0o600))
+		cfg.EnvFiles = map[string]string{"app": envFile}
+		cfg.EnvFileVariables = map[string][]string{"app": {variable}}
+	}
+	read := func(variable string) string {
+		t.Helper()
+		res, err := rt.Exec(ctx, cfg, "app", []string{"sh", "-c", `printf %s "$` + variable + `"`})
+		require.NoError(t, err)
+		return res.Stdout
+	}
+	set("PW")
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+	require.Equal(t, "the-value", read("PW"))
+
+	set("PASSWORD")
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+	assert.Equal(t, "the-value", read("PASSWORD"), "Up left the service on the variable it was created with")
+}
