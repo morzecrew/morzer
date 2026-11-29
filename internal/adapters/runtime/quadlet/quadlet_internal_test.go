@@ -218,6 +218,24 @@ func TestEveryUnitRunsPodmanHere(t *testing.T) {
 	assert.Contains(t, string(got), unset)
 }
 
+// A one-shot runs a copy of its service's unit with a drop-in of its own, so
+// that drop-in names the service's env file too, or a migrate or a task runs
+// without its env secrets (#464).
+func TestAOneShotTakesItsServicesEnvFile(t *testing.T) {
+	dir := t.TempDir()
+	p := runPaths{
+		unit: filepath.Join(dir, "demo-web-run-1.container"), dropIn: filepath.Join(dir, "demo-web-run-1.container.d"),
+		env: filepath.Join(dir, "demo-web-run-1.env"), log: filepath.Join(dir, "demo-web-run-1.log"),
+		status: filepath.Join(dir, "demo-web-run-1.status"), envFile: "/run/demo/env/web.env",
+	}
+	u := unitFile{name: "demo-web.container", kind: kindContainer, text: []byte(web)}
+	require.NoError(t, p.write(u, "demo-web-run-1", nil, ports.RunOptions{}))
+	got, err := os.ReadFile(filepath.Join(p.dropIn, dropIn))
+	require.NoError(t, err)
+	container, _, _ := strings.Cut(string(got), "[Service]")
+	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/web.env\n")
+}
+
 // A changed value a unit names re-creates its container; one it does not name
 // does not.
 func TestTheDefinitionFollowsTheValuesAUnitNames(t *testing.T) {

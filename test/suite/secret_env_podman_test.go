@@ -50,4 +50,9 @@ Exec=sh -c "while true; do sleep 1; done"
 	write("changed")
 	require.NoError(t, rt.Restart(ctx, cfg, []string{"app"}))
 	assert.Equal(t, "changed", read(), "a restart kept the old environment")
+
+	// A one-shot of the service, a migrate or a task, runs with it too (#464).
+	res, err := rt.RunOneShot(ctx, cfg, "app", ports.RunOptions{Argv: []string{"sh", "-c", `printf %s "$PW"`}})
+	require.NoError(t, err)
+	assert.Equal(t, "changed", res.Stdout, "a one-shot ran without the service's env file")
 }
