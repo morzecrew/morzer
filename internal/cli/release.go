@@ -634,7 +634,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					"%s%s is interpolated, and no image or parameter in the manifest sets it", label, v))
 			}
 		}
-		problems = append(problems, envFileProblems(rel, schema, read, label, runtime.Name())...)
+		problems = append(problems, envFileProblems(rel, schema, read, label)...)
 		// A file that includes others defines services this did not
 		// read, and refusing one of those would refuse a correct bundle.
 		if !read.ServicesPartial {
@@ -665,11 +665,11 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 // `environment:`, and Quadlet's Environment=, which Podman applies over the
 // env file. On Compose alone, a service whose env file the files never name,
 // two services one variable would name, and an ENV_FILE variable no secret
-// sets; Quadlet needs none of those, since morzer's own drop-in names the file.
-func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label, runtime string) []string {
+// sets; Quadlet needs none of those, since morzer's own drop-in names the file,
+// and its reader says so through NamesEnvFiles.
+func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
 	var problems []string
 	byService := schema.EnvByService()
-	compose := runtime == domain.LegacyRuntimeName
 	named := map[string]string{}
 	for _, service := range slices.Sorted(maps.Keys(byService)) {
 		for _, decl := range byService[service] {
@@ -679,7 +679,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 					label, service, decl.Env, decl.Name))
 			}
 		}
-		if !compose {
+		if !read.NamesEnvFiles {
 			continue
 		}
 		variable := ops.EnvFileVariable(rel.Name(), service)
@@ -715,7 +715,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 				label, service, variable))
 		}
 	}
-	if !compose {
+	if !read.NamesEnvFiles {
 		return problems
 	}
 	prefix := ops.EnvFileVariable(rel.Name(), "")

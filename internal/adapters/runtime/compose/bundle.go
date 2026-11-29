@@ -43,7 +43,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	}
 	defer func() { _ = dir.Close() }()
 
-	var out ports.BundleFiles
+	out := ports.BundleFiles{NamesEnvFiles: true}
 	services := map[string]bool{}
 	variables := map[string]bool{}
 	seen := map[string]bool{}

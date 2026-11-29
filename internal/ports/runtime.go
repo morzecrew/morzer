@@ -712,6 +712,11 @@ type BundleFiles struct {
 	// `env_file:`, even when empty (RFC 0064 decision 14).
 	Environment map[string][]string
 
+	// NamesEnvFiles says the files name each service's env file themselves,
+	// through <PRODUCT>_ENV_FILE_<SERVICE>, so EnvFiles is what verify
+	// checks. A runtime whose own unit names the file leaves it false.
+	NamesEnvFiles bool
+
 	// EnvFiles is, for each service, its own `env_file:` entries: what says
 	// the service reads the env file the manager writes for it, and how
 	// (RFC 0064 decision 1).
