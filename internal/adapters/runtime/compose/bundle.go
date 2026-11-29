@@ -41,6 +41,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	var out ports.BundleFiles
 	services := map[string]bool{}
 	variables := map[string]bool{}
+	volumes := map[string]bool{}
 	seen := map[string]bool{}
 	queue := slices.Clone(files)
 	for len(queue) > 0 {
@@ -65,6 +66,11 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 				services[service] = true
 			}
 		}
+		if defined, ok := doc["volumes"].(map[string]any); ok {
+			for volume := range defined {
+				volumes[volume] = true
+			}
+		}
 		included, complete := includes(doc["include"])
 		if !complete {
 			out.ServicesPartial = true
@@ -81,6 +87,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	}
 	out.Services = slices.Sorted(maps.Keys(services))
 	out.Variables = slices.Sorted(maps.Keys(variables))
+	out.Volumes = slices.Sorted(maps.Keys(volumes))
 	return out, nil
 }
 

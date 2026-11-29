@@ -688,6 +688,11 @@ type BundleFiles struct {
 
 	// Variables are the names the files interpolate.
 	Variables []string
+
+	// Volumes are the named volumes the files define: the keys of a Compose
+	// file's top-level `volumes:`, external ones included, and on Quadlet a
+	// `.volume` unit or a `Volume=` whose source is a name (RFC 0063).
+	Volumes []string
 }
 
 // ServiceDefinition is one service's declared definition hash against its

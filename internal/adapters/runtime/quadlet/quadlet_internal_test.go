@@ -302,6 +302,14 @@ func TestTheBundleIsReadWithoutPodman(t *testing.T) {
 	assert.Equal(t, []string{"migrate", "web"}, got.Services, "a one-shot is a service, a volume is not")
 	assert.Equal(t, []string{"MY_APP_IMAGE_WEB", "MY_APP_PARAM_PORT"}, got.Variables)
 	assert.False(t, got.ServicesPartial)
+	assert.Equal(t, []string{"data"}, got.Volumes, "the .volume unit is a named volume (RFC 0063)")
+
+	// So is a Volume= whose source is a name, which Podman creates; a path is
+	// a bind mount.
+	write("my-app-web.container", web+"Volume=cache:/var/cache\nVolume=/srv/conf:/etc/app\n")
+	got, err = (&Runtime{}).ReadBundle("my-app", root, []string{"quadlet/my-app-web.container"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cache"}, got.Volumes)
 
 	_, err = (&Runtime{}).ReadBundle("other", root, []string{"quadlet/my-app-web.container"})
 	assert.ErrorContains(t, err, `does not start with "other-"`)
