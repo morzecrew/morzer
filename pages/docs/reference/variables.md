@@ -105,9 +105,12 @@ services:
     [parameter](parameters.md).
 
 **Secrets are absent from this list on purpose.** They reach containers as files
-under `<PRODUCT>_SECRETS_DIR`, referenced by a Compose `secrets:` block, never
-as environment — an environment variable is visible to anyone who can run
-`docker inspect`.
+under `<PRODUCT>_SECRETS_DIR`, referenced by a Compose `secrets:` block, and
+not as environment — an environment variable is visible to anyone who can run
+`docker inspect`. The one exception is a secret that declares
+[`env`](manifest.md#env), for an image that reads it nowhere else: it reaches
+that image's environment through an env file, and its value is still never one
+of these variables.
 
 ## The render context
 
