@@ -91,9 +91,11 @@ func TestIntRangeIncludesBothEndsAndTakesNumbersAsParametersGiveThem(t *testing.
 
 func TestDerivedFunctionsRefuseWhatTheyCannotDeriveFrom(t *testing.T) {
 	for body, want := range map[string]string{
-		`{{ intRange "poll" 70 50 }}`:          `intRange "poll"`,
-		`{{ intRange "poll" "1.5" 9 }}`:        `intRange "poll"`,
-		`{{ intRange "poll" 1.5 9 }}`:          `intRange "poll"`,
+		`{{ intRange "poll" 70 50 }}`:   `intRange "poll"`,
+		`{{ intRange "poll" "1.5" 9 }}`: `intRange "poll"`,
+		`{{ intRange "poll" 1.5 9 }}`:   `intRange "poll"`,
+		// 2^63 is not an int, and float64(math.MaxInt) rounds up to it.
+		`{{ intRange "poll" 9223372036854775808.0 9223372036854775808.0 }}`: `takes an integer for min`,
 		`{{ intRange "" 0 9 }}`:                `intRange`,
 		`{{ pick "up" (split "," "") }}`:       `pick "up"`,
 		`{{ pick "" (split "," "a") }}`:        `pick`,

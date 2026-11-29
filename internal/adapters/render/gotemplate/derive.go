@@ -129,7 +129,9 @@ func bound(key, which string, v any) (int, error) {
 		}
 		return int(x), nil
 	case float64:
-		if x != math.Trunc(x) || x > math.MaxInt || x < math.MinInt {
+		// The upper end is exclusive: float64(math.MaxInt) rounds up to
+		// 2^63, which no int holds, while -float64(math.MinInt) is exact.
+		if x != math.Trunc(x) || x >= -float64(math.MinInt) || x < math.MinInt {
 			return bad()
 		}
 		return int(x), nil
