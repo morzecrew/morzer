@@ -2,7 +2,7 @@
 
 - **Status:** 🚧 In progress — P1 built 2026-11-28 in #453, and P2 the same
   day in #455. Decisions 18–24 record what P1 added, from
-  [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md), and 25–30 what P2 added,
+  [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md), and 25–32 what P2 added,
   from [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md). ~~📝 Draft —~~ Proposed
   2026-11-28 from #436 and #437, and ruled by the author the same day: §11's
   `OPEN` rows as recommended, with decision 7 left to the build. ~~P1 is built
@@ -410,6 +410,8 @@ recommended.
 | 28 | `ASSUMED` | *(2026-11-28, from the plan of #455)* **Refines §5.3.** `backup target add` probes inside the lock, against the installation the target is added to. A dry run probes outside it. The review of #453 found the probe read the installation as loaded before the lock. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, the probe). |
 | 29 | `ASSUMED` | *(2026-11-28, from the plan of #455)* `prefix_only` is in the JSON of `backup target list`, and the plain table and `doctor`'s target check mark a prefix-only target `(prefix only)`. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, showing the setting). |
 | 30 | `ASSUMED` | *(2026-11-28, from the build of #455)* **Refines decision 13.** With no installation, a `backups/` listing that fails is an error whose hint names `--installation` and `--product`, which read the prefix outright. Nothing refuses up front: a credential that can list `backups/` reads it as before. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:38:01Z). |
+| 31 | `ASSUMED` | *(2026-11-29, from the review of #455)* **Refines decision 28.** The probe in `backup target add` is bounded by `--timeout`, or 30 seconds without one, as `doctor` bounds its own per target. It holds the deployment lock, so a silent target would otherwise block every backup. An ssh listing tears its connection down when the bound ends, as a push already did. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 2, 2026-11-29T00:21:45Z, the probe's bound). |
+| 32 | `ASSUMED` | *(2026-11-29, from the review of #455)* `--credentials-file` needs `--target` on every command that reads a target. Without one, each configured target is read with its own stored credentials, and a file given was never used. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 2, 2026-11-29T00:21:45Z, a credentials file with no target). |
 
 ## 12. Phasing
 
