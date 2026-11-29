@@ -2,7 +2,8 @@
 
 - **Status:** 📝 Draft — Proposed 2026-11-29 from #448, and ruled by the
   author the same day: decisions 1–5 and 7 as recommended, and decision 6
-  left to the build. One PR builds it.
+  left to the build. Decision 13, found in review, is left to the build too.
+  One PR builds it.
 - **Scope:** A field on a secret's declaration, `env`, naming the variable the
   services it lists get its value as, and how each runtime hands the value
   over: a per-service env file morzer renders beside the secret files, named
@@ -151,6 +152,14 @@ A value holding a newline or a NUL cannot be written as one line, so it is
 refused: by `secret set` and `secret edit` for a secret declaring `env`, and
 again when the file renders. Generated values never hold either.
 
+A value must reach the container byte for byte, and the two runtimes read an
+env file differently. Compose interpolates `$` in an unquoted or double-quoted
+value, so `pw-$HOME` would arrive changed; a single-quoted value is literal but
+cannot hold a `'`. Podman's `--env-file` takes the rest of the line as it is.
+How the file is written for each runtime is decided by the build against real
+Compose and Podman (decision 13). A value the chosen form cannot carry is
+refused when it is set, as a newline is.
+
 ### 5.3 Compose
 
 morzer sets `<PRODUCT>_ENV_FILE_<SERVICE>` for each service that has an env
@@ -207,7 +216,8 @@ A schema using `env` needs manager 0.20.0, checked when the schema loads, as
   render.
 - **Compose.** `release verify` refuses an undefined service, a variable the
   files never interpolate, and two names mapping to one suffix. A real Compose
-  run passes the value through `env_file:`. A changed secret re-creates the
+  run passes a value holding `$`, `'`, `"` and `\` through `env_file:`
+  unchanged, and so does Podman's `EnvironmentFile=`. A changed secret re-creates the
   service, and the new container has the new value. Red today.
 - **Quadlet.** The drop-in names the file. On real Podman, the unit's
   container has the value, and a restart after a change has the new one.
@@ -249,7 +259,7 @@ A schema using `env` needs manager 0.20.0, checked when the schema loads, as
 
 ## 10. Unresolved questions
 
-Decision 6, left to the build.
+Decisions 6 and 13, left to the build.
 
 ## 11. Decisions
 
@@ -267,9 +277,10 @@ Decision 6, left to the build.
 | 10 | `ASSUMED` | An optional secret that is unset has no line in the env file, so the image's own default applies. |
 | 11 | `ASSUMED` | The variable's suffix is the service name upper-cased, with `-` and `.` turned into `_`, as an image key's is. Two services mapping to one suffix are refused by `release verify`. |
 | 12 | `ASSUMED` | **Phasing.** One PR, both runtimes, with its docs and changelog entry. |
+| 13 | `OPEN` | **How the env file is written, so each runtime passes a value byte for byte.** Compose interpolates `$` in an unquoted or double-quoted value, and a single-quoted one cannot hold a `'`; Podman's `--env-file` reads a line as it is. The form per runtime, and whether it needs a newer Compose, is decided by the build on real runtimes. A value the chosen form cannot carry is refused when it is set, as a newline is (decision 3). |
 
 ## 12. Phasing
 
 - **P1 — the field and both runtimes.** The schema field and its rules, the
   env file, the Compose variable and its checks, the Quadlet drop-in, the
-  re-create on a change, the docs and a changelog entry. Decisions 1–12.
+  re-create on a change, the docs and a changelog entry. Decisions 1–13.
