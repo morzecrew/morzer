@@ -58,13 +58,14 @@ landed twice, came from the wrong clipboard or never arrived is caught before
 any service restarts. `--yes` stores without asking, and a piped value is never
 asked about.
 
-After storing the value, `set`, `generate`, `rotate` and `edit` render the
+After storing the value, `set`, `generate`, `rotate`, `edit` and `remove` render the
 secrets again and restart the services that declare a dependency on what
 changed. When the deployment has no containers at all, as before the first
 `apply`, they restart nothing and render nothing: whatever creates them renders
 first. A container that exists in any state, stopped or unhealthy included, is
 rendered for and restarted. So a release with several values only you have can be given them
-one at a time. A declared service behind a profile that is not active is not
+one at a time. While `morzer stop` is in force they render but restart nothing,
+and `morzer start` brings the services back with the new value. A declared service behind a profile that is not active is not
 restarted: it reads the file when the profile is turned on and it is created.
 If the render or the restart fails, the error says the change was stored, and
 the exit code says which failed: `6` for the render, `7` for the runtime.
@@ -175,8 +176,15 @@ can change, so one from Homebrew is not found; `vi` is in `/usr/bin`.
 morzer secret remove <name>
 ```
 
-Deletes a secret. A secret the release declares as required will then be
-reported missing by `doctor`.
+Deletes a secret, then renders the secrets again and restarts the services
+that declare it, as [`secret set`](#secret-set) does. An optional secret's file
+is left empty, and the summary names what restarted.
+
+A secret the release declares as required is refused, because the next `apply`
+would fail; `--force` removes it anyway. A required secret is not rendered
+without a value, so then nothing is rendered or restarted: the services that
+read it keep the old value until `secret set` stores a new one, and `doctor`
+reports it missing.
 
 ## secret render
 
