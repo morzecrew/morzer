@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Configuration templates have `hash`, and `pick`, `shuffle` and `intRange`,
+  seeded by the installation's id and a key, so a fleet's intervals and cron
+  fields spread across machines and stay put on each. A release calling them
+  needs manager 0.20.0.
+
 - `morzer release index` signs a channel's index, naming the release the
   channel points at and when that statement expires, and publishes it beside
   the channel. Re-sign it after each channel move and before it expires,
