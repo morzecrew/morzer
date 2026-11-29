@@ -215,29 +215,58 @@ func newSecretRemoveCommand(app *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Delete a secret",
-		Long: "Removes the value from the encrypted state.\n\n" +
+		Long: "Removes the value from the encrypted state, then renders the secrets\n" +
+			"again and restarts the services that declare it, as `secret set` does.\n" +
+			"An optional secret's file is left empty.\n\n" +
 			"Refuses when the installed release declares the secret required, because\n" +
 			"the next `apply` would fail on a machine that was working a moment ago.\n" +
-			"`--force` is how you say you mean it.",
+			"`--force` is how you say you mean it. A required secret is not rendered\n" +
+			"without a value, so then nothing is rendered or restarted, and the\n" +
+			"services that read it keep the old value until it is set again.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
 			// Removing a secret the release requires would make the
 			// next `apply` fail, so it needs an explicit --force.
-			schema, err := app.secretSchema(cmd.Context())
-			if err == nil {
-				if decl, ok := schema.Declaration(name); ok && decl.Required && !app.Flags.force {
-					return domain.Usage(
-						"secret %q is required by the installed release", name).
-						WithHint("removing it will make the next `apply` fail; pass --force if you mean to")
-				}
+			required := false
+			if schema, err := app.secretSchema(cmd.Context()); err == nil {
+				decl, ok := schema.Declaration(name)
+				required = ok && decl.Required
+			}
+			if required && !app.Flags.force {
+				return domain.Usage(
+					"secret %q is required by the installed release", name).
+					WithHint("removing it will make the next `apply` fail; pass --force if you mean to")
+			}
+			// Before anything is removed: the render after would refuse,
+			// leaving the services on the old value (RFC 0055 decision 5).
+			if err := app.Deps.RefuseUnencryptedDisk(cmd.Context()); err != nil {
+				return err
 			}
 
 			if err := app.Deps.Secrets.Remove(cmd.Context(), name); err != nil {
 				return err
 			}
-			app.finish(ops.Result{Summary: "removed secret " + name})
+
+			if required {
+				// The render refuses a required secret with no value, and
+				// would fail with the removal already stored (#454).
+				app.notice(ui.Callout{Title: "not restarted", Body: []string{
+					fmt.Sprintf("The installed release requires %s, and a required secret is not "+
+						"rendered without a value, so nothing was rendered or restarted.", name),
+					fmt.Sprintf("The services that read it keep the old value until `morzer secret set %s` "+
+						"stores a new one. Until then the next `apply` fails.", name),
+				}})
+				app.finish(ops.Result{Summary: "removed secret " + name})
+				return nil
+			}
+
+			restarted, err := app.restartDependents(cmd.Context(), []string{name})
+			if err != nil {
+				return err
+			}
+			app.finish(ops.Result{Summary: secretChangeSummary("removed", name, restarted)})
 			return nil
 		},
 	}
@@ -519,12 +548,20 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 		// declare is stored and never rendered, and one `secret edit`
 		// removed has had its file pruned.
 		var written []string
+		emptied := true
 		for _, f := range files {
 			if slices.Contains(names, f.Name) {
 				written = append(written, f.Name)
+				emptied = emptied && f.Size == 0
 			}
 		}
 		if len(written) > 0 {
+			// Only a removed optional secret renders empty: no command
+			// stores an empty value.
+			holds := "has the new value"
+			if emptied {
+				holds = "is empty now"
+			}
 			// Not "the next apply": a template holds the secret's path,
 			// so no configuration file changes, and a container that
 			// mounts the file holds the replaced one until it restarts,
@@ -532,8 +569,8 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 			// set to what it was leaves the file in place, unless its mode
 			// or owner had changed.
 			a.notice(ui.Callout{Title: "nothing restarted", Body: []string{
-				fmt.Sprintf("No service declares %s, so none was restarted. Its file under %s has the new value.",
-					strings.Join(written, ", "), a.Deps.Paths.SecretsRenderDir()),
+				fmt.Sprintf("No service declares %s, so none was restarted. Its file under %s %s.",
+					strings.Join(written, ", "), a.Deps.Paths.SecretsRenderDir(), holds),
 				"Whatever opens the file reads the new value. Where the file was replaced, as it is " +
 					"whenever the value changes, a container that mounts it reads the old one until it " +
 					"restarts, and on a Mac no file at all.",

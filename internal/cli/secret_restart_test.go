@@ -192,6 +192,14 @@ func TestASecretNoServiceDeclaresIsStillRendered(t *testing.T) {
 	assert.Contains(t, told.String(), "until it restarts")
 	assert.NotContains(t, told.String(), "morzer apply", "a template holds the path, so apply changes nothing")
 
+	// A removal leaves the file empty, and the notice says so (#454).
+	told.Reset()
+	require.NoError(t, store.Remove(ctx, "report_token"))
+	_, err = app.restartDependents(ctx, []string{"report_token"})
+	require.NoError(t, err)
+	assert.Contains(t, told.String(), "is empty now")
+	assert.NotContains(t, told.String(), "has the new value")
+
 	// A name the release does not declare is stored and never rendered, so
 	// nothing may claim a file holds it.
 	told.Reset()
@@ -263,4 +271,62 @@ func TestRestartDependentsFailsWhenTheConfigurationCannotBeRead(t *testing.T) {
 	assert.Contains(t, domain.AsError(err).Message, "the change to db_password was stored")
 	assert.Equal(t, domain.ExitRuntime, domain.ExitCode(err))
 	assert.NotContains(t, rt.Calls, "Restart")
+}
+
+// removeSecret runs `secret remove name` and returns what it told the
+// operator.
+func removeSecret(t *testing.T, app *App, name string) (string, error) {
+	t.Helper()
+	var told bytes.Buffer
+	app.Stream.Err = &told
+	cmd := newSecretCommand(app)
+	cmd.SetArgs([]string{"remove", name})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetContext(context.Background())
+	err := cmd.Execute()
+	return told.String(), err
+}
+
+// A removal is a change like any other: the rendered file loses the value and
+// the services that read it restart, or they go on using what was taken away
+// (#454).
+func TestRemovingASecretRendersAndRestarts(t *testing.T) {
+	ctx := context.Background()
+	app, rt := restartApp(t, ports.ServiceState{Name: "app", State: ports.StateRunning})
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	store.Seed(map[string]string{
+		"db_password": "a-stored-password", "session_key": "a-stored-session-key", "smtp_password": "old",
+	})
+	_, err := app.restartDependents(ctx, []string{"smtp_password"})
+	require.NoError(t, err)
+	rendered := filepath.Join(app.Deps.Paths.SecretsRenderDir(), "smtp_password")
+	rt.Calls = nil
+
+	told, err := removeSecret(t, app, "smtp_password")
+	require.NoError(t, err)
+	got, err := os.ReadFile(rendered)
+	require.NoError(t, err)
+	assert.Empty(t, string(got), "the rendered file kept the removed value")
+	assert.Contains(t, rt.Calls, "Restart", "the services that read it kept the removed value")
+	assert.Contains(t, told, "removed secret smtp_password; restarted app")
+}
+
+// A required secret is not rendered without a value, so a forced removal
+// stores the removal and says the services keep the old value, rather than
+// failing on a render after the removal is stored (#454).
+func TestForcingOutARequiredSecretSaysTheServicesKeepIt(t *testing.T) {
+	app, rt := restartApp(t, ports.ServiceState{Name: "app", State: ports.StateRunning})
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	store.Seed(map[string]string{"db_password": "a-stored-password", "session_key": "a-stored-session-key"})
+	app.Flags.force = true
+
+	told, err := removeSecret(t, app, "session_key")
+	require.NoError(t, err)
+	after, err := store.Load(context.Background())
+	require.NoError(t, err)
+	assert.NotContains(t, after.Names(), "session_key")
+	assert.NotContains(t, rt.Calls, "Restart")
+	assert.Contains(t, told, "keep the old value until `morzer secret set session_key`")
 }

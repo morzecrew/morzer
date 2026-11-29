@@ -58,7 +58,7 @@ landed twice, came from the wrong clipboard or never arrived is caught before
 any service restarts. `--yes` stores without asking, and a piped value is never
 asked about.
 
-After storing the value, `set`, `generate`, `rotate` and `edit` render the
+After storing the value, `set`, `generate`, `rotate`, `edit` and `remove` render the
 secrets again and restart the services that declare a dependency on what
 changed. When the deployment has no containers at all, as before the first
 `apply`, they restart nothing and render nothing: whatever creates them renders
@@ -175,8 +175,15 @@ can change, so one from Homebrew is not found; `vi` is in `/usr/bin`.
 morzer secret remove <name>
 ```
 
-Deletes a secret. A secret the release declares as required will then be
-reported missing by `doctor`.
+Deletes a secret, then renders the secrets again and restarts the services
+that declare it, as [`secret set`](#secret-set) does. An optional secret's file
+is left empty, and the summary names what restarted.
+
+A secret the release declares as required is refused, because the next `apply`
+would fail; `--force` removes it anyway. A required secret is not rendered
+without a value, so then nothing is rendered or restarted: the services that
+read it keep the old value until `secret set` stores a new one, and `doctor`
+reports it missing.
 
 ## secret render
 
