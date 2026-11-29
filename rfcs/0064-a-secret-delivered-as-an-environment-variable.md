@@ -1,7 +1,7 @@
 # RFC 0064 — A secret delivered as an environment variable
 
 - **Status:** ✅ Complete — P1 built 2026-11-29. Decisions 16–22 record what
-  the build settled and added, from
+  the build settled and added, and 23–27 what its review found, from
   [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md). ~~📝 Draft —~~ Proposed
   2026-11-29 from #448, and ruled by the author the same day: decisions 1–5
   and 7 as recommended, and decision 6 left to the build. Decision 13, found
@@ -300,6 +300,11 @@ Decisions 6 and 13, left to the build.
 | 20 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decisions 2 and 15.** `ports.RuntimeConfig` gains `EnvFiles`, each service that takes an `env` secret mapped to its env file. The Compose variable is built from it, the Quadlet drop-in reads it, and `RestartServices` re-creates what it names. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 2, attempt 1, 2026-11-29T20:21:32Z, EnvFiles). |
 | 21 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decision 3.** `secret set` and `secret edit` refuse a value no env file can carry before storing it. `config apply` and a desired-state document are refused by their render step, which puts every value back. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 3, attempt 1, 2026-11-29T20:21:32Z, the set paths). |
 | 22 | `ASSUMED` | *(2026-11-29, from the build)* **Refines decision 13.** Each runtime adapter writes its own line through an optional `ports.EnvFileFormatter`. A runtime without one refuses an `env` secret. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 13, attempt 1, 2026-11-29T20:49:02Z, EnvFileFormatter). |
+| 23 | `ASSUMED` | *(2026-11-29, from the review of #464)* **Refines decision 9.** A declaration with `env` refuses a service that is not one path segment, and the path builder refuses one too, so no service name puts an env file outside the run directory. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 9, attempt 2, 2026-11-29T21:30:50Z, a service name that escaped). |
+| 24 | `ASSUMED` | *(2026-11-29, from the review of #464)* **Refines decision 3.** A declaration with `env` refuses a password alphabet holding a NUL, a line feed or a carriage return, and `secret generate` and `secret rotate` refuse such a generator before anything is stored: a generated value holds one if its alphabet does. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 3, attempt 2, 2026-11-29T21:30:50Z, the generator's alphabet). |
+| 25 | `ASSUMED` | *(2026-11-29, from the review of #464)* **Refines decision 2.** The drop-in of a Quadlet one-shot's copy of a unit names the service's env file under `[Container]`, as the unit's own does, so a migrate or a task runs with its env secrets. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 2, attempt 2, 2026-11-29T21:30:50Z, a one-shot). |
+| 26 | `ASSUMED` | *(2026-11-29, from the review of #464)* **Refines decision 2.** A Quadlet unit's definition hash includes its service's env file, so a release that starts or stops giving a service an env secret re-creates it at the next `Up`. A unit with none hashes as before. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 2, attempt 2, 2026-11-29T21:30:50Z, the definition hash). |
+| 27 | `ASSUMED` | *(2026-11-29, from the review of #464)* **Refines decision 1.** `release verify` reads each Compose service's own `env_file:` entries, in both spellings, and refuses a service whose `env_file:` does not interpolate its variable; one interpolated anywhere else delivers nothing. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 1, attempt 2, 2026-11-29T21:30:50Z, the service's own env_file). |
 
 ## 12. Phasing
 
