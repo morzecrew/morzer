@@ -259,7 +259,9 @@ A schema using `env` needs manager 0.20.0, checked when the schema loads, as
 
 - **The value leaks.** It is visible to `inspect`, and an image may log its
   environment at start. The warning and the docs say so, and the redactor
-  strips the value from what morzer itself writes. Nothing stops the image.
+  strips the value from what morzer itself writes, except a value shorter than
+  its six-character floor (`logging.go:98-99`, `:161`), as for any secret. A
+  generated value is never that short. Nothing stops the image.
 - **A reboot clears the tmpfs before the files render again.** A Compose
   command that loads the project could then fail on a missing `env_file`.
   Decision 6 is left to the build for this reason.
