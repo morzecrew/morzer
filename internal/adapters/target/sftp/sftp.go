@@ -262,20 +262,43 @@ func (t *Target) connect(ctx context.Context, ref ports.TargetRef) (*connection,
 			WithHint("check that the host is up and reachable on its ssh port")
 	}
 
+	// The dial took the context and the handshake does not, so the context
+	// bounds the handshake and the session start by closing the transport.
+	// Stopped once the session is up: a cached connection outlives the
+	// context that happened to open it.
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	cancelled := func() error {
+		return domain.Interrupted("connecting to the backup target %s was cancelled", ref)
+	}
+
 	sshConn, chans, reqs, err := ssh.NewClientConn(raw, addr, cfg)
 	if err != nil {
+		stop()
 		_ = raw.Close()
+		if ctx.Err() != nil {
+			return nil, "", cancelled()
+		}
 		return nil, "", t.handshakeError(ref, err)
 	}
 	client := ssh.NewClient(sshConn, chans, reqs)
 
 	sftpClient, err := sftp.NewClient(client)
 	if err != nil {
+		stop()
 		_ = client.Close()
+		if ctx.Err() != nil {
+			return nil, "", cancelled()
+		}
 		return nil, "", domain.BackupError(err,
 			"connected to %s but could not start an sftp session", ref).
 			WithHint("the target host must run an sftp subsystem; on OpenSSH that is " +
 				"the `Subsystem sftp` line in sshd_config")
+	}
+	if !stop() {
+		// The context ended as the session came up, and has closed the
+		// transport under it.
+		_ = client.Close()
+		return nil, "", cancelled()
 	}
 
 	conn := &connection{client: sftpClient, ssh: client}
