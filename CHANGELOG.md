@@ -94,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `secret remove` now renders the secrets again and restarts the services
+  that declare the secret, as `secret set` does. The rendered file kept the
+  removed value and the services went on using it until the next `apply`.
+
 - On a target several installations share, `backup fetch`,
   `backup list --remote`, `backup verify --remote`, `backup target list` and
   `doctor` read only the installation's own backups. `backup fetch` with no id
