@@ -36,8 +36,9 @@ backup:
 ```
 
 For such a release, a backup that captured no product data is accepted
-rather than refused. It still holds the installation's configuration and its
-export, which carries the secrets and is what a recovery imports. `update`,
+rather than refused. It still holds the installation's configuration and,
+with a recovery key, its export, which carries the secrets and is what a
+recovery imports. `update`,
 an unattended update, `morzer backup` and the nightly timer then work with no
 `--force`. `release verify` refuses the key beside anything that says the
 product does keep data, and `doctor` warns when a project defines a named
@@ -81,7 +82,10 @@ one release to publish that.
   recovery keys alone (`backup.go:398-407`, `captureExport`). The export
   carries the secret state; the separate `secrets` component is retired
   (`backup.go:507-515`). It is written after the refusal on purpose, so a
-  backup that captured nothing never acquires one.
+  backup that captured nothing never acquires one. It is written only when
+  the installation has a recovery recipient: without one, the component is
+  skipped rather than encrypted to a key that dies with the machine
+  (`backup.go:543-549`).
 - **The pre-update backup.** `stepPreUpdateBackup` aborts the update on any
   failure (`update.go:1103-1163`). It is skipped only on a first install, with
   `--skip-backup`, or when the installation's policy sets
@@ -162,8 +166,12 @@ such as a remote `include`, is left to §5.4.
 
 The engine reads the key from the installed release, the one whose data is on
 the machine. With `backup.data: none`, neither refusal in `Create` applies.
-The backup carries the components it owns and the export, as any backup does,
-and is accepted with no product data. `update`, an unattended update,
+The backup carries the components it owns and, when the installation has a
+recovery key, the export, as any backup does, and is accepted with no product
+data. With no recovery key it holds the configuration alone, and is still
+accepted: `doctor`'s `secrets.recovery-recipient` already reports a machine
+with no recovery key (`doctor.go:807-844`),
+and refusing the backup would put the update back behind `--force`. `update`, an unattended update,
 `morzer backup` and the nightly timer need nothing else.
 
 The backup's manifest gains no field. A backup with no product data is one
@@ -205,7 +213,8 @@ the key reads on any manager that reads its schema: nothing in it is new.
   and a Quadlet bundle with a `.volume` unit, each fail `release verify` beside
   the key.
 - **The engine.** A release with the key, no hook and no named volume gives a
-  backup holding `config` and `export`. Without the key the same project is
+  backup holding `config` and `export`, and `config` alone on an installation
+  with no recovery key. Without the key the same project is
   still refused at both points. Red today.
 - **The update.** An update from a release with the key takes its pre-update
   backup and proceeds, with no `--skip-backup` and no `--force`. Red today.
@@ -261,9 +270,10 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 9 | `ASSUMED` | **Refines decision 4.** With no named volume, `backup.volume-coverage` passes, saying the release keeps no data, and reports no bind mount or anonymous volume. |
 | 10 | `ASSUMED` | `restore` of a backup with no product data restores nothing, says so, and exits 0, before stopping any service. The refusal it gives today names a missing restore operation, which is not the cause. |
 | 11 | `ASSUMED` | **Phasing.** One PR, with its docs and changelog entry. |
+| 12 | `ASSUMED` | **Refines decision 2.** The export is in the backup only when the installation has a recovery recipient, as for any backup (`backup.go:543-549`). Without one the backup holds the configuration alone and is still accepted; `doctor`'s `secrets.recovery-recipient` check is what reports the gap, as it does for every release. |
 
 ## 12. Phasing
 
 - **P1 — the key and what it changes.** The manifest field and its rules, the
   schema, the engine, `doctor`, `restore`, the docs and a changelog entry.
-  Decisions 1–11.
+  Decisions 1–12.
