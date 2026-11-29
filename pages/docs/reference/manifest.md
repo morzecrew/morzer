@@ -884,13 +884,14 @@ install onto the machine they exist to refuse.
 ## backup
 
 What the manager may do about the project's named volumes, which it captures
-itself rather than through the backup hook, and whether the product's backups
-belong off the machine.
+itself rather than through the backup hook, whether the product's backups
+belong off the machine, and whether the product keeps any data at all.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `volumes` | map | Keyed by the volume's name in the Compose `volumes:` block. |
 | `off_machine` | `expected` | The product's data cannot be rebuilt, so its backups belong off the machine. Optional; see [below](#off-machine-backups). Needs `compatibility.min_manager_version` 0.20.0. |
+| `data` | `none` | The product keeps no data, so a backup that captured none of it is accepted. Optional; see [below](#a-product-that-keeps-no-data). Needs `compatibility.min_manager_version` 0.20.0. |
 
 Each entry takes one field, and it is **required** — an entry that names a
 volume without saying anything about it is refused at load. Leaving the volume
@@ -943,6 +944,42 @@ It is a warning, not a refusal. `init` still installs on a machine with no
 target, because one is often added minutes later. The machine's
 [fleet row](fleet.md#the-backup-block) says `expected: true`, so an authority
 can find such a machine without reading the manifest.
+
+A manifest that declares it needs `compatibility.min_manager_version` of at
+least 0.20.0. An older manager refuses the key as unknown.
+
+### A product that keeps no data
+
+```yaml
+backup:
+  data: none
+compatibility:
+  min_manager_version: "0.20.0"
+```
+
+For a product with nothing worth restoring, such as a status page that keeps
+its state in memory. Its backups are then accepted with no product data in
+them. Each still holds `config` and, when the installation has a recovery key,
+`export`, which is what
+[recovering a lost machine](../operating/recovering-a-lost-machine.md) imports.
+So `update`, an unattended update, `morzer backup` and the nightly timer need no
+`--force`. `morzer restore` of such a backup says it holds no product data and
+restores nothing.
+
+The key cannot hide data. `release verify` refuses it beside:
+
+- a `backup`, `restore` or `migrate` operation;
+- `backup.volumes` or `backup.off_machine`;
+- `compatibility.database_schema_min`, `database_schema_max` or
+  `database_schema_produces`;
+- a named volume the bundle's files define: a key under a Compose file's
+  top-level `volumes:`, an external one included, a Quadlet `.volume` unit, or a
+  `Volume=` whose source is a name.
+
+A named volume the files cannot show, such as one a remote `include` defines, is
+captured anyway, and `morzer doctor` warns at `backup.volume-coverage`. A bind
+mount is never captured, with the key or without it, so declare `none` only for
+a product that keeps nothing on one either.
 
 A manifest that declares it needs `compatibility.min_manager_version` of at
 least 0.20.0. An older manager refuses the key as unknown.

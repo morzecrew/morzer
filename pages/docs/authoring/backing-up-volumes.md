@@ -132,6 +132,29 @@ that can rebuild its data is one operators learn to ignore. See
 [`backup.off_machine`](../reference/manifest.md#off-machine-backups) for the
 key.
 
+## A product that keeps no data
+
+Some products keep nothing worth restoring: a dashboard that holds its state in
+memory, a proxy configured entirely by its configuration file. With no backup
+hook and no named volume, every backup of one is refused as having captured
+nothing, and so is the backup an update takes first. Say so, rather than adding
+a volume nobody needs:
+
+```yaml
+backup:
+  data: none
+compatibility:
+  min_manager_version: "0.20.0"
+```
+
+Its backups then hold the configuration and the installation export, and are
+accepted. `release verify` refuses the key beside anything that says the
+product keeps data, such as a backup hook or a named volume. Declared for a
+product whose data sits on a bind mount, it loses that data without a word, as
+a bind mount always would. See
+[`backup.data`](../reference/manifest.md#a-product-that-keeps-no-data) for the
+key.
+
 ## Checking it
 
 `morzer release verify` rejects a `consistency` that is not one of the three

@@ -941,6 +941,11 @@ Restore declares that it requires manual intervention on failure: a half-restore
 database is a state no automatic action can repair, so a failure here exits
 [12](exit-codes.md) rather than pretending compensation succeeded.
 
+A backup with no `database`, `files` or `volumes` in it, as a release that
+[keeps no data](manifest.md#a-product-that-keeps-no-data) takes, is not
+restored: the command says it holds no product data and exits 0 before stopping
+anything.
+
 `--resume` finishes an interrupted restore from the step that was cut off, with
 the backup and the components it was started with: `--backup`, `--component`
 and `--allow-cross-installation` are refused beside it, and `--force` and
