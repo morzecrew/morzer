@@ -61,11 +61,18 @@ func variables(text []byte) []string {
 // definition hashes what a unit's container is created from: its text and the
 // value of every variable it names, so a changed parameter or image re-creates
 // it as a changed file does.
-func definition(u unitFile, env map[string]string) string {
+//
+// The env file the service takes is part of it, since its container runs with
+// what the file holds (RFC 0064). A unit with none hashes as it did before, so
+// an upgrade re-creates nothing.
+func definition(u unitFile, env map[string]string, envFile string) string {
 	h := sha256.New()
 	h.Write(u.text)
 	for _, name := range variables(u.text) {
 		fmt.Fprintf(h, "\x00%s=%s", name, env[name])
+	}
+	if envFile != "" {
+		fmt.Fprintf(h, "\x00EnvironmentFile=%s", envFile)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -184,7 +191,7 @@ func install(dir string, b bundle, env map[string]string, opts installOptions) e
 		if err := os.MkdirAll(drop, 0o700); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
-		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env), opts.envFiles[u.service])); err != nil {
+		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env, opts.envFiles[u.service]), opts.envFiles[u.service])); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
 	}

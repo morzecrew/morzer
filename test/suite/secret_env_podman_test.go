@@ -56,3 +56,33 @@ Exec=sh -c "while true; do sleep 1; done"
 	require.NoError(t, err)
 	assert.Equal(t, "changed", res.Stdout, "a one-shot ran without the service's env file")
 }
+
+// A release that starts giving a service an env secret changes what its
+// container must run with, so Up re-creates it rather than leaving it on the
+// old environment (#464).
+func TestQuadletUpRecreatesAServiceThatGainsAnEnvFile(t *testing.T) {
+	requirePodman(t)
+	ctx := context.Background()
+	pullPodman(t, quadletBusybox)
+	rt, cfg := quadletProject(t, map[string]string{
+		"app.container": fmt.Sprintf(`[Container]
+Image=%s
+RunInit=true
+Exec=sh -c "while true; do sleep 1; done"
+`, quadletBusybox),
+	})
+	read := func() string {
+		t.Helper()
+		res, err := rt.Exec(ctx, cfg, "app", []string{"sh", "-c", `printf %s "$PW"`})
+		require.NoError(t, err)
+		return res.Stdout
+	}
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+	require.Empty(t, read())
+
+	envFile := filepath.Join(t.TempDir(), "app.env")
+	require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine("PW", "now-set")+"\n"), 0o600))
+	cfg.EnvFiles = map[string]string{"app": envFile}
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+	assert.Equal(t, "now-set", read(), "Up left the service on the environment it had before the env file")
+}

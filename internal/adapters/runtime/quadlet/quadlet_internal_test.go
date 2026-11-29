@@ -2,6 +2,8 @@ package quadlet
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -240,10 +242,21 @@ func TestAOneShotTakesItsServicesEnvFile(t *testing.T) {
 // does not.
 func TestTheDefinitionFollowsTheValuesAUnitNames(t *testing.T) {
 	u := unitFile{text: []byte("[Container]\nPublishPort=${DEMO_PARAM_PORT}:80\nExec=sh -c \"echo $$HOME\"\n")}
-	before := definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "1"})
-	assert.NotEqual(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8081", "OTHER": "1"}))
-	assert.Equal(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "2"}))
+	before := definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "1"}, "")
+	assert.NotEqual(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8081", "OTHER": "1"}, ""))
+	assert.Equal(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "2"}, ""))
 	assert.Equal(t, []string{"DEMO_PARAM_PORT"}, variables(u.text), "`$$` is a literal dollar, not a variable")
+}
+
+// A release that adds or removes an env secret for a service changes what its
+// container runs with, so the env file is part of the definition; one that
+// takes none hashes as before, so an upgrade re-creates nothing (#464).
+func TestTheDefinitionFollowsTheEnvFile(t *testing.T) {
+	u := unitFile{text: []byte("[Container]\nImage=x\n")}
+	before := definition(u, nil, "")
+	sum := sha256.Sum256(u.text)
+	assert.Equal(t, hex.EncodeToString(sum[:]), before, "a unit with no env file hashes as before")
+	assert.NotEqual(t, before, definition(u, nil, "/run/demo/env/app.env"))
 }
 
 func TestAWordReachesTheContainerAsOneArgument(t *testing.T) {
