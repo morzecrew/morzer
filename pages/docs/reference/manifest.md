@@ -262,6 +262,8 @@ compatibility:
     `<product>-`;
   - a `Volume=` whose source under a variable is not a path once its values
     are set;
+  - a `Volume=` whose source is a specifier that expands to a name, such as
+    `%N`, rather than to a path, such as `%h/conf` or `%t/app`;
   - a `Mount=` other than `type=tmpfs`;
   - an `EnvironmentFile=` that is not an absolute path.
 - **There are no `options` and no `profiles`.** A release that sets either for
@@ -974,7 +976,8 @@ The key cannot hide data. `release verify` refuses it beside:
   `database_schema_produces`;
 - a named volume the bundle's files define: a key under a Compose file's
   top-level `volumes:`, an external one included, a Quadlet `.volume` unit, or a
-  `Volume=` whose source is a name.
+  `Volume=` whose source is a name, `%N` and the other name specifiers
+  included.
 
 A named volume the files cannot show, such as one a remote `include` defines, is
 captured anyway, and `morzer doctor` warns at `backup.volume-coverage`. A bind

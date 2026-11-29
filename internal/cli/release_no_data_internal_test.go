@@ -24,7 +24,7 @@ func TestVerifyRefusesANamedVolumeBesideNoData(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o600))
 	}
 	write("compose.yaml", "services:\n  app:\n    image: app\n    volumes: [uploads:/srv]\nvolumes:\n  uploads: {}\n")
-	write("quadlet/demo-app.container", "[Container]\nImage=app\nVolume=cache:/var/cache\n")
+	write("quadlet/demo-app.container", "[Container]\nImage=app\nVolume=cache:/var/cache\nVolume=%N:/data\nVolume=%h/conf:/etc/app\n")
 
 	rel := domain.Release{Root: root, Manifest: domain.Manifest{
 		Metadata: domain.Metadata{Name: "demo"},
@@ -40,6 +40,9 @@ func TestVerifyRefusesANamedVolumeBesideNoData(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `compose: the files define the named volume "uploads"`)
 	assert.Contains(t, err.Error(), `quadlet: the files define the named volume "cache"`)
+	assert.Contains(t, err.Error(), `quadlet: the files define the named volume "%N"`,
+		"a specifier that expands to a unit name was taken for a path")
+	assert.NotContains(t, err.Error(), "%h", "a specifier that expands to a path was taken for a volume")
 
 	rel.Manifest.Backup.Data = ""
 	require.NoError(t, checkRuntimeFiles(rel, domain.SecretSchema{}, runtimes),
