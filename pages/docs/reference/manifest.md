@@ -1258,6 +1258,9 @@ services:
 ```
 
 On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
+Set no `Environment=` for the same variable in the unit: Podman applies it over
+the file whatever their order, so `release verify` and the runtime both refuse
+one.
 
 - **Visible to `inspect`.** A variable is in the container's configuration, so
   `docker inspect` and `podman inspect` print it, and an image may log its
@@ -1275,8 +1278,8 @@ On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
 - **`release verify` refuses** a variable that is not a name, an `env` with no
   `services`, two secrets giving one service the same variable, a Compose
   service whose `<PRODUCT>_ENV_FILE_<SERVICE>` no file interpolates, and one
-  whose `environment:` sets the same variable, which would win over the file
-  even when empty. It also refuses the long `env_file:` form with
+  whose `environment:` sets the same variable, its own or one it `extends`,
+  which would win over the file even when empty. It also refuses the long `env_file:` form with
   `format: raw`, which would keep the quotes the file is written with, or with
   `required: false`, which would start the service without its secret while
   the file is missing.

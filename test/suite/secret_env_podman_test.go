@@ -121,3 +121,35 @@ Exec=sh -c "while true; do sleep 1; done"
 	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
 	assert.Equal(t, "the-value", read("PASSWORD"), "Up left the service on the variable it was created with")
 }
+
+// Through Quadlet itself: a unit's own Environment= wins over the env file the
+// manager's drop-in names, whatever their order, so the runtime refuses a unit
+// that sets a variable an env secret delivers (#464).
+func TestQuadletEnvironmentWinsOverTheEnvFile(t *testing.T) {
+	requirePodman(t)
+	ctx := context.Background()
+	pullPodman(t, quadletBusybox)
+	rt, cfg := quadletProject(t, map[string]string{
+		"app.container": fmt.Sprintf(`[Container]
+Image=%s
+RunInit=true
+Exec=sh -c "while true; do sleep 1; done"
+Environment=PW=from-unit
+`, quadletBusybox),
+	})
+	envFile := filepath.Join(t.TempDir(), "app.env")
+	require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine("PW", "from-env-file")+"\n"), 0o600))
+	cfg.EnvFiles = map[string]string{"app": envFile}
+
+	// Unrecorded as the env file's variable, the refusal does not fire, and
+	// what Podman does with the two is on show.
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+	res, err := rt.Exec(ctx, cfg, "app", []string{"sh", "-c", `printf %s "$PW"`})
+	require.NoError(t, err)
+	assert.Equal(t, "from-unit", res.Stdout, "the env file won over Environment=; the refusal would be needless")
+
+	cfg.EnvFileVariables = map[string][]string{"app": {"PW"}}
+	err = rt.Up(ctx, cfg, ports.UpOptions{Wait: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "wins over the env file")
+}

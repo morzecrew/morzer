@@ -112,6 +112,29 @@ func TestAVolumeUnderAVariableIsAPathOnceSet(t *testing.T) {
 	assert.ErrorContains(t, err, "not a path once its values are set")
 }
 
+// Podman applies --env after --env-file whatever their order, and Quadlet
+// makes the first of Environment= and the second of EnvironmentFile=, so a
+// unit's own entry for a variable an env secret delivers would win silently
+// (#464). Each spelling systemd takes.
+func TestAUnitThatShadowsAnEnvSecretIsRefused(t *testing.T) {
+	for _, line := range []string{"Environment=PW=x", `Environment="OTHER=1 2" PW=x`, "Environment='PW=x y'"} {
+		cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + line + "\n"})
+		cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+		cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+		_, err := checkBundle(cfg)
+		assert.ErrorContains(t, err, "PW", line)
+	}
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PWD=/\n"})
+	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+	_, err := checkBundle(cfg)
+	assert.NoError(t, err, "a variable the env file does not set")
+
+	got, err := (&Runtime{}).ReadBundle("demo", cfg.WorkingDir, []string{"demo-web.container"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"web": {"PWD"}}, got.Environment)
+}
+
 // A volume or network unit's name, and a container's, can coincide:
 // both files would generate demo-data-volume.service.
 func TestTwoFilesGeneratingOneUnitAreRefused(t *testing.T) {

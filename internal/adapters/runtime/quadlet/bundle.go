@@ -4,7 +4,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -35,6 +37,12 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 	var out ports.BundleFiles
 	for _, u := range b.containers() {
 		out.Services = append(out.Services, u.service)
+		if names := u.environmentNames(); len(names) > 0 {
+			if out.Environment == nil {
+				out.Environment = map[string][]string{}
+			}
+			out.Environment[u.service] = names
+		}
 	}
 	sort.Strings(out.Services)
 	seen := map[string]bool{}
@@ -50,4 +58,51 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 	}
 	sort.Strings(out.Variables)
 	return out, nil
+}
+
+// environmentNames is the variables a container unit's Environment= lines set,
+// sorted. systemd takes several assignments a line, each quoted or not.
+func (u unitFile) environmentNames() []string {
+	var out []string
+	for _, line := range u.values("Container", "Environment") {
+		for _, word := range systemdWords(line) {
+			if name, _, ok := strings.Cut(word, "="); ok && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// systemdWords splits a value into words as systemd does for Environment=:
+// on whitespace outside quotes, single or double, the quotes removed.
+func systemdWords(s string) []string {
+	var out []string
+	var word strings.Builder
+	var quote rune
+	inWord := false
+	for _, c := range s {
+		switch {
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote != 0:
+			word.WriteRune(c)
+		case c == '"' || c == '\'':
+			quote, inWord = c, true
+		case c == ' ' || c == '\t':
+			if inWord {
+				out = append(out, word.String())
+				word.Reset()
+				inWord = false
+			}
+		default:
+			word.WriteRune(c)
+			inWord = true
+		}
+	}
+	if inWord {
+		out = append(out, word.String())
+	}
+	return out
 }

@@ -540,6 +540,40 @@ func TestVerifyRefusesAnInheritedEnvironmentEntry(t *testing.T) {
 		OutputContains(`service "app" sets SMTP_PASSWORD in its environment`)
 }
 
+// TestVerifyRefusesAQuadletUnitThatShadowsAnEnvSecret: Podman applies a unit's
+// Environment= over its env file, so the unit's entry would win (#464).
+func TestVerifyRefusesAQuadletUnitThatShadowsAnEnvSecret(t *testing.T) {
+	r := clitest.New(t)
+	dir := filepath.Join(r.Bundle, "quadlet")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	write := func(name, text string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
+	}
+	write("demo-app.container", "[Container]\nImage=${DEMO_IMAGE_APP}\nEnvironment=SMTP_PASSWORD=\n")
+	write("demo-db.container", "[Container]\nImage=${DEMO_IMAGE_DB}\n")
+	edit := func(rel, old, new string) {
+		t.Helper()
+		path := filepath.Join(r.Bundle, rel)
+		original, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(original), old)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+	}
+	edit("manifest.yaml", "runtimes:\n",
+		"runtimes:\n  quadlet:\n    files: [quadlet/demo-app.container, quadlet/demo-db.container]\n")
+	edit("manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`)
+	edit("secrets.schema.yaml", "    required: false\n    services: [app]\n",
+		"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+	edit("compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    env_file: ${DEMO_ENV_FILE_APP}\n")
+
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains(`quadlet: service "app" sets SMTP_PASSWORD in its environment`)
+
+	write("demo-app.container", "[Container]\nImage=${DEMO_IMAGE_APP}\n")
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+}
+
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it

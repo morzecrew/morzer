@@ -634,9 +634,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					"%s%s is interpolated, and no image or parameter in the manifest sets it", label, v))
 			}
 		}
-		if runtime.Name() == domain.LegacyRuntimeName {
-			problems = append(problems, envFileProblems(rel, schema, read, label)...)
-		}
+		problems = append(problems, envFileProblems(rel, schema, read, label, runtime.Name())...)
 		// A file that includes others defines services this did not
 		// read, and refusing one of those would refuse a correct bundle.
 		if !read.ServicesPartial {
@@ -661,16 +659,29 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	return nil
 }
 
-// envFileProblems is what a Compose project gets wrong about the secrets it
-// takes as variables (RFC 0064 decisions 1, 11 and 14): a service whose env
-// file the files never name, two services one variable would name, a service
-// whose `environment:` would shadow the variable, and an ENV_FILE variable no
-// secret sets. Quadlet needs none of it: morzer's own drop-in names the file.
-func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
+// envFileProblems is what a runtime's files get wrong about the secrets they
+// take as variables (RFC 0064 decisions 1, 11 and 14). On either runtime, a
+// service whose own environment would shadow the variable: Compose's
+// `environment:`, and Quadlet's Environment=, which Podman applies over the
+// env file. On Compose alone, a service whose env file the files never name,
+// two services one variable would name, and an ENV_FILE variable no secret
+// sets; Quadlet needs none of those, since morzer's own drop-in names the file.
+func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label, runtime string) []string {
 	var problems []string
 	byService := schema.EnvByService()
+	compose := runtime == domain.LegacyRuntimeName
 	named := map[string]string{}
 	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		for _, decl := range byService[service] {
+			if slices.Contains(read.Environment[service], decl.Env) {
+				problems = append(problems, fmt.Sprintf(
+					"%sservice %q sets %s in its environment, which wins over the env file that delivers secret %q",
+					label, service, decl.Env, decl.Name))
+			}
+		}
+		if !compose {
+			continue
+		}
 		variable := ops.EnvFileVariable(rel.Name(), service)
 		if other, taken := named[variable]; taken {
 			problems = append(problems, fmt.Sprintf(
@@ -703,13 +714,9 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
 				label, service, variable))
 		}
-		for _, decl := range byService[service] {
-			if slices.Contains(read.Environment[service], decl.Env) {
-				problems = append(problems, fmt.Sprintf(
-					"%sservice %q sets %s in its environment, which wins over the env file that delivers secret %q",
-					label, service, decl.Env, decl.Name))
-			}
-		}
+	}
+	if !compose {
+		return problems
 	}
 	prefix := ops.EnvFileVariable(rel.Name(), "")
 	for _, v := range read.Variables {

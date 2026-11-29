@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -72,6 +73,19 @@ func checkBundle(cfg ports.RuntimeConfig) (bundle, error) {
 	for _, u := range b.units {
 		if err := b.checkUnit(u); err != nil {
 			return b, err
+		}
+	}
+	// Podman applies --env over --env-file whatever their order, and
+	// Quadlet makes the first of Environment= and the second of the
+	// EnvironmentFile= the manager's drop-in adds, so a unit's own entry
+	// for a variable an env secret delivers would win silently (RFC 0064).
+	for _, u := range b.containers() {
+		names := u.environmentNames()
+		for _, variable := range cfg.EnvFileVariables[u.service] {
+			if slices.Contains(names, variable) {
+				return b, refusal(u.name, "sets %s in Environment=, which wins over the env file that "+
+					"delivers it as a secret", variable)
+			}
 		}
 	}
 	return b, nil
