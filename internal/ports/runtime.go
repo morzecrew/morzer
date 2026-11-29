@@ -708,10 +708,24 @@ type BundleFiles struct {
 	// `env_file:`, even when empty (RFC 0064 decision 14).
 	Environment map[string][]string
 
-	// EnvFileVariables is, for each service, the variables its own
-	// `env_file:` entries interpolate: what says the service reads the env
-	// file the manager writes for it (RFC 0064 decision 1).
-	EnvFileVariables map[string][]string
+	// EnvFiles is, for each service, its own `env_file:` entries: what says
+	// the service reads the env file the manager writes for it, and how
+	// (RFC 0064 decision 1).
+	EnvFiles map[string][]EnvFileEntry
+}
+
+// EnvFileEntry is one entry of a service's `env_file:`, in either spelling.
+type EnvFileEntry struct {
+	// Variables are the names its path interpolates.
+	Variables []string
+
+	// Raw is `format: raw`, which takes each value as written, quotes
+	// included.
+	Raw bool
+
+	// Optional is `required: false`, which starts the service without the
+	// file when it is missing.
+	Optional bool
 }
 
 // ServiceDefinition is one service's declared definition hash against its

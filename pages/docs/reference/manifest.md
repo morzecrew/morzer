@@ -1276,7 +1276,10 @@ On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
   `services`, two secrets giving one service the same variable, a Compose
   service whose `<PRODUCT>_ENV_FILE_<SERVICE>` no file interpolates, and one
   whose `environment:` sets the same variable, which would win over the file
-  even when empty.
+  even when empty. It also refuses the long `env_file:` form with
+  `format: raw`, which would keep the quotes the file is written with, or with
+  `required: false`, which would start the service without its secret while
+  the file is missing.
 - **After a boot,** the env files are gone with the run directory until the
   secrets render again. `apply --startup` renders them before anything starts;
   until then a Compose command that loads the project, such as `doctor`'s

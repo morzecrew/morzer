@@ -488,6 +488,35 @@ func TestVerifyWantsTheEnvFileOnTheServiceItself(t *testing.T) {
 	r.Run("release", "verify", r.Bundle).ExitCode(0)
 }
 
+// TestVerifyReadsAManagedEnvFileOnlyAsWritten: `format: raw` keeps the
+// manager's quotes in the value, and `required: false` starts the service
+// without its secret while the file is missing (#464).
+func TestVerifyReadsAManagedEnvFileOnlyAsWritten(t *testing.T) {
+	r := clitest.New(t)
+	edit := func(rel, old, new string) {
+		t.Helper()
+		path := filepath.Join(r.Bundle, rel)
+		original, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(original), old)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+	}
+	edit("manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`)
+	edit("secrets.schema.yaml", "    required: false\n    services: [app]\n",
+		"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+	edit("compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    env_file:\n      - path: ${DEMO_ENV_FILE_APP}\n        format: raw\n")
+	r.Run("release", "verify", r.Bundle).Failed().
+		SaysAll(`service "app"`, "format: raw")
+
+	edit("compose/compose.yaml", "        format: raw\n", "        required: false\n")
+	r.Run("release", "verify", r.Bundle).Failed().
+		SaysAll(`service "app"`, "required: false")
+
+	edit("compose/compose.yaml", "        required: false\n", "        required: true\n")
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+}
+
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it

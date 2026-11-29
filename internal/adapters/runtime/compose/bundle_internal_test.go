@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // TestReadBundleReportsWhatTheFilesDefineAndInterpolate reads the files the
@@ -99,14 +101,18 @@ func TestReadBundleReportsEachServicesEnvironment(t *testing.T) {
     env_file:
       - ./static.env
       - path: ${DEMO_ENV_FILE_WEB}
+        format: raw
+        required: false
     labels:
       note: ${DEMO_ENV_FILE_APP}
 `), 0o600))
 	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{"app": {"LOG", "PASSWORD"}, "db": {"PASSWORD", "USER"}}, got.Environment)
-	assert.Equal(t, map[string][]string{"db": {"DEMO_ENV_FILE_DB"}, "web": {"DEMO_ENV_FILE_WEB"}}, got.EnvFileVariables,
-		"a variable outside env_file names no env file")
+	assert.Equal(t, map[string][]ports.EnvFileEntry{
+		"db":  {{Variables: []string{"DEMO_ENV_FILE_DB"}}},
+		"web": {{}, {Variables: []string{"DEMO_ENV_FILE_WEB"}, Raw: true, Optional: true}},
+	}, got.EnvFiles, "a variable outside env_file names no env file")
 }
 
 // TestTheEnvFileLineReachesComposeAsWritten. Unquoted, Compose interpolates

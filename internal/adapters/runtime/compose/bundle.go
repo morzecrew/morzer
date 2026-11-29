@@ -72,18 +72,12 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 							out.Environment[service] = append(out.Environment[service], name)
 						}
 					}
-					// Both spellings: a path, a list of paths, or a list
-					// of {path: ...}; a variable read anywhere else names
-					// no env file.
-					named := map[string]bool{}
-					collectVariables(def["env_file"], named)
-					for name := range named {
-						if out.EnvFileVariables == nil {
-							out.EnvFileVariables = map[string][]string{}
+					// A variable read anywhere else names no env file.
+					if entries := envFileEntries(def["env_file"]); len(entries) > 0 {
+						if out.EnvFiles == nil {
+							out.EnvFiles = map[string][]ports.EnvFileEntry{}
 						}
-						if !slices.Contains(out.EnvFileVariables[service], name) {
-							out.EnvFileVariables[service] = append(out.EnvFileVariables[service], name)
-						}
+						out.EnvFiles[service] = append(out.EnvFiles[service], entries...)
 					}
 				}
 			}
@@ -105,6 +99,33 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	out.Services = slices.Sorted(maps.Keys(services))
 	out.Variables = slices.Sorted(maps.Keys(variables))
 	return out, nil
+}
+
+// envFileEntries is a service's `env_file:` in its spellings: a path, a list
+// of paths, or a list of {path, format, required}.
+func envFileEntries(v any) []ports.EnvFileEntry {
+	var items []any
+	switch e := v.(type) {
+	case string:
+		items = []any{e}
+	case []any:
+		items = e
+	}
+	var out []ports.EnvFileEntry
+	for _, item := range items {
+		var entry ports.EnvFileEntry
+		pathValue := item
+		if long, ok := item.(map[string]any); ok {
+			pathValue = long["path"]
+			entry.Raw = long["format"] == "raw"
+			entry.Optional = long["required"] == false || long["required"] == "false"
+		}
+		named := map[string]bool{}
+		collectVariables(pathValue, named)
+		entry.Variables = slices.Sorted(maps.Keys(named))
+		out = append(out, entry)
+	}
+	return out
 }
 
 // environmentNames is the variables a service's `environment:` sets, in its

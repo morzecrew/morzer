@@ -678,7 +678,27 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 			continue
 		}
 		named[variable] = service
-		if !slices.Contains(read.EnvFileVariables[service], variable) {
+		reads := false
+		for _, entry := range read.EnvFiles[service] {
+			if !slices.Contains(entry.Variables, variable) {
+				continue
+			}
+			reads = true
+			// raw keeps the quotes the manager writes for Compose, and
+			// an optional file starts the service without its secret
+			// while it is missing (RFC 0064 decisions 1 and 6).
+			if entry.Raw {
+				problems = append(problems, fmt.Sprintf(
+					"%sservice %q reads %s with format: raw, which keeps the quotes the env file is written with",
+					label, service, variable))
+			}
+			if entry.Optional {
+				problems = append(problems, fmt.Sprintf(
+					"%sservice %q reads %s with required: false, which starts it without its secret "+
+						"while the file is missing", label, service, variable))
+			}
+		}
+		if !reads {
 			problems = append(problems, fmt.Sprintf(
 				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
 				label, service, variable))
