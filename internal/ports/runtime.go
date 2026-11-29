@@ -707,6 +707,11 @@ type BundleFiles struct {
 	// `environment:` sets. Compose gives them precedence over an
 	// `env_file:`, even when empty (RFC 0064 decision 14).
 	Environment map[string][]string
+
+	// EnvFileVariables is, for each service, the variables its own
+	// `env_file:` entries interpolate: what says the service reads the env
+	// file the manager writes for it (RFC 0064 decision 1).
+	EnvFileVariables map[string][]string
 }
 
 // ServiceDefinition is one service's declared definition hash against its

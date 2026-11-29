@@ -462,6 +462,32 @@ func TestVerifyChecksTheEnvFileASecretIsDeliveredThrough(t *testing.T) {
 		OutputContains(`service "app" sets SMTP_PASSWORD in its environment`)
 }
 
+// TestVerifyWantsTheEnvFileOnTheServiceItself: the variable interpolated
+// anywhere else, here in a label, delivers nothing; only the service's own
+// env_file does (#464).
+func TestVerifyWantsTheEnvFileOnTheServiceItself(t *testing.T) {
+	r := clitest.New(t)
+	edit := func(rel, old, new string) {
+		t.Helper()
+		path := filepath.Join(r.Bundle, rel)
+		original, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(original), old)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+	}
+	edit("manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`)
+	edit("secrets.schema.yaml", "    required: false\n    services: [app]\n",
+		"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+	edit("compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    labels:\n      env-file: ${DEMO_ENV_FILE_APP}\n")
+
+	r.Run("release", "verify", r.Bundle).Failed().
+		SaysAll(`service "app" takes a secret as a variable`, "DEMO_ENV_FILE_APP")
+
+	edit("compose/compose.yaml", "    labels:\n", "    env_file:\n      - path: ${DEMO_ENV_FILE_APP}\n    labels:\n")
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+}
+
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it

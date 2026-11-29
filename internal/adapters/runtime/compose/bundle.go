@@ -72,6 +72,19 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 							out.Environment[service] = append(out.Environment[service], name)
 						}
 					}
+					// Both spellings: a path, a list of paths, or a list
+					// of {path: ...}; a variable read anywhere else names
+					// no env file.
+					named := map[string]bool{}
+					collectVariables(def["env_file"], named)
+					for name := range named {
+						if out.EnvFileVariables == nil {
+							out.EnvFileVariables = map[string][]string{}
+						}
+						if !slices.Contains(out.EnvFileVariables[service], name) {
+							out.EnvFileVariables[service] = append(out.EnvFileVariables[service], name)
+						}
+					}
 				}
 			}
 		}

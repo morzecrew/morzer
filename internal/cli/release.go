@@ -669,10 +669,6 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
 	var problems []string
 	byService := schema.EnvByService()
-	interpolated := map[string]bool{}
-	for _, v := range read.Variables {
-		interpolated[v] = true
-	}
 	named := map[string]string{}
 	for _, service := range slices.Sorted(maps.Keys(byService)) {
 		variable := ops.EnvFileVariable(rel.Name(), service)
@@ -682,7 +678,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 			continue
 		}
 		named[variable] = service
-		if !interpolated[variable] {
+		if !slices.Contains(read.EnvFileVariables[service], variable) {
 			problems = append(problems, fmt.Sprintf(
 				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
 				label, service, variable))
