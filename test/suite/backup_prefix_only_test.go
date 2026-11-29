@@ -12,6 +12,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -193,4 +194,16 @@ func TestTheExportCarriesPrefixOnly(t *testing.T) {
 	require.Len(t, imported.Backup.Targets, 1)
 	assert.True(t, imported.Backup.Targets[0].PrefixOnly,
 		"the rebuilt machine would read the root its credential cannot list")
+}
+
+// TestACredentialsFileNeedsATarget. With no --target the configured targets'
+// stored credentials are used, so a file handed in was silently ignored.
+func TestACredentialsFileNeedsATarget(t *testing.T) {
+	h := newHarness(t)
+	scopedTarget(t, h, true)
+	_, err := ops.ListRemote(context.Background(), h.Deps, ops.TargetOptions{
+		Credentials: ports.TargetCredentials{AccessKeyID: "AKIAEXAMPLE"},
+	})
+	require.Error(t, err, "credentials from a file were accepted and then not used")
+	assert.Contains(t, err.Error(), "--credentials-file needs --target")
 }

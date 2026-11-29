@@ -563,6 +563,14 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 	}
 	// A configured target carries its own setting, so the flag has nothing
 	// to apply to without one named (logs/rfc-0062-p2.md).
+	// Credentials from a file apply to the target named; without one, every
+	// configured target is read with its own stored credentials, and a file
+	// that went unused would leave an operator believing it was.
+	if !opts.Credentials.IsZero() && opts.URL == "" {
+		return nil, domain.Usage("--credentials-file needs --target").
+			WithHint("name the target the credentials are for, e.g. " +
+				"--target s3://backups.example/demo")
+	}
 	if opts.PrefixOnly && opts.URL == "" {
 		return nil, domain.Usage("--prefix-only needs --target").
 			WithHint("a configured target is read as `backup target add --prefix-only` " +
