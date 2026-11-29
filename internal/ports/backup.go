@@ -182,15 +182,6 @@ type BackupManifest struct {
 	Uncaptured []UncapturedVolume `json:"uncaptured,omitempty"`
 }
 
-// VolumeRecords returns the volume components of a backup, in manifest order.
-//
-// A record with no volume metadata is skipped rather than reported, because
-// this is the accessor that only ever *reads*: `backup inspect` and the summary
-// line after a backup. A listing that is one volume short is a poorer answer
-// than it should be; a listing that refuses to render is no answer at all.
-//
-// Anything that acts on the result calls CheckVolumeRecords first, so the
-// narrowing here is never what a restore proceeds on.
 // HoldsProductData reports whether the backup holds any of the product's own
 // data -- a database, files or a volume -- rather than only the parts the
 // manager owns, as a backup of a release that keeps no data does (RFC 0063).
@@ -204,6 +195,15 @@ func (m BackupManifest) HoldsProductData() bool {
 	return false
 }
 
+// VolumeRecords returns the volume components of a backup, in manifest order.
+//
+// A record with no volume metadata is skipped rather than reported, because
+// this is the accessor that only ever *reads*: `backup inspect` and the summary
+// line after a backup. A listing that is one volume short is a poorer answer
+// than it should be; a listing that refuses to render is no answer at all.
+//
+// Anything that acts on the result calls CheckVolumeRecords first, so the
+// narrowing here is never what a restore proceeds on.
 func (m BackupManifest) VolumeRecords() []ComponentRecord {
 	var out []ComponentRecord
 	for _, c := range m.Components {
