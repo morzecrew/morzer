@@ -275,6 +275,10 @@ They are not backups and never appear as one: `backup list` reports a directory
 only when it holds a `backup.json`, so nothing here can be restored from or
 counted by retention.
 
+The prefix is not per installation: every installation on a target writes its
+statements into the one `attestations/`, so a credential that pushes them can
+list them all. See [objects on a target](objects-on-a-target.md#the-machine).
+
 !!! warning "A failed push does not fail the operation — the opposite of a backup"
 
     `morzer backup` fails when a push fails, because reporting success for data

@@ -95,22 +95,13 @@ error you get instead.
 
 ## Layout on a target
 
-```text
-<path or prefix>/
-  backups/
-    <product>/
-      <installation-id>/
-        20260804T174743Z/
-          backup.json            plaintext
-          database.sql.age       encrypted to your recipients
-          secrets.sops.yaml.age
-```
-
-Each installation's backups are under a prefix of their own,
-`backups/<product>/<installation-id>/`, beside the `state/` and `fleet/`
-objects a fleet keeps on the same target. A manager older than 0.20.0 wrote
-each backup at the target's root instead, as `<path or prefix>/<id>/`. This
-release still reads, verifies and prunes those, and never moves them.
+Each installation's backups are under a prefix of their own, as
+`backups/<product>/<installation-id>/<backup-id>/`: a `backup.json` in
+plaintext, and the component files it names, encrypted to your recipients. A
+manager older than 0.20.0 wrote each backup at the target's root instead, as
+`<path or prefix>/<id>/`. This release still reads, verifies and prunes those,
+and never moves them. Everything else a target holds, and which role reads and
+writes each kind, is in [objects on a target](objects-on-a-target.md).
 
 The same layout on all three, and the same two rules everywhere:
 
@@ -190,6 +181,10 @@ On a rebuilt machine, pass `--prefix-only` with `--target`, and name the
 installation with `--installation <id>` and `--product <name>`. Nothing above
 its prefix is then listed.
 
+The machine also writes fleet rows and attestations to the target, outside
+that prefix. What its credential must grant, with an example policy, is in
+[objects on a target](objects-on-a-target.md#the-machine).
+
 ## Recovering an identity without downloading the backup
 
 Every backup carries the deployment's identity, and reading it does not require
@@ -220,7 +215,9 @@ the target's root, so it does not see a backup this one pushed.
 
 Give the manager `PutObject` and `GetObject`, withhold `DeleteObject`, run with
 `--no-prune-remote`, and let the bucket's own lifecycle rules do retention. The
-manager then cannot delete a backup even if the host is compromised.
+manager then cannot delete a backup even if the host is compromised. An update
+still applies retention on the targets, and reports that step's failure
+without stopping; see [objects on a target](objects-on-a-target.md#the-machine).
 
 !!! warning "Withholding `DeleteObject` is necessary and not sufficient"
 
