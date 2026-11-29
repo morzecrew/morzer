@@ -465,6 +465,13 @@ func (a *App) generatorFor(ctx context.Context, name, kind string, length int, a
 	if err := gen.Validate(); err != nil {
 		return domain.Generator{}, err
 	}
+	// The flags can also give an env secret an alphabet whose values no env
+	// file can carry, and generate and rotate store before anything renders.
+	if decl, ok := schema.Declaration(name); ok && decl.Env != "" {
+		if err := domain.CheckEnvGenerator(name, gen); err != nil {
+			return domain.Generator{}, err
+		}
+	}
 	return gen, nil
 }
 

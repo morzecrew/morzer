@@ -178,7 +178,19 @@ func CheckEnvValue(name, value string) error {
 	if strings.ContainsAny(value, "\x00\n\r") {
 		return Usage("secret %q is delivered as an environment variable, and its value holds "+
 			"a line break or a NUL, which no env file can carry", name).
-			WithHint("store a value on one line; a generated value always is")
+			WithHint("store a value on one line")
+	}
+	return nil
+}
+
+// CheckEnvGenerator refuses a generator that can make a value no env file can
+// carry: a password alphabet holding a NUL, a line feed or a carriage return.
+// The other kinds never produce one.
+func CheckEnvGenerator(name string, g Generator) error {
+	if g.Kind == GeneratorPassword && strings.ContainsAny(g.Resolved().Alphabet, "\x00\n\r") {
+		return Usage("secret %q is delivered as an environment variable, and its generator's "+
+			"alphabet holds a line break or a NUL, which no env file can carry", name).
+			WithHint("drop those characters from the alphabet")
 	}
 	return nil
 }
@@ -442,6 +454,9 @@ func (s SecretSchema) Validate() error {
 				v.add(field+".env", "%q is not a variable name: letters, digits and _, not starting with a digit", d.Env)
 			case len(d.Services) == 0:
 				v.add(field+".env", "needs services: the variable is delivered to the services the secret lists")
+			}
+			if err := CheckEnvGenerator(d.Name, d.Generator); err != nil {
+				v.add(field+".generator.alphabet", "%s", AsError(err).Message)
 			}
 			// Each service names its env file under the run directory.
 			for _, svc := range d.Services {

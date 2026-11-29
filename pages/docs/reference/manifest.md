@@ -1265,7 +1265,9 @@ On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
   and a file is the better choice wherever the image reads one.
 - **One line.** A value holding a line break or a NUL cannot be written into an
   env file, so `secret set` and `secret edit` refuse it, and a render that meets
-  one fails. Generated values never hold either.
+  one fails. A generated value holds one only if its password alphabet does,
+  so a declaration with `env` refuses such an alphabet, and so do
+  `secret generate` and `secret rotate`.
 - **A change re-creates.** A restarted container keeps the environment it was
   created with, so on Compose a change re-creates the services that take the
   secret. On Quadlet a start runs a new container, so a restart reads the file.

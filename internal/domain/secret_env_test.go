@@ -41,6 +41,8 @@ func TestAnEnvDeclarationIsRefusedWhereNoFileCouldHoldIt(t *testing.T) {
 		"no service to deliver it to":   "  - name: a\n    env: USER_PASSWORD\n",
 		"a service that climbs out":     "  - name: a\n    env: USER_PASSWORD\n    services: [\"../../etc/foo\"]\n",
 		"a service that is a dot":       "  - name: a\n    env: USER_PASSWORD\n    services: [\".\"]\n",
+		"an alphabet with a line feed": "  - name: a\n    env: USER_PASSWORD\n    services: [app]\n" +
+			"    generator: {kind: password, length: 32, alphabet: \"abcdefgh\\n\"}\n",
 		"one variable twice for one service": "  - name: a\n    env: PASSWORD\n    services: [app]\n" +
 			"  - name: b\n    env: PASSWORD\n    services: [db, app]\n",
 	} {

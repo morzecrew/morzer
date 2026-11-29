@@ -50,3 +50,33 @@ func TestSettingAnEnvSecretRefusesAValueOnTwoLines(t *testing.T) {
 		}
 	}
 }
+
+// A generator whose alphabet holds a line break makes values no env file can
+// carry, so for an env secret it is refused before anything is generated
+// (#464).
+func TestGeneratingAnEnvSecretRefusesAnAlphabetWithALineBreak(t *testing.T) {
+	bundle := copiedBundle(t)
+	for name, edit := range map[string][2]string{
+		"manifest.yaml":       {`min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`},
+		"secrets.schema.yaml": {"    required: false\n    services: [app]\n", "    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n"},
+	} {
+		path := filepath.Join(bundle, name)
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(raw), edit[0], edit[1], 1)), 0o600))
+	}
+	app, _ := restartAppAt(t, bundle)
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+
+	cmd := newSecretCommand(app)
+	cmd.SetArgs([]string{"generate", "smtp_password", "--kind", "password", "--alphabet", "abcdefgh\n"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetContext(context.Background())
+	err := cmd.Execute()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "environment variable")
+	set, err := store.Load(context.Background())
+	require.NoError(t, err)
+	assert.NotContains(t, set.Names(), "smtp_password", "a value was generated from the refused alphabet")
+}
