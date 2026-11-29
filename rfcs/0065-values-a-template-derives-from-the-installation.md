@@ -5,7 +5,7 @@
 - **Scope:** Four template functions for configuration templates: `hash`, and
   `pick`, `shuffle` and `intRange`, which are seeded by the installation's id
   and a key the template names. A value is then stable on one installation
-  across renders, restarts and imports, and differs between installations.
+  across renders, restarts and imports, and spread across installations.
   Covers how they are seeded, their arguments, what `release verify` renders
   for them, and a manager floor that is checked rather than only documented.
   Contract changes: four functions in the render context, with a minimum
@@ -45,7 +45,9 @@ upstream: {{ pick "upstream" (split "," .Parameters.upstreams) }}
 
 `pick`, `shuffle` and `intRange` are seeded with HMAC-SHA256, keyed by the
 installation's id, of the key the template names. The same key gives the same
-value in every template of one installation, and another value on another.
+value in every template of one installation. Across installations the values
+spread out evenly, and two installations share one only by chance: for a
+range or list of `n`, about one pair in `n`.
 An import keeps the id, so it keeps the values. `hash` is a plain SHA-256 in
 hex. A release that calls any of them needs manager 0.20.0, and `release
 verify` and bundle loading both refuse one that does not declare it.
@@ -100,7 +102,8 @@ because Gatus has no jitter and the template could not vary its defaults.
 **Goals**
 
 - A template can spread a fleet out: an interval, a cron field, an order, a
-  pick from a list, each stable on one installation and different on the next.
+  pick from a list, each stable on one installation and spread evenly across
+  the fleet.
 - The same key agrees across templates and across manager versions, so an
   update never moves a schedule by itself.
 - A release that uses the functions cannot reach a manager that lacks them.
@@ -180,8 +183,9 @@ the field that calls them under a lower floor works on every manager from
 ## 6. Tests
 
 - **Values.** Fixed id and key give fixed expected values for each function,
-  written into the test as literals. Two ids give different values for the
-  same key, and the same id and key agree across two templates.
+  written into the test as literals. A thousand ids spread over `intRange 0 59`
+  without a value taking more than a few percent, and the same id and key
+  agree across two templates.
 - **Arguments.** `intRange` includes both ends, takes a numeric string, and
   refuses a bound that is not an integer and `min > max`. `pick` and `shuffle`
   refuse an empty list, and an empty key is refused everywhere. `shuffle`
