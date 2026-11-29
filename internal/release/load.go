@@ -274,6 +274,17 @@ func LoadSecretSchema(rel domain.Release) (domain.SecretSchema, error) {
 				"and the manifest declares %s", path, minimum, declared).
 			WithHint("an older manager cannot read owner; the floor makes it say it is too old instead")
 	}
+	if minimum := domain.MustParseVersion(domain.SecretEnvMinManagerVersion); schema.DeclaresEnv() &&
+		rel.Manifest.Compatibility.MinManagerVersion.LessThan(minimum) {
+		declared := "none"
+		if v := rel.Manifest.Compatibility.MinManagerVersion; !v.IsZero() {
+			declared = v.String()
+		}
+		return domain.SecretSchema{}, domain.ValidationError(nil,
+			"%s: a secret declares env, so compatibility.min_manager_version must be at least %s, "+
+				"and the manifest declares %s", path, minimum, declared).
+			WithHint("an older manager cannot read env; the floor makes it say it is too old instead")
+	}
 	return schema, nil
 }
 

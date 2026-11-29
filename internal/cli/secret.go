@@ -96,6 +96,9 @@ func newSecretSetCommand(app *App) *cobra.Command {
 				return domain.Usage("the value is empty").
 					WithHint("use `morzer secret remove %s` to delete a secret", name)
 			}
+			if err := app.refuseEnvValue(cmd.Context(), name, value.Reveal()); err != nil {
+				return err
+			}
 			// And again: the prompt may have been open while it changed.
 			if err := app.Deps.RefuseUnencryptedDisk(cmd.Context()); err != nil {
 				return err
@@ -463,6 +466,20 @@ func (a *App) generatorFor(ctx context.Context, name, kind string, length int, a
 		return domain.Generator{}, err
 	}
 	return gen, nil
+}
+
+// refuseEnvValue refuses, before it is stored, a value no env file can carry
+// on one line, for a secret the installed release delivers as an environment
+// variable (RFC 0064 decision 3).
+func (a *App) refuseEnvValue(ctx context.Context, name, value string) error {
+	schema, _, err := a.installedSecretSchema(ctx)
+	if err != nil {
+		return err
+	}
+	if decl, ok := schema.Declaration(name); ok && decl.Env != "" {
+		return domain.CheckEnvValue(name, value)
+	}
+	return nil
 }
 
 // secretSchema loads the installed release's secret declarations.

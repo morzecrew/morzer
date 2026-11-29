@@ -324,6 +324,11 @@ func (a *App) applySecretEdits(ctx context.Context, before, after map[string]str
 	if err := a.checkRemovals(ctx, removed); err != nil {
 		return err
 	}
+	for _, name := range append(append([]string{}, added...), changed...) {
+		if err := a.refuseEnvValue(ctx, name, after[name]); err != nil {
+			return err
+		}
+	}
 	// Asked again: the editor may have been open while it changed.
 	if err := a.Deps.RefuseUnencryptedDisk(ctx); err != nil {
 		return err

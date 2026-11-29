@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -155,6 +156,31 @@ type SecretDeclaration struct {
 	// Owner is the numeric uid, optionally :gid, the rendered file is given
 	// to. Absent means the manager's own, which is root wherever units run.
 	Owner SecretOwner `yaml:"owner" json:"owner,omitzero"`
+
+	// Env is the variable the services in Services get the value as, for an
+	// image that reads it from its environment alone (RFC 0064). The file
+	// is rendered as well. Absent means a file and nothing else.
+	Env string `yaml:"env" json:"env,omitempty"`
+}
+
+// SecretEnvMinManagerVersion is the manager release that delivers a secret as
+// an environment variable. A schema using `env` needs its manifest to declare
+// at least this, as `owner` does (RFC 0064 decision 7).
+const SecretEnvMinManagerVersion = "0.20.0"
+
+// envVariable is what a POSIX shell, Compose and Podman all take as a name.
+var envVariable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// CheckEnvValue refuses a value no env file can carry on one line: Compose
+// and Podman both read one variable per line (RFC 0064 decisions 3 and 13).
+// The value itself is never in the message.
+func CheckEnvValue(name, value string) error {
+	if strings.ContainsAny(value, "\x00\n\r") {
+		return Usage("secret %q is delivered as an environment variable, and its value holds "+
+			"a line break or a NUL, which no env file can carry", name).
+			WithHint("store a value on one line; a generated value always is")
+	}
+	return nil
 }
 
 // SecretOwnerMinManagerVersion is the manager release that gives a rendered
@@ -333,6 +359,30 @@ func (s SecretSchema) DeclaresOwner() bool {
 	return slices.ContainsFunc(s.Secrets, func(d SecretDeclaration) bool { return d.Owner.Set })
 }
 
+// DeclaresEnv reports whether any secret is delivered as an environment
+// variable, which is what puts the schema under SecretEnvMinManagerVersion.
+func (s SecretSchema) DeclaresEnv() bool {
+	return slices.ContainsFunc(s.Secrets, func(d SecretDeclaration) bool { return d.Env != "" })
+}
+
+// EnvByService is, for each service that takes a secret as a variable, the
+// declarations it takes, sorted by variable: the lines of its env file.
+func (s SecretSchema) EnvByService() map[string][]SecretDeclaration {
+	out := map[string][]SecretDeclaration{}
+	for _, d := range s.Secrets {
+		if d.Env == "" {
+			continue
+		}
+		for _, svc := range d.Services {
+			out[svc] = append(out[svc], d)
+		}
+	}
+	for _, decls := range out {
+		slices.SortFunc(decls, func(a, b SecretDeclaration) int { return strings.Compare(a.Env, b.Env) })
+	}
+	return out
+}
+
 // OwnedBy is the schema with every secret given to uid:gid, its declared owner
 // set aside: what a store renders for an engine that reads the host as one user
 // (RFC 0055 decision 17).
@@ -384,6 +434,29 @@ func (s SecretSchema) Validate() error {
 		}
 		if err := d.Generator.Validate(); err != nil {
 			v.add(field+".generator.length", "%s", AsError(err).Message)
+		}
+
+		if d.Env != "" {
+			switch {
+			case !envVariable.MatchString(d.Env):
+				v.add(field+".env", "%q is not a variable name: letters, digits and _, not starting with a digit", d.Env)
+			case len(d.Services) == 0:
+				v.add(field+".env", "needs services: the variable is delivered to the services the secret lists")
+			}
+		}
+	}
+
+	// One env file per service holds one line per variable, so a variable
+	// given to a service twice would leave which value it gets to the order
+	// of the file.
+	byService := s.EnvByService()
+	for _, svc := range slices.Sorted(maps.Keys(byService)) {
+		decls := byService[svc]
+		for i := 1; i < len(decls); i++ {
+			if decls[i].Env == decls[i-1].Env {
+				v.add("secrets", "%s and %s both give service %s the env variable %s",
+					decls[i-1].Name, decls[i].Name, svc, decls[i].Env)
+			}
 		}
 	}
 
