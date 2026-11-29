@@ -279,9 +279,14 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	// Nothing to capture at all is still a refusal, because a directory
 	// containing only a manifest is not a backup and somebody would
 	// eventually try to restore it.
+	//
+	// Unless the release says its product keeps no data (RFC 0063): then
+	// the configuration and the export are the backup, and nothing of the
+	// product was ever there to capture.
+	keepsNoData := e.release.Manifest.Backup.KeepsNoData()
 	_, canCapture := e.volumeSupport()
 	wantVolumes := canCapture && componentSelected(components, ports.ComponentVolumes)
-	if !hasHook && !wantVolumes {
+	if !hasHook && !wantVolumes && !keepsNoData {
 		return ports.BackupRef{}, domain.BackupError(domain.ErrUnsupported,
 			"this release declares no backup operation and no volumes are in scope").
 			WithHint("add a `backup` entry under `operations` in the release manifest, " +
@@ -379,7 +384,7 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	// on bind mounts got as far as here and produced a backup holding the
 	// configuration and nothing of the product. `backup list` offers that,
 	// and somebody eventually restores it.
-	if !hasHook && capturedVolumes == 0 {
+	if !hasHook && capturedVolumes == 0 && !keepsNoData {
 		return fail(domain.BackupError(domain.ErrUnsupported,
 			"this release declares no backup operation and the backup captured nothing").
 			WithHint("add a `backup` entry under `operations` in the release " +
