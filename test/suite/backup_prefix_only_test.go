@@ -93,6 +93,12 @@ func TestATargetNotMarkedFailsOnACredentialLimitedToItsPrefix(t *testing.T) {
 	statuses, err := ops.TargetList(ctx, h.Deps)
 	require.NoError(t, err)
 	assert.False(t, statuses[0].Reachable, "a target whose root was refused read as reachable")
+	assert.Contains(t, statuses[0].Hint, "--prefix-only", "backup target list dropped the remedy")
+
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "backup.target-reachable")
+	assert.Contains(t, check.Remedy, "--prefix-only", "doctor dropped the remedy")
 }
 
 // TestTargetAddProbesTheWayTheTargetWillBeRead. With --prefix-only the prefix

@@ -3,3 +3,4 @@ file:///srv/offsite       4 backup(s)
 s3://fleet (prefix only)  2 backup(s)
 s3://demo-backups/prod    unreachable: dial tcp 203.0.113.7…
 (latest hidden: the terminal is too narrow)
+s3://demo-backups/prod: check the endpoint and the network

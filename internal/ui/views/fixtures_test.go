@@ -293,10 +293,12 @@ func listFixtures() []fixture {
 					// TestACellTooWideForTheMeasureIsCut... is
 					// where it is asked.
 					Error: "dial tcp 203.0.113.7:443: timeout",
+					Hint:  "check the endpoint and the network",
 				},
 			},
 			fields: []string{
 				"file:///srv/offsite", "s3://demo-backups/prod", "unreachable",
+				"check the endpoint and the network",
 				// The newest backup a target holds: TargetStatus
 				// carries it and the listing dropped it, which is
 				// operational data the report already had.

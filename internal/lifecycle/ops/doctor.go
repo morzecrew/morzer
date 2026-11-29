@@ -2065,25 +2065,33 @@ func (d *Deps) checkBackupTargets(inst domain.Installation, expectsOffMachine bo
 			defer cancel()
 
 			statuses := d.TargetStatuses(probeCtx, inst)
-			var problems, reached []string
+			var problems, reached, hints []string
 			for _, s := range statuses {
-				if !s.Reachable {
-					problems = append(problems, fmt.Sprintf("%s (%s)", s.URL, s.Error))
-					continue
-				}
 				where := s.URL
 				if s.PrefixOnly {
 					where += " (prefix only)"
+				}
+				if !s.Reachable {
+					problems = append(problems, fmt.Sprintf("%s (%s)", where, s.Error))
+					if s.Hint != "" {
+						hints = append(hints, s.Hint)
+					}
+					continue
 				}
 				reached = append(reached, fmt.Sprintf("%s: %d backup(s)", where, s.Backups))
 			}
 
 			if len(problems) > 0 {
-				return preflight.Fail(
-					"until this is fixed every backup will fail at the push step, "+
-						"because a backup that did not leave the machine is not "+
-						"the backup that was asked for",
-					"cannot reach %s", strings.Join(problems, "; "))
+				// The failure's own remedy first when it has one -- a root
+				// the credential cannot list names --prefix-only -- and
+				// what leaving it costs after.
+				remedy := "until this is fixed every backup will fail at the push step, " +
+					"because a backup that did not leave the machine is not " +
+					"the backup that was asked for"
+				if len(hints) > 0 {
+					remedy = strings.Join(hints, "; ") + "; " + remedy
+				}
+				return preflight.Fail(remedy, "cannot reach %s", strings.Join(problems, "; "))
 			}
 			return preflight.OK("%s", strings.Join(reached, "; "))
 		},

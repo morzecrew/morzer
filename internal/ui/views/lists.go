@@ -437,5 +437,12 @@ func targetsDoc(d *ui.Doc, statuses []ops.TargetStatus) *ui.Doc {
 		Rows:  rows,
 		Empty: "no backup targets: every copy of this deployment's data is on this machine",
 	})
+	// What to do about a target that did not answer, when its failure says:
+	// a root its credential cannot list names --prefix-only.
+	for _, s := range statuses {
+		if !s.Reachable && s.Hint != "" {
+			d.Text(0, "%s: %s", s.URL, s.Hint)
+		}
+	}
 	return d
 }

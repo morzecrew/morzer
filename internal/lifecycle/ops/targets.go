@@ -201,6 +201,10 @@ type TargetStatus struct {
 	// Error is why it did not, when it did not.
 	Error string `json:"error,omitempty"`
 
+	// Hint is the remedy the failure carried, when it carried one: a root
+	// the credential cannot list names --prefix-only.
+	Hint string `json:"hint,omitempty"`
+
 	// Backups is how many are there.
 	Backups int `json:"backups"`
 
@@ -224,7 +228,7 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 
 		ref, err := d.resolveTarget(ctx, cfg)
 		if err != nil {
-			status.Error = domain.AsError(err).Message
+			status.Error, status.Hint = domain.AsError(err).Message, domain.AsError(err).Hint
 			out = append(out, status)
 			continue
 		}
@@ -233,7 +237,7 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 		// decision 4): another machine's newest is not this one's latest.
 		backups, err := d.readBackups(ctx, ref, ownerOf(inst), cfg.PrefixOnly)
 		if err != nil {
-			status.Error = domain.AsError(err).Message
+			status.Error, status.Hint = domain.AsError(err).Message, domain.AsError(err).Hint
 			out = append(out, status)
 			continue
 		}
