@@ -563,34 +563,40 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 		// Only the names a file was rendered for: one the release does not
 		// declare is stored and never rendered, and one `secret edit`
 		// removed has had its file pruned.
-		var written []string
-		emptied := true
+		// Only a removed optional secret renders empty: no command stores
+		// an empty value.
+		var written, emptied []string
 		for _, f := range files {
-			if slices.Contains(names, f.Name) {
+			switch {
+			case !slices.Contains(names, f.Name):
+			case f.Size == 0:
+				emptied = append(emptied, f.Name)
+			default:
 				written = append(written, f.Name)
-				emptied = emptied && f.Size == 0
 			}
 		}
-		if len(written) > 0 {
-			// Only a removed optional secret renders empty: no command
-			// stores an empty value.
-			holds := "has the new value"
-			if emptied {
-				holds = "is empty now"
-			}
+		if len(written)+len(emptied) > 0 {
 			// Not "the next apply": a template holds the secret's path,
 			// so no configuration file changes, and a container that
 			// mounts the file holds the replaced one until it restarts,
 			// or through Docker Desktop's file sharing finds none. A value
 			// set to what it was leaves the file in place, unless its mode
 			// or owner had changed.
-			a.notice(ui.Callout{Title: "nothing restarted", Body: []string{
-				fmt.Sprintf("No service declares %s, so none was restarted. Its file under %s %s.",
-					strings.Join(written, ", "), a.Deps.Paths.SecretsRenderDir(), holds),
-				"Whatever opens the file reads the new value. Where the file was replaced, as it is " +
-					"whenever the value changes, a container that mounts it reads the old one until it " +
+			var body []string
+			for _, group := range []struct {
+				names []string
+				holds string
+			}{{written, "has the new value"}, {emptied, "is empty now"}} {
+				if len(group.names) > 0 {
+					body = append(body, fmt.Sprintf("No service declares %s, so none was restarted. Its file under %s %s.",
+						strings.Join(group.names, ", "), a.Deps.Paths.SecretsRenderDir(), group.holds))
+				}
+			}
+			a.notice(ui.Callout{Title: "nothing restarted", Body: append(body,
+				"Whatever opens the file reads the new value. Where the file was replaced, as it is "+
+					"whenever the value changes, a container that mounts it reads the old one until it "+
 					"restarts, and on a Mac no file at all.",
-			}})
+			)})
 		}
 		return nil, nil
 	}

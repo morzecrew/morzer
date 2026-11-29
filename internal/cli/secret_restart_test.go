@@ -367,3 +367,33 @@ func TestRemovingASecretRefusesWhenTheReleaseCannotBeRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, after.Names(), "db_password")
 }
+
+// One change that both removes a secret no service declares and sets
+// another says which file is empty and which has the new value (#456).
+func TestTheNoticeTellsARemovalFromAChange(t *testing.T) {
+	ctx := context.Background()
+	bundle := copiedBundle(t)
+	schemaPath := filepath.Join(bundle, "secrets.schema.yaml")
+	schema, err := os.ReadFile(schemaPath)
+	require.NoError(t, err)
+	schema = append(schema, []byte("  - name: report_token\n    required: false\n  - name: audit_token\n    required: false\n")...)
+	require.NoError(t, os.WriteFile(schemaPath, schema, 0o600))
+
+	app, _ := restartAppAt(t, bundle, ports.ServiceState{Name: "app", State: ports.StateRunning})
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	store.Seed(map[string]string{
+		"db_password": "a-stored-password", "session_key": "a-stored-session-key",
+		"report_token": "old", "audit_token": "old",
+	})
+	var told bytes.Buffer
+	app.Stream.Err = &told
+	require.NoError(t, store.Remove(ctx, "report_token"))
+	require.NoError(t, store.Set(ctx, "audit_token", domain.NewSecret("new")))
+	_, err = app.restartDependents(ctx, []string{"audit_token", "report_token"})
+	require.NoError(t, err)
+	assert.Contains(t, told.String(), "No service declares audit_token, so none was restarted.")
+	assert.Contains(t, told.String(), "No service declares report_token, so none was restarted.")
+	assert.Contains(t, told.String(), "is empty now")
+	assert.Contains(t, told.String(), "has the new value")
+}

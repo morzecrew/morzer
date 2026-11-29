@@ -64,7 +64,8 @@ changed. When the deployment has no containers at all, as before the first
 `apply`, they restart nothing and render nothing: whatever creates them renders
 first. A container that exists in any state, stopped or unhealthy included, is
 rendered for and restarted. So a release with several values only you have can be given them
-one at a time. A declared service behind a profile that is not active is not
+one at a time. While `morzer stop` is in force they render but restart nothing,
+and `morzer start` brings the services back with the new value. A declared service behind a profile that is not active is not
 restarted: it reads the file when the profile is turned on and it is created.
 If the render or the restart fails, the error says the change was stored, and
 the exit code says which failed: `6` for the render, `7` for the runtime.
