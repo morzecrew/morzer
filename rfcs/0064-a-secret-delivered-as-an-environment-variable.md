@@ -175,7 +175,10 @@ services:
 
 `release verify` refuses a service in `env` that the Compose files do not
 define, and one whose variable they never interpolate, from what `ReadBundle`
-already reads. It refuses two services whose names map to one suffix.
+already reads. It refuses two services whose names map to one suffix. Compose
+gives a service's `environment:` precedence over its `env_file:`, even with an
+empty value, so verify also refuses a service whose `environment:` names a
+variable an `env` secret delivers to it: `ReadBundle` reads the key as well.
 
 ### 5.4 Quadlet
 
@@ -215,7 +218,8 @@ A schema using `env` needs manager 0.20.0, checked when the schema loads, as
   change. Each value with a newline or NUL is refused at set, at edit and at
   render.
 - **Compose.** `release verify` refuses an undefined service, a variable the
-  files never interpolate, and two names mapping to one suffix. A real Compose
+  files never interpolate, two names mapping to one suffix, and a service
+  whose `environment:` names the variable. A real Compose
   run passes a value holding `$`, `'`, `"` and `\` through `env_file:`
   unchanged, and so does Podman's `EnvironmentFile=`. A changed secret re-creates the
   service, and the new container has the new value. Red today.
@@ -278,9 +282,10 @@ Decisions 6 and 13, left to the build.
 | 11 | `ASSUMED` | The variable's suffix is the service name upper-cased, with `-` and `.` turned into `_`, as an image key's is. Two services mapping to one suffix are refused by `release verify`. |
 | 12 | `ASSUMED` | **Phasing.** One PR, both runtimes, with its docs and changelog entry. |
 | 13 | `OPEN` | **How the env file is written, so each runtime passes a value byte for byte.** Compose interpolates `$` in an unquoted or double-quoted value, and a single-quoted one cannot hold a `'`; Podman's `--env-file` reads a line as it is. The form per runtime, and whether it needs a newer Compose, is decided by the build on real runtimes. A value the chosen form cannot carry is refused when it is set, as a newline is (decision 3). |
+| 14 | `ASSUMED` | `release verify` refuses a service whose Compose `environment:` names a variable an `env` secret delivers to it, since `environment:` wins over `env_file:` even when empty. |
 
 ## 12. Phasing
 
 - **P1 — the field and both runtimes.** The schema field and its rules, the
   env file, the Compose variable and its checks, the Quadlet drop-in, the
-  re-create on a change, the docs and a changelog entry. Decisions 1–13.
+  re-create on a change, the docs and a changelog entry. Decisions 1–14.
