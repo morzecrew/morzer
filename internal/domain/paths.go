@@ -266,9 +266,14 @@ func (p Paths) GeneratedDir() string { return filepath.Join(p.RunDir, "generated
 // own CLI reads them, so they are the manager's and no container mounts them.
 func (p Paths) EnvDir() string { return filepath.Join(p.RunDir, "env") }
 
-// EnvFile is service's env file under EnvDir.
-func (p Paths) EnvFile(service string) string {
-	return filepath.Join(p.EnvDir(), service+".env")
+// EnvFile is service's env file under EnvDir. A service that is not one path
+// segment is refused, so no name can put the file outside EnvDir, whatever
+// validated it first.
+func (p Paths) EnvFile(service string) (string, error) {
+	if !isPathSegment(service) {
+		return "", ValidationError(nil, "service %q is not usable as a filename", service)
+	}
+	return filepath.Join(p.EnvDir(), service+".env"), nil
 }
 
 // Release storage.

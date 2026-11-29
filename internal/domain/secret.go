@@ -443,6 +443,12 @@ func (s SecretSchema) Validate() error {
 			case len(d.Services) == 0:
 				v.add(field+".env", "needs services: the variable is delivered to the services the secret lists")
 			}
+			// Each service names its env file under the run directory.
+			for _, svc := range d.Services {
+				if !isPathSegment(svc) {
+					v.add(field+".services", "%q is not a service name an env file can be named after", svc)
+				}
+			}
 		}
 	}
 

@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/goccy/go-yaml"
@@ -38,6 +39,8 @@ func TestAnEnvDeclarationIsRefusedWhereNoFileCouldHoldIt(t *testing.T) {
 		"a name that is not a variable": "  - name: a\n    env: 1PASSWORD\n    services: [app]\n",
 		"a name with a dash":            "  - name: a\n    env: USER-PASSWORD\n    services: [app]\n",
 		"no service to deliver it to":   "  - name: a\n    env: USER_PASSWORD\n",
+		"a service that climbs out":     "  - name: a\n    env: USER_PASSWORD\n    services: [\"../../etc/foo\"]\n",
+		"a service that is a dot":       "  - name: a\n    env: USER_PASSWORD\n    services: [\".\"]\n",
 		"one variable twice for one service": "  - name: a\n    env: PASSWORD\n    services: [app]\n" +
 			"  - name: b\n    env: PASSWORD\n    services: [db, app]\n",
 	} {
@@ -58,4 +61,17 @@ func TestAnEnvValueMustFitOnOneLine(t *testing.T) {
 		assert.Error(t, domain.CheckEnvValue("admin_password", v), "%q was accepted", v)
 	}
 	assert.NoError(t, domain.CheckEnvValue("admin_password", `a$HOME'b"c\d`))
+}
+
+// The env file is named after its service, so a name that is not one path
+// segment would put it outside the env directory (#464).
+func TestAnEnvFileIsNeverBuiltOutsideItsDirectory(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	for _, service := range []string{"../../etc/foo", "..", ".", "", "a/b", `a\b`} {
+		_, err := paths.EnvFile(service)
+		assert.Error(t, err, "%q", service)
+	}
+	got, err := paths.EnvFile("app")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(paths.EnvDir(), "app.env"), got)
 }

@@ -59,21 +59,21 @@ func TestEachServiceGetsAnEnvFileOfTheSecretsItTakes(t *testing.T) {
 	require.NoError(t, os.WriteFile(stray, []byte("OLD=1\n"), 0o400))
 
 	require.NoError(t, h.renderEnv(t))
-	app, err := os.ReadFile(h.Deps.Paths.EnvFile("app"))
+	app, err := os.ReadFile(envFile(t, h, "app"))
 	require.NoError(t, err)
 	assert.Equal(t, "DB_PASSWORD=p$w'd\"\\x\n", string(app),
 		"an unset optional secret has no line, so the image's own default applies")
-	db, err := os.ReadFile(h.Deps.Paths.EnvFile("db"))
+	db, err := os.ReadFile(envFile(t, h, "db"))
 	require.NoError(t, err)
 	assert.Equal(t, "DB_PASSWORD=p$w'd\"\\x\n", string(db))
-	info, err := os.Stat(h.Deps.Paths.EnvFile("app"))
+	info, err := os.Stat(envFile(t, h, "app"))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o400), info.Mode().Perm())
 	assert.NoFileExists(t, stray, "a file no service takes stayed on the tmpfs")
 
 	require.NoError(t, h.Secrets.Set(ctx, "smtp_password", domain.NewSecret("mail-secret")))
 	require.NoError(t, h.renderEnv(t))
-	app, err = os.ReadFile(h.Deps.Paths.EnvFile("app"))
+	app, err = os.ReadFile(envFile(t, h, "app"))
 	require.NoError(t, err)
 	assert.Equal(t, "DB_PASSWORD=p$w'd\"\\x\nSMTP_PASSWORD=mail-secret\n", string(app), "one line per secret, sorted")
 
@@ -82,9 +82,9 @@ func TestEachServiceGetsAnEnvFileOfTheSecretsItTakes(t *testing.T) {
 	cfg, err := h.Deps.RuntimeConfigFor(h.Release, inst)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
-		"app": h.Deps.Paths.EnvFile("app"), "db": h.Deps.Paths.EnvFile("db"),
+		"app": envFile(t, h, "app"), "db": envFile(t, h, "db"),
 	}, cfg.EnvFiles)
-	assert.Equal(t, h.Deps.Paths.EnvFile("app"), cfg.Env["DEMO_ENV_FILE_APP"])
+	assert.Equal(t, envFile(t, h, "app"), cfg.Env["DEMO_ENV_FILE_APP"])
 	for k, v := range cfg.Env {
 		assert.NotContains(t, v, "mail-secret", "%s carries a secret value", k)
 	}
@@ -98,7 +98,7 @@ func TestAnEnvValueThatCannotBeOneLineIsRefusedAtRender(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db_password")
 	assert.NotContains(t, err.Error(), "second", "the value reached the message")
-	assert.NoFileExists(t, h.Deps.Paths.EnvFile("app"))
+	assert.NoFileExists(t, envFile(t, h, "app"))
 }
 
 // A restarted container keeps the environment it was created with, so a
@@ -124,7 +124,7 @@ func TestAnEnvSecretStaysOutOfTheSupportBundle(t *testing.T) {
 	h := onEnvRelease(t)
 	holdSecret(h)
 	require.NoError(t, h.renderEnv(t))
-	app, err := os.ReadFile(h.Deps.Paths.EnvFile("app"))
+	app, err := os.ReadFile(envFile(t, h, "app"))
 	require.NoError(t, err)
 	require.Contains(t, string(app), leaked, "the env file does not hold the value the test looks for")
 
@@ -136,4 +136,11 @@ func TestAnEnvSecretStaysOutOfTheSupportBundle(t *testing.T) {
 	for name, body := range entries {
 		assert.NotContainsf(t, body, leaked, "%s carries the value of a secret delivered as a variable", name)
 	}
+}
+
+func envFile(t *testing.T, h *harness, service string) string {
+	t.Helper()
+	path, err := h.Deps.Paths.EnvFile(service)
+	require.NoError(t, err)
+	return path
 }

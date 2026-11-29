@@ -418,7 +418,11 @@ func (d *Deps) renderEnvFiles(ctx context.Context, schema domain.SecretSchema) e
 			}
 			b.WriteString(format.EnvFileLine(decl.Env, value.Reveal()) + "\n")
 		}
-		if err := atomicfs.WriteFile(d.Paths.EnvFile(service), []byte(b.String()), 0o400); err != nil {
+		path, err := d.Paths.EnvFile(service)
+		if err != nil {
+			return err
+		}
+		if err := atomicfs.WriteFile(path, []byte(b.String()), 0o400); err != nil {
 			return domain.SecretsError(err, "cannot write the env file for %s", service)
 		}
 	}
@@ -1711,8 +1715,12 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		if envFiles == nil {
 			envFiles = map[string]string{}
 		}
-		envFiles[service] = d.Paths.EnvFile(service)
-		env[EnvFileVariable(rel.Name(), service)] = envFiles[service]
+		path, err := d.Paths.EnvFile(service)
+		if err != nil {
+			return ports.RuntimeConfig{}, err
+		}
+		envFiles[service] = path
+		env[EnvFileVariable(rel.Name(), service)] = path
 	}
 
 	declared := rel.Manifest.DeclaredRuntimes()
