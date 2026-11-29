@@ -229,11 +229,12 @@ func newSecretRemoveCommand(app *App) *cobra.Command {
 
 			// Removing a secret the release requires would make the
 			// next `apply` fail, so it needs an explicit --force.
-			required := false
-			if schema, err := app.secretSchema(cmd.Context()); err == nil {
-				decl, ok := schema.Declaration(name)
-				required = ok && decl.Required
+			schema, _, err := app.installedSecretSchema(cmd.Context())
+			if err != nil {
+				return err
 			}
+			decl, declared := schema.Declaration(name)
+			required := declared && decl.Required
 			if required && !app.Flags.force {
 				return domain.Usage(
 					"secret %q is required by the installed release", name).
@@ -432,15 +433,17 @@ func newSecretRecipientsCommand(app *App) *cobra.Command {
 func (a *App) generatorFor(ctx context.Context, name, kind string, length int, alphabet string) (domain.Generator, error) {
 	gen := domain.Generator{Kind: domain.GeneratorPassword}
 
-	if schema, err := a.secretSchema(ctx); err == nil {
-		if decl, ok := schema.Declaration(name); ok {
-			gen = decl.Generator
-			if !decl.Generator.Auto() && kind == "" {
-				return domain.Generator{}, domain.Usage(
-					"the release declares no generator for secret %q", name).
-					WithHint("supply the value with `morzer secret set %s`, "+
-						"or pass --kind to generate one anyway", name)
-			}
+	schema, _, err := a.installedSecretSchema(ctx)
+	if err != nil {
+		return domain.Generator{}, err
+	}
+	if decl, ok := schema.Declaration(name); ok {
+		gen = decl.Generator
+		if !decl.Generator.Auto() && kind == "" {
+			return domain.Generator{}, domain.Usage(
+				"the release declares no generator for secret %q", name).
+				WithHint("supply the value with `morzer secret set %s`, "+
+					"or pass --kind to generate one anyway", name)
 		}
 	}
 
@@ -464,16 +467,29 @@ func (a *App) generatorFor(ctx context.Context, name, kind string, length int, a
 
 // secretSchema loads the installed release's secret declarations.
 func (a *App) secretSchema(ctx context.Context) (domain.SecretSchema, error) {
-	current, err := a.Deps.State.CurrentRelease(ctx)
-	if err != nil || current.IsZero() {
+	schema, installed, err := a.installedSecretSchema(ctx)
+	if err == nil && !installed {
 		return domain.SecretSchema{}, domain.InstallationError(domain.ErrReleaseNotFound,
 			"no release is installed, so no secret schema is known")
 	}
+	return schema, err
+}
+
+// installedSecretSchema is the installed release's secret schema. installed
+// is false with no error only when no release is recorded: one that is
+// recorded and cannot be read is an error, never a release that declares
+// nothing, which would make a required secret optional (#456).
+func (a *App) installedSecretSchema(ctx context.Context) (schema domain.SecretSchema, installed bool, err error) {
+	current, err := a.Deps.State.CurrentRelease(ctx)
+	if err != nil || current.IsZero() {
+		return domain.SecretSchema{}, false, err
+	}
 	rel, err := release.Load(current.Root)
 	if err != nil {
-		return domain.SecretSchema{}, err
+		return domain.SecretSchema{}, false, err
 	}
-	return release.LoadSecretSchema(rel)
+	schema, err = release.LoadSecretSchema(rel)
+	return schema, err == nil, err
 }
 
 // restartDependents restarts only the services that declare a dependency on
@@ -497,17 +513,17 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 		}
 	}()
 
-	schema, err := a.secretSchema(ctx)
-	if err != nil {
+	schema, installed, err := a.installedSecretSchema(ctx)
+	if err != nil || !installed {
 		// No release installed: nothing is running to restart.
-		return nil, nil
+		return nil, err
 	}
 
 	services := schema.ServicesFor(names)
 
 	current, err := a.Deps.State.CurrentRelease(ctx)
-	if err != nil || current.IsZero() {
-		return nil, nil
+	if err != nil {
+		return nil, err
 	}
 	rel, err := release.Load(current.Root)
 	if err != nil {

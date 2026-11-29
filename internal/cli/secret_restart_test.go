@@ -330,3 +330,40 @@ func TestForcingOutARequiredSecretSaysTheServicesKeepIt(t *testing.T) {
 	assert.NotContains(t, rt.Calls, "Restart")
 	assert.Contains(t, told, "keep the old value until `morzer secret set session_key`")
 }
+
+// copiedBundle is the example release copied where a test may remove it.
+func copiedBundle(t *testing.T) string {
+	t.Helper()
+	bundle := t.TempDir()
+	require.NoError(t, os.CopyFS(bundle, os.DirFS(filepath.Join("..", "..", "testdata", "bundle"))))
+	return bundle
+}
+
+// A release that is recorded and cannot be read is not "no release": a change
+// stored then is reported as not rendered, never as done (#456).
+func TestARecordedReleaseThatCannotBeReadFailsTheRestart(t *testing.T) {
+	bundle := copiedBundle(t)
+	app, rt := restartAppAt(t, bundle, ports.ServiceState{Name: "app", State: ports.StateRunning})
+	require.NoError(t, os.RemoveAll(bundle))
+
+	_, err := app.restartDependents(context.Background(), []string{"smtp_password"})
+	require.Error(t, err, "the services kept the old value and nothing said so")
+	assert.Contains(t, domain.AsError(err).Message, "the change to smtp_password was stored")
+	assert.NotContains(t, rt.Calls, "Restart")
+}
+
+// Nor does it make a required secret optional: a removal that cannot tell
+// is refused before anything is removed (#456).
+func TestRemovingASecretRefusesWhenTheReleaseCannotBeRead(t *testing.T) {
+	bundle := copiedBundle(t)
+	app, _ := restartAppAt(t, bundle)
+	require.NoError(t, os.RemoveAll(bundle))
+
+	_, err := removeSecret(t, app, "db_password")
+	require.Error(t, err, "a secret the release may require was removed without --force")
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	after, err := store.Load(context.Background())
+	require.NoError(t, err)
+	assert.Contains(t, after.Names(), "db_password")
+}
