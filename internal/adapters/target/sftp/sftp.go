@@ -585,6 +585,30 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
+// watch tears the connection down if ctx ends before the returned stop is
+// called, and stop returns only once the watcher has exited. Joined rather
+// than only signalled: a watcher that had not reached its select by then
+// would find a later cancellation and the stop both ready, might take the
+// cancellation, and sever a cached connection the next operation is using.
+func (s *sftpStore) watch(ctx context.Context) (stop func()) {
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		select {
+		case <-ctx.Done():
+			if s.dropDead != nil {
+				s.dropDead()
+			}
+		case <-done:
+		}
+	}()
+	return func() {
+		close(done)
+		<-exited
+	}
+}
+
 func (s *sftpStore) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -600,17 +624,7 @@ func (s *sftpStore) Put(ctx context.Context, key string, r io.Reader, size int64
 	// the cached connection, the same lever the corpse-detection path
 	// pulls -- and the forced error is what unblocks whichever call was
 	// stuck. The next operation redials.
-	watchDone := make(chan struct{})
-	defer close(watchDone)
-	go func() {
-		select {
-		case <-ctx.Done():
-			if s.dropDead != nil {
-				s.dropDead()
-			}
-		case <-watchDone:
-		}
-	}()
+	defer s.watch(ctx)()
 	// After the teardown, every remote call reports connection errors; the
 	// operator's cancellation is the true cause and the one reported --
 	// classified here, so the direct command paths that never pass through
@@ -779,17 +793,7 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 	// listing is what `backup target add` runs under the deployment lock.
 	// Cancellation tears the transport down, which is what unblocks the
 	// call that was stuck.
-	watchDone := make(chan struct{})
-	defer close(watchDone)
-	go func() {
-		select {
-		case <-ctx.Done():
-			if s.dropDead != nil {
-				s.dropDead()
-			}
-		case <-watchDone:
-		}
-	}()
+	defer s.watch(ctx)()
 	fail := func(cause error, format string, args ...any) error {
 		if ctx.Err() != nil {
 			return domain.Interrupted("the listing of the backup target was cancelled")
