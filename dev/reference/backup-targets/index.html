@@ -1674,6 +1674,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-credential-limited-to-one-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A credential limited to one installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#recovering-an-identity-without-downloading-the-backup" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2408,6 +2419,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-credential-limited-to-one-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A credential limited to one installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#recovering-an-identity-without-downloading-the-backup" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2701,14 +2723,31 @@ a target holds under <code>backups/</code>:</p>
 <p><code>installation import --from-backup</code> always reads this way, <code>--force</code> included,
 because it replaces the installation on the machine.</p>
 <p>Every read also lists the target's root, for the backups older managers wrote
-there. A credential limited to one installation's prefix cannot do that, so
-until the root no longer has to be read, give each installation a credential
-that can list the whole target.</p>
+there. A credential limited to one installation's prefix cannot do that: see
+<a href="#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</p>
 <p>An installation re-created with <code>init</code> gets a new installation id, and so a
 new prefix. It no longer sees the backups its predecessor left, and its
 retention does not count them. Read them with
 <code>installation import --from-backup --installation &lt;old-id&gt;</code>, or remove them by
 hand or with a lifecycle rule.</p>
+<h2 id="a-credential-limited-to-one-installation">A credential limited to one installation<a class="headerlink" href="#a-credential-limited-to-one-installation" title="Permanent link">&para;</a></h2>
+<p>Add the target with <code>--prefix-only</code> when its credential can reach only the
+installation's own prefix:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>target<span class="w"> </span>add<span class="w"> </span>s3://backups.example/fleet<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--credentials<span class="w"> </span>fleet-key<span class="w"> </span>--prefix-only
+</code></pre></div>
+<p>A prefix-only target is never read at its root. The backups an older manager
+left there are then no longer listed, fetched, verified or pruned, so mark a
+target once the installation's old-layout backups have aged out, or keep a
+credential that can list the root until then. <code>backup target list</code> and
+<code>doctor</code> mark it <code>(prefix only)</code>.</p>
+<p><code>backup target add</code> reads the target the way it will be read. Without
+<code>--prefix-only</code>, a credential limited to the prefix is refused, and the hint
+names the flag. To change the setting of a target you already have, remove it
+and add it again: removing a target deletes nothing on it.</p>
+<p>On a rebuilt machine, pass <code>--prefix-only</code> with <code>--target</code>, and name the
+installation with <code>--installation &lt;id&gt;</code> and <code>--product &lt;name&gt;</code>. Nothing above
+its prefix is then listed.</p>
 <h2 id="recovering-an-identity-without-downloading-the-backup">Recovering an identity without downloading the backup<a class="headerlink" href="#recovering-an-identity-without-downloading-the-backup" title="Permanent link">&para;</a></h2>
 <p>Every backup carries the deployment's identity, and reading it does not require
 fetching the archive around it:</p>

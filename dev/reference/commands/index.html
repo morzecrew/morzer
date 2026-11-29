@@ -4508,11 +4508,15 @@ manifest, and verifies the checksums by re-reading what was written.</p>
 </tr>
 <tr>
 <td><code>--credentials-file</code></td>
-<td><abbr title="YAML Ain't Markup Language">YAML</abbr> file holding the target's credentials, for a machine whose secret state is not readable yet.</td>
+<td><abbr title="YAML Ain't Markup Language">YAML</abbr> file holding the credentials of the target <code>--target</code> names, for a machine whose secret state is not readable yet.</td>
 </tr>
 <tr>
 <td><code>--installation</code></td>
 <td>Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See <a href="../backup-targets/#several-installations-on-one-target">several installations on one target</a>.</td>
+</tr>
+<tr>
+<td><code>--prefix-only</code></td>
+<td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -4534,6 +4538,10 @@ already there.</p>
 <tr>
 <td><code>--credentials</code></td>
 <td>Name of a secret holding this target's credential document.</td>
+</tr>
+<tr>
+<td><code>--prefix-only</code></td>
+<td>Never read the target's root, only this installation's prefix, for a credential limited to it. The backups an older manager left at the root are then not read or pruned. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -4565,11 +4573,15 @@ bucket is one you should be able to look at before it overwrites a database.</p>
 </tr>
 <tr>
 <td><code>--credentials-file</code></td>
-<td><abbr title="YAML Ain't Markup Language">YAML</abbr> file holding the target's credentials, for a machine whose secret state is not readable yet.</td>
+<td><abbr title="YAML Ain't Markup Language">YAML</abbr> file holding the credentials of the target <code>--target</code> names, for a machine whose secret state is not readable yet.</td>
 </tr>
 <tr>
 <td><code>--installation</code></td>
 <td>Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See <a href="../backup-targets/#several-installations-on-one-target">several installations on one target</a>.</td>
+</tr>
+<tr>
+<td><code>--prefix-only</code></td>
+<td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -4605,11 +4617,15 @@ the target it is given, unless <code>--installation</code> names one.</p>
 </tr>
 <tr>
 <td><code>--credentials-file</code></td>
-<td><abbr title="YAML Ain't Markup Language">YAML</abbr> file holding the target's credentials, for a machine whose secret state is not readable yet.</td>
+<td><abbr title="YAML Ain't Markup Language">YAML</abbr> file holding the credentials of the target <code>--target</code> names, for a machine whose secret state is not readable yet.</td>
 </tr>
 <tr>
 <td><code>--installation</code></td>
 <td>Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See <a href="../backup-targets/#several-installations-on-one-target">several installations on one target</a>.</td>
+</tr>
+<tr>
+<td><code>--prefix-only</code></td>
+<td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
 </tr>
 </tbody>
 </table>
