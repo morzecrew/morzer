@@ -37,7 +37,10 @@ func newBackupTargetCommand(app *App) *cobra.Command {
 }
 
 func newBackupTargetAddCommand(app *App) *cobra.Command {
-	var credentials string
+	var (
+		credentials string
+		prefixOnly  bool
+	)
 
 	cmd := &cobra.Command{
 		Use:   "add <url>",
@@ -64,6 +67,7 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 				Options:     app.operationOptions(),
 				URL:         args[0],
 				Credentials: credentials,
+				PrefixOnly:  prefixOnly,
 			})
 			if err != nil {
 				return err
@@ -75,6 +79,9 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 
 	cmd.Flags().StringVar(&credentials, "credentials", "",
 		"name of a secret holding this target's credential document")
+	cmd.Flags().BoolVar(&prefixOnly, "prefix-only", false,
+		"never read the target's root, only this installation's prefix: for a credential "+
+			"limited to it, at the cost of the backups an older manager left at the root")
 	return cmd
 }
 
@@ -152,11 +159,7 @@ func newBackupPushCommand(app *App) *cobra.Command {
 
 // newBackupFetchCommand builds `morzer backup fetch`.
 func newBackupFetchCommand(app *App) *cobra.Command {
-	var (
-		targetURL       string
-		credentialsFile string
-		installation    string
-	)
+	var read remoteRead
 
 	cmd := &cobra.Command{
 		Use:   "fetch [backup-id]",
@@ -174,7 +177,7 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 			// one.
 			_ = app.attachBackupEngine(cmd.Context())
 
-			creds, err := readCredentialsFile(credentialsFile)
+			creds, err := readCredentialsFile(read.credentialsFile)
 			if err != nil {
 				return err
 			}
@@ -184,7 +187,7 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 			}
 
 			result, err := ops.FetchRemote(cmd.Context(), app.Deps, ops.FetchOptions{
-				TargetOptions: app.remoteOptions(targetURL, creds, installation),
+				TargetOptions: app.remoteOptions(read, creds),
 				BackupID:      id,
 			})
 			if err != nil {
@@ -196,12 +199,9 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 	}
 
 	f := cmd.Flags()
-	f.StringVar(&targetURL, "target", "",
+	f.StringVar(&read.target, "target", "",
 		"target URL to fetch from; the installation's targets when omitted")
-	f.StringVar(&credentialsFile, "credentials-file", "",
-		"YAML file holding the target's credentials, for a machine whose secret state is not readable yet")
-	f.StringVar(&installation, "installation", "",
-		"fetch one installation's backup, on a machine with no installation and a target holding several")
+	read.bind(f, "fetch")
 	return cmd
 }
 

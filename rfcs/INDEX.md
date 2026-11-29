@@ -45,8 +45,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   when an operator asks to keep them, and the Quadlet implementation with
   0023 P3.
 - **[0062 — Backups of each installation under a prefix of its own](0062-backups-of-each-installation-under-a-prefix-of-its-own.md).**
-  🚧 P1, the layout and the readers, was built in #453. P2, a target read only
-  under the prefix, is next, then #437's docs.
+  🚧 P1, the layout and the readers, was built in #453, and P2, a target read
+  only under the prefix, in #455. P3, #437's docs, is next.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and

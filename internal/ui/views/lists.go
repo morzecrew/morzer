@@ -416,7 +416,13 @@ func targetsDoc(d *ui.Doc, statuses []ops.TargetStatus) *ui.Doc {
 		if !s.Reachable {
 			state = t.Fail("unreachable: " + s.Error)
 		}
-		rows = append(rows, []string{s.URL, state, s.Latest})
+		target := s.URL
+		if s.PrefixOnly {
+			// Read only under this installation's prefix (RFC 0062
+			// decision 3), so what it holds at its root is not counted.
+			target += " (prefix only)"
+		}
+		rows = append(rows, []string{target, state, s.Latest})
 	}
 
 	d.Table(0, ui.Table{
@@ -431,5 +437,12 @@ func targetsDoc(d *ui.Doc, statuses []ops.TargetStatus) *ui.Doc {
 		Rows:  rows,
 		Empty: "no backup targets: every copy of this deployment's data is on this machine",
 	})
+	// What to do about a target that did not answer, when its failure says:
+	// a root its credential cannot list names --prefix-only.
+	for _, s := range statuses {
+		if !s.Reachable && s.Hint != "" {
+			d.Text(0, "%s: %s", s.URL, s.Hint)
+		}
+	}
 	return d
 }

@@ -44,6 +44,12 @@ type BackupTarget struct {
 	// separates "the backup is safe" from "the disk is tidy".
 	FailRemoveWith error
 
+	// ListableUnder refuses a listing of anything not under this path, as a
+	// credential limited to one installation's prefix does (RFC 0062).
+	// Reads and writes of a key are not refused, so a test sees exactly
+	// which listings a command made.
+	ListableUnder string
+
 	// bytesRead counts what has been transferred *off* the target.
 	//
 	// It exists for one claim that cannot be tested any other way: that
@@ -231,6 +237,11 @@ func (s *memStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 func (s *memStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 	s.target.mu.Lock()
 	defer s.target.mu.Unlock()
+
+	if under := strings.Trim(s.target.ListableUnder, "/"); under != "" &&
+		!strings.HasPrefix(s.prefix+prefix, under+"/") {
+		return nil, domain.BackupError(nil, "access denied listing %s", s.prefix+prefix)
+	}
 
 	var out []string
 	for key := range s.target.objects {

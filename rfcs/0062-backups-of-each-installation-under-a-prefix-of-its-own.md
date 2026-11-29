@@ -1,10 +1,12 @@
 # RFC 0062 — Backups of each installation under a prefix of its own
 
-- **Status:** 🚧 In progress — P1 built 2026-11-28 in #453. Decisions 18–24
-  record what it added, from [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md).
-  ~~📝 Draft —~~ Proposed 2026-11-28 from #436 and #437, and ruled by the
-  author the same day: §11's `OPEN` rows as recommended, with decision 7 left
-  to the build. ~~P1 is built first.~~ P2 is next.
+- **Status:** 🚧 In progress — P1 built 2026-11-28 in #453, and P2 the same
+  day in #455. Decisions 18–24 record what P1 added, from
+  [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md), and 25–32 what P2 added,
+  from [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md). ~~📝 Draft —~~ Proposed
+  2026-11-28 from #436 and #437, and ruled by the author the same day: §11's
+  `OPEN` rows as recommended, with decision 7 left to the build. ~~P1 is built
+  first.~~ ~~P2 is next.~~ P3, #437's docs, is next.
 - **Scope:** Where an installation's backups go on a backup target, and which
   of a target's backups each command reads. Covers a layout that puts every
   new backup under `backups/<product>/<installation-id>/`, reading the backups
@@ -402,6 +404,14 @@ recommended.
 | 22 | `ASSUMED` | *(2026-11-28, from the build of #453)* **Settles decision 7.** A root listing stays recursive. On a `file://` target of 12,000 objects it cost about 26 ms, against under a millisecond for one installation's prefix. S3 was not measured. A target marked prefix-only (P2) is never listed at the root. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (decision 7, attempt 1, 2026-11-28T22:04:13Z). |
 | 23 | `ASSUMED` | *(2026-11-28, from the review of #453)* **Refines decisions 4 and 13.** Only an installation that is not there reads as none. One that is there and cannot be read refuses, unless `--installation` names whose backups to read: read as none, a fetch took a neighbour's backup when it was the only installation on the target. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (unlisted, attempt 2, 2026-11-28T22:45:27Z, an installation that cannot be read). |
 | 24 | `ASSUMED` | *(2026-11-28, from the review of #453)* **Refines decision 1.** Every push refuses a backup whose manifest names another installation, before anything is written. One taken before an import replaced the installation is still on the machine, and under this installation's prefix it would be a copy no reader offers. See [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md) (unlisted, attempt 2, 2026-11-28T22:45:27Z, a backup of another installation). |
+| 25 | `ASSUMED` | *(2026-11-28, from the plan of #455)* **Refines decision 15.** A reader looks a target's setting up by its canonical URL in the installation's targets, and takes `--prefix-only` for a target none records. `ports.TargetRef` and the adapters are unchanged: no adapter reads the setting. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, how a reader knows). |
+| 26 | `ASSUMED` | *(2026-11-28, from the plan of #455)* **Refines decision 3.** The adapters report a refusal and an unreachable store alike, so a root listing that fails right after the installation's prefix listed is the error whose hint names `--prefix-only`. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, what counts as refused). |
+| 27 | `ASSUMED` | *(2026-11-28, from the plan of #455)* **Refines decision 15.** `--prefix-only` on a reader without `--target` is refused, as `--credentials-file` is: every configured target carries its own setting. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, the flag without `--target`). |
+| 28 | `ASSUMED` | *(2026-11-28, from the plan of #455)* **Refines §5.3.** `backup target add` probes inside the lock, against the installation the target is added to. A dry run probes outside it. The review of #453 found the probe read the installation as loaded before the lock. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, the probe). |
+| 29 | `ASSUMED` | *(2026-11-28, from the plan of #455)* `prefix_only` is in the JSON of `backup target list`, and the plain table and `doctor`'s target check mark a prefix-only target `(prefix only)`. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:29:04Z, showing the setting). |
+| 30 | `ASSUMED` | *(2026-11-28, from the build of #455)* **Refines decision 13.** With no installation, a `backups/` listing that fails is an error whose hint names `--installation` and `--product`, which read the prefix outright. Nothing refuses up front: a credential that can list `backups/` reads it as before. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 1, 2026-11-28T23:38:01Z). |
+| 31 | `ASSUMED` | *(2026-11-29, from the review of #455)* **Refines decision 28.** The probe in `backup target add` is bounded by `--timeout`, or 30 seconds without one, as `doctor` bounds its own per target. It holds the deployment lock, so a silent target would otherwise block every backup. An ssh listing tears its connection down when the bound ends, as a push already did. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 2, 2026-11-29T00:21:45Z, the probe's bound). |
+| 32 | `ASSUMED` | *(2026-11-29, from the review of #455)* `--credentials-file` needs `--target` on every command that reads a target. Without one, each configured target is read with its own stored credentials, and a file given was never used. See [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md) (unlisted, attempt 2, 2026-11-29T00:21:45Z, a credentials file with no target). |
 
 ## 12. Phasing
 
@@ -415,3 +425,4 @@ recommended.
 - **P3 — the object layout, for #437.** A docs page on each kind of object on
   a target, and an example policy per role. Decision 9.
   *(2026-11-28: P1 was built in #453.)*
+  *(2026-11-28: P2 was built in #455.)*

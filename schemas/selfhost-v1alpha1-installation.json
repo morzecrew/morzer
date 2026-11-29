@@ -20,6 +20,9 @@
               "credentials": {
                 "type": "string"
               },
+              "prefix_only": {
+                "type": "boolean"
+              },
               "url": {
                 "type": "string"
               }

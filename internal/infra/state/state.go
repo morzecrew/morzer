@@ -421,6 +421,10 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// 22 -> 23 added `sources` (RFC 0038). Nothing to convert:
 			// absent configures no credential.
 			i.SchemaVersion = 23
+		case 23:
+			// 23 -> 24 added `backup.targets[].prefix_only` (RFC 0062).
+			// Nothing to convert: absent reads the root, as before.
+			i.SchemaVersion = 24
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

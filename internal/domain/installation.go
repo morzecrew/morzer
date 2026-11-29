@@ -127,7 +127,10 @@ import (
 // Bumped to 23 for `sources` (RFC 0038 decision 17). An older manager would
 // drop the entries on its next write, and the next fetch from a server that
 // wants a credential would be refused.
-const InstallationSchemaVersion = 23
+// Bumped to 24 for `backup.targets[].prefix_only` (RFC 0062 decision 14). An
+// older manager would drop it on its next write, and every read of the target
+// would then list its root, which a credential limited to the prefix refuses.
+const InstallationSchemaVersion = 24
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -768,6 +771,12 @@ type BackupTargetConfig struct {
 	// state, which is also what carries them into an export -- and therefore
 	// to the rebuilt machine that has to reach the target to recover.
 	Credentials string `yaml:"credentials,omitempty" json:"credentials,omitempty"`
+
+	// PrefixOnly says the target is never read at its root, only under the
+	// installation's prefix (RFC 0062 decision 3). A credential limited to
+	// that prefix cannot list the root, and the backups an older manager
+	// left there are then not read or pruned.
+	PrefixOnly bool `yaml:"prefix_only,omitempty" json:"prefix_only,omitempty"`
 }
 
 // HasTargets reports whether any off-machine copy is configured.

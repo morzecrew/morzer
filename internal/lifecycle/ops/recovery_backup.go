@@ -436,9 +436,10 @@ func ExportFromRemoteBackup(
 	// copy sits on the next target. This is the one code path where that
 	// trade is obviously wrong. A backup in both layouts of one target is
 	// two replicas the same way (decision 11).
+	only := d.prefixOnlyFor(ctx, opts)
 	var listed []remoteChoice
 	for _, target := range targets {
-		found, listErr := d.readBackups(ctx, target, owner)
+		found, listErr := d.readBackups(ctx, target, owner, only(target))
 		if listErr != nil {
 			return BackupExport{}, listErr
 		}
@@ -447,12 +448,18 @@ func ExportFromRemoteBackup(
 		}
 	}
 	if len(listed) == 0 {
+		where := lookedUnder(owner)
+		for _, target := range targets {
+			if !only(target) {
+				where += " and at the target's root"
+				break
+			}
+		}
 		return BackupExport{}, domain.BackupError(domain.ErrNotFound,
 			"no backups were found on the target").
-			WithHint("this manager looked %s and at the target's root, and a manager "+
-				"older than this one writes only at the root; "+
-				"`morzer backup list --remote --target <url>` shows what is there",
-				lookedUnder(owner))
+			WithHint("this manager looked %s, and a manager older than this one writes "+
+				"only at the root; `morzer backup list --remote --target <url>` shows "+
+				"what is there", where)
 	}
 
 	// One installation's backups, before one of them is chosen: with several

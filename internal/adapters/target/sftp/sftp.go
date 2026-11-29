@@ -262,20 +262,43 @@ func (t *Target) connect(ctx context.Context, ref ports.TargetRef) (*connection,
 			WithHint("check that the host is up and reachable on its ssh port")
 	}
 
+	// The dial took the context and the handshake does not, so the context
+	// bounds the handshake and the session start by closing the transport.
+	// Stopped once the session is up: a cached connection outlives the
+	// context that happened to open it.
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	cancelled := func() error {
+		return domain.Interrupted("connecting to the backup target %s was cancelled", ref)
+	}
+
 	sshConn, chans, reqs, err := ssh.NewClientConn(raw, addr, cfg)
 	if err != nil {
+		stop()
 		_ = raw.Close()
+		if ctx.Err() != nil {
+			return nil, "", cancelled()
+		}
 		return nil, "", t.handshakeError(ref, err)
 	}
 	client := ssh.NewClient(sshConn, chans, reqs)
 
 	sftpClient, err := sftp.NewClient(client)
 	if err != nil {
+		stop()
 		_ = client.Close()
+		if ctx.Err() != nil {
+			return nil, "", cancelled()
+		}
 		return nil, "", domain.BackupError(err,
 			"connected to %s but could not start an sftp session", ref).
 			WithHint("the target host must run an sftp subsystem; on OpenSSH that is " +
 				"the `Subsystem sftp` line in sshd_config")
+	}
+	if !stop() {
+		// The context ended as the session came up, and has closed the
+		// transport under it.
+		_ = client.Close()
+		return nil, "", cancelled()
 	}
 
 	conn := &connection{client: sftpClient, ssh: client}
@@ -585,6 +608,30 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
+// watch tears the connection down if ctx ends before the returned stop is
+// called, and stop returns only once the watcher has exited. Joined rather
+// than only signalled: a watcher that had not reached its select by then
+// would find a later cancellation and the stop both ready, might take the
+// cancellation, and sever a cached connection the next operation is using.
+func (s *sftpStore) watch(ctx context.Context) (stop func()) {
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		select {
+		case <-ctx.Done():
+			if s.dropDead != nil {
+				s.dropDead()
+			}
+		case <-done:
+		}
+	}()
+	return func() {
+		close(done)
+		<-exited
+	}
+}
+
 func (s *sftpStore) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -600,17 +647,7 @@ func (s *sftpStore) Put(ctx context.Context, key string, r io.Reader, size int64
 	// the cached connection, the same lever the corpse-detection path
 	// pulls -- and the forced error is what unblocks whichever call was
 	// stuck. The next operation redials.
-	watchDone := make(chan struct{})
-	defer close(watchDone)
-	go func() {
-		select {
-		case <-ctx.Done():
-			if s.dropDead != nil {
-				s.dropDead()
-			}
-		case <-watchDone:
-		}
-	}()
+	defer s.watch(ctx)()
 	// After the teardown, every remote call reports connection errors; the
 	// operator's cancellation is the true cause and the one reported --
 	// classified here, so the direct command paths that never pass through
@@ -773,6 +810,20 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+
+	// The same watcher Put has, for the same reason: a server that stops
+	// answering holds a listing as long as it holds a write, and the
+	// listing is what `backup target add` runs under the deployment lock.
+	// Cancellation tears the transport down, which is what unblocks the
+	// call that was stuck.
+	defer s.watch(ctx)()
+	fail := func(cause error, format string, args ...any) error {
+		if ctx.Err() != nil {
+			return domain.Interrupted("the listing of the backup target was cancelled")
+		}
+		return s.unreachable(cause, format, args...)
+	}
+
 	var out []string
 
 	// A root that is not there yet holds no backups -- the state before the
@@ -785,7 +836,7 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, s.unreachable(err, "cannot read %s on the target", s.root)
+		return nil, fail(err, "cannot read %s on the target", s.root)
 	}
 
 	walker := s.client.Walk(s.root)
@@ -799,7 +850,7 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 			if errors.Is(walker.Err(), fs.ErrNotExist) {
 				continue
 			}
-			return nil, s.unreachable(err, "cannot read %s on the target", walker.Path())
+			return nil, fail(err, "cannot read %s on the target", walker.Path())
 		}
 		info := walker.Stat()
 		if info == nil || info.IsDir() || !info.Mode().IsRegular() {
