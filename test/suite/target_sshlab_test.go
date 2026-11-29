@@ -513,3 +513,87 @@ func TestSSHPushSweepsAStalePartialFile(t *testing.T) {
 	assert.Zero(t, pushed.Mode().Perm()&0o077,
 		"the pushed component is mode %04o on the target", pushed.Mode().Perm())
 }
+
+// freezableConn stops answering when frozen, as a server that accepted a
+// connection and then went silent does, and is unblocked only by Close.
+type freezableConn struct {
+	net.Conn
+	frozen *atomic.Bool
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *freezableConn) Read(b []byte) (int, error) {
+	if c.frozen.Load() {
+		<-c.closed
+		return 0, net.ErrClosed
+	}
+	return c.Conn.Read(b)
+}
+
+func (c *freezableConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+// TestAListingOfAServerThatStopsAnsweringEndsWithItsContext. A push already
+// tears its connection down when its context ends; a listing did not, so the
+// probe `backup target add` runs under the deployment lock waited on a silent
+// server for as long as it stayed silent.
+func TestAListingOfAServerThatStopsAnsweringEndsWithItsContext(t *testing.T) {
+	client := newSSHKey(t)
+	host := newSSHKey(t)
+	root := t.TempDir()
+	addr := startInProcessSSH(t, host, client.public, root)
+
+	var (
+		frozen atomic.Bool
+		mu     sync.Mutex
+		conns  []*freezableConn
+	)
+	adapter := sftp.New().WithDialer(func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		c := &freezableConn{Conn: conn, frozen: &frozen, closed: make(chan struct{})}
+		mu.Lock()
+		conns = append(conns, c)
+		mu.Unlock()
+		return c, nil
+	})
+	t.Cleanup(func() { _ = adapter.Close() })
+
+	ref := ports.TargetRef{
+		Scheme: "ssh", Host: addr, Path: root, User: "ops",
+		URL: "ssh://ops@" + addr + root,
+		Credentials: ports.TargetCredentials{
+			PrivateKey: client.private,
+			KnownHosts: sshKnownHostsLine(t, addr, host.public),
+		},
+	}
+	_, err := adapter.List(context.Background(), ref)
+	require.NoError(t, err)
+
+	frozen.Store(true)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, listErr := adapter.List(ctx, ref)
+		done <- listErr
+	}()
+	select {
+	case listErr := <-done:
+		assert.Error(t, listErr)
+	case <-time.After(5 * time.Second):
+		// Severed here, or the adapter's orderly Close would wait on the
+		// frozen read forever.
+		mu.Lock()
+		for _, c := range conns {
+			_ = c.Close()
+		}
+		mu.Unlock()
+		t.Fatal("the listing outlived its context on a server that stopped answering")
+	}
+}

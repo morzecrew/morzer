@@ -773,6 +773,30 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+
+	// The same watcher Put has, for the same reason: a server that stops
+	// answering holds a listing as long as it holds a write, and the
+	// listing is what `backup target add` runs under the deployment lock.
+	// Cancellation tears the transport down, which is what unblocks the
+	// call that was stuck.
+	watchDone := make(chan struct{})
+	defer close(watchDone)
+	go func() {
+		select {
+		case <-ctx.Done():
+			if s.dropDead != nil {
+				s.dropDead()
+			}
+		case <-watchDone:
+		}
+	}()
+	fail := func(cause error, format string, args ...any) error {
+		if ctx.Err() != nil {
+			return domain.Interrupted("the listing of the backup target was cancelled")
+		}
+		return s.unreachable(cause, format, args...)
+	}
+
 	var out []string
 
 	// A root that is not there yet holds no backups -- the state before the
@@ -785,7 +809,7 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, s.unreachable(err, "cannot read %s on the target", s.root)
+		return nil, fail(err, "cannot read %s on the target", s.root)
 	}
 
 	walker := s.client.Walk(s.root)
@@ -799,7 +823,7 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 			if errors.Is(walker.Err(), fs.ErrNotExist) {
 				continue
 			}
-			return nil, s.unreachable(err, "cannot read %s on the target", walker.Path())
+			return nil, fail(err, "cannot read %s on the target", walker.Path())
 		}
 		info := walker.Stat()
 		if info == nil || info.IsDir() || !info.Mode().IsRegular() {

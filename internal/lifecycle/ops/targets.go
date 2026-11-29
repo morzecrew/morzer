@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/goccy/go-yaml"
 
@@ -295,6 +296,10 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
+	probe := opts.Timeout
+	if probe <= 0 {
+		probe = targetProbeTimeout
+	}
 
 	// The reachability check runs either way -- it reads and mutates nothing
 	// -- so a dry run still tells an operator whether the target they are
@@ -302,7 +307,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	// before adding one. Without the lock here; the real add probes again
 	// inside it.
 	if opts.DryRun {
-		if err := d.probeTarget(ctx, inst, resolved, cfg); err != nil {
+		if err := d.probeTarget(ctx, probe, inst, resolved, cfg); err != nil {
 			return Result{}, err
 		}
 		return Result{
@@ -342,7 +347,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 			// target is added to: the prefix probed is the one it
 			// will be read under, which with --prefix-only is the
 			// whole probe.
-			if err := d.probeTarget(ctx, current, resolved, cfg); err != nil {
+			if err := d.probeTarget(ctx, probe, current, resolved, cfg); err != nil {
 				return err
 			}
 			current.Backup.Targets = append(current.Backup.Targets, cfg)
@@ -386,11 +391,22 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	}, nil
 }
 
+// targetProbeTimeout bounds the probe in `backup target add` when --timeout
+// does not, as `doctor` bounds its own per target.
+const targetProbeTimeout = 30 * time.Second
+
 // probeTarget reads a target the way it will be read: this installation's
 // prefix, and the root unless it is prefix-only (RFC 0062 §5.3).
+//
+// Bounded, because the real add runs it holding the deployment lock: a target
+// that accepted a connection and then stopped answering would otherwise block
+// every backup for as long as it stayed silent.
 func (d *Deps) probeTarget(
-	ctx context.Context, inst domain.Installation, resolved ports.TargetRef, cfg domain.BackupTargetConfig,
+	ctx context.Context, bound time.Duration,
+	inst domain.Installation, resolved ports.TargetRef, cfg domain.BackupTargetConfig,
 ) error {
+	ctx, cancel := context.WithTimeout(ctx, bound)
+	defer cancel()
 	if _, err := d.readBackups(ctx, resolved, ownerOf(inst), cfg.PrefixOnly); err != nil {
 		// The reason a read gives, when it gives one: a root the
 		// credential cannot list names --prefix-only.

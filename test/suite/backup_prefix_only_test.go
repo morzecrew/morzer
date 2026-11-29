@@ -2,9 +2,11 @@ package suite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -194,6 +196,38 @@ func TestTheExportCarriesPrefixOnly(t *testing.T) {
 	require.Len(t, imported.Backup.Targets, 1)
 	assert.True(t, imported.Backup.Targets[0].PrefixOnly,
 		"the rebuilt machine would read the root its credential cannot list")
+}
+
+// stallingTarget answers nothing until its context ends, as a target that
+// accepted a connection and then stopped answering does.
+type stallingTarget struct{ ports.BackupTarget }
+
+func (s stallingTarget) List(ctx context.Context, ref ports.TargetRef) ([]ports.BackupManifest, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(5 * time.Second):
+		return nil, errors.New("nothing bounded the listing")
+	}
+}
+
+// TestTargetAddGivesUpOnATargetThatStopsAnswering. The probe holds the
+// deployment lock, so an unbounded one blocked every backup for as long as
+// the target stayed silent.
+func TestTargetAddGivesUpOnATargetThatStopsAnswering(t *testing.T) {
+	h := newHarness(t)
+	inst, fake := scopedTarget(t, h, false)
+	inst.Backup.Targets = nil
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	h.Deps.Targets = stallingTarget{fake}
+
+	start := time.Now()
+	_, err := ops.TargetAdd(context.Background(), h.Deps, ops.TargetAddOptions{
+		Options: ops.Options{Timeout: 200 * time.Millisecond},
+		URL:     "memory:///backups",
+	})
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 3*time.Second, "the probe outlived --timeout")
 }
 
 // TestACredentialsFileNeedsATarget. With no --target the configured targets'
