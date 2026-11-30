@@ -17,8 +17,8 @@ against putting a number anywhere it has to be maintained.
 A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
-**Being listed here is not the same as being scheduled.** None of the entries
-below has work anybody can pick up: 0027 and 0031 have each shipped
+**Being listed here is not the same as being scheduled.** Of the entries below,
+only **0066** has work anybody can pick up: 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -44,6 +44,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   installation still names them. What remains is gated on demand: an opt-out
   when an operator asks to keep them, and the Quadlet implementation with
   0023 P3.
+- **[0066 — Reaching a backup target through a proxy](0066-reaching-a-backup-target-through-a-proxy.md).**
+  📝 Proposed 2026-11-30 from #465, and ruled by the author the same day. One
+  PR builds it.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -75,7 +78,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0066**. Before creating an RFC, glance at the table
+The next free number is **0067**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -151,6 +154,7 @@ number in the filename in sync.
 | [0063](0063-a-release-that-keeps-no-data.md) | A release that keeps no data | ✅ Complete | Letting a release say its product keeps no data, so its backups hold the configuration and the export alone, and an update, attended or not, needs no `--force`. |
 | [0064](0064-a-secret-delivered-as-an-environment-variable.md) | A secret delivered as an environment variable | ✅ Complete | Letting a secret reach a service as an environment variable, through an env file morzer renders per service, for stock images that read a password from the environment alone. |
 | [0065](0065-values-a-template-derives-from-the-installation.md) | Values a template derives from the installation | ✅ Complete | Template functions seeded by the installation's id, so a fleet's intervals, cron fields and picks differ between machines and stay put on each. |
+| [0066](0066-reaching-a-backup-target-through-a-proxy.md) | Reaching a backup target through a proxy | 📝 Draft | Letting a backup target and `sync.target` name a proxy every request to them goes through, so an object store never sees a machine's address, and never falls back to a direct connection. |
 
 ## Status legend
 
