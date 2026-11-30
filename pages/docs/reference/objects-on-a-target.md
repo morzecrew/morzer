@@ -48,6 +48,10 @@ credential `sync.credentials` names. `state publish` reads the installation's
 row and writes its documents on the one target it is given, so `sync.target`
 names a target the machine publishes its row to as well.
 
+A target reached [through a proxy](backup-targets.md#reaching-a-target-through-a-proxy)
+holds the same objects under the same keys: the proxy changes the route, and
+what the store sees of the machine, never what is stored.
+
 ## Who does what
 
 Two roles. **The machine** is an installation: `morzer` on the host, its

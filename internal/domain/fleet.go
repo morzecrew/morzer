@@ -35,8 +35,10 @@ const (
 	// 3 added `staged` and `sync.pending` (RFC 0058), so a schema 2 reader
 	// refuses a row from a manager that has them, as it should: the authority
 	// reading the fleet is upgraded first. 4 added the `backup` block
-	// (RFC 0061), under the same rule. 5 added `fleet_schedule` and
-	// `sync.interval` (#470); one release's fields share its bump.
+	// (RFC 0061), under the same rule. 5 added `sync.last_fetch.proxy`
+	// (RFC 0066), the position of the proxy that carried the last fetch,
+	// and `fleet_schedule` and `sync.interval` (#470); one release's
+	// fields share its bump.
 	FleetSchemaVersion = 5
 
 	// FleetPrefix is the key namespace rows live under on a target.

@@ -40,6 +40,8 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 	var (
 		credentials string
 		prefixOnly  bool
+		proxies     []string
+		logins      []string
 	)
 
 	cmd := &cobra.Command{
@@ -60,7 +62,10 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 			"    known_hosts: |\n" +
 			"      backups.example ssh-ed25519 AAAA...\n\n" +
 			"Set it first with `morzer secret set <name>`. The host key is required\n" +
-			"and there is no flag to skip verifying it.",
+			"and there is no flag to skip verifying it.\n\n" +
+			"--proxy sends every request to an s3:// target through a proxy, tried in\n" +
+			"order when given more than once, and never directly: the store sees the\n" +
+			"proxy's address, not the machine's. Its endpoint must then use TLS.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			result, err := ops.TargetAdd(cmd.Context(), app.Deps, ops.TargetAddOptions{
@@ -68,6 +73,9 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 				URL:         args[0],
 				Credentials: credentials,
 				PrefixOnly:  prefixOnly,
+
+				Proxies:          proxies,
+				ProxyCredentials: logins,
 			})
 			if err != nil {
 				return err
@@ -82,6 +90,7 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 	cmd.Flags().BoolVar(&prefixOnly, "prefix-only", false,
 		"never read the target's root, only this installation's prefix: for a credential "+
 			"limited to it, at the cost of the backups an older manager left at the root")
+	bindProxies(cmd.Flags(), &proxies, &logins, "reach the target")
 	return cmd
 }
 

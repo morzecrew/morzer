@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A backup target and `sync.target` can name proxies, with `--proxy` and
+  `sync.proxy`, tried in order, so the object store sees a proxy's address
+  rather than the machine's. Nothing falls back to a direct connection, and
+  the fleet row says which proxy carried the last fetch.
+
 - `fleet.schedule` sets when the fleet row is published and its facts
   refreshed, as an `OnCalendar` expression; hourly when unset. The row now
   carries `fleet_schedule` and the sync block's `interval`, so an authority

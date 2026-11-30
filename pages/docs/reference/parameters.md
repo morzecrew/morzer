@@ -346,6 +346,8 @@ morzer config unset update.channel           # back to absent, which is always t
 | `installation.profile` | The [deployment profiles](manifest.md#runtimes) the release is rendered and started with, comma-separated; a selection the installed release can deploy. Absent, or empty, is the base files. A change on a running product applies the release under it. |
 | `sync.target` | Where this installation's desired-state documents are, as a backup target URL. Set locally; a document can never change it. |
 | `sync.credentials` | The secret holding `sync.target`'s credential document, as `backup target add --credentials` names one. Read-only access, with listing, scoped to `state/<product>/<installation-id>/`, is all it needs. |
+| `sync.proxy` | Proxies `sync.target` is reached through, comma-separated and tried in order, never bypassed. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
+| `sync.proxy_credentials` | The secrets holding `user:password` for the `sync.proxy` at the same position, comma-separated, empty for none. |
 | `sync.authority` | The minisign public key a document must be signed with. Changing it is journalled, and clears the serials this machine applied and refused, so a new authority starts a watermark of its own. |
 | `sync.recipient` | The authority's age recipient, which this machine's published facts are encrypted to. |
 | `sync.interval` | How often the sync timer fetches, a duration of at least `1m`. Absent takes `15m`. |

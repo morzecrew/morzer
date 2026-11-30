@@ -422,6 +422,9 @@ func targetsDoc(d *ui.Doc, statuses []ops.TargetStatus) *ui.Doc {
 			// decision 3), so what it holds at its root is not counted.
 			target += " (prefix only)"
 		}
+		if len(s.Proxies) > 0 {
+			target += " (through a proxy)"
+		}
 		rows = append(rows, []string{target, state, s.Latest})
 	}
 
@@ -442,6 +445,12 @@ func targetsDoc(d *ui.Doc, statuses []ops.TargetStatus) *ui.Doc {
 	for _, s := range statuses {
 		if !s.Reachable && s.Hint != "" {
 			d.Text(0, "%s: %s", s.URL, s.Hint)
+		}
+	}
+	// Which proxies, in the order they are tried (RFC 0066).
+	for _, s := range statuses {
+		if len(s.Proxies) > 0 {
+			d.Text(0, "%s goes through %s", s.URL, strings.Join(s.Proxies, ", then "))
 		}
 	}
 	return d

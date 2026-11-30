@@ -82,6 +82,11 @@ machine which installations exist, even though it cannot read their documents.
 The authority's credential, and the rest of what is on the target, are in
 [objects on a target](objects-on-a-target.md).
 
+To keep the machine's address off the store, `sync.proxy` names proxies the
+fetch goes through, tried in order and never bypassed, with
+`sync.proxy_credentials` for their logins; see
+[reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy).
+
 ## A cycle
 
 Each tick, or `morzer sync now`:

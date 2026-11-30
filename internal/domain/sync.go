@@ -24,6 +24,11 @@ type SyncConfig struct {
 	// a backup target's does.
 	Credentials string `yaml:"credentials,omitempty" json:"credentials,omitempty"`
 
+	// Proxy and ProxyCredentials are Target's proxies and their logins, as
+	// a backup target's are (RFC 0066 decision 2).
+	Proxy            []string `yaml:"proxy,omitempty" json:"proxy,omitempty"`
+	ProxyCredentials []string `yaml:"proxy_credentials,omitempty" json:"proxy_credentials,omitempty"`
+
 	// Authority is the minisign public key a document must be signed with.
 	Authority string `yaml:"authority,omitempty" json:"authority,omitempty"`
 
@@ -118,6 +123,12 @@ type SyncDocument struct {
 type SyncFetch struct {
 	At     Time        `yaml:"at" json:"at"`
 	Result SyncOutcome `yaml:"result" json:"result"`
+
+	// Proxy is the 1-based position, in sync.proxy, of the proxy that
+	// carried the fetch, absent when none did (RFC 0066 decision 17). Never
+	// its address: this is published in the fleet row, plaintext on the
+	// target.
+	Proxy int `yaml:"proxy,omitempty" json:"proxy,omitempty"`
 }
 
 // SyncOutcome is a cycle's result, as §5.9 names them.
