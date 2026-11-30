@@ -521,15 +521,18 @@ network that a container of another project, or one started with `docker run`,
 is attached to, and by then Compose may have re-created another network and
 disconnected its containers. So before anything starts, Compose is asked which
 networks the change re-creates, and a change that would re-create one with such
-a container on it is refused, naming the container and the network. No
-container is touched. Disconnect it with `docker network disconnect <network>
-<container>` and run the change again. `apply`, `update`, `rollback` and `task
-run` refuse the same way. A Compose that cannot answer is not asked, and the
-change goes ahead.
+a container already on it is refused, naming the container and the network.
+No container is touched. Disconnect it with `docker network disconnect
+<network> <container>` and run the change again. `apply`, `update`, `rollback`
+and `task run` refuse the same way. A Compose that cannot answer is not asked,
+and the change goes ahead.
 
-If a re-create fails part-way for any other reason, the undo removes the
-affected services' containers before creating them again with the old values,
-so a container the failure left disconnected is not in the way.
+The check sees only what is attached when it runs, so a change can still fail
+part-way: a container can attach after it, or the change can fail for another
+reason. The undo of `config set` and of `update` then first connects each
+container to every existing network its service declares that it is not on,
+and re-creates the services with the old values. Each container is replaced
+with its volumes, as any re-create replaces it.
 
 Under Quadlet a network keeps the options it was created with: a changed
 `.network` file does not re-create it, so nothing is refused.
