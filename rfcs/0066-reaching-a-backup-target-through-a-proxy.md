@@ -1,8 +1,8 @@
 # RFC 0066 — Reaching a backup target through a proxy
 
 - **Status:** ✅ Complete — P1 built 2026-11-30. Decisions 19–23 record what
-  the plan and the build settled, from
-  [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md).
+  the plan and the build settled, and 24–26 what the review of #472 added,
+  from [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md).
   ~~📝 Draft —~~ Amended 2026-11-30 after #465 was updated: a target
   may name several proxies, tried in order, and the fleet row says which one
   carried the last fetch (§5.8, §5.9, decisions 13–18, ~~recommended for the
@@ -320,6 +320,9 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 21 | `ASSUMED` | *(2026-11-30, from the plan of P1)* **Refines decision 14.** The TLS dial offers `h2` and `http/1.1` by ALPN as minio's transport does, measured against RustFS, and keeps HTTP/1.1 if the measurement shows a problem. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 14, attempt 1, 2026-11-30T16:06:47Z). |
 | 22 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 14.** The proxied dial never moves a request that was sent to the next proxy. The S3 client's own retry of a failed request is idempotent for S3 and the same as on a direct target. It opens a new connection that tries the proxies from the first again. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 14, attempt 1, 2026-11-30T16:13:58Z). |
 | 23 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 21.** minio's transport sets a TLS configuration without `ForceAttemptHTTP2`, so it speaks HTTP/1.1 only. The proxied TLS dial does the same, and neither path negotiates HTTP/2, even against RustFS, which offers `h2`. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 14, attempt 1, 2026-11-30T16:13:58Z). |
+| 24 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 8.** A target whose configuration names proxies is read only through them. A credentials file replaces its credentials and never its route. A configured target that fails to resolve is refused rather than read at the bare URL, unless `--proxy` names the route on the command line. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 8, attempt 2, 2026-11-30T17:31:44Z). |
+| 25 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 16.** A credentials file read against a configured target keeps that target's proxies. A proxy login in the file replaces the configured logins for every proxy, as the file's credentials replace the stored ones. Without one, each configured login is read from its secret. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 16, attempt 2, 2026-11-30T17:31:44Z). |
+| 26 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 4.** No refusal of a proxy URL prints what comes before its `@`, whether the URL parses or not. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 4, attempt 2, 2026-11-30T17:31:44Z). |
 
 ## 12. Phasing
 
