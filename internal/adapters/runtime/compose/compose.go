@@ -542,12 +542,8 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	waitNamed := len(wait) > 0 && len(opts.Services) > 0
 
-	if opts.RemoveFirst {
-		argv := append(r.args(cfg, "rm", "--stop", "--force"), opts.Services...)
-		if _, err := r.runner.Run(ctx, r.command(cfg, 5*time.Minute, argv...)); err != nil {
-			return wrapExit(err, "cannot remove the containers to create again",
-				"run `morzer status` for per-service state")
-		}
+	if opts.Reconnect {
+		r.reconnect(ctx, cfg, opts.Services)
 	}
 
 	// A forced re-create of the whole project replaces every container

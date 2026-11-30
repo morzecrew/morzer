@@ -255,13 +255,14 @@ type UpOptions struct {
 	// running the old value.
 	ForceRecreate bool
 
-	// RemoveFirst removes the services' containers before creating them, so
-	// nothing is left for a re-created network to disconnect. A change that
-	// failed half-way can leave a container already disconnected from a
-	// network that putting it back re-creates again, and Docker refuses to
-	// disconnect it a second time (#474). A runtime whose every start runs a
-	// new container has nothing to remove.
-	RemoveFirst bool
+	// Reconnect connects each of the services' containers to every existing
+	// network its service declares and it is not on, before the up. A start
+	// that failed half-way can leave a container disconnected from a network
+	// that the next up re-creates, and Docker refuses to disconnect it a
+	// second time (#474). Connected again, the up disconnects it and replaces
+	// it with its volumes, where removing it would lose an anonymous one. A
+	// runtime that never re-creates a network has nothing to reconnect.
+	Reconnect bool
 }
 
 type DownOptions struct {

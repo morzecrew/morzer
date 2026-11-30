@@ -26,6 +26,7 @@ services:
     image: ` + dockerlab.ImageBusybox + `
     init: true
     command: ["sh", "-c", "while true; do sleep 3600; done"]
+    volumes: ["/data"]
     networks: [egress]
   edge:
     image: ` + dockerlab.ImageBusybox + `
@@ -107,13 +108,15 @@ func TestNetworkAttachmentsAgainstARealCompose(t *testing.T) {
 
 // The state a change that failed half-way leaves: a container disconnected
 // from a network whose definition differs again. A forced re-create fails on
-// it every time; removing the containers first gets past it (#474).
-func TestARecreateRemovingFirstGetsPastADisconnectedContainer(t *testing.T) {
+// it every time; reconnecting it first gets past it, and the container is
+// replaced with its anonymous volume, which removing it would lose (#474).
+func TestAReconnectGetsPastADisconnectedContainer(t *testing.T) {
 	rt, cfg := networkChangeProject(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	project := cfg.Options["project"]
 	egress := project + "_egress"
+	writeAnonymous(t, ctx, project)
 	docker(t, ctx, "network", "disconnect", egress, project+"-gate-1")
 
 	changed := withMTU(cfg, "1450")
@@ -122,14 +125,49 @@ func TestARecreateRemovingFirstGetsPastADisconnectedContainer(t *testing.T) {
 	require.Error(t, err, "the wedge did not reproduce")
 	assert.Contains(t, err.Error(), "is not connected to the network")
 
-	opts.RemoveFirst = true
+	opts.Reconnect = true
 	require.NoError(t, rt.Up(ctx, changed, opts))
 	assert.Equal(t, "1450", mtu(t, ctx, egress))
 	assert.Equal(t, "1450", mtu(t, ctx, project+"_edge"))
-	states, err := rt.Status(ctx, changed)
+	assertRunningWithItsVolume(t, ctx, rt, changed, project)
+}
+
+// A start that failed after removing a network and before creating it again
+// leaves the network missing, and the containers configured on none of it.
+// The up creates it; reconnecting has nothing to connect to and is no harm.
+func TestAReconnectWithTheNetworkMissing(t *testing.T) {
+	rt, cfg := networkChangeProject(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	project := cfg.Options["project"]
+	egress := project + "_egress"
+	writeAnonymous(t, ctx, project)
+	require.NoError(t, rt.Stop(ctx, cfg, nil, 5*time.Second))
+	docker(t, ctx, "network", "disconnect", egress, project+"-gate-1")
+	docker(t, ctx, "network", "disconnect", egress, project+"-edge-1")
+	docker(t, ctx, "network", "rm", egress)
+
+	changed := withMTU(cfg, "1450")
+	require.NoError(t, rt.Up(ctx, changed, ports.UpOptions{
+		Services: []string{"gate", "edge"}, Wait: true, ForceRecreate: true, Reconnect: true,
+	}))
+	assert.Equal(t, "1450", mtu(t, ctx, egress))
+	assertRunningWithItsVolume(t, ctx, rt, changed, project)
+}
+
+func writeAnonymous(t *testing.T, ctx context.Context, project string) {
+	t.Helper()
+	docker(t, ctx, "exec", project+"-gate-1", "sh", "-c", "echo kept > /data/f")
+}
+
+func assertRunningWithItsVolume(t *testing.T, ctx context.Context, rt *compose.Runtime, cfg ports.RuntimeConfig, project string) {
+	t.Helper()
+	states, err := rt.Status(ctx, cfg)
 	require.NoError(t, err)
 	require.Len(t, states, 2)
 	for _, s := range states {
 		assert.True(t, s.Running(), "%s is not running after the re-create", s.Name)
 	}
+	assert.Equal(t, "kept", docker(t, ctx, "exec", project+"-gate-1", "cat", "/data/f"),
+		"the re-created container lost its anonymous volume")
 }

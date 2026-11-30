@@ -87,3 +87,74 @@ func removedNetworks(progress string) []string {
 	}
 	return out
 }
+
+// inspectContainerNetworks prints, per container, its service, whether
+// `compose run` made it, its name, and each network it is configured on,
+// running or not, tab-separated.
+const inspectContainerNetworks = `{{index .Config.Labels "com.docker.compose.service"}}	` +
+	`{{index .Config.Labels "com.docker.compose.oneoff"}}	{{.Name}}` +
+	`{{range $name, $_ := .NetworkSettings.Networks}}	{{$name}}{{end}}`
+
+// reconnect connects each container of the services, or of the whole project
+// with none named, to every existing network its service declares and it is
+// not configured on (#474).
+//
+// A start that failed half-way can leave a container disconnected from a
+// network whose definition differs from the one being brought up. Compose
+// re-creates that network by disconnecting every container of the services
+// that declare it, and the daemon refuses one that is not connected, so the up
+// fails the same way every time. Connected again, the container is
+// disconnected and replaced as any re-create replaces it, its anonymous
+// volumes carried over, which removing it first would lose. A network that
+// does not exist is created by the up and needs nothing. The container's own
+// record is read rather than the network's, which lists only running
+// containers. Measured with Docker 29.7.2 and Compose 5.5.1
+// (logs/network-change.md, review of #475).
+//
+// Best effort: the up that follows reports what it still cannot do.
+func (r *Runtime) reconnect(ctx context.Context, cfg ports.RuntimeConfig, services []string) {
+	ids := strings.Fields(r.quiet(ctx, cfg, r.args(cfg, "ps", "--all", "--quiet")))
+	if len(ids) == 0 {
+		return
+	}
+	declared := declaredNetworks(r.quiet(ctx, cfg, r.args(cfg, "config", "--format", "json")))
+	existing := strings.Fields(r.quiet(ctx, cfg, []string{r.docker, "network", "ls", "--format", "{{.Name}}"}))
+	inspected := r.quiet(ctx, cfg, append([]string{r.docker, "container", "inspect", "--format", inspectContainerNetworks}, ids...))
+	for line := range strings.SplitSeq(strings.TrimSpace(inspected), "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) < 3 || fields[1] == "True" || (len(services) > 0 && !slices.Contains(services, fields[0])) {
+			continue
+		}
+		for _, network := range declared[fields[0]] {
+			if slices.Contains(existing, network) && !slices.Contains(fields[3:], network) {
+				r.quiet(ctx, cfg, []string{r.docker, "network", "connect", network, strings.TrimPrefix(fields[2], "/")})
+			}
+		}
+	}
+}
+
+// declaredNetworks maps each service of a resolved configuration to the names
+// of the networks it declares. A service with no `networks:` resolves to the
+// default one; one with a `network_mode` declares none.
+func declaredNetworks(raw string) map[string][]string {
+	var config struct {
+		Services map[string]struct {
+			Networks map[string]json.RawMessage `json:"networks"`
+		} `json:"services"`
+		Networks map[string]struct {
+			Name string `json:"name"`
+		} `json:"networks"`
+	}
+	if json.Unmarshal([]byte(raw), &config) != nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for service, s := range config.Services {
+		for key := range s.Networks {
+			if name := config.Networks[key].Name; name != "" {
+				out[service] = append(out[service], name)
+			}
+		}
+	}
+	return out
+}

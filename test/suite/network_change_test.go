@@ -39,10 +39,11 @@ func TestConfigSetRefusesANetworkAnotherProjectIsOn(t *testing.T) {
 	assert.NotContains(t, renderedApplication(t, h), "log_level: debug")
 }
 
-// The undo of a failed re-create removes the services' containers before it
-// creates them with the old values, so a container the failure left
-// disconnected from a network is not there to disconnect again (#474).
-func TestAFailedConfigSetRemovesTheContainersBeforePuttingThemBack(t *testing.T) {
+// The undo of a failed re-create reconnects the services' containers to the
+// networks they declare before it re-creates them with the old values, so a
+// container the failure left disconnected can be disconnected again, and is
+// replaced with its volumes rather than removed (#474).
+func TestAFailedConfigSetReconnectsBeforePuttingTheContainersBack(t *testing.T) {
 	h := newHarness(t)
 	h.install()
 	h.setHookEnv()
@@ -63,14 +64,13 @@ func TestAFailedConfigSetRemovesTheContainersBeforePuttingThemBack(t *testing.T)
 	ups := h.Runtime.UpOptions[before:]
 	require.NotEmpty(t, ups)
 	undo := ups[len(ups)-1]
-	assert.True(t, undo.RemoveFirst, "the undo created the services over the containers the failure left")
+	assert.True(t, undo.Reconnect, "the undo re-created over a container the failure left disconnected")
 	assert.True(t, undo.ForceRecreate)
 	assert.Equal(t, []string{"app"}, undo.Services)
 }
 
-// A change that succeeds removes nothing first: the re-create replaces each
-// container, and removing it ahead only lengthens the outage.
-func TestConfigSetRemovesNothingFirst(t *testing.T) {
+// A change that starts from a converged project has nothing to reconnect.
+func TestConfigSetReconnectsNothingGoingForward(t *testing.T) {
 	h := newHarness(t)
 	h.install()
 	h.setHookEnv()
@@ -82,7 +82,7 @@ func TestConfigSetRemovesNothingFirst(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, h.Runtime.UpOptions, before+1)
-	assert.False(t, h.Runtime.UpOptions[before].RemoveFirst)
+	assert.False(t, h.Runtime.UpOptions[before].Reconnect)
 }
 
 func TestApplyRefusesANetworkAnotherProjectIsOn(t *testing.T) {
