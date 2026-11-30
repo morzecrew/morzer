@@ -159,3 +159,23 @@ func TestReadBundleResolvesExtends(t *testing.T) {
 	assert.Empty(t, got.Environment["far"], "a file outside the bundle is not read")
 	assert.NotContains(t, got.Services, "common", "a file only extended defines no service of the project")
 }
+
+// TestReadBundleReportsTheNamedVolumesTheFilesDefine: what `backup.data: none`
+// is refused beside, read with no Docker, external volumes included
+// (RFC 0063 decision 6).
+func TestReadBundleReportsTheNamedVolumesTheFilesDefine(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  app:
+    image: app
+    volumes: [uploads:/srv, ./conf:/etc/app]
+volumes:
+  uploads: {}
+  shared:
+    external: true
+`), 0o600))
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"shared", "uploads"}, got.Volumes)
+}

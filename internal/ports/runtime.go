@@ -721,6 +721,11 @@ type BundleFiles struct {
 	// the service reads the env file the manager writes for it, and how
 	// (RFC 0064 decision 1).
 	EnvFiles map[string][]EnvFileEntry
+
+	// Volumes are the named volumes the files define: the keys of a Compose
+	// file's top-level `volumes:`, external ones included, and on Quadlet a
+	// `.volume` unit or a `Volume=` whose source is a name (RFC 0063).
+	Volumes []string
 }
 
 // EnvFileEntry is one entry of a service's `env_file:`, in either spelling.

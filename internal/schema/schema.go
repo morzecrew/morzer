@@ -551,6 +551,14 @@ func stringSchema(t reflect.Type) map[string]any {
 			"`expected` says its data cannot be rebuilt, so `doctor` warns on a machine " +
 			"with no backup target; absent, it does not. Needs " +
 			"compatibility.min_manager_version " + domain.BackupOffMachineMinManagerVersion + "."
+	case reflect.TypeOf(domain.BackupDataNone):
+		out["enum"] = []string{string(domain.BackupDataNone)}
+		out["description"] = "Whether the product keeps data. `none` says it keeps none, " +
+			"so a backup that captured no product data is accepted; it still holds the " +
+			"configuration and, with a recovery key, the export. Refused beside a backup, " +
+			"restore or migrate operation, backup.volumes, off_machine or the database " +
+			"schema keys. Needs compatibility.min_manager_version " +
+			domain.BackupNoDataMinManagerVersion + "."
 	case reflect.TypeOf(domain.VolumeCold):
 		values := make([]string, len(domain.VolumeConsistencies))
 		for i, c := range domain.VolumeConsistencies {

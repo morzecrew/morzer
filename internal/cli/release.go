@@ -585,8 +585,9 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 }
 
 // checkRuntimeFiles refuses what the bundle's runtime files depend on and the
-// manifest does not declare: an image or parameter variable nothing sets, and a
-// service a secret's rotation would restart that no file defines.
+// manifest does not declare: an image or parameter variable nothing sets, a
+// service a secret's rotation would restart that no file defines, and a named
+// volume beside `backup.data: none`.
 //
 // The files are read by each runtime's adapter, which knows what they mean, and
 // a runtime with no adapter here, or one that cannot read its files alone, is
@@ -647,6 +648,15 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				}
 			}
 		}
+		// A named volume is data, and the declaration must not hide it from
+		// the backup that would otherwise capture it (RFC 0063 decision 6).
+		if rel.Manifest.Backup.KeepsNoData() {
+			for _, vol := range read.Volumes {
+				problems = append(problems, fmt.Sprintf(
+					"%sthe files define the named volume %q, and backup.data: none says the product keeps no data",
+					label, vol))
+			}
+		}
 	}
 
 	if len(problems) > 0 {
@@ -654,7 +664,8 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			"the bundle's runtime files and its manifest disagree:\n  - %s",
 			strings.Join(problems, "\n  - ")).
 			WithHint("declare the image or parameter, or correct the variable; " +
-				"a secret's services must be ones the runtime files define")
+				"a secret's services must be ones the runtime files define; " +
+				"a release declaring backup.data: none defines no named volume")
 	}
 	return nil
 }

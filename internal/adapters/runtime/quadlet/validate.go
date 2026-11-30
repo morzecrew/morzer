@@ -178,8 +178,14 @@ func (b bundle) checkVolume(u unitFile, value string) error {
 				"write a named volume out, or a .volume file of the bundle", value)
 		}
 		return nil
-	case strings.HasPrefix(source, "/"), strings.HasPrefix(source, "%"):
+	case isPathSource(source):
 		return nil
+	case strings.HasPrefix(source, "%"):
+		// systemd expands it to a unit or host name, and Podman creates a
+		// named volume of it that the files do not name: no backup would
+		// capture it and no removal would find it.
+		return refusal(u.name, "mounts Volume=%s, whose source systemd expands to a name rather than a path; "+
+			"write the volume's name out, or a .volume file of the bundle", value)
 	case strings.HasSuffix(source, ".volume"):
 		if _, ok := b.file(source); !ok {
 			return refusal(u.name, "mounts %s, which is not a file of the bundle", source)

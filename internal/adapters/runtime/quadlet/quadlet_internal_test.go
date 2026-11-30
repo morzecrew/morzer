@@ -79,6 +79,9 @@ func TestAUnitTheAdapterCannotRunAsWrittenIsRefused(t *testing.T) {
 		"a container name variable":      {web + "ContainerName=demo-$X\n", "systemd expands"},
 		"a mount the manager cannot see": {web + "Mount=type=volume,source=demo-data,target=/m\n", "Mount="},
 		"a variable naming a volume":     {web + "Volume=${DEMO_PARAM_DATA}:/data\n", "not a path once its values are set"},
+		// systemd expands it to a unit name, which Podman then creates
+		// as a named volume the files do not name (RFC 0063, #463).
+		"a specifier naming a volume": {web + "Volume=%N:/data\n", "expands to a name"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -92,6 +95,7 @@ func TestAUnitTheAdapterCannotRunAsWrittenIsRefused(t *testing.T) {
 func TestWhatTheAdapterCanRunIsAccepted(t *testing.T) {
 	_, err := checkBundle(bundleOf(t, "demo", map[string]string{
 		"demo-web.container": web + "Volume=demo-data.volume:/data\nVolume=${DEMO_SECRETS_DIR}/t:/run/t:ro\n" +
+			"Volume=%h/conf:/etc/app:ro\nVolume=%t/sock:/run/sock\n" +
 			"Volume=demo-cache:/cache\nNetwork=demo-net.network\nContainerName=demo-web-1\n" +
 			"Mount=type=tmpfs,target=/scratch\n",
 		"demo-data.volume": "[Volume]\n",
@@ -373,6 +377,21 @@ func TestTheBundleIsReadWithoutPodman(t *testing.T) {
 	assert.Equal(t, []string{"migrate", "web"}, got.Services, "a one-shot is a service, a volume is not")
 	assert.Equal(t, []string{"MY_APP_IMAGE_WEB", "MY_APP_PARAM_PORT"}, got.Variables)
 	assert.False(t, got.ServicesPartial)
+	assert.Equal(t, []string{"data"}, got.Volumes, "the .volume unit is a named volume (RFC 0063)")
+
+	// So is a Volume= whose source is a name, which Podman creates; a path is
+	// a bind mount.
+	write("my-app-web.container", web+"Volume=cache:/var/cache\nVolume=/srv/conf:/etc/app\n")
+	got, err = (&Runtime{}).ReadBundle("my-app", root, []string{"quadlet/my-app-web.container"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cache"}, got.Volumes)
+
+	// A specifier that expands to a path is a bind mount; one that expands
+	// to a unit name is a volume Podman creates (RFC 0063, #463).
+	write("my-app-web.container", web+"Volume=%N:/data\nVolume=%h/conf:/etc/app\nVolume=%t/run:/run/app\n")
+	got, err = (&Runtime{}).ReadBundle("my-app", root, []string{"quadlet/my-app-web.container"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"%N"}, got.Volumes)
 
 	_, err = (&Runtime{}).ReadBundle("other", root, []string{"quadlet/my-app-web.container"})
 	assert.ErrorContains(t, err, `does not start with "other-"`)

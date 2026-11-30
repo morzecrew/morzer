@@ -1,7 +1,10 @@
 # RFC 0063 — A release that keeps no data
 
-- **Status:** 📝 Draft — Proposed 2026-11-29 from #445, and ruled by the
-  author the same day: decisions 1–5 as recommended. One PR builds it.
+- **Status:** ✅ Complete — P1 built 2026-11-29. Decisions 13–15 record what
+  the build added, and 16–17 what its review added, from
+  [logs/rfc-0063-p1.md](../logs/rfc-0063-p1.md).
+  ~~📝 Draft —~~ Proposed 2026-11-29 from #445, and ruled by the author the
+  same day: decisions 1–5 as recommended. ~~One PR builds it.~~
 - **Scope:** A manifest key, `backup.data: none`, by which a release says its
   product keeps no data, and what the backup engine, `release verify`,
   `doctor` and `restore` do for such a release. Contract changes: one manifest
@@ -273,9 +276,15 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 10 | `ASSUMED` | `restore` of a backup with no product data restores nothing, says so, and exits 0, before stopping any service. The refusal it gives today names a missing restore operation, which is not the cause. |
 | 11 | `ASSUMED` | **Phasing.** One PR, with its docs and changelog entry. |
 | 12 | `ASSUMED` | **Refines decision 2.** The export is in the backup only when the installation has a recovery recipient, as for any backup (`backup.go:543-549`). Without one the backup holds the configuration alone and is still accepted; `doctor`'s `secrets.recovery-recipient` check is what reports the gap, as it does for every release. |
+| 13 | `ASSUMED` | *(2026-11-29, from the plan of P1)* **Refines decision 10.** `ops.Restore` reads the backup's manifest with `Backup.Inspect` once the backup is resolved and before the operation is journalled, so nothing stops and `--dry-run` says the same. See [logs/rfc-0063-p1.md](../logs/rfc-0063-p1.md) (decision 10, attempt 1, 2026-11-29T20:14:52Z). |
+| 14 | `ASSUMED` | *(2026-11-29, from the plan of P1)* **Refines decision 2.** `morzer backup --component database` on a release declaring `backup.data: none` is accepted with nothing captured, as the whole backup is. See [logs/rfc-0063-p1.md](../logs/rfc-0063-p1.md) (decision 2, attempt 1, 2026-11-29T20:14:52Z). |
+| 15 | `ASSUMED` | *(2026-11-29, from the plan of P1)* **Refines decision 6.** Every key under a Compose file's top-level `volumes:`, `external: true` included, is a named volume the files define. See [logs/rfc-0063-p1.md](../logs/rfc-0063-p1.md) (decision 6, attempt 1, 2026-11-29T20:14:52Z). |
+| 16 | `ASSUMED` | *(2026-11-29, from the review of #463)* **Refines decision 6.** A Quadlet `Volume=` source is a path when it starts with `/` or with a systemd specifier that expands to an absolute path (`%t %h %S %C %L %E %T %V %d %y %Y %f`). Any other `%` source is a named volume, reported to `release verify` and refused by the Quadlet adapter for every release, as a `$` source that is not a path already is: a volume the files do not name can be neither captured nor removed. See [logs/rfc-0063-p1.md](../logs/rfc-0063-p1.md) (decision 6, attempt 2, 2026-11-29T22:05:19Z). |
+| 17 | `ASSUMED` | *(2026-11-29, from the review of #463)* A release declaring `backup.data: none` keeps no database. The unattended gate and the update preview read its compatibility as `compatibility.database: none`, through `Manifest.EffectiveCompatibility`; the rollback assessment and the schema checks read no database kind. See [logs/rfc-0063-p1.md](../logs/rfc-0063-p1.md) (unlisted, attempt 2, 2026-11-29T22:05:19Z, drift). |
 
 ## 12. Phasing
 
 - **P1 — the key and what it changes.** The manifest field and its rules, the
   schema, the engine, `doctor`, `restore`, the docs and a changelog entry.
   Decisions 1–12.
+  *(2026-11-29: P1 was built.)*

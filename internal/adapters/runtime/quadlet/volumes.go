@@ -51,6 +51,24 @@ func expand(value string, env map[string]string) string {
 	return strings.ReplaceAll(value, "\x00", "$")
 }
 
+// pathSpecifiers are the systemd specifiers that expand to an absolute path
+// (systemd.unit(5)): the runtime, home, state, cache, log and configuration
+// directories, the two temporary ones, the credentials directory, the unit's
+// fragment and its directory, and the unescaped name with "/" before it. Every
+// other specifier expands to a name: %N is the unit's.
+const pathSpecifiers = "thSCLETVdyYf"
+
+// isPathSource reports whether a Volume= source is a path once systemd has
+// expanded it. Quadlet passes a specifier to Podman as written, so `%h/conf`
+// is a bind mount and `%N` a volume Podman creates. A `$` source is judged
+// once its values are known.
+func isPathSource(source string) bool {
+	if strings.HasPrefix(source, "/") {
+		return true
+	}
+	return len(source) >= 2 && source[0] == '%' && strings.IndexByte(pathSpecifiers, source[1]) >= 0
+}
+
 // Volumes reports what the bundle mounts, read from its files.
 func (r *Runtime) Volumes(_ context.Context, cfg ports.RuntimeConfig) (ports.ProjectStorage, error) {
 	b, err := checkBundle(cfg)
@@ -76,7 +94,7 @@ func (b bundle) storage(env map[string]string) ports.ProjectStorage {
 				if nv := named[source]; nv != nil {
 					nv.Services = appendOnce(nv.Services, c.service)
 				}
-			case strings.HasPrefix(source, "/"), strings.HasPrefix(source, "$"), strings.HasPrefix(source, "%"):
+			case strings.HasPrefix(source, "$"), isPathSource(source):
 				path := expand(source, env)
 				if binds[path] == nil {
 					binds[path] = &ports.BindMount{Source: path}
