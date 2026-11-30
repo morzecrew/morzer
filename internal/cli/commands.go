@@ -1089,6 +1089,12 @@ func requireRemoteMode(remote bool, read remoteRead) error {
 			WithHint("a configured target is read as `backup target add --prefix-only` " +
 				"recorded it; name another with --target to read it only under the prefix")
 	}
+	if (len(read.proxies) > 0 || len(read.proxyCredentials) > 0) && read.target == "" {
+		// A configured target goes through its own proxies.
+		return domain.Usage("--proxy needs --target").
+			WithHint("a configured target goes through the proxies `backup target add` " +
+				"recorded; name another with --target to reach it through a proxy")
+	}
 	if remote || read.target != "" {
 		return nil
 	}
@@ -1110,6 +1116,11 @@ type remoteRead struct {
 	credentialsFile string
 	installation    string
 	prefixOnly      bool
+
+	// proxies and proxyCredentials reach --target through proxies (RFC
+	// 0066 decision 6).
+	proxies          []string
+	proxyCredentials []string
 }
 
 // bind registers the flags every reader shares beside --target, whose help
@@ -1121,6 +1132,17 @@ func (r *remoteRead) bind(f *pflag.FlagSet, verb string) {
 		verb+" one installation's backups, on a machine with no installation")
 	f.BoolVar(&r.prefixOnly, "prefix-only", false,
 		"read --target only under the installation's prefix, for a credential limited to it")
+	bindProxies(f, &r.proxies, &r.proxyCredentials, "reach --target")
+}
+
+// bindProxies registers --proxy and --proxy-credentials (RFC 0066).
+func bindProxies(f *pflag.FlagSet, proxies, logins *[]string, what string) {
+	f.StringArrayVar(proxies, "proxy", nil,
+		what+" through this proxy (socks5h://, socks5:// or http://); repeat for "+
+			"fallbacks, tried in order, never connecting directly")
+	f.StringArrayVar(logins, "proxy-credentials", nil,
+		"name of a secret holding user:password for the --proxy at the same position; "+
+			"repeat once per --proxy, empty for none")
 }
 
 // remoteOptions selects a target and whose backups on it a reader reads.
@@ -1132,6 +1154,9 @@ func (a *App) remoteOptions(read remoteRead, creds ports.TargetCredentials) ops.
 		Installation: read.installation,
 		Product:      a.chosenProduct(),
 		PrefixOnly:   read.prefixOnly,
+
+		Proxies:          read.proxies,
+		ProxyCredentials: read.proxyCredentials,
 	}
 }
 

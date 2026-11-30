@@ -186,13 +186,14 @@ is recovered with.
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster) |
-| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch, and `pending`, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured |
+| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), and `pending`, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, or a run that did not start |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
 | `published_at` | when this row was written |
 
-Rows are schema 4, which added `backup`. Schema 3 added `staged` and the
+Rows are schema 5, which added the last fetch's `proxy`. Schema 4 added
+`backup`. Schema 3 added `staged` and the
 `sync` block's `pending`. Schema 2 added `age_recipient`, `sync`, `facts_digest` and `facts_problem`. A
 manager refuses a row of a newer schema than it reads as written by a newer
 manager, so upgrade the manager you read the fleet with first.

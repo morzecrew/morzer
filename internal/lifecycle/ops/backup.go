@@ -450,8 +450,11 @@ func (d *Deps) unpush(ctx context.Context, refs []ports.RemoteRef) {
 			continue
 		}
 		if err := d.Targets.Remove(cleanup, remote); err != nil {
+			// The reference carries the secrets the target is reached
+			// with, so nothing read from it is logged unscrubbed.
 			logging.FromContext(ctx).Warn("cannot remove a partial backup copy",
-				"target", remote.Target.String(), "backup", remote.ID, "error", err)
+				"target", remote.Target.Redact(remote.Target.String()), "backup", remote.ID,
+				"error", remote.Target.Redact(err.Error()))
 		}
 	}
 }

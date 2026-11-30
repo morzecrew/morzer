@@ -23,6 +23,18 @@
               "prefix_only": {
                 "type": "boolean"
               },
+              "proxies": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "proxy_credentials": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "url": {
                 "type": "string"
               }

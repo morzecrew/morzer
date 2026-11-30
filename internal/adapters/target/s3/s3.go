@@ -59,6 +59,10 @@ type Target struct {
 	// are not interchangeable: only the secure one carries a TLS
 	// configuration.
 	transports map[bool]http.RoundTripper
+
+	// proxied are the pools of targets reached through proxies, one per
+	// list of proxies (RFC 0066).
+	proxied map[string]proxied
 }
 
 func New() *Target {
@@ -169,7 +173,19 @@ func (t *Target) client(ref ports.TargetRef) (*minio.Client, error) {
 		region = DefaultRegion
 	}
 
-	transport, err := t.sharedTransport(secure)
+	var transport http.RoundTripper
+	if len(ref.Proxies) > 0 {
+		// Through a proxy, plaintext would let the proxy read every request
+		// and answer a write it never forwarded (RFC 0066 decision 12).
+		if !secure {
+			return nil, domain.Usage("the backup target %s names a proxy, and its endpoint is plain http://", ref).
+				WithHint("a proxy could read every request and forge a successful write; " +
+					"use an https:// endpoint, or no proxy")
+		}
+		transport, err = t.proxiedTransport(ref.Proxies)
+	} else {
+		transport, err = t.sharedTransport(secure)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -301,6 +317,12 @@ func resolveEndpoint(raw string) (endpoint string, secure bool, err error) {
 }
 
 func (t *Target) unreachable(ref ports.TargetRef, cause error) error {
+	var none *proxiesFailed
+	if errors.As(cause, &none) {
+		return domain.BackupError(cause,
+			"no proxy of the backup target %s answered: %s", ref, strings.Join(none.failed, "; ")).
+			WithHint("nothing was sent to the store directly; repair one of these paths and run it again")
+	}
 	var resp minio.ErrorResponse
 	if errors.As(cause, &resp) {
 		switch resp.Code {

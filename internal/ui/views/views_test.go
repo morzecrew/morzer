@@ -463,3 +463,14 @@ func TestFollowingNoteSaysWhenAndWhat(t *testing.T) {
 		}
 	}
 }
+
+// RFC 0066: a target reached through proxies says so, and names them in the
+// order they are tried.
+func TestATargetListNamesItsProxies(t *testing.T) {
+	out := flatten(render(t, 100, []ops.TargetStatus{{
+		URL: "s3://fleet", Reachable: true, Backups: 1,
+		Proxies: []string{"socks5h://127.0.0.1:1080", "socks5h://127.0.0.1:1081"},
+	}}))
+	require.Contains(t, out, "s3://fleet (through a proxy)")
+	require.Contains(t, out, "s3://fleet goes through socks5h://127.0.0.1:1080, then socks5h://127.0.0.1:1081")
+}
