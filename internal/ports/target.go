@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -240,6 +241,25 @@ func WithProxyObserver(ctx context.Context, observe ProxyObserver) context.Conte
 func ProxyObserverFrom(ctx context.Context) ProxyObserver {
 	observe, _ := ctx.Value(proxyObserverKey{}).(ProxyObserver)
 	return observe
+}
+
+// Redact scrubs out of s every secret the reference is reached with: its
+// credentials' and each proxy's password. A message about a target can quote
+// an error from code that was handed them, so it is scrubbed here rather than
+// trusting a log handler to have been told of each.
+func (r TargetRef) Redact(s string) string {
+	secrets := r.Credentials.Redactions()
+	for _, p := range r.Proxies {
+		if p.Password != "" {
+			secrets = append(secrets, p.Password)
+		}
+	}
+	// Longest first, so a secret inside a longer one cannot leave part of it.
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
+	for _, secret := range secrets {
+		s = strings.ReplaceAll(s, secret, domain.Redacted)
+	}
+	return s
 }
 
 // String is what an operator wrote, for messages. Canonical is for comparison.
