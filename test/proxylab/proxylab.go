@@ -31,7 +31,8 @@ type Proxy struct {
 	User, Password string
 
 	// Resolve maps a host name to the address to dial instead, as the
-	// proxy's own resolver would. A name it doesn't map is dialled as is.
+	// proxy's own resolver would: a host, keeping the port asked for, or a
+	// host and port. A name it doesn't map is dialled as is.
 	Resolve map[string]string
 
 	// CutAfter, when above zero, closes each connection once that many
@@ -114,6 +115,9 @@ func (p *Proxy) handle(conn net.Conn, log io.Writer) {
 	if host, port, splitErr := net.SplitHostPort(target); splitErr == nil {
 		if mapped, found := p.Resolve[host]; found {
 			dial = net.JoinHostPort(mapped, port)
+			if _, _, err := net.SplitHostPort(mapped); err == nil {
+				dial = mapped
+			}
 		}
 	}
 	upstream, err := net.Dial("tcp", dial)

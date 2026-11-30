@@ -292,12 +292,9 @@ func TestAStalledProxyGivesWayToTheNext(t *testing.T) {
 	t.Cleanup(func() { proxyAttempt = was })
 
 	s := startStore(t, false, nil)
-	_, port, err := net.SplitHostPort(s.addr)
-	require.NoError(t, err)
 	quiet := silent(t, "127.0.0.1:0")
-	// The same port on another loopback address, where the store is not.
-	silent(t, net.JoinHostPort("127.0.0.2", port))
-	stallsTLS := proxylab.Start(t, proxylab.SOCKS5, "", "", map[string]string{storeName: "127.0.0.2"})
+	// A proxy whose resolver sends the store's name somewhere silent.
+	stallsTLS := proxylab.Start(t, proxylab.SOCKS5, "", "", map[string]string{storeName: quiet})
 	working := proxylab.Start(t, proxylab.HTTP, "", "", resolveStore())
 
 	for name, first := range map[string]string{
