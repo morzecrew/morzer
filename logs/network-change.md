@@ -251,3 +251,67 @@ proposal: ASSUMED — a task and a settings re-apply are refused the same way; a
   changelog validator (220) pass.
 
 **Drift count: 0.**
+
+## Review of #475, 2026-11-30
+
+The "Built" heading above reads 2026-12-01; in UTC it was 2026-11-30.
+
+Measured on Docker 29.7.2 and Compose 5.5.1, with throwaway projects
+`mz474av` and `mz474nn`:
+
+- **Removing a container loses its anonymous volume.** A service with
+  `volumes: ["/data"]`, a file written there: after `up --force-recreate` it
+  reads `kept`; after `rm --stop --force` and `up --force-recreate`, `can't
+  open '/data/f': No such file or directory`. RemoveFirst lost it.
+- **Reconnecting clears the wedge and keeps the volume.** Up at 1400,
+  `docker network disconnect mz474av_egress mz474av-gate-1`: `up
+  --force-recreate` at 1450 fails with `is not connected to the network
+  mz474av_egress`; `docker network connect mz474av_egress mz474av-gate-1`
+  and the same up exits 0, both networks at 1450, the file still there.
+- **After a real half-done change it does no harm.** Ten changes from 1400
+  to 1450 with a container of no project on `mz474av_edge`, each failing:
+  five left `mz474av_egress` missing and five left it at 1400 with the
+  services' containers disconnected. Each container was reconnected to every
+  network its service declares that exists and it was not on, and the undo at
+  1400 exited 0 every time with the file kept. A missing network is created
+  by the up and needs nothing.
+- **A stopped container is not in `network inspect`.** `.Containers` lists
+  only running ones, so a stopped container read from it looks disconnected;
+  the container's own `.NetworkSettings.Networks` keeps every network it is
+  configured on, stopped or not.
+- **Compose's resolved configuration names each service's networks.**
+  `config --format json`: a service with no `networks:` has `{"default":
+  null}`, one with `network_mode: host` has none, and the top-level
+  `networks` maps each key to its `name`.
+- **Found, not addressed here.** Re-creating only some of the services that
+  share a network whose options change fails whatever the check says: Compose
+  disconnects only the named services' containers, and the daemon refuses to
+  remove the network the project's own unnamed container is on (`network
+  mz474av_egress has active endpoints (name:"mz474av-edge-1" ...)`). The undo
+  puts it back.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T21:48:36Z
+attempt: 2
+claim: the first ruling has the undo remove the affected services' containers before creating them, and removing a container loses its anonymous volume, which a re-create carries over to the container replacing it
+evidence: `docker compose rm --stop --force gate && docker compose up -d --force-recreate --wait && docker compose exec gate cat /data/f`: can't open '/data/f': No such file or directory
+action: decided
+proposal: ASSUMED — supersedes the attempt-1 RemoveFirst entry and departs from the first ruling's removal: UpOptions.Reconnect connects each of the services' containers to every existing network its service declares and its own record does not list, before the up, so the up's re-create of a network can disconnect it and replaces the container with its volumes; Compose only, as RemoveFirst was
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T21:48:36Z
+attempt: 2
+claim: the check is a snapshot, so a container that attaches between the dry run and the up still fails a start half-way, and update's undo brings the previous release up with no recovery for a container left disconnected
+evidence: internal/lifecycle/ops/update.go:1486
+action: decided
+proposal: ASSUMED — extends the first ruling: update's undo reconnects as config set's does, so every undo of a start that touches networks gets past a container a failure left disconnected; the check refuses what it can see, and the undo recovers either way
+```
+
+**Drift count: 0.**
