@@ -683,6 +683,12 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 	byService := schema.EnvByService()
 	named := map[string]string{}
 	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		// One the read files do not define is either behind a file this
+		// could not follow or reported as undefined below; either way,
+		// nothing here is known about it.
+		if !slices.Contains(read.Services, service) {
+			continue
+		}
 		for _, decl := range byService[service] {
 			if slices.Contains(read.Environment[service], decl.Env) {
 				problems = append(problems, fmt.Sprintf(
