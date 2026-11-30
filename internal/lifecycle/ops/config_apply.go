@@ -801,11 +801,20 @@ func stepRestartForSecrets(
 		OnFailure:   engine.Compensate,
 		Timeout:     10 * time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			if err := d.refuseEnvOverrides(ctx, after, rel); err != nil {
+				st.Set(keyRecreateRefused, true)
+				return err
+			}
 			return restart(ctx, after)
 		},
 		Compensate: func(ctx context.Context, st *engine.State) error {
 			if err := d.putSecretsBack(ctx, st, schema); err != nil {
 				return err
+			}
+			// Refused before it touched a service: the services still
+			// run on the old files, so there is nothing to put back.
+			if _, refused := st.Get(keyRecreateRefused); refused {
+				return nil
 			}
 			return restart(ctx, before)
 		},

@@ -154,6 +154,9 @@ func restartSteps(d *Deps, inst domain.Installation, rel domain.Release, service
 			Execute: func(ctx context.Context, st *engine.State) error {
 				// Forced; dependencies are converged as any `up` converges
 				// them, not forced (RFC 0050 decision 1).
+				if err := d.refuseEnvOverrides(ctx, inst, rel); err != nil {
+					return err
+				}
 				return d.recreate(ctx, inst, rel, services)
 			},
 		},

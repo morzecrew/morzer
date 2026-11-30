@@ -861,6 +861,12 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 			if err != nil {
 				return err
 			}
+			// Before a migration or any service starts: one handed
+			// something else in place of its secret would run on it
+			// (RFC 0067).
+			if err := d.checkEnvDeliveryOf(ctx, rel, cfg, rendered); err != nil {
+				return err
+			}
 			// Kept for a task, which names a service and is refused
 			// one the configuration does not define (RFC 0035).
 			st.Set(keyRuntimeServices, rendered.Services)

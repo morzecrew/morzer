@@ -389,6 +389,10 @@ func stepRecreateServices(
 				st.Set(keyRecreateRefused, true)
 				return err
 			}
+			if err := d.refuseEnvOverrides(ctx, inst, rel); err != nil {
+				st.Set(keyRecreateRefused, true)
+				return err
+			}
 			return d.recreate(ctx, inst, rel, services)
 		},
 		Compensate: func(ctx context.Context, st *engine.State) error {
