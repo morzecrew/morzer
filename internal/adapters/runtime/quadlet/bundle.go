@@ -80,7 +80,10 @@ func (u unitFile) environmentNames() []string {
 			continue
 		}
 		for _, word := range words {
-			if name, _, ok := strings.Cut(word, "="); ok && !slices.Contains(out, name) {
+			// A bare NAME too: Podman forwards what its own
+			// environment holds for it, over the env file.
+			name, _, _ := strings.Cut(word, "=")
+			if name != "" && !slices.Contains(out, name) {
 				out = append(out, name)
 			}
 		}

@@ -578,3 +578,14 @@ func TestEnvironmentIsSplitAsQuadletSplitsIt(t *testing.T) {
 	}}
 	assert.Equal(t, []string{"HEX", "OP", "OTHER", "PW", "Q", "R", "S", "T"}, u.environmentNames())
 }
+
+// A bare Environment=PW becomes podman --env PW, which forwards whatever PW
+// holds in Podman's own environment over the env file, measured on Podman
+// 6.1.1; so it shadows the secret as much as PW=value does (#464).
+func TestABareEnvironmentNameShadowsAnEnvSecret(t *testing.T) {
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PW\n"})
+	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+	_, err := checkBundle(cfg)
+	assert.ErrorContains(t, err, "PW")
+}

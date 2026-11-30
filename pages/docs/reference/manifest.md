@@ -1298,9 +1298,9 @@ services:
 ```
 
 On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
-Set no `Environment=` for the same variable in the unit: Podman applies it over
-the file whatever their order, so `release verify` and the runtime both refuse
-one.
+Set no `Environment=` for the same variable in the unit, not even a bare name,
+which passes on the host's value: Podman applies it over the file whatever
+their order, so `release verify` and the runtime both refuse one.
 
 - **Visible to `inspect`.** A variable is in the container's configuration, so
   `docker inspect` and `podman inspect` print it, and an image may log its
