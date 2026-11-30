@@ -5,7 +5,6 @@ package suite
 import (
 	"context"
 	osexec "os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -60,15 +59,8 @@ func withMTU(cfg ports.RuntimeConfig, mtu string) ports.RuntimeConfig {
 	return cfg
 }
 
-func docker(t *testing.T, ctx context.Context, args ...string) string {
-	t.Helper()
-	out, err := osexec.CommandContext(ctx, "docker", args...).CombinedOutput()
-	require.NoError(t, err, "docker %s: %s", strings.Join(args, " "), out)
-	return strings.TrimSpace(string(out))
-}
-
-func mtu(t *testing.T, ctx context.Context, network string) string {
-	return docker(t, ctx, "network", "inspect", "--format",
+func mtu(t *testing.T, network string) string {
+	return docker(t, "network", "inspect", "--format",
 		`{{index .Options "com.docker.network.driver.mtu"}}`, network)
 }
 
@@ -82,7 +74,7 @@ func TestNetworkAttachmentsAgainstARealCompose(t *testing.T) {
 	edge := project + "_edge"
 
 	guest := dockerlab.Name(t) + "-guest"
-	docker(t, ctx, "run", "--detach", "--rm", "--name", guest, "--network", edge,
+	docker(t, "run", "--detach", "--rm", "--name", guest, "--network", edge,
 		dockerlab.ImageBusybox, "sleep", "3600")
 	t.Cleanup(func() {
 		_ = osexec.Command("docker", "rm", "--force", guest).Run()
@@ -97,8 +89,8 @@ func TestNetworkAttachmentsAgainstARealCompose(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "a start that re-creates no network reported one")
 
-	assert.Equal(t, "1400", mtu(t, ctx, edge), "the dry run re-created a network")
-	assert.Equal(t, "1400", mtu(t, ctx, project+"_egress"), "the dry run re-created a network")
+	assert.Equal(t, "1400", mtu(t, edge), "the dry run re-created a network")
+	assert.Equal(t, "1400", mtu(t, project+"_egress"), "the dry run re-created a network")
 	states, err := rt.Status(ctx, cfg)
 	require.NoError(t, err)
 	for _, s := range states {
@@ -117,7 +109,7 @@ func TestAReconnectGetsPastADisconnectedContainer(t *testing.T) {
 	project := cfg.Options["project"]
 	egress := project + "_egress"
 	writeAnonymous(t, ctx, project)
-	docker(t, ctx, "network", "disconnect", egress, project+"-gate-1")
+	docker(t, "network", "disconnect", egress, project+"-gate-1")
 
 	changed := withMTU(cfg, "1450")
 	opts := ports.UpOptions{Services: []string{"gate", "edge"}, Wait: true, ForceRecreate: true}
@@ -127,8 +119,8 @@ func TestAReconnectGetsPastADisconnectedContainer(t *testing.T) {
 
 	opts.Reconnect = true
 	require.NoError(t, rt.Up(ctx, changed, opts))
-	assert.Equal(t, "1450", mtu(t, ctx, egress))
-	assert.Equal(t, "1450", mtu(t, ctx, project+"_edge"))
+	assert.Equal(t, "1450", mtu(t, egress))
+	assert.Equal(t, "1450", mtu(t, project+"_edge"))
 	assertRunningWithItsVolume(t, ctx, rt, changed, project)
 }
 
@@ -143,21 +135,21 @@ func TestAReconnectWithTheNetworkMissing(t *testing.T) {
 	egress := project + "_egress"
 	writeAnonymous(t, ctx, project)
 	require.NoError(t, rt.Stop(ctx, cfg, nil, 5*time.Second))
-	docker(t, ctx, "network", "disconnect", egress, project+"-gate-1")
-	docker(t, ctx, "network", "disconnect", egress, project+"-edge-1")
-	docker(t, ctx, "network", "rm", egress)
+	docker(t, "network", "disconnect", egress, project+"-gate-1")
+	docker(t, "network", "disconnect", egress, project+"-edge-1")
+	docker(t, "network", "rm", egress)
 
 	changed := withMTU(cfg, "1450")
 	require.NoError(t, rt.Up(ctx, changed, ports.UpOptions{
 		Services: []string{"gate", "edge"}, Wait: true, ForceRecreate: true, Reconnect: true,
 	}))
-	assert.Equal(t, "1450", mtu(t, ctx, egress))
+	assert.Equal(t, "1450", mtu(t, egress))
 	assertRunningWithItsVolume(t, ctx, rt, changed, project)
 }
 
 func writeAnonymous(t *testing.T, ctx context.Context, project string) {
 	t.Helper()
-	docker(t, ctx, "exec", project+"-gate-1", "sh", "-c", "echo kept > /data/f")
+	docker(t, "exec", project+"-gate-1", "sh", "-c", "echo kept > /data/f")
 }
 
 func assertRunningWithItsVolume(t *testing.T, ctx context.Context, rt *compose.Runtime, cfg ports.RuntimeConfig, project string) {
@@ -168,6 +160,6 @@ func assertRunningWithItsVolume(t *testing.T, ctx context.Context, rt *compose.R
 	for _, s := range states {
 		assert.True(t, s.Running(), "%s is not running after the re-create", s.Name)
 	}
-	assert.Equal(t, "kept", docker(t, ctx, "exec", project+"-gate-1", "cat", "/data/f"),
+	assert.Equal(t, "kept", docker(t, "exec", project+"-gate-1", "cat", "/data/f"),
 		"the re-created container lost its anonymous volume")
 }
