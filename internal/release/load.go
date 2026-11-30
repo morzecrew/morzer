@@ -13,12 +13,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // ManifestFileName is the manifest at the root of every bundle.
@@ -287,6 +289,20 @@ func LoadSecretSchema(rel domain.Release) (domain.SecretSchema, error) {
 			"%s: a secret declares env, so compatibility.min_manager_version must be at least %s, "+
 				"and the manifest declares %s", path, minimum, declared).
 			WithHint("an older manager cannot read env; the floor makes it say it is too old instead")
+	}
+	// A migrate or a task runs with the manager's own variables applied
+	// over the env file, so a secret by one of those names would be
+	// replaced in that run silently. Only the names the manager sets: an
+	// image may read others under its product's prefix (RFC 0064).
+	oneShot := ports.ServiceEnvNames(rel.Name())
+	for _, d := range schema.Secrets {
+		if d.Env != "" && (slices.Contains(oneShot, d.Env) || strings.HasPrefix(d.Env, domain.TaskInputEnv(""))) {
+			return domain.SecretSchema{}, domain.ValidationError(nil,
+				"%s: secret %q is delivered as %s, which the manager sets in every migrate and task run, "+
+					"over the env file", path, d.Name, d.Env).
+				WithHint("deliver it under another name; the manager sets %s",
+					strings.Join(append(oneShot, domain.TaskInputEnv("")+"*"), ", "))
+		}
 	}
 	return schema, nil
 }

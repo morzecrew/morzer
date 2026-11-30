@@ -1315,6 +1315,11 @@ one.
   created with, so on Compose a change re-creates the services that take the
   secret. On Quadlet a start runs a new container, so a restart reads the file.
 - **An unset optional secret** has no line, so the image's own default applies.
+- **Not a name the manager sets.** A migrate or a task runs with the manager's
+  own variables applied over the env file: the hook ABI's under your prefix,
+  such as `<PRODUCT>_PHASE`, and the task inputs' `MORZER_INPUT_*`. A secret
+  by one of those names is refused when the schema loads. Other names under
+  your prefix are yours.
 - **`release verify` refuses** a variable that is not a name, an `env` with no
   `services`, two secrets giving one service the same variable, a Compose
   service whose `<PRODUCT>_ENV_FILE_<SERVICE>` no file interpolates, and one

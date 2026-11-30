@@ -2,6 +2,8 @@ package ports
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -195,6 +197,17 @@ func ServiceEnvVars(e HookEnv) map[string]string {
 	out := HookEnvVars(e)
 	delete(out, e.Var("RESULT_FD"))
 	return out
+}
+
+// ServiceEnvNames is every name ServiceEnvVars can set under namespace,
+// whatever the values: what a migrate or a task run gets from the manager.
+func ServiceEnvNames(namespace string) []string {
+	e := HookEnv{
+		Namespace: namespace, Product: "p", InstallationID: "i", OperationID: "o",
+		OperationType: "t", Phase: "p", ReleaseVersion: domain.MustParseVersion("1.0.0"),
+		PreviousVersion: domain.MustParseVersion("1.0.0"), LogLevel: "info",
+	}
+	return slices.Sorted(maps.Keys(ServiceEnvVars(e)))
 }
 
 // HookResultFD is the descriptor a hook writes its structured result to.

@@ -508,6 +508,38 @@ func TestASchemaDeclaringEnvNeedsTheFloor(t *testing.T) {
 	}
 }
 
+// TestAnEnvVariableTheManagerSetsInAOneShotIsRefused. A migrate or a task
+// gets the manager's own variables over the env file, so an env secret by one
+// of those names would be replaced in that run silently (#464).
+func TestAnEnvVariableTheManagerSetsInAOneShotIsRefused(t *testing.T) {
+	withEnv := func(variable string) string {
+		return bundle(t, func(d string) {
+			edit(t, filepath.Join(d, "secrets.schema.yaml"), func(s string) string {
+				return strings.Replace(s, "    services: [app]\n", "    env: "+variable+"\n    services: [app]\n", 1)
+			})
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "  min_manager_version: \"0.0.0\"\n", "  min_manager_version: \"0.20.0\"\n", 1)
+			})
+		})
+	}
+	for _, variable := range []string{"DEMO_PHASE", "DEMO_RELEASE_VERSION", "DEMO_DRY_RUN", "MORZER_INPUT_TOKEN"} {
+		rel, err := release.Load(withEnv(variable))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if _, err := release.LoadSecretSchema(rel); err == nil || !strings.Contains(err.Error(), variable) {
+			t.Errorf("env %s was accepted, or refused without naming it: %v", variable, err)
+		}
+	}
+	rel, err := release.Load(withEnv("DEMO_PASSWORD"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if _, err := release.LoadSecretSchema(rel); err != nil {
+		t.Errorf("a name under the release's prefix that the manager never sets was refused: %v", err)
+	}
+}
+
 // TestAManifestForANewerManagerSaysSo.
 //
 // Strict decoding rejects an unknown field before anything reads
