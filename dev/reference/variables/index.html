@@ -1902,6 +1902,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#values-that-differ-by-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Values that differ by installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2366,6 +2377,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#values-that-differ-by-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Values that differ by installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2718,6 +2740,63 @@ dropped, so <code>"a.example, b.example,"</code> gives two items:</p>
 empty value gives no items, so a <code>range</code> renders nothing, and its <code>else</code>
 branch runs. <code>split</code> needs <code>compatibility.min_manager_version</code> of at least
 <code>0.15.0</code>.</p>
+<h3 id="values-that-differ-by-installation">Values that differ by installation<a class="headerlink" href="#values-that-differ-by-installation" title="Permanent link">&para;</a></h3>
+<p>Four functions give each installation its own value for something you would
+otherwise fix, such as an interval, a cron minute, an order or a pick from a
+list, so a fleet does not run in step:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">checks</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{{</span><span class="w"> </span><span class="nv">intRange "check-interval" 50 70</span><span class="w"> </span><span class="p p-Indicator">}}</span><span class="l l-Scalar l-Scalar-Plain">s</span>
+<span class="nt">backup</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">schedule</span><span class="p">:</span><span class="w"> </span><span class="s">"{{</span><span class="nv"> </span><span class="s">intRange</span><span class="nv"> </span><span class="s">"</span><span class="l l-Scalar l-Scalar-Plain">backup-minute" 0 59 }} 3 * * *"</span>
+<span class="nt">upstream</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{{</span><span class="w"> </span><span class="nv">pick "upstream" (split "</span><span class="p p-Indicator">,</span><span class="s">"</span><span class="nv"> </span><span class="s">.Parameters.upstreams)</span><span class="nv"> </span><span class="s">}}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hash &lt;string&gt;</code></td>
+<td>The SHA-256 of the string, in lower-case hex.</td>
+</tr>
+<tr>
+<td><code>pick &lt;key&gt; &lt;list&gt;</code></td>
+<td>One element of the list.</td>
+</tr>
+<tr>
+<td><code>shuffle &lt;key&gt; &lt;list&gt;</code></td>
+<td>The list in another order, each element once.</td>
+</tr>
+<tr>
+<td><code>intRange &lt;key&gt; &lt;min&gt; &lt;max&gt;</code></td>
+<td>An integer from <code>min</code> to <code>max</code>, both included.</td>
+</tr>
+</tbody>
+</table>
+<p><code>pick</code>, <code>shuffle</code> and <code>intRange</code> are seeded by the installation's id and the key
+you name. The same key gives the same value in every template of one
+installation, on every render, and after an <code>installation import</code>, which keeps
+the id. Across installations the values spread out evenly, and two share one
+only by chance. A new <code>init</code> is a new id, so a value that must survive a
+reinstall belongs in a parameter. Keep a key once you ship it: renaming it
+moves every installation to a new value.</p>
+<p>The values are not secret. The installation's id is in fleet rows, backups and
+<code>status --json</code>, and anyone who knows it can compute every value. Anything that
+must stay private goes in a <a href="../secret-commands/">secret</a>.</p>
+<p><code>min</code> and <code>max</code> take numbers or strings holding integers, so a parameter works
+as a bound: <code>{{ intRange "poll" 30 .Parameters.max_poll }}</code>. A list is what
+<code>split</code>, <code>lines</code>, <code>.Profiles</code> and <code>.Domains</code> give. An empty key, an empty list,
+a bound that is not an integer, and <code>min</code> above <code>max</code> each stop the render,
+naming the function and its key. <code>release verify --render-check</code> renders with a
+fixed id, so its output is the same on every run.</p>
+<p>A release whose configuration templates call any of the four needs
+<code>compatibility.min_manager_version</code> of at least <code>0.20.0</code>. <code>release verify</code>, and
+loading the bundle, refuse one that declares less, naming the template and the
+function. An older manager does not have them, and would otherwise fail
+partway through <code>apply</code>.</p>
 <div class="admonition danger">
 <p class="admonition-title"><code>.Secrets</code> holds paths, never values</p>
 <p>A configuration file in <code>/etc</code> must never contain a credential. The render
