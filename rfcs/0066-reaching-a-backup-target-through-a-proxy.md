@@ -151,6 +151,12 @@ through the binder that already gives it `--prefix-only`, for a target no
 installation records. A configured target matched by its URL uses its stored
 proxy, as it does its credentials. Without `--target`, `--proxy` is refused.
 
+`--proxy-credentials` names a secret, and a machine with no installation has
+no secret store: `installation import --from-backup` runs before one exists.
+There, the document `--credentials-file` reads, the target's own credentials,
+may also carry `proxy_username` and `proxy_password`, and `--proxy` uses them.
+The file is read once and never stored, as it is today.
+
 ### 5.6 Other schemes
 
 `--proxy` on a `file://` or `ssh://` target is refused when the target is
@@ -225,7 +231,8 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 8 | `ASSUMED` | **Fail closed.** A request through a proxy that fails is never retried direct, and the transport for a target with a proxy never reads `HTTPS_PROXY` or `NO_PROXY`. |
 | 9 | `ASSUMED` | `--proxy` without `--target` on a reader is refused, as `--prefix-only` and `--credentials-file` are: a configured target carries its own. |
 | 10 | `ASSUMED` | **Phasing.** One PR, with its docs and changelog entry. |
+| 11 | `ASSUMED` | **Refines decisions 4 and 6.** On a machine with no installation, where no secret store exists, the `--credentials-file` document may carry `proxy_username` and `proxy_password` for `--proxy`, so a rebuild can reach the target through an authenticated proxy. |
 
 ## 12. Phasing
 
-- **P1 — a proxy per `s3://` target and for `sync.target`.** Decisions 1–10.
+- **P1 — a proxy per `s3://` target and for `sync.target`.** Decisions 1–11.
