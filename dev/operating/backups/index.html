@@ -2890,6 +2890,11 @@ for rebuilding a machine. <code>export</code> is the authoritative record. Namin
 roles is what turns a trap into two labelled artifacts.</p>
 <p><code>--component secrets</code> is still accepted, because a restore reads backups this
 manager did not write. On a recent backup it selects nothing.</p>
+<p>A release that declares
+<a href="../../reference/manifest/#a-product-that-keeps-no-data"><code>backup.data: none</code></a> has
+no <code>database</code>, <code>files</code> or <code>volumes</code> to give. Its backups hold <code>config</code>,
+<code>manifest</code> and, with a recovery key, <code>export</code>, and one is still taken before
+every update.</p>
 <p>The manifest is what makes a backup self-describing: which release took it,
 which database schema was current, and which installation it belongs to.</p>
 <h2 id="volumes">Volumes<a class="headerlink" href="#volumes" title="Permanent link">&para;</a></h2>
@@ -3140,6 +3145,9 @@ writing, put back the volumes, run the release's restore hook, re-apply the
 release over the restored data, and run the smoke test.</p>
 <p>Stopping first is the part that matters. Restored data underneath containers
 still holding stale state in memory is a combination that corrupts quietly.</p>
+<p>A backup with no <code>database</code>, <code>files</code> or <code>volumes</code> in it, such as one of a
+release that keeps no data, has nothing to put back. <code>restore</code> says so and
+exits 0 before anything is stopped.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed restore needs a human</p>
 <p>Restore declares that it requires manual intervention on failure. A

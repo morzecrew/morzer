@@ -2162,6 +2162,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#a-product-that-keeps-no-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A product that keeps no data
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3088,6 +3099,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#a-product-that-keeps-no-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A product that keeps no data
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3750,6 +3772,8 @@ side.</p>
     <code>&lt;product&gt;-</code>;</li>
 <li>a <code>Volume=</code> whose source under a variable is not a path once its values
     are set;</li>
+<li>a <code>Volume=</code> whose source is a specifier that expands to a name, such as
+    <code>%N</code>, rather than to a path, such as <code>%h/conf</code> or <code>%t/app</code>;</li>
 <li>a <code>Mount=</code> other than <code>type=tmpfs</code>;</li>
 <li>an <code>EnvironmentFile=</code> that is not an absolute path.</li>
 <li><strong>There are no <code>options</code> and no <code>profiles</code>.</strong> A release that sets either for
@@ -4603,8 +4627,8 @@ refuse the bundle rather than skip the checks, since one that skipped them would
 install onto the machine they exist to refuse.</p>
 <h2 id="backup">backup<a class="headerlink" href="#backup" title="Permanent link">&para;</a></h2>
 <p>What the manager may do about the project's named volumes, which it captures
-itself rather than through the backup hook, and whether the product's backups
-belong off the machine.</p>
+itself rather than through the backup hook, whether the product's backups
+belong off the machine, and whether the product keeps any data at all.</p>
 <table>
 <thead>
 <tr>
@@ -4623,6 +4647,11 @@ belong off the machine.</p>
 <td><code>off_machine</code></td>
 <td><code>expected</code></td>
 <td>The product's data cannot be rebuilt, so its backups belong off the machine. Optional; see <a href="#off-machine-backups">below</a>. Needs <code>compatibility.min_manager_version</code> 0.20.0.</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td><code>none</code></td>
+<td>The product keeps no data, so a backup that captured none of it is accepted. Optional; see <a href="#a-product-that-keeps-no-data">below</a>. Needs <code>compatibility.min_manager_version</code> 0.20.0.</td>
 </tr>
 </tbody>
 </table>
@@ -4698,6 +4727,37 @@ product.</p>
 target, because one is often added minutes later. The machine's
 <a href="../fleet/#the-backup-block">fleet row</a> says <code>expected: true</code>, so an authority
 can find such a machine without reading the manifest.</p>
+<p>A manifest that declares it needs <code>compatibility.min_manager_version</code> of at
+least 0.20.0. An older manager refuses the key as unknown.</p>
+<h3 id="a-product-that-keeps-no-data">A product that keeps no data<a class="headerlink" href="#a-product-that-keeps-no-data" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">backup</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.20.0"</span>
+</code></pre></div>
+<p>For a product with nothing worth restoring, such as a status page that keeps
+its state in memory. Its backups are then accepted with no product data in
+them. Each still holds <code>config</code> and, when the installation has a recovery key,
+<code>export</code>, which is what
+<a href="../../operating/recovering-a-lost-machine/">recovering a lost machine</a> imports.
+So <code>update</code>, an unattended update, <code>morzer backup</code> and the nightly timer need no
+<code>--force</code>. <code>morzer restore</code> of such a backup says it holds no product data and
+restores nothing.</p>
+<p>The key cannot hide data. <code>release verify</code> refuses it beside:</p>
+<ul>
+<li>a <code>backup</code>, <code>restore</code> or <code>migrate</code> operation;</li>
+<li><code>backup.volumes</code> or <code>backup.off_machine</code>;</li>
+<li><code>compatibility.database_schema_min</code>, <code>database_schema_max</code> or
+  <code>database_schema_produces</code>;</li>
+<li>a named volume the bundle's files define: a key under a Compose file's
+  top-level <code>volumes:</code>, an external one included, a Quadlet <code>.volume</code> unit, or a
+  <code>Volume=</code> whose source is a name, <code>%N</code> and the other name specifiers
+  included.</li>
+</ul>
+<p>A named volume the files cannot show, such as one a remote <code>include</code> defines, is
+captured anyway, and <code>morzer doctor</code> warns at <code>backup.volume-coverage</code>. A bind
+mount is never captured, with the key or without it, so declare <code>none</code> only for
+a product that keeps nothing on one either.</p>
 <p>A manifest that declares it needs <code>compatibility.min_manager_version</code> of at
 least 0.20.0. An older manager refuses the key as unknown.</p>
 <h2 id="managed">managed<a class="headerlink" href="#managed" title="Permanent link">&para;</a></h2>

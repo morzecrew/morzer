@@ -1403,6 +1403,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-product-that-keeps-no-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A product that keeps no data
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#checking-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2404,6 +2415,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-product-that-keeps-no-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A product that keeps no data
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#checking-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2601,6 +2623,24 @@ install often has its target added minutes later. Declare it only where a lost
 machine means data nobody can get back. A warning on every machine of a product
 that can rebuild its data is one operators learn to ignore. See
 <a href="../../reference/manifest/#off-machine-backups"><code>backup.off_machine</code></a> for the
+key.</p>
+<h2 id="a-product-that-keeps-no-data">A product that keeps no data<a class="headerlink" href="#a-product-that-keeps-no-data" title="Permanent link">&para;</a></h2>
+<p>Some products keep nothing worth restoring: a dashboard that holds its state in
+memory, a proxy configured entirely by its configuration file. With no backup
+hook and no named volume, every backup of one is refused as having captured
+nothing, and so is the backup an update takes first. Say so, rather than adding
+a volume nobody needs:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">backup</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.20.0"</span>
+</code></pre></div>
+<p>Its backups then hold the configuration and, when the installation has a
+recovery key, the installation export, and are accepted. <code>release verify</code> refuses the key beside anything that says the
+product keeps data, such as a backup hook or a named volume. Declared for a
+product whose data sits on a bind mount, it loses that data without a word, as
+a bind mount always would. See
+<a href="../../reference/manifest/#a-product-that-keeps-no-data"><code>backup.data</code></a> for the
 key.</p>
 <h2 id="checking-it">Checking it<a class="headerlink" href="#checking-it" title="Permanent link">&para;</a></h2>
 <p><code>morzer release verify</code> rejects a <code>consistency</code> that is not one of the three
