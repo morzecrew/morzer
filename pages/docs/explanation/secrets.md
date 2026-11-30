@@ -22,9 +22,15 @@ flowchart TD
 
 ## Files, not environment
 
-A secret reaches a container as a mounted file. Never as an environment
+A secret reaches a container as a mounted file. Not as an environment
 variable, because `docker inspect` prints those and so does every crash reporter
 and process listing that has ever existed.
+
+The one exception is an image that reads a password from its environment and
+nowhere else. A secret declaring [`env`](../reference/manifest.md#env) is
+delivered to such an image through an env file the manager writes beside the
+secret files, and pays the cost above: `release verify` warns, and the file stays
+the way for every image that can read one.
 
 The rendered configuration in `/etc` holds **paths** to secrets rather than
 values, so a config file is never a credential — which matters because config

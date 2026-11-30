@@ -65,7 +65,11 @@ changed. When the deployment has no containers at all, as before the first
 first. A container that exists in any state, stopped or unhealthy included, is
 rendered for and restarted. So a release with several values only you have can be given them
 one at a time. While `morzer stop` is in force they render but restart nothing,
-and `morzer start` brings the services back with the new value. A declared service behind a profile that is not active is not
+and `morzer start` brings the services back with the new value. A service that
+takes the secret as an environment variable, through
+[`env`](manifest.md#env), is re-created rather than restarted, since a
+restarted container keeps the environment it was created with; a value on two
+lines is refused for such a secret before it is stored. A declared service behind a profile that is not active is not
 restarted: it reads the file when the profile is turned on and it is created.
 If the render or the restart fails, the error says the change was stored, and
 the exit code says which failed: `6` for the render, `7` for the runtime.

@@ -342,6 +342,18 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 			if err := checkBundleIntegrity(rel, app.bundleRuntimes); err != nil {
 				return err
 			}
+			// A warning, since an image that reads its password from the
+			// environment alone leaves nothing better, and the vendor is
+			// the one who can choose a file instead (RFC 0064 decision 5).
+			if schema, err := release.LoadSecretSchema(rel); err == nil {
+				for _, d := range schema.Secrets {
+					if d.Env != "" {
+						fmt.Fprintf(app.Stream.Err, "warning: secret %s reaches %s as the variable %s, "+
+							"which `docker inspect` and `podman inspect` print; prefer a file "+
+							"wherever the image reads one\n", d.Name, strings.Join(d.Services, ", "), d.Env)
+					}
+				}
+			}
 
 			// After integrity, not before: a bundle whose SHA256SUMS
 			// disagrees with its contents has a more fundamental
@@ -623,6 +635,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					"%s%s is interpolated, and no image or parameter in the manifest sets it", label, v))
 			}
 		}
+		problems = append(problems, envFileProblems(rel, schema, read, label)...)
 		// A file that includes others defines services this did not
 		// read, and refusing one of those would refuse a correct bundle.
 		if !read.ServicesPartial {
@@ -655,6 +668,160 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				"a release declaring backup.data: none defines no named volume")
 	}
 	return nil
+}
+
+// envFileProblems is what a runtime's files get wrong about the secrets they
+// take as variables (RFC 0064 decisions 1, 11 and 14). On either runtime, a
+// service whose own environment would shadow the variable: Compose's
+// `environment:`, and Quadlet's Environment=, which Podman applies over the
+// env file. On Compose alone, a service whose env file the files never name,
+// two services one variable would name, and an ENV_FILE variable no secret
+// sets; Quadlet needs none of those, since morzer's own drop-in names the file,
+// and its reader says so through NamesEnvFiles.
+func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
+	var problems []string
+	byService := schema.EnvByService()
+	var managedEnvFiles []string
+	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		managedEnvFiles = append(managedEnvFiles, ops.EnvFileVariable(rel.Name(), service))
+	}
+	named := map[string]string{}
+	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		// One the read files do not define is either behind a file this
+		// could not follow or reported as undefined below; either way,
+		// nothing here is known about it.
+		if !slices.Contains(read.Services, service) {
+			continue
+		}
+		// What it inherits could set a delivered variable and win, and is
+		// not known: refused rather than accepted unread.
+		if slices.Contains(read.ExtendsUnread, service) {
+			problems = append(problems, fmt.Sprintf(
+				"%sservice %q extends a service in a file verify cannot read, outside the bundle, absolute or "+
+					"interpolated, whose environment could override the secrets it takes as variables",
+				label, service))
+		}
+		for _, decl := range byService[service] {
+			if slices.Contains(read.Environment[service], decl.Env) {
+				problems = append(problems, fmt.Sprintf(
+					"%sservice %q sets %s in its environment, which wins over the env file that delivers secret %q",
+					label, service, decl.Env, decl.Name))
+			}
+		}
+		if !read.NamesEnvFiles {
+			continue
+		}
+		variable := ops.EnvFileVariable(rel.Name(), service)
+		if other, taken := named[variable]; taken {
+			problems = append(problems, fmt.Sprintf(
+				"%sservices %q and %q would both read %s", label, other, service, variable))
+			continue
+		}
+		named[variable] = service
+		reads := false
+		for _, entry := range read.EnvFiles[service] {
+			reads = reads || namesEnvFile(entry, variable)
+			// Any managed env file, the service's own or another's: raw
+			// keeps the quotes the manager writes for Compose, and an
+			// optional file starts the service without the secrets in it
+			// while it is missing (RFC 0064 decisions 1 and 6).
+			for _, managed := range managedEnvFiles {
+				if !namesEnvFile(entry, managed) {
+					continue
+				}
+				if entry.Raw {
+					problems = append(problems, fmt.Sprintf(
+						"%sservice %q reads %s with format: raw, which keeps the quotes the env file is written with",
+						label, service, managed))
+				}
+				if entry.Optional {
+					problems = append(problems, fmt.Sprintf(
+						"%sservice %q reads %s with required: false, which starts it without its secret "+
+							"while the file is missing", label, service, managed))
+				}
+			}
+		}
+		if !reads {
+			problems = append(problems, fmt.Sprintf(
+				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
+				label, service, variable))
+			continue
+		}
+		problems = append(problems, laterEnvFileProblems(rel, byService, read.EnvFiles[service], service, label)...)
+	}
+	if !read.NamesEnvFiles {
+		return problems
+	}
+	prefix := ops.EnvFileVariable(rel.Name(), "")
+	for _, v := range read.Variables {
+		if _, ok := named[v]; strings.HasPrefix(v, prefix) && !ok {
+			problems = append(problems, fmt.Sprintf(
+				"%s%s is interpolated, and no secret delivers a variable to that service", label, v))
+		}
+	}
+	return problems
+}
+
+// laterEnvFileProblems is what the env files a service reads after its own
+// managed one set over it: Compose applies them in order, and a later one
+// wins. A static file setting a delivered variable, another service's managed
+// file delivering one from a different secret, and a file verify cannot read
+// are refused, the last since what it sets is unknown (RFC 0064 decision 14).
+func laterEnvFileProblems(rel domain.Release, byService map[string][]domain.SecretDeclaration,
+	entries []ports.EnvFileEntry, service, label string,
+) []string {
+	own := ops.EnvFileVariable(rel.Name(), service)
+	last := -1
+	for i, entry := range entries {
+		if namesEnvFile(entry, own) {
+			last = i
+		}
+	}
+	delivers := map[string]string{}
+	for _, decl := range byService[service] {
+		delivers[decl.Env] = decl.Name
+	}
+	var problems []string
+	sets := func(what, name string) {
+		problems = append(problems, fmt.Sprintf(
+			"%sservice %q reads %s after its env file, and it sets %s, which replaces secret %q",
+			label, service, what, name, delivers[name]))
+	}
+	for _, entry := range entries[last+1:] {
+		managed := false
+		for _, other := range slices.Sorted(maps.Keys(byService)) {
+			if other == service || !namesEnvFile(entry, ops.EnvFileVariable(rel.Name(), other)) {
+				continue
+			}
+			managed = true
+			for _, decl := range byService[other] {
+				if secret, ok := delivers[decl.Env]; ok && secret != decl.Name {
+					sets(ops.EnvFileVariable(rel.Name(), other), decl.Env)
+				}
+			}
+		}
+		switch {
+		case managed || namesEnvFile(entry, own):
+		case !entry.Read:
+			problems = append(problems, fmt.Sprintf(
+				"%sservice %q reads %s after its env file, which verify cannot read to see whether it sets "+
+					"a delivered variable", label, service, entry.Path))
+		default:
+			for _, name := range entry.Names {
+				if _, ok := delivers[name]; ok {
+					sets(entry.Path, name)
+				}
+			}
+		}
+	}
+	return problems
+}
+
+// namesEnvFile reports whether an env_file entry is the env file variable
+// names: its whole path is the variable, so one built around it, a backup
+// beside it, is another file.
+func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
+	return entry.Path == "${"+variable+"}" || entry.Path == "$"+variable
 }
 
 // checkTemplatesRender renders every declared template against a synthetic

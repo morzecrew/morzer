@@ -29,13 +29,16 @@ var ComposeVars = []string{
 	"DOMAIN",
 }
 
-// ComposeVarPatterns are the two families whose names come from the manifest
+// ComposeVarPatterns are the families whose names come from the release
 // rather than from this list.
 var ComposeVarPatterns = []string{
 	// One per entry in `images`: app becomes IMAGE_APP.
 	"IMAGE_<NAME>",
 	// One per entry in `parameters`: http_port becomes PARAM_HTTP_PORT.
 	"PARAM_<NAME>",
+	// One per service that takes a secret as an environment variable:
+	// app becomes ENV_FILE_APP, for its `env_file:` (RFC 0064).
+	"ENV_FILE_<SERVICE>",
 }
 
 // ComposeVarNames renders the fixed set for a product, matching HookEnvVars.

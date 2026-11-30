@@ -64,18 +64,21 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	}
 	_, statErr := os.Stat(filepath.Join(dir, parametersFile))
 	first := errors.Is(statErr, os.ErrNotExist)
-	if err := install(dir, b, cfg.Env, installOptions{parameters: first, containers: first}); err != nil {
+	if err := install(dir, b, cfg.Env, installOptions{
+		parameters: first, containers: first, envFiles: cfg.EnvFiles, envVariables: cfg.EnvFileVariables,
+	}); err != nil {
 		return ports.ExitResult{}, err
 	}
 
 	base := strings.TrimSuffix(u.name, ".container") + "-run-" + r.runID()
 	unit := base + ".service"
 	paths := runPaths{
-		unit:   filepath.Join(dir, base+".container"),
-		dropIn: filepath.Join(dir, base+".container.d"),
-		env:    filepath.Join(dir, base+".env"),
-		log:    filepath.Join(dir, base+".log"),
-		status: filepath.Join(dir, base+".status"),
+		unit:    filepath.Join(dir, base+".container"),
+		dropIn:  filepath.Join(dir, base+".container.d"),
+		env:     filepath.Join(dir, base+".env"),
+		log:     filepath.Join(dir, base+".log"),
+		status:  filepath.Join(dir, base+".status"),
+		envFile: cfg.EnvFiles[u.service],
 	}
 	defer r.cleanUp(ctx, unit, paths)
 
@@ -147,6 +150,10 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 // runPaths are the files of one transient one-shot.
 type runPaths struct {
 	unit, dropIn, env, log, status string
+
+	// envFile is the service's env file, RuntimeConfig.EnvFiles', which the
+	// copy runs with as the service's own unit does (RFC 0064).
+	envFile string
 }
 
 // readExitStatus reads the status the unit wrote as it stopped: systemd's
@@ -187,6 +194,9 @@ func (p runPaths) write(u unitFile, name string, env map[string]string, opts por
 	c.WriteString("ContainerName=" + name + "\n")
 	c.WriteString("LogDriver=k8s-file\n")
 	c.WriteString("PodmanArgs=--log-opt " + systemdWord("path="+p.log) + "\n")
+	if p.envFile != "" {
+		c.WriteString("EnvironmentFile=" + p.envFile + "\n")
+	}
 	if len(opts.Argv) > 0 {
 		words := make([]string, len(opts.Argv))
 		for i, a := range opts.Argv {

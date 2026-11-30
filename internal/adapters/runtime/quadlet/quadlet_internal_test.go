@@ -2,9 +2,12 @@ package quadlet
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +117,35 @@ func TestAVolumeUnderAVariableIsAPathOnceSet(t *testing.T) {
 	assert.ErrorContains(t, err, "not a path once its values are set")
 }
 
+// Podman applies --env after --env-file whatever their order, and Quadlet
+// makes the first of Environment= and the second of EnvironmentFile=, so a
+// unit's own entry for a variable an env secret delivers would win silently
+// (#464). Each spelling systemd takes.
+func TestAUnitThatShadowsAnEnvSecretIsRefused(t *testing.T) {
+	for _, line := range []string{"Environment=PW=x", `Environment="OTHER=1 2" PW=x`, "Environment='PW=x y'"} {
+		cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + line + "\n"})
+		cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+		cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+		_, err := checkBundle(cfg)
+		assert.ErrorContains(t, err, "PW", line)
+	}
+	reset := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PW=x\nEnvironment=\n"})
+	reset.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	reset.EnvFileVariables = map[string][]string{"web": {"PW"}}
+	_, err := checkBundle(reset)
+	assert.NoError(t, err, "an empty Environment= resets the list, so PW is no longer set")
+
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PWD=/\n"})
+	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+	_, err = checkBundle(cfg)
+	assert.NoError(t, err, "a variable the env file does not set")
+
+	got, err := (&Runtime{}).ReadBundle("demo", cfg.WorkingDir, []string{"demo-web.container"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"web": {"PWD"}}, got.Environment)
+}
+
 // A volume or network unit's name, and a container's, can coincide:
 // both files would generate demo-data-volume.service.
 func TestTwoFilesGeneratingOneUnitAreRefused(t *testing.T) {
@@ -183,10 +215,21 @@ func TestTheParameterFileCarriesEachValueAsItWasSet(t *testing.T) {
 // The parameter file is referenced without the `-`, so a unit started before
 // the manager rendered it fails rather than running on empty values (row 21).
 func TestTheDropInNamesTheParameterCopyWithoutTheDash(t *testing.T) {
-	got := string(dropInFor(unitFile{kind: kindContainer}, "/run/user/1/x/parameters.env", "abc"))
+	got := string(dropInFor(unitFile{kind: kindContainer}, "/run/user/1/x/parameters.env", "abc", ""))
 	assert.Contains(t, got, "\nEnvironmentFile=/run/user/1/x/parameters.env\n")
 	assert.NotContains(t, got, "EnvironmentFile=-")
 	assert.Contains(t, got, "Label="+definitionLabel+"=abc")
+}
+
+// A container whose service takes a secret as a variable gets the env file
+// under [Container], where Podman passes it to the container, and a value is
+// written as it is: Podman takes the rest of the line literally (RFC 0064).
+func TestTheDropInNamesTheEnvFileOfAServiceThatTakesOne(t *testing.T) {
+	got := string(dropInFor(unitFile{kind: kindContainer}, "/run/user/1/x/parameters.env", "abc", "/run/demo/env/app.env"))
+	container, _, _ := strings.Cut(got, "[Service]")
+	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/app.env\n")
+	assert.NotContains(t, string(dropInFor(unitFile{kind: kindContainer}, "/p.env", "abc", "")), "app.env")
+	assert.Equal(t, `PW=a$HOME'b"c\d`, (&Runtime{}).EnvFileLine("PW", `a$HOME'b"c\d`))
 }
 
 // A unit runs Podman with the user's manager's environment, so every drop-in,
@@ -195,7 +238,7 @@ func TestTheDropInNamesTheParameterCopyWithoutTheDash(t *testing.T) {
 func TestEveryUnitRunsPodmanHere(t *testing.T) {
 	const unset = "\nUnsetEnvironment=CONTAINER_HOST CONTAINER_CONNECTION\n"
 	for _, kind := range []string{kindContainer, kindVolume, kindNetwork} {
-		assert.Contains(t, string(dropInFor(unitFile{kind: kind}, "/run/user/1/x/parameters.env", "abc")), unset, kind)
+		assert.Contains(t, string(dropInFor(unitFile{kind: kind}, "/run/user/1/x/parameters.env", "abc", "")), unset, kind)
 	}
 
 	dir := t.TempDir()
@@ -211,14 +254,49 @@ func TestEveryUnitRunsPodmanHere(t *testing.T) {
 	assert.Contains(t, string(got), unset)
 }
 
+// A one-shot runs a copy of its service's unit with a drop-in of its own, so
+// that drop-in names the service's env file too, or a migrate or a task runs
+// without its env secrets (#464).
+func TestAOneShotTakesItsServicesEnvFile(t *testing.T) {
+	dir := t.TempDir()
+	p := runPaths{
+		unit: filepath.Join(dir, "demo-web-run-1.container"), dropIn: filepath.Join(dir, "demo-web-run-1.container.d"),
+		env: filepath.Join(dir, "demo-web-run-1.env"), log: filepath.Join(dir, "demo-web-run-1.log"),
+		status: filepath.Join(dir, "demo-web-run-1.status"), envFile: "/run/demo/env/web.env",
+	}
+	u := unitFile{name: "demo-web.container", kind: kindContainer, text: []byte(web)}
+	require.NoError(t, p.write(u, "demo-web-run-1", nil, ports.RunOptions{}))
+	got, err := os.ReadFile(filepath.Join(p.dropIn, dropIn))
+	require.NoError(t, err)
+	container, _, _ := strings.Cut(string(got), "[Service]")
+	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/web.env\n")
+}
+
 // A changed value a unit names re-creates its container; one it does not name
 // does not.
 func TestTheDefinitionFollowsTheValuesAUnitNames(t *testing.T) {
 	u := unitFile{text: []byte("[Container]\nPublishPort=${DEMO_PARAM_PORT}:80\nExec=sh -c \"echo $$HOME\"\n")}
-	before := definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "1"})
-	assert.NotEqual(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8081", "OTHER": "1"}))
-	assert.Equal(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "2"}))
+	before := definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "1"}, "", nil)
+	assert.NotEqual(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8081", "OTHER": "1"}, "", nil))
+	assert.Equal(t, before, definition(u, map[string]string{"DEMO_PARAM_PORT": "8080", "OTHER": "2"}, "", nil))
 	assert.Equal(t, []string{"DEMO_PARAM_PORT"}, variables(u.text), "`$$` is a literal dollar, not a variable")
+}
+
+// A release that adds or removes an env secret for a service changes what its
+// container runs with, so the env file is part of the definition; one that
+// takes none hashes as before, so an upgrade re-creates nothing (#464).
+func TestTheDefinitionFollowsTheEnvFile(t *testing.T) {
+	u := unitFile{text: []byte("[Container]\nImage=x\n")}
+	before := definition(u, nil, "", nil)
+	sum := sha256.Sum256(u.text)
+	assert.Equal(t, hex.EncodeToString(sum[:]), before, "a unit with no env file hashes as before")
+	assert.NotEqual(t, before, definition(u, nil, "/run/demo/env/app.env", []string{"PW"}))
+
+	// A renamed variable changes what the container runs with; the names
+	// are hashed and never the values, since the hash is a label.
+	assert.NotEqual(t,
+		definition(u, nil, "/run/demo/env/app.env", []string{"PW"}),
+		definition(u, nil, "/run/demo/env/app.env", []string{"PASSWORD"}))
 }
 
 func TestAWordReachesTheContainerAsOneArgument(t *testing.T) {
@@ -443,4 +521,71 @@ func TestBothNamesOfAVolumeAreRemoved(t *testing.T) {
 		removed = append(removed, a[len(a)-1])
 	}
 	assert.ElementsMatch(t, []string{"demo-old", "demo-new"}, removed)
+}
+
+// scripted is a runner that runs nothing, keeps the drop-in of the copy a
+// one-shot starts, and reports that copy ended in success.
+type scripted struct {
+	dir    string
+	dropIn string
+}
+
+func (s *scripted) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
+	if slices.Contains(cmd.Argv, "start") {
+		matches, _ := filepath.Glob(filepath.Join(s.dir, "containers", "systemd", "morzer", "*", "*-run-*.container.d", dropIn))
+		if len(matches) == 1 {
+			data, _ := os.ReadFile(matches[0])
+			s.dropIn = string(data)
+		}
+	}
+	if slices.Contains(cmd.Argv, "show") {
+		return exec.Result{Stdout: "ActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=0\n"}, nil
+	}
+	return exec.Result{}, nil
+}
+func (s *scripted) Look(name string) (string, error) { return name, nil }
+
+// Through RunOneShot, not the drop-in writer alone: the copy a migrate or a
+// task runs names the service's env file (#464).
+func TestRunOneShotHandsItsCopyTheEnvFile(t *testing.T) {
+	runtimeDir := t.TempDir()
+	runner := &scripted{dir: runtimeDir}
+	r := &Runtime{
+		runner: runner, podman: "podman", systemctl: "systemctl", generator: "generator",
+		runtimeDir: runtimeDir, runID: func() string { return "1" },
+	}
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web})
+	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+
+	_, err := r.RunOneShot(context.Background(), cfg, "web", ports.RunOptions{Argv: []string{"true"}})
+	require.NoError(t, err)
+	container, _, _ := strings.Cut(runner.dropIn, "[Service]")
+	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/web.env\n", "the copy ran without the env file")
+}
+
+// Environment= is split as Quadlet splits it, pinned by its generator's
+// --dryrun on Podman 6.1.1: a backslash escapes the next character in and out
+// of quotes, quotes join mid-word, and a line with an escape Quadlet does not
+// support is dropped whole (#464).
+func TestEnvironmentIsSplitAsQuadletSplitsIt(t *testing.T) {
+	u := unitFile{entries: []entry{
+		{section: "Container", key: "Environment", value: `"OTHER=a\"b" PW=old`},
+		{section: "Container", key: "Environment", value: `'Q=a\'b' R=2`},
+		{section: "Container", key: "Environment", value: `"S=x y"z T=1`},
+		{section: "Container", key: "Environment", value: `A=1\ DROPPED=x`},
+		{section: "Container", key: "Environment", value: `\x48EX=1 O\120=2`},
+	}}
+	assert.Equal(t, []string{"HEX", "OP", "OTHER", "PW", "Q", "R", "S", "T"}, u.environmentNames())
+}
+
+// A bare Environment=PW becomes podman --env PW, which forwards whatever PW
+// holds in Podman's own environment over the env file, measured on Podman
+// 6.1.1; so it shadows the secret as much as PW=value does (#464).
+func TestABareEnvironmentNameShadowsAnEnvSecret(t *testing.T) {
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PW\n"})
+	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+	_, err := checkBundle(cfg)
+	assert.ErrorContains(t, err, "PW")
 }

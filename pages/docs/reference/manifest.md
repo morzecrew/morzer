@@ -1217,6 +1217,7 @@ Each declaration:
 | `services` | list | Compose services that consume it. A change restarts exactly these, except one behind a profile that is not active, which reads the file when the profile is turned on. |
 | `rotation_period` | duration | Advisory; `doctor` warns when a secret is older. |
 | `owner` | string | Numeric uid, or `uid:gid`, the rendered file is given to. Absent, the file is the manager's. See below. |
+| `env` | string | The environment variable the services in `services` also get the value as, for an image that reads it nowhere else. See [below](#env). |
 
 Generator `kind` is one of `password`, `hex`, `base64`, `uuid`, `age-key`, or
 absent — meaning the operator must supply the value.
@@ -1268,6 +1269,80 @@ secrets:
 A schema that declares `owner` needs the manifest to declare
 `compatibility.min_manager_version: "0.6.0"` or later. An older manager then
 says it is too old, instead of calling `owner` an unknown field.
+
+### `env`
+
+Some images read a password only from an environment variable, with no
+`*_FILE` variant and no shell to read a file at start. For those, `env` names
+the variable the declaration's `services` get the value as:
+
+```yaml
+secrets:
+  - name: admin_password
+    required: true
+    generator: {kind: password, length: 32}
+    services: [app]
+    env: USER_PASSWORD
+```
+
+The manager writes one env file per service that takes such a secret, under the
+run directory beside the secret files, one `VAR=value` line per secret. The
+secret's own file is still rendered. On Compose, name the file under the
+service with the variable the manager sets for it:
+
+```yaml
+services:
+  app:
+    image: ${DEMO_IMAGE_APP}
+    env_file: ${DEMO_ENV_FILE_APP}
+```
+
+On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
+Set no `Environment=` for the same variable in the unit, not even a bare name,
+which passes on the host's value: Podman applies it over the file whatever
+their order, so `release verify` and the runtime both refuse one.
+
+- **Visible to `inspect`.** A variable is in the container's configuration, so
+  `docker inspect` and `podman inspect` print it, and an image may log its
+  environment at start. A file is not. `release verify` warns for each `env`,
+  and a file is the better choice wherever the image reads one.
+- **One line.** A value holding a line break or a NUL cannot be written into an
+  env file, so `secret set` and `secret edit` refuse it, and a render that meets
+  one fails. A generated value holds one only if its password alphabet does,
+  so a declaration with `env` refuses such an alphabet, and so do
+  `secret generate` and `secret rotate`.
+- **A change re-creates.** A restarted container keeps the environment it was
+  created with, so on Compose a change re-creates the services that take the
+  secret. On Quadlet a start runs a new container, so a restart reads the file.
+- **An unset optional secret** has no line, so the image's own default applies.
+- **Not a name the manager sets.** A migrate or a task runs with the manager's
+  own variables applied over the env file: the hook ABI's under your prefix,
+  such as `<PRODUCT>_PHASE`, and the task inputs' `MORZER_INPUT_*`. A secret
+  by one of those names is refused when the schema loads. Other names under
+  your prefix are yours.
+- **`release verify` refuses** a variable that is not a name, an `env` with no
+  `services`, two secrets giving one service the same variable, a Compose
+  service whose `<PRODUCT>_ENV_FILE_<SERVICE>` no file interpolates, and one
+  whose `environment:` sets the same variable, its own or one it `extends`,
+  which would win over the file even when empty. A service that takes such a
+  secret and `extends` one in a file `verify` cannot read, outside the bundle,
+  absolute or interpolated, is refused too, since what it inherits is unknown.
+  Compose applies env files in order and a later one wins, so a file listed
+  after the managed one is read: one that sets a delivered variable is
+  refused, and so is one `verify` cannot read, interpolated, outside the
+  bundle or missing. A relative path is read from the directory of the file
+  that names it. It also refuses the long `env_file:` form with
+  `format: raw`, which would keep the quotes the file is written with, or with
+  `required: false`, which would start the service without its secret while
+  the file is missing.
+- **After a boot,** the env files are gone with the run directory until the
+  secrets render again. `apply --startup` renders them before anything starts;
+  until then a Compose command that loads the project, such as `doctor`'s
+  volume check, fails on the missing file, and `morzer secret render` writes
+  them by hand.
+
+A schema that declares `env` needs the manifest to declare
+`compatibility.min_manager_version: "0.20.0"` or later, as `owner` does.
 
 ### An optional secret
 

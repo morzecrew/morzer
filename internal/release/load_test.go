@@ -467,6 +467,79 @@ func TestASchemaDeclaringAnOwnerNeedsTheFloor(t *testing.T) {
 	}
 }
 
+// TestASchemaDeclaringEnvNeedsTheFloor. An older manager decodes the schema
+// strictly and would call `env` an unknown field (RFC 0064 decision 7).
+func TestASchemaDeclaringEnvNeedsTheFloor(t *testing.T) {
+	withEnv := func(floor string) string {
+		return bundle(t, func(d string) {
+			edit(t, filepath.Join(d, "secrets.schema.yaml"), func(s string) string {
+				return strings.Replace(s, "    services: [app]\n", "    env: SESSION_KEY\n    services: [app]\n", 1)
+			})
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "  min_manager_version: \"0.0.0\"\n",
+					"  min_manager_version: \""+floor+"\"\n", 1)
+			})
+		})
+	}
+
+	rel, err := release.Load(withEnv("0.19.0"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if _, err = release.LoadSecretSchema(rel); err == nil {
+		t.Fatal("env under a 0.19.0 floor was accepted; an older manager would call it an unknown field")
+	}
+	for _, want := range []string{"env", "0.20.0"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal should name %q: %v", want, err)
+		}
+	}
+
+	rel, err = release.Load(withEnv("0.20.0"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	schema, err := release.LoadSecretSchema(rel)
+	if err != nil {
+		t.Fatalf("a schema at the floor must load: %v", err)
+	}
+	if decl, _ := schema.Declaration("session_key"); decl.Env != "SESSION_KEY" {
+		t.Errorf("env = %q, want SESSION_KEY", decl.Env)
+	}
+}
+
+// TestAnEnvVariableTheManagerSetsInAOneShotIsRefused. A migrate or a task
+// gets the manager's own variables over the env file, so an env secret by one
+// of those names would be replaced in that run silently (#464).
+func TestAnEnvVariableTheManagerSetsInAOneShotIsRefused(t *testing.T) {
+	withEnv := func(variable string) string {
+		return bundle(t, func(d string) {
+			edit(t, filepath.Join(d, "secrets.schema.yaml"), func(s string) string {
+				return strings.Replace(s, "    services: [app]\n", "    env: "+variable+"\n    services: [app]\n", 1)
+			})
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "  min_manager_version: \"0.0.0\"\n", "  min_manager_version: \"0.20.0\"\n", 1)
+			})
+		})
+	}
+	for _, variable := range []string{"DEMO_PHASE", "DEMO_RELEASE_VERSION", "DEMO_DRY_RUN", "MORZER_INPUT_TOKEN"} {
+		rel, err := release.Load(withEnv(variable))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if _, err := release.LoadSecretSchema(rel); err == nil || !strings.Contains(err.Error(), variable) {
+			t.Errorf("env %s was accepted, or refused without naming it: %v", variable, err)
+		}
+	}
+	rel, err := release.Load(withEnv("DEMO_PASSWORD"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if _, err := release.LoadSecretSchema(rel); err != nil {
+		t.Errorf("a name under the release's prefix that the manager never sets was refused: %v", err)
+	}
+}
+
 // TestAManifestForANewerManagerSaysSo.
 //
 // Strict decoding rejects an unknown field before anything reads

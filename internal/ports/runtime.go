@@ -170,12 +170,30 @@ type RuntimeConfig struct {
 
 	// Env is passed to the runtime process, typically carrying the
 	// variables Compose files interpolate. It never contains secret
-	// values: secrets reach containers as files, not environment.
+	// values: a secret reaches a container as a file, or through an env
+	// file named in EnvFiles, never through this map.
 	Env map[string]string
+
+	// EnvFiles maps each service that takes a secret as an environment
+	// variable to the env file it reads (RFC 0064). Paths, never values:
+	// the values are in the files.
+	EnvFiles map[string]string
+
+	// EnvFileVariables is, for each service in EnvFiles, the variables its
+	// env file sets, sorted: names, never values.
+	EnvFileVariables map[string][]string
 
 	// Profiles are runtime-level service profiles, distinct from the
 	// manifest's deployment profiles (which select files, not services).
 	Profiles []string
+}
+
+// EnvFileFormatter is a runtime that can hand a container a secret through an
+// env file, and writes each line in the form its own CLI reads back byte for
+// byte: Compose interpolates `$` in an unquoted value, and Podman takes the
+// rest of the line as it is (RFC 0064 decision 13).
+type EnvFileFormatter interface {
+	EnvFileLine(variable, value string) string
 }
 
 // Rendered is the resolved configuration Validate produces.
@@ -689,10 +707,53 @@ type BundleFiles struct {
 	// Variables are the names the files interpolate.
 	Variables []string
 
+	// Environment is, for each service, the variable names its
+	// `environment:` sets. Compose gives them precedence over an
+	// `env_file:`, even when empty (RFC 0064 decision 14).
+	Environment map[string][]string
+
+	// ExtendsUnread are the services that extend one in a file the reader
+	// could not follow: outside the bundle, absolute, or interpolated. What
+	// they inherit is unknown, Environment and EnvFiles included.
+	ExtendsUnread []string
+
+	// NamesEnvFiles says the files name each service's env file themselves,
+	// through <PRODUCT>_ENV_FILE_<SERVICE>, so EnvFiles is what verify
+	// checks. A runtime whose own unit names the file leaves it false.
+	NamesEnvFiles bool
+
+	// EnvFiles is, for each service, its own `env_file:` entries: what says
+	// the service reads the env file the manager writes for it, and how
+	// (RFC 0064 decision 1).
+	EnvFiles map[string][]EnvFileEntry
+
 	// Volumes are the named volumes the files define: the keys of a Compose
 	// file's top-level `volumes:`, external ones included, and on Quadlet a
 	// `.volume` unit or a `Volume=` whose source is a name (RFC 0063).
 	Volumes []string
+}
+
+// EnvFileEntry is one entry of a service's `env_file:`, in either spelling.
+type EnvFileEntry struct {
+	// Path is the path as the file writes it, before interpolation.
+	Path string
+
+	// Variables are the names its path interpolates.
+	Variables []string
+
+	// Raw is `format: raw`, which takes each value as written, quotes
+	// included.
+	Raw bool
+
+	// Optional is `required: false`, which starts the service without the
+	// file when it is missing.
+	Optional bool
+
+	// Read says the reader read the file, a static path inside the bundle,
+	// and Names are the variables it sets. False for one it could not:
+	// interpolated, absolute, outside the bundle, or missing.
+	Read  bool
+	Names []string
 }
 
 // ServiceDefinition is one service's declared definition hash against its

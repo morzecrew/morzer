@@ -11,7 +11,9 @@ package ops
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -356,7 +358,98 @@ func (d *Deps) RenderSecrets(ctx context.Context, schema domain.SecretSchema) ([
 	if err := d.PrepareRunDir(ctx); err != nil {
 		return nil, err
 	}
-	return d.Secrets.Render(ctx, d.Paths.SecretsRenderDir(), schema)
+	files, err := d.Secrets.Render(ctx, d.Paths.SecretsRenderDir(), schema)
+	if err != nil {
+		return nil, err
+	}
+	// After the files, so a value the file render refuses is never written
+	// into an env file first.
+	if err := d.renderEnvFiles(ctx, schema); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// renderEnvFiles writes an env file for each service that takes a secret as
+// an environment variable, one line per secret sorted by variable, in the form
+// the installation's runtime reads back byte for byte (RFC 0064). An optional
+// secret that is unset has no line, so the image's own default applies. A
+// file no service takes any longer is removed.
+//
+// 0400 and the manager's, whatever the declaration's owner: Compose and
+// Podman read an env file before the container exists, and nothing mounts it.
+func (d *Deps) renderEnvFiles(ctx context.Context, schema domain.SecretSchema) error {
+	byService := schema.EnvByService()
+	dir := d.Paths.EnvDir()
+	if err := pruneEnvFiles(dir, byService); err != nil || len(byService) == 0 {
+		return err
+	}
+
+	inst, err := d.State.LoadInstallation(ctx)
+	if err != nil {
+		return err
+	}
+	rt := d.runtimeNamed(inst.RuntimeName())
+	if rt == nil {
+		rt = d.Runtime
+	}
+	format, ok := rt.(ports.EnvFileFormatter)
+	if !ok {
+		return domain.SecretsError(nil,
+			"the %s runtime cannot deliver a secret as an environment variable", inst.RuntimeName())
+	}
+
+	set, err := d.Secrets.Load(ctx)
+	if err != nil {
+		return err
+	}
+	if err := atomicfs.MkdirExactNoFollow(dir, 0o700); err != nil {
+		return err
+	}
+	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		var b strings.Builder
+		for _, decl := range byService[service] {
+			value, ok := set.Get(decl.Name)
+			if !ok || value.IsEmpty() {
+				continue
+			}
+			if err := domain.CheckEnvValue(decl.Name, value.Reveal()); err != nil {
+				return err
+			}
+			b.WriteString(format.EnvFileLine(decl.Env, value.Reveal()) + "\n")
+		}
+		path, err := d.Paths.EnvFile(service)
+		if err != nil {
+			return err
+		}
+		if err := atomicfs.WriteFile(path, []byte(b.String()), 0o400); err != nil {
+			return domain.SecretsError(err, "cannot write the env file for %s", service)
+		}
+	}
+	return nil
+}
+
+// pruneEnvFiles removes the env files of services that take no secret as a
+// variable any longer, so a value removed from a release does not stay on
+// the tmpfs.
+func pruneEnvFiles(dir string, keep map[string][]domain.SecretDeclaration) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return domain.SecretsError(err, "cannot read %s", dir)
+	}
+	for _, e := range entries {
+		service, isEnv := strings.CutSuffix(e.Name(), ".env")
+		if _, kept := keep[service]; isEnv && kept {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.SecretsError(err, "cannot remove %s", e.Name())
+		}
+	}
+	return nil
 }
 
 // PrepareRunDir recreates RunDir and the managed directories under it with
@@ -407,11 +500,31 @@ func (d *Deps) up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.UpOpt
 // RestartServices restarts services through the runtime, DataDir given to the
 // engine's user first, as up gives it: a restart starts processes that write
 // there too.
+//
+// A service that takes a secret as an environment variable is re-created
+// instead: a restarted container keeps the environment it was created with
+// (RFC 0064 decision 4).
 func (d *Deps) RestartServices(ctx context.Context, cfg ports.RuntimeConfig, services []string) error {
 	if err := d.giveDataDir(ctx); err != nil {
 		return err
 	}
-	return d.Runtime.Restart(ctx, cfg, services)
+	var recreate, restart []string
+	for _, s := range services {
+		if _, env := cfg.EnvFiles[s]; env {
+			recreate = append(recreate, s)
+		} else {
+			restart = append(restart, s)
+		}
+	}
+	if len(recreate) > 0 {
+		if err := d.Runtime.Up(ctx, cfg, ports.UpOptions{Services: recreate, ForceRecreate: true}); err != nil {
+			return err
+		}
+	}
+	if len(restart) == 0 && len(recreate) > 0 {
+		return nil
+	}
+	return d.Runtime.Restart(ctx, cfg, restart)
 }
 
 // runOneShot runs a service to completion through the runtime, DataDir given to
@@ -1589,6 +1702,31 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		env[envName(rel.Name(), "IMAGE_"+imageVarName(name))] = spec.RuntimeRef()
 	}
 
+	// Every service that takes a secret as a variable, as
+	// <PRODUCT>_ENV_FILE_<SERVICE>: the path of its env file, which the
+	// Compose file names as its env_file (RFC 0064 decision 1). The path
+	// only; the values are in the file.
+	schema, err := release.LoadSecretSchema(rel)
+	if err != nil {
+		return ports.RuntimeConfig{}, err
+	}
+	var envFiles map[string]string
+	var envVariables map[string][]string
+	for service, decls := range schema.EnvByService() {
+		if envFiles == nil {
+			envFiles, envVariables = map[string]string{}, map[string][]string{}
+		}
+		path, err := d.Paths.EnvFile(service)
+		if err != nil {
+			return ports.RuntimeConfig{}, err
+		}
+		envFiles[service] = path
+		env[EnvFileVariable(rel.Name(), service)] = path
+		for _, decl := range decls {
+			envVariables[service] = append(envVariables[service], decl.Env)
+		}
+	}
+
 	declared := rel.Manifest.DeclaredRuntimes()
 
 	if err := d.checkRuntimeOptions(inst, declared[inst.RuntimeName()].Options); err != nil {
@@ -1604,6 +1742,9 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		Files:      files,
 		WorkingDir: rel.Root,
 		Env:        env,
+		EnvFiles:   envFiles,
+
+		EnvFileVariables: envVariables,
 	}, nil
 }
 
@@ -1620,6 +1761,12 @@ func ReleaseVariables(product string, m domain.Manifest) map[string]bool {
 		out[envName(product, "PARAM_"+parameterVarName(name))] = true
 	}
 	return out
+}
+
+// EnvFileVariable is the Compose variable that names service's env file,
+// <PRODUCT>_ENV_FILE_<SERVICE> (RFC 0064 decision 11).
+func EnvFileVariable(release, service string) string {
+	return envName(release, "ENV_FILE_"+imageVarName(service))
 }
 
 // envName builds a variable name under a release's namespace, matching the

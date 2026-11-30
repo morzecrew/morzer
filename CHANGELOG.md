@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no `--force`.
   `release verify` refuses the key beside a backup hook or a named volume.
 
+- A secret's declaration can name `env`, the variable its services get the
+  value as, for images that read a password only from their environment. The
+  manager writes an env file per service, which Compose names through
+  `${<PRODUCT>_ENV_FILE_<SERVICE>}` and Quadlet gets from the manager's own
+  drop-in. Needs manager 0.20.0.
+
 - `morzer release index` signs a channel's index, naming the release the
   channel points at and when that statement expires, and publishes it beside
   the channel. Re-sign it after each channel move and before it expires,

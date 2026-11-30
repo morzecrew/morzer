@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // TestReadBundleReportsWhatTheFilesDefineAndInterpolate reads the files the
@@ -79,6 +81,86 @@ func TestReadBundleSaysWhenAnIncludeIsOutOfReach(t *testing.T) {
 	}
 }
 
+// TestReadBundleReportsEachServicesEnvironment: Compose gives `environment:`
+// precedence over `env_file:`, so verify needs the names in both spellings
+// (RFC 0064 decision 14).
+func TestReadBundleReportsEachServicesEnvironment(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  app:
+    image: x
+    environment:
+      PASSWORD: ""
+      LOG: info
+  db:
+    image: y
+    environment: ["USER=me", "PASSWORD"]
+    env_file: ${DEMO_ENV_FILE_DB}
+  web:
+    image: z
+    env_file:
+      - ./static.env
+      - path: ${DEMO_ENV_FILE_WEB}
+        format: raw
+        required: false
+    labels:
+      note: ${DEMO_ENV_FILE_APP}
+`), 0o600))
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"app": {"LOG", "PASSWORD"}, "db": {"PASSWORD", "USER"}}, got.Environment)
+	assert.Equal(t, map[string][]ports.EnvFileEntry{
+		"db":  {{Path: "${DEMO_ENV_FILE_DB}", Variables: []string{"DEMO_ENV_FILE_DB"}}},
+		"web": {{Path: "./static.env"}, {Path: "${DEMO_ENV_FILE_WEB}", Variables: []string{"DEMO_ENV_FILE_WEB"}, Raw: true, Optional: true}},
+	}, got.EnvFiles, "a variable outside env_file names no env file")
+}
+
+// TestTheEnvFileLineReachesComposeAsWritten. Unquoted, Compose interpolates
+// `$` in an env file's value; escaped and double-quoted, every byte arrives
+// (logs/rfc-0064-p1.md, step 0).
+func TestTheEnvFileLineReachesComposeAsWritten(t *testing.T) {
+	assert.Equal(t, `PW="a\$HOME'b\"c\\d"`, (&Runtime{}).EnvFileLine("PW", `a$HOME'b"c\d`))
+}
+
+// TestReadBundleResolvesExtends: Compose merges what a service extends into
+// it, so an inherited `environment:` wins over its env file as its own would.
+// Followed in the same file and into a file inside the bundle; one that
+// leaves the bundle is not (#464).
+func TestReadBundleResolvesExtends(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o600))
+	}
+	write("compose/compose.yaml", `services:
+  base:
+    image: x
+    environment: {PASSWORD: inherited}
+  app:
+    extends: {service: base}
+    env_file: ${DEMO_ENV_FILE_APP}
+  worker:
+    extends: base
+  web:
+    extends: {service: common, file: common.yaml}
+  far:
+    extends: {service: common, file: ../../outside.yaml}
+`)
+	write("compose/common.yaml", "services:\n  common:\n    image: y\n    environment: [TOKEN=1]\n"+
+		"    env_file: ${DEMO_ENV_FILE_WEB}\n")
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose/compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"PASSWORD"}, got.Environment["app"])
+	assert.Equal(t, []string{"PASSWORD"}, got.Environment["worker"], "the short spelling")
+	assert.Equal(t, []string{"TOKEN"}, got.Environment["web"], "a file inside the bundle")
+	assert.Equal(t, []ports.EnvFileEntry{{Path: "${DEMO_ENV_FILE_WEB}", Variables: []string{"DEMO_ENV_FILE_WEB"}}}, got.EnvFiles["web"],
+		"an inherited env_file is the service's too")
+	assert.Empty(t, got.Environment["far"], "a file outside the bundle is not read")
+	assert.Equal(t, []string{"far"}, got.ExtendsUnread, "and the service says so")
+	assert.NotContains(t, got.Services, "common", "a file only extended defines no service of the project")
+}
+
 // TestReadBundleReportsTheNamedVolumesTheFilesDefine: what `backup.data: none`
 // is refused beside, read with no Docker, external volumes included
 // (RFC 0063 decision 6).
@@ -97,4 +179,67 @@ volumes:
 	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"shared", "uploads"}, got.Volumes)
+}
+
+// TestReadBundleReadsAStaticEnvFile: Compose applies env files in order and
+// a later one wins, so verify needs what a static one sets. One it cannot
+// read, interpolated, outside the bundle or missing, says so (#464).
+func TestReadBundleReadsAStaticEnvFile(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "compose"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose", "compose.yaml"), []byte(`services:
+  app:
+    image: x
+    env_file: ["${DEMO_ENV_FILE_APP}", ./defaults.env, "${ELSEWHERE}/x.env", ../../out.env, ./missing.env]
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose", "defaults.env"),
+		[]byte("# defaults\nexport PW=1\n\n  LOG = info\nBARE\n"), 0o600))
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose/compose.yaml"})
+	require.NoError(t, err)
+	entries := got.EnvFiles["app"]
+	require.Len(t, entries, 5)
+	assert.False(t, entries[0].Read, "an interpolated path is not read")
+	assert.True(t, entries[1].Read)
+	assert.Equal(t, []string{"BARE", "LOG", "PW"}, entries[1].Names)
+	for _, e := range entries[2:] {
+		assert.False(t, e.Read, e.Path)
+	}
+}
+
+// TestInheritedEnvFilesComeFirst: Compose merges an extends target's env_file
+// entries before the service's own, so the service's own come last and win
+// (#464).
+func TestInheritedEnvFilesComeFirst(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  base:
+    image: x
+    env_file: ["${DEMO_ENV_FILE_APP}"]
+  app:
+    extends: base
+    env_file: [./defaults.env]
+`), 0o600))
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	var paths []string
+	for _, e := range got.EnvFiles["app"] {
+		paths = append(paths, e.Path)
+	}
+	assert.Equal(t, []string{"${DEMO_ENV_FILE_APP}", "./defaults.env"}, paths)
+}
+
+// TestAStaticEnvFileIsReadAsComposeReadsIt: Compose ends a name at `=` or
+// `:`, after an optional `export`, and skips comments; these lines and what
+// they set are the ones measured on Compose 5.5.1 (#464).
+func TestAStaticEnvFileIsReadAsComposeReadsIt(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"),
+		[]byte("services:\n  app:\n    image: x\n    env_file: [./colon.env]\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "colon.env"),
+		[]byte("A: colon-space\nB:colon\n  export C=exported\n# D=comment\nE = spaced\nPASSWORD: default\n"), 0o600))
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	require.Len(t, got.EnvFiles["app"], 1)
+	assert.Equal(t, []string{"A", "B", "C", "E", "PASSWORD"}, got.EnvFiles["app"][0].Names)
 }

@@ -78,14 +78,16 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 		case running && name != b.containerName(u):
 			renamed = append(renamed, unit)
 			start = append(start, unit)
-		case target && opts.ForceRecreate, running && label != definition(u, cfg.Env):
+		case target && opts.ForceRecreate, running && label != definition(u, cfg.Env, cfg.EnvFiles[u.service], cfg.EnvFileVariables[u.service]):
 			restart = append(restart, unit)
 		case target:
 			start = append(start, unit)
 		}
 	}
 
-	if err := install(dir, b, cfg.Env, installOptions{parameters: true, containers: true}); err != nil {
+	if err := install(dir, b, cfg.Env, installOptions{
+		parameters: true, containers: true, envFiles: cfg.EnvFiles, envVariables: cfg.EnvFileVariables,
+	}); err != nil {
 		return err
 	}
 	if opts.RemoveOrphans {

@@ -61,11 +61,22 @@ func variables(text []byte) []string {
 // definition hashes what a unit's container is created from: its text and the
 // value of every variable it names, so a changed parameter or image re-creates
 // it as a changed file does.
-func definition(u unitFile, env map[string]string) string {
+//
+// The env file the service takes is part of it, its path and the variables
+// it sets, since its container runs with them (RFC 0064). The names and never
+// the values: the hash is a label anyone can read. A unit with none hashes as
+// it did before, so an upgrade re-creates nothing.
+func definition(u unitFile, env map[string]string, envFile string, envVariables []string) string {
 	h := sha256.New()
 	h.Write(u.text)
 	for _, name := range variables(u.text) {
 		fmt.Fprintf(h, "\x00%s=%s", name, env[name])
+	}
+	if envFile != "" {
+		fmt.Fprintf(h, "\x00EnvironmentFile=%s", envFile)
+		for _, name := range envVariables {
+			fmt.Fprintf(h, "\x00%s", name)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -94,11 +105,18 @@ func environmentFile(env map[string]string) ([]byte, error) {
 
 // dropInFor is the drop-in an installed file gets: the parameter copy for every
 // unit, and for a container its definition hash.
-func dropInFor(u unitFile, parameters, hash string) []byte {
+func dropInFor(u unitFile, parameters, hash, envFile string) []byte {
 	var b strings.Builder
 	b.WriteString("# Written by morzer. Edits are replaced at the next apply.\n")
 	if u.kind == kindContainer {
-		b.WriteString("[Container]\nLabel=" + definitionLabel + "=" + hash + "\n\n")
+		b.WriteString("[Container]\nLabel=" + definitionLabel + "=" + hash + "\n")
+		// The secrets the service takes as variables (RFC 0064 decision 2).
+		// Podman reads the file at each start, and a start runs a new
+		// container, so a restart picks up a changed value.
+		if envFile != "" {
+			b.WriteString("EnvironmentFile=" + envFile + "\n")
+		}
+		b.WriteString("\n")
 	}
 	// Without the `-`: a unit started before the manager rendered the file
 	// fails rather than running on empty values (RFC 0023 row 21).
@@ -146,6 +164,11 @@ type installOptions struct {
 	// containers writes the `.container` files. A one-shot before the
 	// first Up writes them; one after leaves the running definitions alone.
 	containers bool
+
+	// envFiles and envVariables are RuntimeConfig.EnvFiles and
+	// EnvFileVariables: each service's env file and the names it sets.
+	envFiles     map[string]string
+	envVariables map[string][]string
 }
 
 // install writes the bundle's files into dir with their drop-ins.
@@ -174,7 +197,7 @@ func install(dir string, b bundle, env map[string]string, opts installOptions) e
 		if err := os.MkdirAll(drop, 0o700); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
-		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env))); err != nil {
+		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env, opts.envFiles[u.service], opts.envVariables[u.service]), opts.envFiles[u.service])); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
 	}
