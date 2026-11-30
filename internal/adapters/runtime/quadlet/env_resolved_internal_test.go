@@ -1,0 +1,93 @@
+package quadlet
+
+import (
+	"context"
+	"crypto/sha256"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// stagingRun answers the generator's dry run with stdout, and keeps what was
+// staged for it to read.
+type stagingRun struct {
+	stdout string
+	staged map[string]string
+}
+
+func (s *stagingRun) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
+	for _, kv := range cmd.Env {
+		dir, ok := strings.CutPrefix(kv, "QUADLET_UNIT_DIRS=")
+		if !ok {
+			continue
+		}
+		s.staged = map[string]string{}
+		_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				data, _ := os.ReadFile(path)
+				rel, _ := filepath.Rel(dir, path)
+				s.staged[rel] = string(data)
+			}
+			return nil
+		})
+	}
+	return exec.Result{Stdout: s.stdout}, nil
+}
+
+func (*stagingRun) Look(name string) (string, error) { return name, nil }
+
+// The dry run sees the drop-in that names the env file, so the command it
+// prints is the one Podman runs (RFC 0067, logs/rfc-0067-p1.md).
+func TestTheDryRunSeesTheEnvFileDropIn(t *testing.T) {
+	b := bundle{product: "demo", units: []unitFile{
+		{name: "demo-app.container", kind: kindContainer, service: "app", text: []byte("[Container]\n")},
+		{name: "demo-db.container", kind: kindContainer, service: "db", text: []byte("[Container]\n")},
+	}}
+	run := &stagingRun{stdout: "---demo-app.service---\n---demo-db.service---\n"}
+	r := &Runtime{runner: run, generator: "generator"}
+
+	_, err := r.generateWith(context.Background(), b, map[string]string{"app": "/run/demo/env/app.env"})
+	require.NoError(t, err)
+	assert.Equal(t, "[Container]\nEnvironmentFile=/run/demo/env/app.env\n",
+		run.staged[filepath.Join("demo-app.container.d", envDropIn)])
+	assert.NotContains(t, run.staged, filepath.Join("demo-db.container.d", envDropIn))
+}
+
+// What each container gets, resolved as Podman resolves it: env files in
+// order, the later winning, then every --env over them; a bare name is
+// Podman's own environment. Measured on Podman 6.1.1.
+func TestTheEnvironmentIsResolvedAsPodmanResolvesIt(t *testing.T) {
+	dir := t.TempDir()
+	vendor := filepath.Join(dir, "vendor.env")
+	managed := filepath.Join(dir, "app.env")
+	require.NoError(t, os.WriteFile(vendor, []byte("# defaults\nPW=from-vendor\nLEVEL=debug\nFWD\n"), 0o600))
+	require.NoError(t, os.WriteFile(managed, []byte("PW=the-secret\nTOKEN=t0k\n"), 0o600))
+	stdout := "---demo-app.service---\n[Service]\n" +
+		`ExecStart=/usr/bin/podman run --name systemd-%N --env TOKEN=override --env "Q=a\x20b" --env BARE ` +
+		"--env-file " + vendor + " --env-file " + managed + " busybox\n" +
+		"---demo-db.service---\n[Service]\nExecStart=/usr/bin/podman run --name systemd-%N busybox\n"
+	units := []unitFile{
+		{name: "demo-app.container", kind: kindContainer, service: "app"},
+		{name: "demo-db.container", kind: kindContainer, service: "db"},
+	}
+
+	env := environmentOf(stdout, units)
+	got := map[string]ports.ResolvedVariable{}
+	for _, v := range env["app"] {
+		got[v.Name] = v
+	}
+	assert.Equal(t, sha256.Sum256([]byte("the-secret")), got["PW"].Digest, "the later env file wins")
+	assert.Equal(t, sha256.Sum256([]byte("override")), got["TOKEN"].Digest, "--env wins over every env file")
+	assert.Equal(t, sha256.Sum256([]byte("a b")), got["Q"].Digest, "escapes are undone")
+	assert.Equal(t, sha256.Sum256([]byte("debug")), got["LEVEL"].Digest)
+	assert.True(t, got["BARE"].Bare)
+	assert.True(t, got["FWD"].Bare, "a name alone in an env file is Podman's own environment")
+	assert.Empty(t, env["db"])
+}
