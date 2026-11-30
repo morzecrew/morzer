@@ -20,6 +20,8 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 		"https://proxy.lan:8443":        "scheme",
 		"socks4://127.0.0.1:1080":       "scheme",
 		"socks5h://127.0.0.1":           "not a proxy URL",
+		"socks5h://127.0.0.1:70000":     "not a proxy URL",
+		"socks5h://127.0.0.1:0":         "not a proxy URL",
 		"socks5h://user:pw@127.0.0.1:1": "login",
 		"http://127.0.0.1:8080/path":    "path",
 		"not a url":                     "not a proxy URL",

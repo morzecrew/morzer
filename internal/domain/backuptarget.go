@@ -194,7 +194,7 @@ var ProxySchemes = []string{"http", "socks5", "socks5h"}
 func ParseProxy(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	switch {
-	case err != nil || u.Host == "" || u.Port() == "" || u.Hostname() == "":
+	case err != nil || u.Host == "" || u.Hostname() == "" || u.Port() == "" || !validPort(u.Port()):
 		return nil, Usage("%q is not a proxy URL", proxyShown(raw)).
 			WithHint("write socks5h://127.0.0.1:1080 or http://127.0.0.1:8080")
 	case !slices.Contains(ProxySchemes, u.Scheme):
