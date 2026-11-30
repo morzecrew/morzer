@@ -167,3 +167,52 @@ func TestTheExportCarriesTheProxies(t *testing.T) {
 	assert.Equal(t, []string{"", "proxy_login"}, imported.Backup.Targets[0].ProxyCredentials)
 	assert.Equal(t, []string{proxyOne}, imported.Sync.Proxy)
 }
+
+// Decision 8: a configured target's proxies are its route whatever supplies
+// its credentials, and a target that names proxies is never read without them.
+func TestAConfiguredTargetIsNeverReadWithoutItsProxies(t *testing.T) {
+	ctx := context.Background()
+	h, fake := proxiedHarness(t)
+	require.NoError(t, h.Deps.Secrets.Set(ctx, "proxy_login", domain.NewSecret("relay:pw")))
+	configure := func(cfg domain.BackupTargetConfig) {
+		inst, err := h.Deps.State.LoadInstallation(ctx)
+		require.NoError(t, err)
+		inst.Backup.Targets = []domain.BackupTargetConfig{cfg}
+		require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+		fake.Routes = nil
+	}
+	file := ports.TargetCredentials{AccessKeyID: "AKIA", SecretAccessKey: "s"}
+
+	t.Run("a credentials file replaces the credentials and keeps the route", func(t *testing.T) {
+		configure(domain.BackupTargetConfig{URL: "s3://fleet/backups", Proxies: []string{proxyOne, proxyTwo},
+			ProxyCredentials: []string{"", "proxy_login"}})
+		_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Credentials: file})
+		require.NoError(t, err)
+		assert.Equal(t, []ports.ProxyRoute{{URL: proxyOne}, {URL: proxyTwo, Username: "relay", Password: "pw"}}, fake.Routes,
+			"the configured target was read without its proxies")
+	})
+
+	t.Run("a proxy login in the file replaces the configured ones", func(t *testing.T) {
+		configure(domain.BackupTargetConfig{URL: "s3://fleet/backups", Proxies: []string{proxyOne},
+			ProxyCredentials: []string{"absent_login"}})
+		withLogin := file
+		withLogin.ProxyUsername, withLogin.ProxyPassword = "rebuilt", "pw2"
+		_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Credentials: withLogin})
+		require.NoError(t, err)
+		assert.Equal(t, []ports.ProxyRoute{{URL: proxyOne, Username: "rebuilt", Password: "pw2"}}, fake.Routes)
+	})
+
+	t.Run("a target that cannot be resolved is refused, not read direct", func(t *testing.T) {
+		configure(domain.BackupTargetConfig{URL: "s3://fleet/backups", Proxies: []string{proxyOne},
+			ProxyCredentials: []string{"absent_login"}})
+		_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{URL: "s3://fleet/backups"})
+		require.Error(t, err, "the configured target was read without its proxies")
+		assert.Nil(t, fake.Routes)
+
+		// A route named on the command line is a route: it replaces the
+		// configured one, which then need not resolve.
+		_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
+		require.NoError(t, err)
+		assert.Equal(t, []ports.ProxyRoute{{URL: proxyTwo}}, fake.Routes)
+	})
+}

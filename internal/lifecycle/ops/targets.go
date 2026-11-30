@@ -687,9 +687,24 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 		if err != nil {
 			return nil, err
 		}
-		// Proxies named with the target replace a configured target's own.
+		// The configured target this URL names, if any. Not fatal when the
+		// installation is unreadable: that is the state a recovery starts
+		// in, and a file:// target needs no credential at all.
+		var cfg *domain.BackupTargetConfig
+		if inst, err := d.loadInstallation(ctx); err == nil {
+			for _, c := range inst.Backup.Targets {
+				if parsed, parseErr := ports.TargetURL(c.URL); parseErr == nil && parsed.Canonical() == ref.Canonical() {
+					cfg = &c
+					break
+				}
+			}
+		}
+		// Proxies named with the target replace a configured target's own;
+		// without them, a configured target keeps its route whatever
+		// supplies its credentials (RFC 0066 decision 8).
+		flagged := len(opts.Proxies) > 0 || len(opts.ProxyCredentials) > 0
 		named := func(ref ports.TargetRef) ([]ports.TargetRef, error) {
-			if len(opts.Proxies) == 0 && len(opts.ProxyCredentials) == 0 {
+			if !flagged {
 				return []ports.TargetRef{ref}, nil
 			}
 			routes, err := d.proxyRoutes(ctx, ref, opts.Proxies, opts.ProxyCredentials, opts.Credentials)
@@ -707,20 +722,31 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 			if d.Redactor != nil {
 				d.Redactor.Register(opts.Credentials.Redactions()...)
 			}
-			return named(ref.WithCredentials(opts.Credentials))
+			ref = ref.WithCredentials(opts.Credentials)
+			if flagged || cfg == nil {
+				return named(ref)
+			}
+			// A proxy login in the file replaces the configured ones, as
+			// its credentials replace the stored ones.
+			logins := cfg.ProxyCredentials
+			if opts.Credentials.ProxyUsername != "" || opts.Credentials.ProxyPassword != "" {
+				logins = nil
+			}
+			routes, err := d.proxyRoutes(ctx, ref, cfg.Proxies, logins, opts.Credentials)
+			if err != nil {
+				return nil, err
+			}
+			ref.Proxies = routes
+			return []ports.TargetRef{ref}, nil
 		}
-		// Not fatal when the installation is unreadable: that is the
-		// state a recovery starts in, and a file:// target needs no
-		// credential at all.
-		if inst, err := d.loadInstallation(ctx); err == nil {
-			for _, cfg := range inst.Backup.Targets {
-				parsed, parseErr := ports.TargetURL(cfg.URL)
-				if parseErr != nil || parsed.Canonical() != ref.Canonical() {
-					continue
-				}
-				if resolved, resolveErr := d.resolveTarget(ctx, cfg); resolveErr == nil {
-					return named(resolved)
-				}
+		if cfg != nil {
+			resolved, err := d.resolveTarget(ctx, *cfg)
+			switch {
+			case err == nil:
+				return named(resolved)
+			case len(cfg.Proxies) > 0 && !flagged:
+				// Read as the bare URL, it would go direct.
+				return nil, err
 			}
 		}
 		return named(ref)
