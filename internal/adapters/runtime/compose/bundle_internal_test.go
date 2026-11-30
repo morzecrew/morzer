@@ -206,3 +206,25 @@ func TestReadBundleReadsAStaticEnvFile(t *testing.T) {
 		assert.False(t, e.Read, e.Path)
 	}
 }
+
+// TestInheritedEnvFilesComeFirst: Compose merges an extends target's env_file
+// entries before the service's own, so the service's own come last and win
+// (#464).
+func TestInheritedEnvFilesComeFirst(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  base:
+    image: x
+    env_file: ["${DEMO_ENV_FILE_APP}"]
+  app:
+    extends: base
+    env_file: [./defaults.env]
+`), 0o600))
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	var paths []string
+	for _, e := range got.EnvFiles["app"] {
+		paths = append(paths, e.Path)
+	}
+	assert.Equal(t, []string{"${DEMO_ENV_FILE_APP}", "./defaults.env"}, paths)
+}

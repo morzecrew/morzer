@@ -194,7 +194,9 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) (
 			environment = append(environment, v)
 		}
 	}
-	return environment, append(envFiles, inheritedFiles...), unread, nil
+	// Compose merges the target's env files before the service's own, so
+	// the service's own come last and win.
+	return environment, append(inheritedFiles, envFiles...), unread, nil
 }
 
 // envFileEntries is a service's `env_file:` in its spellings: a path, a list

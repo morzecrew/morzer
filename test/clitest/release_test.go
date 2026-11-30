@@ -574,6 +574,43 @@ func TestVerifyRefusesAQuadletUnitThatShadowsAnEnvSecret(t *testing.T) {
 	r.Run("release", "verify", r.Bundle).ExitCode(0)
 }
 
+// TestVerifyOrdersInheritedEnvFilesAsComposeDoes: an extends target's env
+// files come first and the service's own last, so its own static file after
+// an inherited managed one wins, and an inherited static file before its own
+// managed one does not (#464).
+func TestVerifyOrdersInheritedEnvFilesAsComposeDoes(t *testing.T) {
+	for name, files := range map[string][2]string{
+		"own static after an inherited managed file": {"${DEMO_ENV_FILE_APP}", "./defaults.env"},
+		"inherited static before an own managed file": {"./defaults.env", "${DEMO_ENV_FILE_APP}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := clitest.New(t)
+			edit := func(rel, old, new string) {
+				t.Helper()
+				path := filepath.Join(r.Bundle, rel)
+				original, err := os.ReadFile(path)
+				require.NoError(t, err)
+				require.Contains(t, string(original), old)
+				require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+			}
+			edit("manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.20.0"`)
+			edit("secrets.schema.yaml", "    required: false\n    services: [app]\n",
+				"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+			require.NoError(t, os.WriteFile(filepath.Join(r.Bundle, "compose", "defaults.env"),
+				[]byte("SMTP_PASSWORD=default\n"), 0o600))
+			edit("compose/compose.yaml", "services:\n  app:\n",
+				"services:\n  base:\n    image: x\n    profiles: [never]\n    env_file: [\""+files[0]+"\"]\n"+
+					"  app:\n    extends: base\n    env_file: [\""+files[1]+"\"]\n")
+			run := r.Run("release", "verify", r.Bundle)
+			if files[1] == "./defaults.env" {
+				run.Failed().OutputContains(`reads ./defaults.env after its env file, and it sets SMTP_PASSWORD`)
+			} else {
+				run.ExitCode(0)
+			}
+		})
+	}
+}
+
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it
