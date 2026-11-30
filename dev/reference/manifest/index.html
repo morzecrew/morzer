@@ -5248,6 +5248,17 @@ their order, so <code>release verify</code> and the runtime both refuse one.</p>
   volume check, fails on the missing file, and <code>morzer secret render</code> writes
   them by hand.</li>
 </ul>
+<p>Before anything starts, <code>apply</code>, <code>update</code>, <code>rollback</code>, a task, <code>restart</code> and
+every re-create after a changed secret or setting also check what the runtime
+itself resolves. That is the merged configuration <code>docker compose config</code>
+prints, or the command Quadlet's generator prints for the unit with the env
+file in place. Each delivered variable must resolve to the secret, compared by
+digest, never by value. One that gets another value, or none, is refused,
+naming the service, the variable and the secret. So is a required secret with
+no value, as after <code>secret remove --force</code>: nothing renders it, and its env
+file still holds the value it had. This catches what the static
+checks above cannot see, such as a unit's <code>PodmanArgs=--env</code>, and <code>doctor</code>
+runs the same check as <code>secrets.env-delivered</code>.</p>
 <p>A schema that declares <code>env</code> needs the manifest to declare
 <code>compatibility.min_manager_version: "0.20.0"</code> or later, as <code>owner</code> does.</p>
 <h3 id="an-optional-secret">An optional secret<a class="headerlink" href="#an-optional-secret" title="Permanent link">&para;</a></h3>

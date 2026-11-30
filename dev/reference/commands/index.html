@@ -4095,6 +4095,10 @@ does not — pointing at <code>rotate</code> there would point at a command that
 </thead>
 <tbody>
 <tr>
+<td><code>secrets.env-delivered</code></td>
+<td>A secret delivered as an <a href="../manifest/#env">environment variable</a> would not reach its service as the secret: in the configuration the runtime resolves, something sets the variable over the env file, or passes it with no value of its own; or a required secret has no value, and its env file still holds the old one. The message names the service, the variable and the secret, never a value. <code>apply</code> and every re-create refuse the same thing before anything starts.</td>
+</tr>
+<tr>
 <td><code>images.bundled</code></td>
 <td>An image the release marks <code>from: bundle</code> is not in the local image store. Fatal, and <code>apply</code> refuses on it: a bundled image is deployed under a tag the manager creates, and letting a converge proceed without it would send the deployment to the vendor's registry for whatever that tag pointed at. <code>morzer release ingest</code> loads it out of the bundle, with no network.</td>
 </tr>
