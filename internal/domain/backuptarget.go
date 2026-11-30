@@ -210,14 +210,15 @@ func ParseProxy(raw string) (*url.URL, error) {
 }
 
 // proxyShown is a proxy URL as a refusal prints it. Whatever comes before an
-// `@` may be a login, parsed or not, so it is never shown.
+// `@` may be a login, parsed or not, so it is never shown, and a scheme is
+// kept only when it is one a proxy may have: a malformed login can hold `://`.
 func proxyShown(raw string) string {
 	at := strings.LastIndex(raw, "@")
 	if at < 0 {
 		return raw
 	}
-	if scheme := strings.Index(raw, "://"); scheme >= 0 && scheme < at {
-		return raw[:scheme+3] + "xxxxx@" + raw[at+1:]
+	if scheme, _, found := strings.Cut(raw, "://"); found && slices.Contains(ProxySchemes, scheme) {
+		return scheme + "://xxxxx@" + raw[at+1:]
 	}
 	return "xxxxx@" + raw[at+1:]
 }

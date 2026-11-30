@@ -70,13 +70,15 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 // no refusal of one prints it, however malformed the rest is.
 func TestARefusedProxyURLNeverPrintsItsLogin(t *testing.T) {
 	for name, raw := range map[string]string{
-		"no port":         "socks5h://relay:s3cr3t@127.0.0.1",
-		"no host":         "socks5h://relay:s3cr3t@:1080",
-		"opaque":          "socks5h:relay:s3cr3t@127.0.0.1:1080",
-		"does not parse":  "socks5h://re lay:s3cr3t@127.0.0.1:1080",
-		"a bad scheme":    "ftp://relay:s3cr3t@127.0.0.1:1080",
-		"a path too":      "socks5h://relay:s3cr3t@127.0.0.1:1080/p",
-		"otherwise valid": "socks5h://relay:s3cr3t@127.0.0.1:1080",
+		"no port":             "socks5h://relay:s3cr3t@127.0.0.1",
+		"no host":             "socks5h://relay:s3cr3t@:1080",
+		"opaque":              "socks5h:relay:s3cr3t@127.0.0.1:1080",
+		"does not parse":      "socks5h://re lay:s3cr3t@127.0.0.1:1080",
+		"a bad scheme":        "ftp://relay:s3cr3t@127.0.0.1:1080",
+		"a path too":          "socks5h://relay:s3cr3t@127.0.0.1:1080/p",
+		"otherwise valid":     "socks5h://relay:s3cr3t@127.0.0.1:1080",
+		"a :// in the login":  "socks5h:relay:s3cr3t://@127.0.0.1:1080",
+		"a scheme of its own": "relay:s3cr3t://@127.0.0.1:1080",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseProxy(raw)
