@@ -207,6 +207,7 @@ func envFileEntries(v any) []ports.EnvFileEntry {
 			entry.Raw = long["format"] == "raw"
 			entry.Optional = long["required"] == false || long["required"] == "false"
 		}
+		entry.Path, _ = pathValue.(string)
 		named := map[string]bool{}
 		collectVariables(pathValue, named)
 		entry.Variables = slices.Sorted(maps.Keys(named))

@@ -708,7 +708,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		named[variable] = service
 		reads := false
 		for _, entry := range read.EnvFiles[service] {
-			if !slices.Contains(entry.Variables, variable) {
+			if !namesEnvFile(entry, variable) {
 				continue
 			}
 			reads = true
@@ -743,6 +743,13 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		}
 	}
 	return problems
+}
+
+// namesEnvFile reports whether an env_file entry is the env file variable
+// names: its whole path is the variable, so one built around it, a backup
+// beside it, is another file.
+func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
+	return entry.Path == "${"+variable+"}" || entry.Path == "$"+variable
 }
 
 // checkTemplatesRender renders every declared template against a synthetic

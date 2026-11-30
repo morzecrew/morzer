@@ -730,6 +730,9 @@ type BundleFiles struct {
 
 // EnvFileEntry is one entry of a service's `env_file:`, in either spelling.
 type EnvFileEntry struct {
+	// Path is the path as the file writes it, before interpolation.
+	Path string
+
 	// Variables are the names its path interpolates.
 	Variables []string
 

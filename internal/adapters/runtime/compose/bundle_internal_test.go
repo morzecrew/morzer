@@ -110,8 +110,8 @@ func TestReadBundleReportsEachServicesEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{"app": {"LOG", "PASSWORD"}, "db": {"PASSWORD", "USER"}}, got.Environment)
 	assert.Equal(t, map[string][]ports.EnvFileEntry{
-		"db":  {{Variables: []string{"DEMO_ENV_FILE_DB"}}},
-		"web": {{}, {Variables: []string{"DEMO_ENV_FILE_WEB"}, Raw: true, Optional: true}},
+		"db":  {{Path: "${DEMO_ENV_FILE_DB}", Variables: []string{"DEMO_ENV_FILE_DB"}}},
+		"web": {{Path: "./static.env"}, {Path: "${DEMO_ENV_FILE_WEB}", Variables: []string{"DEMO_ENV_FILE_WEB"}, Raw: true, Optional: true}},
 	}, got.EnvFiles, "a variable outside env_file names no env file")
 }
 
@@ -154,7 +154,7 @@ func TestReadBundleResolvesExtends(t *testing.T) {
 	assert.Equal(t, []string{"PASSWORD"}, got.Environment["app"])
 	assert.Equal(t, []string{"PASSWORD"}, got.Environment["worker"], "the short spelling")
 	assert.Equal(t, []string{"TOKEN"}, got.Environment["web"], "a file inside the bundle")
-	assert.Equal(t, []ports.EnvFileEntry{{Variables: []string{"DEMO_ENV_FILE_WEB"}}}, got.EnvFiles["web"],
+	assert.Equal(t, []ports.EnvFileEntry{{Path: "${DEMO_ENV_FILE_WEB}", Variables: []string{"DEMO_ENV_FILE_WEB"}}}, got.EnvFiles["web"],
 		"an inherited env_file is the service's too")
 	assert.Empty(t, got.Environment["far"], "a file outside the bundle is not read")
 	assert.NotContains(t, got.Services, "common", "a file only extended defines no service of the project")

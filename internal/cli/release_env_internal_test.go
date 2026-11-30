@@ -29,3 +29,22 @@ func TestTheEnvFileChecksSkipAServiceTheReadFilesDoNotDefine(t *testing.T) {
 	read := ports.BundleFiles{NamesEnvFiles: true, ServicesPartial: true, Services: []string{"db"}}
 	assert.Empty(t, envFileProblems(rel, schema, read, ""))
 }
+
+// Only the whole path naming the variable is the env file the manager writes:
+// one built around it, such as a backup beside it, is another file (#464).
+func TestOnlyTheExactReferenceIsTheManagedEnvFile(t *testing.T) {
+	rel, schema := envRelease(map[string]string{"app": "PW"})
+	for _, path := range []string{"${DEMO_ENV_FILE_APP}.bak", "./${DEMO_ENV_FILE_APP}", "${DEMO_ENV_FILE_APP:-x}"} {
+		read := ports.BundleFiles{NamesEnvFiles: true, Services: []string{"app"}, EnvFiles: map[string][]ports.EnvFileEntry{
+			"app": {{Path: path, Variables: []string{"DEMO_ENV_FILE_APP"}}},
+		}}
+		assert.Contains(t, envFileProblems(rel, schema, read, ""),
+			`service "app" takes a secret as a variable, and no Compose file names DEMO_ENV_FILE_APP as its env_file`, path)
+	}
+	for _, path := range []string{"${DEMO_ENV_FILE_APP}", "$DEMO_ENV_FILE_APP"} {
+		read := ports.BundleFiles{NamesEnvFiles: true, Services: []string{"app"}, EnvFiles: map[string][]ports.EnvFileEntry{
+			"app": {{Path: path, Variables: []string{"DEMO_ENV_FILE_APP"}}},
+		}}
+		assert.Empty(t, envFileProblems(rel, schema, read, ""), path)
+	}
+}
