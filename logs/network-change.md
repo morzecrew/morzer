@@ -1,0 +1,165 @@
+# network-change · #474, a change that re-creates networks fails half-way and wedges its rollback
+
+On branch `network-change` from `main` at `d8c6cb27`. Fixes #474: a `config
+set` whose parameter changes two Compose networks' options can fail after
+Compose has already re-created one of them, when a container of another
+project is attached to the other. The rollback's `up --force-recreate` then
+fails to disconnect a container that is no longer connected, and the
+installation is left at requires-manual-intervention. No RFC governs it; the
+decisions it needs were put to the author with the plan and ruled on
+2026-11-30.
+
+**Drift count: 0.**
+
+| Class | Test | Meaning |
+|---|---|---|
+| `discovery` | Could not have been known before code existed | Healthy — the spec was right to be silent |
+| `spec-gap` | Could have been known; the spec was silent or at the wrong altitude | The design process missed something |
+| `drift` | The spec covered it and it was built otherwise anyway | **A defect** |
+| `irreducible` | No amount of design settles it | Stop and spike |
+
+## Plan, 2026-11-30
+
+**Step 0, measured before any code.** On real Docker: two networks with
+`driver_opts`, a container of another project attached to one, a repeated
+`config set` of the parameter that changes both. Confirm both orders #474
+describes and the exact Compose and Docker errors, and record them here.
+
+| File | Change |
+|---|---|
+| `internal/ports/runtime.go`, `compose`, `quadlet`, `test/fakes` | `NetworkAttachments(ctx, cfg, networks)`: each container attached to the named networks and the project it belongs to. |
+| `internal/lifecycle/ops/config.go` | Before `recreate-services`: networks whose resolved definition changes between the old and new configuration; refuse when one has a container outside this project's services, naming it and the network, with a hint to disconnect it. The compensation removes the affected services' containers (`compose rm --stop --force`) before `up --force-recreate` with the old values. |
+| `internal/lifecycle/ops/apply.go`, `update.go` | The same refusal before a release starts services whose networks' options change. |
+| `test/suite`, docker-tagged tests | The refusal; a forced half-done change whose rollback completes. |
+| `pages/docs`, `CHANGELOG.md` | `config apply` / `config set` docs; `### Fixed`. |
+
+### Decisions this plan needs
+
+1. Which remedy. Lean: both — the refusal for the known cause, the robust
+   rollback for any other way a network change fails half-way.
+2. Where the refusal runs. Lean: `config apply`'s re-create, and `apply` and
+   `update` when a release changes a network's options.
+3. The port. Lean: `NetworkAttachments`, implemented on Quadlet through
+   `podman network inspect`; the `rm` before the rollback is Compose-only,
+   since Quadlet starts a new container on every start.
+4. What counts as foreign. Lean: any container that is not one of this
+   project's services, another Compose project's or a bare `docker run`'s.
+
+### Rulings, 2026-11-30
+
+The author ruled "record leans" on 2026-11-30, so each lean stands.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T20:42:54Z
+attempt: 1
+claim: a re-create that changes a network's options runs up --force-recreate with nothing checking what else is attached, and its compensation runs the same against containers Compose has already disconnected
+evidence: internal/lifecycle/ops/config.go:382-430
+action: decided
+proposal: ASSUMED — a re-create refuses before touching anything when a network whose definition changes has a container outside this project's services attached, naming it; and the compensation removes the affected services' containers before up --force-recreate with the old values
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T20:42:54Z
+attempt: 1
+claim: apply and update also run up over a configuration whose networks' options may change, and hit the same refusal from Docker
+evidence: internal/lifecycle/ops/apply.go:1167
+action: decided
+proposal: ASSUMED — the same refusal runs before apply and update start services whose networks' options change
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T20:42:54Z
+attempt: 1
+claim: the runtime port has no way to say which containers are attached to a network
+evidence: internal/ports/runtime.go:26
+action: decided
+proposal: ASSUMED — the runtime port gains NetworkAttachments, each attached container and its project, on Compose and on Quadlet through podman network inspect; any container that is not one of this project's services is foreign; the rm before the rollback is Compose-only
+```
+
+**Drift count: 0.**
+
+## Step 0, measured 2026-11-30
+
+Docker 29.7.2, Compose 5.5.1, Podman 6.1.1. A throwaway project, `mz474`, of
+two services, `gate` on `egress` and `edge` on `edge` and `egress`, and both
+networks setting `com.docker.network.driver.mtu` from one variable; a
+container of no project, `mz474-guest`, attached to `mz474_edge`.
+
+- **Every change fails while the guest is attached.** Seven `up
+  --force-recreate` runs with a new MTU, seven with exit 1 and `error while
+  removing network: network mz474_edge has active endpoints
+  (name:"mz474-guest" ...)`. Compose 5.5.1 removes the two networks together,
+  so `mz474_egress` may already be gone, and its containers disconnected,
+  when the removal of `mz474_edge` fails.
+- **The rollback wedges some of the time.** `up --force-recreate` with the
+  old MTU completed after six of the seven and failed after the first, with
+  `Error response from daemon: container b9df442a... is not connected to the
+  network mz474_egress`, and on every retry after it. The issue's order.
+- **Removing the containers first lets it complete.** `compose rm --stop
+  --force gate edge` and then `up --force-recreate` with the old MTU: exit 0,
+  both networks back at 1400.
+- **The wedge reproduces on demand.** Up at 1400, `docker network disconnect
+  mz474_egress mz474-gate-1`, then `up --force-recreate` at 1450 fails with
+  the same `is not connected to the network mz474_egress`; with `rm --stop
+  --force` first it exits 0.
+- **Compose says which networks it would re-create without touching any.**
+  `docker compose --progress json --dry-run up -d gate edge` at a new MTU
+  writes `{"id":"Network mz474_edge","status":"Working","text":"Removing"}`
+  for each network on stderr, by Compose's own comparison with the live
+  network; at the same MTU, none. The containers and networks were as before.
+  The guest does not fail the dry run.
+- **Docker reports what is attached and whose it is.** `docker network
+  inspect mz474_edge` lists `mz474-edge-1` and `mz474-guest`; the
+  `com.docker.compose.project` label is `mz474` on the first and empty on the
+  guest.
+- **A Quadlet network is never re-created.** The generator renders a
+  `.network` file as `ExecStart=/usr/bin/podman network create --ignore --opt
+  mtu=1400 systemd-mz474`: an existing network is kept as it is, whatever the
+  file now says, so nothing attached can stop a start.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-11-30T20:50:39Z
+attempt: 1
+claim: the ruled port method takes the networks to inspect, so the lifecycle layer would have to say which change, comparing the old configuration with the new; start-services, which apply and update share, has no old configuration, and only Compose knows which differences make it re-create a network
+evidence: `docker compose --progress json --dry-run up -d gate edge` at a new MTU: {"id":"Network mz474_edge","status":"Working","text":"Removing"}
+action: decided
+proposal: ASSUMED — refines the third ruling: NetworkAttachments(ctx, cfg, services) reports each container outside the project attached to a network that bringing up those services would re-create, which the adapter learns from Compose's own dry run of that up and from docker network inspect; optional and type-asserted, like DefinitionDrifter; a dry run that fails leaves the start unchecked and says so, since the up that follows meets the same refusal it would have reported
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-11-30T20:50:39Z
+attempt: 1
+claim: the third ruling has Quadlet implement the check through podman network inspect, and a Quadlet .network file is created with --ignore, so an existing network is never re-created and nothing attached to it can stop a start
+evidence: `QUADLET_UNIT_DIRS=<dir> /usr/lib/systemd/system-generators/podman-system-generator --user --dryrun` on a .network file: ExecStart=/usr/bin/podman network create --ignore --opt mtu=1400 systemd-mz474
+action: decided
+proposal: ASSUMED — refines the third ruling: Quadlet does not implement NetworkAttachments, having no re-create for anything attached to stop
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T20:50:39Z
+attempt: 1
+claim: the first ruling has the compensation remove the affected services' containers before up, and the runtime port has no operation that removes a service's containers without taking the project down
+evidence: internal/ports/runtime.go:26
+action: decided
+proposal: ASSUMED — UpOptions gains RemoveFirst, which removes the named services' containers before creating them, and config apply's compensation sets it; Compose runs rm --stop --force first, and Quadlet, whose every start runs a new container, has nothing to remove
+```
+
+**Drift count: 0.**
