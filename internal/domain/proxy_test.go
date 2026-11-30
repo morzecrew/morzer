@@ -45,7 +45,8 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 		"too many logins":     {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"x", "y"}}, want: "2 logins for 1 proxies"},
 		"logins, no proxy":    {target: BackupTargetConfig{URL: "s3://b/p", ProxyCredentials: []string{"x"}}, want: "for no proxy"},
 		"a bad secret":        {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"Not A Name"}}, want: "not a secret name"},
-		"sync's proxy":        {sync: SyncConfig{Target: "file:///srv/s", Proxy: []string{"socks5h://a:1"}}, want: "sync.proxies"},
+		"sync's proxy":        {sync: SyncConfig{Target: "file:///srv/s", Proxy: []string{"socks5h://a:1"}}, want: "sync.proxy: are only for s3:// targets"},
+		"sync's bad proxy":    {sync: SyncConfig{Target: "s3://b/s", Proxy: []string{"ftp://x:1"}}, want: "sync.proxy[0]:"},
 		"sync's logins alone": {sync: SyncConfig{ProxyCredentials: []string{"x"}}, want: "sync.proxy_credentials"},
 	} {
 		t.Run(name, func(t *testing.T) {

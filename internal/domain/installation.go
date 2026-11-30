@@ -1333,14 +1333,14 @@ func (i Installation) Validate() error {
 			v.add(field+".url", "is listed twice")
 		}
 		seen[parsed.Canonical()] = true
-		checkProxies(&v, field, parsed.Scheme, t.Proxies, t.ProxyCredentials)
+		checkProxies(&v, field, "proxies", parsed.Scheme, t.Proxies, t.ProxyCredentials)
 	}
 	if i.Sync.Target != "" || len(i.Sync.Proxy) > 0 || len(i.Sync.ProxyCredentials) > 0 {
 		scheme := ""
 		if parsed, err := ParseBackupTarget(i.Sync.Target); err == nil {
 			scheme = parsed.Scheme
 		}
-		checkProxies(&v, "sync", scheme, i.Sync.Proxy, i.Sync.ProxyCredentials)
+		checkProxies(&v, "sync", "proxy", scheme, i.Sync.Proxy, i.Sync.ProxyCredentials)
 	}
 
 	return v.err()

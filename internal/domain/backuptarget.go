@@ -223,8 +223,9 @@ func proxyShown(raw string) string {
 	return "xxxxx@" + raw[at+1:]
 }
 
-// checkProxies validates a target's proxies where they are recorded.
-func checkProxies(v *validationErrors, field, scheme string, proxies, creds []string) {
+// checkProxies validates a target's proxies where they are recorded, naming
+// them by key: a backup target's `proxies`, and sync's `proxy` setting.
+func checkProxies(v *validationErrors, field, key, scheme string, proxies, creds []string) {
 	if len(proxies) == 0 {
 		if len(creds) > 0 {
 			v.add(field+".proxy_credentials", "names logins for no proxy")
@@ -234,11 +235,11 @@ func checkProxies(v *validationErrors, field, scheme string, proxies, creds []st
 	if scheme != "s3" {
 		// ssh:// needs a SOCKS dialer of its own, and file:// is local
 		// (RFC 0066 decision 5).
-		v.add(field+".proxies", "are only for s3:// targets")
+		v.add(field+"."+key, "are only for s3:// targets")
 	}
 	for n, p := range proxies {
 		if _, err := ParseProxy(p); err != nil {
-			v.add(fmt.Sprintf("%s.proxies[%d]", field, n), "%s", AsError(err).Message)
+			v.add(fmt.Sprintf("%s.%s[%d]", field, key, n), "%s", AsError(err).Message)
 		}
 	}
 	if len(creds) > len(proxies) {
