@@ -254,6 +254,14 @@ type UpOptions struct {
 	// unchanged definition after the file changes, so a plain Up leaves it
 	// running the old value.
 	ForceRecreate bool
+
+	// RemoveFirst removes the services' containers before creating them, so
+	// nothing is left for a re-created network to disconnect. A change that
+	// failed half-way can leave a container already disconnected from a
+	// network that putting it back re-creates again, and Docker refuses to
+	// disconnect it a second time (#474). A runtime whose every start runs a
+	// new container has nothing to remove.
+	RemoveFirst bool
 }
 
 type DownOptions struct {
@@ -702,6 +710,26 @@ type DefinitionDrifter interface {
 	// containers was created with, stopped ones included. A container the
 	// configuration does not declare, and a one-off container, are left out.
 	DefinitionDrift(ctx context.Context, cfg RuntimeConfig) ([]ServiceDefinition, error)
+}
+
+// NetworkInspector reports what stands in the way of re-creating a project's
+// networks (#474).
+//
+// Optional and type-asserted, like DefinitionDrifter: a runtime that never
+// re-creates a network on a start has nothing attached to report.
+type NetworkInspector interface {
+	// NetworkAttachments reports each container outside the project that is
+	// attached to a network bringing up the named services would re-create,
+	// or the whole project with none named. The daemon refuses to remove a
+	// network such a container is on, and by then others may have been
+	// re-created.
+	NetworkAttachments(ctx context.Context, cfg RuntimeConfig, services []string) ([]NetworkAttachment, error)
+}
+
+// NetworkAttachment is a container attached to one of a project's networks.
+type NetworkAttachment struct {
+	Network   string
+	Container string
 }
 
 // BundleReader reads a runtime's own files in a bundle without the runtime:
