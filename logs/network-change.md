@@ -351,3 +351,22 @@ proposal: ASSUMED — extends the first ruling: update's undo reconnects as conf
   recovers either way.
 
 **Drift count: 0.**
+
+## Compose 2 on the runners, 2026-11-30
+
+CI's container suites failed `TestNetworkAttachmentsAgainstARealCompose` on
+04dcc119: no attachment found. The GitHub runner's image (ubuntu-24.04,
+20261122) carries Docker Compose 2.38.2; step 0 measured 5.5.1. In 2.38.2,
+`removeDivergedNetwork` (`pkg/compose/create.go:1416-1449` at `v2.38.2`) emits
+only `progress.RemovedEvent`, text `Removed`, after the removal, where 5.5.1
+also emits `Removing` first; and its plain writer prefixes a dry run's lines
+with `DRY-RUN MODE -` (`pkg/progress/plain.go:42-48`). The parser read only
+`Removing`. It now takes either, and strips the prefix;
+`TestNetworkAttachmentsReadsCompose2Progress` failed for both shapes before.
+Read from Compose's source rather than run, so CI is the proof on 2.38.2.
+
+The same run's `TestRuntimeContract_Compose/every_log_line_names_the_container_that_wrote_it`
+failure, a timestamp read as `\x00\x002026-11-30T23:01:30…`, is in log reading
+this branch does not touch.
+
+**Drift count: 0.**
