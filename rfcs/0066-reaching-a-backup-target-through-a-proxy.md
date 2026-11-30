@@ -5,8 +5,9 @@
   [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md).
   ~~📝 Draft —~~ Amended 2026-11-30 after #465 was updated: a target
   may name several proxies, tried in order, and the fleet row says which one
-  carried the last fetch (§5.8, §5.9, decisions 13–18, recommended for the
-  author's ruling). Proposed 2026-11-30 from #465, and ruled by the author the
+  carried the last fetch (§5.8, §5.9, decisions 13–18, ~~recommended for the
+  author's ruling~~ accepted as recommended when the author merged #469 on
+  2026-11-30). Proposed 2026-11-30 from #465, and ruled by the author the
   same day: decisions 1–7 as recommended. ~~One PR builds it.~~
 - **Scope:** A proxy a backup target is reached through, and one for
   `sync.target`, so that every request to an `s3://` target goes through it
