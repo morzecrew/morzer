@@ -37,9 +37,13 @@ var _ ports.Renderer = (*Renderer)(nil)
 // syntax check that parsed with a different function set or a different
 // missingkey option would pass templates that then fail at install, which is
 // the failure `release verify` exists to move earlier.
-func parse(name string, raw []byte) (*template.Template, error) {
+//
+// id seeds the functions whose values derive from the installation (RFC
+// 0065): the installation's own for a render, the synthetic one for a check.
+func parse(name string, raw []byte, id string) (*template.Template, error) {
 	tmpl, err := template.New(name).
 		Funcs(funcs()).
+		Funcs(derivedFuncs(id)).
 		// missingkey=error is the whole point: without it, a reference
 		// to a field that does not exist renders as "<no value>" and
 		// ships to production.
@@ -62,7 +66,7 @@ func parse(name string, raw []byte) (*template.Template, error) {
 // real context, and saying otherwise is the over-claim RFC 0013 exists to
 // avoid.
 func CheckSyntax(name string, raw []byte) error {
-	_, err := parse(name, raw)
+	_, err := parse(name, raw, syntheticInstallationID)
 	return err
 }
 
@@ -73,7 +77,7 @@ func (r *Renderer) Render(ctx context.Context, ref ports.TemplateRef, data ports
 		return nil, err
 	}
 
-	tmpl, err := parse(ref.Name, raw)
+	tmpl, err := parse(ref.Name, raw, data.Installation.ID)
 	if err != nil {
 		return nil, err
 	}

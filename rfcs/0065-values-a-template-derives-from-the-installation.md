@@ -1,7 +1,9 @@
 # RFC 0065 — Values a template derives from the installation
 
-- **Status:** 📝 Draft — Proposed 2026-11-29 from #446, and ruled by the
-  author the same day: decisions 1–4 as recommended. One PR builds it.
+- **Status:** ✅ Complete — P1 built 2026-11-29. Decisions 11–15 record what
+  the build added, from [logs/rfc-0065-p1.md](../logs/rfc-0065-p1.md).
+  ~~📝 Draft —~~ Proposed 2026-11-29 from #446, and ruled by the author the
+  same day: decisions 1–4 as recommended. ~~One PR builds it.~~
 - **Scope:** Four template functions for configuration templates: `hash`, and
   `pick`, `shuffle` and `intRange`, which are seeded by the installation's id
   and a key the template names. A value is then stable on one installation
@@ -240,9 +242,15 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 8 | `ASSUMED` | `funcs` takes the installation id, so the syntax check, the reference walk and the render still build a template one way. The checks use the synthetic id, and a render with no id is an error. |
 | 9 | `ASSUMED` | **Refines decision 4.** The 0.15.0 floor of `has`, `lines` and `split` stays documented only: a check at load would refuse bundles that work today on every manager from 0.15.0. |
 | 10 | `ASSUMED` | **Phasing.** One PR, with its docs and changelog entry. |
+| 11 | `ASSUMED` | *(2026-11-29, from the plan of P1)* **Refines decision 4.** The parse-tree walk lives in `internal/domain`, beside the one for `has`, and `internal/release/load.go` reads each configuration template through the release root and calls it, since the loader cannot import the renderer. See [logs/rfc-0065-p1.md](../logs/rfc-0065-p1.md) (decision 4, attempt 1, 2026-11-29T20:14:52Z, where the check lives). |
+| 12 | `ASSUMED` | *(2026-11-29, from the plan of P1)* **Refines decision 2.** `intRange`'s bounds are Go integers of any width, a `float64` with no fraction, or a string `strconv.Atoi` accepts. See [logs/rfc-0065-p1.md](../logs/rfc-0065-p1.md) (decision 2, attempt 1, 2026-11-29T20:14:52Z). |
+| 13 | `ASSUMED` | *(2026-11-29, from the plan of P1)* **Refines decision 4.** The walk reads every tree a template file defines, as `CheckReferences` does, so a call inside a `define` counts. See [logs/rfc-0065-p1.md](../logs/rfc-0065-p1.md) (decision 4, attempt 1, 2026-11-29T20:14:52Z, every tree). |
+| 14 | `ASSUMED` | *(2026-11-29, from the build of P1)* **Refines decision 5.** In the shuffle, `i` is written in decimal ASCII with no padding, and the draws run from `len - 1` down to 1, position `i` swapping with `n_i mod (i + 1)`. See [logs/rfc-0065-p1.md](../logs/rfc-0065-p1.md) (unlisted, attempt 1, 2026-11-29T20:18:45Z). |
+| 15 | `ASSUMED` | *(2026-11-29, from the build of P1)* **Refines decision 8.** A seeded function called with no installation id is a render error naming it; a template that calls none still renders without one. See [logs/rfc-0065-p1.md](../logs/rfc-0065-p1.md) (decision 8, attempt 1, 2026-11-29T20:18:45Z). |
 
 ## 12. Phasing
 
 - **P1 — the functions and their floor.** The four functions and their
   derivation, the floor check in `release verify` and at load, the docs and a
   changelog entry. Decisions 1–10.
+  *(2026-11-29: P1 was built.)*

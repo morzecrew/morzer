@@ -261,3 +261,72 @@ func (m *Manifest) ResolveHealthChecks(params Parameters, profiles []string) ([]
 	}
 	return out, nil
 }
+
+// DerivingFunctions are the configuration-template functions whose values
+// derive from the installation (RFC 0065), and so need
+// DerivedValuesMinManagerVersion.
+var DerivingFunctions = []string{"hash", "intRange", "pick", "shuffle"}
+
+// DerivedValueCalls names the deriving functions a configuration template
+// calls, in any template the file defines, sorted. The renderer is an adapter
+// this package cannot import, so the tree is parsed without checking function
+// names. A template that does not parse calls none here: the syntax check is
+// what reports it.
+func DerivedValueCalls(name string, raw []byte) []string {
+	trees := map[string]*tparse.Tree{}
+	t := tparse.New(name)
+	t.Mode = tparse.SkipFuncCheck
+	if _, err := t.Parse(string(raw), "", "", trees); err != nil {
+		return nil
+	}
+	var found []string
+	var walk func(tparse.Node)
+	walk = func(node tparse.Node) {
+		switch n := node.(type) {
+		case *tparse.ListNode:
+			if n != nil {
+				for _, child := range n.Nodes {
+					walk(child)
+				}
+			}
+		case *tparse.ActionNode:
+			walk(n.Pipe)
+		case *tparse.IfNode:
+			walk(n.Pipe)
+			walk(n.List)
+			walk(n.ElseList)
+		case *tparse.RangeNode:
+			walk(n.Pipe)
+			walk(n.List)
+			walk(n.ElseList)
+		case *tparse.WithNode:
+			walk(n.Pipe)
+			walk(n.List)
+			walk(n.ElseList)
+		case *tparse.PipeNode:
+			if n != nil {
+				for _, cmd := range n.Cmds {
+					walk(cmd)
+				}
+			}
+		case *tparse.CommandNode:
+			for _, arg := range n.Args {
+				walk(arg)
+			}
+		case *tparse.ChainNode:
+			walk(n.Node)
+		case *tparse.TemplateNode:
+			walk(n.Pipe)
+		case *tparse.IdentifierNode:
+			if slices.Contains(DerivingFunctions, n.Ident) {
+				found = append(found, n.Ident)
+			}
+		}
+	}
+	walk(t.Root)
+	for _, tree := range trees {
+		walk(tree.Root)
+	}
+	slices.Sort(found)
+	return slices.Compact(found)
+}
