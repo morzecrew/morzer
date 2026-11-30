@@ -128,10 +128,16 @@ func TestAUnitThatShadowsAnEnvSecretIsRefused(t *testing.T) {
 		_, err := checkBundle(cfg)
 		assert.ErrorContains(t, err, "PW", line)
 	}
+	reset := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PW=x\nEnvironment=\n"})
+	reset.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	reset.EnvFileVariables = map[string][]string{"web": {"PW"}}
+	_, err := checkBundle(reset)
+	assert.NoError(t, err, "an empty Environment= resets the list, so PW is no longer set")
+
 	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web + "Environment=PWD=/\n"})
 	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
 	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
-	_, err := checkBundle(cfg)
+	_, err = checkBundle(cfg)
 	assert.NoError(t, err, "a variable the env file does not set")
 
 	got, err := (&Runtime{}).ReadBundle("demo", cfg.WorkingDir, []string{"demo-web.container"})

@@ -153,3 +153,30 @@ Environment=PW=from-unit
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "wins over the env file")
 }
+
+// An empty Environment= resets the list, as systemd's lists reset: a unit that
+// sets a variable and then empties the list leaves the env file's value in
+// force, so it is not refused (#464).
+func TestQuadletAnEmptyEnvironmentResetsTheList(t *testing.T) {
+	requirePodman(t)
+	ctx := context.Background()
+	pullPodman(t, quadletBusybox)
+	rt, cfg := quadletProject(t, map[string]string{
+		"app.container": fmt.Sprintf(`[Container]
+Image=%s
+RunInit=true
+Exec=sh -c "while true; do sleep 1; done"
+Environment=PW=from-unit
+Environment=
+`, quadletBusybox),
+	})
+	envFile := filepath.Join(t.TempDir(), "app.env")
+	require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine("PW", "from-env-file")+"\n"), 0o600))
+	cfg.EnvFiles = map[string]string{"app": envFile}
+	cfg.EnvFileVariables = map[string][]string{"app": {"PW"}}
+
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}), "a unit whose list was reset was refused")
+	res, err := rt.Exec(ctx, cfg, "app", []string{"sh", "-c", `printf %s "$PW"`})
+	require.NoError(t, err)
+	assert.Equal(t, "from-env-file", res.Stdout, "the empty Environment= did not reset the list")
+}

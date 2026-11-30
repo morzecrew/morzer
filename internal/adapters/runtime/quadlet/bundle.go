@@ -64,11 +64,17 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 }
 
 // environmentNames is the variables a container unit's Environment= lines set,
-// sorted. systemd takes several assignments a line, each quoted or not.
+// sorted. systemd takes several assignments a line, each quoted or not, and an
+// empty line resets the list, which Podman follows (logs/rfc-0064-p1.md).
 func (u unitFile) environmentNames() []string {
 	var out []string
 	for _, line := range u.values("Container", "Environment") {
-		for _, word := range systemdWords(line) {
+		words := systemdWords(line)
+		if len(words) == 0 {
+			out = nil
+			continue
+		}
+		for _, word := range words {
 			if name, _, ok := strings.Cut(word, "="); ok && !slices.Contains(out, name) {
 				out = append(out, name)
 			}
