@@ -318,6 +318,11 @@ func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.
 func (r *Runtime) resolveEnvironment(cfg ports.RuntimeConfig) (map[string][]ports.ResolvedVariable, error) {
 	values := map[string]map[string]*string{}
 	for service, path := range cfg.EnvFiles {
+		// A service the configuration does not run, as one behind an
+		// inactive profile, is not in what the runtime resolves.
+		if services := r.ValidateResult.Services; len(services) > 0 && !slices.Contains(services, service) {
+			continue
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {

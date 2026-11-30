@@ -24,10 +24,14 @@ func strp(s string) *string { return &s }
 // checks missed would: nothing starts, and the refusal names the service, the
 // variable and the secret, and no value.
 func TestAnApplyRefusesAVariableSetOverItsEnvSecret(t *testing.T) {
-	for name, override := range map[string]*string{
-		"another value": strp("from-the-compose-file"),
-		"a bare name":   nil,
+	for name, tc := range map[string]struct {
+		override *string
+		says     string
+	}{
+		"another value": {strp("from-the-compose-file"), "app gets DB_PASSWORD with another value than secret db_password"},
+		"a bare name":   {nil, "app takes DB_PASSWORD from the runtime's own environment, not from secret db_password"},
 	} {
+		override := tc.override
 		t.Run(name, func(t *testing.T) {
 			h := onEnvRelease(t)
 			holdSecret(h)
@@ -39,7 +43,7 @@ func TestAnApplyRefusesAVariableSetOverItsEnvSecret(t *testing.T) {
 			msg := err.Error()
 			assert.Contains(t, msg, "app")
 			assert.Contains(t, msg, "DB_PASSWORD")
-			assert.Contains(t, msg, "db_password")
+			assert.Contains(t, msg, tc.says)
 			assert.NotContains(t, msg, leaked)
 			assert.NotContains(t, msg, "from-the-compose-file")
 			assert.NotContains(t, h.Runtime.Calls, "Up", "something started before the check")
