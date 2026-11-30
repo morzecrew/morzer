@@ -278,6 +278,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 			checks = append(checks,
 				d.checkVolumeHelperImage(inst, rel),
 				d.checkVolumeCoverage(inst, rel),
+				d.checkEnvDelivered(inst, rel),
 			)
 			if d.Backup != nil {
 				checks = append(checks, d.checkBackupGrowth(inst, rel))
