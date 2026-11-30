@@ -11,8 +11,10 @@ import (
 // fails at `backup target add` rather than at the nightly backup.
 func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 	for _, ok := range []string{"socks5h://127.0.0.1:1080", "socks5://[::1]:1080", "http://proxy.lan:8080"} {
-		_, err := ParseProxy(ok)
-		assert.NoError(t, err, ok)
+		t.Run(ok, func(t *testing.T) {
+			_, err := ParseProxy(ok)
+			assert.NoError(t, err)
+		})
 	}
 	for raw, want := range map[string]string{
 		"https://proxy.lan:8443":        "scheme",
@@ -22,9 +24,11 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 		"http://127.0.0.1:8080/path":    "path",
 		"not a url":                     "not a proxy URL",
 	} {
-		_, err := ParseProxy(raw)
-		require.Error(t, err, raw)
-		assert.Contains(t, AsError(err).Message, want, raw)
+		t.Run(raw, func(t *testing.T) {
+			_, err := ParseProxy(raw)
+			require.Error(t, err)
+			assert.Contains(t, AsError(err).Message, want)
+		})
 	}
 
 	base := Installation{SchemaVersion: InstallationSchemaVersion, ID: "inst_01", Product: "demo"}
@@ -41,14 +45,16 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 		"a bad secret":     {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"Not A Name"}}, want: "not a secret name"},
 		"sync's proxy":     {sync: SyncConfig{Target: "file:///srv/s", Proxy: []string{"socks5h://a:1"}}, want: "sync.proxies"},
 	} {
-		inst := base
-		if c.target.URL != "" {
-			inst.Backup.Targets = []BackupTargetConfig{c.target}
-		}
-		inst.Sync = c.sync
-		err := inst.Validate()
-		require.Error(t, err, name)
-		assert.Contains(t, err.Error(), c.want, name)
+		t.Run(name, func(t *testing.T) {
+			inst := base
+			if c.target.URL != "" {
+				inst.Backup.Targets = []BackupTargetConfig{c.target}
+			}
+			inst.Sync = c.sync
+			err := inst.Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), c.want)
+		})
 	}
 
 	ok := base
@@ -63,18 +69,20 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 // Decision 4: a login in a proxy URL is refused so it is never written out, so
 // no refusal of one prints it, however malformed the rest is.
 func TestARefusedProxyURLNeverPrintsItsLogin(t *testing.T) {
-	for _, raw := range []string{
-		"socks5h://relay:s3cr3t@127.0.0.1",        // no port
-		"socks5h://relay:s3cr3t@:1080",            // no host
-		"socks5h:relay:s3cr3t@127.0.0.1:1080",     // opaque
-		"socks5h://re lay:s3cr3t@127.0.0.1:1080",  // does not parse
-		"ftp://relay:s3cr3t@127.0.0.1:1080",       // bad scheme
-		"socks5h://relay:s3cr3t@127.0.0.1:1080/p", // a path too
-		"socks5h://relay:s3cr3t@127.0.0.1:1080",
+	for name, raw := range map[string]string{
+		"no port":         "socks5h://relay:s3cr3t@127.0.0.1",
+		"no host":         "socks5h://relay:s3cr3t@:1080",
+		"opaque":          "socks5h:relay:s3cr3t@127.0.0.1:1080",
+		"does not parse":  "socks5h://re lay:s3cr3t@127.0.0.1:1080",
+		"a bad scheme":    "ftp://relay:s3cr3t@127.0.0.1:1080",
+		"a path too":      "socks5h://relay:s3cr3t@127.0.0.1:1080/p",
+		"otherwise valid": "socks5h://relay:s3cr3t@127.0.0.1:1080",
 	} {
-		_, err := ParseProxy(raw)
-		require.Error(t, err, raw)
-		e := AsError(err)
-		assert.NotContains(t, e.Message+" "+e.Hint, "s3cr3t", raw)
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseProxy(raw)
+			require.Error(t, err)
+			e := AsError(err)
+			assert.NotContains(t, e.Message+" "+e.Hint, "s3cr3t")
+		})
 	}
 }
