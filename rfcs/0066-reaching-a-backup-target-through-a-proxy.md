@@ -123,6 +123,13 @@ the proxy for both SOCKS forms, so the store's name is not looked up locally;
 the docs recommend `socks5h`, which says so. `https://` proxies and anything
 else are refused when the target is added or the setting is set.
 
+The store's endpoint must use TLS when a proxy is set. Through a proxy, a
+plain `http://` endpoint lets the proxy read every request, and answer a
+write it never forwarded with a success the client cannot tell from the
+store's. Over TLS the proxy only carries bytes it cannot read or forge. So a
+target, or `sync.target`, whose credentials name an `http://` endpoint is
+refused with a proxy, when it is added and when it is read.
+
 ### 5.3 Proxy credentials
 
 `--proxy-credentials <secret>`, and `sync.proxy_credentials`, name a secret
@@ -172,11 +179,12 @@ it.
 
 - **The setting.** `--proxy` is recorded, listed, exported and imported. It
   is refused with an unsupported scheme, with credentials in the URL, on a
-  `file://` or `ssh://` target, and without `--target` on a reader. The
+  `file://` or `ssh://` target, beside an `http://` endpoint, and without
+  `--target` on a reader. The
   23 → 24 → 25 migration loads an older installation. Red today: the flag is
   unknown.
-- **Through a real proxy.** A docker test runs RustFS behind a SOCKS5 proxy
-  and behind an HTTP CONNECT proxy, on a network where the test process
+- **Through a real proxy.** A docker test runs RustFS, over TLS, behind a
+  SOCKS5 proxy and behind an HTTP CONNECT proxy, on a network where the test process
   cannot reach RustFS directly. Push, list, verify, fetch, prune, a fleet row,
   an attestation and the desired-state fetch all succeed through the proxy.
 - **Fail closed.** With the proxy stopped, each of those fails and names the
@@ -205,8 +213,10 @@ it.
 
 ## 9. Risks
 
-- **A proxy that misreports success.** A proxy that answers but does not
-  forward fails each request as the store would; nothing is lost.
+- **A proxy that misreports success.** Over TLS, a proxy that answers but
+  does not forward fails each request as an unreachable store would, and
+  nothing is lost. Over plain `http://` it could forge a success, which is
+  why §5.2 refuses that combination.
 - **A target added without the proxy by mistake.** Its requests go direct,
   as they do today. `backup target list` shows the proxy for each target so
   the difference is visible.
@@ -232,7 +242,8 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 9 | `ASSUMED` | `--proxy` without `--target` on a reader is refused, as `--prefix-only` and `--credentials-file` are: a configured target carries its own. |
 | 10 | `ASSUMED` | **Phasing.** One PR, with its docs and changelog entry. |
 | 11 | `ASSUMED` | **Refines decisions 4 and 6.** On a machine with no installation, where no secret store exists, the `--credentials-file` document may carry `proxy_username` and `proxy_password` for `--proxy`, so a rebuild can reach the target through an authenticated proxy. |
+| 12 | `ASSUMED` | **Refines decision 3.** With a proxy, the store's endpoint must use TLS: a plain `http://` endpoint is refused when the target is added and when it is read, since the proxy could read the requests and forge a successful write. |
 
 ## 12. Phasing
 
-- **P1 — a proxy per `s3://` target and for `sync.target`.** Decisions 1–11.
+- **P1 — a proxy per `s3://` target and for `sync.target`.** Decisions 1–12.
