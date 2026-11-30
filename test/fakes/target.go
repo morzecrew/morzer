@@ -50,9 +50,9 @@ type BackupTarget struct {
 	// which listings a command made.
 	ListableUnder string
 
-	// Routes are the proxies the last request through any came with,
-	// logins resolved, as the adapter would be handed them (RFC 0066), and
-	// Credentials the target's own that request came with.
+	// Routes are the proxies the last request came with, none for a
+	// direct one, logins resolved, as the adapter would be handed them
+	// (RFC 0066), and Credentials the target's own that request came with.
 	Routes      []ports.ProxyRoute
 	Credentials ports.TargetCredentials
 
@@ -199,12 +199,12 @@ func (t *BackupTarget) Object(key string) ([]byte, bool) {
 // store namespaces the map by target path, so one fake can answer for several
 // configured targets the way a real adapter does.
 func (t *BackupTarget) store(ctx context.Context, ref ports.TargetRef) blob.Store {
+	t.mu.Lock()
+	t.Routes, t.Credentials = ref.Proxies, ref.Credentials
+	t.mu.Unlock()
 	// A real adapter reports the proxy that carried each request (RFC
 	// 0066); this one reports the first, which is the one that answers.
 	if len(ref.Proxies) > 0 {
-		t.mu.Lock()
-		t.Routes, t.Credentials = ref.Proxies, ref.Credentials
-		t.mu.Unlock()
 		if observe := ports.ProxyObserverFrom(ctx); observe != nil {
 			observe(1, ref.Proxies[0].URL, false)
 		}
