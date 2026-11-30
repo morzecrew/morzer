@@ -131,3 +131,24 @@ func TestAStartGoesAheadWhenTheNetworksCannotBeChecked(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+// The check is a snapshot, and a container that attaches after it still fails
+// the start half-way. What holds is that the undo gets past what that leaves:
+// update brings the previous release back up reconnecting, as config set's
+// undo does (#474).
+func TestAFailedUpdateReconnectsWhenItBringsThePreviousReleaseBack(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	ups := len(h.Runtime.UpOptions)
+
+	h.Health.FailingWaits = 1
+	result, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: stageRecoverableUpgradeSource(t, h)})
+	require.Error(t, err)
+	require.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+
+	require.Len(t, h.Runtime.UpOptions, ups+2, "1.3.0 was brought up and 1.2.0 was not brought back")
+	assert.False(t, h.Runtime.UpOptions[ups].Reconnect, "the forward start reconnected")
+	assert.True(t, h.Runtime.UpOptions[ups+1].Reconnect, "the undo brought 1.2.0 back without reconnecting")
+}
