@@ -205,3 +205,49 @@ proposal: ASSUMED — a task and a settings re-apply are refused the same way; a
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `ports.NetworkInspector.NetworkAttachments(ctx, cfg, services)` and
+  `ports.NetworkAttachment`; the Compose adapter runs `--dry-run up --detach`
+  of the same services with `COMPOSE_PROGRESS=json`, reads each `Network
+  <name> Removing` line in JSON or plain, inspects those networks, and
+  reports every attached container `compose ps --all` does not list. A
+  project it cannot list fails the call rather than naming its own. The fake
+  answers from `Attachments`. Quadlet implements neither.
+- `UpOptions.RemoveFirst`: Compose runs `rm --stop --force <services>` before
+  the up. Set by config apply's compensation only; `restart --recreate` and
+  the forward re-create pass false.
+- `refuseForeignAttachments` in `ops`: a `RuntimeError` naming each container
+  and network, hinting at the disconnect and that no container was touched;
+  a runtime that cannot answer leaves a detail line and the start goes ahead.
+  Called from config apply's `recreate-services` with its services, marking
+  the step refused so the undo re-creates nothing, and from
+  `validate-runtime` with the whole project.
+- Red first: the Compose adapter's tests did not compile before
+  `NetworkAttachments` existed. Four suite tests failed before the ops
+  change: `TestConfigSetRefusesANetworkAnotherProjectIsOn`,
+  `TestApplyRefusesANetworkAnotherProjectIsOn` and
+  `TestUpdateRefusesANetworkAnotherProjectIsOn` with no error, and
+  `TestAFailedConfigSetRemovesTheContainersBeforePuttingThemBack` with the
+  undo not removing first. The update test then failed a second way with the
+  check before the first start, which moved it to `validate-runtime`
+  (attempt 1 above). The docker test reproduces the wedge itself before
+  showing `RemoveFirst` gets past it.
+- Twelve sabotage runs, each red, each file restored from git: `Up` ignoring
+  `RemoveFirst` (the unit test and the docker test), the undo without it, a
+  refusal that never refuses, the project's own containers counted as
+  another's (the unit test and the docker test), plain progress unread,
+  config set unchecked, `validate-runtime` unchecked, a failure to list the
+  project's containers swallowed, the refusal not marked, and a runtime that
+  cannot answer refusing the start.
+- `go test ./...` passes, and with the docker tag the Compose runtime,
+  re-create and start contracts, `TestComposeUp*` and both new docker tests
+  pass against Docker 29.7.2 and Compose 5.5.1.
+- `go vet` with and without the docker tag, golangci-lint (0 issues; with the
+  docker tag, only the issues `prune_images_docker_test.go` and
+  `env_delivery_docker_test.go` already had), `just docs-check` (52 pages,
+  184 checks), runtimecheck (19 known mentions, 0 runtime branches) and the
+  changelog validator (220) pass.
+
+**Drift count: 0.**
