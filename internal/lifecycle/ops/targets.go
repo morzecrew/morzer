@@ -87,6 +87,8 @@ func (d *Deps) proxyRoutes(
 			WithHint("give one --proxy-credentials per --proxy, in the same order")
 	}
 	routes := make([]ports.ProxyRoute, len(proxies))
+	// Read once for every login: each read decrypts the whole store.
+	var set *domain.SecretSet
 	for n, raw := range proxies {
 		u, err := domain.ParseProxy(raw)
 		if err != nil {
@@ -96,7 +98,17 @@ func (d *Deps) proxyRoutes(
 		if n >= len(logins) || logins[n] == "" {
 			continue
 		}
-		user, pass, err := d.proxyLogin(ctx, logins[n])
+		if set == nil {
+			if d.Secrets == nil {
+				return nil, domain.Internal(nil, "a proxy names a login but no secret store was wired")
+			}
+			loaded, err := d.Secrets.Load(ctx)
+			if err != nil {
+				return nil, domain.BackupError(err, "cannot read a proxy's login")
+			}
+			set = &loaded
+		}
+		user, pass, err := d.proxyLogin(*set, logins[n])
 		if err != nil {
 			return nil, err
 		}
@@ -105,15 +117,8 @@ func (d *Deps) proxyRoutes(
 	return routes, nil
 }
 
-// proxyLogin reads a proxy's `user:password` out of the secret store.
-func (d *Deps) proxyLogin(ctx context.Context, name string) (string, string, error) {
-	if d.Secrets == nil {
-		return "", "", domain.Internal(nil, "a proxy names a login but no secret store was wired")
-	}
-	set, err := d.Secrets.Load(ctx)
-	if err != nil {
-		return "", "", domain.BackupError(err, "cannot read a proxy's login")
-	}
+// proxyLogin reads a proxy's `user:password` out of the secret set.
+func (d *Deps) proxyLogin(set domain.SecretSet, name string) (string, string, error) {
 	secret, ok := set.Get(name)
 	if !ok {
 		return "", "", domain.BackupError(domain.ErrNotFound,
