@@ -1,7 +1,9 @@
 # RFC 0067 — Env-secret delivery checked against the runtime
 
-- **Status:** 📝 Draft — Proposed 2026-11-30 from #466, and ruled by the
-  author the same day: decisions 1–6 as recommended. One PR builds it.
+- **Status:** ✅ Complete — P1 built 2026-11-30. Decisions 10–20 record what
+  the build settled, from [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md).
+  ~~📝 Draft —~~ Proposed 2026-11-30 from #466, and ruled by the author the
+  same day: decisions 1–6 as recommended. ~~One PR builds it.~~
 - **Scope:** A check, before any service starts, that each variable an `env`
   secret delivers (RFC 0064) resolves in the runtime's own configuration to
   the secret's value, compared by fingerprint, and the same check in
@@ -189,7 +191,19 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 7 | `ASSUMED` | A delivered variable that doesn't resolve at all is a mismatch, as one with another value is. |
 | 8 | `ASSUMED` | **Phasing.** One PR, both runtimes, with its docs and changelog entry. |
 | 9 | `ASSUMED` | **Refines decision 2.** The check compares full SHA-256 digests of the resolved value and the secret, held in memory and never printed. The 12-character fingerprint is only what a message shows, since 48 bits would let another value pass. |
+| 10 | `ASSUMED` | *(2026-11-30, from the plan of P1)* **Departs from §5.1.** A bare Quadlet `--env NAME` naming a delivered variable is a mismatch outright: its value at start comes from the user manager's environment, which can't be read reliably at `validate-runtime`. RFC 0064 row 42 already refuses it statically. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 1, attempt 1, 2026-11-30T16:06:47Z). |
+| 11 | `ASSUMED` | *(2026-11-30, from the plan of P1)* **Refines decision 3.** The refusal is a validation error, `ErrValidation`. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 3, attempt 1, 2026-11-30T16:06:47Z). |
+| 12 | `ASSUMED` | *(2026-11-30, from the plan of P1)* **Refines decision 9.** The secrets' digests come from the secret store's loaded values, digested at the check and dropped. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 9, attempt 1, 2026-11-30T16:06:47Z). |
+| 13 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 4.** Before `Rendered.Config` leaves the Compose adapter, the value of every variable an env file delivers, in every service's environment, is replaced by `sha256:` and its fingerprint; nothing else changes. `compose config` inlines every env file, so the raw output held the secrets. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 4, attempt 1, 2026-11-30T16:12:57Z). |
+| 14 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 1.** The Quadlet `Validate` stages each service's env-file drop-in for the generator's dry run, so it prints the command Podman runs. On Podman 6.1.1 the drop-in's `--env-file` comes after the unit's own, and every `Environment=` is an `--env`. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 1, attempt 1, 2026-11-30T16:12:57Z). |
+| 15 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Departs from decision 1 on two paths.** `config apply`'s re-creates and `morzer restart` ran no `Validate`. They now validate once before re-creating, and only on an installation with an env file. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 3, attempt 1, 2026-11-30T16:12:57Z). |
+| 16 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 3.** The bring-back after a failed update, and a restore's restart of what it stopped, are not checked. They up what ran before, and refusing there would leave the product down. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 3, attempt 1, 2026-11-30T16:12:57Z). |
+| 17 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 7.** An optional secret that is unset delivers nothing and is not checked; the image's own default applies. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 7, attempt 1, 2026-11-30T16:12:57Z). |
+| 18 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines row 11.** The secret commands exit 2 with the refusal. An operation run by the engine (`apply`, `update`, `rollback`) reports it inside its compensated failure, exit 11, as it does every step after the render. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 3, attempt 1, 2026-11-30T16:17:16Z). |
+| 19 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 5.** RFC 0064's static Quadlet checks don't read `PodmanArgs=`, which the generator copies into `podman run`. The runtime check is what refuses a delivered variable set there; measured on Podman 6.1.1, the container gets that value. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 5, attempt 1, 2026-11-30T16:35:02Z). |
+| 20 | `ASSUMED` | *(2026-11-30, from the build of P1)* **Refines decision 3.** A refused re-create's compensation puts the secrets back and re-creates nothing, as `config apply`'s `recreate-services` already does after a refusal. See [logs/rfc-0067-p1.md](../logs/rfc-0067-p1.md) (decision 3, attempt 1, 2026-11-30T16:35:02Z). |
 
 ## 12. Phasing
 
 - **P1 — the check on both runtimes, and in `doctor`.** Decisions 1–9.
+  *(2026-11-30: P1 was built.)*
