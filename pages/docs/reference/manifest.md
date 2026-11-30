@@ -1324,7 +1324,9 @@ one.
   `services`, two secrets giving one service the same variable, a Compose
   service whose `<PRODUCT>_ENV_FILE_<SERVICE>` no file interpolates, and one
   whose `environment:` sets the same variable, its own or one it `extends`,
-  which would win over the file even when empty. It also refuses the long `env_file:` form with
+  which would win over the file even when empty. A service that takes such a
+  secret and `extends` one in a file `verify` cannot read, outside the bundle,
+  absolute or interpolated, is refused too, since what it inherits is unknown. It also refuses the long `env_file:` form with
   `format: raw`, which would keep the quotes the file is written with, or with
   `required: false`, which would start the service without its secret while
   the file is missing.

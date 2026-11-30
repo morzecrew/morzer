@@ -61,3 +61,17 @@ func TestARawReadOfAnotherServicesEnvFileIsRefused(t *testing.T) {
 	assert.Contains(t, problems, `service "app" reads DEMO_ENV_FILE_DB with format: raw, which keeps the quotes the env file is written with`)
 	assert.Contains(t, problems, `service "db" reads DEMO_ENV_FILE_APP with required: false, which starts it without its secret while the file is missing`)
 }
+
+// What an extends verify cannot follow could set a delivered variable, so a
+// service that takes an env secret and extends one is refused rather than
+// accepted unread (#464).
+func TestAnUnfollowedExtendsOnAnEnvServiceIsRefused(t *testing.T) {
+	rel, schema := envRelease(map[string]string{"app": "PW"})
+	read := ports.BundleFiles{
+		NamesEnvFiles: true, Services: []string{"app", "web"}, ExtendsUnread: []string{"app", "web"},
+		EnvFiles: map[string][]ports.EnvFileEntry{"app": {{Path: "${DEMO_ENV_FILE_APP}"}}},
+	}
+	problems := envFileProblems(rel, schema, read, "")
+	assert.Len(t, problems, 1, "web takes no env secret, so its extends is no concern here")
+	assert.Contains(t, problems[0], `service "app" extends a service in a file verify cannot read`)
+}

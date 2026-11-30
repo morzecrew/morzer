@@ -95,9 +95,12 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	}
 	for _, name := range order {
 		for service := range defs.files[name] {
-			environment, envFiles, err := defs.resolve(name, service, map[string]bool{})
+			environment, envFiles, unread, err := defs.resolve(name, service, map[string]bool{})
 			if err != nil {
 				return ports.BundleFiles{}, err
+			}
+			if unread && !slices.Contains(out.ExtendsUnread, service) {
+				out.ExtendsUnread = append(out.ExtendsUnread, service)
 			}
 			for _, v := range environment {
 				if out.Environment == nil {
@@ -119,6 +122,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	for service := range out.Environment {
 		slices.Sort(out.Environment[service])
 	}
+	slices.Sort(out.ExtendsUnread)
 	out.Services = slices.Sorted(maps.Keys(services))
 	out.Variables = slices.Sorted(maps.Keys(variables))
 	out.Volumes = slices.Sorted(maps.Keys(volumes))
@@ -134,10 +138,15 @@ type extendable struct {
 
 // resolve is a service's `environment:` names and `env_file:` entries with
 // what it extends merged in, as Compose merges them.
-func (e extendable) resolve(file, service string, visiting map[string]bool) ([]string, []ports.EnvFileEntry, error) {
+//
+// unread says an extends on the way could not be followed, so what it would
+// have merged in is unknown.
+func (e extendable) resolve(file, service string, visiting map[string]bool) (
+	environment []string, envFiles []ports.EnvFileEntry, unread bool, err error,
+) {
 	key := file + "\x00" + service
 	if visiting[key] {
-		return nil, nil, nil
+		return nil, nil, false, nil
 	}
 	visiting[key] = true
 
@@ -145,19 +154,19 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) ([]s
 	if !ok {
 		raw, err := e.dir.ReadFile(file)
 		if err != nil {
-			return nil, nil, domain.ValidationError(err, "cannot read %s, which a service extends", file)
+			return nil, nil, false, domain.ValidationError(err, "cannot read %s, which a service extends", file)
 		}
 		var doc map[string]any
 		if err := yaml.Unmarshal(raw, &doc); err != nil {
-			return nil, nil, domain.ValidationError(err, "%s is not a Compose file", file).
+			return nil, nil, false, domain.ValidationError(err, "%s is not a Compose file", file).
 				WithHint("%s", yaml.FormatError(err, false, true))
 		}
 		services, _ = doc["services"].(map[string]any)
 		e.files[file] = services
 	}
 	def, _ := services[service].(map[string]any)
-	environment := environmentNames(def["environment"])
-	envFiles := envFileEntries(def["env_file"])
+	environment = environmentNames(def["environment"])
+	envFiles = envFileEntries(def["env_file"])
 
 	base, baseFile := "", file
 	switch ext := def["extends"].(type) {
@@ -168,24 +177,24 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) ([]s
 		if f, ok := ext["file"].(string); ok {
 			next := path.Join(path.Dir(file), f)
 			if strings.Contains(f, "$") || next == ".." || strings.HasPrefix(next, "../") || path.IsAbs(f) {
-				return environment, envFiles, nil
+				return environment, envFiles, true, nil
 			}
 			baseFile = next
 		}
 	}
 	if base == "" {
-		return environment, envFiles, nil
+		return environment, envFiles, false, nil
 	}
-	inherited, inheritedFiles, err := e.resolve(baseFile, base, visiting)
+	inherited, inheritedFiles, unread, err := e.resolve(baseFile, base, visiting)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	for _, v := range inherited {
 		if !slices.Contains(environment, v) {
 			environment = append(environment, v)
 		}
 	}
-	return environment, append(envFiles, inheritedFiles...), nil
+	return environment, append(envFiles, inheritedFiles...), unread, nil
 }
 
 // envFileEntries is a service's `env_file:` in its spellings: a path, a list

@@ -712,6 +712,11 @@ type BundleFiles struct {
 	// `env_file:`, even when empty (RFC 0064 decision 14).
 	Environment map[string][]string
 
+	// ExtendsUnread are the services that extend one in a file the reader
+	// could not follow: outside the bundle, absolute, or interpolated. What
+	// they inherit is unknown, Environment and EnvFiles included.
+	ExtendsUnread []string
+
 	// NamesEnvFiles says the files name each service's env file themselves,
 	// through <PRODUCT>_ENV_FILE_<SERVICE>, so EnvFiles is what verify
 	// checks. A runtime whose own unit names the file leaves it false.

@@ -693,6 +693,14 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		if !slices.Contains(read.Services, service) {
 			continue
 		}
+		// What it inherits could set a delivered variable and win, and is
+		// not known: refused rather than accepted unread.
+		if slices.Contains(read.ExtendsUnread, service) {
+			problems = append(problems, fmt.Sprintf(
+				"%sservice %q extends a service in a file verify cannot read, outside the bundle, absolute or "+
+					"interpolated, whose environment could override the secrets it takes as variables",
+				label, service))
+		}
 		for _, decl := range byService[service] {
 			if slices.Contains(read.Environment[service], decl.Env) {
 				problems = append(problems, fmt.Sprintf(

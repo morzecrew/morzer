@@ -157,6 +157,7 @@ func TestReadBundleResolvesExtends(t *testing.T) {
 	assert.Equal(t, []ports.EnvFileEntry{{Path: "${DEMO_ENV_FILE_WEB}", Variables: []string{"DEMO_ENV_FILE_WEB"}}}, got.EnvFiles["web"],
 		"an inherited env_file is the service's too")
 	assert.Empty(t, got.Environment["far"], "a file outside the bundle is not read")
+	assert.Equal(t, []string{"far"}, got.ExtendsUnread, "and the service says so")
 	assert.NotContains(t, got.Services, "common", "a file only extended defines no service of the project")
 }
 
