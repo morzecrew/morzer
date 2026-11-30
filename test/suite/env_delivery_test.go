@@ -155,3 +155,23 @@ func TestASecretOnlyConfigApplyRefusesAVariableSetOverItsEnvSecret(t *testing.T)
 	got, _ := storedSecret(t, h, "db_password")
 	assert.Equal(t, leaked, got, "the refused change was kept")
 }
+
+// TestDoctorFailsWhenTheRuntimeRefusesTheConfiguration: a validation refusal,
+// such as a unit's Environment= naming a delivered variable, is a failure;
+// a runtime that cannot answer is only a warning (#471).
+func TestDoctorFailsWhenTheRuntimeRefusesTheConfiguration(t *testing.T) {
+	h := onEnvRelease(t)
+	holdSecret(h)
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+
+	for want, failure := range map[events.CheckStatus]error{
+		events.CheckFail: domain.ValidationError(nil, "a unit sets DB_PASSWORD over its env file"),
+		events.CheckWarn: domain.RuntimeError(nil, "cannot connect to the Docker daemon"),
+	} {
+		h.Runtime.Fail = map[string]error{"Validate": failure}
+		report, err := ops.Doctor(context.Background(), h.Deps)
+		require.NoError(t, err)
+		assert.Equal(t, string(want), findCheck(t, report, "secrets.env-delivered").Status, "%v", failure)
+	}
+}

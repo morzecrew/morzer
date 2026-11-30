@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -142,8 +143,13 @@ func (d *Deps) checkEnvDelivered(inst domain.Installation, rel domain.Release) p
 			}
 			rendered, err := d.Runtime.Validate(ctx, cfg)
 			if err != nil {
-				return preflight.Warn("", "cannot resolve the runtime's configuration: %s",
-					domain.AsError(err).Message)
+				// A configuration the runtime refuses is what this check is
+				// about; a runtime that cannot answer only leaves it unknown.
+				e := domain.AsError(err)
+				if errors.Is(err, domain.ErrValidation) {
+					return preflight.Fail(e.Hint, "%s", e.Message)
+				}
+				return preflight.Warn("", "cannot resolve the runtime's configuration: %s", e.Message)
 			}
 			if err := d.checkEnvDeliveryOf(ctx, rel, cfg, rendered); err != nil {
 				e := domain.AsError(err)
