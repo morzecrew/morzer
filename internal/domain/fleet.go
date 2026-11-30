@@ -197,7 +197,8 @@ func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
 	out := &FleetSync{
 		Enabled: c.Enabled, AuthorityKeyID: MinisignKeyID(c.Authority),
 		Applied: doc(c.Applied), Refused: doc(c.Refused),
-		Interval: c.SyncInterval().String(),
+		// As the timer runs it: both back ends render whole seconds (#473).
+		Interval: c.SyncInterval().Truncate(time.Second).String(),
 	}
 	if c.LastFetch != nil {
 		fetch := *c.LastFetch
@@ -381,9 +382,12 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		Sync:         fleetSync(in.Installation.Sync, in.Installation.Pending),
 		FactsDigest:  boundedText(in.FactsDigest),
 		PublishedAt:  in.PublishedAt,
-		// Bounded: it comes from installation.yaml, which an operator can
-		// hand-edit.
-		FleetSchedule: boundedText(in.Installation.Policy.EffectiveFleetSchedule()),
+	}
+	// Only while the fleet timer is installed, which a configured target
+	// decides: a row published by hand claims no cadence (#473). Bounded: it
+	// comes from installation.yaml, which an operator can hand-edit.
+	if in.Installation.Backup.HasTargets() {
+		row.FleetSchedule = boundedText(in.Installation.Policy.EffectiveFleetSchedule())
 	}
 	if f := in.Installation.Sync.Facts; f != nil {
 		row.FactsProblem = boundedText(f.Problem)

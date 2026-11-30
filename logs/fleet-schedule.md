@@ -114,3 +114,31 @@ proposal: ASSUMED — the row's fleet_schedule is always the effective expressio
   (52 pages, 184 checks) and the changelog validator (220) pass.
 
 **Drift count: 0.**
+
+## Review of #473, 2026-11-30
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T17:44:29Z
+attempt: 2
+claim: the ruling has the row always carry the effective fleet schedule, and with no configured backup target no fleet timer is installed, so a row published by hand would claim a cadence that never runs
+evidence: internal/lifecycle/ops/settings.go:1262
+action: decided
+proposal: ASSUMED — refines the third ruling: the row carries fleet_schedule only while the fleet timer is installed, that is while a backup target is configured; absent then means the row is published only by hand
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T17:44:29Z
+attempt: 2
+claim: the row reports sync.interval as parsed, and both timer back ends run it in whole seconds, so 1m500ms runs every 60 seconds while the row says 1m500ms
+evidence: internal/adapters/supervisor/systemd/systemd.go:852-857
+action: decided
+proposal: ASSUMED — the row's sync.interval is the interval the timer runs, truncated to whole seconds as both back ends render it
+```
+
+**Drift count: 0.**
