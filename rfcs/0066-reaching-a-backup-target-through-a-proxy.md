@@ -1,7 +1,7 @@
 # RFC 0066 — Reaching a backup target through a proxy
 
 - **Status:** ✅ Complete — P1 built 2026-11-30. Decisions 19–23 record what
-  the plan and the build settled, and 24–30 what the review of #472 added,
+  the plan and the build settled, and 24–32 what the review of #472 added,
   from [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md).
   ~~📝 Draft —~~ Amended 2026-11-30 after #465 was updated: a target
   may name several proxies, tried in order, and the fleet row says which one
@@ -327,6 +327,8 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 28 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 26.** A refusal prints a proxy URL's scheme only when it is one a proxy may have. Otherwise nothing before the `@` is printed, since a malformed login can hold `://`. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 26, attempt 3, 2026-11-30T18:20:58Z). |
 | 29 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 16.** Sync's proxies and logins are checked whenever either is set, so `sync.proxy_credentials` with no `sync.proxy` is refused. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 16, attempt 3, 2026-11-30T18:20:58Z). |
 | 30 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 24.** `--proxy` replaces a configured target's proxies before it is resolved, so its stored credentials still apply and the replaced proxies' logins are never read. Only when the stored credentials cannot be read is the bare URL used, through the route `--proxy` names. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 24, attempt 3, 2026-11-30T18:20:58Z). |
+| 31 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Messages about a target.** A message logged about a target scrubs every secret the target is reached with, its credentials and each proxy's password, itself, rather than relying on the log handler having seen them. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (unlisted, attempt 4, 2026-11-30T20:46:15Z). |
+| 32 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 24.** An installation that exists and cannot be read leaves its targets' proxies unknown, so an s3 target named with `--target` is refused unless `--proxy` names a route. A machine with no installation has no configured proxies, and reads as before. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 24, attempt 4, 2026-11-30T20:46:15Z). |
 
 ## 12. Phasing
 
