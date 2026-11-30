@@ -148,7 +148,7 @@ func (p *Proxy) connect(reader *bufio.Reader, conn net.Conn) (string, func() err
 		_, _ = io.WriteString(conn, "HTTP/1.1 405 Method Not Allowed\r\n\r\n")
 		return "", nil, nil, errors.New("not CONNECT")
 	}
-	if p.User != "" {
+	if p.login() {
 		want := "Basic " + base64.StdEncoding.EncodeToString([]byte(p.User+":"+p.Password))
 		if req.Header.Get("Proxy-Authorization") != want {
 			_, _ = io.WriteString(conn, "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
@@ -174,7 +174,7 @@ func (p *Proxy) socks(reader *bufio.Reader, conn net.Conn) (string, func() error
 		return "", nil, nil, err
 	}
 	want := byte(0)
-	if p.User != "" {
+	if p.login() {
 		want = 2
 	}
 	if !contains(methods, want) {
@@ -256,6 +256,9 @@ func readLogin(reader *bufio.Reader) (string, string, error) {
 	pass, err := read()
 	return user, pass, err
 }
+
+// login reports whether the proxy asks for one: either half of it set.
+func (p *Proxy) login() bool { return p.User != "" || p.Password != "" }
 
 func contains(b []byte, v byte) bool {
 	for _, x := range b {
