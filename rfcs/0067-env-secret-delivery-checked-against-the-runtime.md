@@ -106,7 +106,10 @@ comment is corrected: nothing uses it for a diff.
 ### 5.2 The check
 
 For each service and each variable an `env` secret delivers to it, the
-resolved fingerprint must equal the secret's. A mismatch, or a variable that
+resolved value's full SHA-256 must equal the secret's. The comparison uses the
+whole digest, never the 12-character fingerprint `secret list` shows: 48 bits
+would let a different value pass by matching only its first characters. The
+digests stay in memory. Messages show only the short fingerprint. A mismatch, or a variable that
 doesn't resolve at all, is an error that names the service, the variable and
 the secret, and says what usually causes it: an `environment:` entry, a later
 env file, an inherited service, or a unit's `Environment=`.
@@ -124,8 +127,9 @@ reports the same mismatches.
 
 The `compose config` output is never streamed or logged, as today, and the
 runner's scrubber still strips known values from anything it does record.
-The fingerprints are the ones `secret list` already shows, so nothing about
-a value is exposed that wasn't already.
+The digests are compared in memory and never printed. What a message shows
+is the fingerprint `secret list` already shows, so nothing about a value is
+exposed that wasn't already.
 
 ## 6. Tests
 
@@ -184,7 +188,8 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 6 | `ASSUMED` | **Floor.** None: no manifest or schema change. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
 | 7 | `ASSUMED` | A delivered variable that doesn't resolve at all is a mismatch, as one with another value is. |
 | 8 | `ASSUMED` | **Phasing.** One PR, both runtimes, with its docs and changelog entry. |
+| 9 | `ASSUMED` | **Refines decision 2.** The check compares full SHA-256 digests of the resolved value and the secret, held in memory and never printed. The 12-character fingerprint is only what a message shows, since 48 bits would let another value pass. |
 
 ## 12. Phasing
 
-- **P1 — the check on both runtimes, and in `doctor`.** Decisions 1–8.
+- **P1 — the check on both runtimes, and in `doctor`.** Decisions 1–9.
