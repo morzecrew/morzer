@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -520,4 +521,45 @@ func TestBothNamesOfAVolumeAreRemoved(t *testing.T) {
 		removed = append(removed, a[len(a)-1])
 	}
 	assert.ElementsMatch(t, []string{"demo-old", "demo-new"}, removed)
+}
+
+// scripted is a runner that runs nothing, keeps the drop-in of the copy a
+// one-shot starts, and reports that copy ended in success.
+type scripted struct {
+	dir    string
+	dropIn string
+}
+
+func (s *scripted) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
+	if slices.Contains(cmd.Argv, "start") {
+		matches, _ := filepath.Glob(filepath.Join(s.dir, "containers", "systemd", "morzer", "*", "*-run-*.container.d", dropIn))
+		if len(matches) == 1 {
+			data, _ := os.ReadFile(matches[0])
+			s.dropIn = string(data)
+		}
+	}
+	if slices.Contains(cmd.Argv, "show") {
+		return exec.Result{Stdout: "ActiveState=inactive\nSubState=dead\nResult=success\nExecMainStatus=0\n"}, nil
+	}
+	return exec.Result{}, nil
+}
+func (s *scripted) Look(name string) (string, error) { return name, nil }
+
+// Through RunOneShot, not the drop-in writer alone: the copy a migrate or a
+// task runs names the service's env file (#464).
+func TestRunOneShotHandsItsCopyTheEnvFile(t *testing.T) {
+	runtimeDir := t.TempDir()
+	runner := &scripted{dir: runtimeDir}
+	r := &Runtime{
+		runner: runner, podman: "podman", systemctl: "systemctl", generator: "generator",
+		runtimeDir: runtimeDir, runID: func() string { return "1" },
+	}
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web})
+	cfg.EnvFiles = map[string]string{"web": "/run/demo/env/web.env"}
+	cfg.EnvFileVariables = map[string][]string{"web": {"PW"}}
+
+	_, err := r.RunOneShot(context.Background(), cfg, "web", ports.RunOptions{Argv: []string{"true"}})
+	require.NoError(t, err)
+	container, _, _ := strings.Cut(runner.dropIn, "[Service]")
+	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/web.env\n", "the copy ran without the env file")
 }
