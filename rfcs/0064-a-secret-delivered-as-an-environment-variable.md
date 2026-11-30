@@ -1,7 +1,7 @@
 # RFC 0064 — A secret delivered as an environment variable
 
 - **Status:** ✅ Complete — P1 built 2026-11-29. Decisions 16–22 record what
-  the build settled and added, and 23–39 what its review found, from
+  the build settled and added, and 23–43 what its review found, from
   [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md). ~~📝 Draft —~~ Proposed
   2026-11-29 from #448, and ruled by the author the same day: decisions 1–5
   and 7 as recommended, and decision 6 left to the build. Decision 13, found
@@ -317,6 +317,10 @@ Decisions 6 and 13, left to the build.
 | 37 | `ASSUMED` | *(2026-11-30, from round 3 of the review of #464)* **Refines decision 9.** A secret's `env` may not be a name the manager sets in a migrate or a task run, applied over the env file on both runtimes: one `ServiceEnvVars` sets under the release's prefix, or one starting `MORZER_INPUT_`. The schema refuses it when it loads. Other names under the prefix stay open. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 9, attempt 4, 2026-11-30T11:20:48Z, the one-shot's own variables). |
 | 38 | `ASSUMED` | *(2026-11-30, from round 3 of the review of #464)* **Refines decisions 1 and 6.** `format: raw` and `required: false` are refused on every `env_file:` entry that names any managed env file, and a service must still name its own. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 1, attempt 4, 2026-11-30T11:20:48Z, any managed file). |
 | 39 | `ASSUMED` | *(2026-11-30, from round 3 of the review of #464)* **Refines decision 1.** The env-file checks skip a service the read files do not define, as the check that a secret's services exist does. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 1, attempt 4, 2026-11-30T11:20:48Z, a service the files hide). |
+| 40 | `ASSUMED` | *(2026-11-30, from round 4 of the review of #464)* **Refines decision 14.** The `env_file:` entries a service inherits through `extends` come before its own, as Compose applies them, measured on Compose 5.5.1, so the service's own come last and win. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 14, attempt 5, 2026-11-30T11:53:41Z, the inherited order). |
+| 41 | `ASSUMED` | *(2026-11-30, from round 4 of the review of #464)* **Refines decision 14.** A static env file's names are read as Compose reads them: a name ends at the first `=` or `:`, after an optional `export`, with whitespace and `#` comments skipped, measured on Compose 5.5.1. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 14, attempt 5, 2026-11-30T11:53:41Z, Compose's delimiters). |
+| 42 | `ASSUMED` | *(2026-11-30, from round 4 of the review of #464)* **Refines decision 14.** On Quadlet, a bare name in `Environment=` counts as setting the variable: it becomes `podman --env NAME`, which forwards the host's value over the env file, measured on Podman 6.1.1. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 14, attempt 5, 2026-11-30T11:53:41Z, a bare name). |
+| 43 | `ASSUMED` | *(2026-11-30, from round 4 of the review of #464)* **Refines decision 14.** On Quadlet, `Environment=` is split as Quadlet splits it, pinned by its generator's `--dryrun` on Podman 6.1.1: a backslash escapes the next character in and out of quotes, hex and octal escapes decode, quotes join mid-word, and a line with an escape Quadlet does not take is dropped and sets nothing. See [logs/rfc-0064-p1.md](../logs/rfc-0064-p1.md) (decision 14, attempt 5, 2026-11-30T11:53:41Z, Quadlet's splitting). |
 
 ## 12. Phasing
 
