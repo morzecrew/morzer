@@ -1335,7 +1335,7 @@ func (i Installation) Validate() error {
 		seen[parsed.Canonical()] = true
 		checkProxies(&v, field, parsed.Scheme, t.Proxies, t.ProxyCredentials)
 	}
-	if i.Sync.Target != "" || len(i.Sync.Proxy) > 0 {
+	if i.Sync.Target != "" || len(i.Sync.Proxy) > 0 || len(i.Sync.ProxyCredentials) > 0 {
 		scheme := ""
 		if parsed, err := ParseBackupTarget(i.Sync.Target); err == nil {
 			scheme = parsed.Scheme

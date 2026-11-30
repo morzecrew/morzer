@@ -37,13 +37,14 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 		sync   SyncConfig
 		want   string
 	}{
-		"a file target":    {target: BackupTargetConfig{URL: "file:///srv/b", Proxies: []string{"socks5h://127.0.0.1:1080"}}, want: "only for s3://"},
-		"an ssh target":    {target: BackupTargetConfig{URL: "ssh://u@h/b", Proxies: []string{"socks5h://127.0.0.1:1080"}}, want: "only for s3://"},
-		"a bad proxy":      {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"ftp://x:1"}}, want: "proxies[0]"},
-		"too many logins":  {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"x", "y"}}, want: "2 logins for 1 proxies"},
-		"logins, no proxy": {target: BackupTargetConfig{URL: "s3://b/p", ProxyCredentials: []string{"x"}}, want: "for no proxy"},
-		"a bad secret":     {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"Not A Name"}}, want: "not a secret name"},
-		"sync's proxy":     {sync: SyncConfig{Target: "file:///srv/s", Proxy: []string{"socks5h://a:1"}}, want: "sync.proxies"},
+		"a file target":       {target: BackupTargetConfig{URL: "file:///srv/b", Proxies: []string{"socks5h://127.0.0.1:1080"}}, want: "only for s3://"},
+		"an ssh target":       {target: BackupTargetConfig{URL: "ssh://u@h/b", Proxies: []string{"socks5h://127.0.0.1:1080"}}, want: "only for s3://"},
+		"a bad proxy":         {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"ftp://x:1"}}, want: "proxies[0]"},
+		"too many logins":     {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"x", "y"}}, want: "2 logins for 1 proxies"},
+		"logins, no proxy":    {target: BackupTargetConfig{URL: "s3://b/p", ProxyCredentials: []string{"x"}}, want: "for no proxy"},
+		"a bad secret":        {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"Not A Name"}}, want: "not a secret name"},
+		"sync's proxy":        {sync: SyncConfig{Target: "file:///srv/s", Proxy: []string{"socks5h://a:1"}}, want: "sync.proxies"},
+		"sync's logins alone": {sync: SyncConfig{ProxyCredentials: []string{"x"}}, want: "sync.proxy_credentials"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inst := base
@@ -64,6 +65,9 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 	}}
 	ok.Sync = SyncConfig{Target: "s3://b/p", Proxy: []string{"socks5h://127.0.0.1:1080"}}
 	assert.NoError(t, ok.Validate())
+
+	ok.Sync = SyncConfig{}
+	assert.NoError(t, ok.Validate(), "an installation that does not sync")
 }
 
 // Decision 4: a login in a proxy URL is refused so it is never written out, so
