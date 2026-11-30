@@ -186,14 +186,16 @@ is recovered with.
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster) |
-| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), and `pending`, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured |
+| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, and `pending`, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, or a run that did not start |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
+| `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while no backup target is configured, since no fleet timer runs then and the row is published only by hand: see [publishing on a schedule](#publishing-on-a-schedule) |
 | `published_at` | when this row was written |
 
-Rows are schema 5, which added the last fetch's `proxy`. Schema 4 added
-`backup`. Schema 3 added `staged` and the
+Rows are schema 5, which added `fleet_schedule`, the `sync` block's
+`interval` and its last fetch's `proxy`. Schema 4 added `backup`. Schema 3
+added `staged` and the
 `sync` block's `pending`. Schema 2 added `age_recipient`, `sync`, `facts_digest` and `facts_problem`. A
 manager refuses a row of a newer schema than it reads as written by a newer
 manager, so upgrade the manager you read the fleet with first.
@@ -387,13 +389,30 @@ tick. A unit that fails on every tick is one an operator learns to ignore.
 
 | Unit | |
 | --- | --- |
-| `<product>-fleet.timer` | hourly, with a randomised delay so twelve machines do not write at the same second |
+| `<product>-fleet.timer` | on `fleet.schedule`, hourly by default, with a randomised delay so twelve machines do not write at the same second |
 | `<product>-fleet.service` | one publish; `Persistent=true` on the timer catches up a machine that was off |
 
 Hourly, where the backup and update timers are daily, and the difference is
 deliberate: a row's only value is its age. `fleet ls` calls a row stale after a
 day, so a daily publisher would sit at that threshold and report healthy
 machines as stale whenever the two drifted apart.
+
+`fleet.schedule` changes it, as a systemd `OnCalendar` expression, and
+unsetting it brings back the hourly default. The facts are refreshed before
+each publish, so a machine an authority judges by its facts reports as often
+as this says:
+
+```sh
+morzer config set fleet.schedule='*:0/15'   # publish, and refresh facts, every 15 minutes
+```
+
+On a Mac, launchd runs a schedule at fixed times only, so a repetition such as
+`*:0/15` is refused there; `*:15` publishes at a quarter past each hour. The
+forms it takes are in [schedules on a Mac](parameters.md#schedules-on-a-mac).
+
+The row carries the schedule as `fleet_schedule`, and how often the machine
+fetches documents as `sync.interval`. They are the machine's own settings,
+which an authority reads and never changes.
 
 A tick that failed is not retried. A row that did not leave is a gap in a view
 whose subject is fine, and the next tick carries the current truth rather than

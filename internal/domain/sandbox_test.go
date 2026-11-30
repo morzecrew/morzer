@@ -88,6 +88,8 @@ func sandboxClassification() map[string]sandboxVerdict {
 			"sandbox with no targets left backs up to its own disk"),
 		"Policy.DoctorSchedule": keep("when the scheduled doctor runs -- local behaviour, and it " +
 			"reports only to notify targets, which a sandbox does not keep"),
+		"Policy.FleetSchedule": keep("when the fleet row is published -- local behaviour, and a " +
+			"sandbox publishes only while it keeps a target"),
 		"Policy.SkipScheduledDoctor": keep("whether the scheduled doctor runs at all -- local, " +
 			"and with no notify target left a sandbox has a doctor timer only while it exports metrics"),
 		"Policy.MetricsTextfile": keep("where this machine's metrics are written -- a local directory " +

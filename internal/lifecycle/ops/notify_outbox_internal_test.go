@@ -90,3 +90,17 @@ func TestTheDoctorUnitParamsFollowTheInstallation(t *testing.T) {
 		t.Error("doctor.scheduled=false kept the timer")
 	}
 }
+
+// The fleet timer runs on the schedule the installation records, and the
+// supervisor's hourly default when it records none (#470).
+func TestTheFleetUnitParamsFollowTheInstallation(t *testing.T) {
+	d := &Deps{}
+	inst := domain.Installation{Product: "demo"}
+	if p := d.unitParams(inst); p.FleetSchedule != "" {
+		t.Errorf("an unset schedule was rendered as %q, not left to the supervisor's default", p.FleetSchedule)
+	}
+	inst.Policy.FleetSchedule = "*:0/15"
+	if p := d.unitParams(inst); p.FleetSchedule != "*:0/15" {
+		t.Errorf("schedule %q, want the recorded *:0/15", p.FleetSchedule)
+	}
+}

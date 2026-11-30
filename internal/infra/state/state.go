@@ -427,8 +427,9 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			i.SchemaVersion = 24
 		case 24:
 			// 24 -> 25 added proxies on a target and on sync (RFC
-			// 0066). Nothing to convert: absent reaches the store
-			// directly, as before.
+			// 0066) and `policy.fleet_schedule` (#470). Nothing to
+			// convert: absent reaches the store directly and publishes
+			// on the hour, as before.
 			i.SchemaVersion = 25
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.

@@ -932,7 +932,7 @@ const DefaultDoctorSchedule = "*-*-* 06:00:00"
 // See fleetTimerTemplate: hourly against a staleness default of a day gives a
 // machine twenty-four chances to be current, so one missed tick is not a row
 // somebody investigates.
-const DefaultFleetSchedule = "*-*-* *:00:00"
+const DefaultFleetSchedule = domain.DefaultFleetSchedule
 
 // DefaultUpdateSchedule is a daily check at an hour when nobody is deploying.
 //

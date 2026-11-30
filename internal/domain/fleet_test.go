@@ -280,3 +280,36 @@ func TestStaleness(t *testing.T) {
 	// present it as having published this instant.
 	assert.Negative(t, row("2026-08-13T13:00:00Z").Age(now))
 }
+
+// A row says how often its machine publishes and fetches, as the timers it
+// wrote run them, so an authority can tell how stale it may be (#470). The
+// default is stated rather than left absent, which would read as unknown.
+func TestARowSaysHowOftenItsMachinePublishesAndFetches(t *testing.T) {
+	inst := fleetInstallation()
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "s3://fleet/backups"}}
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.Equal(t, "*-*-* *:00:00", row.FleetSchedule, "an unset schedule is the hourly default")
+	assert.Nil(t, row.Sync, "a machine that follows no authority has no sync block")
+
+	inst.Policy.FleetSchedule = "*:0/15"
+	inst.Sync = domain.SyncConfig{Target: "s3://fleet/state", Interval: "2m"}
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.Equal(t, "*:0/15", row.FleetSchedule)
+	require.NotNil(t, row.Sync)
+	assert.Equal(t, "2m0s", row.Sync.Interval)
+
+	inst.Sync.Interval = ""
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.Equal(t, "15m0s", row.Sync.Interval, "an unset interval is the default the timer runs")
+
+	// Both timers run whole seconds, so the row says what runs (#473).
+	inst.Sync.Interval = "1m500ms"
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.Equal(t, "1m0s", row.Sync.Interval, "the row claimed a fraction the timer drops")
+
+	// No target, no fleet timer: a row published by hand claims no
+	// cadence (#473).
+	inst.Backup.Targets = nil
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.Empty(t, row.FleetSchedule, "a machine with no fleet timer claimed a schedule")
+}
