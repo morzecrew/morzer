@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Configuration templates have `hash`, and `pick`, `shuffle` and `intRange`,
+  seeded by the installation's id and a key, so a fleet's intervals and cron
+  fields spread across machines and stay put on each. A release calling them
+  needs manager 0.20.0.
+
 - A release can declare `backup.data: none` when its product keeps no data. Its
   backups then hold the configuration, and the export with a recovery key,
   and are accepted, so an update, attended or not, and `morzer backup` need

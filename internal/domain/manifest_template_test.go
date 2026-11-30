@@ -171,3 +171,13 @@ func TestAManifestWithNoTemplatesIsUntouched(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, url, got)
 }
+
+// RFC 0065: every tree a template file defines is read, and a name in text or
+// a comment is not a call.
+func TestDerivedValueCallsReadsEveryTreeAndOnlyCalls(t *testing.T) {
+	raw := []byte(`{{/* intRange is in a comment */}}pick in text
+{{ define "minute" }}{{ intRange "m" 0 59 }}{{ end }}
+{{ template "minute" }} {{ if true }}{{ hash .Parameters.x }}{{ end }}`)
+	assert.Equal(t, []string{"hash", "intRange"}, domain.DerivedValueCalls("t.tmpl", raw))
+	assert.Empty(t, domain.DerivedValueCalls("t.tmpl", []byte(`{{ join .Domains "," }}`)))
+}

@@ -37,7 +37,7 @@ func SyntheticData(rel domain.Release, schema domain.SecretSchema) ports.Templat
 
 	inst := domain.Installation{
 		SchemaVersion: domain.InstallationSchemaVersion,
-		ID:            "00000000-0000-0000-0000-000000000000",
+		ID:            syntheticInstallationID,
 		Product:       product,
 		Profiles:      syntheticProfiles(rel),
 		Domains:       []string{product + ".example"},
@@ -191,7 +191,7 @@ func syntheticValue(spec domain.ParameterSpec) string {
 // the template's terms, and it is the same text an operator meets at apply,
 // which is the point of moving it earlier.
 func CheckRender(rel domain.Release, schema domain.SecretSchema, name string, raw []byte) error {
-	tmpl, err := parse(name, raw)
+	tmpl, err := parse(name, raw, syntheticInstallationID)
 	if err != nil {
 		return err
 	}

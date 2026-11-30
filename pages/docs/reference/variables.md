@@ -213,6 +213,52 @@ empty value gives no items, so a `range` renders nothing, and its `else`
 branch runs. `split` needs `compatibility.min_manager_version` of at least
 `0.15.0`.
 
+### Values that differ by installation
+
+Four functions give each installation its own value for something you would
+otherwise fix, such as an interval, a cron minute, an order or a pick from a
+list, so a fleet does not run in step:
+
+```yaml
+checks:
+  interval: {{ intRange "check-interval" 50 70 }}s
+backup:
+  schedule: "{{ intRange "backup-minute" 0 59 }} 3 * * *"
+upstream: {{ pick "upstream" (split "," .Parameters.upstreams) }}
+```
+
+| Function | Returns |
+| --- | --- |
+| `hash <string>` | The SHA-256 of the string, in lower-case hex. |
+| `pick <key> <list>` | One element of the list. |
+| `shuffle <key> <list>` | The list in another order, each element once. |
+| `intRange <key> <min> <max>` | An integer from `min` to `max`, both included. |
+
+`pick`, `shuffle` and `intRange` are seeded by the installation's id and the key
+you name. The same key gives the same value in every template of one
+installation, on every render, and after an `installation import`, which keeps
+the id. Across installations the values spread out evenly, and two share one
+only by chance. A new `init` is a new id, so a value that must survive a
+reinstall belongs in a parameter. Keep a key once you ship it: renaming it
+moves every installation to a new value.
+
+The values are not secret. The installation's id is in fleet rows, backups and
+`status --json`, and anyone who knows it can compute every value. Anything that
+must stay private goes in a [secret](secret-commands.md).
+
+`min` and `max` take numbers or strings holding integers, so a parameter works
+as a bound: `{{ intRange "poll" 30 .Parameters.max_poll }}`. A list is what
+`split`, `lines`, `.Profiles` and `.Domains` give. An empty key, an empty list,
+a bound that is not an integer, and `min` above `max` each stop the render,
+naming the function and its key. `release verify --render-check` renders with a
+fixed id, so its output is the same on every run.
+
+A release whose configuration templates call any of the four needs
+`compatibility.min_manager_version` of at least `0.20.0`. `release verify`, and
+loading the bundle, refuse one that declares less, naming the template and the
+function. An older manager does not have them, and would otherwise fail
+partway through `apply`.
+
 !!! danger "`.Secrets` holds paths, never values"
 
     A configuration file in `/etc` must never contain a credential. The render

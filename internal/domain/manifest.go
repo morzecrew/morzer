@@ -881,6 +881,12 @@ const StampLinesEnv = "MORZER_STAMP_LINES"
 // then; 0.16 and 0.17 shipped first (logs/macos-host.md).
 const PlatformsMinManagerVersion = "0.18.0"
 
+// DerivedValuesMinManagerVersion is the manager release whose configuration
+// templates have `hash`, `pick`, `shuffle` and `intRange` (RFC 0065). An older
+// one fails at the render, partway through `apply`; the floor makes it refuse
+// the bundle as too new instead.
+const DerivedValuesMinManagerVersion = "0.20.0"
+
 // JoinPlatforms names platforms in a sentence, in the order given.
 func JoinPlatforms(platforms []Platform) string {
 	names := make([]string, len(platforms))
