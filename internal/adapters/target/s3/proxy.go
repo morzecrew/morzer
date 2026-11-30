@@ -28,8 +28,15 @@ import (
 // the store directly: the plaintext dial refuses, and the TLS dial tunnels
 // through each proxy in turn. The next proxy is tried only while no request has
 // been sent -- the proxy unreachable or refusing, its handshake failing, its
-// connection to the store failing, or TLS through it failing -- so a request
-// that went out is never moved to another path.
+// connection to the store failing, TLS through it failing, or all of it taking
+// longer than proxyAttempt -- so a request that went out is never moved to
+// another path.
+
+// proxyAttempt bounds one proxy's attempt: its tunnel and the TLS handshake
+// through it. The transport's own handshake timeout does not apply to a dial
+// that does its own TLS, and a proxy that accepts and never answers would
+// otherwise hold the connection with the next proxy never tried.
+var proxyAttempt = 30 * time.Second
 
 // proxiedConn is a TLS connection to the store and the proxy carrying it.
 type proxiedConn struct {
@@ -111,19 +118,33 @@ func dialProxied(ctx context.Context, routes []ports.ProxyRoute, base *tls.Confi
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		conn, err := dialThrough(ctx, route, addr)
+		conn, err := attempt(ctx, route, base, host, addr)
 		if err == nil {
-			cfg := base.Clone()
-			cfg.ServerName = host
-			secured := tls.Client(conn, cfg)
-			if err = secured.HandshakeContext(ctx); err == nil {
-				return &proxiedConn{Conn: secured, position: n + 1, url: route.URL}, nil
-			}
-			_ = conn.Close()
+			return &proxiedConn{Conn: conn, position: n + 1, url: route.URL}, nil
 		}
 		failed = append(failed, fmt.Sprintf("%s: %v", route.URL, err))
 	}
 	return nil, &proxiesFailed{addr: addr, failed: failed}
+}
+
+// attempt opens a TLS connection to addr through one proxy within
+// proxyAttempt. The bound covers the attempt only: the connection it returns
+// carries no deadline, and one that failed is closed.
+func attempt(ctx context.Context, route ports.ProxyRoute, base *tls.Config, host, addr string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, proxyAttempt)
+	defer cancel()
+	conn, err := dialThrough(ctx, route, addr)
+	if err != nil {
+		return nil, err
+	}
+	cfg := base.Clone()
+	cfg.ServerName = host
+	secured := tls.Client(conn, cfg)
+	if err := secured.HandshakeContext(ctx); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return secured, nil
 }
 
 // dialThrough opens a tunnel to addr through one proxy. addr's host is handed

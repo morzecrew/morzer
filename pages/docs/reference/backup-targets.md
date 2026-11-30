@@ -206,8 +206,8 @@ morzer config set sync.proxy=socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
 - **Several proxies.** Each new connection tries them in order and keeps the
   first that carries it. The next one is tried only before a request has gone
   out: when the proxy isn't there or refuses, when it can't reach the store,
-  or when TLS through it fails. A request that was sent is never moved to
-  another proxy.
+  when TLS through it fails, or when the tunnel and TLS through it take longer
+  than 30 seconds. A request that was sent is never moved to another proxy.
 - **Never directly.** When none answers, the operation fails and names each
   proxy and why. It never connects to the store directly, and `HTTPS_PROXY`
   and `NO_PROXY` never change the route of a target that names a proxy.

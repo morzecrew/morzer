@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -251,4 +252,72 @@ func TestTheProxiedDialSpeaksHTTP11AsTheDirectOneDoes(t *testing.T) {
 	proto, err = get(t, dialer, context.Background(), http.MethodGet, "https://"+s.addr+"/", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "HTTP/1.1", proto)
+}
+
+// silent accepts connections on addr and never says anything on them.
+func silent(t *testing.T, addr string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", addr)
+	require.NoError(t, err)
+	var mu sync.Mutex
+	var held []net.Conn
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			held = append(held, conn)
+			mu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, conn := range held {
+			_ = conn.Close()
+		}
+	})
+	return ln.Addr().String()
+}
+
+// A proxy that accepts and never answers, or a store that never finishes TLS
+// through one, has failed before any request was sent: the next proxy carries
+// the connection, which stays usable after the attempt's bound (decision 14).
+func TestAStalledProxyGivesWayToTheNext(t *testing.T) {
+	was := proxyAttempt
+	proxyAttempt = 300 * time.Millisecond
+	t.Cleanup(func() { proxyAttempt = was })
+
+	s := startStore(t, false, nil)
+	_, port, err := net.SplitHostPort(s.addr)
+	require.NoError(t, err)
+	quiet := silent(t, "127.0.0.1:0")
+	// The same port on another loopback address, where the store is not.
+	silent(t, net.JoinHostPort("127.0.0.2", port))
+	stallsTLS := proxylab.Start(t, proxylab.SOCKS5, "", "", map[string]string{storeName: "127.0.0.2"})
+	working := proxylab.Start(t, proxylab.HTTP, "", "", resolveStore())
+
+	for name, first := range map[string]string{
+		"a SOCKS5 proxy that never answers": "socks5h://" + quiet,
+		"an HTTP proxy that never answers":  "http://" + quiet,
+		"TLS through it that never ends":    stallsTLS.URL(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt, err := New().proxiedTransport([]ports.ProxyRoute{{URL: first}, {URL: working.URL()}})
+			require.NoError(t, err)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			var seen observed
+			_, err = get(t, rt, seen.observe(ctx), http.MethodGet, "https://"+s.addr+"/", nil)
+			require.NoError(t, err, "the stalled proxy held the connection")
+			time.Sleep(2 * proxyAttempt)
+			_, err = get(t, rt, seen.observe(ctx), http.MethodGet, "https://"+s.addr+"/", nil)
+			require.NoError(t, err, "the connection did not outlive its attempt's bound")
+			assert.Equal(t, []string{"new " + working.URL() + " 2", "reused " + working.URL() + " 2"}, seen.calls)
+		})
+	}
 }
