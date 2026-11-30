@@ -51,8 +51,10 @@ type BackupTarget struct {
 	ListableUnder string
 
 	// Routes are the proxies the last request through any came with,
-	// logins resolved, as the adapter would be handed them (RFC 0066).
-	Routes []ports.ProxyRoute
+	// logins resolved, as the adapter would be handed them (RFC 0066), and
+	// Credentials the target's own that request came with.
+	Routes      []ports.ProxyRoute
+	Credentials ports.TargetCredentials
 
 	// bytesRead counts what has been transferred *off* the target.
 	//
@@ -201,7 +203,7 @@ func (t *BackupTarget) store(ctx context.Context, ref ports.TargetRef) blob.Stor
 	// 0066); this one reports the first, which is the one that answers.
 	if len(ref.Proxies) > 0 {
 		t.mu.Lock()
-		t.Routes = ref.Proxies
+		t.Routes, t.Credentials = ref.Proxies, ref.Credentials
 		t.mu.Unlock()
 		if observe := ports.ProxyObserverFrom(ctx); observe != nil {
 			observe(1, ref.Proxies[0].URL, false)

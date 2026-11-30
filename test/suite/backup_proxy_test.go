@@ -179,7 +179,7 @@ func TestAConfiguredTargetIsNeverReadWithoutItsProxies(t *testing.T) {
 		require.NoError(t, err)
 		inst.Backup.Targets = []domain.BackupTargetConfig{cfg}
 		require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
-		fake.Routes = nil
+		fake.Routes, fake.Credentials = nil, ports.TargetCredentials{}
 	}
 	file := ports.TargetCredentials{AccessKeyID: "AKIA", SecretAccessKey: "s"}
 
@@ -214,5 +214,16 @@ func TestAConfiguredTargetIsNeverReadWithoutItsProxies(t *testing.T) {
 		_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
 		require.NoError(t, err)
 		assert.Equal(t, []ports.ProxyRoute{{URL: proxyTwo}}, fake.Routes)
+	})
+
+	t.Run("--proxy replaces the route and keeps the stored credentials", func(t *testing.T) {
+		require.NoError(t, h.Deps.Secrets.Set(ctx, "fleet_s3",
+			domain.NewSecret("access_key_id: AKIASTORED\nsecret_access_key: stored\n")))
+		configure(domain.BackupTargetConfig{URL: "s3://fleet/backups", Credentials: "fleet_s3",
+			Proxies: []string{proxyOne}, ProxyCredentials: []string{"absent_login"}})
+		_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
+		require.NoError(t, err)
+		assert.Equal(t, []ports.ProxyRoute{{URL: proxyTwo}}, fake.Routes)
+		assert.Equal(t, "AKIASTORED", fake.Credentials.AccessKeyID, "the named route dropped the target's stored credentials")
 	})
 }

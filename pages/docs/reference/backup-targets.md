@@ -226,9 +226,10 @@ morzer config set sync.proxy=socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
 document may carry `proxy_username` and `proxy_password` for every `--proxy`.
 A configured target named with `--target` keeps its proxies when
 `--credentials-file` replaces its credentials, and a login in the file replaces
-theirs. When its stored credentials or proxy logins can't be read, it is
-refused rather than read directly; name its proxies with `--proxy` to read it
-anyway.
+theirs. With `--proxy`, it keeps its stored credentials and goes through the
+proxies named instead of its own, whose logins are then not read. When its
+stored credentials or proxy logins can't be read, it is refused rather than
+read directly; name its proxies with `--proxy` to read it anyway.
 Only `s3://` targets go through a proxy; `ssh://` and `file://` are reached
 directly.
 

@@ -740,10 +740,17 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 			return []ports.TargetRef{ref}, nil
 		}
 		if cfg != nil {
-			resolved, err := d.resolveTarget(ctx, *cfg)
+			// The route named here replaces the configured one before it is
+			// resolved, so the stored credentials still apply and the
+			// replaced proxies' logins are never read.
+			use := *cfg
+			if flagged {
+				use.Proxies, use.ProxyCredentials = opts.Proxies, opts.ProxyCredentials
+			}
+			resolved, err := d.resolveTarget(ctx, use)
 			switch {
 			case err == nil:
-				return named(resolved)
+				return []ports.TargetRef{resolved}, nil
 			case len(cfg.Proxies) > 0 && !flagged:
 				// Read as the bare URL, it would go direct.
 				return nil, err
