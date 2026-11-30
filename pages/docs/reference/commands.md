@@ -840,7 +840,7 @@ Lists backups, newest first.
 | `--credentials-file` | YAML file holding the credentials of the target `--target` names, for a machine whose secret state is not readable yet. |
 | `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
-| `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. A configured target uses its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
+| `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
 
 ### backup target
@@ -887,7 +887,7 @@ bucket is one you should be able to look at before it overwrites a database.
 | `--credentials-file` | YAML file holding the credentials of the target `--target` names, for a machine whose secret state is not readable yet. |
 | `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
-| `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. A configured target uses its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
+| `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
 
 ### backup verify
@@ -917,7 +917,7 @@ the target it is given, unless `--installation` names one.
 | `--credentials-file` | YAML file holding the credentials of the target `--target` names, for a machine whose secret state is not readable yet. |
 | `--installation` | Read one installation's backups, on a machine with no installation. On a machine with one, it can only name that one. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
-| `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. A configured target uses its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
+| `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
 
 ## restore
