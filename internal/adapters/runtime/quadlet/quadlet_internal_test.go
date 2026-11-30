@@ -563,3 +563,18 @@ func TestRunOneShotHandsItsCopyTheEnvFile(t *testing.T) {
 	container, _, _ := strings.Cut(runner.dropIn, "[Service]")
 	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/web.env\n", "the copy ran without the env file")
 }
+
+// Environment= is split as Quadlet splits it, pinned by its generator's
+// --dryrun on Podman 6.1.1: a backslash escapes the next character in and out
+// of quotes, quotes join mid-word, and a line with an escape Quadlet does not
+// support is dropped whole (#464).
+func TestEnvironmentIsSplitAsQuadletSplitsIt(t *testing.T) {
+	u := unitFile{entries: []entry{
+		{section: "Container", key: "Environment", value: `"OTHER=a\"b" PW=old`},
+		{section: "Container", key: "Environment", value: `'Q=a\'b' R=2`},
+		{section: "Container", key: "Environment", value: `"S=x y"z T=1`},
+		{section: "Container", key: "Environment", value: `A=1\ DROPPED=x`},
+		{section: "Container", key: "Environment", value: `\x48EX=1 O\120=2`},
+	}}
+	assert.Equal(t, []string{"HEX", "OP", "OTHER", "PW", "Q", "R", "S", "T"}, u.environmentNames())
+}

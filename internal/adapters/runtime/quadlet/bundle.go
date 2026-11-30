@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -64,13 +65,17 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 }
 
 // environmentNames is the variables a container unit's Environment= lines set,
-// sorted. systemd takes several assignments a line, each quoted or not, and an
-// empty line resets the list, which Podman follows (logs/rfc-0064-p1.md).
+// sorted, split as Quadlet splits them (systemdWords). An empty line resets
+// the list, which Podman follows, and a line Quadlet drops sets nothing
+// (logs/rfc-0064-p1.md).
 func (u unitFile) environmentNames() []string {
 	var out []string
 	for _, line := range u.values("Container", "Environment") {
-		words := systemdWords(line)
-		if len(words) == 0 {
+		words, ok := systemdWords(line)
+		switch {
+		case !ok:
+			continue
+		case len(words) == 0:
 			out = nil
 			continue
 		}
@@ -84,15 +89,28 @@ func (u unitFile) environmentNames() []string {
 	return out
 }
 
-// systemdWords splits a value into words as systemd does for Environment=:
-// on whitespace outside quotes, single or double, the quotes removed.
-func systemdWords(s string) []string {
-	var out []string
+// systemdWords splits a value as Quadlet splits Environment=, measured against
+// its generator's --dryrun on Podman 6.1.1: words part on whitespace outside
+// quotes; single or double quotes join what they hold into the word, mid-word
+// too; a backslash escapes the next character, in and out of quotes, with C's
+// escapes and systemd's \s. ok is false for an escape Quadlet does not take,
+// such as a backslash before a space, for which it drops the whole line.
+func systemdWords(s string) (words []string, ok bool) {
 	var word strings.Builder
 	var quote rune
 	inWord := false
-	for _, c := range s {
+	runes := []rune(s)
+	for i := 0; i < len(runes); i++ {
+		c := runes[i]
 		switch {
+		case c == '\\':
+			escaped, used, ok := cUnescape(runes[i+1:])
+			if !ok {
+				return nil, false
+			}
+			i += used
+			word.WriteRune(escaped)
+			inWord = true
 		case quote != 0 && c == quote:
 			quote = 0
 		case quote != 0:
@@ -101,7 +119,7 @@ func systemdWords(s string) []string {
 			quote, inWord = c, true
 		case c == ' ' || c == '\t':
 			if inWord {
-				out = append(out, word.String())
+				words = append(words, word.String())
 				word.Reset()
 				inWord = false
 			}
@@ -110,8 +128,66 @@ func systemdWords(s string) []string {
 			inWord = true
 		}
 	}
-	if inWord {
-		out = append(out, word.String())
+	if quote != 0 {
+		return nil, false
 	}
-	return out
+	if inWord {
+		words = append(words, word.String())
+	}
+	return words, true
+}
+
+// cUnescape is the character the escape after a backslash stands for, and
+// how many runes it took: C's escapes, systemd's \s, \xHH, \uHHHH,
+// \UHHHHHHHH and three octal digits, as Quadlet decodes them (\x50 and \120
+// both gave P under its generator). Anything else is not an escape it takes.
+func cUnescape(after []rune) (r rune, used int, ok bool) {
+	if len(after) == 0 {
+		return 0, 0, false
+	}
+	switch c := after[0]; c {
+	case '\\', '"', '\'':
+		return c, 1, true
+	case 'a':
+		return '\a', 1, true
+	case 'b':
+		return '\b', 1, true
+	case 'f':
+		return '\f', 1, true
+	case 'n':
+		return '\n', 1, true
+	case 'r':
+		return '\r', 1, true
+	case 't':
+		return '\t', 1, true
+	case 'v':
+		return '\v', 1, true
+	case 's':
+		return ' ', 1, true
+	case 'x':
+		return digits(after[1:], 2, 16)
+	case 'u':
+		return digits(after[1:], 4, 16)
+	case 'U':
+		return digits(after[1:], 8, 16)
+	default:
+		if c >= '0' && c <= '7' {
+			r, used, ok := digits(after, 3, 8)
+			return r, used - 1, ok
+		}
+	}
+	return 0, 0, false
+}
+
+// digits reads n digits in base from s as one rune, and how many runes the
+// escape took, its letter included.
+func digits(s []rune, n, base int) (rune, int, bool) {
+	if len(s) < n {
+		return 0, 0, false
+	}
+	v, err := strconv.ParseUint(string(s[:n]), base, 32)
+	if err != nil {
+		return 0, 0, false
+	}
+	return rune(v), n + 1, true
 }
