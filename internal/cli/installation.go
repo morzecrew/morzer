@@ -239,6 +239,8 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 		credentialsFile string
 		installation    string
 		prefixOnly      bool
+		proxies         []string
+		proxyLogins     []string
 		mode            string
 		installUnits    bool
 	)
@@ -282,6 +284,10 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 				return domain.Usage("--prefix-only needs --target").
 					WithHint("it says how to read the target the backup is on")
 			}
+			if (len(proxies) > 0 || len(proxyLogins) > 0) && targetURL == "" {
+				return domain.Usage("--proxy needs --target").
+					WithHint("it says how to reach the target the backup is on")
+			}
 			if installation != "" && targetURL == "" {
 				// Whose backups to read on a target. The backups
 				// on this machine are its own, so there is nothing
@@ -324,6 +330,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 				found, err := readBackupIdentity(cmd.Context(), app, id, identity, remoteRead{
 					target: targetURL, credentialsFile: credentialsFile,
 					installation: installation, prefixOnly: prefixOnly,
+					proxies: proxies, proxyCredentials: proxyLogins,
 				})
 				if err != nil {
 					return err
@@ -395,6 +402,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 		"read this installation's backups on --target, when it holds several")
 	cmd.Flags().BoolVar(&prefixOnly, "prefix-only", false,
 		"read --target only under the installation's prefix, for a credential limited to it")
+	bindProxies(cmd.Flags(), &proxies, &proxyLogins, "reach --target")
 	cmd.Flags().StringVar(&mode, "mode", "",
 		"dev rebuilds as a sandbox, which also drops the export's backup "+
 			"targets. Omitted keeps whatever the export was; a sandbox can never "+

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A backup target and `sync.target` can name proxies, with `--proxy` and
+  `sync.proxy`, tried in order, so the object store sees a proxy's address
+  rather than the machine's. Nothing falls back to a direct connection, and
+  the fleet row says which proxy carried the last fetch.
+
 - Before a service that takes a secret as an environment variable starts or
   is re-created, the manager checks what the runtime itself resolves, by
   digest, and refuses one that would get another value, none, or a removed

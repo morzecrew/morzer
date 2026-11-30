@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -95,7 +96,7 @@ func SandboxDrops() []SandboxDrop {
 			Noun:  "sync configuration",
 			Why:   "follow production's authority",
 			Count: func(i Installation) int {
-				if i.Sync != (SyncConfig{}) {
+				if !reflect.DeepEqual(i.Sync, SyncConfig{}) {
 					return 1
 				}
 				return 0

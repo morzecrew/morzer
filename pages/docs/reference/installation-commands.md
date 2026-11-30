@@ -172,6 +172,8 @@ carries one.
 | `--credentials-file` | Credentials for `--target`, for when the secret store that held them is on the machine that died. |
 | `--installation` | The installation whose backups to read on `--target`, when it holds several. Without it, a target holding several is refused, unless the backup id names one only one of them holds. See [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. Pass `--installation` and `--product` too, so nothing above the prefix is listed. |
+| `--proxy` | Reach `--target` through this proxy, never directly; repeat it for fallbacks, tried in order. A login comes from `proxy_username` and `proxy_password` in the `--credentials-file` document, since the secret store isn't readable yet. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
+| `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position, where a secret store exists. |
 | `--mode` | Rebuild as a sandbox with `dev`, which also **drops the export's backup targets**. Omitted keeps whatever the export was; a sandbox can never be imported as production. See [dev mode](../operating/unattended-updates.md#dev-mode-a-machine-that-is-a-sandbox-from-birth). |
 | `--install-units` | Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as `init` does. Default `true`. |
 
