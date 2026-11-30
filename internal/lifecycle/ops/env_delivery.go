@@ -36,7 +36,8 @@ func (d *Deps) CheckEnvDelivery(ctx context.Context, schema domain.SecretSchema,
 	if err != nil {
 		return err
 	}
-	var problems []string
+	var problems, unset []string
+	overridden := false
 	for _, service := range slices.Sorted(maps.Keys(byService)) {
 		env, resolved := rendered.Environment[service]
 		if !resolved && !slices.Contains(rendered.Services, service) {
@@ -50,11 +51,22 @@ func (d *Deps) CheckEnvDelivery(ctx context.Context, schema domain.SecretSchema,
 			value, ok := set.Get(decl.Name)
 			if !ok || value.IsEmpty() {
 				// An optional secret that is unset delivers nothing, and
-				// the image's own default applies (RFC 0064 row 10).
+				// the image's own default applies (RFC 0064 row 10). A
+				// required one is not rendered without a value, so its env
+				// file still holds the value it had (#471).
+				if decl.Required {
+					problems = append(problems, fmt.Sprintf(
+						"%s would get %s from a stale env file: secret %s is required and has no value",
+						service, decl.Env, decl.Name))
+					if !slices.Contains(unset, decl.Name) {
+						unset = append(unset, decl.Name)
+					}
+				}
 				continue
 			}
 			want := ports.ResolvedVariable{Digest: sha256.Sum256([]byte(value.Reveal()))}
 			v, ok := got[decl.Env]
+			overridden = overridden || !ok || v.Bare || v.Digest != want.Digest
 			switch {
 			case !ok:
 				problems = append(problems, fmt.Sprintf(
@@ -73,11 +85,18 @@ func (d *Deps) CheckEnvDelivery(ctx context.Context, schema domain.SecretSchema,
 	if len(problems) == 0 {
 		return nil
 	}
+	var hints []string
+	if overridden {
+		hints = append(hints, "an `environment:` entry, a later env file, an inherited service or a "+
+			"unit's `Environment=` sets the variable over the env file; remove it")
+	}
+	for _, name := range unset {
+		hints = append(hints, fmt.Sprintf("store a value with `morzer secret set %s`", name))
+	}
 	return domain.ValidationError(nil,
 		"the runtime would not hand these services their secrets:\n  - %s",
 		strings.Join(problems, "\n  - ")).
-		WithHint("an `environment:` entry, a later env file, an inherited service or a " +
-			"unit's `Environment=` sets the variable over the env file; remove it")
+		WithHint("%s", strings.Join(hints, "; "))
 }
 
 // validateEnvDelivery is CheckEnvDelivery for a path that has not validated

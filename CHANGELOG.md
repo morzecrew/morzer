@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Before a service that takes a secret as an environment variable starts or
   is re-created, the manager checks what the runtime itself resolves, by
-  digest, and refuses a configuration that would hand it another value or
-  none. `doctor` reports the same as `secrets.env-delivered`.
+  digest, and refuses one that would get another value, none, or a removed
+  required secret's old one. `doctor` reports it as `secrets.env-delivered`.
 
 - Configuration templates have `hash`, and `pick`, `shuffle` and `intRange`,
   seeded by the installation's id and a key, so a fleet's intervals and cron

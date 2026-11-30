@@ -175,3 +175,24 @@ func TestDoctorFailsWhenTheRuntimeRefusesTheConfiguration(t *testing.T) {
 		assert.Equal(t, string(want), findCheck(t, report, "secrets.env-delivered").Status, "%v", failure)
 	}
 }
+
+// TestARecreateRefusesARequiredEnvSecretWithNoValue: after `secret remove
+// --force` nothing is rendered, so the env file still holds the old value;
+// re-creating a service on it hands out a value the store no longer has
+// (#471).
+func TestARecreateRefusesARequiredEnvSecretWithNoValue(t *testing.T) {
+	h := onEnvRelease(t)
+	holdSecret(h)
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.NoError(t, h.Secrets.Remove(context.Background(), "db_password"))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restart(context.Background(), h.Deps, ops.RestartOptions{Services: []string{"db"}})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, domain.ErrValidation)
+	assert.Contains(t, err.Error(),
+		"db would get DB_PASSWORD from a stale env file: secret db_password is required and has no value")
+	assert.Equal(t, "store a value with `morzer secret set db_password`", domain.AsError(err).Hint)
+	assert.NotContains(t, h.Runtime.Calls, "Up")
+}

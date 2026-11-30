@@ -1347,7 +1347,9 @@ itself resolves. That is the merged configuration `docker compose config`
 prints, or the command Quadlet's generator prints for the unit with the env
 file in place. Each delivered variable must resolve to the secret, compared by
 digest, never by value. One that gets another value, or none, is refused,
-naming the service, the variable and the secret. This catches what the static
+naming the service, the variable and the secret. So is a required secret with
+no value, as after `secret remove --force`: nothing renders it, and its env
+file still holds the value it had. This catches what the static
 checks above cannot see, such as a unit's `PodmanArgs=--env`, and `doctor`
 runs the same check as `secrets.env-delivered`.
 
