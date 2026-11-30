@@ -142,6 +142,7 @@ func TestTheExportCarriesTheProxies(t *testing.T) {
 	recoveryPath, recoveryPub := generateRecoveryKey(t)
 	origin := initOriginMachine(t, ctx, recoveryPub)
 
+	require.NoError(t, origin.Deps.Secrets.Set(ctx, "proxy_login", domain.NewSecret("relay:pw")))
 	inst, err := origin.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
 	inst.Backup.Targets = []domain.BackupTargetConfig{{
@@ -166,6 +167,15 @@ func TestTheExportCarriesTheProxies(t *testing.T) {
 		"the rebuilt machine would reach the store directly")
 	assert.Equal(t, []string{"", "proxy_login"}, imported.Backup.Targets[0].ProxyCredentials)
 	assert.Equal(t, []string{proxyOne}, imported.Sync.Proxy)
+
+	// The login came with the export, so the rebuilt machine reaches the
+	// target through the same proxies, logged in.
+	fake := fakes.NewBackupTarget()
+	fake.Scheme = "s3"
+	rebuilt.Deps.Targets, rebuilt.Deps.Objects = fake, fake
+	_, err = ops.ListRemote(ctx, rebuilt.Deps, ops.TargetOptions{URL: "s3://fleet/backups"})
+	require.NoError(t, err)
+	assert.Equal(t, []ports.ProxyRoute{{URL: proxyOne}, {URL: proxyTwo, Username: "relay", Password: "pw"}}, fake.Routes)
 }
 
 // Decision 8: a configured target's proxies are its route whatever supplies
