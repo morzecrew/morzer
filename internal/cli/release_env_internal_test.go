@@ -48,3 +48,16 @@ func TestOnlyTheExactReferenceIsTheManagedEnvFile(t *testing.T) {
 		assert.Empty(t, envFileProblems(rel, schema, read, ""), path)
 	}
 }
+
+// format: raw and required: false are refused on any entry naming a managed
+// env file, not only the service's own (#464).
+func TestARawReadOfAnotherServicesEnvFileIsRefused(t *testing.T) {
+	rel, schema := envRelease(map[string]string{"app": "PW", "db": "DB_PW"})
+	read := ports.BundleFiles{NamesEnvFiles: true, Services: []string{"app", "db"}, EnvFiles: map[string][]ports.EnvFileEntry{
+		"app": {{Path: "${DEMO_ENV_FILE_APP}"}, {Path: "${DEMO_ENV_FILE_DB}", Raw: true}},
+		"db":  {{Path: "${DEMO_ENV_FILE_DB}"}, {Path: "${DEMO_ENV_FILE_APP}", Optional: true}},
+	}}
+	problems := envFileProblems(rel, schema, read, "")
+	assert.Contains(t, problems, `service "app" reads DEMO_ENV_FILE_DB with format: raw, which keeps the quotes the env file is written with`)
+	assert.Contains(t, problems, `service "db" reads DEMO_ENV_FILE_APP with required: false, which starts it without its secret while the file is missing`)
+}

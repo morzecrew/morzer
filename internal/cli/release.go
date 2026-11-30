@@ -681,6 +681,10 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
 	var problems []string
 	byService := schema.EnvByService()
+	var managedEnvFiles []string
+	for _, service := range slices.Sorted(maps.Keys(byService)) {
+		managedEnvFiles = append(managedEnvFiles, ops.EnvFileVariable(rel.Name(), service))
+	}
 	named := map[string]string{}
 	for _, service := range slices.Sorted(maps.Keys(byService)) {
 		// One the read files do not define is either behind a file this
@@ -708,22 +712,25 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		named[variable] = service
 		reads := false
 		for _, entry := range read.EnvFiles[service] {
-			if !namesEnvFile(entry, variable) {
-				continue
-			}
-			reads = true
-			// raw keeps the quotes the manager writes for Compose, and
-			// an optional file starts the service without its secret
+			reads = reads || namesEnvFile(entry, variable)
+			// Any managed env file, the service's own or another's: raw
+			// keeps the quotes the manager writes for Compose, and an
+			// optional file starts the service without the secrets in it
 			// while it is missing (RFC 0064 decisions 1 and 6).
-			if entry.Raw {
-				problems = append(problems, fmt.Sprintf(
-					"%sservice %q reads %s with format: raw, which keeps the quotes the env file is written with",
-					label, service, variable))
-			}
-			if entry.Optional {
-				problems = append(problems, fmt.Sprintf(
-					"%sservice %q reads %s with required: false, which starts it without its secret "+
-						"while the file is missing", label, service, variable))
+			for _, managed := range managedEnvFiles {
+				if !namesEnvFile(entry, managed) {
+					continue
+				}
+				if entry.Raw {
+					problems = append(problems, fmt.Sprintf(
+						"%sservice %q reads %s with format: raw, which keeps the quotes the env file is written with",
+						label, service, managed))
+				}
+				if entry.Optional {
+					problems = append(problems, fmt.Sprintf(
+						"%sservice %q reads %s with required: false, which starts it without its secret "+
+							"while the file is missing", label, service, managed))
+				}
 			}
 		}
 		if !reads {
