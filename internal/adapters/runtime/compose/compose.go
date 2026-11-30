@@ -327,7 +327,10 @@ func resolvedEnvironment(raw string, delivered map[string][]string) (map[string]
 				// the environment it runs in.
 				v.Bare = true
 			default:
-				v.Digest = sha256.Sum256([]byte(fmt.Sprint(value)))
+				// `compose config` prints a value as Compose would read it
+				// back, every literal `$` doubled; the container gets one
+				// (measured on Compose 5.5.1).
+				v.Digest = sha256.Sum256([]byte(strings.ReplaceAll(fmt.Sprint(value), "$$", "$")))
 				if secret[name] {
 					env[name] = "sha256:" + v.Fingerprint()
 				}

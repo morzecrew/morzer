@@ -1032,3 +1032,23 @@ func TestValidateReportsEachServicesEnvironmentAsDigests(t *testing.T) {
 	assert.Contains(t, string(rendered.Config), "sha256:"+got["DB_PASSWORD"].Fingerprint())
 	assert.Contains(t, string(rendered.Config), `"LOG":"info"`, "what no env file delivers is left as it was")
 }
+
+// TestValidateUndoesComposesDollarEscaping: `compose config` prints every
+// literal `$` doubled, and the container gets one, so the digest is of the
+// value the container gets (#471, measured on Compose 5.5.1).
+func TestValidateUndoesComposesDollarEscaping(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnOutput("config", `{"services":{"app":{"environment":{"PW":"a$$b $$$$c","LIT":"p$$q"}}}}`)
+	c := cfg()
+	c.EnvFileVariables = map[string][]string{"app": {"PW"}}
+
+	rendered, err := r.Validate(context.Background(), c)
+	assert.NoError(t, err)
+	got := map[string]ports.ResolvedVariable{}
+	for _, v := range rendered.Environment["app"] {
+		got[v.Name] = v
+	}
+	assert.Equal(t, sha256.Sum256([]byte("a$b $$c")), got["PW"].Digest)
+	assert.Equal(t, sha256.Sum256([]byte("p$q")), got["LIT"].Digest)
+	assert.Contains(t, string(rendered.Config), "sha256:"+got["PW"].Fingerprint())
+}

@@ -37,7 +37,7 @@ func envDelivery(t *testing.T, secret string) (*ops.Deps, domain.SecretSchema) {
 func TestComposeResolutionCatchesAValueSetOverTheEnvFile(t *testing.T) {
 	dockerlab.Require(t)
 	ctx := context.Background()
-	const secret = "real-compose-secret-0067"
+	const secret = "real-compose-$ecret-$$-0067"
 	rt := compose.New(infraexec.New())
 	envFile := filepath.Join(t.TempDir(), "app.env")
 	require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine("PW", secret)+"\n"), 0o600))
