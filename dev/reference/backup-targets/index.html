@@ -1685,6 +1685,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reaching-a-target-through-a-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reaching a target through a proxy
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#recovering-an-identity-without-downloading-the-backup" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2459,6 +2470,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reaching-a-target-through-a-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reaching a target through a proxy
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#recovering-an-identity-without-downloading-the-backup" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2773,6 +2795,53 @@ its prefix is then listed.</p>
 <p>The machine also writes fleet rows and attestations to the target, outside
 that prefix. What its credential must grant, with an example policy, is in
 <a href="../objects-on-a-target/#the-machine">objects on a target</a>.</p>
+<h2 id="reaching-a-target-through-a-proxy">Reaching a target through a proxy<a class="headerlink" href="#reaching-a-target-through-a-proxy" title="Permanent link">&para;</a></h2>
+<p>Every request to a target normally goes straight to the store, which then
+sees each machine's address, and which machines share a bucket. An <code>s3://</code>
+target can name proxies instead. Every request then goes through one of them,
+and the store sees only the proxy's address:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>target<span class="w"> </span>add<span class="w"> </span>s3://backups.example/fleet/relay1<span class="w"> </span>--credentials<span class="w"> </span>fleet-key<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--proxy<span class="w"> </span>socks5h://127.0.0.1:1080<span class="w"> </span>--proxy<span class="w"> </span>socks5h://127.0.0.1:1081
+morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.proxy<span class="o">=</span>socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
+</code></pre></div>
+<ul>
+<li><strong>Schemes.</strong> <code>socks5h://</code>, <code>socks5://</code> and <code>http://</code> (CONNECT). With SOCKS,
+  the store's name is resolved by the proxy, so it is never looked up on the
+  machine; <code>socks5h</code> says so. A proxy URL carrying a login is refused, because
+  the URL is stored in plain text: name a secret holding <code>user:password</code> with
+  <code>--proxy-credentials</code>, once per <code>--proxy</code>, in the same order.</li>
+<li><strong>Several proxies.</strong> Each new connection tries them in order and keeps the
+  first that carries it. The next one is tried only before a request has gone
+  out: when the proxy isn't there or refuses, when it can't reach the store,
+  when TLS through it fails, or when the tunnel and TLS through it take longer
+  than 30 seconds. A request that was sent is never moved to another proxy.</li>
+<li><strong>Never directly.</strong> When none answers, the operation fails and names each
+  proxy and why. It never connects to the store directly, and <code>HTTPS_PROXY</code>
+  and <code>NO_PROXY</code> never change the route of a target that names a proxy.
+  Repair one of the paths and run it again.</li>
+<li><strong>TLS to the store.</strong> A target whose endpoint is plain <code>http://</code> is refused
+  with a proxy: the proxy could read every request, and answer a write it
+  never forwarded.</li>
+<li><strong>What shows which proxy carried it.</strong> <code>--verbose</code> names the proxy of each
+  new connection. The fleet row's <code>sync.last_fetch.proxy</code> holds the position
+  of the proxy that carried the last desired-state fetch, never its address;
+  see <a href="../fleet/">fleet</a>.</li>
+</ul>
+<p><code>sync.target</code> takes its own proxies, <code>sync.proxy</code> and
+<code>sync.proxy_credentials</code>, in the same form. On a rebuilt machine, pass
+<code>--proxy</code> with <code>--target</code>; with no secret store yet, the <code>--credentials-file</code>
+document may carry <code>proxy_username</code> and <code>proxy_password</code> for every <code>--proxy</code>.
+A configured target named with <code>--target</code> keeps its proxies when
+<code>--credentials-file</code> replaces its credentials, and a login in the file replaces
+theirs. With <code>--proxy</code>, it keeps its stored credentials and goes through the
+proxies named instead of its own, whose logins are then not read. When its
+stored credentials or proxy logins can't be read, it is refused rather than
+read directly; name its proxies with <code>--proxy</code> to read it anyway. The same
+holds for any <code>s3://</code> target named with <code>--target</code> on a machine whose
+installation is there and can't be read, since its proxies are then unknown.
+A machine with no installation reads it as given.
+Only <code>s3://</code> targets go through a proxy; <code>ssh://</code> and <code>file://</code> are reached
+directly.</p>
 <h2 id="recovering-an-identity-without-downloading-the-backup">Recovering an identity without downloading the backup<a class="headerlink" href="#recovering-an-identity-without-downloading-the-backup" title="Permanent link">&para;</a></h2>
 <p>Every backup carries the deployment's identity, and reading it does not require
 fetching the archive around it:</p>

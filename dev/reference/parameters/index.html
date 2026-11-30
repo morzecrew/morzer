@@ -3159,6 +3159,14 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td>The secret holding <code>sync.target</code>'s credential document, as <code>backup target add --credentials</code> names one. Read-only access, with listing, scoped to <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code>, is all it needs.</td>
 </tr>
 <tr>
+<td><code>sync.proxy</code></td>
+<td>Proxies <code>sync.target</code> is reached through, comma-separated and tried in order, never bypassed. See <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>sync.proxy_credentials</code></td>
+<td>The secrets holding <code>user:password</code> for the <code>sync.proxy</code> at the same position, comma-separated, empty for none.</td>
+</tr>
+<tr>
 <td><code>sync.authority</code></td>
 <td>The minisign public key a document must be signed with. Changing it is journalled, and clears the serials this machine applied and refused, so a new authority starts a watermark of its own.</td>
 </tr>

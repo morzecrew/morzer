@@ -3063,6 +3063,14 @@ carries one.</p>
 <td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. Pass <code>--installation</code> and <code>--product</code> too, so nothing above the prefix is listed.</td>
 </tr>
 <tr>
+<td><code>--proxy</code></td>
+<td>Reach <code>--target</code> through this proxy, never directly; repeat it for fallbacks, tried in order. A login comes from <code>proxy_username</code> and <code>proxy_password</code> in the <code>--credentials-file</code> document, since the secret store isn't readable yet. See <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials</code></td>
+<td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position, where a secret store exists.</td>
+</tr>
+<tr>
 <td><code>--mode</code></td>
 <td>Rebuild as a sandbox with <code>dev</code>, which also <strong>drops the export's backup targets</strong>. Omitted keeps whatever the export was; a sandbox can never be imported as production. See <a href="../../operating/unattended-updates/#dev-mode-a-machine-that-is-a-sandbox-from-birth">dev mode</a>.</td>
 </tr>

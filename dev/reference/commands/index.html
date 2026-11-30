@@ -4551,6 +4551,14 @@ manifest, and verifies the checksums by re-reading what was written.</p>
 <td><code>--prefix-only</code></td>
 <td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
 </tr>
+<tr>
+<td><code>--proxy</code></td>
+<td>Reach <code>--target</code> through this proxy (<code>socks5h://</code>, <code>socks5://</code> or <code>http://</code>). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without <code>--proxy</code>, it goes through its own. See <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials</code></td>
+<td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="backup-target">backup target<a class="headerlink" href="#backup-target" title="Permanent link">&para;</a></h3>
@@ -4575,6 +4583,14 @@ already there.</p>
 <tr>
 <td><code>--prefix-only</code></td>
 <td>Never read the target's root, only this installation's prefix, for a credential limited to it. The backups an older manager left at the root are then not read or pruned. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy</code></td>
+<td>Send every request to the target through this proxy (<code>socks5h://</code>, <code>socks5://</code> or <code>http://</code>), never directly. Repeat it for fallbacks, tried in order. The endpoint must use TLS. See <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials</code></td>
+<td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
 </tr>
 </tbody>
 </table>
@@ -4615,6 +4631,14 @@ bucket is one you should be able to look at before it overwrites a database.</p>
 <tr>
 <td><code>--prefix-only</code></td>
 <td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy</code></td>
+<td>Reach <code>--target</code> through this proxy (<code>socks5h://</code>, <code>socks5://</code> or <code>http://</code>). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without <code>--proxy</code>, it goes through its own. See <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials</code></td>
+<td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
 </tr>
 </tbody>
 </table>
@@ -4659,6 +4683,14 @@ the target it is given, unless <code>--installation</code> names one.</p>
 <tr>
 <td><code>--prefix-only</code></td>
 <td>Read <code>--target</code> only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy</code></td>
+<td>Reach <code>--target</code> through this proxy (<code>socks5h://</code>, <code>socks5://</code> or <code>http://</code>). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without <code>--proxy</code>, it goes through its own. See <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials</code></td>
+<td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
 </tr>
 </tbody>
 </table>

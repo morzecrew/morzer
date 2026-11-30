@@ -2817,6 +2817,10 @@ needs. A credential that can list other installations' prefixes tells the
 machine which installations exist, even though it cannot read their documents.
 The authority's credential, and the rest of what is on the target, are in
 <a href="../objects-on-a-target/">objects on a target</a>.</p>
+<p>To keep the machine's address off the store, <code>sync.proxy</code> names proxies the
+fetch goes through, tried in order and never bypassed, with
+<code>sync.proxy_credentials</code> for their logins; see
+<a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</p>
 <h2 id="a-cycle">A cycle<a class="headerlink" href="#a-cycle" title="Permanent link">&para;</a></h2>
 <p>Each tick, or <code>morzer sync now</code>:</p>
 <ol>

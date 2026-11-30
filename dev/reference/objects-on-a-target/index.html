@@ -2640,6 +2640,9 @@ targets. Desired state is on the target <code>sync.target</code> names, read wit
 credential <code>sync.credentials</code> names. <code>state publish</code> reads the installation's
 row and writes its documents on the one target it is given, so <code>sync.target</code>
 names a target the machine publishes its row to as well.</p>
+<p>A target reached <a href="../backup-targets/#reaching-a-target-through-a-proxy">through a proxy</a>
+holds the same objects under the same keys: the proxy changes the route, and
+what the store sees of the machine, never what is stored.</p>
 <h2 id="who-does-what">Who does what<a class="headerlink" href="#who-does-what" title="Permanent link">&para;</a></h2>
 <p>Two roles. <strong>The machine</strong> is an installation: <code>morzer</code> on the host, its
 timers, and a machine being rebuilt from its backups. <strong>The authority</strong> is
