@@ -163,3 +163,45 @@ proposal: ASSUMED — UpOptions gains RemoveFirst, which removes the named servi
 ```
 
 **Drift count: 0.**
+
+## Building, 2026-11-30
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-11-30T20:55:52Z
+attempt: 1
+claim: checked where apply and update first start a container, an update whose migration is a hook is refused at start-services after migrate has passed the point of no return, so the refusal leaves the new release half-applied; a dry run simulates the pull of an image not yet local and fetches nothing, so the check can run before the pull
+evidence: `go test ./test/suite -run TestUpdateRefusesANetworkAnotherProjectIsOn` with the check before the first start: update failed at step "start-services", after step "migrate" made it impossible to roll back
+action: decided
+proposal: ASSUMED — refines the second ruling: the check runs in validate-runtime, which every apply, update and rollback passes before anything starts, so it refuses before a migration or a pull; config apply's re-create checks its own services
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T20:55:52Z
+attempt: 1
+claim: the check runs in validate-runtime, and rollback passes there too, which the second ruling does not name
+evidence: internal/lifecycle/ops/apply.go:843
+action: decided
+proposal: ASSUMED — a rollback is refused the same way, before anything starts; it would meet the same refusal from the daemon half-way through
+```
+
+**Drift count: 0.**
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-11-30T20:56:26Z
+attempt: 1
+claim: validate-runtime is also the settings change that re-applies and a task's, so both are checked, a task against every network of the project rather than only the ones its service brings up
+evidence: internal/lifecycle/ops/task.go:343
+action: decided
+proposal: ASSUMED — a task and a settings re-apply are refused the same way; a network whose definition has diverged with another project's container on it fails the next apply whatever runs first, so the refusal names a real fault, and narrowing a task's check to its service is left until one is refused for a network it does not use
+```
+
+**Drift count: 0.**
