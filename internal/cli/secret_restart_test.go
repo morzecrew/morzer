@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -396,4 +397,38 @@ func TestTheNoticeTellsARemovalFromAChange(t *testing.T) {
 	assert.Contains(t, told.String(), "No service declares report_token, so none was restarted.")
 	assert.Contains(t, told.String(), "is empty now")
 	assert.Contains(t, told.String(), "has the new value")
+}
+
+// A secret change re-creates nothing when the runtime would hand a service
+// something else in place of a secret it takes as a variable, and the refusal
+// keeps its exit code (RFC 0067).
+func TestASecretChangeRefusesAVariableSetOverItsEnvSecret(t *testing.T) {
+	ctx := context.Background()
+	bundle := copiedBundle(t)
+	schemaPath := filepath.Join(bundle, "secrets.schema.yaml")
+	raw, err := os.ReadFile(schemaPath)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(schemaPath, []byte(strings.Replace(string(raw),
+		"    services: [app, db]\n", "    services: [app, db]\n    env: DB_PASSWORD\n", 1)), 0o600))
+	manifestPath := filepath.Join(bundle, "manifest.yaml")
+	raw, err = os.ReadFile(manifestPath)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(manifestPath, []byte(strings.Replace(string(raw),
+		`min_manager_version: "0.0.0"`, `min_manager_version: "`+domain.SecretEnvMinManagerVersion+`"`, 1)), 0o600))
+
+	app, rt := restartAppAt(t, bundle, ports.ServiceState{Name: "app", State: ports.StateRunning})
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	store.Seed(map[string]string{"db_password": "a-stored-password", "session_key": "a-stored-session-key"})
+	other := "set-by-the-compose-file"
+	rt.EnvOverrides = map[string]map[string]*string{"app": {"DB_PASSWORD": &other}}
+
+	_, err = app.restartDependents(ctx, []string{"db_password"})
+	require.Error(t, err, "a service was re-created without its secret")
+	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err))
+	assert.Contains(t, domain.AsError(err).Message, "app gets DB_PASSWORD with another value than secret db_password")
+	assert.NotContains(t, err.Error(), other)
+	assert.NotContains(t, err.Error(), "a-stored-password")
+	assert.NotContains(t, rt.Calls, "Up")
+	assert.NotContains(t, rt.Calls, "Restart")
 }

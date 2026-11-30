@@ -10,6 +10,7 @@ package compose
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -287,7 +288,64 @@ func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.
 	if err != nil {
 		return ports.Rendered{}, err
 	}
-	return ports.Rendered{Config: []byte(res.Stdout), Services: services}, nil
+	env, config, err := resolvedEnvironment(res.Stdout, cfg.EnvFileVariables)
+	if err != nil {
+		return ports.Rendered{}, err
+	}
+	return ports.Rendered{Config: config, Services: services, Environment: env}, nil
+}
+
+// resolvedEnvironment reads each service's environment out of the merged
+// configuration, which has inlined every `env_file:` into it, as names and
+// digests (RFC 0067 decision 1). The configuration comes back with the value
+// of every variable an env file delivers replaced by its fingerprint, so no
+// secret leaves this adapter (decision 4); one with nothing delivered comes
+// back as Compose printed it.
+func resolvedEnvironment(raw string, delivered map[string][]string) (map[string][]ports.ResolvedVariable, []byte, error) {
+	var doc map[string]any
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return nil, nil, domain.RuntimeError(err, "cannot parse the merged compose configuration")
+	}
+	secret := map[string]bool{}
+	for _, names := range delivered {
+		for _, name := range names {
+			secret[name] = true
+		}
+	}
+	out := map[string][]ports.ResolvedVariable{}
+	services, _ := doc["services"].(map[string]any)
+	for service, def := range services {
+		svc, _ := def.(map[string]any)
+		env, _ := svc["environment"].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(env)) {
+			v := ports.ResolvedVariable{Name: name}
+			switch value := env[name].(type) {
+			case nil:
+				// No value of its own: Compose takes the variable from
+				// the environment it runs in.
+				v.Bare = true
+			default:
+				// `compose config` prints a value as Compose would read it
+				// back, every literal `$` doubled; the container gets one
+				// (measured on Compose 5.5.1).
+				v.Digest = sha256.Sum256([]byte(strings.ReplaceAll(fmt.Sprint(value), "$$", "$")))
+				if secret[name] {
+					env[name] = "sha256:" + v.Fingerprint()
+				}
+			}
+			out[service] = append(out[service], v)
+		}
+	}
+	if len(secret) == 0 {
+		return out, []byte(raw), nil
+	}
+	config, err := json.Marshal(doc)
+	if err != nil {
+		return nil, nil, domain.Internal(err, "cannot re-encode the merged compose configuration")
+	}
+	return out, config, nil
 }
 
 // serviceNames extracts service names from `compose config --format json`.
