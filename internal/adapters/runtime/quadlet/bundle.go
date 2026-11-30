@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -189,7 +190,7 @@ func digits(s []rune, n, base int) (rune, int, bool) {
 		return 0, 0, false
 	}
 	v, err := strconv.ParseUint(string(s[:n]), base, 32)
-	if err != nil {
+	if err != nil || v > unicode.MaxRune {
 		return 0, 0, false
 	}
 	return rune(v), n + 1, true

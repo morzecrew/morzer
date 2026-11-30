@@ -580,7 +580,7 @@ func TestVerifyRefusesAQuadletUnitThatShadowsAnEnvSecret(t *testing.T) {
 // managed one does not (#464).
 func TestVerifyOrdersInheritedEnvFilesAsComposeDoes(t *testing.T) {
 	for name, files := range map[string][2]string{
-		"own static after an inherited managed file": {"${DEMO_ENV_FILE_APP}", "./defaults.env"},
+		"own static after an inherited managed file":  {"${DEMO_ENV_FILE_APP}", "./defaults.env"},
 		"inherited static before an own managed file": {"./defaults.env", "${DEMO_ENV_FILE_APP}"},
 	} {
 		t.Run(name, func(t *testing.T) {
