@@ -228,3 +228,18 @@ func TestInheritedEnvFilesComeFirst(t *testing.T) {
 	}
 	assert.Equal(t, []string{"${DEMO_ENV_FILE_APP}", "./defaults.env"}, paths)
 }
+
+// TestAStaticEnvFileIsReadAsComposeReadsIt: Compose ends a name at `=` or
+// `:`, after an optional `export`, and skips comments; these lines and what
+// they set are the ones measured on Compose 5.5.1 (#464).
+func TestAStaticEnvFileIsReadAsComposeReadsIt(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"),
+		[]byte("services:\n  app:\n    image: x\n    env_file: [./colon.env]\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "colon.env"),
+		[]byte("A: colon-space\nB:colon\n  export C=exported\n# D=comment\nE = spaced\nPASSWORD: default\n"), 0o600))
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	require.Len(t, got.EnvFiles["app"], 1)
+	assert.Equal(t, []string{"A", "B", "C", "E", "PASSWORD"}, got.EnvFiles["app"][0].Names)
+}

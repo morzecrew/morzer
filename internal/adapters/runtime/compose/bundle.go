@@ -231,8 +231,9 @@ func envFileEntries(v any, file string, dir *os.Root) []ports.EnvFileEntry {
 }
 
 // staticEnvFile is the variables an env file sets, read when its path is
-// static and inside the bundle. Compose's format: a `#` comment, a blank
-// line, `NAME=value`, `export NAME=value`, or a bare NAME.
+// static and inside the bundle. Compose's format, measured on Compose 5.5.1: a
+// `#` comment, a blank line, and a name ending at the first `=` or `:`, after
+// an optional `export`, with whitespace around it dropped; a bare NAME too.
 func staticEnvFile(p, file string, dir *os.Root) ([]string, bool) {
 	if p == "" || strings.Contains(p, "$") || path.IsAbs(p) {
 		return nil, false
@@ -252,7 +253,10 @@ func staticEnvFile(p, file string, dir *os.Root) ([]string, bool) {
 			continue
 		}
 		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
-		name, _, _ := strings.Cut(line, "=")
+		name := line
+		if end := strings.IndexAny(line, "=:"); end >= 0 {
+			name = line[:end]
+		}
 		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
