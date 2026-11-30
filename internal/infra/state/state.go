@@ -425,6 +425,10 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// 23 -> 24 added `backup.targets[].prefix_only` (RFC 0062).
 			// Nothing to convert: absent reads the root, as before.
 			i.SchemaVersion = 24
+		case 24:
+			// 24 -> 25 added `policy.fleet_schedule` (#470). Nothing to
+			// convert: absent publishes on the hour, as before.
+			i.SchemaVersion = 25
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

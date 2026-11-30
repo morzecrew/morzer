@@ -479,6 +479,7 @@ func policyEqual(a, b domain.Policy) bool {
 		a.SkipScheduledBackups == b.SkipScheduledBackups &&
 		a.DoctorSchedule == b.DoctorSchedule &&
 		a.SkipScheduledDoctor == b.SkipScheduledDoctor &&
+		a.FleetSchedule == b.FleetSchedule &&
 		a.MetricsTextfile == b.MetricsTextfile &&
 		strings.Join(a.SigningKeys, ",") == strings.Join(b.SigningKeys, ",")
 }

@@ -100,6 +100,9 @@
         "doctor_schedule": {
           "type": "string"
         },
+        "fleet_schedule": {
+          "type": "string"
+        },
         "metrics_textfile": {
           "type": "string"
         },

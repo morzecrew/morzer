@@ -333,3 +333,13 @@ func TestASchemaEighteenStateNamingTheOldFieldIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "profile: was replaced by `profiles`")
 }
+
+// 24 -> 25 added `policy.fleet_schedule` (#470). A machine written before it
+// publishes on the hour, as it did.
+func TestASchemaTwentyFourInstallationPublishesHourly(t *testing.T) {
+	got, err := migrateInstallation(domain.Installation{SchemaVersion: 24})
+	require.NoError(t, err)
+	assert.Equal(t, domain.InstallationSchemaVersion, got.SchemaVersion)
+	assert.Empty(t, got.Policy.FleetSchedule)
+	assert.Equal(t, domain.DefaultFleetSchedule, got.Policy.EffectiveFleetSchedule())
+}

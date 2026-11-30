@@ -130,7 +130,9 @@ import (
 // Bumped to 24 for `backup.targets[].prefix_only` (RFC 0062 decision 14). An
 // older manager would drop it on its next write, and every read of the target
 // would then list its root, which a credential limited to the prefix refuses.
-const InstallationSchemaVersion = 24
+// Bumped to 25 for `policy.fleet_schedule` (#470), for the write path. One
+// release's fields share its bump rather than each taking its own.
+const InstallationSchemaVersion = 25
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -897,6 +899,12 @@ type Policy struct {
 	// a hand-edited state file must mean the timer runs.
 	SkipScheduledDoctor bool `yaml:"skip_scheduled_doctor" json:"skip_scheduled_doctor,omitempty"`
 
+	// FleetSchedule is when the fleet row is published, and the facts
+	// refreshed before it, as the supervisor's own calendar expression
+	// (#470). Empty means DefaultFleetSchedule. Rendered into `OnCalendar=`
+	// as DoctorSchedule is, and bounded the same way.
+	FleetSchedule string `yaml:"fleet_schedule" json:"fleet_schedule,omitempty"`
+
 	// MetricsTextfile is the node exporter's textfile directory, which the
 	// metrics timer and the scheduled `doctor` write into (RFC 0047). Empty
 	// means no export. It is written into a unit's ExecStart= line, so
@@ -958,6 +966,23 @@ func ValidateUpdateSchedule(raw string) error { return validateSchedule("an upda
 // (RFC 0043 decision 8), the third value rendered into `OnCalendar=` from the
 // state file.
 func ValidateDoctorSchedule(raw string) error { return validateSchedule("a doctor schedule", raw) }
+
+// ValidateFleetSchedule is ValidateBackupSchedule for the fleet timer, the
+// fourth value rendered into `OnCalendar=` from the state file.
+func ValidateFleetSchedule(raw string) error { return validateSchedule("a fleet schedule", raw) }
+
+// DefaultFleetSchedule publishes on the hour. A fleet row reports it as the
+// schedule of a machine that sets none, so an absent value never reads as
+// unknown (#470).
+const DefaultFleetSchedule = "*-*-* *:00:00"
+
+// EffectiveFleetSchedule is the schedule the fleet timer runs on.
+func (p Policy) EffectiveFleetSchedule() string {
+	if s := strings.TrimSpace(p.FleetSchedule); s != "" {
+		return s
+	}
+	return DefaultFleetSchedule
+}
 
 // ValidateUpdateRandomizedDelay refuses a spread the timer cannot render. It
 // renders whole seconds, so 500ms would run with no delay while `status`
@@ -1214,6 +1239,9 @@ func (i Installation) Validate() error {
 	}
 	if err := ValidateDoctorSchedule(i.Policy.DoctorSchedule); err != nil {
 		v.add("policy.doctor_schedule", "%s", AsError(err).Message)
+	}
+	if err := ValidateFleetSchedule(i.Policy.FleetSchedule); err != nil {
+		v.add("policy.fleet_schedule", "%s", AsError(err).Message)
 	}
 	if err := ValidateMetricsTextfile(i.Policy.MetricsTextfile); err != nil {
 		v.add("policy.metrics_textfile", "%s", AsError(err).Message)

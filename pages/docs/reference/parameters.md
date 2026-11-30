@@ -332,6 +332,7 @@ morzer config unset update.channel           # back to absent, which is always t
 | `backup.schedule` | When scheduled backups run, as a systemd `OnCalendar` expression. Absent takes the nightly default. |
 | `backup.scheduled` | Whether this manager runs backups on a timer at all. Absent means it does. |
 | `doctor.schedule` | When the [scheduled `doctor`](../operating/notifications.md#the-scheduled-doctor) runs, as a systemd `OnCalendar` expression. Absent takes the morning default, `*-*-* 06:00:00`. |
+| `fleet.schedule` | When the [fleet row](fleet.md#publishing-on-a-schedule) is published, and its facts refreshed before it, as a systemd `OnCalendar` expression. Absent takes the hourly default, `*-*-* *:00:00`. |
 | `doctor.scheduled` | Whether `doctor` runs on a timer. Absent means it does, while a notify target or a metrics export is configured; with neither there is no timer. |
 | `metrics.textfile` | The node exporter's textfile directory, which a timer writes this installation's metrics into every minute. An absolute path to an existing directory, with no whitespace, quotes, backslashes or `%`. Absent means no export. See [monitoring with Prometheus](../operating/monitoring-with-prometheus.md). |
 | `backup.before_update` | Whether an update takes a backup before it changes anything. Absent means it does. Only a [dev-mode](../operating/unattended-updates.md#dev-mode-a-machine-that-is-a-sandbox-from-birth) machine may set `false`; on a production machine, `update --skip-backup --force` skips it for one update. |

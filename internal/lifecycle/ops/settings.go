@@ -206,6 +206,24 @@ var settings = map[string]setting{
 		// `doctor.scheduled`'s question and the notify targets'.
 		Clear: func(i *domain.Installation) { i.Policy.DoctorSchedule = "" },
 	},
+	"fleet.schedule": {
+		Description: "when the fleet row is published and its facts refreshed, as a systemd OnCalendar expression",
+		Read:        func(i domain.Installation) string { return i.Policy.FleetSchedule },
+		Apply: func(ctx context.Context, d *Deps, i *domain.Installation, raw string) error {
+			schedule := strings.TrimSpace(raw)
+			if err := domain.ValidateFleetSchedule(schedule); err != nil {
+				return err
+			}
+			if err := d.checkSchedule(ctx, schedule); err != nil {
+				return err
+			}
+			i.Policy.FleetSchedule = schedule
+			return nil
+		},
+		// Back to the hourly default. Whether the timer exists is whether a
+		// target does.
+		Clear: func(i *domain.Installation) { i.Policy.FleetSchedule = "" },
+	},
 	"metrics.textfile": {
 		Description: "the node exporter's textfile directory, which a timer writes this installation's metrics into",
 		Read:        func(i domain.Installation) string { return i.Policy.MetricsTextfile },
@@ -1241,7 +1259,8 @@ func (d *Deps) unitParams(inst domain.Installation) ports.UnitParams {
 		// and reveals nothing to anybody who could not already read that
 		// target. The phone-home question that made update checking
 		// opt-in does not arise.
-		FleetTimer: inst.Backup.HasTargets(),
+		FleetTimer:    inst.Backup.HasTargets(),
+		FleetSchedule: inst.Policy.FleetSchedule,
 
 		// While sync is on, and only then (RFC 0057 §5.8): a timer
 		// with no authority to follow would fetch nothing it could use.
