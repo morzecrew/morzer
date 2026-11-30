@@ -315,3 +315,39 @@ proposal: ASSUMED — extends the first ruling: update's undo reconnects as conf
 ```
 
 **Drift count: 0.**
+
+### Built, attempt 2
+
+- `UpOptions.Reconnect` replaces `RemoveFirst`. Before the up, Compose reads
+  the project's containers, each one's own `.NetworkSettings.Networks`, the
+  networks each service declares in `config --format json`, and the networks
+  that exist, and runs `docker network connect` for each declared network
+  that exists and the container is not on. A `compose run` container, a
+  service not named, and a network that does not exist are left alone. Best
+  effort: the up that follows reports what it still cannot do.
+- config set's undo and update's undo (`restorePreviousRuntime`) set it; no
+  forward start does.
+- Red first: the Compose adapter's tests did not compile before `Reconnect`
+  existed, and `TestAFailedUpdateReconnectsWhenItBringsThePreviousReleaseBack`
+  failed with "the undo brought 1.2.0 back without reconnecting". The docker
+  tests now write to the anonymous volume first:
+  `TestAReconnectGetsPastADisconnectedContainer` reproduces the wedge, then
+  gets past it with the file kept, and `TestAReconnectWithTheNetworkMissing`
+  covers a network the failure removed.
+- Nine sabotage runs, each red, each file restored from git: `Reconnect`
+  ignored (the unit tests and the docker test), the removal put back (the
+  docker test, on `cat: can't open '/data/f'`), the container's own record
+  unread, a missing network connected, a run container reconnected, the
+  services not filtered, config set's undo and update's undo each without it,
+  and a network's key taken for its name.
+- `go vet` with and without the docker tag, `go test ./...`, golangci-lint (0
+  issues; with the docker tag only the issues two other files already had),
+  `just docs-check` (52 pages, 184 checks), runtimecheck (19, 0 branches),
+  the changelog validator (220), and with the docker tag the Compose runtime,
+  re-create and start contracts, `TestComposeUp*` and the three network tests
+  pass against Docker 29.7.2 and Compose 5.5.1.
+- The changelog entry and the reference no longer say the refusal precedes
+  every failure: it sees only what is attached when it runs, and the undo
+  recovers either way.
+
+**Drift count: 0.**
