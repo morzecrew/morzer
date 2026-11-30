@@ -180,3 +180,29 @@ volumes:
 	require.NoError(t, err)
 	assert.Equal(t, []string{"shared", "uploads"}, got.Volumes)
 }
+
+// TestReadBundleReadsAStaticEnvFile: Compose applies env files in order and
+// a later one wins, so verify needs what a static one sets. One it cannot
+// read, interpolated, outside the bundle or missing, says so (#464).
+func TestReadBundleReadsAStaticEnvFile(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "compose"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose", "compose.yaml"), []byte(`services:
+  app:
+    image: x
+    env_file: ["${DEMO_ENV_FILE_APP}", ./defaults.env, "${ELSEWHERE}/x.env", ../../out.env, ./missing.env]
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose", "defaults.env"),
+		[]byte("# defaults\nexport PW=1\n\n  LOG = info\nBARE\n"), 0o600))
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose/compose.yaml"})
+	require.NoError(t, err)
+	entries := got.EnvFiles["app"]
+	require.Len(t, entries, 5)
+	assert.False(t, entries[0].Read, "an interpolated path is not read")
+	assert.True(t, entries[1].Read)
+	assert.Equal(t, []string{"BARE", "LOG", "PW"}, entries[1].Names)
+	for _, e := range entries[2:] {
+		assert.False(t, e.Read, e.Path)
+	}
+}

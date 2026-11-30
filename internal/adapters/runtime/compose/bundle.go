@@ -166,7 +166,7 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) (
 	}
 	def, _ := services[service].(map[string]any)
 	environment = environmentNames(def["environment"])
-	envFiles = envFileEntries(def["env_file"])
+	envFiles = envFileEntries(def["env_file"], file, e.dir)
 
 	base, baseFile := "", file
 	switch ext := def["extends"].(type) {
@@ -198,8 +198,10 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) (
 }
 
 // envFileEntries is a service's `env_file:` in its spellings: a path, a list
-// of paths, or a list of {path, format, required}.
-func envFileEntries(v any) []ports.EnvFileEntry {
+// of paths, or a list of {path, format, required}. A static path inside the
+// bundle, relative to the file that names it, is read for the variables it
+// sets, since a later env file wins over an earlier one.
+func envFileEntries(v any, file string, dir *os.Root) []ports.EnvFileEntry {
 	var items []any
 	switch e := v.(type) {
 	case string:
@@ -220,9 +222,41 @@ func envFileEntries(v any) []ports.EnvFileEntry {
 		named := map[string]bool{}
 		collectVariables(pathValue, named)
 		entry.Variables = slices.Sorted(maps.Keys(named))
+		entry.Names, entry.Read = staticEnvFile(entry.Path, file, dir)
 		out = append(out, entry)
 	}
 	return out
+}
+
+// staticEnvFile is the variables an env file sets, read when its path is
+// static and inside the bundle. Compose's format: a `#` comment, a blank
+// line, `NAME=value`, `export NAME=value`, or a bare NAME.
+func staticEnvFile(p, file string, dir *os.Root) ([]string, bool) {
+	if p == "" || strings.Contains(p, "$") || path.IsAbs(p) {
+		return nil, false
+	}
+	next := path.Join(path.Dir(file), p)
+	if next == ".." || strings.HasPrefix(next, "../") {
+		return nil, false
+	}
+	raw, err := dir.ReadFile(next)
+	if err != nil {
+		return nil, false
+	}
+	var names []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
+		name, _, _ := strings.Cut(line, "=")
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, true
 }
 
 // environmentNames is the variables a service's `environment:` sets, in its

@@ -748,6 +748,12 @@ type EnvFileEntry struct {
 	// Optional is `required: false`, which starts the service without the
 	// file when it is missing.
 	Optional bool
+
+	// Read says the reader read the file, a static path inside the bundle,
+	// and Names are the variables it sets. False for one it could not:
+	// interpolated, absolute, outside the bundle, or missing.
+	Read  bool
+	Names []string
 }
 
 // ServiceDefinition is one service's declared definition hash against its

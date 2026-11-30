@@ -1326,7 +1326,12 @@ one.
   whose `environment:` sets the same variable, its own or one it `extends`,
   which would win over the file even when empty. A service that takes such a
   secret and `extends` one in a file `verify` cannot read, outside the bundle,
-  absolute or interpolated, is refused too, since what it inherits is unknown. It also refuses the long `env_file:` form with
+  absolute or interpolated, is refused too, since what it inherits is unknown.
+  Compose applies env files in order and a later one wins, so a file listed
+  after the managed one is read: one that sets a delivered variable is
+  refused, and so is one `verify` cannot read, interpolated, outside the
+  bundle or missing. A relative path is read from the directory of the file
+  that names it. It also refuses the long `env_file:` form with
   `format: raw`, which would keep the quotes the file is written with, or with
   `required: false`, which would start the service without its secret while
   the file is missing.

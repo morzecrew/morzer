@@ -745,7 +745,9 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 			problems = append(problems, fmt.Sprintf(
 				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
 				label, service, variable))
+			continue
 		}
+		problems = append(problems, laterEnvFileProblems(rel, byService, read.EnvFiles[service], service, label)...)
 	}
 	if !read.NamesEnvFiles {
 		return problems
@@ -755,6 +757,61 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		if _, ok := named[v]; strings.HasPrefix(v, prefix) && !ok {
 			problems = append(problems, fmt.Sprintf(
 				"%s%s is interpolated, and no secret delivers a variable to that service", label, v))
+		}
+	}
+	return problems
+}
+
+// laterEnvFileProblems is what the env files a service reads after its own
+// managed one set over it: Compose applies them in order, and a later one
+// wins. A static file setting a delivered variable, another service's managed
+// file delivering one from a different secret, and a file verify cannot read
+// are refused, the last since what it sets is unknown (RFC 0064 decision 14).
+func laterEnvFileProblems(rel domain.Release, byService map[string][]domain.SecretDeclaration,
+	entries []ports.EnvFileEntry, service, label string,
+) []string {
+	own := ops.EnvFileVariable(rel.Name(), service)
+	last := -1
+	for i, entry := range entries {
+		if namesEnvFile(entry, own) {
+			last = i
+		}
+	}
+	delivers := map[string]string{}
+	for _, decl := range byService[service] {
+		delivers[decl.Env] = decl.Name
+	}
+	var problems []string
+	sets := func(what, name string) {
+		problems = append(problems, fmt.Sprintf(
+			"%sservice %q reads %s after its env file, and it sets %s, which replaces secret %q",
+			label, service, what, name, delivers[name]))
+	}
+	for _, entry := range entries[last+1:] {
+		managed := false
+		for _, other := range slices.Sorted(maps.Keys(byService)) {
+			if other == service || !namesEnvFile(entry, ops.EnvFileVariable(rel.Name(), other)) {
+				continue
+			}
+			managed = true
+			for _, decl := range byService[other] {
+				if secret, ok := delivers[decl.Env]; ok && secret != decl.Name {
+					sets(ops.EnvFileVariable(rel.Name(), other), decl.Env)
+				}
+			}
+		}
+		switch {
+		case managed || namesEnvFile(entry, own):
+		case !entry.Read:
+			problems = append(problems, fmt.Sprintf(
+				"%sservice %q reads %s after its env file, which verify cannot read to see whether it sets "+
+					"a delivered variable", label, service, entry.Path))
+		default:
+			for _, name := range entry.Names {
+				if _, ok := delivers[name]; ok {
+					sets(entry.Path, name)
+				}
+			}
 		}
 	}
 	return problems

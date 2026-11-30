@@ -75,3 +75,26 @@ func TestAnUnfollowedExtendsOnAnEnvServiceIsRefused(t *testing.T) {
 	assert.Len(t, problems, 1, "web takes no env secret, so its extends is no concern here")
 	assert.Contains(t, problems[0], `service "app" extends a service in a file verify cannot read`)
 }
+
+// Compose applies env files in order and a later one wins, so a file after
+// the managed one that sets a delivered variable replaces the secret (#464).
+func TestAnEnvFileAfterTheManagedOneMayNotSetItsVariables(t *testing.T) {
+	rel, schema := envRelease(map[string]string{"app": "PW", "db": "PW"})
+	check := func(after ...ports.EnvFileEntry) []string {
+		read := ports.BundleFiles{NamesEnvFiles: true, Services: []string{"app", "db"}, EnvFiles: map[string][]ports.EnvFileEntry{
+			"app": append([]ports.EnvFileEntry{
+				{Path: "./before.env", Read: true, Names: []string{"PW"}}, {Path: "${DEMO_ENV_FILE_APP}"},
+			}, after...),
+			"db": {{Path: "${DEMO_ENV_FILE_DB}"}},
+		}}
+		return envFileProblems(rel, schema, read, "")
+	}
+	assert.Empty(t, check(), "a file before the managed one loses to it")
+	assert.Empty(t, check(ports.EnvFileEntry{Path: "./after.env", Read: true, Names: []string{"LOG"}}))
+	assert.Contains(t, check(ports.EnvFileEntry{Path: "./after.env", Read: true, Names: []string{"PW"}}),
+		`service "app" reads ./after.env after its env file, and it sets PW, which replaces secret "app_secret"`)
+	assert.Contains(t, check(ports.EnvFileEntry{Path: "${ELSEWHERE}/x.env"}),
+		`service "app" reads ${ELSEWHERE}/x.env after its env file, which verify cannot read to see whether it sets a delivered variable`)
+	assert.Contains(t, check(ports.EnvFileEntry{Path: "${DEMO_ENV_FILE_DB}"}),
+		`service "app" reads DEMO_ENV_FILE_DB after its env file, and it sets PW, which replaces secret "app_secret"`)
+}
