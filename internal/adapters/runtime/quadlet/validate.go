@@ -39,10 +39,13 @@ func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.
 	if err != nil {
 		return ports.Rendered{}, err
 	}
-	if err := r.generate(ctx, b); err != nil {
+	stdout, err := r.generateWith(ctx, b, cfg.EnvFiles)
+	if err != nil {
 		return ports.Rendered{}, err
 	}
-	return ports.Rendered{Config: b.canonical(), Services: b.started()}, nil
+	return ports.Rendered{
+		Config: b.canonical(), Services: b.started(), Environment: environmentOf(stdout, b.units),
+	}, nil
 }
 
 // checkBundle reads a bundle and refuses what this adapter cannot run as the
@@ -243,21 +246,43 @@ func (b bundle) canonical() []byte {
 	return out.Bytes()
 }
 
+// envDropIn is the drop-in the dry run is given for a service's env file,
+// standing in for the one installed with the unit.
+const envDropIn = "zz-morzer-env.conf"
+
 // generate runs the Quadlet generator in dry run over a copy of the bundle,
 // and refuses what it refuses.
 func (r *Runtime) generate(ctx context.Context, b bundle) error {
+	_, err := r.generateWith(ctx, b, nil)
+	return err
+}
+
+// generateWith is generate with each service's env file staged as a drop-in,
+// as the installed unit has it, so the dry run prints the command Podman runs
+// (RFC 0067). It returns what the generator printed.
+func (r *Runtime) generateWith(ctx context.Context, b bundle, envFiles map[string]string) (string, error) {
 	generator, err := r.findGenerator()
 	if err != nil {
-		return err
+		return "", err
 	}
 	dir, err := os.MkdirTemp("", "morzer-quadlet-")
 	if err != nil {
-		return domain.RuntimeError(err, "cannot stage the Quadlet files")
+		return "", domain.RuntimeError(err, "cannot stage the Quadlet files")
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	for _, u := range b.units {
 		if err := os.WriteFile(filepath.Join(dir, u.name), u.text, 0o600); err != nil {
-			return domain.RuntimeError(err, "cannot stage %s", u.name)
+			return "", domain.RuntimeError(err, "cannot stage %s", u.name)
+		}
+		if path := envFiles[u.service]; path != "" && u.kind == kindContainer {
+			drop := filepath.Join(dir, u.name+".d")
+			if err := os.Mkdir(drop, 0o700); err != nil {
+				return "", domain.RuntimeError(err, "cannot stage %s's drop-in", u.name)
+			}
+			if err := os.WriteFile(filepath.Join(drop, envDropIn),
+				[]byte("[Container]\nEnvironmentFile="+path+"\n"), 0o600); err != nil {
+				return "", domain.RuntimeError(err, "cannot stage %s's drop-in", u.name)
+			}
 		}
 	}
 
@@ -274,20 +299,20 @@ func (r *Runtime) generate(ctx context.Context, b bundle) error {
 			if stderr == "" {
 				stderr = exitErr.Stderr
 			}
-			return domain.ValidationError(err, "the Quadlet generator refused the bundle: %s",
+			return "", domain.ValidationError(err, "the Quadlet generator refused the bundle: %s",
 				generatorError(stderr, ""))
 		}
-		return domain.RuntimeError(err, "cannot run the Quadlet generator")
+		return "", domain.RuntimeError(err, "cannot run the Quadlet generator")
 	}
 	// The generator skips a file it cannot convert and says so, and still
 	// exits 0 for the others. A unit that would not exist is a refusal.
 	for _, u := range b.units {
 		if !bytes.Contains([]byte(res.Stdout), []byte("---"+u.unitName()+"---")) {
-			return domain.ValidationError(nil, "the Quadlet generator would not generate %s: %s",
+			return "", domain.ValidationError(nil, "the Quadlet generator would not generate %s: %s",
 				u.name, generatorError(res.Stderr, u.name))
 		}
 	}
-	return nil
+	return res.Stdout, nil
 }
 
 func (r *Runtime) findGenerator() (string, error) {

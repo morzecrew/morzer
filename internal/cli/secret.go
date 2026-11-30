@@ -655,6 +655,11 @@ func (a *App) restartDependents(ctx context.Context, names []string) (restarted 
 	if validateErr != nil {
 		return nil, validateErr
 	}
+	// Before anything is re-created: one handed something else in place of
+	// its secret would run on it (RFC 0067).
+	if err := a.Deps.CheckEnvDelivery(ctx, schema, configured); err != nil {
+		return nil, err
+	}
 
 	if err := a.Deps.RestartServices(ctx, cfg, services); err != nil {
 		return nil, err

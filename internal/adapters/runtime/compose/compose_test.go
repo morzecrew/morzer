@@ -2,6 +2,7 @@ package compose_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"testing"
@@ -1002,4 +1003,52 @@ func TestProbeEngineScopeAcceptsOnlyTheUsersOwnDaemon(t *testing.T) {
 	if err := down.ProbeEngineScope(ctx); err == nil || errors.Is(err, domain.ErrPreflight) {
 		t.Errorf("a daemon that cannot be asked came back as %v, not a probe that did not run", err)
 	}
+}
+
+// TestValidateReportsEachServicesEnvironmentAsDigests: what the merged
+// configuration hands each container, by name and digest, and a delivered
+// secret's value nowhere in what Validate returns (RFC 0067 decisions 1, 4).
+func TestValidateReportsEachServicesEnvironmentAsDigests(t *testing.T) {
+	const secret = "the-secret-value-0067"
+	r, runner := newRuntime()
+	runner.OnOutput("config", `{"services":{"app":{"environment":{"DB_PASSWORD":"`+secret+
+		`","LOG":"info","FORWARDED":null,"PORT":8080}},"web":{}}}`)
+	c := cfg()
+	c.EnvFileVariables = map[string][]string{"app": {"DB_PASSWORD"}}
+
+	rendered, err := r.Validate(context.Background(), c)
+	assert.NoError(t, err)
+	got := map[string]ports.ResolvedVariable{}
+	for _, v := range rendered.Environment["app"] {
+		got[v.Name] = v
+	}
+	assert.Equal(t, sha256.Sum256([]byte(secret)), got["DB_PASSWORD"].Digest)
+	assert.Equal(t, sha256.Sum256([]byte("info")), got["LOG"].Digest)
+	assert.Equal(t, sha256.Sum256([]byte("8080")), got["PORT"].Digest, "a number is the text Compose hands over")
+	assert.True(t, got["FORWARDED"].Bare)
+	assert.Empty(t, rendered.Environment["web"])
+
+	assert.NotContains(t, string(rendered.Config), secret, "a delivered secret left the adapter")
+	assert.Contains(t, string(rendered.Config), "sha256:"+got["DB_PASSWORD"].Fingerprint())
+	assert.Contains(t, string(rendered.Config), `"LOG":"info"`, "what no env file delivers is left as it was")
+}
+
+// TestValidateUndoesComposesDollarEscaping: `compose config` prints every
+// literal `$` doubled, and the container gets one, so the digest is of the
+// value the container gets (#471, measured on Compose 5.5.1).
+func TestValidateUndoesComposesDollarEscaping(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnOutput("config", `{"services":{"app":{"environment":{"PW":"a$$b $$$$c","LIT":"p$$q"}}}}`)
+	c := cfg()
+	c.EnvFileVariables = map[string][]string{"app": {"PW"}}
+
+	rendered, err := r.Validate(context.Background(), c)
+	assert.NoError(t, err)
+	got := map[string]ports.ResolvedVariable{}
+	for _, v := range rendered.Environment["app"] {
+		got[v.Name] = v
+	}
+	assert.Equal(t, sha256.Sum256([]byte("a$b $$c")), got["PW"].Digest)
+	assert.Equal(t, sha256.Sum256([]byte("p$q")), got["LIT"].Digest)
+	assert.Contains(t, string(rendered.Config), "sha256:"+got["PW"].Fingerprint())
 }

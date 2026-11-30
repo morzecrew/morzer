@@ -11,6 +11,7 @@ package ports
 
 import (
 	"context"
+	"encoding/hex"
 	"io"
 	"strings"
 	"time"
@@ -198,13 +199,35 @@ type EnvFileFormatter interface {
 
 // Rendered is the resolved configuration Validate produces.
 type Rendered struct {
-	// Config is the merged configuration in canonical form, used for the
-	// dry-run diff.
+	// Config is the merged configuration in canonical form. The value of a
+	// variable an env file delivers is replaced by its fingerprint before
+	// it leaves the adapter (RFC 0067 decision 4).
 	Config []byte
 
 	// Services are the service names the merged configuration defines.
 	Services []string
+
+	// Environment is, for each service, every variable its container gets
+	// as the runtime resolves it: the name and a digest of the value, never
+	// the value (RFC 0067 decision 1).
+	Environment map[string][]ResolvedVariable
 }
+
+// ResolvedVariable is one variable a container gets.
+type ResolvedVariable struct {
+	Name string
+
+	// Digest is the SHA-256 of the value. It stays in memory and is never
+	// printed: what a message shows is Fingerprint.
+	Digest [32]byte
+
+	// Bare is a name passed with no value of its own, which the runtime
+	// fills from its own environment when the container starts.
+	Bare bool
+}
+
+// Fingerprint is the short form `secret list` shows for the same value.
+func (v ResolvedVariable) Fingerprint() string { return hex.EncodeToString(v.Digest[:])[:12] }
 
 type UpOptions struct {
 	// Services limits the operation; empty means the whole project.

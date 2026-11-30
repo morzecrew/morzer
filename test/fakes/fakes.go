@@ -11,8 +11,11 @@ package fakes
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -95,8 +98,15 @@ type Runtime struct {
 	// taken down with its release's files from one taken down by name.
 	DownConfigs []ports.RuntimeConfig
 
-	// ValidateResult is what Validate returns.
+	// ValidateResult is what Validate returns. Its Environment, when nil,
+	// is resolved from cfg.EnvFiles and EnvOverrides, as a runtime resolves
+	// it.
 	ValidateResult ports.Rendered
+
+	// EnvOverrides is what a configuration sets over a service's env file,
+	// as an `environment:` entry or a unit's `Environment=` does: a value,
+	// or nil for a bare name the runtime fills from its own environment.
+	EnvOverrides map[string]map[string]*string
 
 	// LogOutput is what Logs streams, and LogRequests records the options
 	// each call was given.
@@ -290,7 +300,73 @@ func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.
 	if err := r.record("Validate"); err != nil {
 		return ports.Rendered{}, err
 	}
-	return r.ValidateResult, nil
+	rendered := r.ValidateResult
+	if rendered.Environment == nil {
+		env, err := r.resolveEnvironment(cfg)
+		if err != nil {
+			return ports.Rendered{}, err
+		}
+		rendered.Environment = env
+	}
+	return rendered, nil
+}
+
+// resolveEnvironment reads each service's env file back in the form
+// EnvFileLine wrote it, then lays EnvOverrides over it, as a runtime applies
+// an `environment:` entry or an `--env` over an env file. Values become
+// digests here, as they do in the adapters.
+func (r *Runtime) resolveEnvironment(cfg ports.RuntimeConfig) (map[string][]ports.ResolvedVariable, error) {
+	values := map[string]map[string]*string{}
+	for service, path := range cfg.EnvFiles {
+		// A service the configuration does not run, as one behind an
+		// inactive profile, is not in what the runtime resolves.
+		if services := r.ValidateResult.Services; len(services) > 0 && !slices.Contains(services, service) {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return nil, err
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+			name, raw, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			value := raw
+			if r.Name() != "quadlet" {
+				value = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\$`, `$`).Replace(strings.TrimSuffix(strings.TrimPrefix(raw, `"`), `"`))
+			}
+			if values[service] == nil {
+				values[service] = map[string]*string{}
+			}
+			values[service][name] = &value
+		}
+	}
+	for service, set := range r.EnvOverrides {
+		if values[service] == nil {
+			values[service] = map[string]*string{}
+		}
+		for name, value := range set {
+			values[service][name] = value
+		}
+	}
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := map[string][]ports.ResolvedVariable{}
+	for service, set := range values {
+		for _, name := range slices.Sorted(maps.Keys(set)) {
+			v := ports.ResolvedVariable{Name: name, Bare: set[name] == nil}
+			if set[name] != nil {
+				v.Digest = sha256.Sum256([]byte(*set[name]))
+			}
+			out[service] = append(out[service], v)
+		}
+	}
+	return out, nil
 }
 
 func (r *Runtime) Pull(ctx context.Context, cfg ports.RuntimeConfig, images []string) error {
