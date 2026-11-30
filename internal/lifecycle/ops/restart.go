@@ -157,7 +157,7 @@ func restartSteps(d *Deps, inst domain.Installation, rel domain.Release, service
 				if err := d.refuseEnvOverrides(ctx, inst, rel); err != nil {
 					return err
 				}
-				return d.recreate(ctx, inst, rel, services)
+				return d.recreate(ctx, inst, rel, services, false)
 			},
 		},
 		health,

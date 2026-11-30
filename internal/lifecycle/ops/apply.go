@@ -867,6 +867,12 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 			if err := d.checkEnvDeliveryOf(ctx, rel, cfg, rendered); err != nil {
 				return err
 			}
+			// Before a migration or a pull as well: a start that would
+			// re-create a network another project's container is on
+			// fails half-way (#474).
+			if err := d.refuseForeignAttachments(ctx, st, cfg, nil); err != nil {
+				return err
+			}
 			// Kept for a task, which names a service and is refused
 			// one the configuration does not define (RFC 0035).
 			st.Set(keyRuntimeServices, rendered.Services)

@@ -393,7 +393,15 @@ func stepRecreateServices(
 				st.Set(keyRecreateRefused, true)
 				return err
 			}
-			return d.recreate(ctx, inst, rel, services)
+			cfg, err := d.runtimeConfig(rel, inst, nil)
+			if err != nil {
+				return err
+			}
+			if err := d.refuseForeignAttachments(ctx, st, cfg, services); err != nil {
+				st.Set(keyRecreateRefused, true)
+				return err
+			}
+			return d.recreate(ctx, inst, rel, services, false)
 		},
 		Compensate: func(ctx context.Context, st *engine.State) error {
 			// The engine undoes the failed step first, so neither the
@@ -408,7 +416,11 @@ func stepRecreateServices(
 			if _, refused := st.Get(keyRecreateRefused); refused {
 				return nil
 			}
-			return d.recreate(ctx, previous, rel, services)
+			// Removed first: a change that failed half-way may have left a
+			// container disconnected from a network the old values
+			// re-create again, and the daemon refuses to disconnect it
+			// twice (#474).
+			return d.recreate(ctx, previous, rel, services, true)
 		},
 	}
 }
@@ -418,7 +430,7 @@ func stepRecreateServices(
 const keyRecreateRefused = "recreate-refused"
 
 func (d *Deps) recreate(
-	ctx context.Context, inst domain.Installation, rel domain.Release, services []string,
+	ctx context.Context, inst domain.Installation, rel domain.Release, services []string, removeFirst bool,
 ) error {
 	cfg, err := d.runtimeConfig(rel, inst, nil)
 	if err != nil {
@@ -426,6 +438,7 @@ func (d *Deps) recreate(
 	}
 	return d.up(ctx, cfg, ports.UpOptions{
 		Services: services, Wait: true, WaitTimeout: 5 * time.Minute, ForceRecreate: true,
+		RemoveFirst: removeFirst,
 	})
 }
 

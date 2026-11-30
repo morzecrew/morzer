@@ -1,0 +1,133 @@
+package suite
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// guestOnEdge is a container of another project on a network the start would
+// re-create: the daemon refuses to remove that network, after Compose may
+// have re-created another (#474).
+var guestOnEdge = []ports.NetworkAttachment{{Network: "demo_edge", Container: "guest"}}
+
+// A change that would re-create a network another project's container is on
+// is refused before any container is touched, naming the container and the
+// network, and the files it rendered are put back.
+func TestConfigSetRefusesANetworkAnotherProjectIsOn(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	before := len(h.Runtime.UpOptions)
+	h.Runtime.Attachments = guestOnEdge
+
+	_, err := ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{
+		Set: map[string]string{"log_level": "debug"},
+	})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "guest on demo_edge")
+	assert.Contains(t, domain.AsError(err).Hint, "disconnect guest from demo_edge")
+
+	assert.Len(t, h.Runtime.UpOptions, before, "a refused change started or re-created something")
+	assert.NotContains(t, renderedApplication(t, h), "log_level: debug")
+}
+
+// The undo of a failed re-create removes the services' containers before it
+// creates them with the old values, so a container the failure left
+// disconnected from a network is not there to disconnect again (#474).
+func TestAFailedConfigSetRemovesTheContainersBeforePuttingThemBack(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	before := len(h.Runtime.UpOptions)
+	h.Runtime.Fail["Up"] = domain.RuntimeError(nil, "injected: the network change failed half-way")
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			delete(h.Runtime.Fail, "Up")
+		}
+	}
+
+	_, err := ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{
+		Set: map[string]string{"log_level": "debug"},
+	})
+	require.Error(t, err)
+
+	ups := h.Runtime.UpOptions[before:]
+	require.NotEmpty(t, ups)
+	undo := ups[len(ups)-1]
+	assert.True(t, undo.RemoveFirst, "the undo created the services over the containers the failure left")
+	assert.True(t, undo.ForceRecreate)
+	assert.Equal(t, []string{"app"}, undo.Services)
+}
+
+// A change that succeeds removes nothing first: the re-create replaces each
+// container, and removing it ahead only lengthens the outage.
+func TestConfigSetRemovesNothingFirst(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	before := len(h.Runtime.UpOptions)
+
+	_, err := ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{
+		Set: map[string]string{"log_level": "debug"},
+	})
+	require.NoError(t, err)
+	require.Len(t, h.Runtime.UpOptions, before+1)
+	assert.False(t, h.Runtime.UpOptions[before].RemoveFirst)
+}
+
+func TestApplyRefusesANetworkAnotherProjectIsOn(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	before := len(h.Runtime.UpOptions)
+	h.Runtime.Attachments = guestOnEdge
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "guest on demo_edge")
+	assert.Len(t, h.Runtime.UpOptions, before, "a refused apply started something")
+}
+
+func TestUpdateRefusesANetworkAnotherProjectIsOn(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	h.Runtime.Attachments = guestOnEdge
+
+	_, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "guest on demo_edge")
+
+	current, err := h.Deps.State.CurrentRelease(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.0", current.Version.String(), "a refused update left the new release current")
+}
+
+// A runtime that cannot tell which networks a start re-creates leaves the
+// start unchecked rather than refusing every change: the up that follows
+// meets the same refusal from the daemon it would have reported.
+func TestAStartGoesAheadWhenTheNetworksCannotBeChecked(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	h.Runtime.Fail["NetworkAttachments"] = domain.RuntimeError(nil, "injected: no dry run")
+
+	_, err := ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{
+		Set: map[string]string{"log_level": "debug"},
+	})
+	require.NoError(t, err)
+}
