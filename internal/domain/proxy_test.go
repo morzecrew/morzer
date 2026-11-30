@@ -59,3 +59,22 @@ func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
 	ok.Sync = SyncConfig{Target: "s3://b/p", Proxy: []string{"socks5h://127.0.0.1:1080"}}
 	assert.NoError(t, ok.Validate())
 }
+
+// Decision 4: a login in a proxy URL is refused so it is never written out, so
+// no refusal of one prints it, however malformed the rest is.
+func TestARefusedProxyURLNeverPrintsItsLogin(t *testing.T) {
+	for _, raw := range []string{
+		"socks5h://relay:s3cr3t@127.0.0.1",        // no port
+		"socks5h://relay:s3cr3t@:1080",            // no host
+		"socks5h:relay:s3cr3t@127.0.0.1:1080",     // opaque
+		"socks5h://re lay:s3cr3t@127.0.0.1:1080",  // does not parse
+		"ftp://relay:s3cr3t@127.0.0.1:1080",       // bad scheme
+		"socks5h://relay:s3cr3t@127.0.0.1:1080/p", // a path too
+		"socks5h://relay:s3cr3t@127.0.0.1:1080",
+	} {
+		_, err := ParseProxy(raw)
+		require.Error(t, err, raw)
+		e := AsError(err)
+		assert.NotContains(t, e.Message+" "+e.Hint, "s3cr3t", raw)
+	}
+}

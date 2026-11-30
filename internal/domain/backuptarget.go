@@ -195,18 +195,31 @@ func ParseProxy(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	switch {
 	case err != nil || u.Host == "" || u.Port() == "" || u.Hostname() == "":
-		return nil, Usage("%q is not a proxy URL", raw).
+		return nil, Usage("%q is not a proxy URL", proxyShown(raw)).
 			WithHint("write socks5h://127.0.0.1:1080 or http://127.0.0.1:8080")
 	case !slices.Contains(ProxySchemes, u.Scheme):
 		return nil, Usage("a proxy's scheme must be one of %s, and %q is not",
 			strings.Join(ProxySchemes, ", "), u.Scheme)
 	case u.User != nil:
-		return nil, Usage("the proxy %s carries a login, which would be stored in plain text", u.Redacted()).
+		return nil, Usage("the proxy %s carries a login, which would be stored in plain text", proxyShown(raw)).
 			WithHint("put user:password in a secret and name it with --proxy-credentials")
 	case strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "":
-		return nil, Usage("the proxy %q has a path, query or fragment", raw)
+		return nil, Usage("the proxy %q has a path, query or fragment", proxyShown(raw))
 	}
 	return u, nil
+}
+
+// proxyShown is a proxy URL as a refusal prints it. Whatever comes before an
+// `@` may be a login, parsed or not, so it is never shown.
+func proxyShown(raw string) string {
+	at := strings.LastIndex(raw, "@")
+	if at < 0 {
+		return raw
+	}
+	if scheme := strings.Index(raw, "://"); scheme >= 0 && scheme < at {
+		return raw[:scheme+3] + "xxxxx@" + raw[at+1:]
+	}
+	return "xxxxx@" + raw[at+1:]
 }
 
 // checkProxies validates a target's proxies where they are recorded.
