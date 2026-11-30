@@ -1,7 +1,10 @@
 # RFC 0066 — Reaching a backup target through a proxy
 
-- **Status:** 📝 Draft — Proposed 2026-11-30 from #465, and ruled by the
-  author the same day: decisions 1–7 as recommended. One PR builds it.
+- **Status:** 📝 Draft — Amended 2026-11-30 after #465 was updated: a target
+  may name several proxies, tried in order, and the fleet row says which one
+  carried the last fetch (§5.8, §5.9, decisions 13–18, recommended for the
+  author's ruling). Proposed 2026-11-30 from #465, and ruled by the author the
+  same day: decisions 1–7 as recommended. One PR builds it.
 - **Scope:** A proxy a backup target is reached through, and one for
   `sync.target`, so that every request to an `s3://` target goes through it
   and the object store never sees the machine's address. That covers the
@@ -43,8 +46,9 @@ morzer config set sync.proxy=socks5h://127.0.0.1:1080
 ```
 
 Every request to that target goes through the proxy, and the store sees the
-proxy's exit address. When the proxy does not answer, the operation fails
-and names it. Nothing falls back to connecting directly, and the process's
+proxy's exit address. A target may name several proxies, tried in order, so
+a second independent path carries the traffic when the first is down
+(§5.8). When none answers, the operation fails and names each one. Nothing falls back to connecting directly, and the process's
 `HTTPS_PROXY` and `NO_PROXY` never decide the route to a target that names a
 proxy.
 
@@ -175,6 +179,54 @@ added, naming the scheme.
 through its proxy. When the proxy is the failure, the check says so and names
 it.
 
+### 5.8 Several proxies, tried in order
+
+`--proxy` may be given more than once, and `sync.proxy` takes a
+comma-separated list. A target's configuration holds the list, `proxies`, in
+the order given:
+
+```sh
+morzer backup target add s3://bucket/backups/relay1 --credentials sync_target \
+    --proxy socks5h://127.0.0.1:1080 --proxy socks5h://127.0.0.1:1081
+morzer config set sync.proxy=socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
+```
+
+Each new connection to the store tries the proxies in that order and keeps
+the first that carries it. The next one is tried only on a failure before
+any request reaches the store:
+- the proxy can't be reached, or refuses;
+- its handshake fails;
+- it can't connect to the store;
+- the TLS handshake with the store through it fails.
+
+A request that was sent is never replayed through another proxy, so a write
+is never sent twice. A connection that is already open stays in the pool
+and is reused, whichever proxy carries it.
+
+When every proxy fails, the operation fails, naming each proxy and why it
+failed. It never falls back to connecting directly. Recovery is manual, as
+#465 says: the operator repairs one path, such as the machine's tunnel, and
+the next request goes through it. Until then, sync reports the target as
+unreachable and `doctor` names each proxy.
+
+Proxy credentials pair with proxies by position. `--proxy-credentials` may be
+given once per `--proxy`. `sync.proxy_credentials` is a comma-separated list
+aligned with `sync.proxy`, where an empty entry means that proxy needs none.
+On a machine with no installation, the login in the `--credentials-file`
+document applies to every `--proxy` on that command.
+
+### 5.9 Which proxy answered
+
+`--verbose` names the proxy that carried each operation's connections. That
+is a local view, so it shows the proxy's URL.
+
+The fleet row's `sync.last_fetch` gains `proxy`: the 1-based index, in the
+configured order, of the proxy that carried the last desired-state fetch.
+It's absent when no proxy is set. The address is never published, since a
+row is plaintext on the target. The row is strict about its fields, so this
+moves `FleetSchemaVersion` to 5 (`fleet.go:20-39`, `fleet.go:548`). As for
+every field added to a row, an authority reading the fleet is upgraded first.
+
 ## 6. Tests
 
 - **The setting.** `--proxy` is recorded, listed, exported and imported. It
@@ -194,12 +246,22 @@ it.
   the proxy. The test gives it a name only the proxy's network can resolve.
 - **Environment ignored.** With `HTTPS_PROXY` pointing elsewhere, a target
   with a proxy uses its own, and one without keeps today's behaviour.
+- **Several proxies.** With the first stopped and the second up, every
+  operation goes through the second. With both stopped, each operation fails
+  and names both. A write whose request reached the store through one proxy
+  is not sent again through the next, even if that proxy dies before the
+  answer comes back.
+- **Which one answered.** `--verbose` names the proxy. The fleet row's
+  `sync.last_fetch.proxy` holds its index, the row holds no proxy address,
+  and a schema 4 reader refuses a schema 5 row.
 
 ## 7. Docs
 
 - `reference/backup-targets.md`: `--proxy`, `--proxy-credentials`, the
   schemes, fail-closed, and what the store still sees.
-- `reference/desired-state.md`: `sync.proxy` and `sync.proxy_credentials`.
+- `reference/desired-state.md`: `sync.proxy` and `sync.proxy_credentials`,
+  as lists.
+- `reference/fleet.md`: `sync.last_fetch.proxy` and row schema 5.
 - `reference/objects-on-a-target.md`: a note that the route does not change
   the objects.
 - `CHANGELOG.md`: `### Added`.
@@ -231,10 +293,10 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 
 | # | Grade | Decision |
 | --- | --- | --- |
-| 1 | `ASSUMED` | **Where the proxy is stored.** `proxy` on a backup target's configuration, set by `backup target add --proxy`, listed by `backup target list`, carried by the export; installation schema 25. `ports.TargetRef` gains `Proxy` beside `Credentials`, since the adapter reads it. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
+| 1 | `ASSUMED` | *(Superseded in part by row 13: a list, `proxies`.)* **Where the proxy is stored.** `proxy` on a backup target's configuration, set by `backup target add --proxy`, listed by `backup target list`, carried by the export; installation schema 25. `ports.TargetRef` gains `Proxy` beside `Credentials`, since the adapter reads it. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
 | 2 | `ASSUMED` | **The desired-state fetch.** A setting, `sync.proxy`, beside `sync.credentials`. The alternative, taking the proxy of a backup target with the same URL, is implicit and breaks when the two are configured apart. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
 | 3 | `ASSUMED` | **Schemes.** `http://`, `socks5://` and `socks5h://`. Go resolves names through the proxy for both SOCKS forms; the docs recommend `socks5h`. `https://` proxies are refused for now. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
-| 4 | `ASSUMED` | **Proxy credentials.** `--proxy-credentials <secret>` (and `sync.proxy_credentials`) naming a secret holding `user:password`. Credentials in the proxy URL are refused, since the URL is stored in plain state. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
+| 4 | `ASSUMED` | *(Refined by row 16: one per proxy.)* **Proxy credentials.** `--proxy-credentials <secret>` (and `sync.proxy_credentials`) naming a secret holding `user:password`. Credentials in the proxy URL are refused, since the URL is stored in plain state. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
 | 5 | `ASSUMED` | **Schemes of target.** `s3://` only. `--proxy` on `file://` is refused, and on `ssh://` until a later phase adds a SOCKS dialer. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
 | 6 | `ASSUMED` | **A target named on the command line.** `--proxy` and `--proxy-credentials` on every command that takes `--target`, as `--prefix-only` is, so `installation import --from-backup` reaches the target through the proxy from the start. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
 | 7 | `ASSUMED` | **`doctor`.** Its target checks reach each target through its proxy, and a proxy that is down is reported as such. Was `OPEN`; ruled by the author 2026-11-30: as recommended. |
@@ -243,7 +305,13 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 10 | `ASSUMED` | **Phasing.** One PR, with its docs and changelog entry. |
 | 11 | `ASSUMED` | **Refines decisions 4 and 6.** On a machine with no installation, where no secret store exists, the `--credentials-file` document may carry `proxy_username` and `proxy_password` for `--proxy`, so a rebuild can reach the target through an authenticated proxy. |
 | 12 | `ASSUMED` | **Refines decision 3.** With a proxy, the store's endpoint must use TLS: a plain `http://` endpoint is refused when the target is added and when it is read, since the proxy could read the requests and forge a successful write. |
+| 13 | `ASSUMED` | *(2026-11-30, from #465's update)* **Supersedes row 1 in part.** A target holds a list, `proxies`, in the order given: `--proxy` may be repeated, and `sync.proxy` is a comma-separated list. Recommended, for the author's ruling. |
+| 14 | `ASSUMED` | *(2026-11-30, from #465's update)* **When the next proxy is tried.** Each new connection tries the proxies in order and keeps the first that carries it. The next one is tried only on a failure before any request reaches the store: the proxy unreachable or refusing, its handshake failing, it failing to connect to the store, or the TLS handshake through it failing. A sent request is never replayed through another proxy. Recommended, for the author's ruling. |
+| 15 | `ASSUMED` | *(2026-11-30, from #465's update)* **Refines row 8.** With every proxy failing, the operation fails, naming each proxy and why it failed, and never connects directly. Recovery is manual: the operator repairs one path. Recommended, for the author's ruling. |
+| 16 | `ASSUMED` | *(2026-11-30, from #465's update)* **Refines rows 4 and 11.** Proxy credentials pair with proxies by position: `--proxy-credentials` once per `--proxy`, and `sync.proxy_credentials` as a comma-separated list aligned with `sync.proxy`, where an empty entry means none. On a machine with no installation, the `--credentials-file` login applies to every `--proxy` on that command. Recommended, for the author's ruling. |
+| 17 | `ASSUMED` | *(2026-11-30, from #465's update)* **Which proxy answered.** `--verbose` names it locally. The fleet row's `sync.last_fetch.proxy` holds the 1-based index of the proxy that carried the last fetch, never its address, and the row moves to `FleetSchemaVersion` 5, so an authority reading the fleet is upgraded first. Recommended, for the author's ruling. |
+| 18 | `ASSUMED` | *(2026-11-30, from #465's update)* **Phasing.** Still one PR: several proxies are part of P1, not a later phase. Recommended, for the author's ruling. |
 
 ## 12. Phasing
 
-- **P1 — a proxy per `s3://` target and for `sync.target`.** Decisions 1–12.
+- **P1 — a proxy per `s3://` target and for `sync.target`, with several proxies tried in order.** Decisions 1–18.
