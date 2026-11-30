@@ -1,7 +1,7 @@
 # RFC 0066 — Reaching a backup target through a proxy
 
 - **Status:** ✅ Complete — P1 built 2026-11-30. Decisions 19–23 record what
-  the plan and the build settled, and 24–26 what the review of #472 added,
+  the plan and the build settled, and 24–30 what the review of #472 added,
   from [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md).
   ~~📝 Draft —~~ Amended 2026-11-30 after #465 was updated: a target
   may name several proxies, tried in order, and the fleet row says which one
@@ -323,6 +323,10 @@ None. Each was ruled, or is an `ASSUMED` row the build may depart from.
 | 24 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 8.** A target whose configuration names proxies is read only through them. A credentials file replaces its credentials and never its route. A configured target that fails to resolve is refused rather than read at the bare URL, unless `--proxy` names the route on the command line. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 8, attempt 2, 2026-11-30T17:31:44Z). |
 | 25 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 16.** A credentials file read against a configured target keeps that target's proxies. A proxy login in the file replaces the configured logins for every proxy, as the file's credentials replace the stored ones. Without one, each configured login is read from its secret. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 16, attempt 2, 2026-11-30T17:31:44Z). |
 | 26 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 4.** No refusal of a proxy URL prints what comes before its `@`, whether the URL parses or not. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 4, attempt 2, 2026-11-30T17:31:44Z). |
+| 27 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 14.** Each proxy has 30 seconds to open its tunnel and finish TLS through it. One that takes longer has failed before any request was sent, so its connection is closed and the next is tried. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 14, attempt 3, 2026-11-30T18:20:58Z). |
+| 28 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 26.** A refusal prints a proxy URL's scheme only when it is one a proxy may have. Otherwise nothing before the `@` is printed, since a malformed login can hold `://`. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 26, attempt 3, 2026-11-30T18:20:58Z). |
+| 29 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 16.** Sync's proxies and logins are checked whenever either is set, so `sync.proxy_credentials` with no `sync.proxy` is refused. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 16, attempt 3, 2026-11-30T18:20:58Z). |
+| 30 | `ASSUMED` | *(2026-11-30, from the review of #472)* **Refines decision 24.** `--proxy` replaces a configured target's proxies before it is resolved, so its stored credentials still apply and the replaced proxies' logins are never read. Only when the stored credentials cannot be read is the bare URL used, through the route `--proxy` names. See [logs/rfc-0066-p1.md](../logs/rfc-0066-p1.md) (decision 24, attempt 3, 2026-11-30T18:20:58Z). |
 
 ## 12. Phasing
 
