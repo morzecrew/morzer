@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -179,4 +181,58 @@ func BackupPrefix(product, installationID string) (string, error) {
 
 func isPathSegment(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
+}
+
+// ProxySchemes are the proxies a target can be reached through (RFC 0066
+// decision 3): CONNECT over HTTP, and SOCKS5, whose names are resolved by
+// the proxy either way.
+var ProxySchemes = []string{"http", "socks5", "socks5h"}
+
+// ParseProxy reads a proxy URL: a scheme ProxySchemes names and a host with
+// its port, and nothing else. A login is refused because the URL is stored
+// in the installation's plain state; it comes from a secret instead.
+func ParseProxy(raw string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	switch {
+	case err != nil || u.Host == "" || u.Port() == "" || u.Hostname() == "":
+		return nil, Usage("%q is not a proxy URL", raw).
+			WithHint("write socks5h://127.0.0.1:1080 or http://127.0.0.1:8080")
+	case !slices.Contains(ProxySchemes, u.Scheme):
+		return nil, Usage("a proxy's scheme must be one of %s, and %q is not",
+			strings.Join(ProxySchemes, ", "), u.Scheme)
+	case u.User != nil:
+		return nil, Usage("the proxy %s carries a login, which would be stored in plain text", u.Redacted()).
+			WithHint("put user:password in a secret and name it with --proxy-credentials")
+	case strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "":
+		return nil, Usage("the proxy %q has a path, query or fragment", raw)
+	}
+	return u, nil
+}
+
+// checkProxies validates a target's proxies where they are recorded.
+func checkProxies(v *validationErrors, field, scheme string, proxies, creds []string) {
+	if len(proxies) == 0 {
+		if len(creds) > 0 {
+			v.add(field+".proxy_credentials", "names logins for no proxy")
+		}
+		return
+	}
+	if scheme != "s3" {
+		// ssh:// needs a SOCKS dialer of its own, and file:// is local
+		// (RFC 0066 decision 5).
+		v.add(field+".proxies", "are only for s3:// targets")
+	}
+	for n, p := range proxies {
+		if _, err := ParseProxy(p); err != nil {
+			v.add(fmt.Sprintf("%s.proxies[%d]", field, n), "%s", AsError(err).Message)
+		}
+	}
+	if len(creds) > len(proxies) {
+		v.add(field+".proxy_credentials", "names %d logins for %d proxies", len(creds), len(proxies))
+	}
+	for n, c := range creds {
+		if c != "" && !ValidSecretName(c) {
+			v.add(fmt.Sprintf("%s.proxy_credentials[%d]", field, n), "%q is not a secret name", c)
+		}
+	}
 }

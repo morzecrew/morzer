@@ -475,6 +475,39 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Sync.Credentials = "" },
 	},
+	"sync.proxy": {
+		Description: "proxies sync.target is reached through, comma-separated, tried in order and never bypassed",
+		Read:        func(i domain.Installation) string { return strings.Join(i.Sync.Proxy, ",") },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			var proxies []string
+			for _, p := range strings.Split(raw, ",") {
+				u, err := domain.ParseProxy(p)
+				if err != nil {
+					return err
+				}
+				proxies = append(proxies, u.String())
+			}
+			i.Sync.Proxy = proxies
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.Proxy = nil },
+	},
+	"sync.proxy_credentials": {
+		Description: "secrets holding user:password for the sync.proxy at the same position, comma-separated, empty for none",
+		Read:        func(i domain.Installation) string { return strings.Join(i.Sync.ProxyCredentials, ",") },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			logins := strings.Split(raw, ",")
+			for n, name := range logins {
+				logins[n] = strings.TrimSpace(name)
+				if logins[n] != "" && !domain.ValidSecretName(logins[n]) {
+					return domain.Usage("%q is not a secret name", logins[n])
+				}
+			}
+			i.Sync.ProxyCredentials = logins
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.ProxyCredentials = nil },
+	},
 	"sync.authority": {
 		Description: "the minisign public key a desired-state document must be signed with",
 		Read:        func(i domain.Installation) string { return i.Sync.Authority },

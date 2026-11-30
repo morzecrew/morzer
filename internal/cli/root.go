@@ -562,6 +562,16 @@ func newRootCommand(app *App) *cobra.Command {
 			if err := app.setup(cmd.Context()); err != nil {
 				return err
 			}
+			if app.Flags.verbose && app.log != nil {
+				// Which proxy carried each new connection to a target,
+				// at the verbose level only (RFC 0066 decision 17).
+				log := app.log
+				cmd.SetContext(ports.WithProxyObserver(cmd.Context(), func(position int, proxyURL string, reused bool) {
+					if !reused {
+						log.Debug("reached a backup target through a proxy", "proxy", proxyURL, "position", position)
+					}
+				}))
+			}
 			return app.confirmInstallationChosen(cmd)
 		},
 	}

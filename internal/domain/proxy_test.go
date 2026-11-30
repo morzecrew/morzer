@@ -1,0 +1,61 @@
+package domain
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// RFC 0066 decisions 3–5: a proxy is checked where it is recorded, so a typo
+// fails at `backup target add` rather than at the nightly backup.
+func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
+	for _, ok := range []string{"socks5h://127.0.0.1:1080", "socks5://[::1]:1080", "http://proxy.lan:8080"} {
+		_, err := ParseProxy(ok)
+		assert.NoError(t, err, ok)
+	}
+	for raw, want := range map[string]string{
+		"https://proxy.lan:8443":        "scheme",
+		"socks4://127.0.0.1:1080":       "scheme",
+		"socks5h://127.0.0.1":           "not a proxy URL",
+		"socks5h://user:pw@127.0.0.1:1": "login",
+		"http://127.0.0.1:8080/path":    "path",
+		"not a url":                     "not a proxy URL",
+	} {
+		_, err := ParseProxy(raw)
+		require.Error(t, err, raw)
+		assert.Contains(t, AsError(err).Message, want, raw)
+	}
+
+	base := Installation{SchemaVersion: InstallationSchemaVersion, ID: "inst_01", Product: "demo"}
+	for name, c := range map[string]struct {
+		target BackupTargetConfig
+		sync   SyncConfig
+		want   string
+	}{
+		"a file target":    {target: BackupTargetConfig{URL: "file:///srv/b", Proxies: []string{"socks5h://127.0.0.1:1080"}}, want: "only for s3://"},
+		"an ssh target":    {target: BackupTargetConfig{URL: "ssh://u@h/b", Proxies: []string{"socks5h://127.0.0.1:1080"}}, want: "only for s3://"},
+		"a bad proxy":      {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"ftp://x:1"}}, want: "proxies[0]"},
+		"too many logins":  {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"x", "y"}}, want: "2 logins for 1 proxies"},
+		"logins, no proxy": {target: BackupTargetConfig{URL: "s3://b/p", ProxyCredentials: []string{"x"}}, want: "for no proxy"},
+		"a bad secret":     {target: BackupTargetConfig{URL: "s3://b/p", Proxies: []string{"socks5h://a:1"}, ProxyCredentials: []string{"Not A Name"}}, want: "not a secret name"},
+		"sync's proxy":     {sync: SyncConfig{Target: "file:///srv/s", Proxy: []string{"socks5h://a:1"}}, want: "sync.proxies"},
+	} {
+		inst := base
+		if c.target.URL != "" {
+			inst.Backup.Targets = []BackupTargetConfig{c.target}
+		}
+		inst.Sync = c.sync
+		err := inst.Validate()
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), c.want, name)
+	}
+
+	ok := base
+	ok.Backup.Targets = []BackupTargetConfig{{
+		URL: "s3://b/p", Proxies: []string{"socks5h://127.0.0.1:1080", "http://127.0.0.1:8080"},
+		ProxyCredentials: []string{"", "proxy_login"},
+	}}
+	ok.Sync = SyncConfig{Target: "s3://b/p", Proxy: []string{"socks5h://127.0.0.1:1080"}}
+	assert.NoError(t, ok.Validate())
+}

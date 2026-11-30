@@ -53,15 +53,83 @@ func (d *Deps) resolveTarget(ctx context.Context, cfg domain.BackupTargetConfig)
 	if err != nil {
 		return ports.TargetRef{}, err
 	}
-	if cfg.Credentials == "" {
-		return ref, nil
+	if cfg.Credentials != "" {
+		creds, err := d.targetCredentials(ctx, cfg.Credentials)
+		if err != nil {
+			return ports.TargetRef{}, err
+		}
+		ref = ref.WithCredentials(creds)
 	}
+	ref.Proxies, err = d.proxyRoutes(ctx, ref, cfg.Proxies, cfg.ProxyCredentials, ports.TargetCredentials{})
+	return ref, err
+}
 
-	creds, err := d.targetCredentials(ctx, cfg.Credentials)
-	if err != nil {
-		return ports.TargetRef{}, err
+// proxyRoutes resolves a target's proxies and their logins (RFC 0066). A
+// login comes from the secret named at the proxy's position, or, for a target
+// named with --credentials-file, from that document, which a machine with no
+// secret store can still hand in (decision 11).
+func (d *Deps) proxyRoutes(
+	ctx context.Context, ref ports.TargetRef, proxies, logins []string, file ports.TargetCredentials,
+) ([]ports.ProxyRoute, error) {
+	if len(proxies) == 0 {
+		if len(logins) > 0 {
+			return nil, domain.Usage("--proxy-credentials names logins for no proxy").
+				WithHint("give one --proxy-credentials per --proxy, in the same order")
+		}
+		return nil, nil
 	}
-	return ref.WithCredentials(creds), nil
+	if ref.Scheme != "s3" {
+		return nil, domain.Usage("%s is reached directly: a proxy is only for s3:// targets", ref).
+			WithHint("an ssh:// target cannot go through a proxy yet, and a file:// one is local")
+	}
+	if len(logins) > len(proxies) {
+		return nil, domain.Usage("%d proxy logins for %d proxies", len(logins), len(proxies)).
+			WithHint("give one --proxy-credentials per --proxy, in the same order")
+	}
+	routes := make([]ports.ProxyRoute, len(proxies))
+	for n, raw := range proxies {
+		u, err := domain.ParseProxy(raw)
+		if err != nil {
+			return nil, err
+		}
+		routes[n] = ports.ProxyRoute{URL: u.String(), Username: file.ProxyUsername, Password: file.ProxyPassword}
+		if n >= len(logins) || logins[n] == "" {
+			continue
+		}
+		user, pass, err := d.proxyLogin(ctx, logins[n])
+		if err != nil {
+			return nil, err
+		}
+		routes[n].Username, routes[n].Password = user, pass
+	}
+	return routes, nil
+}
+
+// proxyLogin reads a proxy's `user:password` out of the secret store.
+func (d *Deps) proxyLogin(ctx context.Context, name string) (string, string, error) {
+	if d.Secrets == nil {
+		return "", "", domain.Internal(nil, "a proxy names a login but no secret store was wired")
+	}
+	set, err := d.Secrets.Load(ctx)
+	if err != nil {
+		return "", "", domain.BackupError(err, "cannot read a proxy's login")
+	}
+	secret, ok := set.Get(name)
+	if !ok {
+		return "", "", domain.BackupError(domain.ErrNotFound,
+			"a proxy names the login %q, which is not set", name).
+			WithHint("set it with `morzer secret set %s`; the value is user:password", name)
+	}
+	user, pass, found := strings.Cut(secret.Reveal(), ":")
+	if !found || user == "" {
+		// The value is not quoted: it is a password.
+		return "", "", domain.BackupError(nil, "the secret %q is not a proxy login", name).
+			WithHint("its value is user:password")
+	}
+	if d.Redactor != nil {
+		d.Redactor.Register(pass)
+	}
+	return user, pass, nil
 }
 
 // targetCredentials reads a credential document out of the secret store.
@@ -215,6 +283,9 @@ type TargetStatus struct {
 	// PrefixOnly is whether the target is read only under the
 	// installation's prefix (RFC 0062 decision 3).
 	PrefixOnly bool `json:"prefix_only,omitempty"`
+
+	// Proxies are what the target is reached through, in order (RFC 0066).
+	Proxies []string `json:"proxies,omitempty"`
 }
 
 // TargetStatuses probes every configured target.
@@ -225,7 +296,7 @@ func (d *Deps) TargetStatuses(ctx context.Context, inst domain.Installation) []T
 	out := make([]TargetStatus, 0, len(inst.Backup.Targets))
 
 	for _, cfg := range inst.Backup.Targets {
-		status := TargetStatus{URL: cfg.URL, PrefixOnly: cfg.PrefixOnly}
+		status := TargetStatus{URL: cfg.URL, PrefixOnly: cfg.PrefixOnly, Proxies: cfg.Proxies}
 
 		ref, err := d.resolveTarget(ctx, cfg)
 		if err != nil {
@@ -265,6 +336,11 @@ type TargetAddOptions struct {
 	// PrefixOnly records that the target is never read at its root (RFC
 	// 0062 decision 3).
 	PrefixOnly bool
+
+	// Proxies and ProxyCredentials are recorded with the target, in order
+	// (RFC 0066 decisions 1 and 16).
+	Proxies          []string
+	ProxyCredentials []string
 }
 
 // TargetAdd records a new place this deployment's backups are kept.
@@ -291,7 +367,10 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 			WithHint("run `morzer backup target list` to see them all")
 	}
 
-	cfg := domain.BackupTargetConfig{URL: ref.String(), Credentials: opts.Credentials, PrefixOnly: opts.PrefixOnly}
+	cfg := domain.BackupTargetConfig{
+		URL: ref.String(), Credentials: opts.Credentials, PrefixOnly: opts.PrefixOnly,
+		Proxies: opts.Proxies, ProxyCredentials: opts.ProxyCredentials,
+	}
 	resolved, err := d.resolveTarget(ctx, cfg)
 	if err != nil {
 		return Result{}, err
@@ -558,6 +637,11 @@ type TargetOptions struct {
 	// PrefixOnly reads a target named with URL only under the prefix, as
 	// a configured target's own setting does (RFC 0062 decision 15).
 	PrefixOnly bool
+
+	// Proxies and ProxyCredentials reach a target named with URL through
+	// proxies, as a configured target's own do (RFC 0066 decision 6).
+	Proxies          []string
+	ProxyCredentials []string
 }
 
 // RemoteBackup is one backup on one target.
@@ -592,11 +676,28 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 			WithHint("a configured target is read as `backup target add --prefix-only` " +
 				"recorded it; name another with --target to read it only under the prefix")
 	}
+	if (len(opts.Proxies) > 0 || len(opts.ProxyCredentials) > 0) && opts.URL == "" {
+		return nil, domain.Usage("--proxy needs --target").
+			WithHint("a configured target goes through the proxies `backup target add` " +
+				"recorded; name another with --target to reach it through a proxy")
+	}
 
 	if opts.URL != "" {
 		ref, err := ports.TargetURL(opts.URL)
 		if err != nil {
 			return nil, err
+		}
+		// Proxies named with the target replace a configured target's own.
+		named := func(ref ports.TargetRef) ([]ports.TargetRef, error) {
+			if len(opts.Proxies) == 0 && len(opts.ProxyCredentials) == 0 {
+				return []ports.TargetRef{ref}, nil
+			}
+			routes, err := d.proxyRoutes(ctx, ref, opts.Proxies, opts.ProxyCredentials, opts.Credentials)
+			if err != nil {
+				return nil, err
+			}
+			ref.Proxies = routes
+			return []ports.TargetRef{ref}, nil
 		}
 		if !opts.Credentials.IsZero() {
 			// Registered here as well as in targetCredentials. The
@@ -606,7 +707,7 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 			if d.Redactor != nil {
 				d.Redactor.Register(opts.Credentials.Redactions()...)
 			}
-			return []ports.TargetRef{ref.WithCredentials(opts.Credentials)}, nil
+			return named(ref.WithCredentials(opts.Credentials))
 		}
 		// Not fatal when the installation is unreadable: that is the
 		// state a recovery starts in, and a file:// target needs no
@@ -618,11 +719,11 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 					continue
 				}
 				if resolved, resolveErr := d.resolveTarget(ctx, cfg); resolveErr == nil {
-					return []ports.TargetRef{resolved}, nil
+					return named(resolved)
 				}
 			}
 		}
-		return []ports.TargetRef{ref}, nil
+		return named(ref)
 	}
 
 	inst, err := d.loadInstallation(ctx)

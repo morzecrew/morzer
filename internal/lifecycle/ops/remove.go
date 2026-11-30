@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -189,7 +190,7 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 		// without the backup.
 		if opts.Backup && !backedUp {
 			if fresh, err := d.State.LoadInstallation(ctx); err == nil &&
-				!slices.Equal(fresh.Backup.Targets, inst.Backup.Targets) {
+				!reflect.DeepEqual(fresh.Backup.Targets, inst.Backup.Targets) {
 				return domain.Locked("the backup targets changed while this removal waited").
 					WithHint("run it again, and it backs up to the targets configured now")
 			}

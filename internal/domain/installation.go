@@ -130,7 +130,10 @@ import (
 // Bumped to 24 for `backup.targets[].prefix_only` (RFC 0062 decision 14). An
 // older manager would drop it on its next write, and every read of the target
 // would then list its root, which a credential limited to the prefix refuses.
-const InstallationSchemaVersion = 24
+// Bumped to 25 for `backup.targets[].proxies`, `sync.proxy` and their
+// credentials (RFC 0066 decision 1). An older manager would drop them on its
+// next write, and every request would then go straight to the store.
+const InstallationSchemaVersion = 25
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -777,6 +780,16 @@ type BackupTargetConfig struct {
 	// that prefix cannot list the root, and the backups an older manager
 	// left there are then not read or pruned.
 	PrefixOnly bool `yaml:"prefix_only,omitempty" json:"prefix_only,omitempty"`
+
+	// Proxies are what every request to the target goes through, tried in
+	// order, each the first to carry a connection keeping it (RFC 0066).
+	// Never connected to directly once one is set.
+	Proxies []string `yaml:"proxies,omitempty" json:"proxies,omitempty"`
+
+	// ProxyCredentials names, for the proxy at the same position, a secret
+	// holding `user:password`. An empty entry, or none, means that proxy
+	// takes no login.
+	ProxyCredentials []string `yaml:"proxy_credentials,omitempty" json:"proxy_credentials,omitempty"`
 }
 
 // HasTargets reports whether any off-machine copy is configured.
@@ -1320,6 +1333,14 @@ func (i Installation) Validate() error {
 			v.add(field+".url", "is listed twice")
 		}
 		seen[parsed.Canonical()] = true
+		checkProxies(&v, field, parsed.Scheme, t.Proxies, t.ProxyCredentials)
+	}
+	if i.Sync.Target != "" || len(i.Sync.Proxy) > 0 {
+		scheme := ""
+		if parsed, err := ParseBackupTarget(i.Sync.Target); err == nil {
+			scheme = parsed.Scheme
+		}
+		checkProxies(&v, "sync", scheme, i.Sync.Proxy, i.Sync.ProxyCredentials)
 	}
 
 	return v.err()

@@ -50,6 +50,10 @@ type BackupTarget struct {
 	// which listings a command made.
 	ListableUnder string
 
+	// Routes are the proxies the last request through any came with,
+	// logins resolved, as the adapter would be handed them (RFC 0066).
+	Routes []ports.ProxyRoute
+
 	// bytesRead counts what has been transferred *off* the target.
 	//
 	// It exists for one claim that cannot be tested any other way: that
@@ -87,35 +91,35 @@ func (t *BackupTarget) Push(ctx context.Context, ref ports.TargetRef, localDir, 
 	if t.FailWith != nil {
 		return ports.RemoteRef{}, t.FailWith
 	}
-	return blob.Push(ctx, t.store(ref), ref, localDir, id)
+	return blob.Push(ctx, t.store(ctx, ref), ref, localDir, id)
 }
 
 func (t *BackupTarget) List(ctx context.Context, ref ports.TargetRef) ([]ports.BackupManifest, error) {
 	if t.FailWith != nil {
 		return nil, t.FailWith
 	}
-	return blob.List(ctx, t.store(ref))
+	return blob.List(ctx, t.store(ctx, ref))
 }
 
 func (t *BackupTarget) Fetch(ctx context.Context, ref ports.RemoteRef, destDir string) error {
 	if t.FailWith != nil {
 		return t.FailWith
 	}
-	return blob.Fetch(ctx, t.store(ref.Target), ref, destDir)
+	return blob.Fetch(ctx, t.store(ctx, ref.Target), ref, destDir)
 }
 
 func (t *BackupTarget) FetchFile(ctx context.Context, ref ports.RemoteRef, name, destDir string) error {
 	if t.FailWith != nil {
 		return t.FailWith
 	}
-	return blob.FetchFile(ctx, t.store(ref.Target), ref, name, destDir)
+	return blob.FetchFile(ctx, t.store(ctx, ref.Target), ref, name, destDir)
 }
 
 func (t *BackupTarget) Verify(ctx context.Context, ref ports.RemoteRef) error {
 	if t.FailWith != nil {
 		return t.FailWith
 	}
-	return blob.Verify(ctx, t.store(ref.Target), ref)
+	return blob.Verify(ctx, t.store(ctx, ref.Target), ref)
 }
 
 func (t *BackupTarget) Remove(ctx context.Context, ref ports.RemoteRef) error {
@@ -125,7 +129,7 @@ func (t *BackupTarget) Remove(ctx context.Context, ref ports.RemoteRef) error {
 	if t.FailRemoveWith != nil {
 		return t.FailRemoveWith
 	}
-	return blob.Remove(ctx, t.store(ref.Target), ref)
+	return blob.Remove(ctx, t.store(ctx, ref.Target), ref)
 }
 
 var _ ports.ObjectStore = (*BackupTarget)(nil)
@@ -134,28 +138,28 @@ func (t *BackupTarget) PutObject(ctx context.Context, ref ports.TargetRef, key s
 	if t.FailWith != nil {
 		return t.FailWith
 	}
-	return blob.PutObject(ctx, t.store(ref), key, data)
+	return blob.PutObject(ctx, t.store(ctx, ref), key, data)
 }
 
 func (t *BackupTarget) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix string) ([]string, error) {
 	if t.FailWith != nil {
 		return nil, t.FailWith
 	}
-	return blob.ObjectKeys(ctx, t.store(ref), prefix)
+	return blob.ObjectKeys(ctx, t.store(ctx, ref), prefix)
 }
 
 func (t *BackupTarget) GetObject(ctx context.Context, ref ports.TargetRef, key string) ([]byte, error) {
 	if t.FailWith != nil {
 		return nil, t.FailWith
 	}
-	return blob.GetObject(ctx, t.store(ref), key)
+	return blob.GetObject(ctx, t.store(ctx, ref), key)
 }
 
 func (t *BackupTarget) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
 	if t.FailWith != nil {
 		return t.FailWith
 	}
-	return blob.DeleteObject(ctx, t.store(ref), key)
+	return blob.DeleteObject(ctx, t.store(ctx, ref), key)
 }
 
 // Objects returns the keys currently held, sorted. For assertions about what a
@@ -192,7 +196,17 @@ func (t *BackupTarget) Object(key string) ([]byte, bool) {
 
 // store namespaces the map by target path, so one fake can answer for several
 // configured targets the way a real adapter does.
-func (t *BackupTarget) store(ref ports.TargetRef) blob.Store {
+func (t *BackupTarget) store(ctx context.Context, ref ports.TargetRef) blob.Store {
+	// A real adapter reports the proxy that carried each request (RFC
+	// 0066); this one reports the first, which is the one that answers.
+	if len(ref.Proxies) > 0 {
+		t.mu.Lock()
+		t.Routes = ref.Proxies
+		t.mu.Unlock()
+		if observe := ports.ProxyObserverFrom(ctx); observe != nil {
+			observe(1, ref.Proxies[0].URL, false)
+		}
+	}
 	return &memStore{target: t, prefix: strings.Trim(ref.Path, "/") + "/"}
 }
 

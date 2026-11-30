@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -142,16 +143,19 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	keyID := domain.MinisignKeyID(cfg.Authority)
 	now := domain.NewTime(d.now())
 
-	doc, outcome, err := d.fetchDesiredState(ctx, inst, checker, keyID, now)
+	// The proxy that carried the fetch, not one a backup during the apply
+	// used: only the fetch runs under this context (RFC 0066 decision 17).
+	fetchCtx, via := withSyncRoute(ctx)
+	doc, outcome, err := d.fetchDesiredState(fetchCtx, inst, checker, keyID, now)
 	var refusal *syncRefusal
 	switch {
 	case errors.As(err, &refusal):
-		return d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, refusal)
+		return d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, refusal, via())
 	case err != nil:
 		return SyncReport{}, err
 	case outcome != "":
 		report := SyncReport{Result: outcome, Serial: doc.serial}
-		return report, d.recordFetch(ctx, inst, opts, now, outcome)
+		return report, d.recordFetch(ctx, inst, opts, now, outcome, via())
 	}
 
 	run, err := d.runChange(ctx, opts.Options, doc.change, changeExtras{
@@ -171,7 +175,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			after.Sync.Applied = &domain.SyncDocument{
 				Serial: doc.serial, AuthorityKeyID: keyID, At: now, ExpiresAt: doc.expiresAt,
 			}
-			after.Sync.LastFetch = &domain.SyncFetch{At: now, Result: domain.SyncOK}
+			after.Sync.LastFetch = &domain.SyncFetch{At: now, Result: domain.SyncOK, Proxy: via()}
 			after.Sync.LastReached = now
 			return nil
 		},
@@ -186,7 +190,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	case errors.Is(err, domain.ErrLocked):
 		return SyncReport{}, err
 	case errors.As(err, &refusal):
-		return d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, refusal)
+		return d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, refusal, via())
 	case err != nil && run.record.Status == domain.StatusSucceeded:
 		// Applied: the operation succeeded and its serial committed with
 		// it, and what failed came after, such as reconciling the units.
@@ -210,7 +214,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		if failure.names == nil {
 			failure.names = documentNames(doc.change)
 		}
-		report, recordErr := d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, failure)
+		report, recordErr := d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, failure, via())
 		report.OperationID = run.record.ID
 		if !ran {
 			// Refused for what it says, as a refusal before the
@@ -231,7 +235,9 @@ func (d *Deps) fetchDesiredState(
 ) (fetchedDocument, domain.SyncOutcome, error) {
 	var doc fetchedDocument
 	cfg := inst.Sync
-	target, err := d.resolveTarget(ctx, domain.BackupTargetConfig{URL: cfg.Target, Credentials: cfg.Credentials})
+	target, err := d.resolveTarget(ctx, domain.BackupTargetConfig{
+		URL: cfg.Target, Credentials: cfg.Credentials, Proxies: cfg.Proxy, ProxyCredentials: cfg.ProxyCredentials,
+	})
 	if err != nil {
 		// Recorded as a target this machine cannot reach, which is what
 		// `doctor` reports, rather than a tick failing where nobody looks.
@@ -538,7 +544,7 @@ func failureClass(err error) string {
 // the notify targets once: a refused serial is not tried again.
 func (d *Deps) refuseDocument(
 	ctx context.Context, inst domain.Installation, opts SyncOptions, keyID string, now domain.Time,
-	serial int64, refusal *syncRefusal,
+	serial int64, refusal *syncRefusal, via int,
 ) (SyncReport, error) {
 	report := SyncReport{
 		Result: refusal.result, Serial: serial,
@@ -559,7 +565,7 @@ func (d *Deps) refuseDocument(
 	}
 	wrote, err := d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) {
 		s.Refused = &refused
-		s.LastFetch = &domain.SyncFetch{At: now, Result: refusal.result}
+		s.LastFetch = &domain.SyncFetch{At: now, Result: refusal.result, Proxy: via}
 		s.LastReached = now
 	})
 	if wrote {
@@ -572,6 +578,7 @@ func (d *Deps) refuseDocument(
 // is notified when a cycle first finds it.
 func (d *Deps) recordFetch(
 	ctx context.Context, inst domain.Installation, opts SyncOptions, now domain.Time, outcome domain.SyncOutcome,
+	via int,
 ) error {
 	if opts.DryRun {
 		return nil
@@ -581,7 +588,7 @@ func (d *Deps) recordFetch(
 	wasExpired := false
 	wrote, err := d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) {
 		wasExpired = s.LastFetch != nil && s.LastFetch.Result == domain.SyncExpired
-		s.LastFetch = &domain.SyncFetch{At: now, Result: outcome}
+		s.LastFetch = &domain.SyncFetch{At: now, Result: outcome, Proxy: via}
 		if outcome != domain.SyncUnreachable {
 			s.LastReached = now
 		}
@@ -703,4 +710,12 @@ func (r SyncReport) Summary() string {
 		return fmt.Sprintf("desired-state document %d has expired, and nothing newer is published", r.Serial)
 	}
 	return string(r.Result)
+}
+
+// withSyncRoute is ctx with an observer that keeps the 1-based position of
+// the last proxy to carry a request, read back by the function it returns.
+func withSyncRoute(ctx context.Context) (context.Context, func() int) {
+	var position atomic.Int32
+	ctx = ports.WithProxyObserver(ctx, func(p int, _ string, _ bool) { position.Store(int32(p)) }) //nolint:gosec // a list of proxies is short
+	return ctx, func() int { return int(position.Load()) }
 }

@@ -193,6 +193,53 @@ type TargetRef struct {
 	// Credentials authenticate to the target. Empty for file://, which is
 	// why file:// is the transport a recovery can always reach.
 	Credentials TargetCredentials
+
+	// Proxies are what every request to the target goes through, tried in
+	// order (RFC 0066). Empty connects to the store directly.
+	Proxies []ProxyRoute
+}
+
+// ProxyRoute is one proxy a target is reached through, with its login.
+type ProxyRoute struct {
+	URL      string
+	Username string
+	Password string
+}
+
+// String names the proxy and whether it has a login, never the login.
+func (p ProxyRoute) String() string {
+	if p.Username == "" && p.Password == "" {
+		return p.URL
+	}
+	return p.URL + " (login <set>)"
+}
+
+// GoString is String, for %#v.
+func (p ProxyRoute) GoString() string { return p.String() }
+
+// ProxyObserver hears, for each request to a target through a proxy, the
+// 1-based position of the proxy that carries it, its URL, and whether the
+// connection was already open.
+type ProxyObserver func(position int, proxyURL string, reused bool)
+
+type proxyObserverKey struct{}
+
+// WithProxyObserver adds observe to the proxy observers ctx carries.
+func WithProxyObserver(ctx context.Context, observe ProxyObserver) context.Context {
+	if previous := ProxyObserverFrom(ctx); previous != nil {
+		next := observe
+		observe = func(position int, proxyURL string, reused bool) {
+			previous(position, proxyURL, reused)
+			next(position, proxyURL, reused)
+		}
+	}
+	return context.WithValue(ctx, proxyObserverKey{}, observe)
+}
+
+// ProxyObserverFrom is the observer ctx carries, or nil.
+func ProxyObserverFrom(ctx context.Context) ProxyObserver {
+	observe, _ := ctx.Value(proxyObserverKey{}).(ProxyObserver)
+	return observe
 }
 
 // String is what an operator wrote, for messages. Canonical is for comparison.
@@ -271,6 +318,12 @@ type TargetCredentials struct {
 	// choosing, which is the only way a backup encrypted to this
 	// deployment's recipients can still hurt someone.
 	KnownHosts string `yaml:"known_hosts" json:"known_hosts,omitempty"`
+
+	// ProxyUsername and ProxyPassword log in to every --proxy named beside
+	// a --credentials-file, on a machine with no secret store to hold a
+	// proxy's login (RFC 0066 decision 11).
+	ProxyUsername string `yaml:"proxy_username" json:"proxy_username,omitempty"`
+	ProxyPassword string `yaml:"proxy_password" json:"proxy_password,omitempty"`
 }
 
 // IsZero reports whether nothing was supplied.
@@ -309,6 +362,8 @@ func (c TargetCredentials) String() string {
 		{"private_key", c.PrivateKey},
 		{"passphrase", c.Passphrase},
 		{"known_hosts", c.KnownHosts},
+		{"proxy_username", c.ProxyUsername},
+		{"proxy_password", c.ProxyPassword},
 	} {
 		if strings.TrimSpace(named.value) != "" {
 			parts = append(parts, named.name+"=<set>")
@@ -416,7 +471,7 @@ func (c TargetCredentials) MarshalJSON() ([]byte, error) {
 // Redactions lists the values a log must never print.
 func (c TargetCredentials) Redactions() []string {
 	var out []string
-	for _, v := range []string{c.SecretAccessKey, c.SessionToken, c.PrivateKey, c.Passphrase} {
+	for _, v := range []string{c.SecretAccessKey, c.SessionToken, c.PrivateKey, c.Passphrase, c.ProxyPassword} {
 		if strings.TrimSpace(v) != "" {
 			out = append(out, v)
 		}
