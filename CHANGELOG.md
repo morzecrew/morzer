@@ -116,6 +116,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A change that would re-create a network another project's container is on
+  is refused before any container is touched, naming the container. It used to
+  fail half-way, and the undo of a `config set` could fail too, leaving the
+  installation needing manual intervention; that undo now removes the
+  containers first.
+
 - `secret remove` now renders the secrets again and restarts the services
   that declare the secret, as `secret set` does. The rendered file kept the
   removed value and the services went on using it until the next `apply`.
