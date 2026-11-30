@@ -3107,6 +3107,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td>When the <a href="../../operating/notifications/#the-scheduled-doctor">scheduled <code>doctor</code></a> runs, as a systemd <code>OnCalendar</code> expression. Absent takes the morning default, <code>*-*-* 06:00:00</code>.</td>
 </tr>
 <tr>
+<td><code>fleet.schedule</code></td>
+<td>When the <a href="../fleet/#publishing-on-a-schedule">fleet row</a> is published, and its facts refreshed before it, as a systemd <code>OnCalendar</code> expression. Absent takes the hourly default, <code>*-*-* *:00:00</code>.</td>
+</tr>
+<tr>
 <td><code>doctor.scheduled</code></td>
 <td>Whether <code>doctor</code> runs on a timer. Absent means it does, while a notify target or a metrics export is configured; with neither there is no timer.</td>
 </tr>
