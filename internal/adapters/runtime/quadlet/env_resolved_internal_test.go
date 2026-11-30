@@ -111,3 +111,35 @@ func TestTheContainersCommandIsNotReadAsPodmansOptions(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, sha256.Sum256([]byte("the-secret")), got[0].Digest, "an app argument was read as --env")
 }
+
+// Podman's parser takes every spelling of --env, short and clustered ones
+// included; each sets the variable over the env file (#471, measured on
+// Podman 6.1.1).
+func TestEverySpellingOfEnvIsRead(t *testing.T) {
+	for spelling, want := range map[string]string{
+		"-e PW=x":         "x",
+		"-ePW=x":          "x",
+		"-e=PW=x":         "x",
+		"--env=PW=x":      "x",
+		"-ie PW=x":        "x",
+		"-iePW=x":         "x",
+		"-ti -e PW":       "",
+		"-u 1000 -e PW=x": "x",
+		"-l a=b -i":       "the-secret",
+	} {
+		t.Run(spelling, func(t *testing.T) {
+			dir := t.TempDir()
+			managed := filepath.Join(dir, "app.env")
+			require.NoError(t, os.WriteFile(managed, []byte("PW=the-secret\n"), 0o600))
+			stdout := "---demo-app.service---\n" +
+				"ExecStart=/usr/bin/podman run -d " + spelling + " --env-file " + managed + " busybox\n"
+			got := environmentOf(stdout, []unitFile{{name: "demo-app.container", kind: kindContainer, service: "app"}})["app"]
+			require.Len(t, got, 1)
+			if want == "" {
+				assert.True(t, got[0].Bare, "a bare -e name is Podman's own environment")
+				return
+			}
+			assert.Equal(t, sha256.Sum256([]byte(want)), got[0].Digest)
+		})
+	}
+}

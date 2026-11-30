@@ -34,11 +34,20 @@ func TestQuadletResolutionCatchesAValueSetOverTheEnvFile(t *testing.T) {
 		{Name: "db_password", Required: true, Services: []string{"app"}, Env: "PW"},
 	}}
 
-	for name, extra := range map[string]string{"no override": "", "PodmanArgs": "PodmanArgs=--env PW=from-podman-args\n"} {
+	for name, extra := range map[string]string{
+		"no override":      "",
+		"PodmanArgs":       "PodmanArgs=--env PW=from-podman-args\n",
+		"PodmanArgs short": "PodmanArgs=-ie PW=from-podman-args\n",
+		"an app argument":  "",
+	} {
 		t.Run(name, func(t *testing.T) {
+			exec := `sh -c "while true; do sleep 1; done"`
+			if name == "an app argument" {
+				exec = `sh -c "while true; do sleep 1; done" --env PW=an-app-argument`
+			}
 			rt, cfg := quadletProject(t, map[string]string{
-				"app.container": fmt.Sprintf("[Container]\nImage=%s\nRunInit=true\n"+
-					"Exec=sh -c \"while true; do sleep 1; done\"\n%s", quadletBusybox, extra),
+				"app.container": fmt.Sprintf("[Container]\nImage=%s\nRunInit=true\nExec=%s\n%s",
+					quadletBusybox, exec, extra),
 			})
 			envFile := filepath.Join(t.TempDir(), "app.env")
 			require.NoError(t, os.WriteFile(envFile, []byte(rt.EnvFileLine("PW", secret)+"\n"), 0o600))

@@ -30,22 +30,51 @@ func environmentOf(stdout string, units []unitFile) map[string][]ports.ResolvedV
 		values := map[string]*string{}
 		var flags []string
 		for i := 0; i < len(args); i++ {
-			name, value, inline := strings.Cut(args[i], "=")
-			if name != "--env" && name != "--env-file" {
-				continue
-			}
-			if !inline {
+			next := func() (string, bool) {
 				if i+1 >= len(args) {
-					break
+					return "", false
 				}
 				i++
-				value = args[i]
+				return args[i], true
 			}
-			if name == "--env-file" {
-				readEnvFile(value, values)
-				continue
+			word := args[i]
+			switch {
+			case strings.HasPrefix(word, "--"):
+				name, value, inline := strings.Cut(word, "=")
+				if name != "--env" && name != "--env-file" {
+					continue
+				}
+				if !inline {
+					var ok bool
+					if value, ok = next(); !ok {
+						continue
+					}
+				}
+				if name == "--env-file" {
+					readEnvFile(value, values)
+					continue
+				}
+				flags = append(flags, value)
+			case strings.HasPrefix(word, "-") && len(word) > 1:
+				// A cluster of shorthands, as Podman's flag parser reads
+				// one: those that take no value run on, and the first that
+				// takes one has the rest of the word, past an `=`, or the
+				// next word.
+				cluster := word[1:]
+				for j := 0; j < len(cluster); j++ {
+					if !strings.ContainsRune(shorthandsWithValue, rune(cluster[j])) {
+						continue
+					}
+					value, ok := strings.TrimPrefix(cluster[j+1:], "="), true
+					if cluster[j+1:] == "" {
+						value, ok = next()
+					}
+					if ok && cluster[j] == 'e' {
+						flags = append(flags, value)
+					}
+					break
+				}
 			}
-			flags = append(flags, value)
 		}
 		for _, f := range flags {
 			k, v, ok := strings.Cut(f, "=")
@@ -65,6 +94,10 @@ func environmentOf(stdout string, units []unitFile) map[string][]ports.ResolvedV
 	}
 	return out
 }
+
+// shorthandsWithValue are the shorthands of `podman run` that take a value;
+// -d -i -P -q -t take none (Podman 6.1.1's `podman run --help`).
+const shorthandsWithValue = "acehlmpuvw"
 
 // podmanOptions is the words of `podman run` before the image: what Podman
 // reads as its own options. The generator writes the unit's Exec= words last
