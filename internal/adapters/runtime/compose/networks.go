@@ -72,16 +72,18 @@ func (r *Runtime) NetworkAttachments(
 
 // removedNetworks reads the networks a dry run's progress says it removes, in
 // the order first named: `{"id":"Network demo_edge","text":"Removing"}` in
-// JSON, or ` Network demo_edge Removing` plain.
+// JSON, or ` Network demo_edge Removing` plain. Compose 2 reports only
+// `Removed`, and prefixes a plain dry run's lines with `DRY-RUN MODE -`.
 func removedNetworks(progress string) []string {
 	var out []string
 	for line := range strings.SplitSeq(progress, "\n") {
 		var event struct{ ID, Text string }
-		fields := strings.Fields(line)
+		fields := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "DRY-RUN MODE -"))
 		if json.Unmarshal([]byte(line), &event) == nil {
 			fields = append(strings.Fields(event.ID), event.Text)
 		}
-		if len(fields) == 3 && fields[0] == "Network" && fields[2] == "Removing" && !slices.Contains(out, fields[1]) {
+		removed := len(fields) == 3 && (fields[2] == "Removing" || fields[2] == "Removed")
+		if removed && fields[0] == "Network" && !slices.Contains(out, fields[1]) {
 			out = append(out, fields[1])
 		}
 	}

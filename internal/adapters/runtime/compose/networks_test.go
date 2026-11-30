@@ -63,6 +63,30 @@ func TestNetworkAttachmentsReadsPlainProgress(t *testing.T) {
 	}
 }
 
+// Compose 2.38.2, the GitHub runners', reports a diverged network only once it
+// is gone (`progress.RemovedEvent`), and its plain dry run prefixes every line.
+func TestNetworkAttachmentsReadsCompose2Progress(t *testing.T) {
+	for name, stderr := range map[string]string{
+		"json":  `{"dry-run":true,"id":"Network demo_egress","text":"Removed"}` + "\n",
+		"plain": " DRY-RUN MODE -  Network demo_egress Removed \n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, runner := newRuntime()
+			runner.On("--dry-run up", exec.Result{Stderr: stderr})
+			runner.OnOutput("network inspect", "demo_egress\tother-app-1\n")
+			runner.OnOutput("ps --all", "demo-gate-1\n")
+
+			got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].Container != "other-app-1" || got[0].Network != "demo_egress" {
+				t.Fatalf("attachments = %+v", got)
+			}
+		})
+	}
+}
+
 // A start that re-creates no network asks nothing more.
 func TestNetworkAttachmentsWithNothingReCreated(t *testing.T) {
 	r, runner := newRuntime()
