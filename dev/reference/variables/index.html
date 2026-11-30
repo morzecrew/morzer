@@ -2554,7 +2554,7 @@ variable that is not here resolves to its <code>:-</code> fallback or to empty.<
 </tr>
 </tbody>
 </table>
-<p>Two families take their names from your manifest:</p>
+<p>Three families take their names from your release:</p>
 <table>
 <thead>
 <tr>
@@ -2574,9 +2574,15 @@ variable that is not here resolves to its <code>:-</code> fallback or to empty.<
 <td>entry in <a href="../parameters/"><code>parameters</code></a></td>
 <td><code>http_port</code> → <code>${DEMO_PARAM_HTTP_PORT}</code></td>
 </tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_ENV_FILE_&lt;SERVICE&gt;</code></td>
+<td>service that takes a secret as a <a href="../manifest/#env">variable</a></td>
+<td><code>app</code> → <code>env_file: ${DEMO_ENV_FILE_APP}</code></td>
+</tr>
 </tbody>
 </table>
-<p><code>-</code> and <code>.</code> in an image name become <code>_</code>: <code>web-ui</code> is <code>DEMO_IMAGE_WEB_UI</code>.
+<p><code>-</code> and <code>.</code> in an image or service name become <code>_</code>: <code>web-ui</code> is
+<code>DEMO_IMAGE_WEB_UI</code>.
 Parameter names are already restricted to lowercase, digits and underscores, so
 they only upper-case.</p>
 <p>A <a href="../parameters/#text-values">text parameter</a> arrives whole, newlines
@@ -2623,9 +2629,12 @@ value an operator should be able to change is a
 <a href="../parameters/">parameter</a>.</p>
 </div>
 <p><strong>Secrets are absent from this list on purpose.</strong> They reach containers as files
-under <code>&lt;PRODUCT&gt;_SECRETS_DIR</code>, referenced by a Compose <code>secrets:</code> block, never
-as environment — an environment variable is visible to anyone who can run
-<code>docker inspect</code>.</p>
+under <code>&lt;PRODUCT&gt;_SECRETS_DIR</code>, referenced by a Compose <code>secrets:</code> block, and
+not as environment — an environment variable is visible to anyone who can run
+<code>docker inspect</code>. The one exception is a secret that declares
+<a href="../manifest/#env"><code>env</code></a>, for an image that reads it nowhere else: it reaches
+that image's environment through an env file, and its value is still never one
+of these variables.</p>
 <h2 id="the-render-context">The render context<a class="headerlink" href="#the-render-context" title="Permanent link">&para;</a></h2>
 <p>Configuration templates are Go templates. These are the top-level names
 available:</p>

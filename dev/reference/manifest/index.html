@@ -2296,6 +2296,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#env" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>env</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#an-optional-secret" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3226,6 +3237,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         <code>owner</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#env" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>env</code>
       </span>
     </span>
   </a>
@@ -5110,6 +5132,11 @@ by convention — declares what secrets exist, so <code>init</code> can provisio
 <td>string</td>
 <td>Numeric uid, or <code>uid:gid</code>, the rendered file is given to. Absent, the file is the manager's. See below.</td>
 </tr>
+<tr>
+<td><code>env</code></td>
+<td>string</td>
+<td>The environment variable the services in <code>services</code> also get the value as, for an image that reads it nowhere else. See <a href="#env">below</a>.</td>
+</tr>
 </tbody>
 </table>
 <p>Generator <code>kind</code> is one of <code>password</code>, <code>hex</code>, <code>base64</code>, <code>uuid</code>, <code>age-key</code>, or
@@ -5157,6 +5184,72 @@ user:</p>
 <p>A schema that declares <code>owner</code> needs the manifest to declare
 <code>compatibility.min_manager_version: "0.6.0"</code> or later. An older manager then
 says it is too old, instead of calling <code>owner</code> an unknown field.</p>
+<h3 id="env"><code>env</code><a class="headerlink" href="#env" title="Permanent link">&para;</a></h3>
+<p>Some images read a password only from an environment variable, with no
+<code>*_FILE</code> variant and no shell to read a file at start. For those, <code>env</code> names
+the variable the declaration's <code>services</code> get the value as:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">secrets</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admin_password</span>
+<span class="w">    </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">    </span><span class="nt">generator</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="nv">password</span><span class="p p-Indicator">,</span><span class="nt"> length</span><span class="p">:</span><span class="w"> </span><span class="nv">32</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">services</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">app</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">env</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">USER_PASSWORD</span>
+</code></pre></div>
+<p>The manager writes one env file per service that takes such a secret, under the
+run directory beside the secret files, one <code>VAR=value</code> line per secret. The
+secret's own file is still rendered. On Compose, name the file under the
+service with the variable the manager sets for it:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">app</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${DEMO_IMAGE_APP}</span>
+<span class="w">    </span><span class="nt">env_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${DEMO_ENV_FILE_APP}</span>
+</code></pre></div>
+<p>On Quadlet, write nothing: the manager's own drop-in adds the file to the unit.
+Set no <code>Environment=</code> for the same variable in the unit, not even a bare name,
+which passes on the host's value: Podman applies it over the file whatever
+their order, so <code>release verify</code> and the runtime both refuse one.</p>
+<ul>
+<li><strong>Visible to <code>inspect</code>.</strong> A variable is in the container's configuration, so
+  <code>docker inspect</code> and <code>podman inspect</code> print it, and an image may log its
+  environment at start. A file is not. <code>release verify</code> warns for each <code>env</code>,
+  and a file is the better choice wherever the image reads one.</li>
+<li><strong>One line.</strong> A value holding a line break or a NUL cannot be written into an
+  env file, so <code>secret set</code> and <code>secret edit</code> refuse it, and a render that meets
+  one fails. A generated value holds one only if its password alphabet does,
+  so a declaration with <code>env</code> refuses such an alphabet, and so do
+  <code>secret generate</code> and <code>secret rotate</code>.</li>
+<li><strong>A change re-creates.</strong> A restarted container keeps the environment it was
+  created with, so on Compose a change re-creates the services that take the
+  secret. On Quadlet a start runs a new container, so a restart reads the file.</li>
+<li><strong>An unset optional secret</strong> has no line, so the image's own default applies.</li>
+<li><strong>Not a name the manager sets.</strong> A migrate or a task runs with the manager's
+  own variables applied over the env file: the hook <abbr title="Application Binary Interface">ABI</abbr>'s under your prefix,
+  such as <code>&lt;PRODUCT&gt;_PHASE</code>, and the task inputs' <code>MORZER_INPUT_*</code>. A secret
+  by one of those names is refused when the schema loads. Other names under
+  your prefix are yours.</li>
+<li><strong><code>release verify</code> refuses</strong> a variable that is not a name, an <code>env</code> with no
+  <code>services</code>, two secrets giving one service the same variable, a Compose
+  service whose <code>&lt;PRODUCT&gt;_ENV_FILE_&lt;SERVICE&gt;</code> no file interpolates, and one
+  whose <code>environment:</code> sets the same variable, its own or one it <code>extends</code>,
+  which would win over the file even when empty. A service that takes such a
+  secret and <code>extends</code> one in a file <code>verify</code> cannot read, outside the bundle,
+  absolute or interpolated, is refused too, since what it inherits is unknown.
+  Compose applies env files in order and a later one wins, so a file listed
+  after the managed one is read: one that sets a delivered variable is
+  refused, and so is one <code>verify</code> cannot read, interpolated, outside the
+  bundle or missing. A relative path is read from the directory of the file
+  that names it. It also refuses the long <code>env_file:</code> form with
+  <code>format: raw</code>, which would keep the quotes the file is written with, or with
+  <code>required: false</code>, which would start the service without its secret while
+  the file is missing.</li>
+<li><strong>After a boot,</strong> the env files are gone with the run directory until the
+  secrets render again. <code>apply --startup</code> renders them before anything starts;
+  until then a Compose command that loads the project, such as <code>doctor</code>'s
+  volume check, fails on the missing file, and <code>morzer secret render</code> writes
+  them by hand.</li>
+</ul>
+<p>A schema that declares <code>env</code> needs the manifest to declare
+<code>compatibility.min_manager_version: "0.20.0"</code> or later, as <code>owner</code> does.</p>
 <h3 id="an-optional-secret">An optional secret<a class="headerlink" href="#an-optional-secret" title="Permanent link">&para;</a></h3>
 <p>A secret declared <code>required: false</code> that the operator has not set renders as
 an empty file, mode <code>0400</code>, with its declared <code>owner</code>. A Compose service that
