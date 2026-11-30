@@ -23,7 +23,7 @@ func environmentOf(stdout string, units []unitFile) map[string][]ports.ResolvedV
 		if u.kind != kindContainer {
 			continue
 		}
-		args := execStart(stdout, u.unitName())
+		args := podmanOptions(execStart(stdout, u.unitName()), u)
 		if args == nil {
 			continue
 		}
@@ -64,6 +64,30 @@ func environmentOf(stdout string, units []unitFile) map[string][]ports.ResolvedV
 		}
 	}
 	return out
+}
+
+// podmanOptions is the words of `podman run` before the image: what Podman
+// reads as its own options. The generator writes the unit's Exec= words last
+// and verbatim, and the image just before them, so what comes after is the
+// container's command (#471, measured on Podman 6.1.1).
+func podmanOptions(words []string, u unitFile) []string {
+	run := slices.Index(words, "run")
+	if run < 0 {
+		return nil
+	}
+	command := 0
+	if exec := u.values("Container", "Exec"); len(exec) > 0 {
+		split, ok := systemdWords(exec[len(exec)-1])
+		if !ok {
+			return nil
+		}
+		command = len(split)
+	}
+	image := len(words) - command - 1
+	if image <= run {
+		return nil
+	}
+	return words[run+1 : image]
 }
 
 // execStart is the words of a unit's ExecStart in the dry run's output, split

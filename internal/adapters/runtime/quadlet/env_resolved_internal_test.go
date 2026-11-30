@@ -91,3 +91,23 @@ func TestTheEnvironmentIsResolvedAsPodmanResolvesIt(t *testing.T) {
 	assert.True(t, got["FWD"].Bare, "a name alone in an env file is Podman's own environment")
 	assert.Empty(t, env["db"])
 }
+
+// The words after the image are the container's command, which the generator
+// writes last from Exec=; an `--env` there is the app's argument, not
+// Podman's option (#471, measured on Podman 6.1.1).
+func TestTheContainersCommandIsNotReadAsPodmansOptions(t *testing.T) {
+	dir := t.TempDir()
+	managed := filepath.Join(dir, "app.env")
+	require.NoError(t, os.WriteFile(managed, []byte("PW=the-secret\n"), 0o600))
+	stdout := "---demo-app.service---\n[Service]\n" +
+		"ExecStart=/usr/bin/podman run --name systemd-%N -d --env-file " + managed +
+		` docker.io/library/busybox:latest sh -c "echo\x20hi" --env PW=wrong` + "\n"
+	text := []byte("[Container]\nImage=docker.io/library/busybox:latest\nExec=sh -c \"echo hi\" --env PW=wrong\n")
+	entries, err := parseUnit("demo-app.container", text)
+	require.NoError(t, err)
+	units := []unitFile{{name: "demo-app.container", kind: kindContainer, service: "app", text: text, entries: entries}}
+
+	got := environmentOf(stdout, units)["app"]
+	require.Len(t, got, 1)
+	assert.Equal(t, sha256.Sum256([]byte("the-secret")), got[0].Digest, "an app argument was read as --env")
+}
