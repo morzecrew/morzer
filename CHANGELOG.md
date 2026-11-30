@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `fleet.schedule` sets when the fleet row is published and its facts
+  refreshed, as an `OnCalendar` expression; hourly when unset. The row now
+  carries `fleet_schedule` and the sync block's `interval`, so an authority
+  can tell how often each machine reports and fetches. Rows move to schema 5.
+
 - Configuration templates have `hash`, and `pick`, `shuffle` and `intRange`,
   seeded by the installation's id and a key, so a fleet's intervals and cron
   fields spread across machines and stay put on each. A release calling them

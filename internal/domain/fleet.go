@@ -35,8 +35,9 @@ const (
 	// 3 added `staged` and `sync.pending` (RFC 0058), so a schema 2 reader
 	// refuses a row from a manager that has them, as it should: the authority
 	// reading the fleet is upgraded first. 4 added the `backup` block
-	// (RFC 0061), under the same rule.
-	FleetSchemaVersion = 4
+	// (RFC 0061), under the same rule. 5 added `fleet_schedule` and
+	// `sync.interval` (#470); one release's fields share its bump.
+	FleetSchemaVersion = 5
 
 	// FleetPrefix is the key namespace rows live under on a target.
 	//
@@ -129,6 +130,11 @@ type FleetRow struct {
 	// from a manager before schema 4. Schema 4.
 	Backup *FleetBackup `json:"backup,omitempty"`
 
+	// FleetSchedule is the calendar expression the fleet timer runs on, the
+	// default included, so an authority can tell how often this row and its
+	// facts are refreshed (#470). Schema 5.
+	FleetSchedule string `json:"fleet_schedule,omitempty"`
+
 	// PublishedAt is when this row was written, and it is what stops an
 	// older row from silently becoming current.
 	//
@@ -148,6 +154,11 @@ type FleetSync struct {
 	Applied        *FleetSyncDocument `json:"applied,omitempty"`
 	Refused        *FleetSyncDocument `json:"refused,omitempty"`
 	LastFetch      *SyncFetch         `json:"last_fetch,omitempty"`
+
+	// Interval is how often the machine fetches a document, as a Go
+	// duration: the effective `sync.interval`, the default included
+	// (#470). Schema 5.
+	Interval string `json:"interval,omitempty"`
 
 	// Pending names the parameters a document gave the staged release that
 	// wait for the update, never a value (RFC 0058 decision 9). Schema 3.
@@ -186,6 +197,7 @@ func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
 	out := &FleetSync{
 		Enabled: c.Enabled, AuthorityKeyID: MinisignKeyID(c.Authority),
 		Applied: doc(c.Applied), Refused: doc(c.Refused),
+		Interval: c.SyncInterval().String(),
 	}
 	if c.LastFetch != nil {
 		fetch := *c.LastFetch
@@ -205,6 +217,7 @@ func (s *FleetSync) bounded() *FleetSync {
 	}
 	out := *s
 	out.AuthorityKeyID = boundedText(out.AuthorityKeyID)
+	out.Interval = boundedText(out.Interval)
 	doc := func(d *FleetSyncDocument) *FleetSyncDocument {
 		if d == nil {
 			return nil
@@ -368,6 +381,9 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		Sync:         fleetSync(in.Installation.Sync, in.Installation.Pending),
 		FactsDigest:  boundedText(in.FactsDigest),
 		PublishedAt:  in.PublishedAt,
+		// Bounded: it comes from installation.yaml, which an operator can
+		// hand-edit.
+		FleetSchedule: boundedText(in.Installation.Policy.EffectiveFleetSchedule()),
 	}
 	if f := in.Installation.Sync.Facts; f != nil {
 		row.FactsProblem = boundedText(f.Problem)
@@ -608,6 +624,7 @@ func (r FleetRow) Bounded() FleetRow {
 	r.AgeRecipient = boundedText(r.AgeRecipient)
 	r.FactsDigest = boundedText(r.FactsDigest)
 	r.FactsProblem = boundedText(r.FactsProblem)
+	r.FleetSchedule = boundedText(r.FleetSchedule)
 	r.Sync = r.Sync.bounded()
 	r.Health.Problem = boundedText(r.Health.Problem)
 	r.Drift.Problem = boundedText(r.Drift.Problem)
