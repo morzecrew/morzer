@@ -143,3 +143,17 @@ func TestEverySpellingOfEnvIsRead(t *testing.T) {
 		})
 	}
 }
+
+// Podman strips leading spaces and tabs from an env file's line, and keeps
+// the rest of the name as written (#471, measured on Podman 6.1.1).
+func TestAnEnvFileLineIsReadAsPodmanReadsIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "e.env")
+	require.NoError(t, os.WriteFile(path, []byte(" PW=lead\n\tTAB=tab\nTR =trail\n  # comment\n"), 0o600))
+	values := map[string]*string{}
+	readEnvFile(path, values)
+	require.Contains(t, values, "PW")
+	assert.Equal(t, "lead", *values["PW"])
+	require.Contains(t, values, "TAB")
+	assert.Contains(t, values, "TR ", "a space before the = is part of the name")
+	assert.Len(t, values, 3)
+}

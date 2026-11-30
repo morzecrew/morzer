@@ -146,8 +146,9 @@ func execStart(stdout, unit string) []string {
 }
 
 // readEnvFile lays an env file's assignments over values, as Podman reads
-// one: a line `NAME=value` is taken as written, a name alone is Podman's own
-// environment, and a blank line or a `#` comment is nothing.
+// one: past leading spaces and tabs, a line `NAME=value` is taken as written,
+// a name alone is Podman's own environment, and a blank line or a `#` comment
+// is nothing.
 //
 // shortcut: a file that cannot be read sets nothing here, where Podman,
 // running as this same user, would fail to start the container; upgrade to a
@@ -161,13 +162,15 @@ func readEnvFile(path string, values map[string]*string) {
 	scan := bufio.NewScanner(f)
 	scan.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for scan.Scan() {
-		line := scan.Text()
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+		// Podman strips leading spaces and tabs and nothing else: a space
+		// before the `=` is part of the name (measured on Podman 6.1.1).
+		line := strings.TrimLeft(scan.Text(), " \t")
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		name, value, ok := strings.Cut(line, "=")
 		if !ok {
-			values[strings.TrimSpace(name)] = nil
+			values[name] = nil
 			continue
 		}
 		values[name] = &value
