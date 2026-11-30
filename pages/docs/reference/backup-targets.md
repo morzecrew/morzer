@@ -185,6 +185,48 @@ The machine also writes fleet rows and attestations to the target, outside
 that prefix. What its credential must grant, with an example policy, is in
 [objects on a target](objects-on-a-target.md#the-machine).
 
+## Reaching a target through a proxy
+
+Every request to a target normally goes straight to the store, which then
+sees each machine's address, and which machines share a bucket. An `s3://`
+target can name proxies instead. Every request then goes through one of them,
+and the store sees only the proxy's address:
+
+```sh
+morzer backup target add s3://backups.example/fleet/relay1 --credentials fleet-key \
+    --proxy socks5h://127.0.0.1:1080 --proxy socks5h://127.0.0.1:1081
+morzer config set sync.proxy=socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
+```
+
+- **Schemes.** `socks5h://`, `socks5://` and `http://` (CONNECT). With SOCKS,
+  the store's name is resolved by the proxy, so it is never looked up on the
+  machine; `socks5h` says so. A proxy URL carrying a login is refused, because
+  the URL is stored in plain text: name a secret holding `user:password` with
+  `--proxy-credentials`, once per `--proxy`, in the same order.
+- **Several proxies.** Each new connection tries them in order and keeps the
+  first that carries it. The next one is tried only before a request has gone
+  out: when the proxy isn't there or refuses, when it can't reach the store,
+  or when TLS through it fails. A request that was sent is never moved to
+  another proxy.
+- **Never directly.** When none answers, the operation fails and names each
+  proxy and why. It never connects to the store directly, and `HTTPS_PROXY`
+  and `NO_PROXY` never change the route of a target that names a proxy.
+  Repair one of the paths and run it again.
+- **TLS to the store.** A target whose endpoint is plain `http://` is refused
+  with a proxy: the proxy could read every request, and answer a write it
+  never forwarded.
+- **What shows which proxy carried it.** `--verbose` names the proxy of each
+  new connection. The fleet row's `sync.last_fetch.proxy` holds the position
+  of the proxy that carried the last desired-state fetch, never its address;
+  see [fleet](fleet.md).
+
+`sync.target` takes its own proxies, `sync.proxy` and
+`sync.proxy_credentials`, in the same form. On a rebuilt machine, pass
+`--proxy` with `--target`; with no secret store yet, the `--credentials-file`
+document may carry `proxy_username` and `proxy_password` for every `--proxy`.
+Only `s3://` targets go through a proxy; `ssh://` and `file://` are reached
+directly.
+
 ## Recovering an identity without downloading the backup
 
 Every backup carries the deployment's identity, and reading it does not require

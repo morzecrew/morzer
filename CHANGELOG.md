@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A backup target and `sync.target` can name proxies, with `--proxy` and
+  `sync.proxy`, tried in order, so the object store sees a proxy's address
+  rather than the machine's. Nothing falls back to a direct connection, and
+  the fleet row says which proxy carried the last fetch.
+
 - Configuration templates have `hash`, and `pick`, `shuffle` and `intRange`,
   seeded by the installation's id and a key, so a fleet's intervals and cron
   fields spread across machines and stay put on each. A release calling them
