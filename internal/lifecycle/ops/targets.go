@@ -649,6 +649,16 @@ type TargetOptions struct {
 	ProxyCredentials []string
 }
 
+// installationAbsent reports that this machine has no installation to read,
+// rather than one it could not.
+func (d *Deps) installationAbsent(ctx context.Context) bool {
+	if d.noSelection() != nil {
+		return false
+	}
+	exists, err := d.State.InstallationExists(ctx)
+	return err == nil && !exists
+}
+
 // RemoteBackup is one backup on one target.
 type RemoteBackup struct {
 	Target   string               `json:"target"`
@@ -696,7 +706,8 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 		// installation is unreadable: that is the state a recovery starts
 		// in, and a file:// target needs no credential at all.
 		var cfg *domain.BackupTargetConfig
-		if inst, err := d.loadInstallation(ctx); err == nil {
+		inst, loadErr := d.loadInstallation(ctx)
+		if loadErr == nil {
 			for _, c := range inst.Backup.Targets {
 				if parsed, parseErr := ports.TargetURL(c.URL); parseErr == nil && parsed.Canonical() == ref.Canonical() {
 					cfg = &c
@@ -708,6 +719,14 @@ func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.Targ
 		// without them, a configured target keeps its route whatever
 		// supplies its credentials (RFC 0066 decision 8).
 		flagged := len(opts.Proxies) > 0 || len(opts.ProxyCredentials) > 0
+		// An installation that is there and cannot be read may name proxies
+		// for this target, so it is not read without a route named here
+		// (RFC 0066 decision 24). One that is not there names none.
+		if loadErr != nil && !flagged && ref.Scheme == "s3" && !d.installationAbsent(ctx) {
+			return nil, domain.InstallationError(loadErr,
+				"%s is not read: the installation that may name its proxies cannot be read", ref).
+				WithHint("repair the installation, or name the target's proxies with --proxy")
+		}
 		named := func(ref ports.TargetRef) ([]ports.TargetRef, error) {
 			if !flagged {
 				return []ports.TargetRef{ref}, nil

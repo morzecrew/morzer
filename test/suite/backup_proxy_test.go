@@ -237,3 +237,43 @@ func TestAConfiguredTargetIsNeverReadWithoutItsProxies(t *testing.T) {
 		assert.Equal(t, "AKIASTORED", fake.Credentials.AccessKeyID, "the named route dropped the target's stored credentials")
 	})
 }
+
+// An installation that is there and cannot be read leaves its targets' proxies
+// unknown, so an s3 target named with --target is refused unless --proxy names
+// a route (decision 24). A machine with no installation has none to lose.
+func TestAnUnreadableInstallationLeavesNoTargetReadDirect(t *testing.T) {
+	ctx := context.Background()
+	h, fake := proxiedHarness(t)
+	require.NoError(t, os.WriteFile(h.Paths.InstallationState(), []byte("{not: [json"), 0o600))
+	file := ports.TargetCredentials{AccessKeyID: "AKIA", SecretAccessKey: "s"}
+
+	// `fleet list --target` reads the target and nothing of the installation.
+	for name, opts := range map[string]ops.TargetOptions{
+		"its stored credentials": {URL: "s3://fleet/backups"},
+		"a credentials file":     {URL: "s3://fleet/backups", Credentials: file},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake.Routes = []ports.ProxyRoute{{URL: "untouched"}}
+			_, err := ops.FleetList(ctx, h.Deps, ops.FleetListOptions{TargetOptions: opts})
+			require.Error(t, err, "an s3 target was read with its proxies unknown")
+			assert.Contains(t, domain.AsError(err).Hint, "--proxy")
+			assert.Equal(t, []ports.ProxyRoute{{URL: "untouched"}}, fake.Routes, "the target was dialled")
+		})
+	}
+	t.Run("a route named with --proxy", func(t *testing.T) {
+		_, err := ops.FleetList(ctx, h.Deps, ops.FleetListOptions{TargetOptions: ops.TargetOptions{
+			URL: "s3://fleet/backups", Credentials: file, Proxies: []string{proxyOne}}})
+		require.NoError(t, err)
+		assert.Equal(t, []ports.ProxyRoute{{URL: proxyOne}}, fake.Routes)
+	})
+
+	t.Run("a machine with no installation", func(t *testing.T) {
+		bare := newMachine(t, t.TempDir())
+		store := fakes.NewBackupTarget()
+		store.Scheme = "s3"
+		bare.Deps.Targets, bare.Deps.Objects = store, store
+		_, err := ops.ListRemote(ctx, bare.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Credentials: file})
+		require.NoError(t, err)
+		assert.Empty(t, store.Routes)
+	})
+}

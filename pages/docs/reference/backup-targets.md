@@ -229,7 +229,10 @@ A configured target named with `--target` keeps its proxies when
 theirs. With `--proxy`, it keeps its stored credentials and goes through the
 proxies named instead of its own, whose logins are then not read. When its
 stored credentials or proxy logins can't be read, it is refused rather than
-read directly; name its proxies with `--proxy` to read it anyway.
+read directly; name its proxies with `--proxy` to read it anyway. The same
+holds for any `s3://` target named with `--target` on a machine whose
+installation is there and can't be read, since its proxies are then unknown.
+A machine with no installation reads it as given.
 Only `s3://` targets go through a proxy; `ssh://` and `file://` are reached
 directly.
 
