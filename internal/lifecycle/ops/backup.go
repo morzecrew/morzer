@@ -722,6 +722,13 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		ref = ports.BackupRef{ID: opts.BackupID}
 	} else if ref, err = d.resolveBackupRef(ctx, opts.BackupID); err != nil {
 		return Result{}, err
+	} else if manifest, err := d.Backup.Inspect(ctx, ref); err == nil && !manifest.HoldsProductData() {
+		// Nothing of the product's to put back, as for a release that keeps
+		// no data (RFC 0063 decision 10): said before anything stops, not
+		// refused over a restore operation the release never needed. A
+		// backup that cannot be read is left to the verify step.
+		return Result{Summary: fmt.Sprintf(
+			"backup %s holds no product data, so there is nothing to restore", ref.ID)}, nil
 	}
 
 	opID := d.newOpID()

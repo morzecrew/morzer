@@ -1316,6 +1316,39 @@ type BackupSpec struct {
 	// says `expected`. Absent is every other product, and needs no second
 	// value (decision 8).
 	OffMachine OffMachineExpectation `yaml:"off_machine" json:"off_machine,omitempty"`
+
+	// Data is the vendor's claim that the product keeps no data, so a backup
+	// that captured none of it is accepted rather than refused (RFC 0063). It
+	// still carries the configuration and, with a recovery key, the export.
+	// Absent is every other release, and needs no second value.
+	Data BackupData `yaml:"data" json:"data,omitempty"`
+}
+
+// BackupData is what a release says about the data its product keeps.
+type BackupData string
+
+// BackupDataNone is its one value: the product keeps no data.
+const BackupDataNone BackupData = "none"
+
+// BackupNoDataMinManagerVersion is the manager release that reads
+// `backup.data` (RFC 0063 decision 5). An older manager refuses the key as
+// unknown; the floor makes that one message naming the version.
+const BackupNoDataMinManagerVersion = "0.20.0"
+
+// KeepsNoData reports whether the release declares that its product keeps no
+// data.
+func (b BackupSpec) KeepsNoData() bool { return b.Data == BackupDataNone }
+
+// EffectiveCompatibility is the compatibility the gates read. A product that
+// keeps no data keeps no database either, so `backup.data: none` answers the
+// schema questions as `compatibility.database: none` does, without the
+// release having to say both (RFC 0063 §5.2).
+func (m Manifest) EffectiveCompatibility() Compatibility {
+	c := m.Compatibility
+	if m.Backup.KeepsNoData() && c.Database == "" {
+		c.Database = DatabaseNone
+	}
+	return c
 }
 
 // OffMachineExpectation is what a product expects of where its backups go.
@@ -2075,6 +2108,44 @@ func (m *Manifest) Validate() error {
 		}
 	default:
 		v.add("backup.off_machine", "must be %q, or absent, got %q", OffMachineExpected, m.Backup.OffMachine)
+	}
+
+	// backup.data. Anything that says the product does keep data contradicts
+	// it, and which of the two the vendor meant is theirs to say.
+	switch m.Backup.Data {
+	case "":
+	case BackupDataNone:
+		const keepsNone = "must not be declared beside backup.data: none, which says the product keeps no data"
+		for _, op := range []string{OpBackup, OpRestore, OpMigrate} {
+			if len(m.OperationSteps(op)) > 0 {
+				v.add("operations."+op, keepsNone)
+			}
+		}
+		if len(m.Backup.Volumes) > 0 {
+			v.add("backup.volumes", keepsNone)
+		}
+		if m.Backup.OffMachine != "" {
+			v.add("backup.off_machine", keepsNone)
+		}
+		for _, f := range []struct {
+			name  string
+			value int
+		}{
+			{"database_schema_min", m.Compatibility.DatabaseSchemaMin},
+			{"database_schema_max", m.Compatibility.DatabaseSchemaMax},
+			{"database_schema_produces", m.Compatibility.DatabaseSchemaProduces},
+		} {
+			if f.value != 0 {
+				v.add("compatibility."+f.name, keepsNone)
+			}
+		}
+		if minimum := MustParseVersion(BackupNoDataMinManagerVersion); m.Compatibility.MinManagerVersion.LessThan(minimum) {
+			v.add("compatibility.min_manager_version",
+				"must be at least %s, because the release declares backup.data and an "+
+					"older manager refuses it", minimum)
+		}
+	default:
+		v.add("backup.data", "must be %q, or absent, got %q", BackupDataNone, m.Backup.Data)
 	}
 
 	// health

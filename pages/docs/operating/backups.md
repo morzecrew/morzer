@@ -71,6 +71,12 @@ roles is what turns a trap into two labelled artifacts.
 `--component secrets` is still accepted, because a restore reads backups this
 manager did not write. On a recent backup it selects nothing.
 
+A release that declares
+[`backup.data: none`](../reference/manifest.md#a-product-that-keeps-no-data) has
+no `database`, `files` or `volumes` to give. Its backups hold `config`,
+`manifest` and, with a recovery key, `export`, and one is still taken before
+every update.
+
 The manifest is what makes a backup self-describing: which release took it,
 which database schema was current, and which installation it belongs to.
 
@@ -398,6 +404,10 @@ release over the restored data, and run the smoke test.
 
 Stopping first is the part that matters. Restored data underneath containers
 still holding stale state in memory is a combination that corrupts quietly.
+
+A backup with no `database`, `files` or `volumes` in it, such as one of a
+release that keeps no data, has nothing to put back. `restore` says so and
+exits 0 before anything is stopped.
 
 !!! warning "A failed restore needs a human"
 

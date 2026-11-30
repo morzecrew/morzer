@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fields spread across machines and stay put on each. A release calling them
   needs manager 0.20.0.
 
+- A release can declare `backup.data: none` when its product keeps no data. Its
+  backups then hold the configuration, and the export with a recovery key,
+  and are accepted, so an update, attended or not, and `morzer backup` need
+  no `--force`.
+  `release verify` refuses the key beside a backup hook or a named volume.
+
 - `morzer release index` signs a channel's index, naming the release the
   channel points at and when that statement expires, and publishes it beside
   the channel. Re-sign it after each channel move and before it expires,

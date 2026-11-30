@@ -2366,6 +2366,23 @@ func (d *Deps) checkVolumeCoverage(inst domain.Installation, rel domain.Release)
 				return preflight.Warn("", "cannot read the project's volumes: %s",
 					domain.AsError(err).Message)
 			}
+			// The vendor has said nothing here is worth keeping, so a bind
+			// or anonymous mount is not news. A named volume is: it is
+			// captured whatever the release says, and one of the two is
+			// wrong (RFC 0063 decisions 4 and 9).
+			if rel.Manifest.Backup.KeepsNoData() {
+				var named []string
+				for _, vol := range storage.Volumes {
+					named = append(named, vol.Name)
+				}
+				if len(named) == 0 {
+					return preflight.OK("the release keeps no data")
+				}
+				return preflight.Warn(
+					"they are captured anyway; ask the vendor whether the product keeps data",
+					"the release declares backup.data: none, and the project defines the named volume(s) %s",
+					strings.Join(named, ", "))
+			}
 			// Anonymous volumes and declarations naming a volume the
 			// project does not have are both reported below, so a
 			// project holding only those must not short-circuit here:

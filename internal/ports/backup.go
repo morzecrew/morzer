@@ -182,6 +182,19 @@ type BackupManifest struct {
 	Uncaptured []UncapturedVolume `json:"uncaptured,omitempty"`
 }
 
+// HoldsProductData reports whether the backup holds any of the product's own
+// data -- a database, files or a volume -- rather than only the parts the
+// manager owns, as a backup of a release that keeps no data does (RFC 0063).
+func (m BackupManifest) HoldsProductData() bool {
+	for _, c := range m.Components {
+		switch c.Component {
+		case ComponentDatabase, ComponentFiles, ComponentVolumes:
+			return true
+		}
+	}
+	return false
+}
+
 // VolumeRecords returns the volume components of a backup, in manifest order.
 //
 // A record with no volume metadata is skipped rather than reported, because

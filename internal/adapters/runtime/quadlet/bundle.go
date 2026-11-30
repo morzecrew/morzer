@@ -49,5 +49,8 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 		}
 	}
 	sort.Strings(out.Variables)
+	for _, v := range b.storage(nil).Volumes {
+		out.Volumes = append(out.Volumes, v.Name)
+	}
 	return out, nil
 }
