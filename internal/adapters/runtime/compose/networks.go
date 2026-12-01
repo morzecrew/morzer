@@ -17,7 +17,8 @@ var _ ports.NetworkInspector = (*Runtime)(nil)
 const inspectNetworkContainers = `{{.Name}}{{range .Containers}}	{{.Name}}{{end}}`
 
 // NetworkAttachments reports each container that is not the project's and is
-// attached to a network bringing up the services would re-create (#474).
+// attached to a network bringing up the services would re-create (#474), and
+// each of the project's own one-off runs on one, marked OneOff.
 //
 // Compose re-creates a network whose declared definition differs from the
 // live one, and the daemon refuses to remove a network a container of another

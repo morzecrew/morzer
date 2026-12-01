@@ -721,7 +721,8 @@ type DefinitionDrifter interface {
 type NetworkInspector interface {
 	// NetworkAttachments reports each container outside the project that is
 	// attached to a network bringing up the named services would re-create,
-	// or the whole project with none named. The daemon refuses to remove a
+	// or the whole project with none named, and each of the project's own
+	// one-off runs on one, marked OneOff. The daemon refuses to remove a
 	// network such a container is on, and by then others may have been
 	// re-created.
 	NetworkAttachments(ctx context.Context, cfg RuntimeConfig, services []string) ([]NetworkAttachment, error)
