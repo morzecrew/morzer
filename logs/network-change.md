@@ -370,3 +370,28 @@ failure, a timestamp read as `\x00\x002026-11-30T23:01:30…`, is in log reading
 this branch does not touch.
 
 **Drift count: 0.**
+
+## Review of #475, round 3, 2026-12-01
+
+A reconnect loses the endpoint's settings. Measured on Docker 29.7.2 and
+Compose 5.5.1, a project of `web` and `peer` on one network: before,
+`nslookup web` from `peer` answers; after `docker network disconnect` and
+`docker network connect` of `web`, its aliases are `[]` and `web` no longer
+resolves; a plain `up -d` keeps the container (`Running`) and the name stays
+unresolved; `up -d --force-recreate` restores `["mz474al-web-1","web"]` and
+the answer. Update's undo passes `ForceRecreate` only when the release says
+so, so it could bring a release back with a service its peers cannot reach.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T00:15:56Z
+attempt: 3
+claim: docker network connect gives the endpoint none of the aliases or static addresses Compose gives it, and an up without --force-recreate keeps the reconnected container as it is, so the undo succeeds with a service its peers cannot resolve by name
+evidence: `docker inspect mz474al-web-1 --format '{{json (index .NetworkSettings.Networks "mz474al_app").Aliases}}'` after a reconnect: []; after up --force-recreate: ["mz474al-web-1","web"]
+action: decided
+proposal: ASSUMED — an up that reconnected any container force-recreates, so Compose recreates every endpoint with its own settings; a re-create keeps anonymous volumes, which removal did not
+```
+
+**Drift count: 0.**
