@@ -386,6 +386,42 @@ func TestAnInterruptAfterTheTaskWarnsOnce(t *testing.T) {
 	}
 }
 
+// A record that fails to read the installed release is a failure to record,
+// not a recipient or release that changed (#496).
+func TestAnUnreadableReleaseAfterTheTaskIsNotTakenForAChange(t *testing.T) {
+	f := newFactsRig(t)
+	var fail sync.Mutex
+	failing := false
+	f.h.Deps.State = currentFails{StateStore: f.h.Deps.State, fail: func() bool { fail.Lock(); defer fail.Unlock(); return failing }}
+	f.h.Deps.Runtime = onFactsTask{Runtime: f.h.Runtime, hook: func() error {
+		fail.Lock()
+		failing = true
+		fail.Unlock()
+		return nil
+	}}
+
+	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.NotNil(t, res.Facts)
+	assert.False(t, res.Facts.OK)
+	assert.Equal(t, "the facts could not be recorded", res.Facts.Problem,
+		"a release that could not be read was reported as one that changed")
+}
+
+// currentFails is a state store whose installed release cannot be read once
+// fail says so.
+type currentFails struct {
+	ports.StateStore
+	fail func() bool
+}
+
+func (c currentFails) CurrentRelease(ctx context.Context) (domain.ReleaseRecord, error) {
+	if c.fail() {
+		return domain.ReleaseRecord{}, domain.Internal(nil, "the installed release cannot be read")
+	}
+	return c.StateStore.CurrentRelease(ctx)
+}
+
 // Facts made for a recipient that changed while the task ran are not kept,
 // and the run says so rather than reading as a success (#496).
 func TestFactsMadeForAChangedRecipientAreNotReportedKept(t *testing.T) {

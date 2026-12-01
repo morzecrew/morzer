@@ -173,11 +173,14 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 			return err
 		}
 		installed, err := d.State.CurrentRelease(ctx)
-		if err != nil || fresh.Sync.Recipient != recipient || installed.Digest != current.Digest {
+		if err != nil {
+			return err
+		}
+		if fresh.Sync.Recipient != recipient || installed.Digest != current.Digest {
 			// Made for a recipient or a release that is no longer the
 			// installation's: the run after that change makes new ones.
 			stale = true
-			return err
+			return nil
 		}
 		facts := domain.SyncFacts{}
 		if fresh.Sync.Facts != nil {
