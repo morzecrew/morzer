@@ -125,9 +125,10 @@ func TestAnAnswerThatIsNoHintIsAnError(t *testing.T) {
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = w.Write(validAnswer(t, q))
 		},
-		"not 200": func(w http.ResponseWriter, _ dnsmessage.Message) {
+		"not 200": func(w http.ResponseWriter, q dnsmessage.Message) {
 			w.Header().Set("Content-Type", "application/dns-message")
 			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write(validAnswer(t, q))
 		},
 		"garbage": func(w http.ResponseWriter, _ dnsmessage.Message) {
 			w.Header().Set("Content-Type", "application/dns-message")
