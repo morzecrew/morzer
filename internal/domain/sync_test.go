@@ -148,6 +148,12 @@ func TestAHintIsItsSetOfStrings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, once, twice, "a repeated string changed the hint")
 
+	// The bound is on the set, so repeats do not push it over (#487).
+	repeated := []string{"a", "b", "a", "b", "a", "b", "a", "b", "a"}
+	got, err := domain.HintDigest(repeated)
+	require.NoError(t, err, "nine strings that are two were refused")
+	assert.Equal(t, once, got)
+
 	// A string holding the separator is not two strings (#483).
 	joined, err := domain.HintDigest([]string{"a\x00b"})
 	require.NoError(t, err)
@@ -190,4 +196,28 @@ func TestASyncHintIsADNSName(t *testing.T) {
 	for _, bad := range []string{"", "has space.example.org", "https://example.org", "a..b", "-x.example.org", "single", "single."} {
 		assert.Error(t, domain.ValidateSyncHint(bad), bad)
 	}
+}
+
+// A hint's resolver is an https URL with no login: the hint would otherwise
+// cross the network in the clear, or a login would sit in the state (#484).
+func TestASyncHintResolverIsAnHTTPSURLWithNoLogin(t *testing.T) {
+	for _, ok := range []string{"https://cloudflare-dns.com/dns-query", "https://dns.example:8443/q"} {
+		assert.NoError(t, domain.ValidateSyncHintResolver(ok), ok)
+	}
+	for _, bad := range []string{
+		"", "http://dns.example/dns-query", "https://user:secret@dns.example/dns-query",
+		"https://user@dns.example/", "https:///dns-query", "dns.example", "ftp://dns.example/",
+		"https://dns.example/dns-query?token=secret", "https://dns.example/dns-query#secret",
+		"https://dns.example:0/dns-query", "https://dns.example:70000/dns-query", "https://dns.example:x/q",
+	} {
+		err := domain.ValidateSyncHintResolver(bad)
+		require.Error(t, err, bad)
+		assert.NotContains(t, err.Error(), "secret", "the refusal printed a login")
+	}
+
+	inst := domain.Installation{SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo"}
+	inst.Sync.HintResolver = "http://dns.example/dns-query"
+	err := inst.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "sync.hint_resolver")
 }

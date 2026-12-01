@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // A resolver that never answers delays the read by the bound and no more:
@@ -22,7 +24,7 @@ func TestAResolverThatNeverAnswersIsBoundedInTime(t *testing.T) {
 		},
 	}}
 	start := time.Now()
-	_, err := r.LookupTXT(context.Background(), "hint.example.org")
+	_, err := r.LookupTXT(context.Background(), "hint.example.org", ports.HintLookup{})
 	elapsed := time.Since(start)
 	require.Error(t, err)
 	var dnsErr *net.DNSError

@@ -630,13 +630,25 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.HintSpread = "" },
 	},
 	"sync.hint_resolver": {
-		Description: "a DNS over HTTPS resolver for sync.hint; not supported yet, so the system resolver reads it",
-		Read:        func(domain.Installation) string { return "" },
-		Apply: func(context.Context, *Deps, *domain.Installation, string) error {
-			return domain.Usage("sync.hint_resolver is not supported yet: sync.hint is read through the system resolver").
-				WithHint("leave it unset")
+		Description: "a DNS over HTTPS resolver sync.hint is read through, an https:// URL with no login, " +
+			"reached through sync.proxy when it is set; the system resolver when unset",
+		Read: func(i domain.Installation) string { return i.Sync.HintResolver },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			resolver := strings.TrimSpace(raw)
+			if err := domain.ValidateSyncHintResolver(resolver); err != nil {
+				return err
+			}
+			// What the last resolver saw is not this one's to compare.
+			if resolver != i.Sync.HintResolver {
+				i.Sync.HintResolver, i.Sync.HintSeen = resolver, nil
+			}
+			return nil
 		},
-		Clear: func(*domain.Installation) {},
+		Clear: func(i *domain.Installation) {
+			if i.Sync.HintResolver != "" {
+				i.Sync.HintResolver, i.Sync.HintSeen = "", nil
+			}
+		},
 	},
 	"sync.enabled": {
 		Description: "fetch and apply desired-state documents on a timer; needs sync.authority and sync.target",
