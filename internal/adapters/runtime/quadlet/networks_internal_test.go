@@ -189,6 +189,27 @@ func TestUpRefusesWhileAOneShotRunsOnTheNetwork(t *testing.T) {
 	}
 }
 
+// A service an earlier release ran, still installed because the Up removes no
+// orphans, is started again after its network is re-created, as it ran before.
+func TestUpStartsAgainAnInstalledServiceItStopped(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"systemd-demo-net": "old"},
+		attached: map[string]string{"systemd-demo-net": "systemd-demo-old\n"},
+	}
+	r, cfg := networkRuntime(t, p)
+	dir, err := r.unitDir("demo")
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-old.container"), []byte(netWeb), 0o600))
+
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	stop, start := p.index("stop demo-old.service"), slices.IndexFunc(p.calls, func(c string) bool {
+		return strings.Contains(c, "--user start ") && strings.Contains(c, "demo-old.service")
+	})
+	assert.True(t, stop >= 0 && start > stop, "the installed service stopped for its network stayed down:\n%s",
+		strings.Join(p.calls, "\n"))
+}
+
 // withFile adds a file to the configuration's bundle.
 func withFile(t *testing.T, cfg ports.RuntimeConfig, name, text string) ports.RuntimeConfig {
 	t.Helper()
