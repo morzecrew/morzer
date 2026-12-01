@@ -219,3 +219,19 @@ proposal: ASSUMED — the hint is its own doctor check, sync.hint, which warns o
 ```
 
 **Drift count: 0.**
+
+Built for the review of #483, each red first:
+
+- Only the timer's unattended tick reads the hint; `sync now` and a dry run
+  list (`TestAnOperatorsSyncAlwaysLists`). The hint tests now tick as the
+  timer does.
+- With a hint the timer ticks every min(hint interval, sync.interval)
+  (`TestTheSyncTimerTicksAtTheHintIntervalWithAHint`).
+- Each hint string is length-prefixed in the digest, so `["a\x00b"]` and
+  `["a","b"]` differ (`TestAHintIsItsSetOfStrings`).
+- `sync.hint` is its own doctor check, and warns beside a silent target
+  (`TestDoctorWarnsOfAHintUnreadableForThreeIntervals`).
+- The adapter takes its resolver; its test dials nothing and proves the bound
+  in 0.1 s, and went red (10 s) with the bound removed.
+
+**Drift count: 0.**
