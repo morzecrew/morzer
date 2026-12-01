@@ -71,3 +71,76 @@ proposal: ASSUMED — supersedes #475's ruling (logs/network-change.md, attempt 
 ```
 
 **Drift count: 0.**
+
+## Step 0, measured 2026-12-01
+
+Podman 6.1.1, rootless, systemd user manager. Throwaway units under
+`$XDG_RUNTIME_DIR/containers/systemd/mz477/`: `mz477-net.network` with
+`Options=mtu=${MZ_MTU}`, `mz477-app.container` joining it, each with a drop-in
+reading a parameter file, as the adapter installs them. All removed after.
+
+- **A changed value is not applied.** `ExecStart=/usr/bin/podman network create
+  --ignore --opt mtu=${MZ_MTU} systemd-mz477-net`, `Type=oneshot`,
+  `RemainAfterExit=yes`. Started at 1400; the parameter file set to 1450,
+  daemon-reload, the container unit restarted: the network still 1400 and its
+  unit still `active`. The value is in the parameter file, not the
+  `.network` file, so the file is unchanged.
+- **Stop, remove, restart applies it.** The container unit stopped (Quadlet
+  removes its container), `podman network rm systemd-mz477-net` (rc 0),
+  `systemctl --user restart mz477-net-network.service` (rc 0): MTU 1450; the
+  container unit started on it (rc 0).
+- **`network rm` refuses a container of no installation, running or not.**
+  With `mz477-guest` (`podman run --network systemd-mz477-net`) attached:
+  `Error: "systemd-mz477-net" has associated containers with it. Use -f to
+  forcibly delete containers and pods: network is being used`, rc 2, the
+  network kept at 1400. The same with the guest stopped, and with one only
+  `podman create`d.
+- **`podman network inspect` lists running containers only.** Its
+  `.Containers` (id to `{name}`) named `systemd-mz477-app` and the running
+  guest, and nothing for the stopped or created one, which `network rm`
+  still refuses for. `podman ps --all --filter network=systemd-mz477-net
+  --format '{{.Names}}'` named the app and the created guest.
+- **A drop-in label reaches the network when it is created.** A
+  `[Network] Label=dev.morzer.definition=abc123` drop-in rendered
+  `--label dev.morzer.definition=abc123` into `ExecStart`; the existing
+  network kept no label (`--ignore`); after remove and restart, `{{index
+  .Labels "dev.morzer.definition"}}` read `abc123`. A network Quadlet
+  created without one carries no labels at all.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T01:20:31Z
+attempt: 1
+claim: the ruling compares the .network file with the installed one, and a parameter a network's options name changes the parameter copy, not the file, so the #474 shape, a network_mtu parameter, would never be applied
+evidence: `systemctl --user cat mz477-net-network.service`: ExecStart=/usr/bin/podman network create --ignore --opt mtu=${MZ_MTU} systemd-mz477-net
+action: decided
+proposal: ASSUMED — departs from the second ruling: a network's definition is hashed as a container's is, its text and the value of every variable it names, and carried as the dev.morzer.definition label its drop-in sets; Up re-creates an existing network whose label differs, so a changed value is seen; one without the label counts as changed, since the quadlet runtime is unreleased and no installation predates the label
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T01:20:31Z
+attempt: 1
+claim: the third ruling reads the attached containers through podman network inspect, which lists running containers only, while podman network rm refuses for a stopped or created one too
+evidence: `podman network inspect systemd-mz477-net --format '{{range $id, $c := .Containers}}{{$c.Name}} {{end}}'` with mz477-guest2 created: systemd-mz477-app only; `podman ps --all --filter network=systemd-mz477-net --format '{{.Names}}'`: systemd-mz477-app mz477-guest2
+action: decided
+proposal: ASSUMED — refines the third ruling: NetworkAttachments reads each network's containers with podman ps --all --filter network=, and reports every one whose name is not a container of the installation's units, before or after the change
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T01:20:31Z
+attempt: 1
+claim: an Up of named services re-creates a changed network whatever the services, and the installation's other containers on it must stop for the removal
+evidence: internal/adapters/runtime/quadlet/lifecycle.go:46-57
+action: decided
+proposal: ASSUMED — every container of the installation on a network being re-created is stopped and started again, named or not, as #476 widens a Compose up to every service on the network
+```
+
+**Drift count: 0.**
