@@ -191,3 +191,25 @@ func TestASyncHintIsADNSName(t *testing.T) {
 		assert.Error(t, domain.ValidateSyncHint(bad), bad)
 	}
 }
+
+// A hint's resolver is an https URL with no login: the hint would otherwise
+// cross the network in the clear, or a login would sit in the state (#484).
+func TestASyncHintResolverIsAnHTTPSURLWithNoLogin(t *testing.T) {
+	for _, ok := range []string{"https://cloudflare-dns.com/dns-query", "https://dns.example:8443/q"} {
+		assert.NoError(t, domain.ValidateSyncHintResolver(ok), ok)
+	}
+	for _, bad := range []string{
+		"", "http://dns.example/dns-query", "https://user:secret@dns.example/dns-query",
+		"https://user@dns.example/", "https:///dns-query", "dns.example", "ftp://dns.example/",
+	} {
+		err := domain.ValidateSyncHintResolver(bad)
+		require.Error(t, err, bad)
+		assert.NotContains(t, err.Error(), "secret", "the refusal printed a login")
+	}
+
+	inst := domain.Installation{SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo"}
+	inst.Sync.HintResolver = "http://dns.example/dns-query"
+	err := inst.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "sync.hint_resolver")
+}

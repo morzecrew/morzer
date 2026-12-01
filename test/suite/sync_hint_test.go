@@ -197,7 +197,6 @@ func TestTheSyncHintSettings(t *testing.T) {
 
 	for name, value := range map[string]string{
 		"sync.hint": "not a name", "sync.hint_interval": "5s", "sync.hint_spread": "-1s",
-		"sync.hint_resolver": "https://dns.example/dns-query",
 	} {
 		err := setSettings(t, r.h, map[string]string{name: value})
 		require.Error(t, err, "%s=%s was taken", name, value)

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -16,7 +17,7 @@ func TestHintsKeepsItsOwnCopy(t *testing.T) {
 	values := []string{"serial=1"}
 	h.Set("_hint.example.org", values...)
 	values[0] = "changed"
-	got, err := h.LookupTXT(context.Background(), "_hint.example.org")
+	got, err := h.LookupTXT(context.Background(), "_hint.example.org", ports.HintLookup{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"serial=1"}, got)
 }

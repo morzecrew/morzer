@@ -150,7 +150,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		return listCycle(ctx, d, opts)
 	}
 	now := d.now()
-	state, digest := d.readHint(ctx, cfg.Hint)
+	state, digest := d.readHint(ctx, cfg)
 	seen := domain.SyncHint{}
 	if cfg.HintSeen != nil {
 		seen = *cfg.HintSeen
@@ -189,22 +189,39 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 }
 
 // readHint reads the hint's set of strings and digests it, or says it cannot.
-func (d *Deps) readHint(ctx context.Context, name string) (state, digest string) {
-	var values []string
-	err := errors.New("no resolver")
-	if d.Hints != nil {
-		values, err = d.Hints.LookupTXT(ctx, name)
-	}
+func (d *Deps) readHint(ctx context.Context, cfg domain.SyncConfig) (state, digest string) {
+	values, err := d.lookupHint(ctx, cfg)
 	if err == nil {
 		digest, err = domain.HintDigest(values)
 	}
 	if err != nil {
 		if d.Bus != nil {
-			d.Bus.Publish(events.Message(events.LevelDebug, "cannot read the sync hint %s: %v", name, err))
+			d.Bus.Publish(events.Message(events.LevelDebug, "cannot read the sync hint %s: %v", cfg.Hint, err))
 		}
 		return domain.HintUnreadable, ""
 	}
 	return domain.HintOK, digest
+}
+
+// lookupHint asks for the hint's TXT strings. Over HTTPS, the resolver is
+// reached through the sync proxies, resolved as the store's are; a route that
+// cannot be resolved fails the read and is never replaced by a direct path
+// (#484). The system resolver cannot go through a proxy, so it is handed none.
+func (d *Deps) lookupHint(ctx context.Context, cfg domain.SyncConfig) ([]string, error) {
+	if d.Hints == nil {
+		return nil, errors.New("no resolver")
+	}
+	via := ports.HintLookup{Resolver: cfg.HintResolver}
+	if cfg.HintResolver != "" && len(cfg.Proxy) > 0 {
+		ref, err := ports.TargetURL(cfg.Target)
+		if err != nil {
+			return nil, err
+		}
+		if via.Proxies, err = d.proxyRoutes(ctx, ref, cfg.Proxy, cfg.ProxyCredentials, ports.TargetCredentials{}); err != nil {
+			return nil, err
+		}
+	}
+	return d.Hints.LookupTXT(ctx, cfg.Hint, via)
 }
 
 // recordHint writes what the hint said, and only when that changed, so a tick

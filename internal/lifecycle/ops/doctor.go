@@ -921,6 +921,9 @@ func (d *Deps) checkSyncHint(inst domain.Installation) preflight.Check {
 				return preflight.OK("sync.hint %s has been unreadable since %s; "+
 					"the target is still listed every sync.interval", s.Hint, h.Since.Format(time.RFC3339))
 			}
+			if s.HintResolver != "" {
+				return preflight.OK("sync.hint %s is %s, read over HTTPS", s.Hint, h.State)
+			}
 			return preflight.OK("sync.hint %s is %s", s.Hint, h.State)
 		},
 	}

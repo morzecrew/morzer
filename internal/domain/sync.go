@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -69,6 +70,11 @@ type SyncConfig struct {
 	Hint         string `yaml:"hint,omitempty" json:"hint,omitempty"`
 	HintInterval string `yaml:"hint_interval,omitempty" json:"hint_interval,omitempty"`
 	HintSpread   string `yaml:"hint_spread,omitempty" json:"hint_spread,omitempty"`
+
+	// HintResolver is a DNS over HTTPS resolver the hint is read through
+	// (#484), an https URL with no login; empty is the system resolver. With
+	// Proxy set, it is reached through those proxies alone.
+	HintResolver string `yaml:"hint_resolver,omitempty" json:"hint_resolver,omitempty"`
 
 	// HintSeen is what the hint last said, written only when it changes.
 	HintSeen *SyncHint `yaml:"hint_seen,omitempty" json:"hint_seen,omitempty"`
@@ -148,6 +154,22 @@ func HintDigest(values []string) (string, error) {
 		sum.Write([]byte(v))
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// ValidateSyncHintResolver checks a DNS over HTTPS resolver's URL: https, a
+// host, and no login, which would sit in the state and cross every proxy.
+// The URL is never echoed, so a login typed into it is not printed either.
+func ValidateSyncHintResolver(raw string) error {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "":
+		return Usage("sync.hint_resolver is not an https:// URL with a host").
+			WithHint("a DNS over HTTPS resolver, e.g. https://cloudflare-dns.com/dns-query")
+	case u.User != nil:
+		return Usage("sync.hint_resolver carries a login, which is not taken").
+			WithHint("name a resolver that needs none; the URL is stored as given")
+	}
+	return nil
 }
 
 // hintLabel is a DNS label as TXT names use them, underscores included.
