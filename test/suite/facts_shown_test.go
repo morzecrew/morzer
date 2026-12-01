@@ -159,6 +159,29 @@ func (r interrupting) RunOneShot(
 	return r.Runtime.RunOneShot(ctx, cfg, service, opts)
 }
 
+// onLock runs a hook before each lock is taken; an error from it refuses the
+// lock.
+type onLock struct {
+	ports.Locker
+	hook func(name string) error
+}
+
+func (l onLock) Acquire(ctx context.Context, name string, opts ports.LockOptions) (func() error, error) {
+	if err := l.hook(name); err != nil {
+		return func() error { return nil }, err
+	}
+	return l.Locker.Acquire(ctx, name, opts)
+}
+
+// stopNow writes the installation down as stopped, as a `morzer stop` that
+// landed then would.
+func stopNow(t *testing.T, h *harness) {
+	t.Helper()
+	inst := installation(t, h)
+	inst.Stopped = &domain.Stop{At: domain.NewTime(time.Now()), Reason: "maintenance", OperationID: "op_stop"}
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+}
+
 // An interrupted facts run leaves the operation succeeded, records nothing,
 // and says the run was interrupted and the previous facts stay.
 func TestAnInterruptedFactsRunSaysSo(t *testing.T) {
@@ -262,4 +285,35 @@ func TestEveryOperationCarriesTheFactsRunThatFollowed(t *testing.T) {
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: f.inst.ID,
 	})
 	ran(t, res, err)
+}
+
+// A stop that lands while the facts run is under way, before its task starts,
+// makes it give way: nothing ran, and nothing is recorded (#496).
+func TestAStopDuringTheFactsRunIsNotARun(t *testing.T) {
+	for _, lock := range []string{"facts", "deployment"} {
+		t.Run("as it takes the "+lock+" lock", func(t *testing.T) {
+			f := newFactsRig(t)
+			before := f.state(t).Facts
+			began, stopped := false, false
+			f.h.Deps.Locker = onLock{Locker: f.h.Deps.Locker, hook: func(name string) error {
+				began = began || name == "facts"
+				if began && name == lock && !stopped {
+					stopped = true
+					stopNow(t, f.h)
+				}
+				return nil
+			}}
+			var warned warnings
+			defer f.h.Deps.Bus.Subscribe(&warned)()
+
+			res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+			require.NoError(t, err)
+			require.True(t, stopped, "the stop never landed")
+			require.NotNil(t, res.Facts)
+			assert.False(t, res.Facts.Ran, "a task that never started counted as run")
+			assert.Empty(t, res.Facts.Problem)
+			assert.Empty(t, warned.all())
+			assert.Equal(t, before, f.state(t).Facts, "a run that gave way recorded a problem")
+		})
+	}
 }
