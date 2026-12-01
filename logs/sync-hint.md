@@ -322,3 +322,21 @@ proposal: ASSUMED — unchanged from attempt 2: sync.hint is its own check
 ```
 
 **Drift count: 1.**
+
+Built for round 2 of #483, each red first:
+
+- The timer's `sync now --unattended` sets `SyncOptions.Tick`, which alone
+  reads the hint (`TestTheTimersTickReadsTheHint`, through the CLI command:
+  before, the tick skipped the hint and listed).
+- The row drops the hint's name (`TestARowSaysHowOftenItsMachinePublishesAndFetches`).
+- The spread is capped at sync.interval and no longer adds one before
+  `rand.N` (`TestTheLargestSpreadWaitsNoLongerThanTheInterval` panicked).
+- A failed hint write warns and fails no cycle, and writes only over what the
+  cycle read (`TestAHintThatCannotBeRecordedFailsNoCompletedSync`,
+  `TestAnOlderCycleDoesNotOverwriteANewerHint`).
+- Installation.Validate checks the hint's values; the digest is a set; a
+  single-label name is refused; the doctor check names sync off and a briefly
+  unreadable hint; the bound's test allows 1 s and needs a timeout; the fake
+  keeps its own copy.
+
+**Drift count: 1.**
