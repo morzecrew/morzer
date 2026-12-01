@@ -544,6 +544,9 @@ Podman refuses to remove a network another container is on, running or only
 created, so a change that would re-create one with such a container on it is
 refused before anything stops, naming both. Remove it, or disconnect it with
 `podman network disconnect <network> <container>`, and run the change again.
+A migration or a task of the installation running on the network refuses it
+the same way, and is never stopped for it: run the change again once it has
+finished.
 
 ### A value an older release left behind
 
