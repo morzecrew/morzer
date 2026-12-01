@@ -130,3 +130,39 @@ proposal: ASSUMED — a facts run's failure says its output is kept from the scr
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- **What shows.** In a terminal, an operation that starts after the previous
+  one finished gets a view of its own, so the facts run shows as
+  `run task <name>`, its steps, done or the failure with its hint. A warning
+  published after a view's last frame is drawn after it, the facts run's
+  among them. Plain output, and so the update timer's and a sync's logs,
+  already showed the run; a suite test now holds the sync's.
+- **The result.** `refreshFacts` returns the run: nil when the machine makes
+  no facts, `ran` false when it gave way (stopped, the facts lock or the
+  deployment lock held), else `ran`, `ok`, `ms` and `problem`. Apply,
+  start, update, rollback, restore, `config set`, `config apply`, a settings
+  change and `sync now` carry it; `--json` puts it in the envelope as
+  `facts`.
+- **Interrupt.** Records nothing and warns once: "facts: the facts run was
+  interrupted; the previous facts stay". Exit status unchanged.
+- **Found while building.** A journal record's times are whole seconds, so
+  `ms` from the record read 0 for any run under a second. Measured around
+  the task's operation with the deps clock instead.
+- **Red first.** tty: the follow-on view (red), the late warning (red 3 of
+  3 with a pause standing for the sign-and-record work; without the pause it
+  passed by race). CLI envelope: red on behaviour. Facts hint: red on
+  behaviour. The suite tests on `Result.Facts` were red at compile, since
+  the field did not exist; the sabotage pass below is what shows they bite.
+- **Sabotage, 22 mutations.** 18 killed on the first pass. Survived, then
+  killed after a test was added: the task's own interrupt case (a second
+  warning), a stopped installation's `ran: false`, and restore's wiring.
+  Still survives: `sync now`'s CLI line handing the report's run to the
+  envelope, which no in-process test drives.
+- **Verified.** go build and vet with no tag, docker and podman; go test
+  ./... (56 packages ok); golangci-lint 0 issues; runtimecheck 19 mentions,
+  0 runtime branches; docs-check 52 pages, 184 checks; changelog validator
+  220 problems, as before; log-check OK.
+
+**Drift count: 0.**
