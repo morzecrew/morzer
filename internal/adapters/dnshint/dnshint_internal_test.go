@@ -2,6 +2,7 @@ package dnshint
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -22,8 +23,12 @@ func TestAResolverThatNeverAnswersIsBoundedInTime(t *testing.T) {
 	}}
 	start := time.Now()
 	_, err := r.LookupTXT(context.Background(), "hint.example.org")
+	elapsed := time.Since(start)
 	require.Error(t, err)
-	assert.Less(t, time.Since(start), 5*time.Second, "the read outlasted its bound")
+	var dnsErr *net.DNSError
+	assert.True(t, errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &dnsErr) && dnsErr.IsTimeout),
+		"not a timeout: %v", err)
+	assert.Less(t, elapsed, time.Second, "the read outlasted its bound")
 }
 
 func TestNewReadsThroughTheSystemResolver(t *testing.T) {
