@@ -285,10 +285,10 @@ func TestUpWidensUntilNoServiceIsAdded(t *testing.T) {
 		`"edge":{"networks":{"edge":null,"egress":null}},"side":{"networks":{"edge":null}}},`+
 		`"networks":{"egress":{"name":"demo_egress"},"edge":{"name":"demo_edge"}}}`)
 
-	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}}); err != nil {
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !runner.Ran("up --detach gate edge side") {
+	if !runner.Ran("up --detach --force-recreate gate edge side") {
 		t.Errorf("the up left out a service on a network it re-creates:\n%s", runner.CommandLines())
 	}
 }
