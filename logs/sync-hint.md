@@ -148,3 +148,34 @@ proposal: ASSUMED — the spread is slept only by the timer's unattended cycle, 
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `SyncConfig` carries `hint`, `hint_interval`, `hint_spread` and
+  `hint_seen` (the digest of the TXT set, when it changed, and whether it is
+  readable and since when). `HintDigest` compares the set in any order and
+  refuses more than 8 strings or one over 255 bytes. The row carries
+  `sync.hint`, `last_hint` and `hint_state`, never the strings or the
+  digest. Installation schema 26, with a 25 -> 26 arm converting nothing;
+  fleet rows schema 6.
+- `ports.HintResolver`, read through `net.DefaultResolver` bounded at 10 s
+  (`internal/adapters/dnshint`), and a fake. `syncCycle` reads the hint
+  before `listCycle`, the cycle as it was; `recordHint` writes only a
+  changed `hint_seen`. The spread is `Deps.Sleep` on an unattended tick.
+- The settings, `sync.hint_resolver` refused; the unit parameters carry
+  `TimerInterval`, so neither supervisor adapter changed; `doctor`'s
+  `sync.authority` warns of a hint unreadable for three intervals.
+- Red first: the domain and suite tests did not compile before the types,
+  the port and the fake existed. Twelve sabotage runs, each red, each file
+  restored from git: the skip gate always listing, a change committed though
+  the target did not answer, the safety poll ignored, an unreadable hint
+  taken as a change, the bound on strings removed, an order-sensitive digest,
+  the spread on an operator's run, the timer left at sync.interval, the
+  doctor check removed, clearing the hint keeping what it said, the row
+  without its state, and no hint state ever written.
+- `go vet` (no tag, docker, podman), `go test ./...`, golangci-lint (0
+  issues), runtimecheck (19, 0 runtime branches), `just docs-check` (52
+  pages, 184 checks) and the changelog validator (220) pass; `schemagen`
+  changed no published schema.
+
+**Drift count: 0.**
