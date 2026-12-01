@@ -1546,3 +1546,25 @@ func TestSchedulePeriodWithNothingToAsk(t *testing.T) {
 		t.Errorf("without systemd-analyze = %s, %v", got, err)
 	}
 }
+
+// The periods reach the rendering through the supervisor's Units, the seam the
+// lifecycle uses, as well as through BuildUnits.
+func TestUnitsPassesEachTimersPeriodOn(t *testing.T) {
+	s, _, _ := newSupervisor(t)
+	five := 5 * time.Minute
+	units, err := s.Units(ports.UnitParams{
+		Product: "demo", ManagerPath: "/usr/local/bin/morzer",
+		BackupPeriod: five, FleetTimer: true, FleetPeriod: five, DoctorTimer: true, DoctorPeriod: five,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range units {
+		switch u.Name {
+		case systemd.BackupTimerUnitName("demo"), systemd.FleetTimerUnitName("demo"), systemd.DoctorTimerUnitName("demo"):
+			if !strings.Contains(string(u.Contents), "RandomizedDelaySec=100\n") {
+				t.Errorf("%s did not get its period:\n%s", u.Name, u.Contents)
+			}
+		}
+	}
+}
