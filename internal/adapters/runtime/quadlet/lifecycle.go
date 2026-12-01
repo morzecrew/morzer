@@ -61,7 +61,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err != nil {
 		return err
 	}
-	changed, err := r.changedNetworks(ctx, b, before, cfg.Env)
+	changed, err := r.changedNetworks(ctx, b, cfg.Env)
 	if err != nil {
 		return err
 	}

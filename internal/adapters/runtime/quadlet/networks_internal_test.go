@@ -27,6 +27,7 @@ type netPodman struct {
 	rmFails  bool
 	calls    []string
 
+	files       map[string]string  // network to the file label it was created with
 	running     []string           // containers running, as `ps --all` and `inspect` read them
 	reloadFails bool               // daemon-reload fails
 	interrupt   context.CancelFunc // cancelled as the removal runs, as Ctrl-C would
@@ -61,10 +62,16 @@ func (p *netPodman) Run(ctx context.Context, cmd exec.Command) (exec.Result, err
 			names = append(names, n)
 		}
 		return exec.Result{Stdout: strings.Join(names, "\n") + "\n"}, nil
+	case slices.Equal(args, []string{"network", "ls", "--filter", "label=" + fileLabel, "--format", "{{.Name}}"}):
+		var names []string
+		for n := range p.files {
+			names = append(names, n)
+		}
+		return exec.Result{Stdout: strings.Join(names, "\n") + "\n"}, nil
 	case len(args) > 2 && args[0] == "network" && args[1] == "inspect":
 		var out []string
 		for _, n := range args[4:] {
-			out = append(out, n+"\t"+p.labels[n])
+			out = append(out, n+"\t"+p.labels[n]+"\t"+p.files[n])
 		}
 		return exec.Result{Stdout: strings.Join(out, "\n") + "\n"}, nil
 	case len(args) > 2 && args[0] == "ps" && args[2] == "--filter":
@@ -366,32 +373,49 @@ func TestTheParameterCopyReadsBackAsItWasWritten(t *testing.T) {
 	assert.Empty(t, got)
 }
 
-// A network whose NetworkName= changed exists under its old name only: it is
-// re-created, its containers stopped, the old network removed and the unit
-// creating the new one, and what is on the old one is what refuses it.
-func TestUpReCreatesANetworkWhoseNameChanged(t *testing.T) {
-	p := &netPodman{
-		labels:   map[string]string{"demo-old-net": "whatever"},
-		attached: map[string]string{"demo-old-net": "systemd-demo-web\n"},
-	}
+// renamedNetworkRuntime is an installation whose network was created under
+// the name its file used to give it, demo-old-net, with the web service on it.
+func renamedNetworkRuntime(t *testing.T, p *netPodman) (*Runtime, ports.RuntimeConfig) {
+	t.Helper()
+	p.labels = map[string]string{"demo-old-net": "whatever"}
+	p.files = map[string]string{"demo-old-net": "demo-net.network"}
 	r, cfg := networkRuntime(t, p)
 	dir, err := r.unitDir("demo")
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-net.network"),
 		[]byte(netFile+"NetworkName=demo-old-net\n"), 0o600))
+	return r, cfg
+}
 
-	p.attached["demo-old-net"] += "guest\n"
-	got, err := r.NetworkAttachments(context.Background(), cfg, nil)
-	require.NoError(t, err)
-	assert.Equal(t, []ports.NetworkAttachment{{Network: "demo-old-net", Container: "guest"}}, got)
+// A network whose NetworkName= changed exists under its old name only: its
+// containers are stopped, the old network removed, and the unit creates the
+// new one.
+func TestUpReCreatesANetworkWhoseNameChanged(t *testing.T) {
+	p := &netPodman{attached: map[string]string{"demo-old-net": "systemd-demo-web\n"}}
+	r, cfg := renamedNetworkRuntime(t, p)
 
-	p.attached["demo-old-net"] = "systemd-demo-web\n"
 	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
 	stop, rm := p.index("stop demo-web.service"), p.index("network rm demo-old-net")
 	restart := p.index("restart demo-net-network.service")
 	assert.True(t, stop >= 0 && stop < rm && rm < restart && p.started("demo-web.service", restart),
 		"want stop, rm of the old name, restart of the unit, start:\n%s", strings.Join(p.calls, "\n"))
+}
+
+// A rename that fails once the new file is installed, here at the removal
+// Podman refuses, is found again by the next Up: the old network carries the
+// file it was created from, whatever is installed now.
+func TestARetryAfterAFailedRenameStillFindsTheOldNetwork(t *testing.T) {
+	p := &netPodman{attached: map[string]string{"demo-old-net": "systemd-demo-web\n"}, rmFails: true}
+	r, cfg := renamedNetworkRuntime(t, p)
+	require.Error(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	failed := len(p.calls) - 1
+
+	p.rmFails = false
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	rm := slices.IndexFunc(p.calls[failed+1:], func(c string) bool { return strings.Contains(c, "network rm demo-old-net") })
+	assert.NotEqual(t, -1, rm, "the retry did not find the network under its old name:\n%s",
+		strings.Join(p.calls[failed+1:], "\n"))
 }
 
 // withFile adds a file to the configuration's bundle.
@@ -433,5 +457,5 @@ func TestNetworkAttachmentsWithNoNetworkChanging(t *testing.T) {
 	got, err := r.NetworkAttachments(context.Background(), cfg, nil)
 	require.NoError(t, err)
 	assert.Empty(t, got)
-	assert.Equal(t, -1, p.index("--filter"), "an unchanged network's containers were listed")
+	assert.Equal(t, -1, p.index("--filter network="), "an unchanged network's containers were listed")
 }

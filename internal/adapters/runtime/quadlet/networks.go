@@ -35,7 +35,7 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, err
 	}
-	changed, err := r.changedNetworks(ctx, b, before, cfg.Env)
+	changed, err := r.changedNetworks(ctx, b, cfg.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -55,17 +55,15 @@ type changedNetwork struct {
 // `podman network create --ignore`, which keeps an existing network as it is,
 // so Up removes these and creates them again (logs/quadlet-network.md, step
 // 0). One created without the definition label counts as changed, and so does
-// one under the name its installed file gave it, when the file now gives
-// another: its unit would never create the new one (round 4).
-func (r *Runtime) changedNetworks(ctx context.Context, b, before bundle, env map[string]string) ([]changedNetwork, error) {
-	declared, renamed := map[string]unitFile{}, map[string]unitFile{}
+// one created from a declared file under a name the file no longer gives: its
+// unit would never create the new one. That one is found by the file it was
+// created from, so a rename that failed half-way is found again (round 6).
+func (r *Runtime) changedNetworks(ctx context.Context, b bundle, env map[string]string) ([]changedNetwork, error) {
+	declared, files := map[string]unitFile{}, map[string]unitFile{}
 	for _, u := range b.units {
-		if u.kind != kindNetwork {
-			continue
-		}
-		declared[networkName(u)] = u
-		if old, ok := before.file(u.name); ok && networkName(old) != networkName(u) {
-			renamed[networkName(old)] = u
+		if u.kind == kindNetwork {
+			declared[networkName(u)] = u
+			files[u.name] = u
 		}
 	}
 	if len(declared) == 0 {
@@ -75,26 +73,36 @@ func (r *Runtime) changedNetworks(ctx context.Context, b, before bundle, env map
 	if err != nil {
 		return nil, wrapExit(err, "cannot list this user's networks", "check that Podman runs for this user")
 	}
-	var out []changedNetwork
-	var present []string
-	for _, name := range slices.Sorted(slices.Values(strings.Fields(res.Stdout))) {
-		if u, ok := renamed[name]; ok {
-			out = append(out, changedNetwork{unit: u, name: name})
-		} else if _, ok := declared[name]; ok {
-			present = append(present, name)
+	labelled, err := r.podmanRun(ctx, time.Minute, "network", "ls", "--filter", "label="+fileLabel, "--format", "{{.Name}}")
+	if err != nil {
+		return nil, wrapExit(err, "cannot list this user's networks", "check that Podman runs for this user")
+	}
+	var names []string
+	for _, name := range strings.Fields(res.Stdout) {
+		if _, ok := declared[name]; ok {
+			names = append(names, name)
 		}
 	}
-	if len(present) == 0 {
-		return out, nil
+	names = append(names, strings.Fields(labelled.Stdout)...)
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
+	if len(names) == 0 {
+		return nil, nil
 	}
 	res, err = r.podmanRun(ctx, time.Minute, append([]string{"network", "inspect", "--format",
-		"{{.Name}}\t{{index .Labels \"" + definitionLabel + "\"}}"}, present...)...)
+		"{{.Name}}\t{{index .Labels \"" + definitionLabel + "\"}}\t{{index .Labels \"" + fileLabel + "\"}}"},
+		names...)...)
 	if err != nil {
-		return nil, wrapExit(err, "cannot inspect the networks "+strings.Join(present, ", "), "")
+		return nil, wrapExit(err, "cannot inspect the networks "+strings.Join(names, ", "), "")
 	}
-	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
-		name, label, _ := strings.Cut(line, "\t")
-		if u, ok := declared[name]; ok && label != definition(u, env, "", nil) {
+	var out []changedNetwork
+	for line := range strings.SplitSeq(strings.TrimRight(res.Stdout, "\n"), "\n") {
+		name, labels, _ := strings.Cut(line, "\t")
+		label, file, _ := strings.Cut(labels, "\t")
+		if u, ok := declared[name]; ok {
+			if label != definition(u, env, "", nil) {
+				out = append(out, changedNetwork{unit: u, name: name})
+			}
+		} else if u, ok := files[file]; ok {
 			out = append(out, changedNetwork{unit: u, name: name})
 		}
 	}

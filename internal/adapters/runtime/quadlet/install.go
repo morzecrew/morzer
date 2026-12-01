@@ -35,6 +35,9 @@ var unsetRemote = "UnsetEnvironment=" + strings.Join(remoteEnv, " ") + "\n"
 // its unit's, and DefinitionDrift reads it.
 const definitionLabel = "dev.morzer.definition"
 
+// fileLabel carries the file a network was created from.
+const fileLabel = "dev.morzer.file"
+
 // variable finds the variables a unit names, in either of systemd's forms.
 // `$$` is a literal dollar and is skipped by the caller.
 var variable = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
@@ -150,7 +153,10 @@ func dropInFor(u unitFile, parameters, hash, envFile string) []byte {
 	if u.kind == kindNetwork {
 		// Read back by the next Up, which re-creates a network whose
 		// definition changed (#477).
-		b.WriteString("[Network]\nLabel=" + definitionLabel + "=" + hash + "\n\n")
+		b.WriteString("[Network]\nLabel=" + definitionLabel + "=" + hash + "\n")
+		// The file it is created from, so a network its file has renamed is
+		// found under its old name, whatever is installed now (#477).
+		b.WriteString("Label=" + fileLabel + "=" + u.name + "\n\n")
 	}
 	// Without the `-`: a unit started before the manager rendered the file
 	// fails rather than running on empty values (RFC 0023 row 21).
