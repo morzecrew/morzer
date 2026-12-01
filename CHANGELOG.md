@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sync.hint_resolver` reads the hint with DNS over HTTPS from an `https://`
+  resolver, through the `sync.proxy` proxies when there are any and never
+  directly then, so the resolver sees the store's exit addresses. A failure
+  is an unreadable hint, as with the system resolver.
+
 - `sync.hint` is a DNS name whose TXT strings change after each publish. The
   timer reads it every `sync.hint_interval`, or `sync.interval` if shorter,
   and lists only on a change or every `sync.interval`. State moves to schema
