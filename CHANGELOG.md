@@ -34,9 +34,9 @@ read the fleet with first. Operators may notice:
   one-off runs is on it.
 
 - Timers are rewritten after the next `apply`, `start` or `update`. The
-  scheduled backup then waits for the Docker daemon it starts, and each timer's
-  random delay becomes an offset fixed per machine, at most a third of a short
-  schedule's period.
+  scheduled backup then waits for the Docker daemon it starts. On systemd 247
+  or later each timer's random delay becomes an offset fixed per machine, and
+  the backup, fleet and doctor offsets fit a short schedule (see Fixed).
 
 ### Added
 
