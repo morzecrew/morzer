@@ -138,3 +138,19 @@ proposal: ASSUMED — refines the ruling: the widening repeats the dry run with 
   source, not run.
 
 **Drift count: 0.**
+
+## Review of #478, 2026-12-01
+
+- The widening's dry runs share one two-minute bound, so a project whose
+  networks chain through many services cannot add a full timeout per round
+  before the start.
+- A `compose config` that fails, or prints nothing that parses, is an error
+  rather than a configuration that adds no service: the check reports it and
+  the start goes ahead with the services it was named, as with a dry run that
+  fails. `TestAnUnreadableConfigurationIsNoAnswer` failed before.
+- Services of a profile the installation does not run are not in `compose
+  config`, and are not running either: every command carries the
+  installation's profiles (`internal/adapters/runtime/compose/compose.go:104-106`),
+  and a profile change converges first (`internal/lifecycle/ops/config_apply.go:557`).
+
+**Drift count: 0.**
