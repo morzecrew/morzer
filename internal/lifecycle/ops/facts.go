@@ -236,6 +236,8 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 	case stale:
 		problem = "the recipient or the release changed while the task ran"
 		d.warnf("facts: %s; these facts were not kept", problem)
+	case problem != "" && task.hint != "":
+		d.warnf("facts: %s; the previous facts stay; %s", problem, task.hint)
 	case problem != "":
 		d.warnf("facts: %s; the previous facts stay", problem)
 	}
@@ -286,6 +288,9 @@ type factsTask struct {
 	// problem is why there is nothing to encrypt: a class, never the
 	// output, since it reaches the fleet row (decision 23's rule).
 	problem string
+	// hint is what the operator can do about the problem, which the row
+	// never carries.
+	hint string
 
 	sealed  []byte
 	content string
@@ -317,6 +322,7 @@ func (d *Deps) runFactsTask(ctx context.Context, task, recipient string, timeout
 		out.gaveWay = true
 	case ran && run.ExitCode != 0:
 		out.problem = fmt.Sprintf("the facts task exited %d", run.ExitCode)
+		out.hint = fmt.Sprintf("`morzer task run %s --output` shows what it printed", task)
 	case err != nil || !ran:
 		if err != nil {
 			d.warnf("facts task %s: %s", task, domain.AsError(err).Message)

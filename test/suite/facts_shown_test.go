@@ -87,9 +87,11 @@ func TestAFailingFactsTaskLeavesTheOperationSucceeded(t *testing.T) {
 
 	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
 	require.NoError(t, err, "a failing facts task failed the apply")
-	// The hint a task run gives points at output a facts run never shows.
-	assert.Contains(t, out.String(), "`morzer task run entry` shows it")
+	// The hint a task run gives points at output a facts run never shows,
+	// and a terminal shows the warning, not the step's hint.
+	assert.Contains(t, out.String(), "`morzer task run entry --output` shows it")
 	assert.NotContains(t, out.String(), "under `data` with --json")
+	assert.Contains(t, warned.all(), "`morzer task run entry --output`")
 	require.NotNil(t, res.Facts)
 	assert.True(t, res.Facts.Ran)
 	assert.False(t, res.Facts.OK)
