@@ -1,0 +1,89 @@
+//go:build podman
+
+package suite
+
+import (
+	"context"
+	"fmt"
+	osexec "os/exec"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// A network whose options name a value, and a service on it beside one that
+// is not: the shape of #474 under Quadlet (#477).
+func networkPodmanProject(t *testing.T) (*quadlet.Runtime, ports.RuntimeConfig, func() string) {
+	t.Helper()
+	requirePodman(t)
+	pullPodman(t, quadletBusybox)
+	rt, cfg := quadletProject(t, map[string]string{
+		"net.network":      "[Network]\nOptions=mtu=${MZ_MTU}\n",
+		"web.container":    fmt.Sprintf("[Container]\nImage=%s\nRunInit=true\n%s\nNetwork=%%s-net.network\n", quadletBusybox, loop),
+		"worker.container": fmt.Sprintf("[Container]\nImage=%s\nRunInit=true\n%s\n", quadletBusybox, loop),
+	})
+	cfg = fixVolumeRefs(t, cfg)
+	network := "systemd-" + cfg.Product + "-net"
+	mtu := func() string {
+		out, err := osexec.Command("podman", "network", "inspect", "--format", `{{index .Options "mtu"}}`, network).CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return strings.TrimSpace(string(out))
+	}
+	return rt, cfg, mtu
+}
+
+func withNetworkMTU(cfg ports.RuntimeConfig, mtu string) ports.RuntimeConfig {
+	cfg.Env = map[string]string{"MZ_MTU": mtu}
+	return cfg
+}
+
+// A changed value a network's options name re-creates the network, and the
+// service on it with it, though the Up names only the other service.
+func TestQuadletUpRecreatesANetworkWhoseValuesChanged(t *testing.T) {
+	rt, cfg, mtu := networkPodmanProject(t)
+	ctx := context.Background()
+	require.NoError(t, rt.Up(ctx, withNetworkMTU(cfg, "1400"), ports.UpOptions{Wait: true}))
+	require.Equal(t, "1400", mtu())
+
+	changed := withNetworkMTU(cfg, "1450")
+	require.NoError(t, rt.Up(ctx, changed, ports.UpOptions{Services: []string{"worker"}, Wait: true}))
+	assert.Equal(t, "1450", mtu(), "the network kept the options it was created with")
+
+	out, err := osexec.Command("podman", "inspect", "--format", "{{.State.Status}}", "systemd-"+cfg.Product+"-web").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Equal(t, "running", strings.TrimSpace(string(out)), "the service on the network was not started again")
+}
+
+// A container that is not the installation's on a network a change would
+// re-create is reported before anything stops, running or only created; an
+// Up that goes ahead anyway fails naming the network and leaves it as it was.
+func TestQuadletReportsAContainerThatIsNotTheInstallationsOnAChangingNetwork(t *testing.T) {
+	rt, cfg, mtu := networkPodmanProject(t)
+	ctx := context.Background()
+	require.NoError(t, rt.Up(ctx, withNetworkMTU(cfg, "1400"), ports.UpOptions{Wait: true}))
+	network := "systemd-" + cfg.Product + "-net"
+	guest := cfg.Product + "-guest"
+	out, err := osexec.Command("podman", "create", "--name", guest, "--network", network, quadletBusybox, "true").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	t.Cleanup(func() { _ = osexec.Command("podman", "rm", "--force", "--ignore", guest).Run() })
+
+	changed := withNetworkMTU(cfg, "1450")
+	got, err := rt.NetworkAttachments(ctx, changed, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []ports.NetworkAttachment{{Network: network, Container: guest}}, got)
+	assert.Equal(t, "1400", mtu(), "the check changed the network")
+
+	err = rt.Up(ctx, changed, ports.UpOptions{Wait: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), network)
+	assert.Equal(t, "1400", mtu())
+
+	got, err = rt.NetworkAttachments(ctx, withNetworkMTU(cfg, "1400"), nil)
+	require.NoError(t, err)
+	assert.Empty(t, got, "a network that does not change reported what is on it")
+}

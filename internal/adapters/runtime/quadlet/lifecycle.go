@@ -61,6 +61,10 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err != nil {
 		return err
 	}
+	changed, err := r.changedNetworks(ctx, b, cfg.Env)
+	if err != nil {
+		return err
+	}
 	var start, restart, renamed []string
 	for _, service := range b.started() {
 		u, _ := b.service(service)
@@ -102,6 +106,17 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	if err := r.reload(ctx); err != nil {
 		return err
+	}
+	// A container stopped for its network is started again, named or not.
+	stopped, err := r.recreateNetworks(ctx, changed, ownContainers(b, before))
+	if err != nil {
+		return err
+	}
+	for _, service := range b.started() {
+		u, _ := b.service(service)
+		if unit := u.unitName(); slices.Contains(stopped, unit) && !slices.Contains(start, unit) && !slices.Contains(restart, unit) {
+			start = append(start, unit)
+		}
 	}
 	// A unit an earlier start left failed is reset first, so a start limit
 	// it ran into does not refuse this one (RFC 0023 row 28).

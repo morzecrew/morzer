@@ -1,0 +1,173 @@
+package quadlet
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// netPodman answers what Up and NetworkAttachments ask Podman about networks:
+// the networks that exist, the definition label each carries, and the
+// containers on each. It records every command.
+type netPodman struct {
+	labels   map[string]string // network to its definition label; present means it exists
+	attached map[string]string // network to `ps --filter network=` output
+	rmFails  bool
+	calls    []string
+}
+
+func (p *netPodman) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
+	line := strings.Join(cmd.Argv, " ")
+	p.calls = append(p.calls, line)
+	args := cmd.Argv[1:]
+	switch {
+	case slices.Equal(args, []string{"network", "ls", "--format", "{{.Name}}"}):
+		var names []string
+		for n := range p.labels {
+			names = append(names, n)
+		}
+		return exec.Result{Stdout: strings.Join(names, "\n") + "\n"}, nil
+	case len(args) > 2 && args[0] == "network" && args[1] == "inspect":
+		var out []string
+		for _, n := range args[4:] {
+			out = append(out, n+"\t"+p.labels[n])
+		}
+		return exec.Result{Stdout: strings.Join(out, "\n") + "\n"}, nil
+	case len(args) > 2 && args[0] == "ps" && args[2] == "--filter":
+		return exec.Result{Stdout: p.attached[strings.TrimPrefix(args[3], "network=")]}, nil
+	case len(args) > 1 && args[0] == "network" && args[1] == "rm" && p.rmFails:
+		return exec.Result{}, &exec.ExitError{ExitCode: 2, Stderr: `Error: "systemd-demo-net" has associated containers with it`}
+	}
+	return exec.Result{}, nil
+}
+
+func (p *netPodman) Look(name string) (string, error) { return name, nil }
+
+// index is where the first command containing s was run, or -1.
+func (p *netPodman) index(s string) int {
+	return slices.IndexFunc(p.calls, func(c string) bool { return strings.Contains(c, s) })
+}
+
+const (
+	netFile   = "[Network]\nOptions=mtu=${MTU}\n"
+	netWeb    = "[Container]\nImage=docker.io/library/busybox:1.36\nNetwork=demo-net.network\n"
+	netWorker = "[Container]\nImage=docker.io/library/busybox:1.36\n"
+)
+
+func networkRuntime(t *testing.T, p *netPodman) (*Runtime, ports.RuntimeConfig) {
+	t.Helper()
+	r := &Runtime{runner: p, podman: "podman", systemctl: "systemctl", generator: "generator", runtimeDir: t.TempDir()}
+	cfg := bundleOf(t, "demo", map[string]string{
+		"demo-net.network": netFile, "demo-web.container": netWeb, "demo-worker.container": netWorker,
+	})
+	cfg.Env = map[string]string{"MTU": "1450"}
+	return r, cfg
+}
+
+// netDefinition is the label a network written with cfg's values carries.
+func netDefinition(t *testing.T, cfg ports.RuntimeConfig) string {
+	t.Helper()
+	b, err := checkBundle(cfg)
+	require.NoError(t, err)
+	u, _ := b.file("demo-net.network")
+	return definition(u, cfg.Env, "", nil)
+}
+
+// A network created with other values is removed and created again, its
+// containers stopped first and started after, so the new options apply
+// (logs/quadlet-network.md, step 0). Never with -f, which would take another
+// installation's container with it.
+func TestUpRecreatesANetworkWhoseDefinitionChanged(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"systemd-demo-net": "old"},
+		attached: map[string]string{"systemd-demo-net": "systemd-demo-web\n"},
+	}
+	r, cfg := networkRuntime(t, p)
+
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{Services: []string{"worker"}}))
+
+	stop, rm := p.index("stop demo-web.service"), p.index("network rm systemd-demo-net")
+	restart, start := p.index("restart demo-net-network.service"), p.index("--user start ")
+	require.NotEqual(t, -1, rm, "the network was not removed:\n%s", strings.Join(p.calls, "\n"))
+	assert.True(t, stop >= 0 && stop < rm && rm < restart && restart < start,
+		"want stop, rm, restart of the network, start:\n%s", strings.Join(p.calls, "\n"))
+	assert.Contains(t, p.calls[start], "demo-web.service", "the container stopped for its network was not started again")
+	assert.NotContains(t, p.calls[rm], "-f", "the network was removed by force")
+	assert.Equal(t, -1, p.index("stop demo-worker.service"), "a container not on the network was stopped")
+}
+
+func TestUpLeavesANetworkWhoseDefinitionIsUnchanged(t *testing.T) {
+	p := &netPodman{attached: map[string]string{"systemd-demo-net": "systemd-demo-web\n"}}
+	r, cfg := networkRuntime(t, p)
+	p.labels = map[string]string{"systemd-demo-net": netDefinition(t, cfg)}
+
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	assert.Equal(t, -1, p.index("network rm"), "an unchanged network was removed:\n%s", strings.Join(p.calls, "\n"))
+}
+
+// A network not created yet is created by its unit when a container starts,
+// and a network the bundle does not declare is none of its business.
+func TestUpLeavesANetworkNotCreatedYet(t *testing.T) {
+	p := &netPodman{labels: map[string]string{"podman": ""}}
+	r, cfg := networkRuntime(t, p)
+
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	assert.Equal(t, -1, p.index("network rm"))
+	assert.Equal(t, -1, p.index("network inspect"), "a network that does not exist was inspected")
+}
+
+// A removal Podman refuses fails the Up, naming the network, and starts
+// nothing on it.
+func TestUpFailsWhenTheNetworkCannotBeRemoved(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"systemd-demo-net": "old"},
+		attached: map[string]string{"systemd-demo-net": "systemd-demo-web\nguest\n"},
+		rmFails:  true,
+	}
+	r, cfg := networkRuntime(t, p)
+
+	err := r.Up(context.Background(), cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "systemd-demo-net")
+	assert.Equal(t, -1, p.index("restart demo-net-network.service"))
+}
+
+// The label the network is created with is its definition, so the next Up
+// can tell a changed value from an unchanged one.
+func TestTheNetworkDropInCarriesItsDefinition(t *testing.T) {
+	u := unitFile{name: "demo-net.network", kind: kindNetwork, text: []byte(netFile)}
+	got := string(dropInFor(u, "/p/parameters.env", "abc", ""))
+	assert.Contains(t, got, "[Network]\nLabel="+definitionLabel+"=abc\n")
+}
+
+func TestNetworkAttachmentsNamesWhatIsNotTheInstallations(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"systemd-demo-net": "old"},
+		attached: map[string]string{"systemd-demo-net": "systemd-demo-web\nguest\n"},
+	}
+	r, cfg := networkRuntime(t, p)
+
+	got, err := r.NetworkAttachments(context.Background(), cfg, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []ports.NetworkAttachment{{Network: "systemd-demo-net", Container: "guest"}}, got)
+	assert.Equal(t, -1, p.index("network rm"), "the check changed something")
+	assert.Equal(t, -1, p.index("stop"), "the check stopped something")
+}
+
+func TestNetworkAttachmentsWithNoNetworkChanging(t *testing.T) {
+	p := &netPodman{attached: map[string]string{"systemd-demo-net": "guest\n"}}
+	r, cfg := networkRuntime(t, p)
+	p.labels = map[string]string{"systemd-demo-net": netDefinition(t, cfg)}
+
+	got, err := r.NetworkAttachments(context.Background(), cfg, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Equal(t, -1, p.index("--filter"), "an unchanged network's containers were listed")
+}

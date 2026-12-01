@@ -118,6 +118,11 @@ func dropInFor(u unitFile, parameters, hash, envFile string) []byte {
 		}
 		b.WriteString("\n")
 	}
+	if u.kind == kindNetwork {
+		// Read back by the next Up, which re-creates a network whose
+		// definition changed (#477).
+		b.WriteString("[Network]\nLabel=" + definitionLabel + "=" + hash + "\n\n")
+	}
 	// Without the `-`: a unit started before the manager rendered the file
 	// fails rather than running on empty values (RFC 0023 row 21).
 	b.WriteString("[Service]\nEnvironmentFile=" + parameters + "\n")
@@ -197,7 +202,11 @@ func install(dir string, b bundle, env map[string]string, opts installOptions) e
 		if err := os.MkdirAll(drop, 0o700); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
-		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env, opts.envFiles[u.service], opts.envVariables[u.service]), opts.envFiles[u.service])); err != nil {
+		envFile, envVariables := opts.envFiles[u.service], opts.envVariables[u.service]
+		if u.kind != kindContainer {
+			envFile, envVariables = "", nil
+		}
+		if err := writeFile(filepath.Join(drop, dropIn), dropInFor(u, parameters, definition(u, env, envFile, envVariables), envFile)); err != nil {
 			return domain.RuntimeError(err, "cannot install %s", u.name)
 		}
 	}
