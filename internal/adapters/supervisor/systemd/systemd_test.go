@@ -1514,6 +1514,10 @@ func TestSchedulePeriodIsTheShortestGapSystemdGives(t *testing.T) {
 			"   Iteration #2: Mon 2027-02-01 00:00:00 UTC\n" +
 			"   Iteration #3: Mon 2027-03-01 00:00:00 UTC\n", 28 * 24 * time.Hour},
 		"never again": {"2020-01-01 00:00", "  Original form: 2020-01-01 00:00\n    Next elapse: never\n", 0},
+		"an older systemd's label": {"*:0/10", "" +
+			"    Next elapse: Tue 2026-12-01 12:00:00 UTC\n" +
+			"       Iter. #2: Tue 2026-12-01 12:10:00 UTC\n" +
+			"       Iter. #3: Tue 2026-12-01 12:20:00 UTC\n", 10 * time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, runner, _ := newSupervisor(t)

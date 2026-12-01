@@ -518,9 +518,10 @@ func (s *Supervisor) SchedulePeriod(ctx context.Context, expr string) (time.Dura
 
 // elapseLine is one elapse systemd-analyze prints in UTC: the "(in UTC)" line
 // under each elapse when the local zone is another, the elapse itself when the
-// local zone is UTC and that line is left out.
+// local zone is UTC and that line is left out. Older systemd labels the later
+// elapses "Iter. #N" rather than "Iteration #N".
 var elapseLine = regexp.MustCompile(
-	`^\s*(?:Next elapse|Iteration #\d+|\(in UTC\)): \S+ (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC$`)
+	`^\s*(?:Next elapse|Iteration #\d+|Iter\. #\d+|\(in UTC\)): \S+ (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC$`)
 
 // shortestGap is the shortest gap between consecutive elapses in
 // systemd-analyze calendar's output, zero with fewer than two.
