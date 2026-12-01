@@ -1438,3 +1438,148 @@ func TestUnitPathsReachSystemdAsOneWordEach(t *testing.T) {
 		t.Errorf("an ordinary path is not written as it stands:\n%s", plain[0].Contents)
 	}
 }
+
+// A calendar timer's delay is a stable offset per machine, never more than a
+// third of its schedule's period: a random one longer than the period slips
+// runs and drops most of them (logs/timer-delay.md, step 0). The update timer
+// keeps RFC 0016's 1800 seconds whatever its schedule.
+func TestACalendarTimersDelayFitsItsSchedule(t *testing.T) {
+	five := 5 * time.Minute
+	units, err := systemd.BuildUnits(systemd.UnitParams{
+		Product: "demo", ManagerPath: "/usr/local/bin/morzer",
+		FleetTimer: true, FleetSchedule: "*:0/5", FleetPeriod: five,
+		BackupSchedule: "*:0/5", BackupPeriod: five,
+		DoctorTimer: true, DoctorSchedule: "*:0/5", DoctorPeriod: five,
+		UpdateTimer: true, UpdateSchedule: "*:0/5",
+	})
+	if err != nil {
+		t.Fatalf("BuildUnits: %v", err)
+	}
+	byName := map[string]string{}
+	for _, u := range units {
+		byName[u.Name] = string(u.Contents)
+	}
+	for name, delay := range map[string]string{
+		systemd.FleetTimerUnitName("demo"):  "RandomizedDelaySec=100\n",
+		systemd.BackupTimerUnitName("demo"): "RandomizedDelaySec=100\n",
+		systemd.DoctorTimerUnitName("demo"): "RandomizedDelaySec=100\n",
+		systemd.UpdateTimerUnitName("demo"): "RandomizedDelaySec=1800\n",
+	} {
+		timer := byName[name]
+		if !strings.Contains(timer, delay+"FixedRandomDelay=yes\n") {
+			t.Errorf("%s has no %qFixedRandomDelay=yes:\n%s", name, delay, timer)
+		}
+	}
+}
+
+// With no period, from an empty schedule or one that could not be measured,
+// each timer keeps its own maximum.
+func TestACalendarTimerWithNoPeriodKeepsItsMaximum(t *testing.T) {
+	units, err := systemd.BuildUnits(systemd.UnitParams{
+		Product: "demo", ManagerPath: "/usr/local/bin/morzer", FleetTimer: true, DoctorTimer: true,
+	})
+	if err != nil {
+		t.Fatalf("BuildUnits: %v", err)
+	}
+	for _, u := range units {
+		want := map[string]string{
+			systemd.FleetTimerUnitName("demo"):  "RandomizedDelaySec=900\nFixedRandomDelay=yes\n",
+			systemd.BackupTimerUnitName("demo"): "RandomizedDelaySec=900\nFixedRandomDelay=yes\n",
+			systemd.DoctorTimerUnitName("demo"): "RandomizedDelaySec=1800\nFixedRandomDelay=yes\n",
+		}[u.Name]
+		if want != "" && !strings.Contains(string(u.Contents), want) {
+			t.Errorf("%s has no %q:\n%s", u.Name, want, u.Contents)
+		}
+	}
+}
+
+// The period is systemd's own reading of the schedule, from the UTC elapses it
+// prints, the "(in UTC)" lines or, where the local zone is UTC, the elapses
+// themselves (systemd 261).
+func TestSchedulePeriodIsTheShortestGapSystemdGives(t *testing.T) {
+	for name, tc := range map[string]struct {
+		expr, out string
+		want      time.Duration
+	}{
+		"local zone UTC": {"*:0/5", "  Original form: *:0/5\n" +
+			"Normalized form: *-*-* *:00/5:00\n" +
+			"    Next elapse: Tue 2026-12-01 12:00:00 UTC\n       From now: 1min 45s left\n" +
+			"   Iteration #2: Tue 2026-12-01 12:05:00 UTC\n       From now: 6min left\n", 5 * time.Minute},
+		"another local zone, irregular gaps": {"Mon,Fri *-*-* 03:00", "  Original form: Mon,Fri *-*-* 03:00\n" +
+			"    Next elapse: Fri 2026-12-04 03:00:00 MSK\n       (in UTC): Fri 2026-12-04 00:00:00 UTC\n" +
+			"   Iteration #2: Mon 2026-12-07 03:00:00 MSK\n       (in UTC): Mon 2026-12-07 00:00:00 UTC\n" +
+			"   Iteration #3: Fri 2026-12-11 03:00:00 MSK\n       (in UTC): Fri 2026-12-11 00:00:00 UTC\n", 72 * time.Hour},
+		"monthly, across February": {"*-*-01 00:00", "" +
+			"    Next elapse: Fri 2027-01-01 00:00:00 UTC\n" +
+			"   Iteration #2: Mon 2027-02-01 00:00:00 UTC\n" +
+			"   Iteration #3: Mon 2027-03-01 00:00:00 UTC\n", 28 * 24 * time.Hour},
+		"never again": {"2020-01-01 00:00", "  Original form: 2020-01-01 00:00\n    Next elapse: never\n", 0},
+		"an older systemd's label": {"*:0/10", "" +
+			"    Next elapse: Tue 2026-12-01 12:00:00 UTC\n" +
+			"       Iter. #2: Tue 2026-12-01 12:10:00 UTC\n" +
+			"       Iter. #3: Tue 2026-12-01 12:20:00 UTC\n", 10 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, runner, _ := newSupervisor(t)
+			runner.OnOutput("calendar --iterations=20 -- "+tc.expr, tc.out)
+			got, err := s.SchedulePeriod(context.Background(), tc.expr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("period = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// A host without systemd-analyze, and an empty schedule, have no period; a
+// schedule it refuses is an error the caller reads as none.
+func TestSchedulePeriodWithNothingToAsk(t *testing.T) {
+	ctx := context.Background()
+	s, runner, _ := newSupervisor(t)
+	if got, err := s.SchedulePeriod(ctx, " "); err != nil || got != 0 {
+		t.Errorf("empty schedule = %s, %v", got, err)
+	}
+	runner.OnExit("calendar", 1, "Failed to parse calendar specification")
+	if _, err := s.SchedulePeriod(ctx, "bogus"); err == nil {
+		t.Error("a schedule systemd refused had a period")
+	}
+	runner.LookErr = errors.New("not installed")
+	if got, err := s.SchedulePeriod(ctx, "*:0/5"); err != nil || got != 0 {
+		t.Errorf("without systemd-analyze = %s, %v", got, err)
+	}
+}
+
+// The periods reach the rendering through the supervisor's Units, the seam the
+// lifecycle uses, as well as through BuildUnits.
+func TestUnitsPassesEachTimersPeriodOn(t *testing.T) {
+	s, _, _ := newSupervisor(t)
+	units, err := s.Units(ports.UnitParams{
+		Product: "demo", ManagerPath: "/usr/local/bin/morzer",
+		BackupPeriod: 3 * time.Minute, FleetTimer: true, FleetPeriod: 6 * time.Minute,
+		DoctorTimer: true, DoctorPeriod: 9 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		systemd.BackupTimerUnitName("demo"): "RandomizedDelaySec=60\n",
+		systemd.FleetTimerUnitName("demo"):  "RandomizedDelaySec=120\n",
+		systemd.DoctorTimerUnitName("demo"): "RandomizedDelaySec=180\n",
+	}
+	matched := 0
+	for _, u := range units {
+		line, ok := want[u.Name]
+		if !ok {
+			continue
+		}
+		matched++
+		if !strings.Contains(string(u.Contents), line) {
+			t.Errorf("%s did not get its own period, want %q:\n%s", u.Name, line, u.Contents)
+		}
+	}
+	if matched != len(want) {
+		t.Errorf("rendered %d of the %d timers", matched, len(want))
+	}
+}

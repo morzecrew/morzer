@@ -364,6 +364,15 @@ an expression systemd cannot read is refused rather than left as a timer that
 never loads. On a host without `systemd-analyze` there is nothing to ask, and
 the value is stored as given.
 
+Under systemd, each backup, fleet and doctor run is delayed, so machines that
+share a bucket or a receiver do not all reach it at once: by never more than 15
+minutes for backups and fleet rows or 30 for `doctor`, and by at most a third of
+the shortest gap between the schedule's runs where `systemd-analyze` can measure
+that gap. On systemd 247 or later the delay stays the same on a machine, so a
+five-minute schedule runs every five minutes; an older systemd draws a new one
+for every run. On a Mac, launchd runs each schedule at the time it names, with
+no delay. The update timer keeps its own spread, `update.randomized_delay`.
+
 ### Schedules on a Mac
 
 A schedule keeps systemd's `OnCalendar` grammar on a Mac, and launchd runs it at

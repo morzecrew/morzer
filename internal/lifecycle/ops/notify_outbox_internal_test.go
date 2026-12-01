@@ -77,16 +77,16 @@ func TestTheDoctorUnitParamsFollowTheInstallation(t *testing.T) {
 	d := &Deps{}
 	inst := domain.Installation{Product: "demo"}
 	inst.Policy.DoctorSchedule = "Mon *-*-* 07:00:00"
-	if p := d.unitParams(inst); p.DoctorTimer {
+	if p := d.unitParams(context.Background(), inst); p.DoctorTimer {
 		t.Error("a machine with nobody to tell asked for a doctor timer")
 	}
 	inst.Notify.Targets = []domain.NotifyTargetConfig{{Name: "chat", URL: "https://hooks.example/a"}}
-	p := d.unitParams(inst)
+	p := d.unitParams(context.Background(), inst)
 	if !p.DoctorTimer || p.DoctorSchedule != "Mon *-*-* 07:00:00" {
 		t.Errorf("timer %t schedule %q, want the timer on the recorded schedule", p.DoctorTimer, p.DoctorSchedule)
 	}
 	inst.Policy.SkipScheduledDoctor = true
-	if d.unitParams(inst).DoctorTimer {
+	if d.unitParams(context.Background(), inst).DoctorTimer {
 		t.Error("doctor.scheduled=false kept the timer")
 	}
 }
@@ -96,11 +96,11 @@ func TestTheDoctorUnitParamsFollowTheInstallation(t *testing.T) {
 func TestTheFleetUnitParamsFollowTheInstallation(t *testing.T) {
 	d := &Deps{}
 	inst := domain.Installation{Product: "demo"}
-	if p := d.unitParams(inst); p.FleetSchedule != "" {
+	if p := d.unitParams(context.Background(), inst); p.FleetSchedule != "" {
 		t.Errorf("an unset schedule was rendered as %q, not left to the supervisor's default", p.FleetSchedule)
 	}
 	inst.Policy.FleetSchedule = "*:0/15"
-	if p := d.unitParams(inst); p.FleetSchedule != "*:0/15" {
+	if p := d.unitParams(context.Background(), inst); p.FleetSchedule != "*:0/15" {
 		t.Errorf("schedule %q, want the recorded *:0/15", p.FleetSchedule)
 	}
 }
