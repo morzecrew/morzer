@@ -126,3 +126,13 @@ proposal: ASSUMED — kept as the first ruling has it: a daemon that is down ref
   validator (220) pass.
 
 **Drift count: 0.**
+
+## Ruled, 2026-12-02
+
+The consequence logged above, a Docker daemon that is down refusing `init`,
+was put to the author, who ruled to keep it: `init` runs `doctor`'s checks
+exactly, and a daemon that does not answer is found before anything is
+created rather than at the image load or the first `apply`. The `init`
+reference now says so.
+
+**Drift count: 0.**
