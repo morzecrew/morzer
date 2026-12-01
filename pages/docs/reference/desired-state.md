@@ -93,7 +93,8 @@ A machine learns of a new document only at its next listing, so a short
 `sync.interval` is a listing per machine per interval in the store's log, and
 a long one is slow. `sync.hint` names a DNS name whose TXT strings the
 publisher changes after each publish. With one, the timer ticks every
-`sync.hint_interval` and reads it first:
+`sync.hint_interval`, or every `sync.interval` if that is shorter, and reads
+it first:
 
 | The hint | The tick |
 |---|---|

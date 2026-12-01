@@ -141,6 +141,11 @@ func TestTheSyncTimerTicksAtTheHintIntervalWithAHint(t *testing.T) {
 	assert.Equal(t, domain.DefaultSyncHintSpread, c.SyncHintSpread())
 	c.HintSpread = "0s"
 	assert.Equal(t, time.Duration(0), c.SyncHintSpread())
+
+	// A hint interval longer than sync.interval would stretch the safety
+	// poll: the timer ticks at the shorter, whichever was set first (#483).
+	c.Interval, c.HintInterval = "2m", "5m"
+	assert.Equal(t, 2*time.Minute, c.TimerInterval(), "the safety poll waited past sync.interval")
 }
 
 func TestASyncHintIsADNSName(t *testing.T) {

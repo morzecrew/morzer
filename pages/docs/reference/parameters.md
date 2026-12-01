@@ -352,7 +352,7 @@ morzer config unset update.channel           # back to absent, which is always t
 | `sync.recipient` | The authority's age recipient, which this machine's published facts are encrypted to. |
 | `sync.interval` | How often the sync timer fetches, a duration of at least `1m`. Absent takes `15m`. With `sync.hint`, the longest the target goes unlisted. |
 | `sync.hint` | A DNS name whose TXT strings the publisher changes after each publish. With one, the timer reads it every `sync.hint_interval` and lists the target only when they changed, or once the last listing is older than `sync.interval`. See [a hint](desired-state.md#a-hint). |
-| `sync.hint_interval` | How often the sync timer reads `sync.hint`, a duration of at least `10s`. Absent takes `1m`. |
+| `sync.hint_interval` | How often the sync timer reads `sync.hint`, a duration of at least `10s`. Absent takes `1m`. Longer than `sync.interval`, the timer ticks every `sync.interval` instead, so the target is still listed that often. |
 | `sync.hint_spread` | The most a changed `sync.hint` waits before the timer lists the target, so machines do not all list in the same second. Absent takes `30s`. |
 | `sync.hint_resolver` | Not supported yet: `sync.hint` is read through the system resolver, and setting this is refused. |
 | `sync.enabled` | Fetch and apply desired-state documents on a timer. Refused without `sync.authority` and `sync.target`. Absent means off. |

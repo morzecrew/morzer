@@ -118,11 +118,12 @@ func (c SyncConfig) SyncHintSpread() time.Duration {
 	return DefaultSyncHintSpread
 }
 
-// TimerInterval is how often the sync timer ticks: the hint's interval with a
-// hint, which then decides whether a tick lists, and SyncInterval without.
+// TimerInterval is how often the sync timer ticks: with a hint, the shorter
+// of its interval and SyncInterval, so the safety poll holds whichever is
+// set first, and the hint decides whether a tick lists; SyncInterval without.
 func (c SyncConfig) TimerInterval() time.Duration {
 	if c.Hint != "" {
-		return c.SyncHintInterval()
+		return min(c.SyncHintInterval(), c.SyncInterval())
 	}
 	return c.SyncInterval()
 }
