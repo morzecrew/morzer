@@ -132,6 +132,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `config set` or `update` needing manual intervention: their undo reconnects
   what it disconnected.
 
+- A change that re-creates a Compose network now re-creates every service on
+  it, not only the ones the parameter names. Before, another service still on
+  the network kept its removal failing, so the change could never be applied.
+
 - `secret remove` now renders the secrets again and restarts the services
   that declare the secret, as `secret set` does. The rendered file kept the
   removed value and the services went on using it until the next `apply`.
