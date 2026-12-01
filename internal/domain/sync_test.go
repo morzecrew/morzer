@@ -202,6 +202,7 @@ func TestASyncHintResolverIsAnHTTPSURLWithNoLogin(t *testing.T) {
 		"", "http://dns.example/dns-query", "https://user:secret@dns.example/dns-query",
 		"https://user@dns.example/", "https:///dns-query", "dns.example", "ftp://dns.example/",
 		"https://dns.example/dns-query?token=secret", "https://dns.example/dns-query#secret",
+		"https://dns.example:0/dns-query", "https://dns.example:70000/dns-query", "https://dns.example:x/q",
 	} {
 		err := domain.ValidateSyncHintResolver(bad)
 		require.Error(t, err, bad)

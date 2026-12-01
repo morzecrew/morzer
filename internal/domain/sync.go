@@ -162,7 +162,7 @@ func HintDigest(values []string) (string, error) {
 func ValidateSyncHintResolver(raw string) error {
 	u, err := url.Parse(raw)
 	switch {
-	case err != nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "":
+	case err != nil || u.Scheme != "https" || u.Host == "" || u.Hostname() == "" || !validPort(u.Port()):
 		return Usage("sync.hint_resolver is not an https:// URL with a host").
 			WithHint("a DNS over HTTPS resolver, e.g. https://cloudflare-dns.com/dns-query")
 	case u.User != nil:
