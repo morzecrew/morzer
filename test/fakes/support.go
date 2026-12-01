@@ -598,6 +598,7 @@ func NewSupervisor() *Supervisor {
 		States:       map[string]ports.UnitState{},
 		Present:      true,
 		ManagerPaths: map[string][]string{},
+		Periods:      map[string]time.Duration{},
 		Fail:         map[string]error{},
 	}
 }
