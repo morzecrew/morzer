@@ -307,3 +307,38 @@ func TestASlowTerminalDoesNotHoldTheOperation(t *testing.T) {
 		<-published
 	})
 }
+
+// A Ctrl-C reaches the view on screen, not one that has quit (#496).
+func TestCtrlCReachesTheViewThatFollowed(t *testing.T) {
+	bus := events.NewBus()
+	var out lockedBuffer
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Close() })
+	cancelled := make(chan struct{}, 1)
+
+	tty.Run(tty.Options{
+		Output:    &out,
+		Input:     r,
+		Theme:     theme.New(false, false),
+		OnCancel:  func() { cancelled <- struct{}{} },
+		Subscribe: func(s events.Sink) func() { return bus.Subscribe(s) },
+	}, func() {
+		bus.Publish(events.OperationStarted("op-1", domain.OpTypeApply, "apply demo", []string{"a"}, false))
+		bus.Publish(events.OperationFinished("op-1", domain.OpTypeApply, domain.StatusSucceeded, time.Millisecond, nil))
+		bus.Publish(events.OperationStarted("op-2", domain.OpTypeTask, "run task facts", []string{"b"}, false))
+		waitFor(t, &out, "run task facts")
+
+		if _, err := w.Write([]byte{0x03}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-cancelled:
+		case <-time.After(5 * time.Second):
+			t.Error("the Ctrl-C did not reach the view on screen")
+		}
+		bus.Publish(events.OperationFinished("op-2", domain.OpTypeTask, domain.StatusInterrupted, time.Millisecond, nil))
+	})
+}
