@@ -147,8 +147,8 @@ func TestAnAnswerThatIsNoHintIsAnError(t *testing.T) {
 // lifecycle's, as for the system resolver.
 func TestTooManyStringsAreReturnedForTheBoundsToRefuse(t *testing.T) {
 	var nine [][]string
-	for range 9 {
-		nine = append(nine, []string{strings.Repeat("x", 3)})
+	for n := range 9 {
+		nine = append(nine, []string{strings.Repeat("x", n+1)})
 	}
 	d := startDoH(t, func(w http.ResponseWriter, q dnsmessage.Message) {
 		answerTXT(t, w, q, dnsmessage.RCodeSuccess, nine...)
