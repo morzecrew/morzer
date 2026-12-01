@@ -101,6 +101,19 @@ func TestAnInstallationsSyncBlockIsValidated(t *testing.T) {
 	assert.Contains(t, err.Error(), "sync.interval")
 	assert.Equal(t, domain.DefaultSyncInterval, fast.Sync.SyncInterval(),
 		"a reader was handed an interval below the minimum")
+
+	// The hint's values, as the settings take them (#483).
+	for field, set := range map[string]func(*domain.SyncConfig){
+		"sync.hint":          func(s *domain.SyncConfig) { s.Hint = "has space.example.org" },
+		"sync.hint_interval": func(s *domain.SyncConfig) { s.HintInterval = "1s" },
+		"sync.hint_spread":   func(s *domain.SyncConfig) { s.HintSpread = "soon" },
+	} {
+		bad := base
+		set(&bad.Sync)
+		err = bad.Validate()
+		require.Error(t, err, field)
+		assert.Contains(t, err.Error(), field)
+	}
 }
 
 // A hint is compared as a whole set, never read: the same strings in another

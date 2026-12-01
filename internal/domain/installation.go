@@ -1287,6 +1287,19 @@ func (i Installation) Validate() error {
 			v.add("sync.interval", "is not a duration of at least %s", MinSyncInterval)
 		}
 	}
+	if i.Sync.Hint != "" && ValidateSyncHint(i.Sync.Hint) != nil {
+		v.add("sync.hint", "is not a DNS name with at least two labels")
+	}
+	if i.Sync.HintInterval != "" {
+		if d, err := time.ParseDuration(i.Sync.HintInterval); err != nil || d < MinSyncHintInterval {
+			v.add("sync.hint_interval", "is not a duration of at least %s", MinSyncHintInterval)
+		}
+	}
+	if i.Sync.HintSpread != "" {
+		if d, err := time.ParseDuration(i.Sync.HintSpread); err != nil || d < 0 {
+			v.add("sync.hint_spread", "is not a duration of at least 0s")
+		}
+	}
 
 	if i.Update.AutoApply && !i.Policy.RequireSignature {
 		v.add("update.auto_apply",
