@@ -134,7 +134,10 @@ import (
 // credentials (RFC 0066 decision 1). An older manager would drop them on its
 // next write, and every request would then go straight to the store. 25 also
 // carries `policy.fleet_schedule` (#470); one release's fields share its bump.
-const InstallationSchemaVersion = 25
+// Bumped to 26 for `sync.hint`, its interval and spread, and `sync.hint_seen`
+// (#482). An older manager would drop them on its next write, and the timer it
+// rewrote would list the target on every tick of the hint interval.
+const InstallationSchemaVersion = 26
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18

@@ -134,6 +134,10 @@ func sandboxClassification() map[string]sandboxVerdict {
 		"Sync.Refused":          keep("cleared with sync.target by the same drop: production's record"),
 		"Sync.LastFetch":        keep("cleared with sync.target by the same drop: production's record"),
 		"Sync.LastReached":      keep("cleared with sync.target by the same drop: production's record"),
+		"Sync.Hint":             keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.HintInterval":     keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.HintSpread":       keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.HintSeen":         keep("cleared with sync.target by the same drop: production's record"),
 
 		"Sources": keep("how this machine fetches releases from its vendor; a read, " +
 			"reaching nothing production owns"),

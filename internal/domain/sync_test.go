@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -99,4 +100,54 @@ func TestAnInstallationsSyncBlockIsValidated(t *testing.T) {
 	assert.Contains(t, err.Error(), "sync.interval")
 	assert.Equal(t, domain.DefaultSyncInterval, fast.Sync.SyncInterval(),
 		"a reader was handed an interval below the minimum")
+}
+
+// A hint is compared as a whole set, never read: the same strings in another
+// order are the same hint, and one past the bounds is no hint at all (#482).
+func TestAHintIsItsSetOfStrings(t *testing.T) {
+	a, err := domain.HintDigest([]string{"serial=42", "at=noon"})
+	require.NoError(t, err)
+	b, err := domain.HintDigest([]string{"at=noon", "serial=42"})
+	require.NoError(t, err)
+	assert.Equal(t, a, b, "the order of the TXT strings changed the hint")
+	c, err := domain.HintDigest([]string{"serial=43", "at=noon"})
+	require.NoError(t, err)
+	assert.NotEqual(t, a, c)
+	assert.NotContains(t, a, "serial", "the digest carries a value")
+
+	nine := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+	_, err = domain.HintDigest(nine)
+	assert.Error(t, err, "nine strings were read")
+	long := make([]byte, 256)
+	for i := range long {
+		long[i] = 'x'
+	}
+	_, err = domain.HintDigest([]string{string(long)})
+	assert.Error(t, err, "a string over 255 bytes was read")
+	_, err = domain.HintDigest(nil)
+	assert.NoError(t, err, "an empty set is a set")
+}
+
+// With a hint, the timer ticks at the hint interval and the target is still
+// listed at sync.interval; without one, the timer is sync.interval (#482).
+func TestTheSyncTimerTicksAtTheHintIntervalWithAHint(t *testing.T) {
+	c := domain.SyncConfig{Interval: "1h"}
+	assert.Equal(t, time.Hour, c.TimerInterval())
+	c.Hint = "_morzer.example.org"
+	assert.Equal(t, domain.DefaultSyncHintInterval, c.TimerInterval())
+	c.HintInterval = "30s"
+	assert.Equal(t, 30*time.Second, c.TimerInterval())
+	assert.Equal(t, time.Hour, c.SyncInterval(), "the safety poll moved with the hint")
+	assert.Equal(t, domain.DefaultSyncHintSpread, c.SyncHintSpread())
+	c.HintSpread = "0s"
+	assert.Equal(t, time.Duration(0), c.SyncHintSpread())
+}
+
+func TestASyncHintIsADNSName(t *testing.T) {
+	for _, ok := range []string{"x7k2q.hints.example.org", "_morzer.example.org", "example.org."} {
+		assert.NoError(t, domain.ValidateSyncHint(ok), ok)
+	}
+	for _, bad := range []string{"", "has space.example.org", "https://example.org", "a..b", "-x.example.org"} {
+		assert.Error(t, domain.ValidateSyncHint(bad), bad)
+	}
 }
