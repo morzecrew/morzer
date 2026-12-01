@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -315,6 +316,11 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	report := preflight.NewRunner(d.Bus).Run(ctx, d.initToolChecks(ctx, opts))
 	if err := interrupted(ctx); err != nil {
 		return Result{}, err
+	}
+	// The runner stops at a deadline, and checks it never ran did not pass.
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return Result{}, domain.Preflight(ctx.Err(), "the tool checks did not finish in time").
+			WithHint("run `morzer doctor` to see which tool is slow to answer")
 	}
 	if err := report.Err(); err != nil {
 		return Result{}, err

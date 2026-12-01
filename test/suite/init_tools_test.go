@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,4 +112,18 @@ func TestInitHoldsTheRuntimeItWillUseToItsTools(t *testing.T) {
 	exists, err := h.Deps.State.InstallationExists(ctx)
 	require.NoError(t, err)
 	assert.False(t, exists, "init went on with the runtime it will use unfit")
+}
+
+// A deadline that passes during the tool checks leaves them unfinished, which
+// is not the same as passed.
+func TestInitWhoseToolChecksRunOutOfTimeIsRefused(t *testing.T) {
+	h := newHarness(t)
+	h.Deps.Tools = tools.NewRegistry(noSops{})
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Contains(t, err.Error(), "did not finish")
 }
