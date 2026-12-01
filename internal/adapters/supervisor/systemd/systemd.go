@@ -926,14 +926,17 @@ const (
 	DefaultDoctorJitter = 30 * time.Minute
 )
 
-// BackupJitterSeconds, FleetJitterSeconds and DoctorJitterSeconds are each
-// timer's RandomizedDelaySec.
+// BackupJitterSeconds is the backup timer's RandomizedDelaySec.
 func (p UnitParams) BackupJitterSeconds() int64 {
 	return jitterSeconds(DefaultBackupJitter, p.BackupPeriod)
 }
+
+// FleetJitterSeconds is the fleet timer's RandomizedDelaySec.
 func (p UnitParams) FleetJitterSeconds() int64 {
 	return jitterSeconds(DefaultFleetJitter, p.FleetPeriod)
 }
+
+// DoctorJitterSeconds is the doctor timer's RandomizedDelaySec.
 func (p UnitParams) DoctorJitterSeconds() int64 {
 	return jitterSeconds(DefaultDoctorJitter, p.DoctorPeriod)
 }
