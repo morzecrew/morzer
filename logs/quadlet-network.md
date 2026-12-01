@@ -392,3 +392,24 @@ the new file's network by their changed definitions, and the old network is
 left behind, as RemoveOrphans leaves an orphan's network behind.
 
 **Drift count: 1.**
+
+## Review of #479, round 7, 2026-12-01
+
+`TestUpReCreatesARenamedNetworkCreatedWithoutTheFileLabel`: a network
+created before networks carried `dev.morzer.file`, under the name its
+installed file gave it, was no longer found once round 6 replaced the
+installed-file check with the label: the Up removed nothing.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T10:35:34Z
+attempt: 6
+claim: round 6 found a renamed network only by its file label, so a network created before the label, whose installed file gave it the old name, is no longer found
+evidence: internal/adapters/runtime/quadlet/networks.go:61-110
+action: decided
+proposal: ASSUMED — refines attempt 5: a renamed network is found both ways, by the file label, which survives a failed attempt, and by the name the installed file of the same name gave it, which covers a network created before the label; the two are joined, each network once
+```
+
+**Drift count: 1.**
