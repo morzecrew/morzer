@@ -14,8 +14,10 @@ import (
 var _ ports.NetworkInspector = (*Runtime)(nil)
 
 // NetworkAttachments reports each container that is not one of the
-// installation's own on a network the next Up re-creates. Podman refuses to
-// remove a network a container is on, running or not (#477).
+// installation's services on a network the next Up re-creates: another
+// installation's, one of no installation, or one of its own one-shots, which
+// is on the network only while it runs and is never stopped under it. Podman
+// refuses to remove a network a container is on, running or not (#477).
 //
 // Up re-creates every changed network whatever services it names, so the
 // services are not read.
@@ -98,13 +100,16 @@ func (r *Runtime) onNetwork(ctx context.Context, network string) ([]string, erro
 	return strings.Fields(res.Stdout), nil
 }
 
-// services maps the container of each of the installation's units, as
-// declared and as installed, to its unit.
+// services maps the container of each of the installation's services, as
+// declared and as installed, to its unit. A one-shot is not one: stopping its
+// container would end a migration or a task under it.
 func services(bundles ...bundle) map[string]unitFile {
 	out := map[string]unitFile{}
 	for _, b := range bundles {
 		for _, u := range b.containers() {
-			out[b.containerName(u)] = u
+			if !u.oneshot() {
+				out[b.containerName(u)] = u
+			}
 		}
 	}
 	return out

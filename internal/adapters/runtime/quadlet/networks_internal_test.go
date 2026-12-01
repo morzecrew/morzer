@@ -2,6 +2,8 @@ package quadlet
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -160,6 +162,40 @@ func TestUpStartsAgainWhatItStoppedWhenTheRemovalIsRefused(t *testing.T) {
 		return strings.Contains(c, "--user start ") && strings.Contains(c, "demo-web.service")
 	})
 	assert.True(t, rm >= 0 && start > rm, "the stopped service was not started again:\n%s", strings.Join(p.calls, "\n"))
+}
+
+// A one-shot of the installation, a migration or a task, on a changed network
+// is not stopped under it: it refuses the Up as another container would, and
+// the Up runs again once it is done.
+func TestUpRefusesWhileAOneShotRunsOnTheNetwork(t *testing.T) {
+	for name, container := range map[string]string{
+		"the declared unit": "systemd-demo-migrate",
+		"a run's copy":      "demo-migrate-run-1a2b",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &netPodman{
+				labels:   map[string]string{"systemd-demo-net": "old"},
+				attached: map[string]string{"systemd-demo-net": "systemd-demo-web\n" + container + "\n"},
+			}
+			r, cfg := networkRuntime(t, p)
+			cfg = withFile(t, cfg, "demo-migrate.container",
+				"[Container]\nImage=docker.io/library/busybox:1.36\nNetwork=demo-net.network\n\n[Service]\nType=oneshot\n")
+
+			err := r.Up(context.Background(), cfg, ports.UpOptions{})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), container)
+			assert.Equal(t, -1, p.index("--user stop "), "stopped:\n%s", strings.Join(p.calls, "\n"))
+		})
+	}
+}
+
+// withFile adds a file to the configuration's bundle.
+func withFile(t *testing.T, cfg ports.RuntimeConfig, name, text string) ports.RuntimeConfig {
+	t.Helper()
+	path := filepath.Join(cfg.WorkingDir, name)
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+	cfg.Files = append(cfg.Files, path)
+	return cfg
 }
 
 // The label the network is created with is its definition, so the next Up
