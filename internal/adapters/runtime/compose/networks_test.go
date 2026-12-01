@@ -1,0 +1,255 @@
+package compose_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
+)
+
+// The shapes Docker 29.7.2 and Compose 5.5.1 printed for a project whose two
+// networks change their MTU while a container of no project is on one of them
+// (logs/network-change.md, step 0): the dry run's progress on stderr, one line
+// per network from `network inspect`, and the project's own containers.
+const dryRunTwoNetworks = `{"id":"Container demo-edge-1","status":"Working","text":"Stopping"}
+{"id":"Network demo_edge","status":"Working","text":"Removing"}
+{"id":"Network demo_edge","status":"Done","text":"Removed"}
+{"id":"Network demo_egress","status":"Working","text":"Removing"}
+{"id":"Network demo_egress","status":"Working","text":"Creating"}
+{"id":"Container demo-gate-1","status":"Working","text":"Recreate"}
+`
+
+func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tguest\tdemo-edge-1\ndemo_egress\tdemo-edge-1\tdemo-gate-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\n")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate", "edge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ports.NetworkAttachment{{Network: "demo_edge", Container: "guest"}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("attachments = %+v, want only the guest on demo_edge", got)
+	}
+	// The same up, dry: the services named, and nothing started.
+	if !runner.Ran("--project-name demo") || !runner.Ran("--dry-run up --detach gate edge") {
+		t.Errorf("the dry run was not of this up:\n%s", runner.CommandLines())
+	}
+	if !runner.Ran("network inspect --format") || !runner.Ran("demo_edge demo_egress") {
+		t.Errorf("the networks it re-creates were not inspected:\n%s", runner.CommandLines())
+	}
+}
+
+// A Compose older than 2.36 ignores COMPOSE_PROGRESS and prints plain lines.
+func TestNetworkAttachmentsReadsPlainProgress(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: " Network demo_egress Removing \n Network demo_egress Removed \n"})
+	runner.OnOutput("network inspect", "demo_egress\tother-app-1\n")
+	runner.OnOutput("ps --all", "demo-gate-1\n")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Container != "other-app-1" || got[0].Network != "demo_egress" {
+		t.Fatalf("attachments = %+v", got)
+	}
+}
+
+// Compose 2.38.2, the GitHub runners', reports a diverged network only once it
+// is gone (`progress.RemovedEvent`), and its plain dry run prefixes every line.
+func TestNetworkAttachmentsReadsCompose2Progress(t *testing.T) {
+	for name, stderr := range map[string]string{
+		"json":  `{"dry-run":true,"id":"Network demo_egress","text":"Removed"}` + "\n",
+		"plain": " DRY-RUN MODE -  Network demo_egress Removed \n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, runner := newRuntime()
+			runner.On("--dry-run up", exec.Result{Stderr: stderr})
+			runner.OnOutput("network inspect", "demo_egress\tother-app-1\n")
+			runner.OnOutput("ps --all", "demo-gate-1\n")
+
+			got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].Container != "other-app-1" || got[0].Network != "demo_egress" {
+				t.Fatalf("attachments = %+v", got)
+			}
+		})
+	}
+}
+
+// A start that re-creates no network asks nothing more.
+func TestNetworkAttachmentsWithNothingReCreated(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: `{"id":"Container demo-gate-1","status":"Done","text":"Running"}` + "\n"})
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("attachments = %+v, err = %v", got, err)
+	}
+	if runner.Ran("network inspect") {
+		t.Error("networks were inspected when none is re-created")
+	}
+}
+
+// Unable to list its own containers, it cannot tell them from another
+// project's, and says so rather than naming its own.
+func TestNetworkAttachmentsFailsWhenItCannotTellItsOwn(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\n")
+	runner.OnExit("ps --all", 1, "Cannot connect to the Docker daemon")
+
+	if _, err := r.NetworkAttachments(context.Background(), cfg(), nil); err == nil {
+		t.Fatal("an unreadable project was read as one with no containers")
+	}
+}
+
+func TestNetworkAttachmentsFailsWithTheDryRun(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnExit("--dry-run up", 1, "unknown flag: --dry-run")
+
+	_, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err == nil || !strings.Contains(domain.AsError(err).Message, "networks") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// The shapes Docker 29.7.2 and Compose 5.5.1 printed for a project a failed
+// change left with gate disconnected from egress (logs/network-change.md,
+// review of #475): the resolved configuration, each container's own record of
+// its networks, and the networks that exist. A `compose run` container is not
+// the service's.
+const (
+	reconnectConfig = `{"services":{"gate":{"networks":{"egress":null}},` +
+		`"edge":{"networks":{"edge":null,"egress":null}},"host":{"network_mode":"host"},` +
+		`"plain":{"networks":{"default":null}}},` +
+		`"networks":{"egress":{"name":"demo_egress"},"edge":{"name":"demo_edge"},"default":{"name":"demo_default"}}}`
+	reconnectContainers = "gate\tFalse\t/demo-gate-1\n" +
+		"edge\tFalse\t/demo-edge-1\tdemo_edge\tdemo_egress\n" +
+		"gate\tTrue\t/demo-gate-run-1\n" +
+		"host\tFalse\t/demo-host-1\thost\n" +
+		"plain\tFalse\t/demo-plain-1\n"
+)
+
+func scriptReconnect(networks string) (*compose.Runtime, *fakes.Scripted) {
+	r, runner := newRuntime()
+	runner.OnOutput("ps --all --quiet", "aaa\nbbb\nccc\nddd\neee\n")
+	runner.OnOutput("container inspect", reconnectContainers)
+	runner.OnOutput("config --format json", reconnectConfig)
+	runner.OnOutput("network ls", networks)
+	return r, runner
+}
+
+// Reconnect attaches each of the services' containers to every existing
+// network its service declares and it is not on, before the up: the up's
+// re-create of that network can then disconnect it, and replaces the
+// container with its anonymous volumes, where removing it lost them (#474).
+func TestUpReconnectsAContainerMissingFromADeclaredNetwork(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\ndemo_egress\ndemo_default\n")
+
+	err := r.Up(context.Background(), cfg(), ports.UpOptions{
+		Services: []string{"gate", "edge"}, ForceRecreate: true, Reconnect: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect, up := -1, -1
+	var connects []string
+	for i, c := range runner.Calls() {
+		line := strings.Join(c.Argv, " ")
+		switch {
+		case strings.Contains(line, "network connect"):
+			connect = i
+			connects = append(connects, line[strings.Index(line, "network connect"):])
+		case strings.Contains(line, " up --detach"):
+			up = i
+		}
+	}
+	if len(connects) != 1 || connects[0] != "network connect demo_egress demo-gate-1" {
+		t.Fatalf("connects = %q, want only gate to egress:\n%s", connects, runner.CommandLines())
+	}
+	if up < 0 || connect > up {
+		t.Fatalf("want the connect before the up:\n%s", runner.CommandLines())
+	}
+	if runner.Ran(" rm ") {
+		t.Errorf("a container was removed:\n%s", runner.CommandLines())
+	}
+}
+
+// With no service named it covers the project: a service on the default
+// network is reconnected to it, and one on the host network to nothing.
+func TestUpReconnectsTheWholeProject(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\ndemo_egress\ndemo_default\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"network connect demo_egress demo-gate-1", "network connect demo_default demo-plain-1"} {
+		if !runner.Ran(want) {
+			t.Errorf("did not run %q:\n%s", want, runner.CommandLines())
+		}
+	}
+	if runner.Ran("demo-host-1") {
+		t.Errorf("a host-network container was connected:\n%s", runner.CommandLines())
+	}
+}
+
+// A network that does not exist is created by the up, and a container cannot
+// be connected to it before.
+func TestUpReconnectsNothingToAMissingNetwork(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	if runner.Ran("network connect") {
+		t.Errorf("connected to a network that does not exist:\n%s", runner.CommandLines())
+	}
+}
+
+// `network connect` gives the endpoint none of the aliases or addresses Compose
+// gives it, so `web` stops resolving, and an up that keeps the container keeps
+// it so (logs/network-change.md, attempt 3). A container reconnected is
+// re-created, as a re-create keeps its anonymous volumes.
+func TestUpReCreatesWhatItReconnected(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\ndemo_egress\ndemo_default\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate") {
+		t.Errorf("the up after a reconnect kept the reconnected containers:\n%s", runner.CommandLines())
+	}
+}
+
+func TestUpReCreatesNothingWhenNothingWasReconnected(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	if runner.Ran("--force-recreate") {
+		t.Errorf("re-created with nothing reconnected:\n%s", runner.CommandLines())
+	}
+}
+
+func TestUpWithoutReconnectConnectsNothing(t *testing.T) {
+	r, runner := scriptReconnect("demo_edge\ndemo_egress\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if runner.Ran("network connect") || runner.Ran(" rm ") {
+		t.Errorf("a container was connected or removed:\n%s", runner.CommandLines())
+	}
+}

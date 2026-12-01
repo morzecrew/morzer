@@ -542,9 +542,17 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	waitNamed := len(wait) > 0 && len(opts.Services) > 0
 
+	// A container reconnected by hand has none of the aliases or addresses
+	// Compose gives its endpoint, and an up that keeps it keeps it so; a
+	// re-create puts them back and keeps its anonymous volumes.
+	force := opts.ForceRecreate
+	if opts.Reconnect && r.reconnect(ctx, cfg, opts.Services) {
+		force = true
+	}
+
 	// A forced re-create of the whole project replaces every container
 	// already. One of named services does not re-create what they depend on.
-	if !opts.ForceRecreate || len(opts.Services) > 0 {
+	if !force || len(opts.Services) > 0 {
 		if err := r.recreateLostImageMounts(ctx, cfg, opts.Services, ""); err != nil {
 			return err
 		}
@@ -557,7 +565,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if opts.RemoveOrphans {
 		argv = append(argv, "--remove-orphans")
 	}
-	if opts.ForceRecreate {
+	if force {
 		argv = append(argv, "--force-recreate")
 	}
 	argv = append(argv, opts.Services...)

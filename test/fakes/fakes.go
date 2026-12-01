@@ -74,6 +74,9 @@ type Runtime struct {
 	// Definitions is what DefinitionDrift reports. Nil reports none.
 	Definitions []ports.ServiceDefinition
 
+	// Attachments is what NetworkAttachments reports. Nil reports none.
+	Attachments []ports.NetworkAttachment
+
 	// removed are names RemoveImage took out of the store and nothing has
 	// put back, so HasImage answers as the daemon would afterwards.
 	removed map[string]bool
@@ -840,6 +843,16 @@ func (r *Runtime) DefinitionDrift(ctx context.Context, cfg ports.RuntimeConfig) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.Definitions), nil
+}
+
+// NetworkAttachments answers from Attachments.
+func (r *Runtime) NetworkAttachments(ctx context.Context, cfg ports.RuntimeConfig, services []string) ([]ports.NetworkAttachment, error) {
+	if err := r.record("NetworkAttachments"); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.Attachments), nil
 }
 
 // ServiceImages answers from Images. With no names it covers the services Up

@@ -1483,11 +1483,15 @@ func (d *Deps) restorePreviousRuntime(
 	if err != nil {
 		return err
 	}
+	// Reconnected first: a start that failed half-way may have left a
+	// container disconnected from a network the previous release re-creates,
+	// and the daemon refuses to disconnect it twice (#474).
 	if err := d.up(ctx, cfg, ports.UpOptions{
 		Wait:          true,
 		WaitTimeout:   5 * time.Minute,
 		RemoveOrphans: true,
 		ForceRecreate: force,
+		Reconnect:     true,
 	}); err != nil {
 		return err
 	}
