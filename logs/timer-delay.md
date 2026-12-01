@@ -130,3 +130,42 @@ proposal: ASSUMED — the lifecycle asks the supervisor for each schedule's shor
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- The backup, fleet and doctor timers render `RandomizedDelaySec` as the
+  smaller of their maximum (`DefaultBackupJitter` and `DefaultFleetJitter` 15
+  minutes, `DefaultDoctorJitter` 30) and a third of the schedule's shortest
+  period, and `FixedRandomDelay=yes`. The update timer keeps 1800 seconds, or
+  `update.randomized_delay`, with `FixedRandomDelay=yes` (attempt 1, halted on
+  RFC 0016 decisions 26 and 31). The sync timer is unchanged.
+- `ports.Supervisor.SchedulePeriod`: systemd reads the next 20 elapses from
+  `systemd-analyze calendar --iterations=20 -- <expr>`, from the `(in UTC)`
+  lines, or the elapses themselves where the local zone is UTC; launchd and a
+  host without `systemd-analyze` answer none. `unitParams` takes a context and
+  passes `BackupPeriod`, `FleetPeriod` and `DoctorPeriod`; a schedule that
+  cannot be measured passes none, and the operation goes on.
+- Red first: the adapter tests did not compile before the period fields
+  existed; `TestAShortScheduleGetsADelayThatFitsIt` rendered
+  `RandomizedDelaySec=900` for a five-minute backup schedule before the change.
+  Four suite assertions on the update timer's exact lines now include
+  `FixedRandomDelay=yes`.
+- On this machine's systemd 261: `SchedulePeriod("*:0/5")` read 5m0s from the
+  real `systemd-analyze`, the fleet timer rendered `RandomizedDelaySec=100` and
+  `FixedRandomDelay=yes`, and `systemd-analyze --user verify` passed on it. The
+  test that did this was not kept.
+- Sabotage, each red, each file restored from git: `FixedRandomDelay` dropped
+  from the fleet timer, and from the update timer; the cap ignoring the period;
+  the first gap taken for the shortest; the `(in UTC)` lines ignored; `Units`
+  dropping each of the three periods; `unitParams` passing none for each of
+  them; a schedule the supervisor refused failing the operation. The `Units`
+  and `unitParams` runs stayed green at first, since no test crossed those
+  seams; `TestUnitsPassesEachTimersPeriodOn` and
+  `TestEachCalendarTimerIsGivenItsSchedulesPeriod` were added and turn them red.
+- `go vet` with no tag, `docker` and `podman`, `go test ./...`, golangci-lint (0
+  issues; with the `docker` and `podman` tags, only `contextcheck` findings in
+  files this branch does not touch), `just docs-check` (52 pages, 184 checks),
+  runtimecheck (19 known mentions, 0 runtime branches) and the changelog
+  validator (220) pass.
+
+**Drift count: 0.**
