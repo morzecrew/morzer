@@ -248,12 +248,62 @@ func TestAWarningAfterTheViewIsShown(t *testing.T) {
 		bus.Publish(events.StepFinished("op-1", "a", domain.StepFailed, time.Millisecond, nil))
 		bus.Publish(events.OperationFinished("op-1", domain.OpTypeTask, domain.StatusFailed, time.Millisecond, nil))
 		// The facts are signed and recorded before the warning, and the
-		// view has quit by then.
-		time.Sleep(200 * time.Millisecond)
+		// view has drawn its last frame by then: the outcome in its footer.
+		waitFor(t, &out, "failed")
 		bus.Publish(events.Message(events.LevelWarn, "facts: the facts task exited 3; the previous facts stay"))
 	})
 
 	if drawn := out.String(); !strings.Contains(drawn, "the previous facts stay") {
 		t.Errorf("the warning after the view was dropped:\n%s", drawn)
 	}
+}
+
+// waitFor waits, a bounded time, for the view to have drawn want.
+func waitFor(t *testing.T, out *lockedBuffer, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(out.String(), want) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the view never drew %q:\n%s", want, out.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// stuckWriter is a terminal that takes no output until released.
+type stuckWriter struct{ release chan struct{} }
+
+func (w stuckWriter) Write(p []byte) (int, error) {
+	<-w.release
+	return len(p), nil
+}
+
+// A terminal that stops taking output does not stop the operation: the event
+// bus is the engine's, and publishing never waits on the screen (#496).
+func TestASlowTerminalDoesNotHoldTheOperation(t *testing.T) {
+	bus := events.NewBus()
+	out := stuckWriter{release: make(chan struct{})}
+
+	tty.Run(tty.Options{
+		Output:    out,
+		Input:     pipeInput(t),
+		Theme:     theme.New(false, false),
+		Subscribe: func(s events.Sink) func() { return bus.Subscribe(s) },
+	}, func() {
+		published := make(chan struct{})
+		go func() {
+			defer close(published)
+			bus.Publish(events.OperationStarted("op-1", domain.OpTypeApply, "apply demo", []string{"a"}, false))
+			bus.Publish(events.OperationFinished("op-1", domain.OpTypeApply, domain.StatusSucceeded, time.Millisecond, nil))
+			bus.Publish(events.OperationStarted("op-2", domain.OpTypeTask, "run task facts", []string{"b"}, false))
+			bus.Publish(events.OperationFinished("op-2", domain.OpTypeTask, domain.StatusSucceeded, time.Millisecond, nil))
+		}()
+		select {
+		case <-published:
+		case <-time.After(2 * time.Second):
+			t.Error("publishing waited on a terminal that took no output")
+		}
+		close(out.release)
+		<-published
+	})
 }

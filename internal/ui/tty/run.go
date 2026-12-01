@@ -61,6 +61,11 @@ type Options struct {
 // apply, gets a program of its own, once the finished one has drawn its last
 // frame (#490).
 //
+// The bus is the engine's and delivers on its goroutine, so events are queued
+// and drawn from a goroutine of their own: a terminal that is slow to take
+// output never holds the operation (#496). Run returns once every queued
+// event is drawn.
+//
 // This function is why internal/cli does not import Bubble Tea: the whole
 // terminal-program lifecycle lives here, behind an interface made of the
 // event bus and a closure.
@@ -74,26 +79,40 @@ func Run(opts Options, work func()) {
 		})
 	}
 
+	q := newQueue()
+	shown := make(chan struct{})
+	go func() {
+		defer close(shown)
+		show(opts, q, handOver)
+	}()
+
+	unsubscribe := opts.Subscribe(events.SinkFunc(q.push))
+	work()
+	unsubscribe()
+	q.close()
+	<-shown
+
+	handOver(nil)
+}
+
+// show draws the queued events, a program for each operation, until the queue
+// is closed and empty.
+func show(opts Options, q *queue, handOver func(error)) {
 	var (
-		mu       sync.Mutex
-		program  *tea.Program
-		done     chan struct{}
-		finished bool // the current program's operation has finished
-		// late are the warnings published after the view drew its last
-		// frame, which no program is left to draw.
-		late []string
+		program *tea.Program
+		done    chan struct{}
+		// Set by a program that could not run: plain output has taken
+		// over from there.
+		failed atomic.Bool
 	)
-	// Set by a program that could not run, without the lock: the sink may
-	// be holding it while it waits for that program to end.
-	var failed atomic.Bool
 	start := func() {
-		program = tea.NewProgram(
+		p := tea.NewProgram(
 			New(opts.Theme, opts.OnCancel),
 			tea.WithOutput(opts.Output),
 			tea.WithInput(opts.Input),
 		)
-		done = make(chan struct{})
-		p, d := program, done
+		d := make(chan struct{})
+		program, done = p, d
 		go func() {
 			defer close(d)
 			final, err := p.Run()
@@ -107,8 +126,11 @@ func Run(opts Options, work func()) {
 			}
 		}()
 	}
-	start()
-	// Drawn as the view draws a warning, once no view is on the screen.
+
+	// late are the warnings published after the view drew its last frame,
+	// which no program is left to draw; drawn as the view draws one, once
+	// no view is on the screen.
+	var late []string
 	flush := func() {
 		if opts.Output != nil && opts.Theme != nil {
 			for _, msg := range late {
@@ -118,15 +140,15 @@ func Run(opts Options, work func()) {
 		late = nil
 	}
 
-	sink := events.SinkFunc(func(e events.Event) {
-		mu.Lock()
-		defer mu.Unlock()
+	start()
+	finished := false // the current program's operation has finished
+	for e, ok := q.pop(); ok; e, ok = q.pop() {
 		if failed.Load() {
-			return
+			continue
 		}
 		if finished && e.Kind == events.KindMessage && (e.Level == events.LevelWarn || e.Level == events.LevelError) {
 			late = append(late, e.Message)
-			return
+			continue
 		}
 		if e.Kind == events.KindOperationStarted && finished {
 			// The finished view draws its last frame first, so the two
@@ -139,22 +161,58 @@ func Run(opts Options, work func()) {
 		if e.Kind == events.KindOperationFinished {
 			finished = true
 		}
-		Subscribe(program).Handle(e)
-	})
-	unsubscribe := opts.Subscribe(sink)
-	work()
-	unsubscribe()
-
-	mu.Lock()
-	p, d := program, done
-	mu.Unlock()
-	p.Quit()
-	<-d
-	mu.Lock()
-	if !failed.Load() {
-		flush()
+		program.Send(eventMsg{event: e})
 	}
-	mu.Unlock()
+	program.Quit()
+	<-done
+	// Whether or not the view failed: plain output was muted when these
+	// were published, so nothing else has shown them.
+	flush()
+}
 
-	handOver(nil)
+// queue holds the events the view has yet to draw. Unbounded, so a push never
+// waits: an operation publishes far fewer events than would matter.
+type queue struct {
+	mu     sync.Mutex
+	more   *sync.Cond
+	events []events.Event
+	closed bool
+}
+
+func newQueue() *queue {
+	q := &queue{}
+	q.more = sync.NewCond(&q.mu)
+	return q
+}
+
+func (q *queue) push(e events.Event) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !q.closed {
+		q.events = append(q.events, e)
+		q.more.Signal()
+	}
+}
+
+func (q *queue) close() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	q.more.Signal()
+}
+
+// pop waits for the next event, and reports false once the queue is closed
+// and empty.
+func (q *queue) pop() (events.Event, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for len(q.events) == 0 && !q.closed {
+		q.more.Wait()
+	}
+	if len(q.events) == 0 {
+		return events.Event{}, false
+	}
+	e := q.events[0]
+	q.events = q.events[1:]
+	return e, true
 }
