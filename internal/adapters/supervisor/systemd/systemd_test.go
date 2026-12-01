@@ -1555,20 +1555,31 @@ func TestSchedulePeriodWithNothingToAsk(t *testing.T) {
 // lifecycle uses, as well as through BuildUnits.
 func TestUnitsPassesEachTimersPeriodOn(t *testing.T) {
 	s, _, _ := newSupervisor(t)
-	five := 5 * time.Minute
 	units, err := s.Units(ports.UnitParams{
 		Product: "demo", ManagerPath: "/usr/local/bin/morzer",
-		BackupPeriod: five, FleetTimer: true, FleetPeriod: five, DoctorTimer: true, DoctorPeriod: five,
+		BackupPeriod: 3 * time.Minute, FleetTimer: true, FleetPeriod: 6 * time.Minute,
+		DoctorTimer: true, DoctorPeriod: 9 * time.Minute,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := map[string]string{
+		systemd.BackupTimerUnitName("demo"): "RandomizedDelaySec=60\n",
+		systemd.FleetTimerUnitName("demo"):  "RandomizedDelaySec=120\n",
+		systemd.DoctorTimerUnitName("demo"): "RandomizedDelaySec=180\n",
+	}
+	matched := 0
 	for _, u := range units {
-		switch u.Name {
-		case systemd.BackupTimerUnitName("demo"), systemd.FleetTimerUnitName("demo"), systemd.DoctorTimerUnitName("demo"):
-			if !strings.Contains(string(u.Contents), "RandomizedDelaySec=100\n") {
-				t.Errorf("%s did not get its period:\n%s", u.Name, u.Contents)
-			}
+		line, ok := want[u.Name]
+		if !ok {
+			continue
 		}
+		matched++
+		if !strings.Contains(string(u.Contents), line) {
+			t.Errorf("%s did not get its own period, want %q:\n%s", u.Name, line, u.Contents)
+		}
+	}
+	if matched != len(want) {
+		t.Errorf("rendered %d of the %d timers", matched, len(want))
 	}
 }
