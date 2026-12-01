@@ -23,7 +23,7 @@ func NewHints() *Hints { return &Hints{values: map[string][]string{}} }
 func (h *Hints) Set(name string, values ...string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.values[name] = values
+	h.values[name] = slices.Clone(values)
 }
 
 // Reads is how many lookups were made.
