@@ -45,6 +45,7 @@ func newFleetPublishCommand(app *App) *cobra.Command {
 	var (
 		targetURL       string
 		credentialsFile string
+		proxy           proxyFlags
 	)
 
 	cmd := &cobra.Command{
@@ -84,12 +85,16 @@ func newFleetPublishCommand(app *App) *cobra.Command {
 			// says the backups were not listed.
 			_ = app.attachBackupEngine(cmd.Context())
 
+			target, err := proxy.options(ops.TargetOptions{
+				Options:     app.operationOptions(),
+				URL:         targetURL,
+				Credentials: creds,
+			})
+			if err != nil {
+				return err
+			}
 			result, err := ops.FleetPublish(cmd.Context(), app.Deps, ops.FleetPublishOptions{
-				TargetOptions: ops.TargetOptions{
-					Options:     app.operationOptions(),
-					URL:         targetURL,
-					Credentials: creds,
-				},
+				TargetOptions: target,
 			})
 			if err != nil {
 				return err
@@ -111,12 +116,14 @@ func newFleetPublishCommand(app *App) *cobra.Command {
 		"target URL to publish to; the installation's targets when omitted")
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials")
+	proxy.bindWithSecrets(f, "reach --target")
 	return cmd
 }
 
 func newFleetListCommand(app *App) *cobra.Command {
 	var (
 		credentialsFile string
+		proxy           proxyFlags
 		rosterFile      string
 		staleAfter      time.Duration
 	)
@@ -165,14 +172,18 @@ func newFleetListCommand(app *App) *cobra.Command {
 				url = args[0]
 			}
 
+			target, err := proxy.options(ops.TargetOptions{
+				Options:     app.operationOptions(),
+				URL:         url,
+				Credentials: creds,
+			})
+			if err != nil {
+				return err
+			}
 			report, err := ops.FleetList(cmd.Context(), app.Deps, ops.FleetListOptions{
-				TargetOptions: ops.TargetOptions{
-					Options:     app.operationOptions(),
-					URL:         url,
-					Credentials: creds,
-				},
-				StaleAfter: staleAfter,
-				Roster:     roster,
+				TargetOptions: target,
+				StaleAfter:    staleAfter,
+				Roster:        roster,
 			})
 			if err != nil {
 				return err
@@ -199,6 +210,7 @@ func newFleetListCommand(app *App) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials")
+	proxy.bind(f, "reach the target")
 	f.StringVar(&rosterFile, "expect", "",
 		"roster of the installations that should be there, and the key each signs with")
 	f.DurationVar(&staleAfter, "stale-after", 0,

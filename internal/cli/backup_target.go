@@ -195,8 +195,12 @@ func newBackupFetchCommand(app *App) *cobra.Command {
 				id = args[0]
 			}
 
+			target, err := app.remoteOptions(read, creds)
+			if err != nil {
+				return err
+			}
 			result, err := ops.FetchRemote(cmd.Context(), app.Deps, ops.FetchOptions{
-				TargetOptions: app.remoteOptions(read, creds),
+				TargetOptions: target,
 				BackupID:      id,
 			})
 			if err != nil {

@@ -1,0 +1,79 @@
+package clitest
+
+import (
+	"crypto/tls"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+
+	"github.com/morzecrew/morzer/test/proxylab"
+)
+
+// authorityStore is an S3 store over TLS whose name only a proxy resolves,
+// counting the requests it serves, and a credential document naming it.
+func authorityStore(t *testing.T) (creds string, resolve map[string]string, served *atomic.Int32) {
+	t.Helper()
+	const store = "store.test"
+	cert, certPEM, _ := proxylab.Cert(t, store)
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", ca)
+	served = &atomic.Int32{}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		served.Add(1)
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = io.WriteString(w, `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">`+
+			`<Name>bucket</Name><IsTruncated>false</IsTruncated></ListBucketResult>`)
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds = filepath.Join(t.TempDir(), "creds.yaml")
+	if err := os.WriteFile(creds, []byte("access_key_id: AKIAEXAMPLE\nsecret_access_key: s3kr3t\n"+
+		"region: us-east-1\nendpoint: https://"+net.JoinHostPort(store, port)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return creds, map[string]string{store: "127.0.0.1"}, served
+}
+
+func loginFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "login")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A proxy's login is read from a file, one per --proxy, and never printed.
+func TestTheAuthorityLogsInToItsProxyFromAFile(t *testing.T) {
+	r := New(t)
+	creds, resolve, _ := authorityStore(t)
+	const password = "pr0xy-s3cr3t"
+	p := proxylab.Start(t, proxylab.SOCKS5, "relay", password, resolve)
+	args := []string{"fleet", "ls", "s3://bucket/fleet", "--credentials-file", creds, "--proxy", p.URL()}
+
+	r.Run(append(args, "--verbose", "--proxy-credentials-file", loginFile(t, "relay:"+password+"\n"))...).
+		ExitCode(0).
+		NoOutputContains(password)
+	r.Run(append(args, "--proxy-credentials-file", loginFile(t, "relay:wrong\n"))...).
+		Failed().
+		NoOutputContains("wrong", password)
+	r.Run(append(args, "--proxy-credentials-file", loginFile(t, "relay"+password))...).
+		ExitCode(2).
+		NoOutputContains(password)
+	r.Run(append(args, "--proxy", p.URL(), "--proxy-credentials-file", loginFile(t, ""))...).
+		ExitCode(2).
+		StderrContains("1 proxy login files for 2 proxies")
+}
