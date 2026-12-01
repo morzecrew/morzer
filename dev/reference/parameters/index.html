@@ -3219,6 +3219,14 @@ by <code>config set</code>, and by <code>init --backup-schedule</code> before an
 an expression systemd cannot read is refused rather than left as a timer that
 never loads. On a host without <code>systemd-analyze</code> there is nothing to ask, and
 the value is stored as given.</p>
+<p>Under systemd, each backup, fleet and doctor run is delayed, so machines that
+share a bucket or a receiver do not all reach it at once: by never more than 15
+minutes for backups and fleet rows or 30 for <code>doctor</code>, and by at most a third of
+the shortest gap between the schedule's runs where <code>systemd-analyze</code> can measure
+that gap. On systemd 247 or later the delay stays the same on a machine, so a
+five-minute schedule runs every five minutes; an older systemd draws a new one
+for every run. On a Mac, launchd runs each schedule at the time it names, with
+no delay. The update timer keeps its own spread, <code>update.randomized_delay</code>.</p>
 <h3 id="schedules-on-a-mac">Schedules on a Mac<a class="headerlink" href="#schedules-on-a-mac" title="Permanent link">&para;</a></h3>
 <p>A schedule keeps systemd's <code>OnCalendar</code> grammar on a Mac, and launchd runs it at
 fixed times, so <code>config set</code> takes the expressions that say one exactly:</p>

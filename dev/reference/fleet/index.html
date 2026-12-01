@@ -3299,6 +3299,11 @@ each publish, so a machine an authority judges by its facts reports as often
 as this says:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>fleet.schedule<span class="o">=</span><span class="s1">'*:0/15'</span><span class="w">   </span><span class="c1"># publish, and refresh facts, every 15 minutes</span>
 </code></pre></div>
+<p>Under systemd, each publish is delayed by up to 15 minutes, so machines that
+share a prefix are spread out. Where <code>systemd-analyze</code> can measure the
+schedule, the delay is at most a third of its period, and on systemd 247 or
+later it stays the same on a machine, so a short schedule keeps its cadence. On
+a Mac a publish runs at the time the schedule names.</p>
 <p>On a Mac, launchd runs a schedule at fixed times only, so a repetition such as
 <code>*:0/15</code> is refused there; <code>*:15</code> publishes at a quarter past each hour. The
 forms it takes are in <a href="../parameters/#schedules-on-a-mac">schedules on a Mac</a>.</p>
