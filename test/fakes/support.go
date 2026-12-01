@@ -585,6 +585,10 @@ type Supervisor struct {
 	// ManagerPaths maps a product to the binaries its units run.
 	ManagerPaths map[string][]string
 
+	// Periods maps a schedule to the shortest period SchedulePeriod answers
+	// for it; a schedule not in it has none.
+	Periods map[string]time.Duration
+
 	Fail map[string]error
 }
 
@@ -608,6 +612,13 @@ func (s *Supervisor) ValidateSchedule(ctx context.Context, expr string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.Fail["ValidateSchedule"]
+}
+
+// SchedulePeriod answers Periods[expr], or Fail["SchedulePeriod"].
+func (s *Supervisor) SchedulePeriod(ctx context.Context, expr string) (time.Duration, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Periods[expr], s.Fail["SchedulePeriod"]
 }
 
 // InstallUnits models the systemd adapter's enablement rules, not a

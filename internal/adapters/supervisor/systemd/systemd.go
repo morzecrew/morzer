@@ -493,6 +493,55 @@ func (s *Supervisor) ValidateSchedule(ctx context.Context, expr string) error {
 	return domain.Internal(err, "cannot run %s calendar", s.analyze)
 }
 
+// SchedulePeriod reads the next elapses systemd itself computes for expr and
+// answers the shortest gap between them. Twenty cover what a delay of at most
+// half an hour needs: a weekday list's shortest gap, February in a monthly
+// schedule, the turn of the hour in a minute step that does not divide sixty.
+// A host without systemd-analyze has no answer, as ValidateSchedule has none.
+func (s *Supervisor) SchedulePeriod(ctx context.Context, expr string) (time.Duration, error) {
+	if strings.TrimSpace(expr) == "" {
+		return 0, nil
+	}
+	if _, err := s.runner.Look(s.analyze); err != nil {
+		return 0, nil
+	}
+	res, err := s.runner.Run(ctx, exec.Command{
+		Argv:          []string{s.analyze, "calendar", "--iterations=20", "--", expr},
+		Timeout:       30 * time.Second,
+		CaptureOutput: true,
+	})
+	if err != nil {
+		return 0, domain.Internal(err, "cannot run %s calendar", s.analyze)
+	}
+	return shortestGap(res.Stdout), nil
+}
+
+// elapseLine is one elapse systemd-analyze prints in UTC: the "(in UTC)" line
+// under each elapse when the local zone is another, the elapse itself when the
+// local zone is UTC and that line is left out.
+var elapseLine = regexp.MustCompile(
+	`^\s*(?:Next elapse|Iteration #\d+|\(in UTC\)): \S+ (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC$`)
+
+// shortestGap is the shortest gap between consecutive elapses in
+// systemd-analyze calendar's output, zero with fewer than two.
+func shortestGap(out string) time.Duration {
+	var elapses []time.Time
+	for line := range strings.SplitSeq(out, "\n") {
+		if m := elapseLine.FindStringSubmatch(line); m != nil {
+			if at, err := time.Parse(time.DateTime, m[1]); err == nil {
+				elapses = append(elapses, at)
+			}
+		}
+	}
+	var gap time.Duration
+	for i := 1; i < len(elapses); i++ {
+		if d := elapses[i].Sub(elapses[i-1]); d > 0 && (gap == 0 || d < gap) {
+			gap = d
+		}
+	}
+	return gap
+}
+
 func parseProperties(out string) map[string]string {
 	props := make(map[string]string, 8)
 	for _, line := range strings.Split(out, "\n") {
@@ -539,6 +588,11 @@ type UnitParams struct {
 
 	// BackupSchedule is an OnCalendar expression for the backup timer.
 	BackupSchedule string
+
+	// BackupPeriod, FleetPeriod and DoctorPeriod are the shortest gap between
+	// their schedules' elapses. Each timer's delay is the smaller of its
+	// maximum and a third of it; zero keeps the maximum.
+	BackupPeriod, FleetPeriod, DoctorPeriod time.Duration
 
 	// UpdateSchedule is an OnCalendar expression for the update timer.
 	//
@@ -701,7 +755,8 @@ Description={{.Description}}
 [Timer]
 OnCalendar={{.BackupSchedule}}
 Persistent=true
-RandomizedDelaySec=900
+RandomizedDelaySec={{.BackupJitterSeconds}}
+FixedRandomDelay=yes
 
 [Install]
 WantedBy=timers.target
@@ -754,6 +809,7 @@ OnCalendar={{.UpdateSchedule}}
 Persistent=true
 {{- if not .SkipUpdateJitter}}
 RandomizedDelaySec={{printf "%.0f" .UpdateJitter.Seconds}}
+FixedRandomDelay=yes
 {{- end}}
 
 [Install]
@@ -806,7 +862,8 @@ Description={{.Description}}
 [Timer]
 OnCalendar={{.FleetSchedule}}
 Persistent=true
-RandomizedDelaySec=900
+RandomizedDelaySec={{.FleetJitterSeconds}}
+FixedRandomDelay=yes
 
 [Install]
 WantedBy=timers.target
@@ -859,6 +916,37 @@ func (p UnitParams) SyncPeriodSeconds() int64 {
 // SyncJitterSeconds is a third of the period.
 func (p UnitParams) SyncJitterSeconds() int64 { return p.SyncPeriodSeconds() / 3 }
 
+// The calendar timers' greatest delays. FixedRandomDelay keeps each machine's
+// offset the same at every run, so a delay longer than the period would still
+// keep the cadence; the third of the period is for a systemd older than 247,
+// which ignores FixedRandomDelay and draws a new delay every run.
+const (
+	DefaultBackupJitter = 15 * time.Minute
+	DefaultFleetJitter  = 15 * time.Minute
+	DefaultDoctorJitter = 30 * time.Minute
+)
+
+// BackupJitterSeconds, FleetJitterSeconds and DoctorJitterSeconds are each
+// timer's RandomizedDelaySec.
+func (p UnitParams) BackupJitterSeconds() int64 {
+	return jitterSeconds(DefaultBackupJitter, p.BackupPeriod)
+}
+func (p UnitParams) FleetJitterSeconds() int64 {
+	return jitterSeconds(DefaultFleetJitter, p.FleetPeriod)
+}
+func (p UnitParams) DoctorJitterSeconds() int64 {
+	return jitterSeconds(DefaultDoctorJitter, p.DoctorPeriod)
+}
+
+// jitterSeconds is the smaller of ceiling and a third of period, in whole
+// seconds; no period keeps ceiling.
+func jitterSeconds(ceiling, period time.Duration) int64 {
+	if period > 0 && period/3 < ceiling {
+		return int64((period / 3).Seconds())
+	}
+	return int64(ceiling.Seconds())
+}
+
 // doctorServiceTemplate runs the scheduled `doctor` (RFC 0043 §5.4): it sends
 // the outbox, runs every check and notifies one `doctor.finished` when one
 // warns or fails.
@@ -887,7 +975,8 @@ Description={{.Description}}
 [Timer]
 OnCalendar={{.DoctorSchedule}}
 Persistent=true
-RandomizedDelaySec=1800
+RandomizedDelaySec={{.DoctorJitterSeconds}}
+FixedRandomDelay=yes
 
 [Install]
 WantedBy=timers.target
@@ -1264,6 +1353,9 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 		ConfigPath:       params.ConfigPath,
 		Description:      params.Description,
 		BackupSchedule:   params.BackupSchedule,
+		BackupPeriod:     params.BackupPeriod,
+		FleetPeriod:      params.FleetPeriod,
+		DoctorPeriod:     params.DoctorPeriod,
 		SkipBackupTimer:  params.SkipBackupTimer,
 		UpdateSchedule:   params.UpdateSchedule,
 		UpdateTimer:      params.UpdateTimer,

@@ -126,6 +126,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A short schedule keeps its cadence. The backup, fleet and doctor timers wait
+  an offset fixed per machine and at most a third of the schedule's period, and
+  the update timer's offset is fixed too. Timers are rewritten after the next
+  `apply`, `update` or schedule change.
+
 - A change that would re-create a network another project's container is
   already on is refused before any container is touched. One that still fails
   half-way, as when a container attaches after the check, no longer leaves

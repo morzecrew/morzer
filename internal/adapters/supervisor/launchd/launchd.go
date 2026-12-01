@@ -765,6 +765,10 @@ func (s *Supervisor) Status(ctx context.Context, label string) (ports.UnitState,
 	return state, nil
 }
 
+// SchedulePeriod has nothing to answer: launchd runs each schedule at the time
+// it names, with no spread to fit to it (RFC 0055 decision 28).
+func (s *Supervisor) SchedulePeriod(context.Context, string) (time.Duration, error) { return 0, nil }
+
 // ValidateSchedule accepts what launchd runs at exactly the times systemd
 // would, and refuses the rest naming the forms it takes (RFC 0055 §5.6).
 func (s *Supervisor) ValidateSchedule(_ context.Context, expr string) error {

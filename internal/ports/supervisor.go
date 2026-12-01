@@ -45,6 +45,12 @@ type Supervisor interface {
 	// value goes unchecked, as every value did before this method existed.
 	ValidateSchedule(ctx context.Context, expr string) error
 
+	// SchedulePeriod is the shortest gap between expr's next elapses, by the
+	// supervisor's own reading of it. Zero, with no error, when it has none
+	// to give: a host without the tool, a schedule that elapses once or
+	// never, or a supervisor that spreads no schedule.
+	SchedulePeriod(ctx context.Context, expr string) (time.Duration, error)
+
 	// Units renders the unit set this supervisor manages for a product.
 	//
 	// Unit *content* is supervisor-specific, so the lifecycle layer asks for
@@ -148,6 +154,12 @@ type UnitParams struct {
 	// backups -- the zero value deciding the one thing it must not decide,
 	// which is the defect `SkipBackupBeforeUpdate` was renamed to avoid.
 	SkipBackupTimer bool
+
+	// BackupPeriod, FleetPeriod and DoctorPeriod are the shortest gap between
+	// their schedules' elapses, from SchedulePeriod; zero when unknown. A
+	// timer's spread is never more than a third of it, so a short schedule's
+	// runs are not pushed past each other.
+	BackupPeriod, FleetPeriod, DoctorPeriod time.Duration
 
 	// UpdateSchedule is the schedule expression for the update timer, and
 	// is also the maintenance window: an operator who wants updates only on

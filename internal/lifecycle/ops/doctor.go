@@ -1865,7 +1865,7 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			// either miss a switched-off timer or demand enablement of
 			// the oneshots that must never have it.
 			expected := make(map[string]ports.Unit)
-			units, unitsErr := d.Supervisor.Units(d.unitParams(inst))
+			units, unitsErr := d.Supervisor.Units(d.unitParams(ctx, inst))
 			if unitsErr != nil {
 				// Reported rather than swallowed. An empty expectation
 				// would make every "not installed" below unreachable,
@@ -1891,7 +1891,7 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			declarable := map[string]bool{}
 			backupUnitAffected := false
 			if !inst.Policy.SkipScheduledBackups {
-				params := d.unitParams(inst)
+				params := d.unitParams(ctx, inst)
 				params.SkipBackupTimer = true
 				if without, err := d.Supervisor.Units(params); err == nil {
 					remaining := make(map[string]bool, len(without))
