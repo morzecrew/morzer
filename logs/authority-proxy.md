@@ -57,3 +57,50 @@ proposal: ASSUMED — every command that reaches a target with --target and --cr
 ```
 
 **Drift count: 0.**
+
+## Build, attempt 1, before the code
+
+The commands that reach a target named with `--target` and a
+`--credentials-file`: `state publish`, `state ls`, `state facts`,
+`fleet publish` and `fleet ls` have no `--proxy`; `backup list`,
+`backup fetch`, `backup verify` and `installation import --from-backup`
+have `--proxy` with `--proxy-credentials`, logins named as secrets. All of
+them resolve the target through `targetsFor`.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:35:00Z
+attempt: 1
+claim: the backup readers and installation import already take --proxy with --proxy-credentials, logins named as secrets, which an authority with no installation cannot read; the authority's commands take neither
+evidence: internal/cli/commands.go:1139
+action: decided
+proposal: ASSUMED — state publish, state ls, state facts and fleet ls take --proxy and --proxy-credentials-file; fleet publish, the backup readers and installation import, which run on a machine with an installation, take --proxy-credentials-file beside --proxy-credentials, and the two together are refused
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:35:00Z
+attempt: 1
+claim: a credentials file can already hold one proxy login, proxy_username and proxy_password, which goes to every proxy; a login file per --proxy is a second source for the same route
+evidence: internal/lifecycle/ops/targets.go:97
+action: decided
+proposal: ASSUMED — with --proxy-credentials-file, each file's login replaces the credentials file's for its position, an empty file meaning none; a file is read like --credentials-file, its first line split at the first colon, and one with no colon is refused naming the file and its position, never what it holds
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:35:00Z
+attempt: 1
+claim: each command's --json result is its own type, and the ruling has every one of them name the proxy that carried its requests
+evidence: internal/cli/root.go:591
+action: decided
+proposal: ASSUMED — the --json envelope carries proxy, the position of the --proxy, or of the target's configured proxy, that carried the command's last request to a target, present only when one did; never its address
+```
+
+**Drift count: 0.**
