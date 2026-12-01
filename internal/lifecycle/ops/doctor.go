@@ -1515,8 +1515,9 @@ func checkMode(inst domain.Installation) preflight.Check {
 
 // installToolChecks are the tools a machine needs before it has an
 // installation: the runtime's, and sops for the secret state. `doctor` with no
-// installation and `init` before its first step run these same checks, so one
-// cannot pass a machine the other refuses (#486).
+// installation runs these, any ready runtime passing; `init` builds its own
+// from the same per-runtime checks, holding the runtime it will use to its
+// tools when it knows that runtime up front (#486).
 func (d *Deps) installToolChecks() []preflight.Check {
 	return append(d.runtimeToolChecks(), d.sopsToolCheck())
 }
