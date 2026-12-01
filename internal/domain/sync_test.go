@@ -126,6 +126,13 @@ func TestAHintIsItsSetOfStrings(t *testing.T) {
 	assert.Error(t, err, "a string over 255 bytes was read")
 	_, err = domain.HintDigest(nil)
 	assert.NoError(t, err, "an empty set is a set")
+
+	// A string holding the separator is not two strings (#483).
+	joined, err := domain.HintDigest([]string{"a\x00b"})
+	require.NoError(t, err)
+	split, err := domain.HintDigest([]string{"a", "b"})
+	require.NoError(t, err)
+	assert.NotEqual(t, joined, split, "two sets hashed alike")
 }
 
 // With a hint, the timer ticks at the hint interval and the target is still

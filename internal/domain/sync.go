@@ -140,8 +140,9 @@ func HintDigest(values []string) (string, error) {
 		if len(v) > MaxHintStringLen {
 			return "", Usage("a TXT string of the hint is %d bytes, more than %d", len(v), MaxHintStringLen)
 		}
+		// Length-prefixed, so a string holding a separator is not two.
+		sum.Write(binary.BigEndian.AppendUint32(nil, uint32(len(v)))) //nolint:gosec // bounded by MaxHintStringLen
 		sum.Write([]byte(v))
-		sum.Write([]byte{0})
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
