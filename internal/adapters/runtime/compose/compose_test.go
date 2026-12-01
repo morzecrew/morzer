@@ -211,7 +211,7 @@ func TestUpWaitsOnTheNamedServicesAlone(t *testing.T) {
 
 	var calls []string
 	for _, c := range runner.Calls() {
-		if line := strings.Join(c.Argv, " "); strings.Contains(line, " up ") {
+		if line := strings.Join(c.Argv, " "); strings.Contains(line, " up ") && !strings.Contains(line, "--dry-run") {
 			calls = append(calls, line)
 		}
 	}

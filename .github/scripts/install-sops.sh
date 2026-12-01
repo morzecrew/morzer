@@ -14,8 +14,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Retried: the release download answers 504 for minutes at a time, and every
-# job that runs the suite starts here.
-fetch() { curl -fsSL --retry 5 --retry-delay 10 -o "$1" "$2"; }
+# job that runs the suite starts here. It has also answered 618, which curl
+# does not count as transient, so every error is retried.
+fetch() { curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$1" "$2"; }
 fetch "$work/sops" "${base}/sops-v${version}.linux.amd64"
 fetch "$work/checksums.txt" "${base}/sops-v${version}.checksums.txt"
 

@@ -1,0 +1,156 @@
+# network-shared · #476, a change to a network shared with a service it does not re-create always fails
+
+On branch `network-shared` from `main` at `5ee79778`. Fixes #476: a
+parameter whose `services` names only some of the services on a network whose
+options it changes is re-created with `up --force-recreate <services>`, and
+Compose stops and disconnects only those before removing the network, so a
+container of another service of the project keeps it in use and the change
+can never be applied. No RFC governs it; the decisions it needs were put to
+the author with the plan and ruled on 2026-12-01.
+
+**Drift count: 0.**
+
+| Class | Test | Meaning |
+|---|---|---|
+| `discovery` | Could not have been known before code existed | Healthy — the spec was right to be silent |
+| `spec-gap` | Could have been known; the spec was silent or at the wrong altitude | The design process missed something |
+| `drift` | The spec covered it and it was built otherwise anyway | **A defect** |
+| `irreducible` | No amount of design settles it | Stop and spike |
+
+## Plan, 2026-12-01
+
+**Step 0, measured before any code.** On Docker: two services on `egress`,
+an `up --force-recreate` of one of them with `egress`'s options changed
+fails on the other's endpoint; the same up naming both gets through; the dry
+run of the one names the network; and the undo still recovers.
+
+| File | Change |
+|---|---|
+| `internal/adapters/runtime/compose/compose.go`, `networks.go` | An `Up` of named services whose dry run re-creates a network also names every service declaring that network; the refusal check and the reconnect use the same widened list. |
+| Tests | Unit tests on the widening; a docker test of a change naming one of two services on a changed network. |
+| `pages/docs`, `CHANGELOG.md` | The parameters reference; `### Fixed`. |
+
+### Decisions this plan needs
+
+1. Where the widening lives. Lean: the Compose adapter's `Up`, so every
+   caller is covered; the plan step keeps naming the parameter's services.
+2. Which services. Lean: every service declaring the network, the set
+   Compose itself stops for a full up.
+3. PRs. Lean: this one alone; #477 is its own.
+
+### Rulings, 2026-12-01
+
+The author ruled "record leans" on 2026-12-01, so each lean stands.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T01:14:46Z
+attempt: 1
+claim: an up of named services whose dry run re-creates a network leaves the project's other services on it attached, so Compose cannot remove the network and the change always fails
+evidence: logs/network-change.md:290
+action: decided
+proposal: ASSUMED — the Compose adapter's Up widens named services to every service declaring a network the up would re-create, as Compose does for a full up; the refusal check and the reconnect use the widened list; the plan step keeps naming the parameter's services, and the docs say why the others restart too
+```
+
+**Drift count: 0.**
+
+## Step 0, measured 2026-12-01
+
+Docker 29.7.2, Compose 5.5.1. A throwaway project, `mz476a`: `gate` on
+`egress`, `edge` on `edge` and `egress`, each network's MTU from its own
+variable, both at 1400.
+
+- **The dry run of the one service names the network.** `COMPOSE_PROGRESS=json
+  docker compose --dry-run up -d gate` at `egress` 1450 writes
+  `{"id":"Network mz476a_egress","status":"Working","text":"Removing"}` and
+  `…"Done","text":"Removed"}`; with only `edge`'s MTU changed it names no
+  network, since `gate` does not use it.
+- **The change fails on the other service's endpoint.** `up -d
+  --force-recreate gate` at 1450 fails with `error while removing network:
+  network mz476a_egress has active endpoints (name:"mz476a-edge-1" …)`;
+  `egress` stays at 1400, `gate` is exited and on no network, `edge` runs
+  on both.
+- **The undo still recovers.** `up -d --force-recreate gate` at 1400: `gate`
+  runs on `egress` with its aliases `mz476a-gate-1,gate`; the network never
+  diverged at the old value, since its removal failed.
+- **Naming both gets through.** `up -d --force-recreate gate edge` at 1450:
+  both run, `egress` at 1450, `edge` still 1400.
+- **Compose 2.38.2 selects the same way**, read from its source at `v2.38.2`:
+  a named up keeps the named services and their dependencies
+  (`cmd/compose/compose.go:365`, `project.WithSelectedServices(services)`),
+  drops the networks no selected service uses
+  (`:371`, `WithoutUnnecessaryResources()`), and `removeDivergedNetwork`
+  stops and disconnects only the selected services declaring the network
+  (`pkg/compose/create.go:1416-1449`). Its dry run reports the removal as
+  `Removed`, which the parser reads since #475.
+
+### Decisions building it needs
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T01:18:38Z
+attempt: 1
+claim: a service added for one network may declare another network the up re-creates, whose other services then hold it in use; and Up and the check are separate port calls, so one dry run cannot serve both without state kept between them
+evidence: internal/adapters/runtime/compose/networks.go:28
+action: decided
+proposal: ASSUMED — refines the ruling: the widening repeats the dry run with the widened services until it adds none, bounded by the project's services; Up and NetworkAttachments each run it, so a checked start runs the dry run twice; a dry run that fails leaves an Up as named, as #475 leaves the check; the wait for named services waits for the widened ones too
+```
+
+**Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `recreating` in the Compose adapter: the dry run of an up of the named
+  services, and while it re-creates a network a service not yet named
+  declares (`config --format json`), that service is added and the dry run
+  asked again; named none, nothing is widened. `NetworkAttachments` inspects
+  the networks the widened up re-creates. `Up` brings up, reconnects, checks
+  image mounts for and waits on the widened services; a dry run that fails
+  leaves it as named.
+- Red first: `TestUpWidensToEveryServiceOnANetworkItReCreates`,
+  `TestUpWidensUntilNoServiceIsAdded` and
+  `TestNetworkAttachmentsSeesWhatTheWidenedUpReCreates` failed before the
+  change, the last only once it also asserted which networks were inspected;
+  it had passed on the fake's fixed answer. The docker test
+  `TestAChangeNamingOneServiceReCreatesTheOthersOnItsNetwork` failed with
+  `network …_egress has active endpoints (name:"…-edge-1" …)`.
+  `TestUpWaitsOnTheNamedServicesAlone` counted the dry run as an up; it now
+  leaves it out.
+- Eight sabotage runs, each red, each file restored from git: no service ever
+  added, `Up` ignoring the widening (the unit tests and the docker test), a
+  single dry run, the wait kept to the named services, a failed dry run
+  failing the up, the whole project dry-run, and the reconnect kept to the
+  named services. Ignoring the widening first left
+  `TestUpWidensUntilNoServiceIsAdded` green, because the dry run's own command
+  line named every service; the up it checks is forced now, and it goes red.
+- `go vet` with and without the docker tag, `go test ./...`, golangci-lint
+  (0 issues; with the docker tag, only the `contextcheck` findings already in
+  `prune_images_docker_test.go`, `env_delivery_docker_test.go` and the
+  `docker` helper's callers in `network_change_docker_test.go`),
+  `just docs-check` (52 pages, 184 checks), runtimecheck (19 known mentions,
+  0 runtime branches) and the changelog validator (220) pass. With the docker
+  tag, the Compose runtime contracts, `TestComposeUp*` and every network test
+  pass against Docker 29.7.2 and Compose 5.5.1. Compose 2.38.2 is read from its
+  source, not run.
+
+**Drift count: 0.**
+
+## Review of #478, 2026-12-01
+
+- The widening's dry runs share one two-minute bound, so a project whose
+  networks chain through many services cannot add a full timeout per round
+  before the start.
+- A `compose config` that fails, or prints nothing that parses, is an error
+  rather than a configuration that adds no service: the check reports it and
+  the start goes ahead with the services it was named, as with a dry run that
+  fails. `TestAnUnreadableConfigurationIsNoAnswer` failed before.
+- Services of a profile the installation does not run are not in `compose
+  config`, and are not running either: every command carries the
+  installation's profiles (`internal/adapters/runtime/compose/compose.go:104-106`),
+  and a profile change converges first (`internal/lifecycle/ops/config_apply.go:557`).
+
+**Drift count: 0.**

@@ -200,6 +200,25 @@ func TestAReconnectedContainerGetsItsAliasesBack(t *testing.T) {
 	assertRunningWithItsVolume(t, ctx, rt, cfg, project)
 }
 
+// A change that names one of the services on a network it re-creates: Compose
+// stops only that one before removing the network, and the other service on
+// it kept the removal failing every time. The others on it are re-created with
+// it (#476).
+func TestAChangeNamingOneServiceReCreatesTheOthersOnItsNetwork(t *testing.T) {
+	rt, cfg := networkChangeProject(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	project := cfg.Options["project"]
+	writeAnonymous(t, ctx, project)
+
+	changed := withMTU(cfg, "1450")
+	require.NoError(t, rt.Up(ctx, changed, ports.UpOptions{
+		Services: []string{"gate"}, Wait: true, ForceRecreate: true,
+	}))
+	assert.Equal(t, "1450", mtu(t, project+"_egress"))
+	assertRunningWithItsVolume(t, ctx, rt, changed, project)
+}
+
 func writeAnonymous(t *testing.T, ctx context.Context, project string) {
 	t.Helper()
 	docker(t, "exec", project+"-gate-1", "sh", "-c", "echo kept > /data/f")

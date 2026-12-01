@@ -542,18 +542,28 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	waitNamed := len(wait) > 0 && len(opts.Services) > 0
 
+	// Named services bring up every service on a network they re-create
+	// (#476). A Compose that cannot tell brings up what it was named, as it
+	// did before.
+	services := opts.Services
+	if len(services) > 0 {
+		if widened, _, err := r.recreating(ctx, cfg, services); err == nil {
+			services = widened
+		}
+	}
+
 	// A container reconnected by hand has none of the aliases or addresses
 	// Compose gives its endpoint, and an up that keeps it keeps it so; a
 	// re-create puts them back and keeps its anonymous volumes.
 	force := opts.ForceRecreate
-	if opts.Reconnect && r.reconnect(ctx, cfg, opts.Services) {
+	if opts.Reconnect && r.reconnect(ctx, cfg, services) {
 		force = true
 	}
 
 	// A forced re-create of the whole project replaces every container
 	// already. One of named services does not re-create what they depend on.
-	if !force || len(opts.Services) > 0 {
-		if err := r.recreateLostImageMounts(ctx, cfg, opts.Services, ""); err != nil {
+	if !force || len(services) > 0 {
+		if err := r.recreateLostImageMounts(ctx, cfg, services, ""); err != nil {
 			return err
 		}
 	}
@@ -568,7 +578,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if force {
 		argv = append(argv, "--force-recreate")
 	}
-	argv = append(argv, opts.Services...)
+	argv = append(argv, services...)
 
 	timeout := opts.WaitTimeout
 	if timeout > 0 {
@@ -582,7 +592,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 		return err
 	}
 	argv = r.args(cfg, "up", "--detach", "--no-deps", "--no-build", "--pull", "never")
-	argv = append(append(argv, wait...), opts.Services...)
+	argv = append(append(argv, wait...), services...)
 	return r.up(ctx, cfg, timeout, argv)
 }
 
