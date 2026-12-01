@@ -8,6 +8,7 @@ import (
 	osexec "os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,4 +91,30 @@ func TestQuadletReportsAContainerThatIsNotTheInstallationsOnAChangingNetwork(t *
 	got, err = rt.NetworkAttachments(ctx, withNetworkMTU(cfg, "1400"), nil)
 	require.NoError(t, err)
 	assert.Empty(t, got, "a network that does not change reported what is on it")
+}
+
+// A one-shot that finds its network gone has the network unit create it from
+// the values the units read, which only an Up writes; the label it carries
+// says so, and the next Up with the new values re-creates it (#477).
+func TestQuadletANetworkAOneShotCreatesIsReCreatedByTheNextUp(t *testing.T) {
+	rt, cfg, mtu := networkPodmanProject(t)
+	ctx := context.Background()
+	require.NoError(t, rt.Up(ctx, withNetworkMTU(cfg, "1400"), ports.UpOptions{Wait: true}))
+	require.NoError(t, rt.Stop(ctx, cfg, nil, 30*time.Second))
+	network := "systemd-" + cfg.Product + "-net"
+	for _, argv := range [][]string{
+		{"systemctl", "--user", "stop", cfg.Product + "-net-network.service"},
+		{"podman", "network", "rm", network},
+	} {
+		out, err := osexec.Command(argv[0], argv[1:]...).CombinedOutput()
+		require.NoError(t, err, "%s", out)
+	}
+
+	changed := withNetworkMTU(cfg, "1450")
+	_, err := rt.RunOneShot(ctx, changed, "web", ports.RunOptions{Argv: []string{"true"}})
+	require.NoError(t, err)
+	require.Equal(t, "1400", mtu(), "the network unit reads the values an Up wrote")
+
+	require.NoError(t, rt.Up(ctx, changed, ports.UpOptions{Wait: true}))
+	assert.Equal(t, "1450", mtu(), "the network a one-shot created was taken for one created with the new values")
 }

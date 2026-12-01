@@ -103,6 +103,35 @@ func environmentFile(env map[string]string) ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
+// readEnvironmentFile reads back what environmentFile wrote. A file that does
+// not exist holds no values.
+func readEnvironmentFile(path string) (map[string]string, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		name, quoted, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		quoted = strings.TrimSuffix(strings.TrimPrefix(quoted, `"`), `"`)
+		var value strings.Builder
+		for i := 0; i < len(quoted); i++ {
+			if quoted[i] == '\\' && i+1 < len(quoted) {
+				i++
+			}
+			value.WriteByte(quoted[i])
+		}
+		out[name] = value.String()
+	}
+	return out, nil
+}
+
 // dropInFor is the drop-in an installed file gets: the parameter copy for every
 // unit, and for a container its definition hash.
 func dropInFor(u unitFile, parameters, hash, envFile string) []byte {
@@ -189,6 +218,13 @@ func install(dir string, b bundle, env map[string]string, opts installOptions) e
 		}
 		if err := writeFile(parameters, data); err != nil {
 			return domain.RuntimeError(err, "cannot write %s", parameters)
+		}
+	} else {
+		// The units read the copy, which this path leaves as it is, so a
+		// network created now is created from it, and labelled so (#477).
+		var err error
+		if env, err = readEnvironmentFile(parameters); err != nil {
+			return domain.RuntimeError(err, "cannot read %s", parameters)
 		}
 	}
 	for _, u := range b.units {

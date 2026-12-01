@@ -332,6 +332,40 @@ func TestAnInterruptedReCreateStillStartsWhatItStopped(t *testing.T) {
 		"the service stopped for the network stayed down:\n%s", strings.Join(p.calls, "\n"))
 }
 
+// A path that leaves the parameter copy as it is, a one-shot after the first
+// Up, labels a network with the values the copy holds: the network unit reads
+// those, so a network it creates now is created from them (#477).
+func TestANetworkIsLabelledWithTheValuesItsUnitReads(t *testing.T) {
+	dir := t.TempDir()
+	cfg := bundleOf(t, "demo", map[string]string{"demo-net.network": netFile, "demo-web.container": netWeb})
+	b, err := checkBundle(cfg)
+	require.NoError(t, err)
+	old := map[string]string{"MTU": "1400", "ODD": `a "quoted" \back $slash`}
+	require.NoError(t, install(dir, b, old, installOptions{parameters: true, containers: true}))
+
+	require.NoError(t, install(dir, b, map[string]string{"MTU": "1450"}, installOptions{}))
+	u, _ := b.file("demo-net.network")
+	data, err := os.ReadFile(filepath.Join(dir, "demo-net.network.d", dropIn))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "Label="+definitionLabel+"="+definition(u, old, "", nil)+"\n",
+		"the label names values the network unit does not read")
+}
+
+func TestTheParameterCopyReadsBackAsItWasWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), parametersFile)
+	want := map[string]string{"A": "1", "B": `a "quoted" \back $slash`, "C": ""}
+	data, err := environmentFile(want)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+	got, err := readEnvironmentFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	got, err = readEnvironmentFile(filepath.Join(t.TempDir(), "absent"))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
 // withFile adds a file to the configuration's bundle.
 func withFile(t *testing.T, cfg ports.RuntimeConfig, name, text string) ports.RuntimeConfig {
 	t.Helper()
