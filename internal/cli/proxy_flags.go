@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"strings"
 
@@ -58,28 +59,52 @@ func bindProxyLoginFiles(f *pflag.FlagSet, files *[]string) {
 			"--credentials-file is; repeat once per --proxy, an empty file for none")
 }
 
-// readProxyLogins reads one login per file: its first line, user:password,
-// split at the first colon, or none for an empty file. Read like a credentials
-// file, so a /proc/self/fd/N path keeps the password out of argv; a file that
-// is not a login is named with its position, never with what it holds.
+// maxProxyLoginFile bounds a login file as it is read: no login is larger.
+const maxProxyLoginFile = 64 << 10
+
+// readProxyLogins reads one login per file: user:password on one line, split
+// at the first colon, or none for a file that is empty or only whitespace. Read
+// like a credentials file, so a /proc/self/fd/N path keeps the password out of
+// argv; a file that is not a login is named with its position, never with what
+// it holds.
 func readProxyLogins(paths []string) ([]ops.ProxyLogin, error) {
 	logins := make([]ops.ProxyLogin, len(paths))
 	for n, path := range paths {
-		data, err := os.ReadFile(path) //nolint:gosec // a path the operator named
+		text, err := readProxyLoginFile(path, n+1)
 		if err != nil {
-			return nil, domain.Usage("cannot read the proxy login file %s: %v", path, err)
+			return nil, err
 		}
-		line, _, _ := strings.Cut(string(data), "\n")
-		line = strings.TrimRight(line, "\r")
-		if strings.TrimSpace(line) == "" {
+		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		user, password, ok := strings.Cut(line, ":")
-		if !ok || user == "" {
-			return nil, domain.Usage("the proxy login file %s, for --proxy %d, does not hold user:password", path, n+1).
-				WithHint("write the login as user:password on the first line, or leave the file empty for none")
+		// Its line end and blank lines after it aside, the login is the whole
+		// file: a blank first line would otherwise ask the proxy with none.
+		line, rest, _ := strings.Cut(text, "\n")
+		user, password, ok := strings.Cut(strings.TrimSuffix(line, "\r"), ":")
+		if !ok || strings.TrimSpace(user) == "" || strings.TrimSpace(rest) != "" {
+			return nil, domain.Usage("the proxy login file %s, for --proxy %d, does not hold user:password alone", path, n+1).
+				WithHint("write the login as user:password on one line, or leave the file empty for none")
 		}
 		logins[n] = ops.ProxyLogin{Username: user, Password: password}
 	}
 	return logins, nil
+}
+
+// readProxyLoginFile reads a login file through a limit, as it is read rather
+// than by its size, so a pipe is read as a file is.
+func readProxyLoginFile(path string, position int) (string, error) {
+	f, err := os.Open(path) //nolint:gosec // a path the operator named
+	if err != nil {
+		return "", domain.Usage("cannot read the proxy login file %s: %v", path, err)
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxProxyLoginFile+1))
+	if err != nil {
+		return "", domain.Usage("cannot read the proxy login file %s: %v", path, err)
+	}
+	if len(data) > maxProxyLoginFile {
+		return "", domain.Usage("the proxy login file %s, for --proxy %d, is larger than %d KiB, which no login is",
+			path, position, maxProxyLoginFile>>10)
+	}
+	return string(data), nil
 }
