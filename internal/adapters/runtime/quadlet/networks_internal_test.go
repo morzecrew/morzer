@@ -27,12 +27,18 @@ type netPodman struct {
 	rmFails  bool
 	calls    []string
 
-	running     []string // containers running, as `ps --all` and `inspect` read them
-	reloadFails bool     // daemon-reload fails
+	running     []string           // containers running, as `ps --all` and `inspect` read them
+	reloadFails bool               // daemon-reload fails
+	interrupt   context.CancelFunc // cancelled as the removal runs, as Ctrl-C would
 }
 
-func (p *netPodman) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
+func (p *netPodman) Run(ctx context.Context, cmd exec.Command) (exec.Result, error) {
 	line := strings.Join(cmd.Argv, " ")
+	// A command on a cancelled context fails at once, as exec's does.
+	if ctx.Err() != nil {
+		p.calls = append(p.calls, "cancelled: "+line)
+		return exec.Result{}, ctx.Err()
+	}
 	p.calls = append(p.calls, line)
 	args := cmd.Argv[1:]
 	switch {
@@ -46,7 +52,9 @@ func (p *netPodman) Run(_ context.Context, cmd exec.Command) (exec.Result, error
 		return exec.Result{Stdout: "[" + strings.Join(out, ",") + "]"}, nil
 	case slices.Contains(args, "daemon-reload") && p.reloadFails:
 		return exec.Result{}, &exec.ExitError{ExitCode: 1, Stderr: "Failed to reload daemon"}
-
+	case len(args) > 1 && args[0] == "network" && args[1] == "rm" && p.interrupt != nil:
+		p.interrupt()
+		return exec.Result{}, &exec.ExitError{ExitCode: 2, Stderr: "interrupted"}
 	case slices.Equal(args, []string{"network", "ls", "--format", "{{.Name}}"}):
 		var names []string
 		for n := range p.labels {
@@ -303,6 +311,25 @@ func TestUpStartsAgainARenamedServiceWhenItFailsAfterStoppingIt(t *testing.T) {
 				"the renamed service stayed stopped:\n%s", strings.Join(p.calls, "\n"))
 		})
 	}
+}
+
+// Interrupted as the network is removed, the services stopped for it are still
+// started again: the recovery runs on a context the interrupt does not end.
+func TestAnInterruptedReCreateStillStartsWhatItStopped(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := &netPodman{
+		labels:    map[string]string{"systemd-demo-net": "old"},
+		attached:  map[string]string{"systemd-demo-net": "systemd-demo-web\n"},
+		interrupt: cancel,
+	}
+	r, cfg := networkRuntime(t, p)
+
+	require.Error(t, r.Up(ctx, cfg, ports.UpOptions{}))
+	rm := p.index("network rm")
+	require.NotEqual(t, -1, rm)
+	assert.True(t, p.started("demo-web.service", rm),
+		"the service stopped for the network stayed down:\n%s", strings.Join(p.calls, "\n"))
 }
 
 // withFile adds a file to the configuration's bundle.

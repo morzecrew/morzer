@@ -192,10 +192,16 @@ func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, bund
 	return stopped, nil
 }
 
-// startAgain starts the units stopped for a network that could not be
-// re-created, so the failure leaves none of them down, and returns err with
-// any failure to start them.
+// startAgain starts the units a failed Up stopped, so the failure leaves none
+// of them down, and returns err with any failure to start them. It runs on a
+// context of its own, bounded as a unit command is, so an interrupt that ended
+// the Up does not end the recovery too.
 func (r *Runtime) startAgain(ctx context.Context, units []string, err error) error {
+	if len(units) == 0 {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unitTimeout)
+	defer cancel()
 	if startErr := r.unitCommand(ctx, "start", units); startErr != nil {
 		return errors.Join(err, startErr)
 	}
