@@ -190,3 +190,25 @@ proposal: ASSUMED — as attempt 1: the lifecycle passes each schedule's period 
 ```
 
 **Drift count: 0.**
+
+Measured for the review's question whether the default `AccuracySec=1min`
+can still push a short schedule's run past the next: systemd 261, two
+transient user timers on `*:*:0/20` with `RandomizedDelaySec=6` and
+`FixedRandomDelay=yes`, for 170 s. With the default accuracy, 8 runs, each
+20.5 s after the last; with `AccuracySec=6s`, 8 runs, each 20.0 s after the
+last. The default accuracy shifted every run by the same half second and
+pushed none past the next, so the timers keep it.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T12:38:53Z
+attempt: 2
+claim: a review asks whether the default AccuracySec=1min pushes a run of a schedule shorter than about 90 seconds past the next elapse, which would leave the cap's purpose undone
+evidence: `systemd-run --user --on-calendar='*:*:0/20' --timer-property=RandomizedDelaySec=6 --timer-property=FixedRandomDelay=yes /bin/true`, 170 s: 8 runs, gaps 20.5 s each; with AccuracySec=6s, 8 runs, gaps 20.0 s each
+action: decided
+proposal: ASSUMED — the calendar timers keep systemd's default AccuracySec: measured, it shifts every run of a 20-second schedule by the same half second and pushes none past the next
+```
+
+**Drift count: 0.**
