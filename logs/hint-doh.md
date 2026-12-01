@@ -157,3 +157,49 @@ that file no longer has. By the author's ruling of 2026-12-01, that one
 with `git show`; the entry is otherwise as written.
 
 **Drift count: 0.**
+
+## Review of #487, 2026-12-01
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T21:07:06Z
+attempt: 2
+claim: the DoH client follows every redirect, so a resolver, or anything in front of it, can send the query on to a plain http:// address
+evidence: internal/adapters/dnshint/dnshint.go:83
+action: decided
+proposal: ASSUMED — a redirect is followed only to an https:// address, through the same routes; any other is refused and the hint is unreadable
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T21:07:06Z
+attempt: 2
+claim: a failed request's error carries the resolver's whole URL into --verbose output, path and query included, where a resolver's token can sit
+evidence: internal/domain/sync.go:162
+action: decided
+proposal: ASSUMED — sync.hint_resolver refuses a query string and a fragment, which the RFC 8484 GET adds its own to; a path, which some resolvers use for an account, stays allowed; a failed request is reported by its operation, the resolver's host and the cause, never the URL
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T21:07:06Z
+attempt: 2
+claim: the proxy dialer accepts only 200 to CONNECT, where RFC 9110 has any 2xx open the tunnel, so a proxy answering 2xx otherwise is refused on the store's path and the hint's alike
+evidence: internal/adapters/proxydial/proxydial.go:154
+action: decided
+proposal: ASSUMED — CONNECT accepts any 2xx; RFC 0066's store path changes with it, proven by the proxy tests and the docker proxy suite
+```
+
+Corrected citations for the attempt-1 entries of 2026-12-01T20:22:16Z, which
+stay as written: the decision on how an answer is read is
+`internal/adapters/dnshint/dnshint.go:57-141` (`overHTTPS` and `txtAnswers`),
+and the decision on routes is `internal/lifecycle/ops/sync.go:210-225`
+(`lookupHint`).
+
+**Drift count: 0.**
