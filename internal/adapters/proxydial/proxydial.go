@@ -151,7 +151,8 @@ func connect(ctx context.Context, conn net.Conn, route ports.ProxyRoute, login b
 		return err
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	// Any 2xx opens the tunnel (RFC 9110 §9.3.6).
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("the proxy answered %s", resp.Status)
 	}
 	if reader.Buffered() > 0 {
