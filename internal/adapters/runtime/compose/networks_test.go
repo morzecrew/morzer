@@ -27,6 +27,7 @@ const dryRunTwoNetworks = `{"id":"Container demo-edge-1","status":"Working","tex
 func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 	r, runner := newRuntime()
 	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("config --format json", reconnectConfig)
 	runner.OnOutput("network inspect", "demo_edge\tguest\tdemo-edge-1\ndemo_egress\tdemo-edge-1\tdemo-gate-1\n")
 	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\n")
 
@@ -304,6 +305,24 @@ func TestUpWithAFailedDryRunStartsWhatItWasNamed(t *testing.T) {
 	}
 	if !runner.Ran("up --detach --force-recreate gate") || runner.Ran("--force-recreate gate edge") {
 		t.Errorf("want the up of gate alone:\n%s", runner.CommandLines())
+	}
+}
+
+// A configuration it cannot read says nothing about which services share the
+// network, so it is not taken for one that adds none.
+func TestAnUnreadableConfigurationIsNoAnswer(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.OnExit("config --format json", 1, "yaml: line 3: did not find expected key")
+
+	if _, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err == nil {
+		t.Fatalf("the check answered without the configuration:\n%s", runner.CommandLines())
+	}
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach gate") {
+		t.Errorf("want the up of what it was named:\n%s", runner.CommandLines())
 	}
 }
 

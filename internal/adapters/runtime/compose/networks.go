@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -95,7 +96,16 @@ func (r *Runtime) recreating(
 			return services, networks, nil
 		}
 		if declared == nil {
-			declared = declaredNetworks(r.quiet(ctx, cfg, r.args(cfg, "config", "--format", "json")))
+			cmd := r.command(cfg, time.Minute, r.args(cfg, "config", "--format", "json")...)
+			cmd.OnLine = nil
+			res, err := r.runner.Run(ctx, cmd)
+			if err != nil {
+				return services, nil, wrapExit(err, "cannot read which services share a network the start would re-create", "")
+			}
+			if declared = declaredNetworks(res.Stdout); declared == nil {
+				return services, nil, domain.RuntimeError(nil,
+					"cannot read which services share a network the start would re-create: `compose config` printed no configuration")
+			}
 		}
 		added := false
 		for _, service := range slices.Sorted(maps.Keys(declared)) {
