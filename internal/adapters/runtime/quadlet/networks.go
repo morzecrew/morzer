@@ -35,7 +35,7 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, err
 	}
-	changed, err := r.changedNetworks(ctx, b, cfg.Env)
+	changed, err := r.changedNetworks(ctx, b, before, cfg.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -57,13 +57,19 @@ type changedNetwork struct {
 // 0). One created without the definition label counts as changed, and so does
 // one created from a declared file under a name the file no longer gives: its
 // unit would never create the new one. That one is found by the file it was
-// created from, so a rename that failed half-way is found again (round 6).
-func (r *Runtime) changedNetworks(ctx context.Context, b bundle, env map[string]string) ([]changedNetwork, error) {
-	declared, files := map[string]unitFile{}, map[string]unitFile{}
+// created from, so a rename that failed half-way is found again (round 6), and
+// by the name the installed file gave it, for one created before the label
+// (round 7).
+func (r *Runtime) changedNetworks(ctx context.Context, b, before bundle, env map[string]string) ([]changedNetwork, error) {
+	declared, files, renamed := map[string]unitFile{}, map[string]unitFile{}, map[string]unitFile{}
 	for _, u := range b.units {
-		if u.kind == kindNetwork {
-			declared[networkName(u)] = u
-			files[u.name] = u
+		if u.kind != kindNetwork {
+			continue
+		}
+		declared[networkName(u)] = u
+		files[u.name] = u
+		if old, ok := before.file(u.name); ok && networkName(old) != networkName(u) {
+			renamed[networkName(old)] = u
 		}
 	}
 	if len(declared) == 0 {
@@ -79,7 +85,9 @@ func (r *Runtime) changedNetworks(ctx context.Context, b bundle, env map[string]
 	}
 	var names []string
 	for _, name := range strings.Fields(res.Stdout) {
-		if _, ok := declared[name]; ok {
+		_, isDeclared := declared[name]
+		_, isRenamed := renamed[name]
+		if isDeclared || isRenamed {
 			names = append(names, name)
 		}
 	}
@@ -103,6 +111,8 @@ func (r *Runtime) changedNetworks(ctx context.Context, b bundle, env map[string]
 				out = append(out, changedNetwork{unit: u, name: name})
 			}
 		} else if u, ok := files[file]; ok {
+			out = append(out, changedNetwork{unit: u, name: name})
+		} else if u, ok := renamed[name]; ok {
 			out = append(out, changedNetwork{unit: u, name: name})
 		}
 	}

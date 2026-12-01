@@ -431,6 +431,18 @@ func TestARetryAfterAFailedRenameStillFindsTheOldNetwork(t *testing.T) {
 		strings.Join(p.calls[failed+1:], "\n"))
 }
 
+// A network created before networks carried the file they come from is still
+// found under the name its installed file gave it (round 7).
+func TestUpReCreatesARenamedNetworkCreatedWithoutTheFileLabel(t *testing.T) {
+	p := &netPodman{attached: map[string]string{"demo-old-net": "systemd-demo-web\n"}}
+	r, cfg := renamedNetworkRuntime(t, p)
+	p.files = nil
+
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	assert.NotEqual(t, -1, p.index("network rm demo-old-net"),
+		"the network under its old name was not found:\n%s", strings.Join(p.calls, "\n"))
+}
+
 // withFile adds a file to the configuration's bundle.
 func withFile(t *testing.T, cfg ports.RuntimeConfig, name, text string) ports.RuntimeConfig {
 	t.Helper()
