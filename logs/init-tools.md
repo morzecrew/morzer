@@ -64,3 +64,19 @@ proposal: ASSUMED — a sops that cannot be run is reported as not installed or 
 ```
 
 **Drift count: 0.**
+
+## Build, attempt 1, before the code
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T21:24:42Z
+attempt: 1
+claim: the rulings put the tool checks before init's first step and say nothing of --dry-run, which runs no step, or --repair, which runs on an installation that exists
+evidence: internal/lifecycle/ops/init.go:311
+action: decided
+proposal: ASSUMED — the checks run in every mode, after init's own argument checks and before it takes the lock: a dry run that would be refused says so, and a repair re-encrypts the secret state with the same sops; a check that only warns refuses nothing
+```
+
+**Drift count: 0.**
