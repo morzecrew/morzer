@@ -21,6 +21,8 @@ import (
 type netPodman struct {
 	labels   map[string]string // network to its definition label; present means it exists
 	attached map[string]string // network to `ps --filter network=` output
+	late     string            // a container that attaches after the first listing
+	listed   int
 	rmFails  bool
 	calls    []string
 }
@@ -43,7 +45,12 @@ func (p *netPodman) Run(_ context.Context, cmd exec.Command) (exec.Result, error
 		}
 		return exec.Result{Stdout: strings.Join(out, "\n") + "\n"}, nil
 	case len(args) > 2 && args[0] == "ps" && args[2] == "--filter":
-		return exec.Result{Stdout: p.attached[strings.TrimPrefix(args[3], "network=")]}, nil
+		p.listed++
+		out := p.attached[strings.TrimPrefix(args[3], "network=")]
+		if p.late != "" && p.listed > 1 {
+			out += p.late + "\n"
+		}
+		return exec.Result{Stdout: out}, nil
 	case len(args) > 1 && args[0] == "network" && args[1] == "rm" && p.rmFails:
 		return exec.Result{}, &exec.ExitError{ExitCode: 2, Stderr: `Error: "systemd-demo-net" has associated containers with it`}
 	}
@@ -138,7 +145,25 @@ func TestUpRefusesAnotherContainerOnTheNetworkBeforeStoppingAnything(t *testing.
 	err := r.Up(context.Background(), cfg, ports.UpOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "guest on systemd-demo-net")
-	for _, verb := range []string{"--user stop ", "--user start ", "--user restart ", "network rm"} {
+	for _, verb := range []string{"daemon-reload", "--user stop ", "--user start ", "--user restart ", "network rm"} {
+		assert.Equal(t, -1, p.index(verb), "%q ran:\n%s", verb, strings.Join(p.calls, "\n"))
+	}
+}
+
+// One that attaches between that check and the re-create is seen by the look
+// taken before the stops, and refuses it with nothing stopped.
+func TestUpRefusesAContainerThatAttachesBeforeTheStops(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"systemd-demo-net": "old"},
+		attached: map[string]string{"systemd-demo-net": "systemd-demo-web\n"},
+		late:     "guest",
+	}
+	r, cfg := networkRuntime(t, p)
+
+	err := r.Up(context.Background(), cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "guest on systemd-demo-net")
+	for _, verb := range []string{"--user stop ", "--user start ", "network rm"} {
 		assert.Equal(t, -1, p.index(verb), "%q ran:\n%s", verb, strings.Join(p.calls, "\n"))
 	}
 }
