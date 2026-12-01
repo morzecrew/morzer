@@ -2517,6 +2517,12 @@ name could not run them.</p>
   start creates it again from the same unit and the values it was last
   applied with. Keep data in named volumes or bind mounts: anything written
   inside a container is gone at its next stop.</li>
+<li><strong>A changed network is created again.</strong> Quadlet creates a network once and
+  keeps it, whatever its <code>.network</code> file says later. So when the file or a
+  value it names changes, its containers are stopped, the network removed and
+  created again, and the containers started. A container that is not the
+  installation's on it refuses the change first; see
+  <a href="../../reference/parameters/#a-network-another-projects-container-is-on">parameters</a>.</li>
 <li><strong>A one-shot</strong>, a migration or a task, runs as a copy of its service's unit,
   with a container of its own beside the running service.</li>
 <li><strong>A release can carry its images in the bundle.</strong> <code>init</code> and <code>update</code> load

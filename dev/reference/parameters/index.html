@@ -3371,8 +3371,11 @@ network and disconnected its containers. So before anything starts, Compose is
 asked which networks the change re-creates, and a change that would re-create
 one with such a container already on it is refused, naming the container and the
 network. No container is touched. Disconnect it with <code>docker network disconnect
-&lt;network&gt; &lt;container&gt;</code> and run the change again. <code>apply</code>, <code>update</code>, <code>rollback</code>
-and <code>task run</code> refuse the same way. A Compose that cannot answer is not asked,
+&lt;network&gt; &lt;container&gt;</code> and run the change again. A one-off run of the
+installation on such a network, a migration, a task or a <code>docker compose run</code>,
+refuses the change too, named as the installation's: do not disconnect it, but
+wait for it to finish. <code>apply</code>, <code>update</code>, <code>rollback</code> and <code>task run</code> refuse the
+same way. A Compose that cannot answer is not asked,
 and the change goes ahead.</p>
 <p>The check sees only what is attached when it runs, so a change can still fail
 part-way: a container can attach after it, or the change can fail for another
@@ -3380,8 +3383,16 @@ reason. The undo of <code>config set</code> and of <code>update</code> then firs
 container to every existing network its service declares that it is not on,
 and re-creates the services with the old values. Each container is replaced
 with its volumes, as any re-create replaces it.</p>
-<p>Under Quadlet a network keeps the options it was created with: a changed
-<code>.network</code> file does not re-create it, so nothing is refused.</p>
+<p>Under Quadlet, a network whose <code>.network</code> file or the values it names changed
+is re-created the same way. Its containers are stopped, the network removed and
+created again, and the containers started, whichever services the change names.
+Podman refuses to remove a network another container is on, running or only
+created, so a change that would re-create one with such a container on it is
+refused before anything stops, naming both. Remove it, or disconnect it with
+<code>podman network disconnect &lt;network&gt; &lt;container&gt;</code>, and run the change again.
+A migration or a task of the installation running on the network refuses it
+the same way, and is never stopped for it: run the change again once it has
+finished.</p>
 <h3 id="a-value-an-older-release-left-behind">A value an older release left behind<a class="headerlink" href="#a-value-an-older-release-left-behind" title="Permanent link">&para;</a></h3>
 <p>A release that drops a parameter leaves its recorded value bound to nothing.
 That is the vendor's decision, so it is reported rather than refused:
