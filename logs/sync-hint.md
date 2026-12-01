@@ -1,0 +1,110 @@
+# sync-hint · #482, a DNS hint so a machine lists the sync target only when something changed
+
+On branch `sync-hint` from `main` at `b523ba27`. Implements #482: a machine
+following a desired state (RFC 0057) reads a TXT record before each sync cycle
+and lists the target only when the record's set of strings changed, or when
+the last listing is older than `sync.interval` (the safety poll). The
+publisher changes the record after each publish; morzer never writes it and
+never interprets it. It is for 0.21.0, after 0.20.0 ships. The decisions it
+needs were put to the author with the plan and ruled on 2026-12-01.
+
+**Drift count: 0.**
+
+| Class | Test | Meaning |
+|---|---|---|
+| `discovery` | Could not have been known before code existed | Healthy — the spec was right to be silent |
+| `spec-gap` | Could have been known; the spec was silent or at the wrong altitude | The design process missed something |
+| `drift` | The spec covered it and it was built otherwise anyway | **A defect** |
+| `irreducible` | No amount of design settles it | Stop and spike |
+
+## Plan, 2026-12-01
+
+What #482 asks, less DNS over HTTPS (decision 3):
+
+- `sync.hint` (a DNS name), `sync.hint_interval` (how often the hint is read),
+  `sync.hint_spread` (default 30 s), validated and cleared like the other
+  `sync.*` settings; `sync.hint_resolver` refused until the follow-up.
+- With a hint set, the sync timer fires every `sync.hint_interval`. A cycle
+  reads the TXT set through the system resolver, at most 8 strings of at most
+  255 bytes, else unreadable, and then:
+  - the set changed: waits a random delay of up to `sync.hint_spread`, then
+    runs the normal cycle;
+  - the set is unchanged and the last listing is younger than `sync.interval`:
+    stops with no request to the target;
+  - the last listing is older than `sync.interval`: runs the normal cycle, the
+    safety poll.
+- An unreadable hint is an unchanged one, noted with `--verbose`, and never
+  fails a cycle; `doctor` warns when no hint was read for three
+  `sync.interval`s.
+- The fleet row: `sync.hint` (the name or empty), `sync.last_hint` (when the
+  set last changed), `sync.hint_state` (`ok`, `unreadable` or `off`). No hint
+  value is published.
+- launchd: `StartInterval` is `sync.hint_interval` with a hint set.
+
+| File | Change |
+|---|---|
+| `internal/domain` | The settings on `SyncConfig`; `sync.last_list` and the hint state beside the applied and refused serials; installation schema 26; the fleet row fields, fleet schema 6. |
+| `internal/lifecycle/ops/sync.go`, `settings.go`, `doctor.go`, `fleet_publish.go` | The cycle, the settings, the check, the row. |
+| A resolver port and adapter | TXT through `net.Resolver`, bounded; a fake. |
+| `internal/adapters/supervisor/systemd`, `launchd` | The sync timer's period and delay from the hint interval. |
+| Tests, `pages/docs`, `CHANGELOG.md` | Unit and suite tests; the sync and fleet references; `### Added`. |
+
+### Decisions this plan needs
+
+1. Which release. Lean: 0.21.0, after 0.20.0: installation schema 26 and
+   fleet row schema 6, rather than reopening 0.20.0's prepared release and
+   its Mac acceptance.
+2. A design document. Lean: this plan and log, with a proposed RFC 0057 row
+   recording that a DNS read is pull, rather than a new RFC.
+3. DNS over HTTPS through the proxies. Lean: its own follow-up PR; the first
+   cut resolves through the system resolver, and `sync.hint_resolver` is
+   refused until then.
+4. Where the state lives. Lean: beside sync's applied and refused serials in
+   installation state, `sync.last_list` and a hash of the hint set, never the
+   values.
+5. The spread after a change. Lean: a sleep inside the cycle, before it takes
+   the lock, so a waiting machine never holds an operator up.
+6. The timer's delay with a hint set. Lean: a third of `sync.hint_interval`,
+   as `sync.interval` gets today; the spread after a change is on top.
+
+### Rulings, 2026-12-01
+
+The author ruled "agreed with leans" on 2026-12-01, so each lean stands.
+
+```divergence
+decision: 1
+grade: LOCKED
+kind: resolved
+at: 2026-12-01T11:59:07Z
+attempt: 1
+claim: RFC 0057 decision 1 locks pull only, nothing on a managed machine listening and nothing outside it acting on it; a DNS TXT read the machine makes itself is a pull, of something cheaper than a LIST, and only decides when to list
+evidence: rfcs/0057-desired-state-an-installation-pulls-and-applies-to-itself.md:812
+action: decided
+proposal: LOCKED — unchanged; proposed row: a hint read by the machine from DNS, which decides only when to list and carries no content, is a pull under decision 1 (#482, ruled by the author 2026-12-01)
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T11:59:07Z
+attempt: 1
+claim: every sync cycle starts with a recursive listing of the target, so latency equals sync.interval and a short interval is a LIST per machine per interval in the store's log
+evidence: internal/lifecycle/ops/sync.go:251
+action: decided
+proposal: ASSUMED — a TXT hint at sync.hint, read through the system resolver every sync.hint_interval, decides whether to list: a changed set lists after a random spread of up to sync.hint_spread, an unchanged one lists only once the last listing is older than sync.interval; an unreadable hint counts as unchanged and never fails a cycle; DNS over HTTPS through the proxies is a follow-up, and sync.hint_resolver is refused until it lands
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T11:59:07Z
+attempt: 1
+claim: the hint adds installation state and fleet row fields, and 0.20.0 is prepared with installation schema 25 and fleet row schema 5
+evidence: internal/domain/installation.go:137
+action: decided
+proposal: ASSUMED — for 0.21.0: installation schema 26 for the hint settings, sync.last_list and the hash of the last hint set (never its values); fleet row schema 6 for sync.hint, sync.last_hint and sync.hint_state; the spread is a sleep before the cycle takes the lock; the timer's delay is a third of sync.hint_interval
+```
+
+**Drift count: 0.**
