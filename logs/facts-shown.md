@@ -166,3 +166,106 @@ proposal: ASSUMED — a facts run's failure says its output is kept from the scr
   220 problems, as before; log-check OK.
 
 **Drift count: 0.**
+
+## Review round 1, 2026-12-01
+
+PR #496: 12 threads and 4 nitpicks. Checked against the code before acting;
+the entries below are the decisions the fixes need.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: the live view hands each event to the program on the event bus's own goroutine, and waits there for the finished view to exit before opening the next, so a slow terminal stalls the operation that published the event
+evidence: internal/ui/tty/run.go:134
+action: decided
+proposal: ASSUMED — events go into a queue the view drains on a goroutine of its own, so publishing never waits on the terminal; Run returns once the queue is drained and the last view has exited, and warnings held for after a view are printed then whether or not a view failed
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: the claim that an earlier view's input reader outlives it and can take a Ctrl-C meant for the next does not hold for Bubble Tea 1.3.10: a program's shutdown cancels its reader and waits for its read loop before Run returns, and the next view starts only after that
+evidence: internal/ui/tty/run.go:93
+action: decided
+proposal: ASSUMED — no change to how input is read; a test sends Ctrl-C while the second view is on screen and requires the cancel to arrive
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: the installation is read before the facts lock, and the run counts as ran when the task's operation never started, as when a stop lands between the check and the task and the task refuses it; that refusal is then recorded as the row's facts_problem
+evidence: internal/lifecycle/ops/facts.go:111
+action: decided
+proposal: ASSUMED — the facts lock is taken first and the installation read under it; ran means the task's operation started; a task refused because the installation was stopped meanwhile gives way, ran false, and records nothing, while any other refusal before the task starts stays a facts_problem
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: an interrupt during the signing or while waiting for the deployment lock to record yields a signing or recording problem and two warnings
+evidence: internal/lifecycle/ops/facts.go:214
+action: decided
+proposal: ASSUMED — a cancelled context after the task, at any phase, is one interruption: nothing is recorded and one warning says the run was interrupted and the previous facts stay
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: facts made for a recipient or release that changed while the task ran are discarded, and the run is still reported ok
+evidence: internal/lifecycle/ops/facts.go:165
+action: decided
+proposal: ASSUMED — ok false, problem "the recipient or the release changed while the task ran", and a warning that these facts were not kept; nothing is recorded, as before
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: the facts run's hint names task run without --output, which keeps stdout from the screen, and a terminal shows a step's message without its hint, so the remedy reaches nobody there
+evidence: internal/lifecycle/ops/task.go:428
+action: decided
+proposal: ASSUMED — the hint names task run with --output, and the warning for a task that exited non-zero carries the same remedy; plain output shows both
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: problem is left out of facts when the run succeeded, while the ruling and the changelog name four fields
+evidence: internal/lifecycle/ops/facts.go:47
+action: decided
+proposal: ASSUMED — problem is always present, empty when ok, matching the ruling's four fields
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T23:06:55Z
+attempt: 1
+claim: no in-process harness can run sync now --json through a document's apply and a facts task: clitest never completes an apply without a container runtime
+evidence: internal/cli/sync.go:70
+action: decided
+proposal: ASSUMED — the command's result is built by a function of its own, and a cli test drives that function through finish and the envelope; a full sync now --json run stays unverified in-process
+```
+
+**Drift count: 0.**
