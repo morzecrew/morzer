@@ -179,3 +179,53 @@ func TestNoOptionsAtAllStillRunsTheWork(t *testing.T) {
 type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("terminal closed") }
+
+// An operation that starts after the previous one finished, as the facts run
+// follows an apply, is drawn in a view of its own rather than lost (#490).
+func TestAnOperationThatFollowsAnotherIsShown(t *testing.T) {
+	bus := events.NewBus()
+	var out lockedBuffer
+
+	tty.Run(tty.Options{
+		Output:    &out,
+		Input:     pipeInput(t),
+		Theme:     theme.New(false, false),
+		Subscribe: func(s events.Sink) func() { return bus.Subscribe(s) },
+	}, func() {
+		bus.Publish(events.OperationStarted("op-1", domain.OpTypeApply, "apply demo", []string{"a"}, false))
+		bus.Publish(events.StepStarted("op-1", "a", "start services", 0, 1))
+		bus.Publish(events.StepFinished("op-1", "a", domain.StepSucceeded, time.Millisecond, nil))
+		bus.Publish(events.OperationFinished("op-1", domain.OpTypeApply, domain.StatusSucceeded, time.Millisecond, nil))
+
+		bus.Publish(events.OperationStarted("op-2", domain.OpTypeTask, "run task facts", []string{"b"}, false))
+		bus.Publish(events.StepStarted("op-2", "b", "run the facts task", 0, 1))
+		bus.Publish(events.StepFinished("op-2", "b", domain.StepSucceeded, time.Millisecond, nil))
+		bus.Publish(events.OperationFinished("op-2", domain.OpTypeTask, domain.StatusSucceeded, time.Millisecond, nil))
+	})
+
+	drawn := out.String()
+	if !bytes.Contains([]byte(drawn), []byte("apply demo")) {
+		t.Fatalf("the first operation was not drawn:\n%s", drawn)
+	}
+	if !bytes.Contains([]byte(drawn), []byte("run task facts")) {
+		t.Errorf("the operation that followed was not drawn:\n%s", drawn)
+	}
+}
+
+// lockedBuffer is a buffer two programs can write in turn.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}

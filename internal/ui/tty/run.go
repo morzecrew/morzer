@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -52,22 +53,17 @@ type Options struct {
 
 // Run attaches the live view to the bus, runs work, and tears the view down.
 //
-// The program lives for the operation and no longer. Everything outside one --
+// A program lives for one operation and no longer. Everything outside one --
 // `status`, an error raised before the engine is reached -- is plain output,
-// and there is no state worth keeping between operations anyway.
+// and there is no state worth keeping between operations anyway. An operation
+// that starts after the previous one finished, as the facts run follows an
+// apply, gets a program of its own, once the finished one has drawn its last
+// frame (#490).
 //
 // This function is why internal/cli does not import Bubble Tea: the whole
 // terminal-program lifecycle lives here, behind an interface made of the
 // event bus and a closure.
 func Run(opts Options, work func()) {
-	program := tea.NewProgram(
-		New(opts.Theme, opts.OnCancel),
-		tea.WithOutput(opts.Output),
-		tea.WithInput(opts.Input),
-	)
-
-	// Once, because it is called both from the goroutine below when the
-	// program dies early and unconditionally once work returns.
 	var once sync.Once
 	handOver := func(err error) {
 		once.Do(func() {
@@ -77,37 +73,65 @@ func Run(opts Options, work func()) {
 		})
 	}
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		final, err := program.Run()
-		if err != nil {
-			handOver(err)
+	var (
+		mu       sync.Mutex
+		program  *tea.Program
+		done     chan struct{}
+		finished bool // the current program's operation has finished
+	)
+	// Set by a program that could not run, without the lock: the sink may
+	// be holding it while it waits for that program to end.
+	var failed atomic.Bool
+	start := func() {
+		program = tea.NewProgram(
+			New(opts.Theme, opts.OnCancel),
+			tea.WithOutput(opts.Output),
+			tea.WithInput(opts.Input),
+		)
+		done = make(chan struct{})
+		p, d := program, done
+		go func() {
+			defer close(d)
+			final, err := p.Run()
+			if err != nil {
+				failed.Store(true)
+				handOver(err)
+				return
+			}
+			if m, ok := final.(*Model); ok && m.forceQuit {
+				os.Exit(domain.ExitInterrupted)
+			}
+		}()
+	}
+	start()
+
+	sink := events.SinkFunc(func(e events.Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		if failed.Load() {
 			return
 		}
-		// The second Ctrl-C's force quit. Exiting here rather than in
-		// the model means Run has returned -- Bubble Tea has restored
-		// the terminal -- so the operator's shell comes back cooked
-		// instead of raw with no echo.
-		if m, ok := final.(*Model); ok && m.forceQuit {
-			os.Exit(domain.ExitInterrupted)
+		if e.Kind == events.KindOperationStarted && finished {
+			// The finished view draws its last frame first, so the two
+			// never share the screen.
+			<-done
+			start()
+			finished = false
 		}
-	}()
-
-	// p.Send is a no-op once the program has exited, so a late event -- or
-	// one arriving after a display failure -- cannot panic the sink.
-	unsubscribe := opts.Subscribe(Subscribe(program))
+		if e.Kind == events.KindOperationFinished {
+			finished = true
+		}
+		Subscribe(program).Handle(e)
+	})
+	unsubscribe := opts.Subscribe(sink)
 	work()
 	unsubscribe()
 
-	// The model quits itself on operation.finished. This covers the paths
-	// that never emit one -- a lock timeout, a preflight refusal, a bundle
-	// that failed verification -- so a failure before the engine starts
-	// cannot leave a program running with nothing to draw.
-	program.Quit()
-	<-done
+	mu.Lock()
+	p, d := program, done
+	mu.Unlock()
+	p.Quit()
+	<-d
 
-	// Whatever comes next -- the result summary, the error, the next
-	// command in the shell -- belongs to the plain path again.
 	handOver(nil)
 }
