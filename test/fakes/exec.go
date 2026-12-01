@@ -95,6 +95,20 @@ func (s *Scripted) OnExit(match string, code int, stderr string) *Scripted {
 	return s
 }
 
+// OnPartial is a command that printed some of what it was asked for and then
+// exited non-zero, as `docker container inspect` does for a name that went
+// away: the real runner returns that stdout with the *exec.ExitError.
+func (s *Scripted) OnPartial(match string, code int, stdout, stderr string) *Scripted {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.replies = append(s.replies, scriptedReply{
+		match:  match,
+		result: exec.Result{ExitCode: code, Stdout: stdout, Stderr: stderr},
+		exit:   &exec.ExitError{ExitCode: code, Stderr: stderr},
+	})
+	return s
+}
+
 // OnOutput is the other common case: a command that ran and printed something.
 func (s *Scripted) OnOutput(match, stdout string) *Scripted {
 	return s.On(match, exec.Result{Stdout: stdout})

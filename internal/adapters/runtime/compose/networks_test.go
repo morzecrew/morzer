@@ -48,6 +48,82 @@ func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 	}
 }
 
+// A `compose run` container is the project's, and `ps --all` lists it, but
+// Compose's own re-create stops none of them, so it keeps the network in use:
+// it is reported, as the project's one-off run (logs/quadlet-network.md,
+// round 2).
+func TestNetworkAttachmentsReportsTheProjectsOneOffRun(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\tdemo-edge-run-1a2b\ndemo_egress\tdemo-gate-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\ndemo-edge-run-1a2b\n")
+	runner.OnOutput("container inspect", "/demo-edge-1\tFalse\n/demo-edge-run-1a2b\tTrue\n/demo-gate-1\tFalse\n")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ports.NetworkAttachment{{Network: "demo_edge", Container: "demo-edge-run-1a2b", OneOff: true}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("attachments = %+v, want the run as the project's one-off", got)
+	}
+}
+
+// A run that exits and is removed between the listing and the read makes
+// `container inspect` exit non-zero with the others still printed: those are
+// read, and the one that went is on no network. Nothing read at all still fails.
+func TestNetworkAttachmentsReadsWhatInspectCouldOfARunThatWentAway(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\tdemo-edge-run-1a2b\tdemo-edge-run-gone\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-edge-run-1a2b\ndemo-edge-run-gone\n")
+	runner.OnPartial("container inspect", 1, "/demo-edge-1\tFalse\n/demo-edge-run-1a2b\tTrue\n",
+		"Error: No such object: demo-edge-run-gone")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err != nil {
+		t.Fatalf("a run that went away failed the check: %v", err)
+	}
+	want := []ports.NetworkAttachment{{Network: "demo_edge", Container: "demo-edge-run-1a2b", OneOff: true}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("attachments = %+v, want the run still there", got)
+	}
+
+	r, runner = newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\n")
+	runner.OnExit("container inspect", 1, "Cannot connect to the Docker daemon")
+	if _, err := r.NetworkAttachments(context.Background(), cfg(), nil); err == nil {
+		t.Fatal("an inspect that read nothing was taken for an answer")
+	}
+}
+
+// Output cut short can leave out a container still on the network, so the
+// check does not answer from it.
+func TestNetworkAttachmentsRefusesToAnswerFromOutputCutShort(t *testing.T) {
+	for name, cut := range map[string]string{"network inspect": "network inspect", "container inspect": "container inspect"} {
+		t.Run(name, func(t *testing.T) {
+			r, runner := newRuntime()
+			runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+			attached := exec.Result{Stdout: "demo_edge\tdemo-edge-1\tdemo-edge-run-1a2b\n"}
+			inspected := exec.Result{Stdout: "/demo-edge-1\tFalse\n"}
+			if cut == "network inspect" {
+				attached.Truncated = true
+			} else {
+				inspected.Truncated = true
+			}
+			runner.On("network inspect", attached)
+			runner.OnOutput("ps --all", "demo-edge-1\ndemo-edge-run-1a2b\n")
+			runner.On("container inspect", inspected)
+
+			if got, err := r.NetworkAttachments(context.Background(), cfg(), nil); err == nil {
+				t.Fatalf("answered %+v from output cut short", got)
+			}
+		})
+	}
+}
+
 // A Compose older than 2.36 ignores COMPOSE_PROGRESS and prints plain lines.
 func TestNetworkAttachmentsReadsPlainProgress(t *testing.T) {
 	r, runner := newRuntime()

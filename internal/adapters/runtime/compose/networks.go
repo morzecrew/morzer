@@ -3,12 +3,14 @@ package compose
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -19,7 +21,8 @@ var _ ports.NetworkInspector = (*Runtime)(nil)
 const inspectNetworkContainers = `{{.Name}}{{range .Containers}}	{{.Name}}{{end}}`
 
 // NetworkAttachments reports each container that is not the project's and is
-// attached to a network bringing up the services would re-create (#474).
+// attached to a network bringing up the services would re-create (#474), and
+// each of the project's own one-off runs on one, marked OneOff.
 //
 // Compose re-creates a network whose declared definition differs from the
 // live one, and the daemon refuses to remove a network a container of another
@@ -44,6 +47,11 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, wrapExit(err, "cannot read what is attached to "+strings.Join(networks, ", "), "")
 	}
+	// Output cut short can leave out a container still on the network.
+	if res.Truncated {
+		return nil, domain.RuntimeError(nil, "cannot read what is attached to %s: the output was cut short",
+			strings.Join(networks, ", "))
+	}
 	attached := res.Stdout
 
 	cmd = r.command(cfg, time.Minute, r.args(cfg, "ps", "--all", "--format", "{{.Name}}")...)
@@ -55,13 +63,54 @@ func (r *Runtime) NetworkAttachments(
 	}
 	own := strings.Fields(res.Stdout)
 
-	var out []ports.NetworkAttachment
+	var out, ours []ports.NetworkAttachment
 	for line := range strings.SplitSeq(strings.TrimSpace(attached), "\n") {
 		fields := strings.Split(line, "\t")
 		for _, container := range fields[1:] {
-			if container != "" && !slices.Contains(own, container) {
+			switch {
+			case container == "":
+			case slices.Contains(own, container):
+				ours = append(ours, ports.NetworkAttachment{Network: fields[0], Container: container})
+			default:
 				out = append(out, ports.NetworkAttachment{Network: fields[0], Container: container})
 			}
+		}
+	}
+	if len(ours) == 0 {
+		return out, nil
+	}
+
+	// `ps --all` lists the project's `run` containers too, and Compose's own
+	// re-create stops none of them, so one keeps the network in use
+	// (logs/quadlet-network.md, round 2).
+	names := make([]string, len(ours))
+	for i, a := range ours {
+		names[i] = a.Container
+	}
+	cmd = r.command(cfg, time.Minute, append([]string{r.docker, "container", "inspect", "--format",
+		`{{.Name}}	{{index .Config.Labels "com.docker.compose.oneoff"}}`}, names...)...)
+	cmd.OnLine = nil
+	res, err = r.runner.Run(ctx, cmd)
+	// A run that exits and is removed between the listing and the read makes
+	// inspect exit non-zero with the others printed: it is on no network now.
+	var exitErr *exec.ExitError
+	if err != nil && (!errors.As(err, &exitErr) || strings.TrimSpace(res.Stdout) == "") {
+		return nil, wrapExit(err, "cannot read which of the project's containers are one-off runs", "")
+	}
+	if res.Truncated {
+		return nil, domain.RuntimeError(nil,
+			"cannot read which of the project's containers are one-off runs: the output was cut short")
+	}
+	var runs []string
+	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
+		if name, oneOff, _ := strings.Cut(line, "\t"); oneOff == "True" {
+			runs = append(runs, strings.TrimPrefix(name, "/"))
+		}
+	}
+	for _, a := range ours {
+		if slices.Contains(runs, a.Container) {
+			a.OneOff = true
+			out = append(out, a)
 		}
 	}
 	return out, nil

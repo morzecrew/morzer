@@ -61,6 +61,17 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err != nil {
 		return err
 	}
+	changed, err := r.changedNetworks(ctx, b, before, cfg.Env)
+	if err != nil {
+		return err
+	}
+	// Refused before anything is written or stopped, as the check before the
+	// start refuses it.
+	if _, others, err := r.attachedTo(ctx, changed, b, before); err != nil {
+		return err
+	} else if len(others) > 0 {
+		return ports.RefuseNetworkAttachments(others)
+	}
 	var start, restart, renamed []string
 	for _, service := range b.started() {
 		u, _ := b.service(service)
@@ -97,17 +108,39 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	// Before the reload: the manager still runs the unit that names the
 	// old container.
+	// A failure from here on starts the renamed services again: their own
+	// start is further down.
 	if err := r.unitCommand(ctx, "stop", renamed); err != nil {
-		return err
+		return r.startAgain(ctx, renamed, err)
 	}
 	if err := r.reload(ctx); err != nil {
-		return err
+		return r.startAgain(ctx, renamed, err)
+	}
+	// A service stopped for its network is started again, named or not, and
+	// declared or only still installed.
+	stopped, err := r.recreateNetworks(ctx, changed, b, before)
+	if err != nil {
+		return r.startAgain(ctx, renamed, err)
+	}
+	for _, unit := range stopped {
+		if !slices.Contains(start, unit) && !slices.Contains(restart, unit) {
+			start = append(start, unit)
+		}
 	}
 	// A unit an earlier start left failed is reset first, so a start limit
 	// it ran into does not refuse this one (RFC 0023 row 28).
 	r.resetFailed(ctx, append(append([]string{}, start...), restart...))
 	if err := r.unitCommand(ctx, "start", start); err != nil {
-		return err
+		// The restarts below would not run, and a service stopped for its
+		// network and due a restart would stay down, as would one stopped
+		// for its new name.
+		back := slices.Clone(renamed)
+		for _, unit := range stopped {
+			if !slices.Contains(back, unit) {
+				back = append(back, unit)
+			}
+		}
+		return r.startAgain(ctx, back, err)
 	}
 	if err := r.unitCommand(ctx, "restart", restart); err != nil {
 		return err

@@ -2,8 +2,6 @@ package ops
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
@@ -35,14 +33,5 @@ func (d *Deps) refuseForeignAttachments(
 	if len(attached) == 0 {
 		return nil
 	}
-	named := make([]string, len(attached))
-	for i, a := range attached {
-		named[i] = fmt.Sprintf("%s on %s", a.Container, a.Network)
-	}
-	first := attached[0]
-	return domain.RuntimeError(nil,
-		"cannot re-create a network a container of another project is attached to: %s",
-		strings.Join(named, ", ")).
-		WithHint("disconnect %s from %s, then run this again; no container was touched",
-			first.Container, first.Network)
+	return ports.RefuseNetworkAttachments(attached)
 }

@@ -530,8 +530,11 @@ network and disconnected its containers. So before anything starts, Compose is
 asked which networks the change re-creates, and a change that would re-create
 one with such a container already on it is refused, naming the container and the
 network. No container is touched. Disconnect it with `docker network disconnect
-<network> <container>` and run the change again. `apply`, `update`, `rollback`
-and `task run` refuse the same way. A Compose that cannot answer is not asked,
+<network> <container>` and run the change again. A one-off run of the
+installation on such a network, a migration, a task or a `docker compose run`,
+refuses the change too, named as the installation's: do not disconnect it, but
+wait for it to finish. `apply`, `update`, `rollback` and `task run` refuse the
+same way. A Compose that cannot answer is not asked,
 and the change goes ahead.
 
 The check sees only what is attached when it runs, so a change can still fail
@@ -541,8 +544,16 @@ container to every existing network its service declares that it is not on,
 and re-creates the services with the old values. Each container is replaced
 with its volumes, as any re-create replaces it.
 
-Under Quadlet a network keeps the options it was created with: a changed
-`.network` file does not re-create it, so nothing is refused.
+Under Quadlet, a network whose `.network` file or the values it names changed
+is re-created the same way. Its containers are stopped, the network removed and
+created again, and the containers started, whichever services the change names.
+Podman refuses to remove a network another container is on, running or only
+created, so a change that would re-create one with such a container on it is
+refused before anything stops, naming both. Remove it, or disconnect it with
+`podman network disconnect <network> <container>`, and run the change again.
+A migration or a task of the installation running on the network refuses it
+the same way, and is never stopped for it: run the change again once it has
+finished.
 
 ### A value an older release left behind
 
