@@ -192,3 +192,25 @@ Corrections, appended rather than edited:
 - "Twelve sabotage runs" in the Built section lists eleven; it was eleven.
 
 **Drift count: 0.**
+
+## Built, round 1, 2026-12-01
+
+- Red before each fix: a login file with a blank or whitespace first line, a
+  second line, or more than 64 KiB was read (four cases); `fleet publish`
+  with unpaired login files stamped its scheduled run before refusing; a
+  direct request was not heard by the s3 target's observer; the envelope said
+  `"proxy": 0` after a direct request.
+- The fail-closed test's weakness was shown before it was fixed: with the s3
+  target sabotaged to dial directly when every proxy failed, `fleet ls`
+  through a dead proxy still passed, its direct dial failing on a name only
+  the proxies resolved. With the store at `localhost` the same sabotage
+  turns `fleet ls` and the wrong-login case red.
+- Eight sabotage runs, each red, each file restored: the check for a second
+  line removed; the read limit without its extra byte; the size check at
+  `>=`; a blank first line alone taken for no login; the line's `\r` kept;
+  the direct transport left unobserved; only proxied requests reported; and
+  the verbose log's guard removed, which a direct `fleet ls` caught.
+- `readCredentialsFile` reads `--credentials-file` without a limit, as it
+  did before this branch; left as it is, outside this round.
+
+**Drift count: 0.**
