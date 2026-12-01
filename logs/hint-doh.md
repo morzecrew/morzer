@@ -110,3 +110,40 @@ proposal: ASSUMED — the lifecycle resolves the routes only when sync.hint_reso
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- The S3 adapter's proxy dialing moved unchanged to
+  `internal/adapters/proxydial` (`Dial`, `Conn`, `Failed`, `Attempt`); the
+  S3 unit tests and `go test -tags docker ./test/suite -run
+  TestAStoreReachedOnlyThroughAProxy` (7 subtests) pass as before, and the
+  moved bodies differ only by the renames.
+- `SyncConfig.HintResolver` (schema 26, shared), validated in `Validate` and
+  by the setting; `ports.HintLookup` carries the resolver and the routes the
+  lifecycle resolved from sync.proxy and its logins, only with a resolver;
+  the adapter's RFC 8484 GET, through `proxydial.Dial` with routes and never
+  directly then, Go's default transport without; doctor says "read over
+  HTTPS" and never the URL; the row carries neither.
+- Red first: the adapter's and the suite's tests did not compile before the
+  port, the field and the setting existed; the #483 test that expected the
+  setting refused now leaves it out.
+- By hand, through https://cloudflare-dns.com/dns-query: `_dmarc.google.com`
+  returned 1 string (`v=DMARC1; p=reject; ...`), and `nothing.morzer.invalid`
+  NXDOMAIN, an error.
+- Fourteen sabotage runs, each file restored from git. Twelve went red at once.
+  Two stayed green: the status check, whose test sent an empty body that also
+  failed to parse, which now carries a valid answer and goes red; and the
+  setting's own validation, which `Installation.Validate` repeats on the same
+  values, so a second guard rather than a gap. Before them, the cap's and the
+  type's cases were found to send unparseable bodies too, and now send valid
+  answers.
+- `go vet` (no tag, docker, podman), `go test ./...`, golangci-lint (0
+  issues), runtimecheck (19, 0 runtime branches), `just docs-check` and the
+  changelog validator (220) pass.
+- `just log-check` fails on two citations of
+  `internal/adapters/target/s3/proxy.go` lines the ruled move took away: this
+  log's attempt-1 entry (`:111`) and `logs/rfc-0066-p1.md`'s (`:104-126`).
+  The code they cite is now `internal/adapters/proxydial/proxydial.go:54`.
+  Both entries are left as written; the log is append-only.
+
+**Drift count: 0.**
