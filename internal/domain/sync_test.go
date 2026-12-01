@@ -141,6 +141,13 @@ func TestAHintIsItsSetOfStrings(t *testing.T) {
 	_, err = domain.HintDigest(nil)
 	assert.NoError(t, err, "an empty set is a set")
 
+	// A set holds each string once (#483).
+	once, err := domain.HintDigest([]string{"a", "b"})
+	require.NoError(t, err)
+	twice, err := domain.HintDigest([]string{"a", "b", "a"})
+	require.NoError(t, err)
+	assert.Equal(t, once, twice, "a repeated string changed the hint")
+
 	// A string holding the separator is not two strings (#483).
 	joined, err := domain.HintDigest([]string{"a\x00b"})
 	require.NoError(t, err)

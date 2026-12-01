@@ -136,7 +136,8 @@ func HintDigest(values []string) (string, error) {
 	if len(values) > MaxHintStrings {
 		return "", Usage("the hint holds %d TXT strings, more than %d", len(values), MaxHintStrings)
 	}
-	sorted := slices.Sorted(slices.Values(values))
+	// A set: each string once, in any order.
+	sorted := slices.Compact(slices.Sorted(slices.Values(values)))
 	sum := sha256.New()
 	for _, v := range sorted {
 		if len(v) > MaxHintStringLen {
