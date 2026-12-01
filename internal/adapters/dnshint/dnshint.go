@@ -126,6 +126,10 @@ func txtAnswers(msg []byte) ([]string, error) {
 	if !header.Response || header.RCode != dnsmessage.RCodeSuccess {
 		return nil, fmt.Errorf("the resolver answered %s", header.RCode)
 	}
+	// A truncated answer may be missing records.
+	if header.Truncated {
+		return nil, errors.New("the resolver's answer is truncated")
+	}
 	if err := p.SkipAllQuestions(); err != nil {
 		return nil, err
 	}

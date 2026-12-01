@@ -242,3 +242,18 @@ func TestARedirectIsFollowedOnlyToHTTPS(t *testing.T) {
 	require.NoError(t, err, "a redirect to https:// was refused")
 	assert.Equal(t, []string{"serial=1"}, got)
 }
+
+// A truncated answer may be missing strings, so it is no answer (#487).
+func TestATruncatedAnswerIsAnError(t *testing.T) {
+	d := startDoH(t, func(w http.ResponseWriter, q dnsmessage.Message) {
+		b := dnsmessage.NewBuilder(nil, dnsmessage.Header{Response: true, Truncated: true})
+		require.NoError(t, b.StartQuestions())
+		require.NoError(t, b.Question(q.Questions[0]))
+		msg, err := b.Finish()
+		require.NoError(t, err)
+		w.Header().Set("Content-Type", "application/dns-message")
+		_, _ = w.Write(msg)
+	})
+	_, err := d.resolver().LookupTXT(context.Background(), hintName, ports.HintLookup{Resolver: d.direct()})
+	require.Error(t, err)
+}
