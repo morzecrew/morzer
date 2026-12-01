@@ -647,6 +647,32 @@ type TargetOptions struct {
 	// proxies, as a configured target's own do (RFC 0066 decision 6).
 	Proxies          []string
 	ProxyCredentials []string
+
+	// ProxyLogins are the logins read from files, one per Proxies or none,
+	// for a machine with no secret state to name them in (#492). Each
+	// replaces the credentials file's login at its position; the zero value
+	// is no login.
+	ProxyLogins []ProxyLogin
+}
+
+// ProxyLogin is a proxy's user and password; the zero value is none.
+type ProxyLogin struct{ Username, Password string }
+
+// checkProxyLogins refuses login files that do not pair with the proxies:
+// one per proxy or none, and never beside a login named as a secret.
+func checkProxyLogins(opts TargetOptions) error {
+	if len(opts.ProxyLogins) == 0 {
+		return nil
+	}
+	if len(opts.ProxyCredentials) > 0 {
+		return domain.Usage("--proxy-credentials-file and --proxy-credentials both name proxy logins").
+			WithHint("name each proxy's login one way: a file, or a secret")
+	}
+	if len(opts.ProxyLogins) != len(opts.Proxies) {
+		return domain.Usage("%d proxy login files for %d proxies", len(opts.ProxyLogins), len(opts.Proxies)).
+			WithHint("give one --proxy-credentials-file per --proxy, in the same order, an empty file for none")
+	}
+	return nil
 }
 
 // installationAbsent reports that this machine has no installation to read,
@@ -673,6 +699,29 @@ type RemoteBackup struct {
 // credentials always win: during a recovery the stored ones may be wrong, or
 // unreadable, or the reason the operator is here.
 func (d *Deps) targetsFor(ctx context.Context, opts TargetOptions) ([]ports.TargetRef, error) {
+	if err := checkProxyLogins(opts); err != nil {
+		return nil, err
+	}
+	refs, err := d.resolveTargetsFor(ctx, opts)
+	if err != nil || len(opts.ProxyLogins) == 0 {
+		return refs, err
+	}
+	// The routes were built from opts.Proxies in order, so each position is
+	// the login file's.
+	for i := range refs {
+		for n := range refs[i].Proxies {
+			login := opts.ProxyLogins[n]
+			refs[i].Proxies[n].Username, refs[i].Proxies[n].Password = login.Username, login.Password
+			if d.Redactor != nil && login.Password != "" {
+				d.Redactor.Register(login.Password)
+			}
+		}
+	}
+	return refs, nil
+}
+
+// resolveTargetsFor is targetsFor before the login files are applied.
+func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]ports.TargetRef, error) {
 	if d.Targets == nil {
 		return nil, domain.Internal(nil, "no backup target registry was wired")
 	}
