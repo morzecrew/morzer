@@ -342,6 +342,9 @@ func TestADecryptionWithoutSopsSaysSo(t *testing.T) {
 	if e == nil || !strings.Contains(e.Message, "sops is not installed, or not on PATH") {
 		t.Fatalf("a missing sops read as: %+v", e)
 	}
+	if !strings.Contains(e.Hint, "install sops") || !strings.Contains(e.Hint, "PATH") {
+		t.Errorf("hint %q, want how to install sops on the PATH", e.Hint)
+	}
 }
 
 // A sops binary configured where there is none, run by the real runner, is
@@ -362,5 +365,8 @@ func TestAConfiguredSopsThatIsNotThereSaysWhere(t *testing.T) {
 	}
 	if strings.Contains(e.Hint, "age public keys") {
 		t.Errorf("a missing sops was blamed on the recipients: %q", e.Hint)
+	}
+	if !strings.Contains(e.Hint, "install sops there") {
+		t.Errorf("hint %q, want to install sops where it is configured", e.Hint)
 	}
 }
