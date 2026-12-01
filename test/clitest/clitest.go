@@ -62,8 +62,10 @@ func New(t *testing.T) *Runner {
 //
 // A `docker` on PATH answers `info` with the security options in
 // MORZER_TEST_DOCKER_INFO, a rootless daemon's unless a test says otherwise,
-// and fails everything else as a daemon that is down does. Whatever daemon the
-// host runs is then never asked whose it is.
+// and its version and Compose's as a running daemon does, which `init` checks
+// before it creates anything (#486). It fails everything else as a daemon
+// that is down does. Whatever daemon the host runs is then never asked whose
+// it is.
 func NewUser(t *testing.T) *Runner {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -77,6 +79,8 @@ func NewUser(t *testing.T) *Runner {
 	bin := r.Path("bin")
 	script := "#!/bin/sh\n" +
 		"if [ \"$1\" = info ]; then printf '%s\\n' \"$MORZER_TEST_DOCKER_INFO\"; exit 0; fi\n" +
+		"if [ \"$1\" = version ]; then echo '{\"Client\":{\"Version\":\"29.7.2\"},\"Server\":{\"Version\":\"29.7.2\"}}'; exit 0; fi\n" +
+		"if [ \"$1\" = compose ] && [ \"$2\" = version ]; then echo 5.5.1; exit 0; fi\n" +
 		"echo 'Cannot connect to the Docker daemon. Is the docker daemon running?' >&2\nexit 1\n"
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
