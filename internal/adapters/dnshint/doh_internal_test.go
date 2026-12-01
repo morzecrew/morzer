@@ -257,3 +257,18 @@ func TestATruncatedAnswerIsAnError(t *testing.T) {
 	_, err := d.resolver().LookupTXT(context.Background(), hintName, ports.HintLookup{Resolver: d.direct()})
 	require.Error(t, err)
 }
+
+// A failed request names the resolver's host, never its URL, whose path can
+// carry a resolver's account (#487).
+func TestAFailedRequestDoesNotPrintTheResolversURL(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+	require.NoError(t, ln.Close())
+
+	_, err = New().LookupTXT(context.Background(), hintName,
+		ports.HintLookup{Resolver: "https://" + addr + "/dns-query/acct-s3cr3t"})
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "acct-s3cr3t", "the error printed the resolver's path")
+	assert.Contains(t, err.Error(), addr, "the error did not name the resolver")
+}

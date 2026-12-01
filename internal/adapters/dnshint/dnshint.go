@@ -84,6 +84,11 @@ func (r *Resolver) overHTTPS(ctx context.Context, name string, via ports.HintLoo
 	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
+		// Never the URL, whose path can carry a resolver's account.
+		var failed *url.Error
+		if errors.As(err, &failed) {
+			return nil, fmt.Errorf("%s to %s: %w", failed.Op, u.Host, failed.Err)
+		}
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()

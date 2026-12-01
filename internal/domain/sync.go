@@ -168,6 +168,10 @@ func ValidateSyncHintResolver(raw string) error {
 	case u.User != nil:
 		return Usage("sync.hint_resolver carries a login, which is not taken").
 			WithHint("name a resolver that needs none; the URL is stored as given")
+	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#"):
+		// The GET adds its own query; a token in one would be printed.
+		return Usage("sync.hint_resolver carries a query or a fragment, which is not taken").
+			WithHint("the resolver's address up to its path, e.g. https://cloudflare-dns.com/dns-query")
 	}
 	return nil
 }
