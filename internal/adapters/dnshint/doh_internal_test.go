@@ -57,6 +57,14 @@ func answerTXT(t *testing.T, w http.ResponseWriter, q dnsmessage.Message, rcode 
 	_, _ = w.Write(msg)
 }
 
+// validAnswer is a successful response to q holding one TXT record.
+func validAnswer(t *testing.T, q dnsmessage.Message) []byte {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	answerTXT(t, rec, q, dnsmessage.RCodeSuccess, []string{"serial=1"})
+	return rec.Body.Bytes()
+}
+
 func startDoH(t *testing.T, handler func(w http.ResponseWriter, q dnsmessage.Message)) *doh {
 	t.Helper()
 	cert, certPEM, _ := proxylab.Cert(t, dohName, "127.0.0.1")
@@ -108,13 +116,14 @@ func TestAnAnswerThatIsNoHintIsAnError(t *testing.T) {
 		"NXDOMAIN": func(w http.ResponseWriter, q dnsmessage.Message) {
 			answerTXT(t, w, q, dnsmessage.RCodeNameError)
 		},
-		"a body past the cap": func(w http.ResponseWriter, _ dnsmessage.Message) {
+		// A valid answer in both, so the cap and the type are what refuse it.
+		"a body past the cap": func(w http.ResponseWriter, q dnsmessage.Message) {
 			w.Header().Set("Content-Type", "application/dns-message")
-			_, _ = w.Write(make([]byte, maxAnswer+1))
+			_, _ = w.Write(append(validAnswer(t, q), make([]byte, maxAnswer)...))
 		},
-		"not a DNS message": func(w http.ResponseWriter, _ dnsmessage.Message) {
+		"not a DNS message": func(w http.ResponseWriter, q dnsmessage.Message) {
 			w.Header().Set("Content-Type", "text/html")
-			_, _ = io.WriteString(w, "<html>")
+			_, _ = w.Write(validAnswer(t, q))
 		},
 		"not 200": func(w http.ResponseWriter, _ dnsmessage.Message) {
 			w.Header().Set("Content-Type", "application/dns-message")
