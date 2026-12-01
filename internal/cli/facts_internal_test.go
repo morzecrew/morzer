@@ -64,3 +64,23 @@ func TestASuccessfulFactsRunHasAllFourFields(t *testing.T) {
 		t.Errorf("facts.problem = %v (present %v), want an empty string", problem, ok)
 	}
 }
+
+// sync now's envelope carries the facts run its document's change was followed
+// by, beside the report and not inside it (#496).
+func TestSyncNowCarriesItsFactsRun(t *testing.T) {
+	res, err := syncNowResult(ops.SyncReport{
+		Result: domain.SyncOK, Serial: 100, OperationID: "op_01",
+		Facts: &ops.FactsRun{Ran: true, OK: true, Ms: 40},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := envelopeAfter(t, res)
+	facts, ok := env["facts"].(map[string]any)
+	if !ok || facts["ran"] != true {
+		t.Fatalf("the envelope has no facts run: %v", env)
+	}
+	if data, _ := env["data"].(map[string]any); data["facts"] != nil {
+		t.Errorf("the report carries the run too: %v", data)
+	}
+}
