@@ -1518,7 +1518,28 @@ func checkMode(inst domain.Installation) preflight.Check {
 // installation and `init` before its first step run these same checks, so one
 // cannot pass a machine the other refuses (#486).
 func (d *Deps) installToolChecks() []preflight.Check {
-	return append(d.runtimeToolChecks(), preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{}))
+	return append(d.runtimeToolChecks(), d.sopsToolCheck())
+}
+
+// sopsToolCheck is sops at any version: the secret state is written with it,
+// and morzer asks for no minimum.
+func (d *Deps) sopsToolCheck() preflight.Check {
+	return preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
+}
+
+// runtimeToolChecksFor holds one runtime to its tools, each check fatal, as
+// runtimeToolChecks holds the only runtime a manager drives.
+func (d *Deps) runtimeToolChecksFor(r ports.Runtime) []preflight.Check {
+	requirer, ok := r.(ports.ToolRequirer)
+	if !ok {
+		return nil
+	}
+	floors := toolFloors(r)
+	var out []preflight.Check
+	for _, name := range requirer.RequiredTools() {
+		out = append(out, d.runtimeTool(r.Name(), name, floors[name]))
+	}
+	return out
 }
 
 // runtimeToolChecks asks the wired runtimes what they need on this host.

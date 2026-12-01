@@ -13,6 +13,7 @@ import (
 	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/infra/tools"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // noSops is a machine with Docker and Compose and no sops on its PATH (#486).
@@ -90,4 +91,24 @@ func TestARepairWithoutSopsLeavesTheInstallationAsItWas(t *testing.T) {
 	after, err := os.ReadFile(h.Paths.InstallationState())
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "a refused repair changed the installation's state")
+}
+
+// init holds the runtime it will use to that runtime's tools, though another
+// this manager drives is ready: doctor with no installation needs only one.
+func TestInitHoldsTheRuntimeItWillUseToItsTools(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	ready := runtimeNamingTools{h.Runtime, "first", nil}
+	unready := runtimeNamingTools{h.Runtime, "second", []string{"no-such-tool"}}
+	h.Deps.Runtime, h.Deps.Runtimes = ready, []ports.Runtime{ready, unready}
+
+	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{
+		Product: "demo", NoRecoveryKey: true, ReleasePath: testBundlePath(t), Runtime: "second",
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Contains(t, err.Error(), "no-such-tool")
+	exists, err := h.Deps.State.InstallationExists(ctx)
+	require.NoError(t, err)
+	assert.False(t, exists, "init went on with the runtime it will use unfit")
 }

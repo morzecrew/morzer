@@ -312,7 +312,7 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	// Before anything is created, so a machine without sops, or without its
 	// runtime's tools, is refused with what it lacks rather than six steps in
 	// with state that a rollback leaves behind (#486).
-	report := preflight.NewRunner(d.Bus).Run(ctx, d.installToolChecks())
+	report := preflight.NewRunner(d.Bus).Run(ctx, d.initToolChecks(ctx, opts))
 	if err := interrupted(ctx); err != nil {
 		return Result{}, err
 	}
@@ -1434,6 +1434,25 @@ func (d *Deps) runtimeForNewInstallation(ctx context.Context, st *engine.State, 
 		return "", nil
 	}
 	return runtimeForRelease(r, d.requestedRuntime(ctx, opts))
+}
+
+// initToolChecks are the tools init needs before it creates anything: the
+// runtime it will use, each tool fatal, and sops. Another runtime this manager
+// drives may be ready and the installation still cannot run on this one. With
+// a release that names no runtime, which one is not known until it is staged,
+// and any runtime that is ready will do, as for doctor with no installation.
+func (d *Deps) initToolChecks(ctx context.Context, opts InitOptions) []preflight.Check {
+	if !runtimeKnownUpFront(opts) {
+		return d.installToolChecks()
+	}
+	r := d.Runtime
+	if name := d.requestedRuntime(ctx, opts); name != "" {
+		r = d.runtimeNamed(name)
+	}
+	if r == nil {
+		return d.installToolChecks()
+	}
+	return append(d.runtimeToolChecksFor(r), d.sopsToolCheck())
 }
 
 // runtimeKnownUpFront reports whether init knows its runtime before it stages
