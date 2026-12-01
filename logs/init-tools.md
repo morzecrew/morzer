@@ -1,0 +1,66 @@
+# init-tools · #486, init without sops fails late, with a hint that blames the recipients
+
+On branch `init-tools` from `main` at `fce8ffa1`. Fixes #486: `morzer init` on
+a machine with no `sops` on `PATH` runs six steps, then fails at the recovery
+recipient with "check that the recipients … are valid age public keys",
+because `sopsage` attaches that hint to every failure of `sops --encrypt`,
+the exec of a binary that is not there included. No RFC governs it; the
+decisions it needs were put to the author with the plan and ruled on
+2026-12-01.
+
+**Drift count: 0.**
+
+| Class | Test | Meaning |
+|---|---|---|
+| `discovery` | Could not have been known before code existed | Healthy — the spec was right to be silent |
+| `spec-gap` | Could have been known; the spec was silent or at the wrong altitude | The design process missed something |
+| `drift` | The spec covered it and it was built otherwise anyway | **A defect** |
+| `irreducible` | No amount of design settles it | Stop and spike |
+
+## Plan, 2026-12-01
+
+| File | Change |
+|---|---|
+| `internal/lifecycle/ops/init.go` | Before the first step, the checks `doctor` runs with no installation: the runtime's tools (`runtimeToolChecks`) and `sops`; a failure refuses with what is missing, and nothing is created. |
+| `internal/adapters/secrets/sopsage/sopsage.go` | A `sops` that cannot be run gets "sops is not installed, or not on PATH", on every call; the recipients hint only when `sops`'s own message names a recipient; any other failure shows `sops`'s message. |
+| Tests, `CHANGELOG.md` | `init` with no `sops` refused before step 1 with nothing under the product's directories; the adapter's missing binary against a bad recipient; `### Fixed`. |
+
+### Decisions this plan needs
+
+1. What `init` checks. Lean: exactly `doctor`'s no-installation set, the
+   runtime's tools and `sops`, so the two cannot disagree; the release's own
+   tool requirements stay with `apply`'s preflight.
+2. `sops`'s version. Lean: any, as `doctor` checks it; morzer declares no
+   minimum.
+3. What a rollback leaves under `/etc/<product>`. Lean: unchanged; it is
+   documented.
+
+### Rulings, 2026-12-01
+
+The author ruled "agreed, record leans" on 2026-12-01, so each lean stands.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T21:21:53Z
+attempt: 1
+claim: init checks none of the tools it needs before its first step, so a machine without sops is found out at the recovery recipient, six steps in, after it has written state that a rollback leaves behind
+evidence: internal/lifecycle/ops/init.go:135
+action: decided
+proposal: ASSUMED — init runs doctor's no-installation tool checks, the runtime's tools and sops at any version, before its first step and refuses with what is missing, creating nothing; the release's own tool requirements stay with apply's preflight; what a rollback leaves is unchanged
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T21:21:53Z
+attempt: 1
+claim: sopsage attaches the recipients hint to every failure of sops --encrypt, the exec of a binary that is not there included, so the operator checks the wrong thing
+evidence: internal/adapters/secrets/sopsage/sopsage.go:309
+action: decided
+proposal: ASSUMED — a sops that cannot be run is reported as not installed or not on PATH, on every sops call; the recipients hint is given only when sops's own message names a recipient; any other failure shows sops's message
+```
+
+**Drift count: 0.**
