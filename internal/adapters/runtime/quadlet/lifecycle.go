@@ -132,8 +132,15 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	r.resetFailed(ctx, append(append([]string{}, start...), restart...))
 	if err := r.unitCommand(ctx, "start", start); err != nil {
 		// The restarts below would not run, and a service stopped for its
-		// network and due a restart would stay down.
-		return r.startAgain(ctx, stopped, err)
+		// network and due a restart would stay down, as would one stopped
+		// for its new name.
+		back := slices.Clone(renamed)
+		for _, unit := range stopped {
+			if !slices.Contains(back, unit) {
+				back = append(back, unit)
+			}
+		}
+		return r.startAgain(ctx, back, err)
 	}
 	if err := r.unitCommand(ctx, "restart", restart); err != nil {
 		return err

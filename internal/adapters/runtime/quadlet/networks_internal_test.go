@@ -505,3 +505,23 @@ func TestNetworkAttachmentsWithNoNetworkChanging(t *testing.T) {
 	assert.Empty(t, got)
 	assert.Equal(t, -1, p.index("--filter network="), "an unchanged network's containers were listed")
 }
+
+// A renamed service stopped before the reload comes back when the start of
+// another fails, though no network stopped it.
+func TestUpBringsBackARenamedServiceWhenAStartFails(t *testing.T) {
+	p := &netPodman{startFails: "demo-worker.service"}
+	r, cfg := renamedRuntime(t, p)
+	p.labels = map[string]string{"systemd-demo-net": netDefinition(t, cfg)}
+
+	require.Error(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	failed := -1
+	for i, c := range p.calls {
+		if strings.Contains(c, "--user start ") && strings.Contains(c, "demo-worker.service") {
+			failed = i
+			break
+		}
+	}
+	require.NotEqual(t, -1, failed, "no start failed:\n%s", strings.Join(p.calls, "\n"))
+	assert.True(t, p.started("demo-web.service", failed),
+		"the renamed service stayed stopped:\n%s", strings.Join(p.calls, "\n"))
+}
