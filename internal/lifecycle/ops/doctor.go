@@ -913,8 +913,12 @@ func (d *Deps) checkSyncHint(inst domain.Installation) preflight.Check {
 			case h == nil:
 				return preflight.OK("sync.hint %s has not been read yet", s.Hint)
 			case h.State == domain.HintUnreadable && d.now().Sub(h.Since.Time)/3 > s.SyncInterval():
-				return preflight.Warn(fmt.Sprintf("check the TXT record at %s and this machine's resolver; "+
-					"the target is still listed every sync.interval", s.Hint),
+				resolver := "this machine's resolver"
+				if s.HintResolver != "" {
+					resolver = "sync.hint_resolver, and sync.proxy when it is set"
+				}
+				return preflight.Warn(fmt.Sprintf("check the TXT record at %s and %s; "+
+					"the target is still listed every sync.interval", s.Hint, resolver),
 					"the sync hint %s has not been readable since %s, more than three intervals",
 					s.Hint, h.Since.Format(time.RFC3339))
 			case h.State == domain.HintUnreadable:

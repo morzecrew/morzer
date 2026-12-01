@@ -113,3 +113,26 @@ func TestChangingTheResolverForgetsWhatTheHintSaid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, r.state(t).HintSeen, "the HTTPS resolver's observation outlived the change")
 }
+
+// An unreadable hint read over HTTPS points at that resolver, not the
+// system's (#487).
+func TestAnUnreadableHintOverHTTPSNamesTheResolverToCheck(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	inst.Sync.HintResolver = hintResolver
+	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintUnreadable,
+		Since: domain.NewTime(r.h.Deps.Now().Add(-4 * domain.DefaultSyncInterval))}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+
+	report, err := ops.Doctor(context.Background(), r.h.Deps)
+	require.NoError(t, err)
+	var found bool
+	for _, res := range report.Results {
+		if res.ID == "sync.hint" {
+			found = true
+			assert.Contains(t, res.Remedy, "sync.hint_resolver")
+			assert.NotContains(t, res.Remedy, "this machine's resolver")
+		}
+	}
+	require.True(t, found, "no sync.hint check")
+}
