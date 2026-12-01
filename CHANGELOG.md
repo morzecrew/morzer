@@ -33,8 +33,10 @@ read the fleet with first. Operators may notice:
   refused while another project's container or one of the installation's own
   one-off runs is on it.
 
-- The scheduled backup unit is rewritten after the next `apply`, `start` or
-  `update`, so it waits for the Docker daemon it starts.
+- Timers are rewritten after the next `apply`, `start` or `update`. The
+  scheduled backup then waits for the Docker daemon it starts, and each timer's
+  random delay becomes an offset fixed per machine, at most a third of a short
+  schedule's period.
 
 ### Added
 
