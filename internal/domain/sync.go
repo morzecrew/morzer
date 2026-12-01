@@ -139,11 +139,11 @@ func (c SyncConfig) TimerInterval() time.Duration {
 // HintDigest is the digest a hint's set of strings is compared by, the same
 // whatever their order. A set past the bounds is not read.
 func HintDigest(values []string) (string, error) {
-	if len(values) > MaxHintStrings {
-		return "", Usage("the hint holds %d TXT strings, more than %d", len(values), MaxHintStrings)
-	}
-	// A set: each string once, in any order.
+	// A set: each string once, in any order, and the bound on the set.
 	sorted := slices.Compact(slices.Sorted(slices.Values(values)))
+	if len(sorted) > MaxHintStrings {
+		return "", Usage("the hint holds %d TXT strings, more than %d", len(sorted), MaxHintStrings)
+	}
 	sum := sha256.New()
 	for _, v := range sorted {
 		if len(v) > MaxHintStringLen {

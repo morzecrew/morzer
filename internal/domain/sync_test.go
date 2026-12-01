@@ -148,6 +148,12 @@ func TestAHintIsItsSetOfStrings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, once, twice, "a repeated string changed the hint")
 
+	// The bound is on the set, so repeats do not push it over (#487).
+	repeated := []string{"a", "b", "a", "b", "a", "b", "a", "b", "a"}
+	got, err := domain.HintDigest(repeated)
+	require.NoError(t, err, "nine strings that are two were refused")
+	assert.Equal(t, once, got)
+
 	// A string holding the separator is not two strings (#483).
 	joined, err := domain.HintDigest([]string{"a\x00b"})
 	require.NoError(t, err)
