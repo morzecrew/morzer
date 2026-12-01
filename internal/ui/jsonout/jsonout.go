@@ -45,6 +45,10 @@ type Envelope struct {
 	// Operation is the journal record for mutating commands.
 	Operation *domain.OperationRecord `json:"operation,omitempty"`
 
+	// Facts is the facts run that followed the operation, when this
+	// machine makes facts.
+	Facts any `json:"facts,omitempty"`
+
 	// Error is the full structured error when the command failed.
 	Error *domain.Error `json:"error,omitempty"`
 
@@ -72,6 +76,7 @@ type Presenter struct {
 	includeAll  bool
 	managerVer  string
 	apiVersions []string
+	facts       any
 }
 
 // Options configures the JSON presenter.
@@ -121,6 +126,13 @@ func (p *Presenter) Handle(e events.Event) {
 	}
 }
 
+// SetFacts puts the facts run that followed the operation in the envelope.
+func (p *Presenter) SetFacts(facts any) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.facts = facts
+}
+
 // Write emits the envelope. It is called exactly once, by the CLI layer, after
 // the command has finished.
 func (p *Presenter) Write(command string, data any, record *domain.OperationRecord, err error) error {
@@ -142,6 +154,7 @@ func (p *Presenter) Write(command string, data any, record *domain.OperationReco
 		APIVersions:    p.apiVersions,
 		Data:           data,
 		Operation:      record,
+		Facts:          p.facts,
 		ExitCode:       domain.ExitCode(err),
 	}
 	if err != nil {

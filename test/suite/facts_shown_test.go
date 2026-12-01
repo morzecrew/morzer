@@ -1,0 +1,237 @@
+package suite
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui/plain"
+	"github.com/morzecrew/morzer/test/fakes"
+)
+
+// warnings collects the warnings an operation publishes.
+type warnings struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (w *warnings) Handle(e events.Event) {
+	if e.Kind == events.KindMessage && e.Level == events.LevelWarn {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.seen = append(w.seen, e.Message)
+	}
+}
+
+func (w *warnings) all() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Join(w.seen, "\n")
+}
+
+// An operation that made the facts carries the run's outcome, and plain
+// output shows the run as its own operation after the one it followed (#490).
+func TestAnOperationCarriesItsFactsRun(t *testing.T) {
+	f := newFactsRig(t)
+	var out bytes.Buffer
+	defer f.h.Deps.Bus.Subscribe(plain.New(&out, false))()
+	// A second passes at every reading, so the run takes some.
+	var mu sync.Mutex
+	now := f.h.Deps.Now()
+	f.h.Deps.Now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		now = now.Add(time.Second)
+		return now
+	}
+
+	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.NotNil(t, res.Facts, "the apply did not say its facts ran")
+	assert.True(t, res.Facts.Ran)
+	assert.True(t, res.Facts.OK)
+	assert.Empty(t, res.Facts.Problem)
+	assert.Positive(t, res.Facts.Ms, "the run's time was not measured")
+
+	printed := out.String()
+	done := strings.Index(printed, "done in")
+	task := strings.Index(printed, "run task entry")
+	require.NotEqual(t, -1, task, "the facts run was not printed:\n%s", printed)
+	assert.Less(t, done, task, "the facts run was printed before the apply finished")
+}
+
+// A facts task that fails leaves the operation it followed succeeded, and
+// says the previous facts stay.
+func TestAFailingFactsTaskLeavesTheOperationSucceeded(t *testing.T) {
+	f := newFactsRig(t)
+	before := f.state(t).Facts.Digest
+	f.h.Runtime.OneShotResults["app"] = ports.ExitResult{ExitCode: 3}
+	var warned warnings
+	defer f.h.Deps.Bus.Subscribe(&warned)()
+	var out bytes.Buffer
+	defer f.h.Deps.Bus.Subscribe(plain.New(&out, false))()
+
+	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err, "a failing facts task failed the apply")
+	// The hint a task run gives points at output a facts run never shows.
+	assert.Contains(t, out.String(), "`morzer task run entry` shows it")
+	assert.NotContains(t, out.String(), "under `data` with --json")
+	require.NotNil(t, res.Facts)
+	assert.True(t, res.Facts.Ran)
+	assert.False(t, res.Facts.OK)
+	assert.Equal(t, "the facts task exited 3", res.Facts.Problem)
+	assert.Contains(t, warned.all(), "the previous facts stay")
+	assert.Equal(t, before, f.state(t).Facts.Digest)
+}
+
+// A machine that makes no facts gets no field and no extra output.
+func TestAnOperationWithNoFactsSaysNothingOfThem(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	var out bytes.Buffer
+	defer h.Deps.Bus.Subscribe(plain.New(&out, false))()
+
+	res, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.Nil(t, res.Facts)
+	assert.NotContains(t, out.String(), "run task")
+}
+
+// A run another refresh holds the way for is skipped, and said so.
+func TestASkippedFactsRunIsNotARun(t *testing.T) {
+	f := newFactsRig(t)
+	release, err := f.h.Deps.Locker.Acquire(context.Background(), "facts", ports.LockOptions{})
+	require.NoError(t, err)
+	defer func() { _ = release() }()
+
+	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.NotNil(t, res.Facts)
+	assert.False(t, res.Facts.Ran)
+}
+
+// interrupting cancels the operation's context when the facts task starts, as
+// a Ctrl-C during the run would.
+type interrupting struct {
+	*fakes.Runtime
+	cancel context.CancelFunc
+}
+
+func (r interrupting) RunOneShot(
+	ctx context.Context, cfg ports.RuntimeConfig, service string, opts ports.RunOptions,
+) (ports.ExitResult, error) {
+	if slices.Contains(opts.Argv, "relay-entry") {
+		r.cancel()
+		return ports.ExitResult{}, context.Canceled
+	}
+	return r.Runtime.RunOneShot(ctx, cfg, service, opts)
+}
+
+// An interrupted facts run leaves the operation succeeded, records nothing,
+// and says the run was interrupted and the previous facts stay.
+func TestAnInterruptedFactsRunSaysSo(t *testing.T) {
+	f := newFactsRig(t)
+	before := f.state(t).Facts
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.h.Deps.Runtime = interrupting{Runtime: f.h.Runtime, cancel: cancel}
+	var warned warnings
+	defer f.h.Deps.Bus.Subscribe(&warned)()
+
+	res, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+	require.NoError(t, err, "an interrupted facts run failed the apply")
+	require.NotNil(t, res.Facts)
+	assert.False(t, res.Facts.OK)
+	assert.Contains(t, res.Facts.Problem, "interrupted")
+	assert.Contains(t, warned.all(), "interrupted")
+	assert.Contains(t, warned.all(), "the previous facts stay")
+	assert.NotContains(t, warned.all(), "cannot record", "an interrupted run tried to record under the cancelled context")
+	assert.Equal(t, before, f.state(t).Facts, "an interrupted run changed the recorded facts")
+}
+
+// An unattended sync that applies a document prints the facts run after it,
+// as an operator's command does, and its result carries the run.
+func TestAnUnattendedSyncShowsItsFactsRun(t *testing.T) {
+	f := newFactsRig(t)
+	f.publish(t, 100, "parameters:\n  log_level: debug\n")
+	var out bytes.Buffer
+	defer f.h.Deps.Bus.Subscribe(plain.New(&out, false))()
+
+	report, err := ops.SyncNow(context.Background(), f.h.Deps, ops.SyncOptions{Tick: true})
+	require.NoError(t, err)
+	require.Equal(t, domain.SyncOK, report.Result)
+	require.NotNil(t, report.Facts, "the sync did not say its facts ran")
+	assert.True(t, report.Facts.Ran)
+	assert.True(t, report.Facts.OK)
+
+	printed := out.String()
+	change := strings.Index(printed, "done in")
+	task := strings.Index(printed, "run task entry")
+	require.NotEqual(t, -1, task, "the facts run was not in the log:\n%s", printed)
+	assert.Less(t, change, task)
+}
+
+// factsUpgrade is the 1.3.0 fixture publishing the facts task the rig's
+// release does.
+func factsUpgrade(t *testing.T, h *harness) string {
+	t.Helper()
+	src := patchManifest(t, stageUpgradeSource(t, h),
+		`min_manager_version: "0.0.0"`, `min_manager_version: "0.16.0"`)
+	path := filepath.Join(src, "manifest.yaml")
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	raw = append(raw, "\ntasks:\n  entry:\n    service: app\n    command: [relay-entry]\n\npublished:\n  task: entry\n"...)
+	require.NoError(t, os.WriteFile(path, raw, 0o644))
+	return src
+}
+
+// Every operation a facts run follows carries it.
+func TestEveryOperationCarriesTheFactsRunThatFollowed(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	ran := func(t *testing.T, res ops.Result, err error) {
+		t.Helper()
+		require.NoError(t, err)
+		require.NotNil(t, res.Facts, "no facts run on the result")
+		assert.True(t, res.Facts.Ran)
+		assert.True(t, res.Facts.OK, res.Facts.Problem)
+	}
+
+	res, err := ops.ConfigSet(ctx, f.h.Deps, ops.ConfigSetOptions{Set: map[string]string{"http_port": "9000"}})
+	ran(t, res, err)
+	res, err = ops.ConfigApply(ctx, f.h.Deps, ops.ConfigApplyOptions{
+		Change: ops.ConfigChange{Parameters: map[string]string{"http_port": "9001"}},
+	})
+	ran(t, res, err)
+
+	identity := filepath.Join(t.TempDir(), "next.age")
+	recipient, err := sopsage.GenerateIdentity(identity)
+	require.NoError(t, err)
+	res, err = ops.SetSettings(ctx, f.h.Deps, ops.SetSettingsOptions{Set: map[string]string{"sync.recipient": recipient}})
+	ran(t, res, err)
+
+	res, err = ops.Update(ctx, f.h.Deps, ops.UpdateOptions{Ref: factsUpgrade(t, f.h)})
+	ran(t, res, err)
+	setSchema(t, f.h, 12)
+	res, err = ops.Rollback(ctx, f.h.Deps, ops.RollbackOptions{})
+	ran(t, res, err)
+
+	_, err = ops.Stop(ctx, f.h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	res, err = ops.Start(ctx, f.h.Deps, ops.Options{})
+	ran(t, res, err)
+}

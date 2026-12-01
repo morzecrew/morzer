@@ -67,7 +67,7 @@ func newSyncNowCommand(app *App) *cobra.Command {
 				if err != nil && report.Result == "" {
 					return ops.Result{}, err
 				}
-				return ops.Result{Summary: report.Summary(), Data: report}, err
+				return ops.Result{Summary: report.Summary(), Data: report, Facts: report.Facts}, err
 			})
 		},
 	}

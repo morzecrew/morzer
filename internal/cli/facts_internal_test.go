@@ -1,0 +1,55 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/jsonout"
+)
+
+// envelopeAfter is the envelope a command writes once it finished with result.
+func envelopeAfter(t *testing.T, result ops.Result) map[string]any {
+	t.Helper()
+	var out bytes.Buffer
+	app := &App{Stream: ui.Streams{Out: &out, Err: &bytes.Buffer{}}}
+	app.json = jsonout.New(jsonout.Options{Out: &out})
+	app.finish(result)
+	if err := app.json.Write("morzer apply", app.jsonData, app.jsonRecord, nil); err != nil {
+		t.Fatal(err)
+	}
+	var env map[string]any
+	if err := json.Unmarshal(out.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	return env
+}
+
+// The facts run that followed an operation is in its envelope, as the run's
+// outcome and no more (#490).
+func TestTheFactsRunTravelsInTheEnvelope(t *testing.T) {
+	rec := domain.OperationRecord{ID: "op_01", Type: domain.OpTypeApply, Status: domain.StatusSucceeded}
+	env := envelopeAfter(t, ops.Result{Record: rec, Facts: &ops.FactsRun{
+		Ran: true, Ms: 1200, Problem: "the facts task exited 3",
+	}})
+	facts, ok := env["facts"].(map[string]any)
+	if !ok {
+		t.Fatalf("the envelope has no facts: %v", env)
+	}
+	want := map[string]any{"ran": true, "ok": false, "ms": float64(1200), "problem": "the facts task exited 3"}
+	for k, v := range want {
+		if facts[k] != v {
+			t.Errorf("facts.%s = %v, want %v", k, facts[k], v)
+		}
+	}
+	if len(facts) != len(want) {
+		t.Errorf("facts carries more than its outcome: %v", facts)
+	}
+
+	if env := envelopeAfter(t, ops.Result{Record: rec}); env["facts"] != nil {
+		t.Errorf("an operation with no facts run says one: %v", env["facts"])
+	}
+}

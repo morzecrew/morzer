@@ -33,12 +33,28 @@ import (
 // a gap in what the authority knows, recorded in the row's facts_problem, and
 // the previous facts stay.
 
+// FactsRun is what the facts run after an operation did: the `facts` of that
+// operation's `--json` result (#490).
+type FactsRun struct {
+	// Ran is false for a run that gave way: to a stopped installation, or
+	// to another refresh or operation holding the lock.
+	Ran bool `json:"ran"`
+	OK  bool `json:"ok"`
+	// Ms is how long the task's own operation took.
+	Ms int64 `json:"ms"`
+	// Problem is why the previous facts stay, as the row's facts_problem
+	// says it, or that the run was interrupted.
+	Problem string `json:"problem,omitempty"`
+}
+
 // refreshFactsAfter refreshes the facts after an operation that succeeded and
-// changed something, and does nothing after any other.
-func (d *Deps) refreshFactsAfter(ctx context.Context, opts Options, rec domain.OperationRecord, err error) {
+// changed something, and does nothing after any other. Nil when it did nothing
+// or this machine makes no facts.
+func (d *Deps) refreshFactsAfter(ctx context.Context, opts Options, rec domain.OperationRecord, err error) *FactsRun {
 	if err == nil && !opts.DryRun && rec.Status == domain.StatusSucceeded {
-		d.refreshFacts(ctx, false)
+		return d.refreshFacts(ctx, false)
 	}
+	return nil
 }
 
 // refreshFactsBeforePublish runs the facts task before a `fleet publish`, for a
@@ -88,36 +104,46 @@ type factsPair struct {
 // beforePublish is the run a publish makes first: its task is bounded by
 // factsBeforePublishTimeout, and it records nothing when another operation
 // holds the lock by then, since waiting would hold the row back for it.
-func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) {
+func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 	if d.Signer == nil || d.Locker == nil {
-		return
+		return nil
+	}
+	inst, current, rel, err := d.taskRelease(ctx)
+	if err != nil || inst.Sync.Recipient == "" || rel.Manifest.Published.IsZero() {
+		return nil
+	}
+	if inst.Stopped != nil {
+		return &FactsRun{}
 	}
 	release, err := d.Locker.Acquire(ctx, "facts", ports.LockOptions{
 		Owner: ports.LockOwner{PID: os.Getpid(), Type: string(domain.OpTypeTask), StartedAt: domain.NewTime(d.now())},
 	})
 	if err != nil {
 		// A refresh under way makes the facts this one would.
-		return
+		return &FactsRun{}
 	}
 	defer func() { _ = release() }()
-
-	inst, current, rel, err := d.taskRelease(ctx)
-	if err != nil || inst.Sync.Recipient == "" || rel.Manifest.Published.IsZero() || inst.Stopped != nil {
-		return
-	}
 	recipient := inst.Sync.Recipient
 
 	var timeout time.Duration
 	if beforePublish {
 		timeout = factsBeforePublishTimeout
 	}
-	problem, sealed, content, locked := d.runFactsTask(ctx, rel.Manifest.Published.Task, recipient, timeout)
+	problem, sealed, content, took, locked := d.runFactsTask(ctx, rel.Manifest.Published.Task, recipient, timeout)
 	if locked {
 		// Another operation took the lock first. It is not a failure
 		// of the facts, and the next operation runs the task again;
 		// waiting would queue a timer's tick behind it, which no tick
 		// does.
-		return
+		return &FactsRun{}
+	}
+	run := &FactsRun{Ran: true, Ms: took.Milliseconds()}
+	if ctx.Err() != nil {
+		// Nothing is recorded under a cancelled context, so the row's
+		// facts and facts_problem stay as they were.
+		run.Problem = "the facts run was interrupted"
+		d.warnf("facts: %s; the previous facts stay", run.Problem)
+		return run
 	}
 	var pair []byte
 	var key string
@@ -186,10 +212,15 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) {
 		// again.
 	case err != nil:
 		d.warnf("cannot record this machine's facts: %s", domain.AsError(err).Message)
+		if problem == "" {
+			problem = "the facts could not be recorded"
+		}
 	}
 	if problem != "" && !stale {
 		d.warnf("facts: %s; the previous facts stay", problem)
 	}
+	run.OK, run.Problem = problem == "", problem
+	return run
 }
 
 // removeFactsExcept removes every kept facts file but the one the record now
@@ -226,35 +257,41 @@ func (d *Deps) signFacts(ctx context.Context, inst domain.Installation, sealed [
 
 // runFactsTask runs the task and encrypts what it printed, or says why there
 // is nothing to encrypt. The reason is a class, never the output: it reaches
-// the fleet row (decision 23's rule). locked says another operation held the
-// lock, and the task did not run.
+// the fleet row (decision 23's rule). took is how long the task's operation
+// ran. locked says another operation held the lock, and the task did not run.
 func (d *Deps) runFactsTask(
 	ctx context.Context, task, recipient string, timeout time.Duration,
-) (problem string, sealed []byte, content string, locked bool) {
+) (problem string, sealed []byte, content string, took time.Duration, locked bool) {
+	// Measured here: the record's times are whole seconds.
+	started := d.now()
 	result, err := RunTask(ctx, d, TaskOptions{Name: task, facts: true, timeout: timeout})
+	took = d.now().Sub(started)
 	run, ran := result.Data.(TaskRun)
 	switch {
 	case errors.Is(err, domain.ErrLocked):
-		return "", nil, "", true
+		return "", nil, "", took, true
+	case ctx.Err() != nil:
+		// The caller says so, once.
+		return "", nil, "", took, false
 	case ran && run.ExitCode != 0:
-		return fmt.Sprintf("the facts task exited %d", run.ExitCode), nil, "", false
+		return fmt.Sprintf("the facts task exited %d", run.ExitCode), nil, "", took, false
 	case err != nil || !ran:
 		if err != nil {
 			d.warnf("facts task %s: %s", task, domain.AsError(err).Message)
 		}
-		return "the facts task did not run", nil, "", false
+		return "the facts task did not run", nil, "", took, false
 	case run.Truncated || len(run.Stdout) > domain.FactsLimit:
 		// A capture cut short can be under the bound, since the runtime
 		// says only that one stream was cut: refused rather than
 		// published as though it were all the task said.
-		return fmt.Sprintf("the facts task printed more than %d KiB", domain.FactsLimit>>10), nil, "", false
+		return fmt.Sprintf("the facts task printed more than %d KiB", domain.FactsLimit>>10), nil, "", took, false
 	}
 	var out bytes.Buffer
 	if err := agecrypt.Encrypt(&out, bytes.NewReader([]byte(run.Stdout)), []string{recipient}); err != nil {
-		return "the facts could not be encrypted", nil, "", false
+		return "the facts could not be encrypted", nil, "", took, false
 	}
 	sum := sha256.Sum256([]byte(run.Stdout))
-	return "", out.Bytes(), "sha256:" + hex.EncodeToString(sum[:]), false
+	return "", out.Bytes(), "sha256:" + hex.EncodeToString(sum[:]), took, false
 }
 
 // keptPair is the pair the record names, when it is here whole: its

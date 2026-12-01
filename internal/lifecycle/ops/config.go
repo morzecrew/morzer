@@ -179,7 +179,7 @@ func ConfigSet(ctx context.Context, d *Deps, opts ConfigSetOptions) (Result, err
 		return Result{}, err
 	}
 
-	out := Result{Record: run.record}
+	out := Result{Record: run.record, Facts: run.facts}
 	// Only for a change that ran: the summary is printed with the error too,
 	// and one that failed or was undone re-created nothing it could claim, nor
 	// recorded the values it would have.

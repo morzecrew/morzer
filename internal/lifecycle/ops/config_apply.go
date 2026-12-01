@@ -41,7 +41,7 @@ func ConfigApply(ctx context.Context, d *Deps, opts ConfigApplyOptions) (Result,
 	if err == nil && run.noChange {
 		return Result{Summary: "no change: every value already matches"}, nil
 	}
-	out := Result{Record: run.record}
+	out := Result{Record: run.record, Facts: run.facts}
 	if err != nil {
 		return out, err
 	}
@@ -133,6 +133,8 @@ type changeRun struct {
 	// the change re-created or restarted, restarted which of the two.
 	declared, services []string
 	restarted          bool
+	// facts is the facts run that followed the change.
+	facts *FactsRun
 	// rendered is whether the configuration was rendered, which is what a
 	// `config` statement digests.
 	rendered bool
@@ -310,7 +312,7 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 		}
 		attestConfig(ctx, d, result.Record, run.before, run.rel, st, extras.desiredState)
 	}
-	d.refreshFactsAfter(ctx, opts, result.Record, runErr)
+	run.facts = d.refreshFactsAfter(ctx, opts, result.Record, runErr)
 	return run, runErr
 }
 
