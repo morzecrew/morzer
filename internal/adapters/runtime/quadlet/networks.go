@@ -2,10 +2,12 @@ package quadlet
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -13,8 +15,7 @@ var _ ports.NetworkInspector = (*Runtime)(nil)
 
 // NetworkAttachments reports each container that is not one of the
 // installation's own on a network the next Up re-creates. Podman refuses to
-// remove a network a container is on, running or not, and by then the
-// installation's own containers on it are stopped (#477).
+// remove a network a container is on, running or not (#477).
 //
 // Up re-creates every changed network whatever services it names, so the
 // services are not read.
@@ -37,21 +38,8 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, err
 	}
-	own := ownContainers(b, before)
-	var out []ports.NetworkAttachment
-	for _, u := range changed {
-		network := networkName(u)
-		names, err := r.onNetwork(ctx, network)
-		if err != nil {
-			return nil, err
-		}
-		for _, name := range names {
-			if _, ok := own[name]; !ok {
-				out = append(out, ports.NetworkAttachment{Network: network, Container: name})
-			}
-		}
-	}
-	return out, nil
+	_, others, err := r.attachedTo(ctx, changed, services(b, before))
+	return others, err
 }
 
 // changedNetworks are the bundle's networks that exist with a definition
@@ -110,9 +98,9 @@ func (r *Runtime) onNetwork(ctx context.Context, network string) ([]string, erro
 	return strings.Fields(res.Stdout), nil
 }
 
-// ownContainers maps the container of each of the installation's units, as
+// services maps the container of each of the installation's units, as
 // declared and as installed, to its unit.
-func ownContainers(bundles ...bundle) map[string]unitFile {
+func services(bundles ...bundle) map[string]unitFile {
 	out := map[string]unitFile{}
 	for _, b := range bundles {
 		for _, u := range b.containers() {
@@ -122,36 +110,85 @@ func ownContainers(bundles ...bundle) map[string]unitFile {
 	return out
 }
 
-// recreateNetworks removes each changed network and has its unit create it
-// again, the installation's containers on it stopped first. Never with -f,
-// which would take another installation's container with it. It returns the
-// units it stopped.
-func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, own map[string]unitFile) ([]string, error) {
-	var stopped []string
+// attachedTo lists what is on each changed network: the units of the
+// installation's services there, by network, and every other container.
+func (r *Runtime) attachedTo(
+	ctx context.Context, changed []unitFile, own map[string]unitFile,
+) (map[string][]string, []ports.NetworkAttachment, error) {
+	units := map[string][]string{}
+	var others []ports.NetworkAttachment
 	for _, u := range changed {
 		network := networkName(u)
 		names, err := r.onNetwork(ctx, network)
 		if err != nil {
-			return stopped, err
+			return nil, nil, err
 		}
-		var units []string
 		for _, name := range names {
 			if c, ok := own[name]; ok {
-				units = append(units, c.unitName())
+				units[network] = append(units[network], c.unitName())
+			} else {
+				others = append(others, ports.NetworkAttachment{Network: network, Container: name})
 			}
 		}
-		if err := r.unitCommand(ctx, "stop", units); err != nil {
-			return stopped, err
+	}
+	return units, others, nil
+}
+
+// refuseAttached is the refusal the check before a start gives, for an Up
+// asked to go ahead anyway.
+func refuseAttached(others []ports.NetworkAttachment) error {
+	named := make([]string, len(others))
+	for i, a := range others {
+		named[i] = a.Container + " on " + a.Network
+	}
+	return domain.RuntimeError(nil,
+		"cannot re-create a network a container of another project is attached to: %s",
+		strings.Join(named, ", ")).
+		WithHint("disconnect %s from %s, then run this again; no container was touched",
+			others[0].Container, others[0].Network)
+}
+
+// recreateNetworks removes each changed network and has its unit create it
+// again, the installation's services on it stopped first. It looks again
+// before stopping anything, and refuses as the check does when anything else
+// is on one. Never with -f, which would take another installation's
+// container with it: Podman's refusal is the last guard, for a container that
+// attaches after the look, and the services stopped are then started again
+// before the failure is returned. It returns the units it stopped.
+func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, own map[string]unitFile) ([]string, error) {
+	units, others, err := r.attachedTo(ctx, changed, own)
+	if err != nil {
+		return nil, err
+	}
+	if len(others) > 0 {
+		return nil, refuseAttached(others)
+	}
+	var stopped []string
+	for _, u := range changed {
+		network := networkName(u)
+		stopped = append(stopped, units[network]...)
+		if err := r.unitCommand(ctx, "stop", units[network]); err != nil {
+			return stopped, r.startAgain(ctx, stopped, err)
 		}
-		stopped = append(stopped, units...)
 		if _, err := r.podmanRun(ctx, time.Minute, "network", "rm", network); err != nil {
-			return stopped, wrapExit(err, "cannot re-create the network "+network+" with its new options",
+			return stopped, r.startAgain(ctx, stopped, wrapExit(err,
+				"cannot re-create the network "+network+" with its new options",
 				"a container that is not this installation's may be on it: run `podman ps --all --filter network="+
-					network+"`, disconnect or remove it, and run the operation again")
+					network+"`, disconnect or remove it, and run the operation again"))
 		}
 		if err := r.unitCommand(ctx, "restart", []string{u.unitName()}); err != nil {
-			return stopped, err
+			return stopped, r.startAgain(ctx, stopped, err)
 		}
 	}
 	return stopped, nil
+}
+
+// startAgain starts the units stopped for a network that could not be
+// re-created, so the failure leaves none of them down, and returns err with
+// any failure to start them.
+func (r *Runtime) startAgain(ctx context.Context, units []string, err error) error {
+	if startErr := r.unitCommand(ctx, "start", units); startErr != nil {
+		return errors.Join(err, startErr)
+	}
+	return err
 }

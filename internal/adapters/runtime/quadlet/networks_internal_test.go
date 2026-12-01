@@ -123,12 +123,31 @@ func TestUpLeavesANetworkNotCreatedYet(t *testing.T) {
 	assert.Equal(t, -1, p.index("network inspect"), "a network that does not exist was inspected")
 }
 
-// A removal Podman refuses fails the Up, naming the network, and starts
-// nothing on it.
-func TestUpFailsWhenTheNetworkCannotBeRemoved(t *testing.T) {
+// A container that is not the installation's on a network the Up would
+// re-create refuses it before anything is stopped, started or removed, with
+// what the check before the start says.
+func TestUpRefusesAnotherContainerOnTheNetworkBeforeStoppingAnything(t *testing.T) {
 	p := &netPodman{
 		labels:   map[string]string{"systemd-demo-net": "old"},
 		attached: map[string]string{"systemd-demo-net": "systemd-demo-web\nguest\n"},
+	}
+	r, cfg := networkRuntime(t, p)
+
+	err := r.Up(context.Background(), cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "guest on systemd-demo-net")
+	for _, verb := range []string{"--user stop ", "--user start ", "--user restart ", "network rm"} {
+		assert.Equal(t, -1, p.index(verb), "%q ran:\n%s", verb, strings.Join(p.calls, "\n"))
+	}
+}
+
+// One that attaches after the check makes Podman refuse the removal, the
+// last guard; the installation's containers stopped for it are started again
+// before the Up fails, so the failure leaves nothing down.
+func TestUpStartsAgainWhatItStoppedWhenTheRemovalIsRefused(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"systemd-demo-net": "old"},
+		attached: map[string]string{"systemd-demo-net": "systemd-demo-web\n"},
 		rmFails:  true,
 	}
 	r, cfg := networkRuntime(t, p)
@@ -137,6 +156,10 @@ func TestUpFailsWhenTheNetworkCannotBeRemoved(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "systemd-demo-net")
 	assert.Equal(t, -1, p.index("restart demo-net-network.service"))
+	rm, start := p.index("network rm"), slices.IndexFunc(p.calls, func(c string) bool {
+		return strings.Contains(c, "--user start ") && strings.Contains(c, "demo-web.service")
+	})
+	assert.True(t, rm >= 0 && start > rm, "the stopped service was not started again:\n%s", strings.Join(p.calls, "\n"))
 }
 
 // The label the network is created with is its definition, so the next Up
