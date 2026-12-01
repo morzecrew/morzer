@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -78,6 +79,9 @@ func Run(opts Options, work func()) {
 		program  *tea.Program
 		done     chan struct{}
 		finished bool // the current program's operation has finished
+		// late are the warnings published after the view drew its last
+		// frame, which no program is left to draw.
+		late []string
 	)
 	// Set by a program that could not run, without the lock: the sink may
 	// be holding it while it waits for that program to end.
@@ -104,6 +108,15 @@ func Run(opts Options, work func()) {
 		}()
 	}
 	start()
+	// Drawn as the view draws a warning, once no view is on the screen.
+	flush := func() {
+		if opts.Output != nil && opts.Theme != nil {
+			for _, msg := range late {
+				_, _ = fmt.Fprintln(opts.Output, opts.Theme.Warn(opts.Theme.Symbols.Warn+" "+msg))
+			}
+		}
+		late = nil
+	}
 
 	sink := events.SinkFunc(func(e events.Event) {
 		mu.Lock()
@@ -111,10 +124,15 @@ func Run(opts Options, work func()) {
 		if failed.Load() {
 			return
 		}
+		if finished && e.Kind == events.KindMessage && (e.Level == events.LevelWarn || e.Level == events.LevelError) {
+			late = append(late, e.Message)
+			return
+		}
 		if e.Kind == events.KindOperationStarted && finished {
 			// The finished view draws its last frame first, so the two
 			// never share the screen.
 			<-done
+			flush()
 			start()
 			finished = false
 		}
@@ -132,6 +150,11 @@ func Run(opts Options, work func()) {
 	mu.Unlock()
 	p.Quit()
 	<-d
+	mu.Lock()
+	if !failed.Load() {
+		flush()
+	}
+	mu.Unlock()
 
 	handOver(nil)
 }

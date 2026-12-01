@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -228,4 +229,31 @@ func (b *lockedBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// A warning published after an operation's view drew its last frame, as the
+// facts run's is, still reaches the screen (#490).
+func TestAWarningAfterTheViewIsShown(t *testing.T) {
+	bus := events.NewBus()
+	var out lockedBuffer
+
+	tty.Run(tty.Options{
+		Output:    &out,
+		Input:     pipeInput(t),
+		Theme:     theme.New(false, false),
+		Subscribe: func(s events.Sink) func() { return bus.Subscribe(s) },
+	}, func() {
+		bus.Publish(events.OperationStarted("op-1", domain.OpTypeTask, "run task facts", []string{"a"}, false))
+		bus.Publish(events.StepStarted("op-1", "a", "run the facts task", 0, 1))
+		bus.Publish(events.StepFinished("op-1", "a", domain.StepFailed, time.Millisecond, nil))
+		bus.Publish(events.OperationFinished("op-1", domain.OpTypeTask, domain.StatusFailed, time.Millisecond, nil))
+		// The facts are signed and recorded before the warning, and the
+		// view has quit by then.
+		time.Sleep(200 * time.Millisecond)
+		bus.Publish(events.Message(events.LevelWarn, "facts: the facts task exited 3; the previous facts stay"))
+	})
+
+	if drawn := out.String(); !strings.Contains(drawn, "the previous facts stay") {
+		t.Errorf("the warning after the view was dropped:\n%s", drawn)
+	}
 }
