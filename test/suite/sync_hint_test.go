@@ -307,11 +307,18 @@ func (s *savesFailing) SaveInstallation(ctx context.Context, inst domain.Install
 func TestAHintThatCannotBeRecordedFailsNoCompletedSync(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
-	r.h.Deps.State = &savesFailing{StateStore: r.h.Deps.State, n: 1}
+	failing := &savesFailing{StateStore: r.h.Deps.State, n: 1}
+	r.h.Deps.State = failing
 	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Tick: true})
 	require.NoError(t, err, "a sync that listed failed on the hint's write")
 	assert.NotEmpty(t, report.Result)
 	assert.Equal(t, 1, r.lists())
+
+	// The hint was not recorded, so the next tick, the write working again,
+	// takes it as changed and lists once more.
+	r.h.Deps.State = failing.StateStore
+	r.tick(t)
+	assert.Equal(t, 2, r.lists(), "the tick after a failed hint write did not list again")
 }
 
 // A cycle writes the hint only if it is still what that cycle read, so an
