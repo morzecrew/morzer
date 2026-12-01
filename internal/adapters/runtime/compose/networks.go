@@ -3,6 +3,7 @@ package compose
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -28,22 +29,17 @@ const inspectNetworkContainers = `{{.Name}}{{range .Containers}}	{{.Name}}{{end}
 func (r *Runtime) NetworkAttachments(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]ports.NetworkAttachment, error) {
-	cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), services...)...)
-	cmd.OnLine = nil
-	// Read from 2.36; an older Compose prints plain lines, which are read too.
-	cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
-	res, err := r.runner.Run(ctx, cmd)
+	_, networks, err := r.recreating(ctx, cfg, services)
 	if err != nil {
-		return nil, wrapExit(err, "cannot tell which networks the start would re-create", "")
+		return nil, err
 	}
-	networks := removedNetworks(res.Stderr)
 	if len(networks) == 0 {
 		return nil, nil
 	}
 
-	cmd = r.command(cfg, time.Minute, append([]string{r.docker, "network", "inspect", "--format", inspectNetworkContainers}, networks...)...)
+	cmd := r.command(cfg, time.Minute, append([]string{r.docker, "network", "inspect", "--format", inspectNetworkContainers}, networks...)...)
 	cmd.OnLine = nil
-	res, err = r.runner.Run(ctx, cmd)
+	res, err := r.runner.Run(ctx, cmd)
 	if err != nil {
 		return nil, wrapExit(err, "cannot read what is attached to "+strings.Join(networks, ", "), "")
 	}
@@ -68,6 +64,48 @@ func (r *Runtime) NetworkAttachments(
 		}
 	}
 	return out, nil
+}
+
+// recreating is the services an up of services brings up and the networks it
+// re-creates. Compose stops only the services an up names before removing a
+// network whose definition differs, so another service on it keeps it in use
+// and the removal fails every time (#476, logs/network-shared.md, step 0):
+// while the dry run of the up re-creates a network another service declares,
+// that service is added and the dry run asked again. Named none, the up is of
+// the whole project and needs no widening.
+func (r *Runtime) recreating(
+	ctx context.Context, cfg ports.RuntimeConfig, services []string,
+) ([]string, []string, error) {
+	services = slices.Clone(services)
+	var declared map[string][]string
+	for {
+		cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), services...)...)
+		cmd.OnLine = nil
+		// Read from 2.36; an older Compose prints plain lines, which are read too.
+		cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
+		res, err := r.runner.Run(ctx, cmd)
+		if err != nil {
+			return services, nil, wrapExit(err, "cannot tell which networks the start would re-create", "")
+		}
+		networks := removedNetworks(res.Stderr)
+		if len(networks) == 0 || len(services) == 0 {
+			return services, networks, nil
+		}
+		if declared == nil {
+			declared = declaredNetworks(r.quiet(ctx, cfg, r.args(cfg, "config", "--format", "json")))
+		}
+		added := false
+		for _, service := range slices.Sorted(maps.Keys(declared)) {
+			on := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(networks, n) })
+			if on && !slices.Contains(services, service) {
+				services = append(services, service)
+				added = true
+			}
+		}
+		if !added {
+			return services, networks, nil
+		}
+	}
 }
 
 // removedNetworks reads the networks a dry run's progress says it removes, in

@@ -253,3 +253,108 @@ func TestUpWithoutReconnectConnectsNothing(t *testing.T) {
 		t.Errorf("a container was connected or removed:\n%s", runner.CommandLines())
 	}
 }
+
+// Compose stops only the services an up names before removing a network they
+// share, so another service on it keeps it in use and the removal always fails
+// (logs/network-shared.md, step 0). The up names every service on a network it
+// re-creates (#476).
+func TestUpWidensToEveryServiceOnANetworkItReCreates(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: `{"id":"Network demo_egress","text":"Removed"}` + "\n"})
+	runner.OnOutput("config --format json", reconnectConfig)
+
+	err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true, Wait: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate edge") {
+		t.Errorf("the up named only the service changed:\n%s", runner.CommandLines())
+	}
+	if !runner.Ran("--wait gate edge") {
+		t.Errorf("the wait left out the service brought in:\n%s", runner.CommandLines())
+	}
+}
+
+// A service brought in for one network may declare another the up re-creates,
+// with services of its own.
+func TestUpWidensUntilNoServiceIsAdded(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach gate edge", exec.Result{Stderr: " Network demo_egress Removed \n Network demo_edge Removed \n"})
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.OnOutput("config --format json", `{"services":{"gate":{"networks":{"egress":null}},`+
+		`"edge":{"networks":{"edge":null,"egress":null}},"side":{"networks":{"edge":null}}},`+
+		`"networks":{"egress":{"name":"demo_egress"},"edge":{"name":"demo_edge"}}}`)
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach gate edge side") {
+		t.Errorf("the up left out a service on a network it re-creates:\n%s", runner.CommandLines())
+	}
+}
+
+// A Compose that cannot dry-run starts what it was named, as before.
+func TestUpWithAFailedDryRunStartsWhatItWasNamed(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnExit("--dry-run up", 1, "unknown flag: --dry-run")
+	runner.OnOutput("config --format json", reconnectConfig)
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate") || runner.Ran("--force-recreate gate edge") {
+		t.Errorf("want the up of gate alone:\n%s", runner.CommandLines())
+	}
+}
+
+// The whole project already names every service.
+func TestUpOfTheWholeProjectRunsNoDryRun(t *testing.T) {
+	r, runner := newRuntime()
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if runner.Ran("--dry-run") {
+		t.Errorf("an up of the whole project ran a dry run:\n%s", runner.CommandLines())
+	}
+}
+
+// The check sees what the widened up re-creates: here a network only the
+// service brought in uses, with another project's container on it.
+func TestNetworkAttachmentsSeesWhatTheWidenedUpReCreates(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach gate edge", exec.Result{Stderr: " Network demo_egress Removed \n Network demo_edge Removed \n"})
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.OnOutput("config --format json", reconnectConfig)
+	runner.OnOutput("network inspect", "demo_egress\tdemo-edge-1\tdemo-gate-1\ndemo_edge\tguest\tdemo-edge-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\n")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != (ports.NetworkAttachment{Network: "demo_edge", Container: "guest"}) {
+		t.Fatalf("attachments = %+v, want the guest on demo_edge", got)
+	}
+	if !runner.Ran("network inspect --format") || !runner.Ran("demo_egress demo_edge") {
+		t.Errorf("the networks the widened up re-creates were not inspected:\n%s", runner.CommandLines())
+	}
+}
+
+// The undo's reconnect covers the services the up brings in, which a failed
+// change may have left off the network as well.
+func TestUpReconnectsTheServicesItBringsIn(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.OnOutput("ps --all --quiet", "aaa\nbbb\n")
+	runner.OnOutput("container inspect", "gate\tFalse\t/demo-gate-1\tdemo_egress\nedge\tFalse\t/demo-edge-1\tdemo_edge\n")
+	runner.OnOutput("config --format json", reconnectConfig)
+	runner.OnOutput("network ls", "demo_edge\ndemo_egress\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("network connect demo_egress demo-edge-1") {
+		t.Errorf("the service brought in was not reconnected:\n%s", runner.CommandLines())
+	}
+}
