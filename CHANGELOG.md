@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-01
+
+An installation can now run on rootless Podman with the `quadlet` runtime, and
+a user other than root can own one. Backups go under a prefix per installation,
+so several installations can share a target, and a target or sync can be
+reached through proxies. A secret can reach a service as an environment
+variable, checked against what the runtime resolves, and a vendor can sign its
+channel's index, which a machine that pins the vendor's key checks on every
+poll.
+
+Installation state moves to schema 25, so a 0.19 manager refuses a machine
+0.20.0 has run on, and fleet rows move to schema 5, so upgrade the manager you
+read the fleet with first. Operators may notice:
+
+- Backups taken from now on are under `backups/<product>/<installation-id>/`,
+  which a 0.19 manager does not see, so recover them with 0.20.0. Backups
+  already at the root are still read and pruned.
+
+- A release that uses `hash`, `pick`, `shuffle` or `intRange`, an `env`
+  secret, `backup.data: none` or `backup.off_machine` needs manager 0.20.0.
+
+- A change to a network's options re-creates every service on it, and is
+  refused while another project's container or one of the installation's own
+  one-off runs is on it.
+
+- The scheduled backup unit is rewritten after the next `apply`, `start` or
+  `update`, so it waits for the Docker daemon it starts.
+
 ### Added
 
 - A backup target and `sync.target` can name proxies, with `--proxy` and
@@ -83,7 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Linux, a release can declare the `quadlet` runtime, and an installation
   of your own then runs on rootless Podman under your own systemd manager.
   It loads the images a bundle carries, and `doctor` checks that the
-  registry it pulls from answers. It is untested by the acceptance run.
+  registry it pulls from answers.
 
 - A release declaring several runtimes installs with the one
   `morzer init --runtime` names. `release verify` checks each runtime's
@@ -1932,7 +1960,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.19.1...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/morzecrew/morzer/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/morzecrew/morzer/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/morzecrew/morzer/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/morzecrew/morzer/compare/v0.17.1...v0.18.0
