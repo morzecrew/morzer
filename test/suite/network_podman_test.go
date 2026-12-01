@@ -61,7 +61,8 @@ func TestQuadletUpRecreatesANetworkWhoseValuesChanged(t *testing.T) {
 
 // A container that is not the installation's on a network a change would
 // re-create is reported before anything stops, running or only created; an
-// Up that goes ahead anyway fails naming the network and leaves it as it was.
+// Up that goes ahead anyway is refused the same way, and leaves the network
+// and the service on it as they were.
 func TestQuadletReportsAContainerThatIsNotTheInstallationsOnAChangingNetwork(t *testing.T) {
 	rt, cfg, mtu := networkPodmanProject(t)
 	ctx := context.Background()
@@ -80,8 +81,11 @@ func TestQuadletReportsAContainerThatIsNotTheInstallationsOnAChangingNetwork(t *
 
 	err = rt.Up(ctx, changed, ports.UpOptions{Wait: true})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), network)
+	assert.Contains(t, err.Error(), guest+" on "+network)
 	assert.Equal(t, "1400", mtu())
+	out, err = osexec.Command("podman", "inspect", "--format", "{{.State.Status}}", "systemd-"+cfg.Product+"-web").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Equal(t, "running", strings.TrimSpace(string(out)), "the refused Up stopped the service on the network")
 
 	got, err = rt.NetworkAttachments(ctx, withNetworkMTU(cfg, "1400"), nil)
 	require.NoError(t, err)
