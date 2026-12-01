@@ -187,3 +187,52 @@ proposal: ASSUMED — every container of the installation on a network being re-
   than it, but were run on 6.1.1 only.
 
 **Drift count: 0.**
+
+## Review of #479, round 1, 2026-12-01
+
+A one-shot's container is on its network only while it runs. Measured on
+Podman 6.1.1 with `mz477-job.container` (`Type=oneshot`, `Exec=sleep 4`,
+`Network=mz477-net.network`), removed after: while the unit was
+`activating`, `podman ps --all --filter network=systemd-mz477-net` listed
+`systemd-mz477-job running` and `podman network rm` refused with `has
+associated containers with it`; after it exited the listing was empty and the
+unit `inactive`; its `ExecStart` carries `--rm` and `--replace`. A run's copy
+is named `<product>-<service>-run-<id>` (`oneshot.go`, `base`).
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T02:02:26Z
+attempt: 2
+claim: Up stops the installation's containers on a changed network before it learns that a container that is not the installation's is on it, and a refused removal then leaves those containers stopped
+evidence: internal/adapters/runtime/quadlet/networks.go:129-157
+action: decided
+proposal: ASSUMED — Up lists what is on every changed network before it installs or stops anything, and refuses as the check before the start does when anything but the installation's services is on one; it lists again before stopping; a removal Podman still refuses, the last guard, has the services it stopped started again before the Up fails
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T02:02:26Z
+attempt: 2
+claim: a one-shot of the installation, a migration or a task, running on a changed network would be stopped under it and not started again, since Up never starts a one-shot
+evidence: `podman ps --all --filter network=systemd-mz477-net --format '{{.Names}} {{.State}}'` while mz477-job.service was activating: systemd-mz477-job running; after it exited: nothing
+action: decided
+proposal: ASSUMED — a one-shot's container, the declared unit's or a run's copy, is not one of the installation's services: it is reported by NetworkAttachments and refuses the change as another container would, and is never stopped; the change runs again once it has finished, when its container is gone
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T02:02:26Z
+attempt: 2
+claim: recreateNetworks stops the installed units of an earlier release on the network, and only the current bundle's services were started again, so with RemoveOrphans false a service that ran before stays stopped
+evidence: internal/adapters/runtime/quadlet/lifecycle.go:115-120
+action: decided
+proposal: ASSUMED — every unit stopped for a network is started again; a unit RemoveOrphans removes is gone before the network is re-created, so its container is not on it to be stopped
+```
+
+**Drift count: 0.**
