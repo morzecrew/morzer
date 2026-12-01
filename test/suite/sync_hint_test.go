@@ -324,7 +324,10 @@ func TestAnOlderCycleDoesNotOverwriteANewerHint(t *testing.T) {
 	newer := &domain.SyncHint{Digest: "newer", State: domain.HintOK, Since: domain.NewTime(r.h.Deps.Now())}
 	r.h.Deps.Sleep = func(ctx context.Context, _ time.Duration) error {
 		// Another cycle finishes while this one waits out its spread.
-		now := installation(t, r.h)
+		now, err := r.h.Deps.State.LoadInstallation(ctx)
+		if err != nil {
+			return err
+		}
 		now.Sync.HintSeen = newer
 		return r.h.Deps.State.SaveInstallation(ctx, now)
 	}
