@@ -82,3 +82,31 @@ proposal: ASSUMED — the dialer moves unchanged into a package the S3 and hint 
 ```
 
 **Drift count: 0.**
+
+## Building, 2026-12-01
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T20:22:16Z
+attempt: 1
+claim: the rulings say how a hint is resolved over HTTPS but not how the answer is read, how large it may be, what trusts the resolver's certificate, nor what the direct path does with the environment's proxy
+evidence: internal/adapters/dnshint/dnshint.go:25
+action: decided
+proposal: ASSUMED — every TXT record in the answer section is read, CNAMEs followed as the resolver gives them, each record's strings joined as Go's own resolver joins them; the body is capped at 64 KiB; the resolver's certificate is checked against the system's roots; the direct path is Go's default transport, which honours HTTPS_PROXY as the store's direct path does, and the proxied path never reads the environment
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T20:22:16Z
+attempt: 1
+claim: the hint's routes come from sync.proxy and sync.proxy_credentials, whose logins can fail to resolve, and the system resolver, used with no sync.hint_resolver, cannot go through a proxy at all
+evidence: internal/lifecycle/ops/sync.go:192
+action: decided
+proposal: ASSUMED — the lifecycle resolves the routes only when sync.hint_resolver is set, as it does for the store; a route that cannot be resolved makes the hint unreadable and is never replaced by a direct path; without sync.hint_resolver the system resolver reads the hint and sync.proxy does not apply to it, which the docs say; doctor's hint check says when the hint is read over HTTPS, never the URL
+```
+
+**Drift count: 0.**
