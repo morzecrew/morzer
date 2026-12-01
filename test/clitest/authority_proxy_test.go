@@ -56,6 +56,42 @@ func loginFile(t *testing.T, content string) string {
 	return path
 }
 
+// An authority, with no installation, reaches the target only through its
+// proxies, and --json names the one that carried the request by position
+// (#492).
+func TestTheAuthorityReachesTheTargetThroughItsProxy(t *testing.T) {
+	r := New(t)
+	creds, resolve, served := authorityStore(t)
+	dead := proxylab.Start(t, proxylab.SOCKS5, "", "", resolve)
+	dead.Close()
+	live := proxylab.Start(t, proxylab.HTTP, "", "", resolve)
+
+	for name, args := range map[string][]string{
+		"fleet ls": {"fleet", "ls", "s3://bucket/fleet"},
+		"state ls": {"state", "ls", "--target", "s3://bucket/fleet"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r.Run(append(args, "--credentials-file", creds, "--json",
+				"--proxy", dead.URL(), "--proxy", live.URL())...).
+				ExitCode(0).
+				FieldEquals("proxy", float64(2))
+
+			// fleet ls fails on a target it cannot read; state ls reports
+			// it in the target's row. Neither goes direct.
+			before := served.Load()
+			res := r.Run(append(args, "--credentials-file", creds, "--proxy", dead.URL())...)
+			if name == "fleet ls" {
+				res.Failed()
+			} else {
+				res.OutputContains("no proxy of the backup target s3://bucket/fleet answered")
+			}
+			if served.Load() != before {
+				t.Error("with its only proxy down, the store was reached anyway")
+			}
+		})
+	}
+}
+
 // A proxy's login is read from a file, one per --proxy, and never printed.
 func TestTheAuthorityLogsInToItsProxyFromAFile(t *testing.T) {
 	r := New(t)

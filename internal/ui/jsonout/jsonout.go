@@ -48,6 +48,11 @@ type Envelope struct {
 	// Error is the full structured error when the command failed.
 	Error *domain.Error `json:"error,omitempty"`
 
+	// Proxy is the position of the proxy that carried the command's last
+	// request to a target, counted from 1 in the order the proxies are
+	// given, and present only when one did. Never its address (#492).
+	Proxy *int `json:"proxy,omitempty"`
+
 	// ExitCode is the process status, included so a consumer parsing
 	// output does not also have to capture the exit status separately.
 	ExitCode int `json:"exit_code"`
@@ -70,6 +75,7 @@ type Presenter struct {
 
 	collected   []events.Event
 	includeAll  bool
+	proxy       *int
 	managerVer  string
 	apiVersions []string
 }
@@ -121,6 +127,14 @@ func (p *Presenter) Handle(e events.Event) {
 	}
 }
 
+// Proxied records the position of the proxy that carried a request to a
+// target; the envelope names the last one.
+func (p *Presenter) Proxied(position int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.proxy = &position
+}
+
 // Write emits the envelope. It is called exactly once, by the CLI layer, after
 // the command has finished.
 func (p *Presenter) Write(command string, data any, record *domain.OperationRecord, err error) error {
@@ -142,6 +156,7 @@ func (p *Presenter) Write(command string, data any, record *domain.OperationReco
 		APIVersions:    p.apiVersions,
 		Data:           data,
 		Operation:      record,
+		Proxy:          p.proxy,
 		ExitCode:       domain.ExitCode(err),
 	}
 	if err != nil {
