@@ -147,6 +147,26 @@ func TestAReconnectWithTheNetworkMissing(t *testing.T) {
 	assertRunningWithItsVolume(t, ctx, rt, changed, project)
 }
 
+// Update's undo brings a release back without forcing a re-create, onto a
+// network that did not change. A container reconnected to it has none of the
+// aliases Compose gives the endpoint, so its peers cannot reach it by its
+// service's name; the up re-creates it rather than keeping it so.
+func TestAReconnectedContainerGetsItsAliasesBack(t *testing.T) {
+	rt, cfg := networkChangeProject(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	project := cfg.Options["project"]
+	egress := project + "_egress"
+	writeAnonymous(t, ctx, project)
+	docker(t, "network", "disconnect", egress, project+"-gate-1")
+
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true, Reconnect: true}))
+	aliases := docker(t, "inspect", project+"-gate-1", "--format",
+		`{{json (index .NetworkSettings.Networks "`+egress+`").Aliases}}`)
+	assert.Contains(t, aliases, `"gate"`, "the reconnected container is not reachable by its service's name")
+	assertRunningWithItsVolume(t, ctx, rt, cfg, project)
+}
+
 func writeAnonymous(t *testing.T, ctx context.Context, project string) {
 	t.Helper()
 	docker(t, "exec", project+"-gate-1", "sh", "-c", "echo kept > /data/f")

@@ -114,10 +114,10 @@ const inspectContainerNetworks = `{{index .Config.Labels "com.docker.compose.ser
 // (logs/network-change.md, review of #475).
 //
 // Best effort: the up that follows reports what it still cannot do.
-func (r *Runtime) reconnect(ctx context.Context, cfg ports.RuntimeConfig, services []string) {
+func (r *Runtime) reconnect(ctx context.Context, cfg ports.RuntimeConfig, services []string) (reconnected bool) {
 	ids := strings.Fields(r.quiet(ctx, cfg, r.args(cfg, "ps", "--all", "--quiet")))
 	if len(ids) == 0 {
-		return
+		return false
 	}
 	declared := declaredNetworks(r.quiet(ctx, cfg, r.args(cfg, "config", "--format", "json")))
 	existing := strings.Fields(r.quiet(ctx, cfg, []string{r.docker, "network", "ls", "--format", "{{.Name}}"}))
@@ -130,9 +130,11 @@ func (r *Runtime) reconnect(ctx context.Context, cfg ports.RuntimeConfig, servic
 		for _, network := range declared[fields[0]] {
 			if slices.Contains(existing, network) && !slices.Contains(fields[3:], network) {
 				r.quiet(ctx, cfg, []string{r.docker, "network", "connect", network, strings.TrimPrefix(fields[2], "/")})
+				reconnected = true
 			}
 		}
 	}
+	return reconnected
 }
 
 // declaredNetworks maps each service of a resolved configuration to the names

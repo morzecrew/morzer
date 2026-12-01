@@ -217,6 +217,32 @@ func TestUpReconnectsNothingToAMissingNetwork(t *testing.T) {
 	}
 }
 
+// `network connect` gives the endpoint none of the aliases or addresses Compose
+// gives it, so `web` stops resolving, and an up that keeps the container keeps
+// it so (logs/network-change.md, attempt 3). A container reconnected is
+// re-created, as a re-create keeps its anonymous volumes.
+func TestUpReCreatesWhatItReconnected(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\ndemo_egress\ndemo_default\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate") {
+		t.Errorf("the up after a reconnect kept the reconnected containers:\n%s", runner.CommandLines())
+	}
+}
+
+func TestUpReCreatesNothingWhenNothingWasReconnected(t *testing.T) {
+	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, Reconnect: true}); err != nil {
+		t.Fatal(err)
+	}
+	if runner.Ran("--force-recreate") {
+		t.Errorf("re-created with nothing reconnected:\n%s", runner.CommandLines())
+	}
+}
+
 func TestUpWithoutReconnectConnectsNothing(t *testing.T) {
 	r, runner := scriptReconnect("demo_edge\ndemo_egress\n")
 
