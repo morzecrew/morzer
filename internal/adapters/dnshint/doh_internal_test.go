@@ -209,3 +209,36 @@ func TestAHintIsNeverReadDirectlyWhenItsProxiesAreDown(t *testing.T) {
 	require.Error(t, err)
 	assert.Zero(t, d.hits.Load(), "the resolver was reached without its proxy")
 }
+
+// A redirect to a plain http:// address is refused before the query is
+// sent there; one to https:// is followed (#487).
+func TestARedirectIsFollowedOnlyToHTTPS(t *testing.T) {
+	var plainHits atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { plainHits.Add(1) }))
+	t.Cleanup(plain.Close)
+	d := startDoH(t, func(w http.ResponseWriter, q dnsmessage.Message) {
+		answerTXT(t, w, q, dnsmessage.RCodeSuccess, []string{"serial=1"})
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/plain", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/dns-query?"+r.URL.RawQuery, http.StatusFound)
+	})
+	mux.HandleFunc("/secure", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, d.direct()+"?"+r.URL.RawQuery, http.StatusFound)
+	})
+	cert, certPEM, _ := proxylab.Cert(t, "127.0.0.1")
+	front := httptest.NewUnstartedServer(mux)
+	front.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	front.StartTLS()
+	t.Cleanup(front.Close)
+	r := d.resolver()
+	require.True(t, r.roots.AppendCertsFromPEM(certPEM))
+
+	_, err := r.LookupTXT(context.Background(), hintName, ports.HintLookup{Resolver: front.URL + "/plain"})
+	require.Error(t, err, "a redirect to http:// was followed")
+	assert.Zero(t, plainHits.Load(), "the query reached a plain http:// address")
+
+	got, err := r.LookupTXT(context.Background(), hintName, ports.HintLookup{Resolver: front.URL + "/secure"})
+	require.NoError(t, err, "a redirect to https:// was refused")
+	assert.Equal(t, []string{"serial=1"}, got)
+}

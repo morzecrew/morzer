@@ -80,7 +80,7 @@ func (r *Resolver) overHTTPS(ctx context.Context, name string, via ports.HintLoo
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/dns-message")
-	client := &http.Client{Transport: r.transport(via.Proxies)}
+	client := &http.Client{Transport: r.transport(via.Proxies), CheckRedirect: httpsOnly}
 	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
@@ -101,6 +101,18 @@ func (r *Resolver) overHTTPS(ctx context.Context, name string, via ports.HintLoo
 		return nil, fmt.Errorf("the resolver's answer is over %d bytes", maxAnswer)
 	}
 	return txtAnswers(body)
+}
+
+// httpsOnly follows a redirect only to an https:// address, so the query never
+// crosses the network in the clear.
+func httpsOnly(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return errors.New("the resolver redirected to a plain http:// address")
+	}
+	if len(via) >= 10 {
+		return errors.New("the resolver redirected ten times")
+	}
+	return nil
 }
 
 // txtAnswers reads the TXT records of a DNS response's answer section, each
