@@ -113,3 +113,14 @@ func TestTheAuthorityLogsInToItsProxyFromAFile(t *testing.T) {
 		ExitCode(2).
 		StderrContains("1 proxy login files for 2 proxies")
 }
+
+// Every command an authority reaches a target with offers a route and a login
+// for it.
+func TestEveryAuthorityCommandTakesAProxy(t *testing.T) {
+	r := New(t)
+	for _, command := range [][]string{
+		{"state", "publish"}, {"state", "ls"}, {"state", "facts"}, {"fleet", "ls"}, {"fleet", "publish"},
+	} {
+		r.Run(append(command, "--help")...).ExitCode(0).OutputContains("--proxy ", "--proxy-credentials-file")
+	}
+}
