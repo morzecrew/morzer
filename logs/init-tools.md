@@ -94,3 +94,35 @@ proposal: ASSUMED — kept as the first ruling has it: a daemon that is down ref
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `Deps.installToolChecks`, the runtime's tool checks and `sops` at any
+  version, is what `doctor` runs with no installation and what `init` runs,
+  through the preflight runner, after its own argument checks and before it
+  takes the lock; a fatal failure refuses with `Report.Err`, exit 3, and nothing
+  is created. It runs for a dry run and a repair too.
+- `sopsage`: a `sops` that cannot be started, the runner's missing-tool error
+  or a configured path that is not there, is "sops is not installed, or not on
+  PATH" (or "… at <path>") with an install hint, on encrypt and decrypt; the
+  recipients hint goes only with a message of `sops`'s that names a recipient,
+  as sops 3.13.3's "failed to parse input as Bech32-encoded age public key:
+  malformed recipient …" does; any other failure shows `sops`'s message.
+- Red first: `TestInitWithoutSopsIsRefusedBeforeItChangesAnything` ran `init`
+  through to a failure at the identity file, and a dry run succeeded;
+  `TestAFailedEncryptionNamesItsCause` failed all three cases and
+  `TestADecryptionWithoutSopsSaysSo` its one.
+- `TestInitWithoutRootLandsInTheUsersTree` failed: the CLI tests' stand-in
+  docker played a daemon that is down, which init now refuses (attempt 1,
+  discovery). The stand-in answers `version` and `compose version`.
+- Nine sabotage runs, each red, each file restored from git: init running no
+  tool check; init ignoring the report; a dry run skipping the check; the shared
+  helper leaving out sops; only a PATH miss counting as missing; nothing
+  counting as missing; every sops failure naming a recipient; none naming one;
+  decrypt not checking for a missing sops.
+- `go vet` with no tag, `docker` and `podman`, `go test ./...`, golangci-lint (0
+  issues), runtimecheck (19 known mentions, 0 runtime branches), `just
+  docs-check` (52 pages, 184 checks), `just log-check` and the changelog
+  validator (220) pass.
+
+**Drift count: 0.**
