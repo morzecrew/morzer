@@ -44,8 +44,8 @@ type FactsRun struct {
 	Ms int64 `json:"ms"`
 	// Problem is why the previous facts stay, as the row's facts_problem
 	// says it, that the run was interrupted, or that what it made was not
-	// kept.
-	Problem string `json:"problem,omitempty"`
+	// kept; empty when OK. Always present, as the four fields are.
+	Problem string `json:"problem"`
 }
 
 // refreshFactsAfter refreshes the facts after an operation that succeeded and

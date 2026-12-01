@@ -53,3 +53,14 @@ func TestTheFactsRunTravelsInTheEnvelope(t *testing.T) {
 		t.Errorf("an operation with no facts run says one: %v", env["facts"])
 	}
 }
+
+// A run that went well still has all four fields, problem empty (#496).
+func TestASuccessfulFactsRunHasAllFourFields(t *testing.T) {
+	rec := domain.OperationRecord{ID: "op_01", Type: domain.OpTypeApply, Status: domain.StatusSucceeded}
+	env := envelopeAfter(t, ops.Result{Record: rec, Facts: &ops.FactsRun{Ran: true, OK: true, Ms: 40}})
+	facts, _ := env["facts"].(map[string]any)
+	problem, ok := facts["problem"]
+	if !ok || problem != "" {
+		t.Errorf("facts.problem = %v (present %v), want an empty string", problem, ok)
+	}
+}

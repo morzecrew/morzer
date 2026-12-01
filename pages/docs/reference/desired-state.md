@@ -379,7 +379,7 @@ envelope carries `facts`, with no progress events of its own:
 | `ran` | false when the run gave way, to a stopped installation or a held lock |
 | `ok` | the facts were made and kept |
 | `ms` | how long the task's operation took |
-| `problem` | why the previous facts stay, when they do |
+| `problem` | empty when `ok`; otherwise why the previous facts stay, or that what the run made was not kept because the recipient or the release changed while it ran |
 
 An operation on a machine that makes no facts has no `facts`.
 
