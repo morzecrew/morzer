@@ -230,3 +230,11 @@ is pushed past the next and the default accuracy stays, as decided. Only the
 description was wrong.
 
 **Drift count: 0.**
+
+The correction above says the offset is bounded by the fixed delay, and its
+own table reaches 6.18 s against `RandomizedDelaySec=6`. What the measurement
+shows is narrower: every run fired between 0.96 and 6.18 s after its slot,
+far inside the 20 s to the next, and the offset did not accumulate, so no run
+was pushed past the next. The decision stands on that.
+
+**Drift count: 0.**
