@@ -45,7 +45,7 @@ func TestInitWithoutSopsIsRefusedBeforeItChangesAnything(t *testing.T) {
 		var out []string
 		for _, dir := range []string{h.Paths.EtcDir, h.Paths.VarDir, h.Paths.RunDir, h.Paths.OptDir} {
 			_ = filepath.WalkDir(dir, func(path string, e os.DirEntry, _ error) error {
-				if e != nil && !e.IsDir() {
+				if e != nil {
 					out = append(out, path)
 				}
 				return nil
@@ -71,4 +71,23 @@ func TestInitWithoutSopsIsRefusedBeforeItChangesAnything(t *testing.T) {
 			assert.Equal(t, before, files(), "a refused init wrote under the product's directories")
 		})
 	}
+}
+
+// A repair is held to the same tools, and a refused one leaves the
+// installation's state as it was.
+func TestARepairWithoutSopsLeavesTheInstallationAsItWas(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.install()
+	before, err := os.ReadFile(h.Paths.InstallationState())
+	require.NoError(t, err)
+	h.Deps.Tools = tools.NewRegistry(noSops{})
+
+	_, err = ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, Repair: true})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Contains(t, err.Error(), `"sops" was not found in PATH`)
+	after, err := os.ReadFile(h.Paths.InstallationState())
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after), "a refused repair changed the installation's state")
 }
