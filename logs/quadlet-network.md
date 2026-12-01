@@ -278,3 +278,33 @@ proposal: ASSUMED — every unit stopped for a network is started again; a unit 
   one-shots counted as services, only declared services started again.
 
 **Drift count: 0.**
+
+## Review of #479, round 2, 2026-12-01
+
+A running one-shot of the installation was refused as "a container of
+another project", with a hint to disconnect it, which would break the
+migration or task. Under Compose the same case exists. Measured on Docker
+29.7.2 and Compose 5.5.1 with a throwaway project `mz479c`, removed after: a
+`docker compose run -d app sleep 60` container,
+`mz479c-app-run-6e5f7cddf878`, sits on `mz479c_app` with
+`com.docker.compose.oneoff=True`; `docker compose ps --all` lists it, so the
+check counted it as the project's own and reported nothing; with the network's
+MTU changed, `up --force-recreate` failed with `network mz479c_app has active
+endpoints (name:"mz479c-app-run-6e5f7cddf878" ...)` and left `mz479c-app-1`
+exited. Compose 2.38.2's `ps --all` includes one-offs too
+(`pkg/compose/ps.go`, `oneOffInclude` when `All`), and its
+`removeDivergedNetwork` stops none (`oneOffExclude`).
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T02:27:36Z
+attempt: 3
+claim: a one-off run of the installation on a network a start re-creates, a Quadlet one-shot or a compose run container, blocks the removal as another project's container does, but disconnecting it would break a migration or a task, and Compose's check did not report it at all
+evidence: `docker compose up -d --force-recreate` with mz479c-app-run-6e5f7cddf878 attached: network mz479c_app has active endpoints (name:"mz479c-app-run-6e5f7cddf878" ...)
+action: decided
+proposal: ASSUMED — ports.NetworkAttachment carries OneOff for a container of one of the project's own one-off runs; Compose reports a run container on a network it would re-create with it, by its com.docker.compose.oneoff label, and Quadlet a one-shot's or a run copy's container; the refusal, one function in ports that the lifecycle and the Quadlet adapter both give, names a one-off as the installation's and says to wait for it to finish, and keeps saying to disconnect another project's
+```
+
+**Drift count: 0.**
