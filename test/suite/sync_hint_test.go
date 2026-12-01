@@ -286,3 +286,49 @@ func TestTheLargestSpreadWaitsNoLongerThanTheInterval(t *testing.T) {
 	require.Len(t, slept, 1)
 	assert.LessOrEqual(t, slept[0], domain.DefaultSyncInterval)
 }
+
+// savesFailing fails every installation save after the first n.
+type savesFailing struct {
+	ports.StateStore
+	n     int
+	saves int
+}
+
+func (s *savesFailing) SaveInstallation(ctx context.Context, inst domain.Installation) error {
+	s.saves++
+	if s.saves > s.n {
+		return domain.ErrLocked
+	}
+	return s.StateStore.SaveInstallation(ctx, inst)
+}
+
+// A sync that listed and recorded what it found is done: failing to write the
+// hint after it warns, and the next tick lists once more (#483).
+func TestAHintThatCannotBeRecordedFailsNoCompletedSync(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.h.Deps.State = &savesFailing{StateStore: r.h.Deps.State, n: 1}
+	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Tick: true})
+	require.NoError(t, err, "a sync that listed failed on the hint's write")
+	assert.NotEmpty(t, report.Result)
+	assert.Equal(t, 1, r.lists())
+}
+
+// A cycle writes the hint only if it is still what that cycle read, so an
+// older cycle cannot put back what a newer one replaced (#483).
+func TestAnOlderCycleDoesNotOverwriteANewerHint(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	inst.Sync.HintSpread = "10s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	newer := &domain.SyncHint{Digest: "newer", State: domain.HintOK, Since: domain.NewTime(r.h.Deps.Now())}
+	r.h.Deps.Sleep = func(ctx context.Context, _ time.Duration) error {
+		// Another cycle finishes while this one waits out its spread.
+		now := installation(t, r.h)
+		now.Sync.HintSeen = newer
+		return r.h.Deps.State.SaveInstallation(ctx, now)
+	}
+	r.hints.Set(hintName, "serial=1")
+	r.tick(t)
+	assert.Equal(t, "newer", r.state(t).HintSeen.Digest, "an older cycle overwrote a newer hint")
+}

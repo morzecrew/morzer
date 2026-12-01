@@ -166,7 +166,8 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		}
 		report := SyncReport{Skipped: fmt.Sprintf("hint %s; last list %s ago",
 			word, now.Sub(last.At.Time).Round(time.Second))}
-		return report, d.recordHint(ctx, inst, opts, seen)
+		d.recordHint(ctx, inst, opts, seen)
+		return report, nil
 	}
 	if spread := cfg.SyncHintSpread(); changed && spread > 0 {
 		// Before anything takes the lock, so a waiting machine holds no
@@ -183,7 +184,8 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	if changed && reached {
 		seen.Digest, seen.Changed = digest, domain.NewTime(now)
 	}
-	return report, errors.Join(err, d.recordHint(ctx, inst, opts, seen))
+	d.recordHint(ctx, inst, opts, seen)
+	return report, err
 }
 
 // readHint reads the hint's set of strings and digests it, or says it cannot.
@@ -206,17 +208,23 @@ func (d *Deps) readHint(ctx context.Context, name string) (state, digest string)
 }
 
 // recordHint writes what the hint said, and only when that changed, so a tick
-// the hint stops writes nothing at all.
-func (d *Deps) recordHint(ctx context.Context, inst domain.Installation, opts SyncOptions, seen domain.SyncHint) error {
-	if opts.DryRun || (inst.Sync.HintSeen != nil && *inst.Sync.HintSeen == seen) {
-		return nil
+// the hint stops writes nothing at all. Only over what this cycle read: a
+// newer cycle's record is not put back (#483). A write that fails is warned
+// of and fails no cycle, since the next tick lists once more at most.
+func (d *Deps) recordHint(ctx context.Context, inst domain.Installation, opts SyncOptions, seen domain.SyncHint) {
+	read := inst.Sync.HintSeen
+	if opts.DryRun || (read != nil && *read == seen) {
+		return
 	}
 	_, err := d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) {
-		if s.Hint == inst.Sync.Hint {
+		stored := s.HintSeen
+		if s.Hint == inst.Sync.Hint && (stored == read || (stored != nil && read != nil && *stored == *read)) {
 			s.HintSeen = &seen
 		}
 	})
-	return err
+	if err != nil {
+		d.warnf("cannot record what sync.hint said: %s", domain.AsError(err).Message)
+	}
 }
 
 // listCycle is one cycle against the target, as every cycle was before a hint.
