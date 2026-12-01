@@ -57,3 +57,10 @@ func TestARefusedNetworkReCreateSaysWhatToDoWithEach(t *testing.T) {
 		})
 	}
 }
+
+// Nothing attached is nothing to refuse: a caller that forwards an empty
+// inspection must not turn a clean start into a refusal.
+func TestNothingAttachedRefusesNothing(t *testing.T) {
+	assert.NoError(t, ports.RefuseNetworkAttachments(nil))
+	assert.NoError(t, ports.RefuseNetworkAttachments([]ports.NetworkAttachment{}))
+}

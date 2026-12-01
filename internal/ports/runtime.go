@@ -741,8 +741,11 @@ type NetworkAttachment struct {
 // RefuseNetworkAttachments is the refusal for a start that would re-create a
 // network something is on, given before any container is touched: another
 // project's container is to be disconnected, and one of the project's own
-// one-off runs is to be waited for.
+// one-off runs is to be waited for. Nothing attached refuses nothing.
 func RefuseNetworkAttachments(attached []NetworkAttachment) error {
+	if len(attached) == 0 {
+		return nil
+	}
 	var others, runs []string
 	var first NetworkAttachment
 	for _, a := range attached {
