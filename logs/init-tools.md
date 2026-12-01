@@ -136,3 +136,48 @@ created rather than at the image load or the first `apply`. The `init`
 reference now says so.
 
 **Drift count: 0.**
+
+## Review of #489, round 1, 2026-12-01
+
+```divergence
+decision: unlisted
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-01T22:07:19Z
+attempt: 2
+claim: doctor's no-installation rule passes when any runtime this manager drives has its tools, each runtime's own failure only a warning, so init --runtime quadlet passed with Podman missing while Compose was ready
+evidence: internal/lifecycle/ops/doctor.go:1536
+action: departed
+proposal: ASSUMED — departs from the first ruling's "exactly doctor's set": init holds the runtime it will use, the one --runtime names, a repair's, or with no release the default, to that runtime's tools, each check fatal, plus sops; with a release that names no runtime it is not known before staging, and init keeps doctor's any-runtime rule; doctor with no installation keeps that rule; both build each tool's check the same way
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:07:19Z
+attempt: 2
+claim: the preflight runner stops at a context that is done, so a deadline that passes during init's tool checks leaves a report with nothing failed, and init went on as if the tools were there
+evidence: internal/lifecycle/ops/init.go:315
+action: decided
+proposal: ASSUMED — init refuses when its context's deadline passes during the tool checks, as a preflight failure saying they did not finish, exit 3; an operator's interrupt stays an interruption
+```
+
+The attempt-1 entry on a Docker daemon that is down is classed `discovery`,
+and it was knowable before any code: `doctor`'s own Docker check reads the
+version through the daemon. It is re-classed here; the entry above stays as
+written.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:07:19Z
+attempt: 2
+claim: corrects attempt 1's class for the daemon that is down: doctor's Docker check already read its version through the daemon, so init refusing a daemon that is down could have been known before code existed
+evidence: test/clitest/clitest.go:84
+action: decided
+proposal: ASSUMED — as attempt 1 and the author's ruling: a Docker daemon that is down refuses init
+```
+
+**Drift count: 0.**
