@@ -169,3 +169,24 @@ proposal: ASSUMED — the lifecycle asks the supervisor for each schedule's shor
   validator (220) pass.
 
 **Drift count: 0.**
+
+## Review of #485, round 1, 2026-12-01
+
+The attempt-1 entry placing the cap in the adapter is classed `discovery`,
+and it was knowable before any code: the sync timer already derived its delay
+from its period in the adapter. It is re-classed here; the entry above stays as
+written.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T12:37:59Z
+attempt: 2
+claim: corrects attempt 1's class for the cap's placement: the sync timer's delay was already derived from its period in the adapter, so where the cap belongs could have been known before code existed
+evidence: internal/adapters/supervisor/systemd/systemd.go:918
+action: decided
+proposal: ASSUMED — as attempt 1: the lifecycle passes each schedule's period and the adapter renders the smaller of its maximum and a third of it
+```
+
+**Drift count: 0.**
