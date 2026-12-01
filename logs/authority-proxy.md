@@ -142,3 +142,53 @@ proposal: ASSUMED — the --json envelope carries proxy, the position of the --p
   `docker` tag, `TestAStoreReachedOnlyThroughAProxy` pass.
 
 **Drift count: 0.**
+
+## Review of #497, round 1, 2026-12-01
+
+Times in this log's entries are UTC: the plan and the ruling came on the
+evening of 2026-12-01 UTC, 2026-12-02 by the author's clock, which is the date
+the ruling's heading gives, and the build's entries follow the ruling. The
+decisions made while building are the executor's to decide and log, as
+`UNLISTED` decisions are; their grade stands.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:27:14Z
+attempt: 2
+claim: a login file whose first line is blank and whose next line is user:password was read as no login, so the proxy was asked without one; and a file was read whole, however large
+evidence: internal/cli/proxy_flags.go:65
+action: decided
+proposal: ASSUMED — a login file is no login only when it is empty or all whitespace; otherwise, its trailing whitespace aside, it must be exactly one line, user:password, and anything else is refused naming its position, never what it holds; it is read through a 64 KiB limit and refused when larger, still by position, so a /proc/self/fd path still works
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T23:27:14Z
+attempt: 2
+claim: the proxy observer hears only requests that went through a proxy, so after a proxied request a direct one leaves the envelope's proxy naming the earlier proxy, though the ruling has it name the one that carried the last request
+evidence: internal/adapters/target/s3/s3.go:255
+action: decided
+proposal: ASSUMED — the s3 adapter reports every request, a direct one at position 0; the envelope's proxy is then absent when the last request to an s3 target went directly, the verbose log names only proxied connections, and sync's last fetch already reads 0 as none; ssh:// and file:// targets, which no proxy reaches, report nothing
+```
+
+Corrections, appended rather than edited:
+
+- The plan's entry cites `internal/cli/state.go:142`, a line that has since
+  moved. Pinned: `git show 0279b3a2:internal/cli/state.go | sed -n 125,128p`
+  is `state publish`'s call of `ops.StatePublish`, its target options naming
+  no proxy.
+- The third attempt-1 entry cites `internal/cli/root.go:591`, which has since
+  moved. Pinned: `git show 0279b3a2:internal/cli/root.go | sed -n 566,573p`
+  is the only proxy observer before this branch, under `--verbose`, and
+  `git show 0279b3a2:internal/ui/jsonout/jsonout.go | sed -n 30,59p` the
+  envelope, with no field for a proxy.
+- The first attempt-1 entry's proposal leaves `--proxy` out of `fleet publish`:
+  `fleet publish` takes `--proxy`, `--proxy-credentials` and
+  `--proxy-credentials-file`, as built.
+- "Twelve sabotage runs" in the Built section lists eleven; it was eleven.
+
+**Drift count: 0.**
