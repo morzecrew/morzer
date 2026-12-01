@@ -14,11 +14,12 @@ import (
 	"github.com/morzecrew/morzer/test/proxylab"
 )
 
-// authorityStore is an S3 store over TLS whose name only a proxy resolves,
-// counting the requests it serves, and a credential document naming it.
+// authorityStore is an S3 store over TLS, counting the requests it serves, and
+// a credential document naming it. Its name resolves without a proxy too, so a
+// request that went around its proxies would reach it and be counted.
 func authorityStore(t *testing.T) (creds string, resolve map[string]string, served *atomic.Int32) {
 	t.Helper()
-	const store = "store.test"
+	const store = "localhost"
 	cert, certPEM, _ := proxylab.Cert(t, store)
 	ca := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(ca, certPEM, 0o600); err != nil {
