@@ -105,4 +105,28 @@ action: decided
 proposal: ASSUMED — an interrupted run records nothing, so the previous facts and the row's facts_problem stand, and warns once that the facts run was interrupted and the previous facts stay; the operation it followed keeps exit status 0
 ```
 
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T22:32:46Z
+attempt: 1
+claim: in a terminal, a warning published after an operation's view drew its last frame is dropped, so the warning that the previous facts stay, published after the facts run finished, never reaches the screen
+evidence: internal/ui/tty/model.go:265
+action: decided
+proposal: ASSUMED — the live view prints such a warning itself, as the view draws one, before the next operation's view opens or after the last
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:32:46Z
+attempt: 1
+claim: the failure hint a facts run shows sends the operator to what the task printed, after the step list and under data with --json, and a facts run shows neither
+evidence: internal/lifecycle/ops/task.go:425
+action: decided
+proposal: ASSUMED — a facts run's failure says its output is kept from the screen as the facts are, and that task run with the task's name shows it
+```
+
 **Drift count: 0.**
