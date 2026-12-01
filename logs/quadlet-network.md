@@ -381,4 +381,14 @@ action: decided
 proposal: ASSUMED — supersedes the way round 4 finds a renamed network (attempt 4): each network carries the dev.morzer.file label, the file its unit created it from; one carrying a declared file's name under a name that file no longer gives counts as changed, whatever is installed, so a retry finds it; putting the earlier files back on a failure was not chosen, since a failure there would lose the name again; a network created before the label is not found this way, the quadlet runtime being unreleased
 ```
 
+### Correction, round 6
+
+The attempt-4 entry on a renamed network ends at "an orphan's". The full
+proposal: a declared network whose installed file of the same name gave it
+another name counts as changed whenever the old one exists: what is on the old
+one refuses or is stopped, the old network is removed, and the unit creates the
+new one; a file renamed whole is left as before, its containers re-created onto
+the new file's network by their changed definitions, and the old network is
+left behind, as RemoveOrphans leaves an orphan's network behind.
+
 **Drift count: 1.**
