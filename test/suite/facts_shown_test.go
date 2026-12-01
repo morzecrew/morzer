@@ -70,6 +70,7 @@ func TestAnOperationCarriesItsFactsRun(t *testing.T) {
 	printed := out.String()
 	done := strings.Index(printed, "done in")
 	task := strings.Index(printed, "run task entry")
+	require.NotEqual(t, -1, done, "the apply's completion was not printed:\n%s", printed)
 	require.NotEqual(t, -1, task, "the facts run was not printed:\n%s", printed)
 	assert.Less(t, done, task, "the facts run was printed before the apply finished")
 }
@@ -247,6 +248,7 @@ func TestAnUnattendedSyncShowsItsFactsRun(t *testing.T) {
 	printed := out.String()
 	change := strings.Index(printed, "done in")
 	task := strings.Index(printed, "run task entry")
+	require.NotEqual(t, -1, change, "the change's completion was not in the log:\n%s", printed)
 	require.NotEqual(t, -1, task, "the facts run was not in the log:\n%s", printed)
 	assert.Less(t, change, task)
 }
