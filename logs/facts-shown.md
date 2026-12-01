@@ -269,3 +269,27 @@ proposal: ASSUMED — the command's result is built by a function of its own, an
 ```
 
 **Drift count: 0.**
+
+## Round 1 built, 2026-12-01
+
+- **Red first.** A terminal that takes no output held publishing for the
+  full 2 s bound, red on the old view. The facts lock and deployment-lock
+  stops, the interrupt while signing and while recording, the changed
+  recipient, the hint and warning remedy, and `problem` on a success were
+  each red on behaviour. `sync now`'s result was red at compile, since the
+  function did not exist yet. Ctrl-C in the view that followed passed on the
+  old view, as the entry above expects. The vacuous-order guard and the
+  final-frame wait replace weaker checks and have no red of their own.
+- **Not reproduced.** A view that fails after its last frame: Bubble Tea
+  1.3.10 gives no way to make that happen from a test. The flush that
+  covers it now runs on every path.
+- **Sabotage, 10 mutations.** 9 caught. The tenth, publishing that waits for
+  the queue to drain, did not build; the slow-terminal test's red on the old
+  view stands for it. With a stop landing first now giving way at either
+  point, reading the installation after the facts lock is not separately
+  pinned by a test: both orders give the same outcome.
+- **Verified.** go build and vet with no tag, docker and podman; go test
+  ./... (56 packages ok); golangci-lint 0 issues; runtimecheck 19/0;
+  docs-check 52 pages, 184 checks; changelog validator 220, as before.
+
+**Drift count: 0.**
