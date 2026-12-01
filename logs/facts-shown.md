@@ -58,3 +58,51 @@ proposal: ASSUMED — after the operation's summary the facts run prints as its 
 ```
 
 **Drift count: 0.**
+
+## Building, 2026-12-01
+
+Measured first, with a plain presenter on a suite harness's bus around
+`ops.Apply`: plain output already prints the facts run as its own operation,
+`run task entry (5 steps)` with its steps, after the apply's `done`. So the
+update tick's and a sync's logs, which are plain, show it today. What hides it
+is the live view in a terminal: `tty.Run` mutes the plain presenter and runs one
+program, which quits on the first operation's finish, and every event after it
+goes to a program that has exited.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T22:25:30Z
+attempt: 1
+claim: the facts run is hidden only in a terminal, where the live view quits at the first operation's finish and is not there for the next; plain output, and so every unattended log, already shows it
+evidence: internal/ui/tty/run.go:62
+action: decided
+proposal: ASSUMED — refines the plan's first point: the live view opens a new view for an operation that starts after the previous one finished, the view fleet publish shows the same run in; any follow-on operation is shown so, the facts run among them; plain output is unchanged
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:25:30Z
+attempt: 1
+claim: the ruling has --json carry facts {ran, ok, ms, problem}, and does not say when the field is absent, nor what --verbose, which embeds every event of the command, shows of the facts run
+evidence: internal/lifecycle/ops/ops.go:1877
+action: decided
+proposal: ASSUMED — the field is present whenever this machine makes facts (a recipient and a release that publishes a task), ran false when the run was skipped (stopped, another operation holding the lock), and absent otherwise; it sits at the envelope's top level as facts; --json adds no event of its own, and --verbose's events include the facts run's as any operation's
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T22:25:30Z
+attempt: 1
+claim: an interrupted facts run today reads as "the facts task did not run", then fails to record under the cancelled context and warns of that too
+evidence: internal/lifecycle/ops/facts.go:231
+action: decided
+proposal: ASSUMED — an interrupted run records nothing, so the previous facts and the row's facts_problem stand, and warns once that the facts run was interrupted and the previous facts stay; the operation it followed keeps exit status 0
+```
+
+**Drift count: 0.**
