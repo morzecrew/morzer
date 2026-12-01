@@ -82,3 +82,51 @@ proposal: ASSUMED — the supervisor answers a schedule's shortest period, syste
 ```
 
 **Drift count: 0.**
+
+## Build, attempt 1, before the code
+
+The first ruling caps the update timer's default delay too. RFC 0016 says
+otherwise, and its decision table carries no grades, so its rows are held as
+`LOCKED`: decision 26, "production keeps 1800 whatever the schedule", refined
+by decision 31, "Unset keeps decision 26's defaults, 1800 seconds in
+production". The cap is left off the update timer. `FixedRandomDelay=yes` is
+not: it keeps the 1800 seconds and the spread across customers that decision
+26 protects, and only fixes each machine's place in it.
+
+```divergence
+decision: RFC 0016 decision 26, refined by 31
+grade: LOCKED
+class: spec-gap
+at: 2026-12-01T12:00:09Z
+attempt: 1
+claim: the ruling caps the update timer's default delay at a third of its schedule's period, and RFC 0016 keeps 1800 seconds in production whatever the schedule; its table is ungraded, so the row is held as LOCKED
+evidence: rfcs/0016-update-checking-and-unattended-updates.md:719
+action: halted
+proposal: LOCKED — the update timer keeps 1800 seconds by default whatever its schedule, now with FixedRandomDelay=yes; capping it needs RFC 0016 decisions 26 and 31 amended by the author
+```
+
+```divergence
+decision: RFC 0043 decision 21
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-01T12:00:09Z
+attempt: 1
+claim: RFC 0043 decision 21 gives the doctor timer RandomizedDelaySec=1800, which on doctor.schedule *:0/5 slips and drops runs as the step-0 measurement shows
+evidence: rfcs/0043-notifications-that-survive-a-failed-delivery-and-a-scheduled-doctor.md:319
+action: departed
+proposal: ASSUMED — the doctor timer's delay is 1800 seconds or a third of its schedule's shortest period, whichever is less, with FixedRandomDelay=yes
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T12:00:09Z
+attempt: 1
+claim: each timer's maximum delay lives in the systemd adapter, beside the default schedules, and the sync timer already derives its delay there from its period; computing the delay in the lifecycle layer would copy those maxima out of the adapter
+evidence: internal/adapters/supervisor/systemd/systemd.go:860
+action: decided
+proposal: ASSUMED — the lifecycle asks the supervisor for each schedule's shortest period and passes it in the unit parameters; the adapter renders the smaller of its maximum and a third of that period, as it renders the sync timer's; an empty schedule, or one it cannot measure, passes no period and keeps the maximum
+```
+
+**Drift count: 0.**
