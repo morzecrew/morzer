@@ -191,8 +191,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		// checker structurally cannot find, because the sentence contains
 		// no runtime's name. `sops` stays spelled: the secret provider is
 		// not the runtime, and nothing about a second runtime changes it.
-		checks = append(checks, d.runtimeToolChecks()...)
-		return append(checks, preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{}))
+		return append(checks, d.installToolChecks()...)
 	}
 
 	checks = append(checks,
@@ -1512,6 +1511,14 @@ func checkMode(inst domain.Installation) preflight.Check {
 				inst.Mode)
 		},
 	}
+}
+
+// installToolChecks are the tools a machine needs before it has an
+// installation: the runtime's, and sops for the secret state. `doctor` with no
+// installation and `init` before its first step run these same checks, so one
+// cannot pass a machine the other refuses (#486).
+func (d *Deps) installToolChecks() []preflight.Check {
+	return append(d.runtimeToolChecks(), preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{}))
 }
 
 // runtimeToolChecks asks the wired runtimes what they need on this host.

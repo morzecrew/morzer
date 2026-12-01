@@ -1,0 +1,74 @@
+package suite
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/infra/tools"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+)
+
+// noSops is a machine with Docker and Compose and no sops on its PATH (#486).
+type noSops struct{ infraexec.Runner }
+
+func (r noSops) Look(name string) (string, error) {
+	if name == "sops" {
+		return "", domain.Preflight(domain.ErrToolMissing, "required tool %q was not found in PATH", name).
+			WithHint("install %s and make sure it is on the PATH of the user running the manager", name)
+	}
+	return "/usr/bin/" + name, nil
+}
+
+func (r noSops) Run(_ context.Context, cmd infraexec.Command) (infraexec.Result, error) {
+	if len(cmd.Argv) > 1 && cmd.Argv[1] == "compose" {
+		return infraexec.Result{Stdout: "5.5.1\n"}, nil
+	}
+	return infraexec.Result{Stdout: `{"Client":{"Version":"29.7.2"},"Server":{"Version":"29.7.2"}}`}, nil
+}
+
+// init on a machine with no sops is refused before its first step, naming the
+// tool, and leaves nothing behind: before, it ran six steps and failed at the
+// recovery recipient with a hint that blamed the recipients (#486).
+func TestInitWithoutSopsIsRefusedBeforeItChangesAnything(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.Deps.Tools = tools.NewRegistry(noSops{})
+
+	files := func() []string {
+		var out []string
+		for _, dir := range []string{h.Paths.EtcDir, h.Paths.VarDir, h.Paths.RunDir, h.Paths.OptDir} {
+			_ = filepath.WalkDir(dir, func(path string, e os.DirEntry, _ error) error {
+				if e != nil && !e.IsDir() {
+					out = append(out, path)
+				}
+				return nil
+			})
+		}
+		return out
+	}
+	before := files()
+
+	for name, opts := range map[string]ops.InitOptions{
+		"init":    {Product: "demo", NoRecoveryKey: true},
+		"dry run": {Product: "demo", NoRecoveryKey: true, Options: ops.Options{DryRun: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ops.Init(ctx, h.Deps, opts)
+			require.Error(t, err)
+			assert.ErrorIs(t, err, domain.ErrPreflight)
+			assert.Contains(t, err.Error(), `"sops" was not found in PATH`)
+
+			exists, err := h.Deps.State.InstallationExists(ctx)
+			require.NoError(t, err)
+			assert.False(t, exists, "a refused init created an installation")
+			assert.Equal(t, before, files(), "a refused init wrote under the product's directories")
+		})
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
+	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 )
@@ -308,6 +309,17 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	// also verifies the resolved digest against the configured signature
 	// policy, and a plan does not: claiming the release was validated would
 	// promise a check that only the operation makes.
+	// Before anything is created, so a machine without sops, or without its
+	// runtime's tools, is refused with what it lacks rather than six steps in
+	// with state that a rollback leaves behind (#486).
+	report := preflight.NewRunner(d.Bus).Run(ctx, d.installToolChecks())
+	if err := interrupted(ctx); err != nil {
+		return Result{}, err
+	}
+	if err := report.Err(); err != nil {
+		return Result{}, err
+	}
+
 	validated := false
 	if opts.DryRun && opts.ReleasePath != "" {
 		var err error
