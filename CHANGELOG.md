@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `init` refuses, exit 3 and before it creates anything, a machine without
-  `sops` or its runtime's tools, Docker running and not only installed. It used
-  to fail six steps in without `sops`, with a hint that blamed the recipients;
-  that hint now goes only with an error from `sops` that names one.
+- `init` refuses with exit 3, before it creates anything, a machine without
+  `sops` or without the tools of the runtime it will use. Docker must be
+  running, not only installed. The hint that blamed the recipients for a
+  missing `sops` now goes only with an error from `sops` that names one.
 
 ## [0.20.0] - 2026-12-01
 
