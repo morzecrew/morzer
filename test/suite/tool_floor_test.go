@@ -55,7 +55,7 @@ func TestInitRefusesAToolBelowTheRuntimesFloor(t *testing.T) {
 		h := newHarnessAt(t, "demo", userLayout)
 		h.setHookEnv()
 		realIdentity(t, h)
-		h.Deps.Tools = tools.NewRegistry(podmanReports{infraexec.New(), version})
+		h.Deps.Tools = tools.NewRegistry(podmanReports{toolsHere{infraexec.New()}, version})
 		h.Deps.Runtimes = []ports.Runtime{h.Runtime,
 			runtimeWithFloor{runtimeNamingTools{fakes.NewRuntime(), "quadlet", []string{"podman"}}}}
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
@@ -94,7 +94,7 @@ func TestARefusedInitOfAStagedReleaseLeavesNoCurrentRelease(t *testing.T) {
 	h := newHarnessAt(t, "demo", userLayout)
 	h.setHookEnv()
 	realIdentity(t, h)
-	h.Deps.Tools = tools.NewRegistry(podmanReports{infraexec.New(), "4.9.3"})
+	h.Deps.Tools = tools.NewRegistry(podmanReports{toolsHere{infraexec.New()}, "4.9.3"})
 	h.Deps.Runtimes = []ports.Runtime{h.Runtime,
 		runtimeWithFloor{runtimeNamingTools{fakes.NewRuntime(), "quadlet", []string{"podman"}}}}
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
