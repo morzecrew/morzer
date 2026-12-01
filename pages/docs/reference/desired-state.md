@@ -115,13 +115,16 @@ correctness. Only the timer's tick reads the hint: an operator's
 
 The hint is read through the system resolver, which sees the machine's query
 whatever `sync.proxy` says. `sync.hint_resolver` names a DNS over HTTPS
-resolver instead, an `https://` URL with no login: the query is an RFC 8484
-GET, and with `sync.proxy` set it goes through those proxies and their logins
-alone, tried in order and never bypassed, so the resolver sees the same exit
-addresses the store does. An answer that is not a DNS message, over 64 KiB,
-not a success, or not read within 10 seconds is an unreadable hint, as is a
-proxy whose login cannot be read. Neither the resolver nor the hint's name is
-published in the fleet row.
+resolver instead, an `https://` URL with no login, query or fragment: the query
+is an RFC 8484 GET, and with `sync.proxy` set it goes through those proxies and
+their logins alone, tried in order and never bypassed, so the resolver sees the
+same exit addresses the store does. Without `sync.proxy` it is reached the way
+the store is without one, which honours `HTTPS_PROXY` and `NO_PROXY` from the
+environment. A redirect is followed only to another `https://` address. An
+answer that is not a DNS message, over 64 KiB, truncated, not a success, or not
+read within 10 seconds is an unreadable hint, as is a proxy whose login cannot
+be read. Neither the resolver nor the hint's name is published in the fleet
+row.
 
 ## A cycle
 

@@ -354,7 +354,7 @@ morzer config unset update.channel           # back to absent, which is always t
 | `sync.hint` | A DNS name whose TXT strings the publisher changes after each publish. With one, the timer reads it every `sync.hint_interval` and lists the target only when they changed, or once the last listing is older than `sync.interval`. See [a hint](desired-state.md#a-hint). |
 | `sync.hint_interval` | How often the sync timer reads `sync.hint`, a duration of at least `10s`. Absent takes `1m`. Longer than `sync.interval`, the timer ticks every `sync.interval` instead, so the target is still listed that often. |
 | `sync.hint_spread` | The most a changed `sync.hint` waits before the timer lists the target, so machines do not all list in the same second. Absent takes `30s`; longer than `sync.interval` waits `sync.interval` at most. |
-| `sync.hint_resolver` | A DNS over HTTPS resolver `sync.hint` is read through, an `https://` URL with no login. With `sync.proxy` set it is reached through those proxies alone, never directly. Absent is the system resolver. See [a hint](desired-state.md#a-hint). |
+| `sync.hint_resolver` | A DNS over HTTPS resolver `sync.hint` is read through, an `https://` URL with no login, query or fragment. With `sync.proxy` set it is reached through those proxies alone, never directly; without, as the store is without one, which honours `HTTPS_PROXY` and `NO_PROXY`. Changing it forgets what the hint last said. Absent is the system resolver. See [a hint](desired-state.md#a-hint). |
 | `sync.enabled` | Fetch and apply desired-state documents on a timer. Refused without `sync.authority` and `sync.target`. Absent means off. |
 
 `backup.schedule` is the same value `morzer init --backup-schedule` takes, and
