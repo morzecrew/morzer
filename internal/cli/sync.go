@@ -55,7 +55,9 @@ func newSyncNowCommand(app *App) *cobra.Command {
 			// publish` attaches it.
 			_ = app.attachBackupEngine(cmd.Context())
 			return app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
-				report, err := ops.SyncNow(ctx, app.Deps, ops.SyncOptions{Options: app.operationOptions()})
+				report, err := ops.SyncNow(ctx, app.Deps, ops.SyncOptions{
+					Options: app.operationOptions(), Tick: unattended,
+				})
 				if unattended && errors.Is(err, domain.ErrLocked) {
 					// As the update tick: a queued tick would start at
 					// an unpredictable time, and the next one is soon.

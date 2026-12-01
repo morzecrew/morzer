@@ -40,6 +40,11 @@ import (
 // SyncOptions are `sync now`'s.
 type SyncOptions struct {
 	Options
+
+	// Tick is the timer's `sync now --unattended`, the only cycle that reads
+	// sync.hint (#483). Apart from Options.Unattended, which changes how an
+	// applied document's render treats a file it does not own.
+	Tick bool
 }
 
 // SyncReport is what one cycle did, and the `--json` shape.
@@ -141,7 +146,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	cfg := inst.Sync
 	// Only the timer's tick: an operator's sync now, or a dry run, lists
 	// whatever the hint says (#483).
-	if !cfg.Enabled || cfg.Hint == "" || !opts.Unattended || opts.DryRun {
+	if !cfg.Enabled || cfg.Hint == "" || !opts.Tick || opts.DryRun {
 		return listCycle(ctx, d, opts)
 	}
 	now := d.now()

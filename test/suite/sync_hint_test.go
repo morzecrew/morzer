@@ -60,7 +60,7 @@ func (r *hintRig) lists() int { return int(r.objects.lists.Load()) }
 // tick is the timer's cycle, the only one the hint can stop.
 func (r *hintRig) tick(t *testing.T) ops.SyncReport {
 	t.Helper()
-	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{Unattended: true}})
+	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Tick: true})
 	require.NoError(t, err)
 	return report
 }
@@ -181,7 +181,7 @@ func TestAChangedHintIsSpreadOnlyOnTheTimersTick(t *testing.T) {
 	assert.Empty(t, slept, "an operator's sync waited")
 
 	r.hints.Set(hintName, "serial=2")
-	_, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{Unattended: true}})
+	_, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Tick: true})
 	require.NoError(t, err)
 	require.Len(t, slept, 1, "the timer's tick did not spread a changed hint")
 	assert.LessOrEqual(t, slept[0], 45*time.Second)
