@@ -218,3 +218,15 @@ were one; it was not run with that commit, and the next commit gives it nine
 distinct strings.
 
 **Drift count: 0.**
+
+## Citations pinned, round 2, 2026-12-02
+
+Three round-1 entries were written before their fixes and cite lines the fixes
+then changed, so each now shows the code after. Pinned to the code each
+entry saw:
+
+- The failed request's error (b66b5d45): `git show b66b5d45^:internal/adapters/dnshint/dnshint.go | sed -n '85,88p'` — `client.Do` returns its error as it is, the `*url.Error` carrying the resolver's URL.
+- CONNECT's status (7c26b06c): `git show 7c26b06c^:internal/adapters/proxydial/proxydial.go | sed -n '154,156p'` — `if resp.StatusCode != http.StatusOK`, refusing every other 2xx.
+- The redirect policy (1b1ba7c2): `git show 1b1ba7c2^:internal/adapters/dnshint/dnshint.go | sed -n '83p'` — `client := &http.Client{Transport: r.transport(via.Proxies)}`, with no `CheckRedirect`.
+
+**Drift count: 0.**
