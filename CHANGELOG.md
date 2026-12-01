@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `sync.hint` names a DNS name whose TXT strings the publisher changes after
-  each publish. The timer reads it every `sync.hint_interval` and lists the
-  target only when they changed, or every `sync.interval`; the fleet row says
-  whether it reads. State moves to schema 26, fleet rows to 6.
+- `sync.hint` is a DNS name whose TXT strings change after each publish. The
+  timer reads it every `sync.hint_interval`, or `sync.interval` if shorter,
+  and lists only when they changed or every `sync.interval`. State moves to
+  schema 26, which 0.20 cannot read: going back needs a backup from before.
 
 ## [0.20.0] - 2026-12-01
 

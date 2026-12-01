@@ -62,10 +62,10 @@ type SyncConfig struct {
 	Facts *SyncFacts `yaml:"facts,omitempty" json:"facts,omitempty"`
 
 	// Hint is a DNS name whose TXT strings the publisher changes after each
-	// publish (#482). With one, the timer ticks every HintInterval and lists
-	// the target only when the set changed, or once the last listing is
-	// older than Interval. HintInterval and HintSpread are Go durations;
-	// empty is the default.
+	// publish (#482). With one, the timer ticks every HintInterval, or
+	// Interval when that is shorter, and lists the target only when the set
+	// changed, or once the last listing is older than Interval. HintInterval
+	// and HintSpread are Go durations; empty is the default.
 	Hint         string `yaml:"hint,omitempty" json:"hint,omitempty"`
 	HintInterval string `yaml:"hint_interval,omitempty" json:"hint_interval,omitempty"`
 	HintSpread   string `yaml:"hint_spread,omitempty" json:"hint_spread,omitempty"`

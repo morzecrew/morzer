@@ -103,6 +103,9 @@ it first:
 | the last listing older than `sync.interval` | runs the cycle whatever the hint says |
 | cannot be read, or holds more than 8 strings or one over 255 bytes | as unchanged |
 
+The safety listing can come up to a third of the timer's interval after
+`sync.interval`, the timer's own random delay, as every sync tick always has.
+
 The machine never writes the hint and never reads anything into it: it compares
 the whole set with the one it last saw, and keeps only a digest of it. A
 forged, replayed or stale hint costs one listing at most, since a document is

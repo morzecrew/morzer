@@ -136,8 +136,8 @@ func (d *Deps) publishSyncOutcome(ctx context.Context) {
 // syncCycle reads the hint first on the timer's tick, when there is one, and
 // lists the target only when its set of strings changed or the last listing
 // is older than sync.interval (#482). A hint carries no content: a forged or
-// stale one costs one listing at most, and one that cannot be read costs
-// latency.
+// replayed change costs at most one listing per change, and a hint that
+// cannot be read costs latency.
 func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error) {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
