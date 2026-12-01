@@ -170,9 +170,9 @@ succeeds.
 
 Three things are weaker than under systemd:
 
-- **A schedule runs at the time it names.** systemd delays each run by a
-  random spread, so machines that share a registry or a bucket do not all reach
-  it at once. A Mac does not, and `update.randomized_delay` does nothing there.
+- **A schedule runs at the time it names.** systemd delays each run, by a
+  different amount on each machine, so machines that share a registry or a
+  bucket do not all reach it at once. A Mac does not, and `update.randomized_delay` does nothing there.
 - **A job has no time limit, and no order.** A schedule that fires while the
   start at boot runs is refused the lock, exit 4, as a command of yours would
   be.

@@ -126,6 +126,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On systemd 247 or later a short schedule keeps its cadence: each timer waits
+  an offset fixed per machine. The backup, fleet and doctor offsets are at most a
+  third of the schedule's period where `systemd-analyze` measures it. Timers are
+  rewritten after the next `apply`, `update` or schedule change.
+
 - A change that would re-create a network another project's container is
   already on is refused before any container is touched. One that still fails
   half-way, as when a container attaches after the check, no longer leaves

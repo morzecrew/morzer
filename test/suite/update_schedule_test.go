@@ -85,7 +85,7 @@ func TestTheUpdateWindowCanBeSetAndUnset(t *testing.T) {
 	// vendor's decision. Asserted as whole lines: the template's trim
 	// markers sit on either side of this one, and a directive joined onto
 	// `Persistent=true` would still contain the substring.
-	assert.Contains(t, timer, "Persistent=true\nRandomizedDelaySec=1800\n\n[Install]")
+	assert.Contains(t, timer, "Persistent=true\nRandomizedDelaySec=1800\nFixedRandomDelay=yes\n\n[Install]")
 
 	inst, err := h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
@@ -323,7 +323,7 @@ func TestTheUpdateDelayCanBeSetAndUnset(t *testing.T) {
 	require.NoError(t, set("update.check", "true"))
 
 	require.NoError(t, set("update.randomized_delay", "10m"))
-	assert.Contains(t, updateTimer(t, unitDir), "Persistent=true\nRandomizedDelaySec=600\n\n[Install]")
+	assert.Contains(t, updateTimer(t, unitDir), "Persistent=true\nRandomizedDelaySec=600\nFixedRandomDelay=yes\n\n[Install]")
 	status, err := ops.GetStatus(ctx, h.Deps)
 	require.NoError(t, err)
 	require.NotNil(t, status.Following)
@@ -352,7 +352,7 @@ func TestTheUpdateDelayCanBeSetAndUnset(t *testing.T) {
 
 	_, err = ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Unset: []string{"update.randomized_delay"}})
 	require.NoError(t, err)
-	assert.Contains(t, updateTimer(t, unitDir), "Persistent=true\nRandomizedDelaySec=1800\n\n[Install]",
+	assert.Contains(t, updateTimer(t, unitDir), "Persistent=true\nRandomizedDelaySec=1800\nFixedRandomDelay=yes\n\n[Install]",
 		"unset did not return production to its half-hour spread")
 }
 
@@ -405,5 +405,5 @@ func TestASandboxUpdateDelayCanBeSet(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.Contains(t, updateTimer(t, unitDir), "Persistent=true\nRandomizedDelaySec=120\n\n[Install]")
+	assert.Contains(t, updateTimer(t, unitDir), "Persistent=true\nRandomizedDelaySec=120\nFixedRandomDelay=yes\n\n[Install]")
 }

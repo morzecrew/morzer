@@ -1607,7 +1607,7 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 				return err
 			}
 			inst := engine.MustGet[domain.Installation](st, engine.KeyInstallation)
-			units, err := d.Supervisor.Units(d.unitParams(inst))
+			units, err := d.Supervisor.Units(d.unitParams(ctx, inst))
 			if err != nil {
 				return err
 			}
