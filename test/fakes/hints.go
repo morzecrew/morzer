@@ -5,6 +5,8 @@ import (
 	"net"
 	"slices"
 	"sync"
+
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // Hints is a scriptable sync hint resolver (#482). Err, while set, fails
@@ -13,6 +15,7 @@ type Hints struct {
 	mu     sync.Mutex
 	values map[string][]string
 	reads  int
+	via    ports.HintLookup
 	Err    error
 }
 
@@ -33,11 +36,22 @@ func (h *Hints) Reads() int {
 	return h.reads
 }
 
+// Via is how the last lookup was asked to read.
+func (h *Hints) Via() ports.HintLookup {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	via := h.via
+	via.Proxies = slices.Clone(via.Proxies)
+	return via
+}
+
 // LookupTXT answers what Set gave name, or not found.
-func (h *Hints) LookupTXT(_ context.Context, name string) ([]string, error) {
+func (h *Hints) LookupTXT(_ context.Context, name string, via ports.HintLookup) ([]string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.reads++
+	h.via = via
+	h.via.Proxies = slices.Clone(via.Proxies)
 	if h.Err != nil {
 		return nil, h.Err
 	}

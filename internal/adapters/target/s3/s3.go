@@ -28,6 +28,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
+	"github.com/morzecrew/morzer/internal/adapters/proxydial"
 	"github.com/morzecrew/morzer/internal/adapters/target/blob"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -317,10 +318,10 @@ func resolveEndpoint(raw string) (endpoint string, secure bool, err error) {
 }
 
 func (t *Target) unreachable(ref ports.TargetRef, cause error) error {
-	var none *proxiesFailed
+	var none *proxydial.Failed
 	if errors.As(cause, &none) {
 		return domain.BackupError(cause,
-			"no proxy of the backup target %s answered: %s", ref, strings.Join(none.failed, "; ")).
+			"no proxy of the backup target %s answered: %s", ref, strings.Join(none.Failed, "; ")).
 			WithHint("nothing was sent to the store directly; repair one of these paths and run it again")
 	}
 	var resp minio.ErrorResponse

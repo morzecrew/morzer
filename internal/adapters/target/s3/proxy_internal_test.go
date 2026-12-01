@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/proxydial"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/proxylab"
@@ -155,11 +156,11 @@ func TestNoProxyAnsweringNamesEachOne(t *testing.T) {
 
 	_, err = get(t, rt, context.Background(), http.MethodGet, "https://"+s.addr+"/", nil)
 	require.Error(t, err)
-	var none *proxiesFailed
+	var none *proxydial.Failed
 	require.True(t, errors.As(err, &none), "%v", err)
-	require.Len(t, none.failed, 2)
+	require.Len(t, none.Failed, 2)
 	for n, r := range routes {
-		assert.True(t, strings.HasPrefix(none.failed[n], r.URL+": "), none.failed[n])
+		assert.True(t, strings.HasPrefix(none.Failed[n], r.URL+": "), none.Failed[n])
 	}
 	message := domain.AsError(New().unreachable(ports.TargetRef{URL: "s3://b/p"}, err)).Message
 	for _, r := range routes {
@@ -287,9 +288,9 @@ func silent(t *testing.T, addr string) string {
 // through one, has failed before any request was sent: the next proxy carries
 // the connection, which stays usable after the attempt's bound (decision 14).
 func TestAStalledProxyGivesWayToTheNext(t *testing.T) {
-	was := proxyAttempt
-	proxyAttempt = 300 * time.Millisecond
-	t.Cleanup(func() { proxyAttempt = was })
+	was := proxydial.Attempt
+	proxydial.Attempt = 300 * time.Millisecond
+	t.Cleanup(func() { proxydial.Attempt = was })
 
 	s := startStore(t, false, nil)
 	quiet := silent(t, "127.0.0.1:0")
@@ -311,7 +312,7 @@ func TestAStalledProxyGivesWayToTheNext(t *testing.T) {
 			var seen observed
 			_, err = get(t, rt, seen.observe(ctx), http.MethodGet, "https://"+s.addr+"/", nil)
 			require.NoError(t, err, "the stalled proxy held the connection")
-			time.Sleep(2 * proxyAttempt)
+			time.Sleep(2 * proxydial.Attempt)
 			_, err = get(t, rt, seen.observe(ctx), http.MethodGet, "https://"+s.addr+"/", nil)
 			require.NoError(t, err, "the connection did not outlive its attempt's bound")
 			assert.Equal(t, []string{"new " + working.URL() + " 2", "reused " + working.URL() + " 2"}, seen.calls)
