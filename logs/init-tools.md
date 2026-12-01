@@ -181,3 +181,30 @@ proposal: ASSUMED — as attempt 1 and the author's ruling: a Docker daemon that
 ```
 
 **Drift count: 0.**
+
+## Built, round 1 of #489, 2026-12-01
+
+- `init` holds the runtime it will use, the one `--runtime` names, a
+  repair's, or with no release the default, to that runtime's tools, each
+  check fatal, plus `sops` (`initToolChecks`, `runtimeToolChecksFor`); with
+  a release that names none it keeps `doctor`'s any-runtime rule (attempt 2,
+  departed). `TestInitHoldsTheRuntimeItWillUseToItsTools` went on past a
+  runtime missing its tool before.
+- A deadline that passes during the checks refuses `init` as a preflight
+  failure; `TestInitWhoseToolChecksRunOutOfTimeIsRefused` failed at
+  `create-directories` before.
+- The suite harness and `clitest` answer `init`'s tool checks without the
+  host's tools: the harness's registry answers sops, Docker and Compose; the
+  stand-in `docker` under `New` answers `info`, `version` and
+  `compose version` and passes anything else to the host's; the Quadlet init
+  test has a stand-in `podman`. Run with `sops` off `PATH`, the suite
+  failed 30 tests before and passes after.
+- Tests now compare directories as well as files after a refused `init`,
+  refuse a repair without `sops` with its state unchanged, and assert the
+  install hint for a missing `sops` at the default and a configured path.
+- Five sabotage runs, each red, each file restored: `init` keeping the
+  any-runtime rule; the chosen runtime's checks dropped; a deadline let
+  through; a repair skipping the check; `sops` left out for the chosen
+  runtime.
+
+**Drift count: 0.**
