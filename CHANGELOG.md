@@ -126,11 +126,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Under Quadlet, a changed `.network` file, or a changed value it names, now
-  re-creates the network and the containers on it; the network kept its old
-  options before. A container that is not the installation's on such a network
-  refuses the change before anything stops, naming both.
-
 - A change that would re-create a network another project's container is
   already on is refused before any container is touched. One that still fails
   half-way, as when a container attaches after the check, no longer leaves
