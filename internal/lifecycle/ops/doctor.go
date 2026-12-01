@@ -875,6 +875,13 @@ func (d *Deps) checkSync(inst domain.Installation) preflight.Check {
 					"the sync target has not answered since %s, more than three intervals",
 					s.LastReached.Format(time.RFC3339))
 			}
+			if h := s.HintSeen; s.Hint != "" && h != nil && h.State == domain.HintUnreadable &&
+				silent(now.Sub(h.Since.Time)) {
+				return preflight.Warn(fmt.Sprintf("check the TXT record at %s and this machine's resolver; "+
+					"the target is still listed every sync.interval", s.Hint),
+					"the sync hint %s has not been readable since %s, more than three intervals",
+					s.Hint, h.Since.Format(time.RFC3339))
+			}
 			a := s.Applied
 			if a == nil {
 				return preflight.OK("no document applied yet")

@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -126,7 +128,91 @@ func (d *Deps) publishSyncOutcome(ctx context.Context) {
 	}
 }
 
+// syncCycle reads the hint first, when there is one, and lists the target only
+// when its set of strings changed or the last listing is older than
+// sync.interval (#482). A hint carries no content: a forged or stale one
+// costs one listing at most, and one that cannot be read costs latency.
 func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error) {
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return SyncReport{}, err
+	}
+	cfg := inst.Sync
+	if !cfg.Enabled || cfg.Hint == "" {
+		return listCycle(ctx, d, opts)
+	}
+	now := d.now()
+	state, digest := d.readHint(ctx, cfg.Hint)
+	seen := domain.SyncHint{}
+	if cfg.HintSeen != nil {
+		seen = *cfg.HintSeen
+	}
+	if seen.State != state {
+		seen.State, seen.Since = state, domain.NewTime(now)
+	}
+	changed := state == domain.HintOK && digest != seen.Digest
+	if last := cfg.LastFetch; !changed && last != nil && now.Sub(last.At.Time) < cfg.SyncInterval() {
+		word := "unchanged"
+		if state != domain.HintOK {
+			word = "unreadable"
+		}
+		report := SyncReport{Skipped: fmt.Sprintf("hint %s; last list %s ago",
+			word, now.Sub(last.At.Time).Round(time.Second))}
+		return report, d.recordHint(ctx, inst, opts, seen)
+	}
+	if changed && opts.Unattended {
+		// Before anything takes the lock, so a waiting machine holds no
+		// operator up.
+		if err := d.sleep(ctx, rand.N(cfg.SyncHintSpread()+1)); err != nil { //nolint:gosec // a spread, not a secret
+			return SyncReport{}, err
+		}
+	}
+	report, err := listCycle(ctx, d, opts)
+	// Taken as seen only once the target answered: a change it did not
+	// answer is listed again on the next tick.
+	reached := err == nil && report.Result != "" &&
+		report.Result != domain.SyncUnreachable && report.Result != domain.SyncFailed
+	if changed && reached {
+		seen.Digest, seen.Changed = digest, domain.NewTime(now)
+	}
+	return report, errors.Join(err, d.recordHint(ctx, inst, opts, seen))
+}
+
+// readHint reads the hint's set of strings and digests it, or says it cannot.
+func (d *Deps) readHint(ctx context.Context, name string) (state, digest string) {
+	var values []string
+	err := errors.New("no resolver")
+	if d.Hints != nil {
+		values, err = d.Hints.LookupTXT(ctx, name)
+	}
+	if err == nil {
+		digest, err = domain.HintDigest(values)
+	}
+	if err != nil {
+		if d.Bus != nil {
+			d.Bus.Publish(events.Message(events.LevelDebug, "cannot read the sync hint %s: %v", name, err))
+		}
+		return domain.HintUnreadable, ""
+	}
+	return domain.HintOK, digest
+}
+
+// recordHint writes what the hint said, and only when that changed, so a tick
+// the hint stops writes nothing at all.
+func (d *Deps) recordHint(ctx context.Context, inst domain.Installation, opts SyncOptions, seen domain.SyncHint) error {
+	if opts.DryRun || (inst.Sync.HintSeen != nil && *inst.Sync.HintSeen == seen) {
+		return nil
+	}
+	_, err := d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) {
+		if s.Hint == inst.Sync.Hint {
+			s.HintSeen = &seen
+		}
+	})
+	return err
+}
+
+// listCycle is one cycle against the target, as every cycle was before a hint.
+func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error) {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return SyncReport{}, err

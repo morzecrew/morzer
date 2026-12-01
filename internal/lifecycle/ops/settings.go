@@ -584,6 +584,60 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Sync.Interval = "" },
 	},
+	"sync.hint": {
+		Description: "a DNS name whose TXT strings the publisher changes after each publish; " +
+			"with one, the target is listed only when they changed, or every sync.interval",
+		Read: func(i domain.Installation) string { return i.Sync.Hint },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			name := strings.TrimSpace(raw)
+			if err := domain.ValidateSyncHint(name); err != nil {
+				return err
+			}
+			if name != i.Sync.Hint {
+				i.Sync.Hint, i.Sync.HintSeen = name, nil
+			}
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.Hint, i.Sync.HintSeen = "", nil },
+	},
+	"sync.hint_interval": {
+		Description: "how often the sync timer reads sync.hint, a duration of at least 10s; 1m when unset",
+		Read:        func(i domain.Installation) string { return i.Sync.SyncHintInterval().String() },
+		Stored:      func(i domain.Installation) string { return i.Sync.HintInterval },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			interval, err := time.ParseDuration(strings.TrimSpace(raw))
+			if err != nil || interval < domain.MinSyncHintInterval {
+				return domain.Usage("%q is not a duration of at least %s", raw, domain.MinSyncHintInterval)
+			}
+			i.Sync.HintInterval = interval.Round(time.Second).String()
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.HintInterval = "" },
+	},
+	"sync.hint_spread": {
+		Description: "the most a changed sync.hint waits before the timer lists the target, " +
+			"so machines do not all list at once; 30s when unset",
+		Read:   func(i domain.Installation) string { return i.Sync.SyncHintSpread().String() },
+		Stored: func(i domain.Installation) string { return i.Sync.HintSpread },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			spread, err := time.ParseDuration(strings.TrimSpace(raw))
+			if err != nil || spread < 0 {
+				return domain.Usage("%q is not a duration of at least 0s", raw)
+			}
+			i.Sync.HintSpread = spread.Round(time.Second).String()
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.HintSpread = "" },
+	},
+	"sync.hint_resolver": {
+		Description: "a DNS over HTTPS resolver for sync.hint; not supported yet, so the system resolver reads it",
+		Read:        func(domain.Installation) string { return "" },
+		Apply: func(context.Context, *Deps, *domain.Installation, string) error {
+			return domain.Usage("sync.hint_resolver is not supported yet: sync.hint is read through the system resolver").
+				WithHint("leave it unset")
+		},
+		Clear: func(*domain.Installation) {},
+	},
 	"sync.enabled": {
 		Description: "fetch and apply desired-state documents on a timer; needs sync.authority and sync.target",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Sync.Enabled) },
@@ -1298,7 +1352,7 @@ func (d *Deps) unitParams(inst domain.Installation) ports.UnitParams {
 		// While sync is on, and only then (RFC 0057 §5.8): a timer
 		// with no authority to follow would fetch nothing it could use.
 		SyncTimer:    inst.Sync.Enabled,
-		SyncInterval: inst.Sync.SyncInterval(),
+		SyncInterval: inst.Sync.TimerInterval(),
 
 		// Whenever someone is configured to be told or its findings are
 		// exported, and not when the operator turned it off (RFC 0043

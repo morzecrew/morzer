@@ -1,0 +1,244 @@
+package suite
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
+)
+
+const hintName = "_hint.example.org"
+
+// countingObjects counts the listings a cycle makes, and fails them with
+// list while it is set.
+type countingObjects struct {
+	ports.ObjectStore
+	lists atomic.Int32
+	list  error
+}
+
+func (c *countingObjects) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix string) ([]string, error) {
+	c.lists.Add(1)
+	if c.list != nil {
+		return nil, c.list
+	}
+	return c.ObjectStore.ObjectKeys(ctx, ref, prefix)
+}
+
+// hintRig is a sync rig whose machine reads a hint before it lists (#482).
+type hintRig struct {
+	*syncRig
+	hints   *fakes.Hints
+	objects *countingObjects
+}
+
+func newHintRig(t *testing.T) *hintRig {
+	t.Helper()
+	r := &hintRig{syncRig: newSyncRig(t), hints: fakes.NewHints()}
+	r.objects = &countingObjects{ObjectStore: r.h.Deps.Objects}
+	r.h.Deps.Objects, r.h.Deps.Hints = r.objects, r.hints
+	r.inst.Sync.Hint, r.inst.Sync.HintSpread = hintName, "0s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), r.inst))
+	return r
+}
+
+func (r *hintRig) lists() int { return int(r.objects.lists.Load()) }
+
+// An unchanged hint, with a listing younger than sync.interval, makes no
+// request to the target at all.
+func TestAnUnchangedHintListsNothing(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+
+	r.syncOK(t)
+	require.Equal(t, 1, r.lists(), "the first read of a hint did not list")
+
+	report := r.syncOK(t)
+	assert.Equal(t, 1, r.lists(), "an unchanged hint listed the target")
+	assert.Contains(t, report.Skipped, "hint unchanged")
+	assert.Contains(t, report.Summary(), "last list")
+}
+
+// A changed hint lists, and the change is recorded with its time.
+func TestAChangedHintLists(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.syncOK(t)
+	first := r.state(t).HintSeen
+	require.NotNil(t, first)
+	assert.Equal(t, domain.HintOK, first.State)
+
+	r.hints.Set(hintName, "serial=2")
+	r.syncOK(t)
+	assert.Equal(t, 2, r.lists(), "a changed hint did not list")
+	assert.NotEqual(t, first.Digest, r.state(t).HintSeen.Digest, "the new set was not recorded")
+}
+
+// Once the last listing is older than sync.interval, the target is listed
+// whatever the hint says: the safety poll.
+func TestTheSafetyPollListsWhateverTheHintSays(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.syncOK(t)
+
+	inst := installation(t, r.h)
+	inst.Sync.LastFetch.At = domain.NewTime(r.h.Deps.Now().Add(-domain.DefaultSyncInterval - time.Second))
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	r.syncOK(t)
+	assert.Equal(t, 2, r.lists(), "a listing older than sync.interval was not repeated")
+}
+
+// A hint that cannot be read counts as unchanged: no listing until the safety
+// poll, no failure, and its state recorded once.
+func TestAnUnreadableHintWaitsForTheSafetyPoll(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.syncOK(t)
+
+	r.hints.Err = errors.New("lookup _hint.example.org: no such host")
+	report := r.syncOK(t)
+	assert.Equal(t, 1, r.lists(), "an unreadable hint listed the target")
+	assert.NotEmpty(t, report.Skipped)
+	seen := r.state(t).HintSeen
+	assert.Equal(t, domain.HintUnreadable, seen.State)
+	assert.Equal(t, r.h.Deps.Now().UTC(), seen.Since.UTC())
+}
+
+// A set past the bounds is no hint at all.
+func TestAnOversizedHintIsUnreadable(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "1", "2", "3", "4", "5", "6", "7", "8", "9")
+	r.syncOK(t)
+	assert.Equal(t, 1, r.lists(), "a machine that never listed waited for a hint")
+	assert.Equal(t, domain.HintUnreadable, r.state(t).HintSeen.State)
+	r.syncOK(t)
+	assert.Equal(t, 1, r.lists(), "an oversized hint counted as a change")
+}
+
+// A change met by an unreachable target is not taken as seen: the next tick
+// lists again.
+func TestAChangeTheTargetDidNotAnswerIsListedAgain(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.syncOK(t)
+
+	r.hints.Set(hintName, "serial=2")
+	r.objects.list = errors.New("connection refused")
+	assert.Equal(t, domain.SyncUnreachable, r.syncOK(t).Result)
+	r.objects.list = nil
+	r.syncOK(t)
+	assert.Equal(t, 3, r.lists(), "a change the target did not answer was taken as seen")
+}
+
+// Without a hint, every tick lists, as before.
+func TestWithoutAHintEveryTickLists(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	inst.Sync.Hint = ""
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	r.syncOK(t)
+	r.syncOK(t)
+	assert.Equal(t, 2, r.lists())
+	assert.Zero(t, r.hints.Reads(), "a machine with no hint read one")
+}
+
+// The timer's cycle waits out a random spread before it lists a changed hint,
+// so machines do not all list in the same second; an operator's does not.
+func TestAChangedHintIsSpreadOnlyOnTheTimersTick(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	inst.Sync.HintSpread = "45s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	var slept []time.Duration
+	r.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
+		slept = append(slept, d)
+		return nil
+	}
+
+	r.hints.Set(hintName, "serial=1")
+	r.syncOK(t)
+	assert.Empty(t, slept, "an operator's sync waited")
+
+	r.hints.Set(hintName, "serial=2")
+	_, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{Unattended: true}})
+	require.NoError(t, err)
+	require.Len(t, slept, 1, "the timer's tick did not spread a changed hint")
+	assert.LessOrEqual(t, slept[0], 45*time.Second)
+}
+
+// The settings, validated at the door; clearing the hint clears what it said.
+func TestTheSyncHintSettings(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.syncOK(t)
+	require.NotNil(t, r.state(t).HintSeen)
+
+	for name, value := range map[string]string{
+		"sync.hint": "not a name", "sync.hint_interval": "5s", "sync.hint_spread": "-1s",
+		"sync.hint_resolver": "https://dns.example/dns-query",
+	} {
+		err := setSettings(t, r.h, map[string]string{name: value})
+		require.Error(t, err, "%s=%s was taken", name, value)
+	}
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.hint_interval": "30s", "sync.hint_spread": "10s"}))
+	assert.Equal(t, 30*time.Second, r.state(t).TimerInterval())
+
+	_, err := ops.SetSettings(context.Background(), r.h.Deps, ops.SetSettingsOptions{Unset: []string{"sync.hint"}})
+	require.NoError(t, err)
+	s := r.state(t)
+	assert.Empty(t, s.Hint)
+	assert.Nil(t, s.HintSeen, "clearing the hint kept what it said")
+}
+
+// With a hint, the sync timer ticks every hint interval, with a third of it
+// as its delay.
+func TestTheSyncTimerTicksAtTheHintInterval(t *testing.T) {
+	h, unitDir := followingMachine(t, "")
+	require.NoError(t, setSettings(t, h, map[string]string{
+		"sync.enabled": "true", "sync.authority": authorityKey, "sync.target": "file:///srv/state",
+		"sync.hint": hintName, "sync.hint_interval": "30s",
+	}))
+	body, err := os.ReadFile(filepath.Join(unitDir, "demo-sync.timer"))
+	require.NoError(t, err)
+	timer := string(body)
+	assert.Contains(t, timer, "OnUnitActiveSec=30\n")
+	assert.Contains(t, timer, "RandomizedDelaySec=10\n")
+}
+
+// doctor warns when the hint has not been readable for three intervals.
+func TestDoctorWarnsOfAHintUnreadableForThreeIntervals(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	now := r.h.Deps.Now()
+	inst.Sync.LastFetch = &domain.SyncFetch{At: domain.NewTime(now), Result: domain.SyncCurrent}
+	inst.Sync.LastReached = domain.NewTime(now)
+	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintUnreadable,
+		Since: domain.NewTime(now.Add(-3*domain.DefaultSyncInterval - time.Minute))}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+
+	report, err := ops.Doctor(context.Background(), r.h.Deps)
+	require.NoError(t, err)
+	var found bool
+	for _, res := range report.Results {
+		if res.ID == "sync.authority" {
+			found = true
+			assert.Equal(t, events.CheckWarn, res.Status)
+			assert.Contains(t, res.Message, hintName)
+			assert.True(t, strings.Contains(res.Remedy, "TXT"), res.Remedy)
+		}
+	}
+	assert.True(t, found)
+}
