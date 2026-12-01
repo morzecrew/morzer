@@ -332,3 +332,31 @@ func TestAnOlderCycleDoesNotOverwriteANewerHint(t *testing.T) {
 	r.tick(t)
 	assert.Equal(t, "newer", r.state(t).HintSeen.Digest, "an older cycle overwrote a newer hint")
 }
+
+// What the hint's check says when it does not warn: sync off is not "no hint",
+// and a hint unreadable for a while still has the target listed (#483).
+func TestTheHintCheckSaysWhyItIsQuiet(t *testing.T) {
+	r := newHintRig(t)
+	check := func() events.CheckResult {
+		t.Helper()
+		report, err := ops.Doctor(context.Background(), r.h.Deps)
+		require.NoError(t, err)
+		for _, res := range report.Results {
+			if res.ID == "sync.hint" {
+				return res
+			}
+		}
+		t.Fatal("no sync.hint check")
+		return events.CheckResult{}
+	}
+	inst := installation(t, r.h)
+	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintUnreadable, Since: domain.NewTime(r.h.Deps.Now())}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	res := check()
+	assert.Equal(t, events.CheckOK, res.Status)
+	assert.Contains(t, res.Message, "listed every sync.interval", "a briefly unreadable hint read as fine")
+
+	inst.Sync.Enabled = false
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	assert.NotContains(t, check().Message, "no sync hint is set", "sync off with a hint read as no hint")
+}

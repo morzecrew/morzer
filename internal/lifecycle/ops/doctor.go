@@ -906,8 +906,10 @@ func (d *Deps) checkSyncHint(inst domain.Installation) preflight.Check {
 		Run: func(context.Context) events.CheckResult {
 			s, h := inst.Sync, inst.Sync.HintSeen
 			switch {
-			case !s.Enabled || s.Hint == "":
+			case s.Hint == "":
 				return preflight.OK("no sync hint is set")
+			case !s.Enabled:
+				return preflight.OK("sync is not enabled, so sync.hint %s is not read", s.Hint)
 			case h == nil:
 				return preflight.OK("sync.hint %s has not been read yet", s.Hint)
 			case h.State == domain.HintUnreadable && d.now().Sub(h.Since.Time)/3 > s.SyncInterval():
@@ -915,6 +917,9 @@ func (d *Deps) checkSyncHint(inst domain.Installation) preflight.Check {
 					"the target is still listed every sync.interval", s.Hint),
 					"the sync hint %s has not been readable since %s, more than three intervals",
 					s.Hint, h.Since.Format(time.RFC3339))
+			case h.State == domain.HintUnreadable:
+				return preflight.OK("sync.hint %s has been unreadable since %s; "+
+					"the target is still listed every sync.interval", s.Hint, h.Since.Format(time.RFC3339))
 			}
 			return preflight.OK("sync.hint %s is %s", s.Hint, h.State)
 		},
