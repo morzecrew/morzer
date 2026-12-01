@@ -185,7 +185,9 @@ func TestASyncHintIsADNSName(t *testing.T) {
 	for _, ok := range []string{"x7k2q.hints.example.org", "_morzer.example.org", "example.org."} {
 		assert.NoError(t, domain.ValidateSyncHint(ok), ok)
 	}
-	for _, bad := range []string{"", "has space.example.org", "https://example.org", "a..b", "-x.example.org"} {
+	// A single label is relative: the resolver would append its search
+	// domains (#483).
+	for _, bad := range []string{"", "has space.example.org", "https://example.org", "a..b", "-x.example.org", "single", "single."} {
 		assert.Error(t, domain.ValidateSyncHint(bad), bad)
 	}
 }

@@ -153,15 +153,17 @@ func HintDigest(values []string) (string, error) {
 // hintLabel is a DNS label as TXT names use them, underscores included.
 var hintLabel = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$`)
 
-// ValidateSyncHint checks a hint's DNS name, a trailing dot allowed.
+// ValidateSyncHint checks a hint's DNS name, a trailing dot allowed. Two
+// labels at least: a single one is relative, and the resolver would append
+// its search domains.
 func ValidateSyncHint(name string) error {
 	host := strings.TrimSuffix(name, ".")
-	ok := host != "" && len(host) <= 253
+	ok := strings.Contains(host, ".") && len(host) <= 253
 	for label := range strings.SplitSeq(host, ".") {
 		ok = ok && hintLabel.MatchString(label)
 	}
 	if !ok {
-		return Usage("%q is not a DNS name", name).
+		return Usage("%q is not a DNS name with at least two labels", name).
 			WithHint("the name whose TXT strings the publisher changes, e.g. x7k2q.hints.example.org")
 	}
 	return nil
