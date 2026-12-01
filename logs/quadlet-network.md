@@ -354,3 +354,31 @@ proposal: ASSUMED — a declared network whose installed file of the same name g
 ```
 
 **Drift count: 1.**
+
+## Review of #479, round 6, 2026-12-01
+
+A rename can fail after `Up` has installed the new files: the orphan removal,
+the renamed stop, the reload, and in the re-create the look before the stops,
+a stop, the removal Podman refuses, or the unit's restart
+(`internal/adapters/runtime/quadlet/lifecycle.go:99-124`). The next Up reads
+the new file as installed, so the old name was never looked at again:
+`TestARetryAfterAFailedRenameStillFindsTheOldNetwork` failed with the retry
+removing nothing. Podman finds a network by a label's key, and reads both
+labels: `podman network ls --filter label=dev.morzer.file` listed only the
+labelled one of two networks, and `podman network inspect --format
+'{{.Name}}|{{index .Labels "dev.morzer.definition"}}|{{index .Labels
+"dev.morzer.file"}}'` gave `mz477-lab-a|h1|mz477-x.network` and `mz477-lab-b||`.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T09:55:26Z
+attempt: 5
+claim: round 4 found a renamed network through the installed file, which a rename that fails after the install replaces, so a retry never finds the old network and its containers start on a network nothing creates
+evidence: `podman network ls --filter label=dev.morzer.file --format '{{.Name}}'` with mz477-lab-a labelled and mz477-lab-b not: mz477-lab-a
+action: decided
+proposal: ASSUMED — supersedes the way round 4 finds a renamed network (attempt 4): each network carries the dev.morzer.file label, the file its unit created it from; one carrying a declared file's name under a name that file no longer gives counts as changed, whatever is installed, so a retry finds it; putting the earlier files back on a failure was not chosen, since a failure there would lose the name again; a network created before the label is not found this way, the quadlet runtime being unreleased
+```
+
+**Drift count: 1.**
