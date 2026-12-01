@@ -2883,8 +2883,19 @@ the whole set with the one it last saw, and keeps only a digest of it. A
 forged, replayed or stale hint costs one listing at most, since a document is
 verified as always, and a hint that cannot be read costs latency, never
 correctness. Only the timer's tick reads the hint: an operator's
-<code>morzer sync now</code>, and a dry run, list the target whatever it says. The hint is
-read through the system resolver.</p>
+<code>morzer sync now</code>, and a dry run, list the target whatever it says.</p>
+<p>The hint is read through the system resolver, which sees the machine's query
+whatever <code>sync.proxy</code> says. <code>sync.hint_resolver</code> names a DNS over HTTPS
+resolver instead, an <code>https://</code> URL with no login, query or fragment: the query
+is an RFC 8484 GET, and with <code>sync.proxy</code> set it goes through those proxies and
+their logins alone, tried in order and never bypassed, so the resolver sees the
+same exit addresses the store does. Without <code>sync.proxy</code> it is reached the way
+the store is without one, which honours <code>HTTPS_PROXY</code> and <code>NO_PROXY</code> from the
+environment. A redirect is followed only to another <code>https://</code> address. An
+answer that is not a DNS message, over 64 KiB, truncated, not a success, or not
+read within 10 seconds is an unreadable hint, as is a proxy whose login cannot
+be read. Neither the resolver nor the hint's name is published in the fleet
+row.</p>
 <h2 id="a-cycle">A cycle<a class="headerlink" href="#a-cycle" title="Permanent link">&para;</a></h2>
 <p>Each tick, or <code>morzer sync now</code>:</p>
 <ol>

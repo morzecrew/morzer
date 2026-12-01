@@ -3218,7 +3218,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>sync.hint_resolver</code></td>
-<td>Not supported yet: <code>sync.hint</code> is read through the system resolver, and setting this is refused.</td>
+<td>A DNS over HTTPS resolver <code>sync.hint</code> is read through, an <code>https://</code> URL with no login, query or fragment. With <code>sync.proxy</code> set it is reached through those proxies alone, never directly; without, as the store is without one, which honours <code>HTTPS_PROXY</code> and <code>NO_PROXY</code>. Changing it forgets what the hint last said. Absent is the system resolver. See <a href="../desired-state/#a-hint">a hint</a>.</td>
 </tr>
 <tr>
 <td><code>sync.enabled</code></td>
