@@ -638,10 +638,17 @@ var settings = map[string]setting{
 			if err := domain.ValidateSyncHintResolver(resolver); err != nil {
 				return err
 			}
-			i.Sync.HintResolver = resolver
+			// What the last resolver saw is not this one's to compare.
+			if resolver != i.Sync.HintResolver {
+				i.Sync.HintResolver, i.Sync.HintSeen = resolver, nil
+			}
 			return nil
 		},
-		Clear: func(i *domain.Installation) { i.Sync.HintResolver = "" },
+		Clear: func(i *domain.Installation) {
+			if i.Sync.HintResolver != "" {
+				i.Sync.HintResolver, i.Sync.HintSeen = "", nil
+			}
+		},
 	},
 	"sync.enabled": {
 		Description: "fetch and apply desired-state documents on a timer; needs sync.authority and sync.target",

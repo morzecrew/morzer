@@ -94,3 +94,22 @@ func TestTheResolverIsNamedNowhereItIsPublished(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, strings.Contains(string(raw), "dns.example"), "the row carries the resolver")
 }
+
+// A new resolver starts what the hint said afresh, as a new hint does: what
+// the last resolver saw is not this one's (#487).
+func TestChangingTheResolverForgetsWhatTheHintSaid(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintUnreadable, Since: domain.NewTime(r.h.Deps.Now())}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.hint_resolver": hintResolver}))
+	assert.Nil(t, r.state(t).HintSeen, "the system resolver's observation outlived the change")
+
+	inst = installation(t, r.h)
+	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintOK}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	_, err := ops.SetSettings(context.Background(), r.h.Deps, ops.SetSettingsOptions{Unset: []string{"sync.hint_resolver"}})
+	require.NoError(t, err)
+	assert.Nil(t, r.state(t).HintSeen, "the HTTPS resolver's observation outlived the change")
+}
