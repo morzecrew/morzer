@@ -203,3 +203,18 @@ and the decision on routes is `internal/lifecycle/ops/sync.go:210-225`
 (`lookupHint`).
 
 **Drift count: 0.**
+
+Built for round 1 of #487, each red first: https-only redirects
+(`TestARedirectIsFollowedOnlyToHTTPS`), truncated answers refused
+(`TestATruncatedAnswerIsAnError`), a failed request named by host
+(`TestAFailedRequestDoesNotPrintTheResolversURL`) and a query or fragment
+refused, a resolver port out of range refused, the 8-string bound counted on
+the set, the hint's record cleared when the resolver changes, the HTTPS
+resolver named in doctor's remedy, CONNECT open on any 2xx
+(`TestATunnelOpensOnAny2xx`; the store's proxy tests and the real-store proxy
+suite pass), and three tests that could pass on nothing made to check it. The
+bound-on-the-set commit broke the too-many-strings test, whose nine strings
+were one; it was not run with that commit, and the next commit gives it nine
+distinct strings.
+
+**Drift count: 0.**
