@@ -76,7 +76,7 @@ class: spec-gap
 at: 2026-12-01T20:17:41Z
 attempt: 1
 claim: the proxy dialing #472 built, which tries routes in order and never falls back to a direct connection, lives privately in the S3 adapter, and the hint adapter needs the same dialing
-evidence: internal/adapters/target/s3/proxy.go:111
+evidence: `git show fce8ffa1:internal/adapters/target/s3/proxy.go | sed -n '111p'` — func dialProxied(ctx context.Context, routes []ports.ProxyRoute, base *tls.Config, addr string) (net.Conn, error) {
 action: decided
 proposal: ASSUMED — the dialer moves unchanged into a package the S3 and hint adapters share, proven by the existing proxy tests; LookupTXT takes the resolver URL and the routes the lifecycle resolved, so the lifecycle holds no network code; SyncConfig.HintResolver shares installation schema 26 with #483
 ```
@@ -145,5 +145,15 @@ proposal: ASSUMED — the lifecycle resolves the routes only when sync.hint_reso
   log's attempt-1 entry (`:111`) and `logs/rfc-0066-p1.md`'s (`:104-126`).
   The code they cite is now `internal/adapters/proxydial/proxydial.go:54`.
   Both entries are left as written; the log is append-only.
+
+**Drift count: 0.**
+
+## Citation pinned, 2026-12-01
+
+#484 moved the proxy dialer out of `internal/adapters/target/s3/proxy.go`
+into `internal/adapters/proxydial`, so a citation above pointed at lines
+that file no longer has. By the author's ruling of 2026-12-01, that one
+`evidence:` value now names the same lines at the commit the entry saw,
+with `git show`; the entry is otherwise as written.
 
 **Drift count: 0.**
