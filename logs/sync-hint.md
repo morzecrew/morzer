@@ -340,3 +340,13 @@ Built for round 2 of #483, each red first:
   keeps its own copy.
 
 **Drift count: 1.**
+
+## Correction, round 4, 2026-12-01
+
+The attempt-3 entry on how the timer's tick reaches the hint is classed
+`discovery`. It rests on `sync now --unattended`'s lock handling and on what
+`Options.Unattended` does to a render, both in the code before this work, so
+it could have been known: it is `spec-gap`, like the attempt-1 corrections
+above. The drift count is unchanged.
+
+**Drift count: 1.**
