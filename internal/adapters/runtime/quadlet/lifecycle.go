@@ -131,7 +131,9 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	// it ran into does not refuse this one (RFC 0023 row 28).
 	r.resetFailed(ctx, append(append([]string{}, start...), restart...))
 	if err := r.unitCommand(ctx, "start", start); err != nil {
-		return err
+		// The restarts below would not run, and a service stopped for its
+		// network and due a restart would stay down.
+		return r.startAgain(ctx, stopped, err)
 	}
 	if err := r.unitCommand(ctx, "restart", restart); err != nil {
 		return err

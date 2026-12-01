@@ -30,6 +30,7 @@ type netPodman struct {
 	files       map[string]string  // network to the file label it was created with
 	running     []string           // containers running, as `ps --all` and `inspect` read them
 	reloadFails bool               // daemon-reload fails
+	startFails  string             // a unit whose start fails
 	interrupt   context.CancelFunc // cancelled as the removal runs, as Ctrl-C would
 }
 
@@ -51,6 +52,8 @@ func (p *netPodman) Run(ctx context.Context, cmd exec.Command) (exec.Result, err
 			out = append(out, `{"Name":"`+n+`","State":{"Status":"running"},"Config":{"Labels":{}}}`)
 		}
 		return exec.Result{Stdout: "[" + strings.Join(out, ",") + "]"}, nil
+	case p.startFails != "" && slices.Contains(args, "start") && slices.Contains(args, p.startFails):
+		return exec.Result{}, &exec.ExitError{ExitCode: 1, Stderr: "Job for " + p.startFails + " failed"}
 	case slices.Contains(args, "daemon-reload") && p.reloadFails:
 		return exec.Result{}, &exec.ExitError{ExitCode: 1, Stderr: "Failed to reload daemon"}
 	case len(args) > 1 && args[0] == "network" && args[1] == "rm" && p.interrupt != nil:
@@ -441,6 +444,24 @@ func TestUpReCreatesARenamedNetworkCreatedWithoutTheFileLabel(t *testing.T) {
 	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
 	assert.NotEqual(t, -1, p.index("network rm demo-old-net"),
 		"the network under its old name was not found:\n%s", strings.Join(p.calls, "\n"))
+}
+
+// A service the network re-create stopped that was due a restart comes back
+// even when the start of another fails before the restarts run.
+func TestUpBringsBackWhatItStoppedWhenAStartFails(t *testing.T) {
+	p := &netPodman{
+		labels:     map[string]string{"systemd-demo-net": "old"},
+		attached:   map[string]string{"systemd-demo-net": "systemd-demo-web\n"},
+		running:    []string{"systemd-demo-web"},
+		startFails: "demo-worker.service",
+	}
+	r, cfg := networkRuntime(t, p)
+
+	require.Error(t, r.Up(context.Background(), cfg, ports.UpOptions{Services: []string{"web", "worker"}}))
+	rm := p.index("network rm systemd-demo-net")
+	require.NotEqual(t, -1, rm)
+	assert.True(t, p.started("demo-web.service", rm) || p.index("restart demo-web.service") > rm,
+		"the service stopped for its network stayed down:\n%s", strings.Join(p.calls, "\n"))
 }
 
 // withFile adds a file to the configuration's bundle.
