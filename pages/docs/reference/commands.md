@@ -125,6 +125,11 @@ units: systemd's, or launchd's jobs on a Mac.
 It never overwrites an existing installation, and it does not start the product:
 run `apply` afterwards.
 
+Before it creates anything, it checks the tools it will need, the ones
+[`doctor`](#doctor) checks on a machine with no installation: the runtime's and
+`sops`. A machine that lacks one is refused, exit 3, naming what is missing, and
+nothing is created. A dry run and a repair are checked the same way.
+
 ```sh
 morzer init --release ./bundle --profile embedded --domain example.com \
     --recovery-recipient age1...

@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   26, which 0.20 cannot read, and fleet rows to 6: upgrade the fleet's reader
   first.
 
+### Fixed
+
+- `init` checks the runtime's tools and `sops` before it creates anything, and
+  refuses a machine that lacks one by name. It used to run six steps without
+  `sops` and fail at the recovery recipient, with a hint that blamed the
+  recipients; that hint now goes only with an error from `sops` that names one.
+
 ## [0.20.0] - 2026-12-01
 
 An installation can now run on rootless Podman with the `quadlet` runtime, and
