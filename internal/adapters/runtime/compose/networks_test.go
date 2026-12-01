@@ -69,6 +69,36 @@ func TestNetworkAttachmentsReportsTheProjectsOneOffRun(t *testing.T) {
 	}
 }
 
+// A run that exits and is removed between the listing and the read makes
+// `container inspect` exit non-zero with the others still printed: those are
+// read, and the one that went is on no network. Nothing read at all still fails.
+func TestNetworkAttachmentsReadsWhatInspectCouldOfARunThatWentAway(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\tdemo-edge-run-1a2b\tdemo-edge-run-gone\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-edge-run-1a2b\ndemo-edge-run-gone\n")
+	runner.OnPartial("container inspect", 1, "/demo-edge-1\tFalse\n/demo-edge-run-1a2b\tTrue\n",
+		"Error: No such object: demo-edge-run-gone")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err != nil {
+		t.Fatalf("a run that went away failed the check: %v", err)
+	}
+	want := []ports.NetworkAttachment{{Network: "demo_edge", Container: "demo-edge-run-1a2b", OneOff: true}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("attachments = %+v, want the run still there", got)
+	}
+
+	r, runner = newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\n")
+	runner.OnExit("container inspect", 1, "Cannot connect to the Docker daemon")
+	if _, err := r.NetworkAttachments(context.Background(), cfg(), nil); err == nil {
+		t.Fatal("an inspect that read nothing was taken for an answer")
+	}
+}
+
 // A Compose older than 2.36 ignores COMPOSE_PROGRESS and prints plain lines.
 func TestNetworkAttachmentsReadsPlainProgress(t *testing.T) {
 	r, runner := newRuntime()

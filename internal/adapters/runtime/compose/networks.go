@@ -3,12 +3,14 @@ package compose
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -84,7 +86,10 @@ func (r *Runtime) NetworkAttachments(
 		`{{.Name}}	{{index .Config.Labels "com.docker.compose.oneoff"}}`}, names...)...)
 	cmd.OnLine = nil
 	res, err = r.runner.Run(ctx, cmd)
-	if err != nil {
+	// A run that exits and is removed between the listing and the read makes
+	// inspect exit non-zero with the others printed: it is on no network now.
+	var exitErr *exec.ExitError
+	if err != nil && (!errors.As(err, &exitErr) || strings.TrimSpace(res.Stdout) == "") {
 		return nil, wrapExit(err, "cannot read which of the project's containers are one-off runs", "")
 	}
 	var runs []string
