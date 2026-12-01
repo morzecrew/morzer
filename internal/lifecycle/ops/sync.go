@@ -128,17 +128,20 @@ func (d *Deps) publishSyncOutcome(ctx context.Context) {
 	}
 }
 
-// syncCycle reads the hint first, when there is one, and lists the target only
-// when its set of strings changed or the last listing is older than
-// sync.interval (#482). A hint carries no content: a forged or stale one
-// costs one listing at most, and one that cannot be read costs latency.
+// syncCycle reads the hint first on the timer's tick, when there is one, and
+// lists the target only when its set of strings changed or the last listing
+// is older than sync.interval (#482). A hint carries no content: a forged or
+// stale one costs one listing at most, and one that cannot be read costs
+// latency.
 func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error) {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return SyncReport{}, err
 	}
 	cfg := inst.Sync
-	if !cfg.Enabled || cfg.Hint == "" {
+	// Only the timer's tick: an operator's sync now, or a dry run, lists
+	// whatever the hint says (#483).
+	if !cfg.Enabled || cfg.Hint == "" || !opts.Unattended || opts.DryRun {
 		return listCycle(ctx, d, opts)
 	}
 	now := d.now()
@@ -160,7 +163,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			word, now.Sub(last.At.Time).Round(time.Second))}
 		return report, d.recordHint(ctx, inst, opts, seen)
 	}
-	if changed && opts.Unattended {
+	if changed {
 		// Before anything takes the lock, so a waiting machine holds no
 		// operator up.
 		if err := d.sleep(ctx, rand.N(cfg.SyncHintSpread()+1)); err != nil { //nolint:gosec // a spread, not a secret

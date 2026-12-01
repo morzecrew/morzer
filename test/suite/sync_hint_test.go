@@ -57,16 +57,24 @@ func newHintRig(t *testing.T) *hintRig {
 
 func (r *hintRig) lists() int { return int(r.objects.lists.Load()) }
 
+// tick is the timer's cycle, the only one the hint can stop.
+func (r *hintRig) tick(t *testing.T) ops.SyncReport {
+	t.Helper()
+	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{Unattended: true}})
+	require.NoError(t, err)
+	return report
+}
+
 // An unchanged hint, with a listing younger than sync.interval, makes no
 // request to the target at all.
 func TestAnUnchangedHintListsNothing(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
 
-	r.syncOK(t)
+	r.tick(t)
 	require.Equal(t, 1, r.lists(), "the first read of a hint did not list")
 
-	report := r.syncOK(t)
+	report := r.tick(t)
 	assert.Equal(t, 1, r.lists(), "an unchanged hint listed the target")
 	assert.Contains(t, report.Skipped, "hint unchanged")
 	assert.Contains(t, report.Summary(), "last list")
@@ -76,13 +84,13 @@ func TestAnUnchangedHintListsNothing(t *testing.T) {
 func TestAChangedHintLists(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
-	r.syncOK(t)
+	r.tick(t)
 	first := r.state(t).HintSeen
 	require.NotNil(t, first)
 	assert.Equal(t, domain.HintOK, first.State)
 
 	r.hints.Set(hintName, "serial=2")
-	r.syncOK(t)
+	r.tick(t)
 	assert.Equal(t, 2, r.lists(), "a changed hint did not list")
 	assert.NotEqual(t, first.Digest, r.state(t).HintSeen.Digest, "the new set was not recorded")
 }
@@ -92,12 +100,12 @@ func TestAChangedHintLists(t *testing.T) {
 func TestTheSafetyPollListsWhateverTheHintSays(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
-	r.syncOK(t)
+	r.tick(t)
 
 	inst := installation(t, r.h)
 	inst.Sync.LastFetch.At = domain.NewTime(r.h.Deps.Now().Add(-domain.DefaultSyncInterval - time.Second))
 	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
-	r.syncOK(t)
+	r.tick(t)
 	assert.Equal(t, 2, r.lists(), "a listing older than sync.interval was not repeated")
 }
 
@@ -106,10 +114,10 @@ func TestTheSafetyPollListsWhateverTheHintSays(t *testing.T) {
 func TestAnUnreadableHintWaitsForTheSafetyPoll(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
-	r.syncOK(t)
+	r.tick(t)
 
 	r.hints.Err = errors.New("lookup _hint.example.org: no such host")
-	report := r.syncOK(t)
+	report := r.tick(t)
 	assert.Equal(t, 1, r.lists(), "an unreadable hint listed the target")
 	assert.NotEmpty(t, report.Skipped)
 	seen := r.state(t).HintSeen
@@ -121,10 +129,10 @@ func TestAnUnreadableHintWaitsForTheSafetyPoll(t *testing.T) {
 func TestAnOversizedHintIsUnreadable(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "1", "2", "3", "4", "5", "6", "7", "8", "9")
-	r.syncOK(t)
+	r.tick(t)
 	assert.Equal(t, 1, r.lists(), "a machine that never listed waited for a hint")
 	assert.Equal(t, domain.HintUnreadable, r.state(t).HintSeen.State)
-	r.syncOK(t)
+	r.tick(t)
 	assert.Equal(t, 1, r.lists(), "an oversized hint counted as a change")
 }
 
@@ -133,13 +141,13 @@ func TestAnOversizedHintIsUnreadable(t *testing.T) {
 func TestAChangeTheTargetDidNotAnswerIsListedAgain(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
-	r.syncOK(t)
+	r.tick(t)
 
 	r.hints.Set(hintName, "serial=2")
 	r.objects.list = errors.New("connection refused")
-	assert.Equal(t, domain.SyncUnreachable, r.syncOK(t).Result)
+	assert.Equal(t, domain.SyncUnreachable, r.tick(t).Result)
 	r.objects.list = nil
-	r.syncOK(t)
+	r.tick(t)
 	assert.Equal(t, 3, r.lists(), "a change the target did not answer was taken as seen")
 }
 
@@ -149,8 +157,8 @@ func TestWithoutAHintEveryTickLists(t *testing.T) {
 	inst := installation(t, r.h)
 	inst.Sync.Hint = ""
 	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
-	r.syncOK(t)
-	r.syncOK(t)
+	r.tick(t)
+	r.tick(t)
 	assert.Equal(t, 2, r.lists())
 	assert.Zero(t, r.hints.Reads(), "a machine with no hint read one")
 }
@@ -183,7 +191,7 @@ func TestAChangedHintIsSpreadOnlyOnTheTimersTick(t *testing.T) {
 func TestTheSyncHintSettings(t *testing.T) {
 	r := newHintRig(t)
 	r.hints.Set(hintName, "serial=1")
-	r.syncOK(t)
+	r.tick(t)
 	require.NotNil(t, r.state(t).HintSeen)
 
 	for name, value := range map[string]string{
@@ -241,4 +249,20 @@ func TestDoctorWarnsOfAHintUnreadableForThreeIntervals(t *testing.T) {
 		}
 	}
 	assert.True(t, found)
+}
+
+// Only the timer's tick reads the hint: an operator's sync now, after fixing
+// the target's access, and a dry run always list (#483).
+func TestAnOperatorsSyncAlwaysLists(t *testing.T) {
+	r := newHintRig(t)
+	r.hints.Set(hintName, "serial=1")
+	r.tick(t)
+	require.Equal(t, 1, r.lists())
+
+	report := r.syncOK(t)
+	assert.Empty(t, report.Skipped, "an operator's sync was skipped")
+	assert.Equal(t, 2, r.lists(), "an operator's sync did not list")
+	_, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	assert.Equal(t, 3, r.lists(), "a dry run did not list")
 }

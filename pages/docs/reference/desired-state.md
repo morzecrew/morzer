@@ -106,8 +106,9 @@ The machine never writes the hint and never reads anything into it: it compares
 the whole set with the one it last saw, and keeps only a digest of it. A
 forged, replayed or stale hint costs one listing at most, since a document is
 verified as always, and a hint that cannot be read costs latency, never
-correctness. An operator's `morzer sync now` reads the hint too, and does not
-wait out the spread. The hint is read through the system resolver.
+correctness. Only the timer's tick reads the hint: an operator's
+`morzer sync now`, and a dry run, list the target whatever it says. The hint is
+read through the system resolver.
 
 ## A cycle
 
