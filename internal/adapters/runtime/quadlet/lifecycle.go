@@ -108,17 +108,19 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	// Before the reload: the manager still runs the unit that names the
 	// old container.
+	// A failure from here on starts the renamed services again: their own
+	// start is further down.
 	if err := r.unitCommand(ctx, "stop", renamed); err != nil {
-		return err
+		return r.startAgain(ctx, renamed, err)
 	}
 	if err := r.reload(ctx); err != nil {
-		return err
+		return r.startAgain(ctx, renamed, err)
 	}
 	// A service stopped for its network is started again, named or not, and
 	// declared or only still installed.
 	stopped, err := r.recreateNetworks(ctx, changed, b, before)
 	if err != nil {
-		return err
+		return r.startAgain(ctx, renamed, err)
 	}
 	for _, unit := range stopped {
 		if !slices.Contains(start, unit) && !slices.Contains(restart, unit) {

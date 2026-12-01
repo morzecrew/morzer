@@ -26,6 +26,9 @@ type netPodman struct {
 	listed   int
 	rmFails  bool
 	calls    []string
+
+	running     []string // containers running, as `ps --all` and `inspect` read them
+	reloadFails bool     // daemon-reload fails
 }
 
 func (p *netPodman) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
@@ -33,6 +36,17 @@ func (p *netPodman) Run(_ context.Context, cmd exec.Command) (exec.Result, error
 	p.calls = append(p.calls, line)
 	args := cmd.Argv[1:]
 	switch {
+	case slices.Equal(args, []string{"ps", "--all", "--format", "{{.Names}}"}):
+		return exec.Result{Stdout: strings.Join(p.running, "\n") + "\n"}, nil
+	case len(args) > 2 && args[0] == "inspect" && args[1] == "--type":
+		var out []string
+		for _, n := range args[3:] {
+			out = append(out, `{"Name":"`+n+`","State":{"Status":"running"},"Config":{"Labels":{}}}`)
+		}
+		return exec.Result{Stdout: "[" + strings.Join(out, ",") + "]"}, nil
+	case slices.Contains(args, "daemon-reload") && p.reloadFails:
+		return exec.Result{}, &exec.ExitError{ExitCode: 1, Stderr: "Failed to reload daemon"}
+
 	case slices.Equal(args, []string{"network", "ls", "--format", "{{.Name}}"}):
 		var names []string
 		for n := range p.labels {
@@ -240,6 +254,55 @@ func TestUpStartsAgainAnInstalledServiceItStopped(t *testing.T) {
 	})
 	assert.True(t, stop >= 0 && start > stop, "the installed service stopped for its network stayed down:\n%s",
 		strings.Join(p.calls, "\n"))
+}
+
+// started reports a start of the unit run on a live context, after the
+// command at index from.
+func (p *netPodman) started(unit string, from int) bool {
+	for _, c := range p.calls[from+1:] {
+		if strings.Contains(c, "--user start ") && strings.Contains(c, unit) && !strings.HasPrefix(c, "cancelled: ") {
+			return true
+		}
+	}
+	return false
+}
+
+// renamedRuntime is an installation whose web service runs under the name an
+// earlier release gave it, so the Up stops it before the reload and starts it
+// again under the new one.
+func renamedRuntime(t *testing.T, p *netPodman) (*Runtime, ports.RuntimeConfig) {
+	t.Helper()
+	r, cfg := networkRuntime(t, p)
+	dir, err := r.unitDir("demo")
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-web.container"),
+		[]byte(netWeb+"ContainerName=demo-old-web\n"), 0o600))
+	p.running = []string{"demo-old-web"}
+	return r, cfg
+}
+
+// A renamed service stopped before the reload is started again when the Up
+// fails after it, whether the network re-create is refused or the reload fails.
+func TestUpStartsAgainARenamedServiceWhenItFailsAfterStoppingIt(t *testing.T) {
+	for name, p := range map[string]*netPodman{
+		"the re-create refused": {
+			labels:   map[string]string{"systemd-demo-net": "old"},
+			attached: map[string]string{"systemd-demo-net": "demo-old-web\n"},
+			late:     "guest",
+		},
+		"the reload failed": {labels: map[string]string{}, reloadFails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, cfg := renamedRuntime(t, p)
+
+			require.Error(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+			stop := p.index("stop demo-web.service")
+			require.NotEqual(t, -1, stop, "the renamed service was not stopped:\n%s", strings.Join(p.calls, "\n"))
+			assert.True(t, p.started("demo-web.service", stop),
+				"the renamed service stayed stopped:\n%s", strings.Join(p.calls, "\n"))
+		})
+	}
 }
 
 // withFile adds a file to the configuration's bundle.
