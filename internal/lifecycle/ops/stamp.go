@@ -120,7 +120,7 @@ func (d *Deps) catchUp(ctx context.Context) string {
 		d.warnf("cannot catch up the schedules missed while this machine was off: %s", domain.AsError(err).Message)
 		return ""
 	}
-	ran, err := c.CatchUp(ctx, d.unitParams(inst))
+	ran, err := c.CatchUp(ctx, d.unitParams(ctx, inst))
 	if err != nil {
 		d.warnf("cannot catch up every schedule missed while this machine was off: %s", domain.AsError(err).Message)
 	}

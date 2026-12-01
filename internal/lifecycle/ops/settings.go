@@ -1300,7 +1300,21 @@ func (d *Deps) checkManagerBinary() error {
 	return domain.Preflight(nil, "the units would run %s as %s, and %s", d.ManagerPath, user, who).WithHint("%s", hint)
 }
 
-func (d *Deps) unitParams(inst domain.Installation) ports.UnitParams {
+// schedulePeriod is the supervisor's shortest period for schedule, zero when it
+// has none or cannot answer: the timer then keeps its greatest delay, as it did
+// before, rather than an operation failing over a spread.
+func (d *Deps) schedulePeriod(ctx context.Context, schedule string) time.Duration {
+	if d.Supervisor == nil {
+		return 0
+	}
+	period, err := d.Supervisor.SchedulePeriod(ctx, schedule)
+	if err != nil {
+		return 0
+	}
+	return period
+}
+
+func (d *Deps) unitParams(ctx context.Context, inst domain.Installation) ports.UnitParams {
 	return ports.UnitParams{
 		Product:     inst.Product,
 		ManagerPath: d.ManagerPath,
@@ -1311,6 +1325,13 @@ func (d *Deps) unitParams(inst domain.Installation) ports.UnitParams {
 		// stored nowhere, so every reconciliation after `init` rendered
 		// the default and moved an operator's maintenance window.
 		BackupSchedule: inst.Policy.BackupSchedule,
+
+		// Each calendar timer's spread fits its schedule: no more than a
+		// third of the shortest gap between runs, so a five-minute
+		// schedule is not pushed fifteen minutes (logs/timer-delay.md).
+		BackupPeriod: d.schedulePeriod(ctx, inst.Policy.BackupSchedule),
+		FleetPeriod:  d.schedulePeriod(ctx, inst.Policy.FleetSchedule),
+		DoctorPeriod: d.schedulePeriod(ctx, inst.Policy.DoctorSchedule),
 
 		// The one unit pair that was unconditional (RFC 0030 row 4). A
 		// machine whose backups are taken at the storage layer declares
@@ -1433,7 +1454,7 @@ func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error
 	if err := d.checkManagerBinary(); err != nil {
 		return err
 	}
-	units, err := d.Supervisor.Units(d.unitParams(inst))
+	units, err := d.Supervisor.Units(d.unitParams(ctx, inst))
 	if err != nil {
 		return err
 	}

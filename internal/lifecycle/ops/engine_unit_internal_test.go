@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"context"
 	"testing"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -22,12 +23,12 @@ func TestTheUnitsWaitForTheEngineTheRuntimeNames(t *testing.T) {
 	inst := domain.Installation{Product: "demo"}
 
 	d := &Deps{Runtime: namedEngine{unit: "engine.service"}}
-	if got := d.unitParams(inst).EngineUnit; got != "engine.service" {
+	if got := d.unitParams(context.Background(), inst).EngineUnit; got != "engine.service" {
 		t.Errorf("the units wait for %q, want the unit the runtime names", got)
 	}
 
 	d = &Deps{Runtime: struct{ ports.Runtime }{}}
-	if got := d.unitParams(inst).EngineUnit; got != "" {
+	if got := d.unitParams(context.Background(), inst).EngineUnit; got != "" {
 		t.Errorf("a runtime that names no engine got units waiting for %q", got)
 	}
 }
