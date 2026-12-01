@@ -366,6 +366,34 @@ func TestTheParameterCopyReadsBackAsItWasWritten(t *testing.T) {
 	assert.Empty(t, got)
 }
 
+// A network whose NetworkName= changed exists under its old name only: it is
+// re-created, its containers stopped, the old network removed and the unit
+// creating the new one, and what is on the old one is what refuses it.
+func TestUpReCreatesANetworkWhoseNameChanged(t *testing.T) {
+	p := &netPodman{
+		labels:   map[string]string{"demo-old-net": "whatever"},
+		attached: map[string]string{"demo-old-net": "systemd-demo-web\n"},
+	}
+	r, cfg := networkRuntime(t, p)
+	dir, err := r.unitDir("demo")
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-net.network"),
+		[]byte(netFile+"NetworkName=demo-old-net\n"), 0o600))
+
+	p.attached["demo-old-net"] += "guest\n"
+	got, err := r.NetworkAttachments(context.Background(), cfg, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []ports.NetworkAttachment{{Network: "demo-old-net", Container: "guest"}}, got)
+
+	p.attached["demo-old-net"] = "systemd-demo-web\n"
+	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
+	stop, rm := p.index("stop demo-web.service"), p.index("network rm demo-old-net")
+	restart := p.index("restart demo-net-network.service")
+	assert.True(t, stop >= 0 && stop < rm && rm < restart && p.started("demo-web.service", restart),
+		"want stop, rm of the old name, restart of the unit, start:\n%s", strings.Join(p.calls, "\n"))
+}
+
 // withFile adds a file to the configuration's bundle.
 func withFile(t *testing.T, cfg ports.RuntimeConfig, name, text string) ports.RuntimeConfig {
 	t.Helper()

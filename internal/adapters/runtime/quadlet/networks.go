@@ -35,7 +35,7 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, err
 	}
-	changed, err := r.changedNetworks(ctx, b, cfg.Env)
+	changed, err := r.changedNetworks(ctx, b, before, cfg.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -43,16 +43,29 @@ func (r *Runtime) NetworkAttachments(
 	return others, err
 }
 
+// changedNetwork is a network Up removes and has its unit create again: the
+// unit as declared now, and the name the network exists under.
+type changedNetwork struct {
+	unit unitFile
+	name string
+}
+
 // changedNetworks are the bundle's networks that exist with a definition
 // other than the one their files and values now give. A network unit runs
 // `podman network create --ignore`, which keeps an existing network as it is,
 // so Up removes these and creates them again (logs/quadlet-network.md, step
-// 0). One created without the definition label counts as changed.
-func (r *Runtime) changedNetworks(ctx context.Context, b bundle, env map[string]string) ([]unitFile, error) {
-	declared := map[string]unitFile{}
+// 0). One created without the definition label counts as changed, and so does
+// one under the name its installed file gave it, when the file now gives
+// another: its unit would never create the new one (round 4).
+func (r *Runtime) changedNetworks(ctx context.Context, b, before bundle, env map[string]string) ([]changedNetwork, error) {
+	declared, renamed := map[string]unitFile{}, map[string]unitFile{}
 	for _, u := range b.units {
-		if u.kind == kindNetwork {
-			declared[networkName(u)] = u
+		if u.kind != kindNetwork {
+			continue
+		}
+		declared[networkName(u)] = u
+		if old, ok := before.file(u.name); ok && networkName(old) != networkName(u) {
+			renamed[networkName(old)] = u
 		}
 	}
 	if len(declared) == 0 {
@@ -62,26 +75,27 @@ func (r *Runtime) changedNetworks(ctx context.Context, b bundle, env map[string]
 	if err != nil {
 		return nil, wrapExit(err, "cannot list this user's networks", "check that Podman runs for this user")
 	}
+	var out []changedNetwork
 	var present []string
-	for _, name := range strings.Fields(res.Stdout) {
-		if _, ok := declared[name]; ok {
+	for _, name := range slices.Sorted(slices.Values(strings.Fields(res.Stdout))) {
+		if u, ok := renamed[name]; ok {
+			out = append(out, changedNetwork{unit: u, name: name})
+		} else if _, ok := declared[name]; ok {
 			present = append(present, name)
 		}
 	}
 	if len(present) == 0 {
-		return nil, nil
+		return out, nil
 	}
-	sorted := slices.Sorted(slices.Values(present))
 	res, err = r.podmanRun(ctx, time.Minute, append([]string{"network", "inspect", "--format",
-		"{{.Name}}\t{{index .Labels \"" + definitionLabel + "\"}}"}, sorted...)...)
+		"{{.Name}}\t{{index .Labels \"" + definitionLabel + "\"}}"}, present...)...)
 	if err != nil {
-		return nil, wrapExit(err, "cannot inspect the networks "+strings.Join(sorted, ", "), "")
+		return nil, wrapExit(err, "cannot inspect the networks "+strings.Join(present, ", "), "")
 	}
-	var out []unitFile
 	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
 		name, label, _ := strings.Cut(line, "\t")
 		if u, ok := declared[name]; ok && label != definition(u, env, "", nil) {
-			out = append(out, u)
+			out = append(out, changedNetwork{unit: u, name: name})
 		}
 	}
 	return out, nil
@@ -133,13 +147,13 @@ func oneOff(name string, bundles ...bundle) bool {
 // installation's services there, by network, and every other container, its
 // own one-off runs marked.
 func (r *Runtime) attachedTo(
-	ctx context.Context, changed []unitFile, bundles ...bundle,
+	ctx context.Context, changed []changedNetwork, bundles ...bundle,
 ) (map[string][]string, []ports.NetworkAttachment, error) {
 	own := services(bundles...)
 	units := map[string][]string{}
 	var others []ports.NetworkAttachment
-	for _, u := range changed {
-		network := networkName(u)
+	for _, c := range changed {
+		network := c.name
 		names, err := r.onNetwork(ctx, network)
 		if err != nil {
 			return nil, nil, err
@@ -164,7 +178,7 @@ func (r *Runtime) attachedTo(
 // container with it: Podman's refusal is the last guard, for a container that
 // attaches after the look, and the services stopped are then started again
 // before the failure is returned. It returns the units it stopped.
-func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, bundles ...bundle) ([]string, error) {
+func (r *Runtime) recreateNetworks(ctx context.Context, changed []changedNetwork, bundles ...bundle) ([]string, error) {
 	units, others, err := r.attachedTo(ctx, changed, bundles...)
 	if err != nil {
 		return nil, err
@@ -173,8 +187,8 @@ func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, bund
 		return nil, ports.RefuseNetworkAttachments(others)
 	}
 	var stopped []string
-	for _, u := range changed {
-		network := networkName(u)
+	for _, c := range changed {
+		network := c.name
 		stopped = append(stopped, units[network]...)
 		if err := r.unitCommand(ctx, "stop", units[network]); err != nil {
 			return stopped, r.startAgain(ctx, stopped, err)
@@ -185,7 +199,7 @@ func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, bund
 				"a container that is not this installation's may be on it: run `podman ps --all --filter network="+
 					network+"`, disconnect or remove it, and run the operation again"))
 		}
-		if err := r.unitCommand(ctx, "restart", []string{u.unitName()}); err != nil {
+		if err := r.unitCommand(ctx, "restart", []string{c.unit.unitName()}); err != nil {
 			return stopped, r.startAgain(ctx, stopped, err)
 		}
 	}

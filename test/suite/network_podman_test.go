@@ -5,6 +5,7 @@ package suite
 import (
 	"context"
 	"fmt"
+	"os"
 	osexec "os/exec"
 	"strings"
 	"testing"
@@ -117,4 +118,37 @@ func TestQuadletANetworkAOneShotCreatesIsReCreatedByTheNextUp(t *testing.T) {
 
 	require.NoError(t, rt.Up(ctx, changed, ports.UpOptions{Wait: true}))
 	assert.Equal(t, "1450", mtu(), "the network a one-shot created was taken for one created with the new values")
+}
+
+// A network file whose NetworkName= changes moves its containers to the
+// network under the new name, and the old one goes (#477).
+func TestQuadletARenamedNetworkTakesItsContainersAlong(t *testing.T) {
+	requirePodman(t)
+	pullPodman(t, quadletBusybox)
+	ctx := context.Background()
+	// Registered first, so it runs after the teardown has stopped the service.
+	var product string
+	t.Cleanup(func() { _ = osexec.Command("podman", "network", "rm", "--force", product+"-a").Run() })
+	rt, cfg := quadletProject(t, map[string]string{
+		"net.network":   "[Network]\nNetworkName=%s-a\n",
+		"web.container": fmt.Sprintf("[Container]\nImage=%s\nRunInit=true\n%s\nNetwork=%%s-net.network\n", quadletBusybox, loop),
+	})
+	cfg = fixVolumeRefs(t, cfg)
+	product = cfg.Product
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+
+	var file string
+	for _, f := range cfg.Files {
+		if strings.HasSuffix(f, "-net.network") {
+			file = f
+		}
+	}
+	require.NoError(t, os.WriteFile(file, []byte("[Network]\nNetworkName="+cfg.Product+"-b\n"), 0o600))
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true}))
+
+	out, err := osexec.Command("podman", "inspect", "--format",
+		"{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}", "systemd-"+cfg.Product+"-web").CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Equal(t, cfg.Product+"-b", strings.TrimSpace(string(out)), "the service stayed on the network under the old name")
+	assert.Error(t, osexec.Command("podman", "network", "exists", cfg.Product+"-a").Run(), "the old network is still there")
 }
