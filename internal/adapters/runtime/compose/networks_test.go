@@ -318,10 +318,11 @@ func TestAnUnreadableConfigurationIsNoAnswer(t *testing.T) {
 	if _, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err == nil {
 		t.Fatalf("the check answered without the configuration:\n%s", runner.CommandLines())
 	}
-	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}}); err != nil {
+	// Forced, so the start is told from the dry run's own command line.
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !runner.Ran("up --detach gate") {
+	if !runner.Ran("up --detach --force-recreate gate") {
 		t.Errorf("want the up of what it was named:\n%s", runner.CommandLines())
 	}
 }
