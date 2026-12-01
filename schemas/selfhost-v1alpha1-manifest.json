@@ -13,6 +13,20 @@
     "backup": {
       "additionalProperties": false,
       "properties": {
+        "data": {
+          "description": "Whether the product keeps data. `none` says it keeps none, so a backup that captured no product data is accepted; it still holds the configuration and, with a recovery key, the export. Refused beside a backup, restore or migrate operation, backup.volumes, off_machine or the database schema keys. Needs compatibility.min_manager_version 0.20.0.",
+          "enum": [
+            "none"
+          ],
+          "type": "string"
+        },
+        "off_machine": {
+          "description": "Whether the product's backups belong off the machine. `expected` says its data cannot be rebuilt, so `doctor` warns on a machine with no backup target; absent, it does not. Needs compatibility.min_manager_version 0.20.0.",
+          "enum": [
+            "expected"
+          ],
+          "type": "string"
+        },
         "volumes": {
           "additionalProperties": {
             "additionalProperties": false,

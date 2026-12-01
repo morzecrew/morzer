@@ -20,6 +20,21 @@
               "credentials": {
                 "type": "string"
               },
+              "prefix_only": {
+                "type": "boolean"
+              },
+              "proxies": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "proxy_credentials": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "url": {
                 "type": "string"
               }
@@ -95,6 +110,9 @@
           "type": "string"
         },
         "doctor_schedule": {
+          "type": "string"
+        },
+        "fleet_schedule": {
           "type": "string"
         },
         "metrics_textfile": {
@@ -191,6 +209,39 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "sources": {
+      "additionalProperties": false,
+      "properties": {
+        "https": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "auth": {
+                "enum": [
+                  "bearer",
+                  "basic"
+                ],
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "host",
+              "auth",
+              "secret"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "update": {
       "additionalProperties": false,
