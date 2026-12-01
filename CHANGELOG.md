@@ -22,10 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The facts run after an operation shows as an operation of its own, as
-  `fleet publish` shows it, and a failure or interrupt warns that the
-  previous facts stay while the operation still exits 0. With `--json`, the
-  envelope carries `facts`: `ran`, `ok`, `ms` and `problem`.
+- The facts run after a successful operation shows as an operation of its
+  own, as `fleet publish` shows it, and a failure or interrupt warns that
+  the previous facts stay while the operation still exits 0. With `--json`,
+  the envelope carries `facts`: `ran`, `ok`, `ms` and `problem`.
 
 ## [0.20.0] - 2026-12-01
 
