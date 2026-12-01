@@ -144,3 +144,46 @@ proposal: ASSUMED — every container of the installation on a network being re-
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `changedNetworks` (`internal/adapters/runtime/quadlet/networks.go`): the
+  bundle's networks that exist, from `podman network ls`, whose
+  `dev.morzer.definition` label, read with `podman network inspect`, is not
+  the definition their text and values now give; `definition` with no env
+  file, as `install` now hashes every non-container unit. A network's drop-in
+  carries `[Network] Label=dev.morzer.definition=<hash>`.
+- `Up` reads them before installing anything, and after the reload
+  `recreateNetworks` stops the installation's container units on each (by
+  `podman ps --all --filter network=`), runs `podman network rm` without
+  `-f`, restarts the network unit, and the stopped services are started with
+  the others, named or not. A refused removal fails the Up naming the network,
+  with a hint to find what is on it.
+- `NetworkAttachments`: for each changed network, every container on it whose
+  name is not a container of the installation's units, declared or installed.
+  The services named are not read, since Up re-creates every changed network.
+- Red first: four of the seven unit tests in `networks_internal_test.go`
+  failed against a stub (the re-create, the failed removal, the drop-in label,
+  the attachments); the two leaving a network alone passed, as nothing was
+  re-created yet. The real-Podman tests in `test/suite/network_podman_test.go`
+  (tag `podman`) pass on Podman 6.1.1: a value change re-creates the network
+  at the new MTU with the service on it running again though the Up named the
+  other; and a created guest is reported, the Up then fails naming the network
+  and leaves it at 1400.
+- Nine sabotage runs, each file restored: no re-create (unit and Podman red),
+  stopped services not started (both), removal by `-f` (unit), every label
+  matching (both), no label in the drop-in (both), the installation's own
+  containers counted as another's (both), running containers only (Podman),
+  every network checked (unit), and networks the bundle does not declare
+  inspected, which stayed green until `TestUpLeavesANetworkNotCreatedYet` was
+  given an unrelated network, and then went red.
+- `go vet` with no tag and with `docker` and `podman`, `go test ./...`,
+  golangci-lint (0 issues; with the `podman` tag, only the `contextcheck`
+  issue `env_delivery_podman_test.go` already had), `just docs-check` (52
+  pages, 184 checks), runtimecheck (19 known mentions, 0 runtime branches) and
+  the changelog validator (220).
+- Not verified: Podman 5.3, the floor. `ps --filter network=`, `network rm`
+  refusing an attached container and a `.network` file's `Label=` are older
+  than it, but were run on 6.1.1 only.
+
+**Drift count: 0.**
