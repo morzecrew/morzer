@@ -43,7 +43,8 @@ type FactsRun struct {
 	// Ms is how long the task's own operation took.
 	Ms int64 `json:"ms"`
 	// Problem is why the previous facts stay, as the row's facts_problem
-	// says it, or that the run was interrupted.
+	// says it, that the run was interrupted, or that what it made was not
+	// kept.
 	Problem string `json:"problem,omitempty"`
 }
 
@@ -143,18 +144,25 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 		return &FactsRun{}
 	}
 	run := &FactsRun{Ran: task.started, Ms: task.took.Milliseconds()}
-	if ctx.Err() != nil {
-		// Nothing is recorded under a cancelled context, so the row's
-		// facts and facts_problem stay as they were.
+	// Nothing is recorded under a cancelled context, whichever phase it
+	// was cancelled in, so the row's facts and facts_problem stay as they
+	// were, and the interrupt is said once.
+	interrupted := func() *FactsRun {
 		run.Problem = "the facts run was interrupted"
 		d.warnf("facts: %s; the previous facts stay", run.Problem)
 		return run
+	}
+	if ctx.Err() != nil {
+		return interrupted()
 	}
 	problem, sealed, content := task.problem, task.sealed, task.content
 	var pair []byte
 	var key string
 	if problem == "" {
 		pair, key, problem = d.signFacts(ctx, inst, sealed, content)
+	}
+	if ctx.Err() != nil {
+		return interrupted()
 	}
 
 	now := domain.NewTime(d.now())
@@ -216,13 +224,19 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 		// publish goes out with the facts it has, and the next
 		// successful operation, or the next publish, runs the task
 		// again.
+	case err != nil && ctx.Err() != nil:
+		return interrupted()
 	case err != nil:
 		d.warnf("cannot record this machine's facts: %s", domain.AsError(err).Message)
 		if problem == "" {
 			problem = "the facts could not be recorded"
 		}
 	}
-	if problem != "" && !stale {
+	switch {
+	case stale:
+		problem = "the recipient or the release changed while the task ran"
+		d.warnf("facts: %s; these facts were not kept", problem)
+	case problem != "":
 		d.warnf("facts: %s; the previous facts stay", problem)
 	}
 	run.OK, run.Problem = problem == "", problem

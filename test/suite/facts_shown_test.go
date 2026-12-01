@@ -142,19 +142,20 @@ func TestAStoppedInstallationsFactsRunIsNotARun(t *testing.T) {
 	assert.Len(t, f.h.Runtime.OneShots, runs, "the facts task ran on a stopped installation")
 }
 
-// interrupting cancels the operation's context when the facts task starts, as
-// a Ctrl-C during the run would.
-type interrupting struct {
+// onFactsTask runs a hook when the facts task starts; an error from it is the
+// task's.
+type onFactsTask struct {
 	*fakes.Runtime
-	cancel context.CancelFunc
+	hook func() error
 }
 
-func (r interrupting) RunOneShot(
+func (r onFactsTask) RunOneShot(
 	ctx context.Context, cfg ports.RuntimeConfig, service string, opts ports.RunOptions,
 ) (ports.ExitResult, error) {
 	if slices.Contains(opts.Argv, "relay-entry") {
-		r.cancel()
-		return ports.ExitResult{}, context.Canceled
+		if err := r.hook(); err != nil {
+			return ports.ExitResult{}, err
+		}
 	}
 	return r.Runtime.RunOneShot(ctx, cfg, service, opts)
 }
@@ -173,6 +174,23 @@ func (l onLock) Acquire(ctx context.Context, name string, opts ports.LockOptions
 	return l.Locker.Acquire(ctx, name, opts)
 }
 
+// onSign runs a hook when the facts are signed; an error from it is the
+// signer's.
+type onSign struct {
+	ports.Signer
+	comment string
+	hook    func() error
+}
+
+func (s onSign) Sign(ctx context.Context, data []byte, comment string) (ports.Signature, error) {
+	if comment == s.comment {
+		if err := s.hook(); err != nil {
+			return ports.Signature{}, err
+		}
+	}
+	return s.Signer.Sign(ctx, data, comment)
+}
+
 // stopNow writes the installation down as stopped, as a `morzer stop` that
 // landed then would.
 func stopNow(t *testing.T, h *harness) {
@@ -189,7 +207,10 @@ func TestAnInterruptedFactsRunSaysSo(t *testing.T) {
 	before := f.state(t).Facts
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	f.h.Deps.Runtime = interrupting{Runtime: f.h.Runtime, cancel: cancel}
+	f.h.Deps.Runtime = onFactsTask{Runtime: f.h.Runtime, hook: func() error {
+		cancel()
+		return context.Canceled
+	}}
 	var warned warnings
 	defer f.h.Deps.Bus.Subscribe(&warned)()
 
@@ -316,4 +337,70 @@ func TestAStopDuringTheFactsRunIsNotARun(t *testing.T) {
 			assert.Equal(t, before, f.state(t).Facts, "a run that gave way recorded a problem")
 		})
 	}
+}
+
+// An interrupt after the task, while signing or while waiting to record, is
+// one interruption: one warning, nothing recorded (#496).
+func TestAnInterruptAfterTheTaskWarnsOnce(t *testing.T) {
+	for _, phase := range []string{"signing", "recording"} {
+		t.Run(phase, func(t *testing.T) {
+			f := newFactsRig(t)
+			before := f.state(t).Facts
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			interrupt := func() error {
+				cancel()
+				return context.Canceled
+			}
+			if phase == "signing" {
+				f.h.Deps.Signer = onSign{Signer: f.h.Deps.Signer,
+					comment: domain.FactsComment(f.inst.Product, f.inst.ID), hook: interrupt}
+			} else {
+				began, taken := false, 0
+				f.h.Deps.Locker = onLock{Locker: f.h.Deps.Locker, hook: func(name string) error {
+					began = began || name == "facts"
+					if began && name == "deployment" {
+						if taken++; taken == 2 {
+							return interrupt()
+						}
+					}
+					return nil
+				}}
+			}
+			var warned warnings
+			defer f.h.Deps.Bus.Subscribe(&warned)()
+
+			res, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+			require.NoError(t, err)
+			require.NotNil(t, res.Facts)
+			assert.False(t, res.Facts.OK)
+			assert.Equal(t, "the facts run was interrupted", res.Facts.Problem)
+			assert.Equal(t, 1, strings.Count(warned.all(), "facts:"), warned.all())
+			assert.Contains(t, warned.all(), "the facts run was interrupted; the previous facts stay")
+			assert.Equal(t, before, f.state(t).Facts)
+		})
+	}
+}
+
+// Facts made for a recipient that changed while the task ran are not kept,
+// and the run says so rather than reading as a success (#496).
+func TestFactsMadeForAChangedRecipientAreNotReportedKept(t *testing.T) {
+	f := newFactsRig(t)
+	next, err := sopsage.GenerateIdentity(filepath.Join(t.TempDir(), "next.age"))
+	require.NoError(t, err)
+	f.h.Deps.Runtime = onFactsTask{Runtime: f.h.Runtime, hook: func() error {
+		inst := installation(t, f.h)
+		inst.Sync.Recipient = next
+		return f.h.Deps.State.SaveInstallation(context.Background(), inst)
+	}}
+	var warned warnings
+	defer f.h.Deps.Bus.Subscribe(&warned)()
+
+	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.NotNil(t, res.Facts)
+	assert.True(t, res.Facts.Ran)
+	assert.False(t, res.Facts.OK, "facts that were not kept read as a success")
+	assert.Equal(t, "the recipient or the release changed while the task ran", res.Facts.Problem)
+	assert.Contains(t, warned.all(), "these facts were not kept")
 }
