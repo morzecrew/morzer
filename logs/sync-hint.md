@@ -179,3 +179,43 @@ proposal: ASSUMED — the spread is slept only by the timer's unattended cycle, 
   changed no published schema.
 
 **Drift count: 0.**
+
+## Review of #483, 2026-12-01
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T12:31:33Z
+attempt: 2
+claim: the hint's skip also stops an operator's sync now and a dry run, so an operator who repaired the target's access cannot list it until sync.interval has passed
+evidence: internal/lifecycle/ops/sync.go:141
+action: decided
+proposal: ASSUMED — supersedes attempt 1's "an operator's sync now reads the hint too": only the timer's unattended tick reads the hint and may skip; an operator's sync now, and a dry run, always list
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T12:31:33Z
+attempt: 2
+claim: nothing stops sync.hint_interval from exceeding sync.interval, and with a hint the timer ticks only every hint interval, so the safety poll could wait longer than sync.interval
+evidence: internal/domain/sync.go:123
+action: decided
+proposal: ASSUMED — with a hint the timer ticks every min(sync.hint_interval, sync.interval), so the safety poll holds whichever is set first; neither setting is refused for the other
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T12:31:33Z
+attempt: 2
+claim: the hint's warning is one more case inside sync.authority, and a target silent for three intervals returns first, so a failing target hides an unreadable hint
+evidence: internal/lifecycle/ops/doctor.go:878
+action: decided
+proposal: ASSUMED — the hint is its own doctor check, sync.hint, which warns of a hint unreadable for three intervals whatever sync.authority reports; sync.authority keeps the target and expiry cases
+```
+
+**Drift count: 0.**
