@@ -226,29 +226,30 @@ func TestTheSyncTimerTicksAtTheHintInterval(t *testing.T) {
 	assert.Contains(t, timer, "RandomizedDelaySec=10\n")
 }
 
-// doctor warns when the hint has not been readable for three intervals.
+// doctor warns when the hint has not been readable for three intervals, in a
+// check of its own, so a target that has failed as long hides nothing (#483).
 func TestDoctorWarnsOfAHintUnreadableForThreeIntervals(t *testing.T) {
 	r := newHintRig(t)
 	inst := installation(t, r.h)
 	now := r.h.Deps.Now()
-	inst.Sync.LastFetch = &domain.SyncFetch{At: domain.NewTime(now), Result: domain.SyncCurrent}
-	inst.Sync.LastReached = domain.NewTime(now)
-	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintUnreadable,
-		Since: domain.NewTime(now.Add(-3*domain.DefaultSyncInterval - time.Minute))}
+	long := domain.NewTime(now.Add(-3*domain.DefaultSyncInterval - time.Minute))
+	inst.Sync.LastFetch = &domain.SyncFetch{At: domain.NewTime(now), Result: domain.SyncUnreachable}
+	inst.Sync.LastReached = long
+	inst.Sync.HintSeen = &domain.SyncHint{State: domain.HintUnreadable, Since: long}
 	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 
 	report, err := ops.Doctor(context.Background(), r.h.Deps)
 	require.NoError(t, err)
-	var found bool
+	byID := map[string]events.CheckResult{}
 	for _, res := range report.Results {
-		if res.ID == "sync.authority" {
-			found = true
-			assert.Equal(t, events.CheckWarn, res.Status)
-			assert.Contains(t, res.Message, hintName)
-			assert.True(t, strings.Contains(res.Remedy, "TXT"), res.Remedy)
-		}
+		byID[res.ID] = res
 	}
-	assert.True(t, found)
+	require.Contains(t, byID, "sync.hint", "no check reports the hint")
+	assert.Equal(t, events.CheckWarn, byID["sync.hint"].Status)
+	assert.Contains(t, byID["sync.hint"].Message, hintName)
+	assert.True(t, strings.Contains(byID["sync.hint"].Remedy, "TXT"), byID["sync.hint"].Remedy)
+	assert.Equal(t, events.CheckWarn, byID["sync.authority"].Status, "the target's silence went unreported")
+	assert.Contains(t, byID["sync.authority"].Message, "has not answered")
 }
 
 // Only the timer's tick reads the hint: an operator's sync now, after fixing

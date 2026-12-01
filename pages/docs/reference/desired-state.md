@@ -363,7 +363,7 @@ a fact, and a task that prints a credential sends it to the authority.
 | [Statement](attestations.md) | a `desired_state` block naming the document's serial, ciphertext digest and the authority's key id |
 | [Notifications](../operating/notifications.md#what-is-sent) | `sync.refused` once per refused document, `sync.expired` when a cycle first finds the document in force expired |
 | `config list`, `status --json` | the pending values, with the release they were checked against, and their names |
-| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, the target has not answered for more than three intervals, or `sync.hint` has not been readable for more than three |
+| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three |
 | Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` after the last tick, or every `sync.hint_interval` with a hint, with up to a third of it as spread |
 
 ## A local change to a managed name
