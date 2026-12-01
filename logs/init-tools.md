@@ -80,3 +80,17 @@ proposal: ASSUMED — the checks run in every mode, after init's own argument ch
 ```
 
 **Drift count: 0.**
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T21:35:17Z
+attempt: 1
+claim: doctor's no-installation set holds Docker to reporting its version, which it reads through the daemon, so init now refuses a machine whose Docker daemon is down, as it refuses one without Docker; the user-layout CLI tests stood in for such a daemon, and TestInitWithoutRootLandsInTheUsersTree exits 3
+evidence: test/clitest/clitest.go:80
+action: decided
+proposal: ASSUMED — kept as the first ruling has it: a daemon that is down refuses init, which an apply would meet next; the CLI tests' stand-in docker answers version and compose version as a running daemon would, and still never asks the host's daemon
+```
+
+**Drift count: 0.**
