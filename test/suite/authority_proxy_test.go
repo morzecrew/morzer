@@ -53,3 +53,19 @@ func TestLoginFilesThatDoNotPairWithTheProxiesAreRefused(t *testing.T) {
 		})
 	}
 }
+
+// A fleet publish refuses login files that do not pair with its proxies
+// before it does any work: its scheduled run does not begin.
+func TestAFleetPublishRefusesUnpairedLoginsBeforeItRuns(t *testing.T) {
+	ctx := context.Background()
+	h, fake := proxiedHarness(t)
+	h.Deps.Supervisor = h.Supervisor
+
+	_, err := ops.FleetPublish(ctx, h.Deps, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{
+		URL: "s3://fleet/state", Proxies: []string{proxyOne, proxyTwo}, ProxyLogins: []ops.ProxyLogin{{}},
+	}})
+
+	require.ErrorIs(t, err, domain.ErrUsage)
+	assert.False(t, stamped(h, domain.StampFleet), "the scheduled run began before the flags were checked")
+	assert.Nil(t, fake.Routes, "the target was reached")
+}

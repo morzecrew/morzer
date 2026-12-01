@@ -107,6 +107,11 @@ func (r FleetPublishReport) Unreachable() bool {
 // every publish are refreshed first, as a task operation of their own, and the
 // row is built from what that left.
 func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Result, error) {
+	// Login files that do not pair with the proxies are refused before the
+	// scheduled run begins or the facts are refreshed.
+	if err := checkProxyLogins(opts.TargetOptions); err != nil {
+		return Result{}, err
+	}
 	// Every publish but a sync's is the fleet job's, an operator's included:
 	// `fleet publish` has no --unattended, and its row is fresh either way
 	// (RFC 0055 decision 32).
