@@ -108,3 +108,43 @@ proposal: ASSUMED — for 0.21.0: installation schema 26 for the hint settings, 
 ```
 
 **Drift count: 0.**
+
+## Building, 2026-12-01
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T12:03:24Z
+attempt: 1
+claim: the ruling stores a new sync.last_list, and every cycle that lists, or fails before it can, already records sync.last_fetch with its time, which doctor and the row read
+evidence: internal/domain/sync.go:54
+action: decided
+proposal: ASSUMED — refines the fourth ruling: the safety poll reads the last listing from sync.last_fetch.at, and a cycle the hint stops writes nothing there; the hint's own record, sync.hint_seen, holds the digest of the set, when it last changed, and whether it was readable and since when, and is written only when one of those changes, never once a tick; the digest is committed only after a cycle that reached the target, so a change met by an unreachable target is listed again on the next tick
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T12:03:24Z
+attempt: 1
+claim: the sync timer's period reaches both supervisors as UnitParams.SyncInterval, and its delay is already a third of it
+evidence: internal/lifecycle/ops/settings.go:1301
+action: decided
+proposal: ASSUMED — refines the sixth ruling: with a hint set the unit parameters carry sync.hint_interval as the timer's period, so systemd ticks every hint interval with a third of it as delay and launchd's StartInterval is the hint interval, with no change to either adapter
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T12:03:24Z
+attempt: 1
+claim: the rulings do not say whether an operator's own sync now waits out the spread, nor the hint settings' defaults and bounds, nor what the row says before the hint is first read
+evidence: internal/domain/sync.go:83
+action: decided
+proposal: ASSUMED — the spread is slept only by the timer's unattended cycle, and a dry run records nothing; sync.hint is a DNS name whose labels may carry underscores, and clearing it clears sync.hint_seen; sync.hint_interval is at least 10s, 1m when unset; sync.hint_spread is at least 0, 30s when unset; the row's hint_state is off with no hint and absent until the first read
+```
+
+**Drift count: 0.**
