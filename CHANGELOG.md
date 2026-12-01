@@ -23,7 +23,8 @@ read the fleet with first. Operators may notice:
 
 - Backups taken from now on are under `backups/<product>/<installation-id>/`,
   which a 0.19 manager does not see, so recover them with 0.20.0. Backups
-  already at the root are still read and pruned.
+  already at a target's root are still read and pruned, except on a target
+  recorded with `--prefix-only`.
 
 - A release that uses `hash`, `pick`, `shuffle` or `intRange`, an `env`
   secret, `backup.data: none` or `backup.off_machine` needs manager 0.20.0.
@@ -45,7 +46,7 @@ read the fleet with first. Operators may notice:
 - `fleet.schedule` sets when the fleet row is published and its facts
   refreshed, as an `OnCalendar` expression; hourly when unset. The row now
   carries `fleet_schedule` and the sync block's `interval`, so an authority
-  can tell how often each machine reports and fetches. Rows move to schema 5.
+  can tell how often each machine reports and fetches.
 
 - Before a service that takes a secret as an environment variable starts or
   is re-created, the manager checks what the runtime itself resolves, by
@@ -88,8 +89,7 @@ read the fleet with first. Operators may notice:
 - A fleet row now says where the installation's backups are: how many
   targets, when the newest backup was taken, how new a backup every target
   holds, and whether a recovery key exists. `fleet ls` shows it in a `backup`
-  column. Rows move to schema 4, so upgrade the manager you read the fleet with
-  first.
+  column.
 
 - A release can declare `backup.off_machine: expected` when its data cannot be
   rebuilt. `doctor` then warns on a machine with no backup target, and the
@@ -126,7 +126,6 @@ read the fleet with first. Operators may notice:
 - `morzer backup target add --prefix-only` records a target that is read only
   under the installation's prefix, so a credential limited to that prefix
   works. Backups older managers left at its root are then not read or pruned.
-  The installation state moves to schema 24.
 
 ### Changed
 
@@ -145,8 +144,7 @@ read the fleet with first. Operators may notice:
 
 - A bundle behind HTTPS authentication no longer needs its password in the
   URL, where argv and shell history keep it. A credential goes only to the
-  server it names, never across a redirect. Installation state moves to schema
-  23, so an older manager refuses a machine this one ran on.
+  server it names, never across a redirect.
 
 - A server that redirects without end no longer gets the reference's query
   printed and journaled with the refusal. A signed URL carries its token
