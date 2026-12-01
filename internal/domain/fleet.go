@@ -38,8 +38,8 @@ const (
 	// (RFC 0061), under the same rule. 5 added `sync.last_fetch.proxy`
 	// (RFC 0066), the position of the proxy that carried the last fetch,
 	// and `fleet_schedule` and `sync.interval` (#470); one release's
-	// fields share its bump. 6 added `sync.hint`, `sync.last_hint` and
-	// `sync.hint_state` (#482).
+	// fields share its bump. 6 added `sync.last_hint` and `sync.hint_state`
+	// (#482).
 	FleetSchemaVersion = 6
 
 	// FleetPrefix is the key namespace rows live under on a target.
@@ -167,10 +167,10 @@ type FleetSync struct {
 	// wait for the update, never a value (RFC 0058 decision 9). Schema 3.
 	Pending []string `json:"pending,omitempty"`
 
-	// Hint is the DNS name the machine reads before listing, LastHint when
-	// its set of strings last changed, and HintState whether it is read,
-	// unreadable or off (#482). Never its strings. Schema 6.
-	Hint      string `json:"hint,omitempty"`
+	// LastHint is when the hint's set of strings last changed, and
+	// HintState whether it is read, unreadable or off (#482). Never the
+	// hint's DNS name, as a proxy's address is withheld (#472), nor its
+	// strings. Schema 6.
 	LastHint  Time   `json:"last_hint,omitzero"`
 	HintState string `json:"hint_state,omitempty"`
 }
@@ -208,8 +208,8 @@ func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
 		Enabled: c.Enabled, AuthorityKeyID: MinisignKeyID(c.Authority),
 		Applied: doc(c.Applied), Refused: doc(c.Refused),
 		// As the timer runs it: both back ends render whole seconds (#473).
-		Interval: c.SyncInterval().Truncate(time.Second).String(),
-		Hint:     c.Hint, HintState: HintOff,
+		Interval:  c.SyncInterval().Truncate(time.Second).String(),
+		HintState: HintOff,
 	}
 	if c.Hint != "" {
 		out.HintState = ""
@@ -236,7 +236,7 @@ func (s *FleetSync) bounded() *FleetSync {
 	out := *s
 	out.AuthorityKeyID = boundedText(out.AuthorityKeyID)
 	out.Interval = boundedText(out.Interval)
-	out.Hint, out.HintState = boundedText(out.Hint), boundedText(out.HintState)
+	out.HintState = boundedText(out.HintState)
 	doc := func(d *FleetSyncDocument) *FleetSyncDocument {
 		if d == nil {
 			return nil

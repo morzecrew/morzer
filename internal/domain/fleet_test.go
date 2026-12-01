@@ -313,12 +313,13 @@ func TestARowSaysHowOftenItsMachinePublishesAndFetches(t *testing.T) {
 	inst.Sync.HintSeen = &domain.SyncHint{Digest: "d1g3st", Changed: at("2026-08-13T09:30:00Z"),
 		State: domain.HintUnreadable, Since: at("2026-08-13T09:50:00Z")}
 	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
-	assert.Equal(t, "_morzer.example.org", row.Sync.Hint)
 	assert.Equal(t, domain.HintUnreadable, row.Sync.HintState)
 	assert.Equal(t, at("2026-08-13T09:30:00Z"), row.Sync.LastHint)
 	raw, err := json.Marshal(row)
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "d1g3st", "the row published the hint's digest")
+	// No host names on a row, as the proxy's address is withheld (#472).
+	assert.NotContains(t, string(raw), "example.org", "the row published the hint's DNS name")
 	inst.Sync.Hint, inst.Sync.HintSeen = "", nil
 
 	// No target, no fleet timer: a row published by hand claims no
