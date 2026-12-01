@@ -3359,14 +3359,18 @@ a secret reaches a container as a mounted file, and restarting re-reads it.</p>
 the next <code>apply</code>. The summary says which of the two happened, and says it in the
 tense it happened in — a <code>--dry-run</code> never claims a service was re-created.</p>
 <h3 id="a-network-another-projects-container-is-on">A network another project's container is on<a class="headerlink" href="#a-network-another-projects-container-is-on" title="Permanent link">&para;</a></h3>
-<p>A parameter can change a Compose network's options, such as its MTU, and
-Compose re-creates the network to apply them. The daemon refuses to remove a
-network that a container of another project, or one started with <code>docker run</code>,
-is attached to, and by then Compose may have re-created another network and
-disconnected its containers. So before anything starts, Compose is asked which
-networks the change re-creates, and a change that would re-create one with such
-a container already on it is refused, naming the container and the network.
-No container is touched. Disconnect it with <code>docker network disconnect
+<p>A parameter can change a Compose network's options, such as its MTU, and Compose
+re-creates the network to apply them. Every service on that network is
+re-created with it, not only the ones the parameter names: Compose stops only
+the services it is asked to bring up before removing a network, and another
+service still on it would keep the removal failing. The summary names the
+parameter's services; Compose's own output shows the others. The daemon refuses
+to remove a network that a container of another project, or one started with
+<code>docker run</code>, is attached to, and by then Compose may have re-created another
+network and disconnected its containers. So before anything starts, Compose is
+asked which networks the change re-creates, and a change that would re-create
+one with such a container already on it is refused, naming the container and the
+network. No container is touched. Disconnect it with <code>docker network disconnect
 &lt;network&gt; &lt;container&gt;</code> and run the change again. <code>apply</code>, <code>update</code>, <code>rollback</code>
 and <code>task run</code> refuse the same way. A Compose that cannot answer is not asked,
 and the change goes ahead.</p>
