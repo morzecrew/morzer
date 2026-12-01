@@ -364,6 +364,13 @@ an expression systemd cannot read is refused rather than left as a timer that
 never loads. On a host without `systemd-analyze` there is nothing to ask, and
 the value is stored as given.
 
+Each backup, fleet and doctor run is delayed by an offset that stays the same
+on a machine and differs between machines, so machines that share a bucket or a
+receiver do not all reach it at once. It is at most a third of the shortest gap
+between the schedule's runs, so a five-minute schedule runs every five minutes,
+and never more than 15 minutes for backups and fleet rows or 30 for `doctor`.
+The update timer keeps its own spread, `update.randomized_delay`.
+
 ### Schedules on a Mac
 
 A schedule keeps systemd's `OnCalendar` grammar on a Mac, and launchd runs it at

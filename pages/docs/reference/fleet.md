@@ -406,6 +406,10 @@ as this says:
 morzer config set fleet.schedule='*:0/15'   # publish, and refresh facts, every 15 minutes
 ```
 
+Each publish is delayed by an offset that stays the same on a machine, at most
+a third of the schedule's period and never more than 15 minutes, so machines
+that share a prefix are spread out and a short schedule keeps its cadence.
+
 On a Mac, launchd runs a schedule at fixed times only, so a repetition such as
 `*:0/15` is refused there; `*:15` publishes at a quarter past each hour. The
 forms it takes are in [schedules on a Mac](parameters.md#schedules-on-a-mac).
