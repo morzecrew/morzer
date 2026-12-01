@@ -58,13 +58,47 @@ func (r *Runtime) NetworkAttachments(
 	}
 	own := strings.Fields(res.Stdout)
 
-	var out []ports.NetworkAttachment
+	var out, ours []ports.NetworkAttachment
 	for line := range strings.SplitSeq(strings.TrimSpace(attached), "\n") {
 		fields := strings.Split(line, "\t")
 		for _, container := range fields[1:] {
-			if container != "" && !slices.Contains(own, container) {
+			switch {
+			case container == "":
+			case slices.Contains(own, container):
+				ours = append(ours, ports.NetworkAttachment{Network: fields[0], Container: container})
+			default:
 				out = append(out, ports.NetworkAttachment{Network: fields[0], Container: container})
 			}
+		}
+	}
+	if len(ours) == 0 {
+		return out, nil
+	}
+
+	// `ps --all` lists the project's `run` containers too, and Compose's own
+	// re-create stops none of them, so one keeps the network in use
+	// (logs/quadlet-network.md, round 2).
+	names := make([]string, len(ours))
+	for i, a := range ours {
+		names[i] = a.Container
+	}
+	cmd = r.command(cfg, time.Minute, append([]string{r.docker, "container", "inspect", "--format",
+		`{{.Name}}	{{index .Config.Labels "com.docker.compose.oneoff"}}`}, names...)...)
+	cmd.OnLine = nil
+	res, err = r.runner.Run(ctx, cmd)
+	if err != nil {
+		return nil, wrapExit(err, "cannot read which of the project's containers are one-off runs", "")
+	}
+	var runs []string
+	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
+		if name, oneOff, _ := strings.Cut(line, "\t"); oneOff == "True" {
+			runs = append(runs, strings.TrimPrefix(name, "/"))
+		}
+	}
+	for _, a := range ours {
+		if slices.Contains(runs, a.Container) {
+			a.OneOff = true
+			out = append(out, a)
 		}
 	}
 	return out, nil

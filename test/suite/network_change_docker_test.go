@@ -98,6 +98,39 @@ func TestNetworkAttachmentsAgainstARealCompose(t *testing.T) {
 	}
 }
 
+// A `compose run` of the project on a network the start would re-create keeps
+// it in use, as Compose's own re-create stops no run: it is reported as the
+// project's one-off run, to be waited for (logs/quadlet-network.md, round 2).
+func TestNetworkAttachmentsReportsARunOfTheProject(t *testing.T) {
+	rt, cfg := networkChangeProject(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	project := cfg.Options["project"]
+	edge := project + "_edge"
+
+	args := []string{"compose", "--project-name", project}
+	for _, f := range cfg.Files {
+		args = append(args, "--file", f)
+	}
+	run := osexec.Command("docker", append(args, "run", "--detach", "--no-deps", "edge", "sleep", "3600")...)
+	run.Dir = cfg.WorkingDir
+	run.Env = append(run.Environ(), "MZ_MTU=1400")
+	out, err := run.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	name := docker(t, "ps", "--filter", "label=com.docker.compose.project="+project,
+		"--filter", "label=com.docker.compose.oneoff=True", "--format", "{{.Names}}")
+	require.NotEmpty(t, name)
+	t.Cleanup(func() { _ = osexec.Command("docker", "rm", "--force", name).Run() })
+
+	got, err := rt.NetworkAttachments(ctx, withMTU(cfg, "1450"), nil)
+	require.NoError(t, err)
+	assert.Contains(t, got, ports.NetworkAttachment{Network: edge, Container: name, OneOff: true})
+	assert.Contains(t, got, ports.NetworkAttachment{Network: project + "_egress", Container: name, OneOff: true})
+	for _, a := range got {
+		assert.True(t, a.OneOff, "%s was reported as another project's", a.Container)
+	}
+}
+
 // The state a change that failed half-way leaves: a container disconnected
 // from a network whose definition differs again. A forced re-create fails on
 // it every time; reconnecting it first gets past it, and the container is

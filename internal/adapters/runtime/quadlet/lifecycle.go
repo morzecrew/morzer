@@ -67,11 +67,10 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	// Refused before anything is written or stopped, as the check before the
 	// start refuses it.
-	own := services(b, before)
-	if _, others, err := r.attachedTo(ctx, changed, own); err != nil {
+	if _, others, err := r.attachedTo(ctx, changed, b, before); err != nil {
 		return err
 	} else if len(others) > 0 {
-		return refuseAttached(others)
+		return ports.RefuseNetworkAttachments(others)
 	}
 	var start, restart, renamed []string
 	for _, service := range b.started() {
@@ -117,7 +116,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	// A service stopped for its network is started again, named or not, and
 	// declared or only still installed.
-	stopped, err := r.recreateNetworks(ctx, changed, own)
+	stopped, err := r.recreateNetworks(ctx, changed, b, before)
 	if err != nil {
 		return err
 	}

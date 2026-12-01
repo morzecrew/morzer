@@ -47,6 +47,27 @@ func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 	}
 }
 
+// A `compose run` container is the project's, and `ps --all` lists it, but
+// Compose's own re-create stops none of them, so it keeps the network in use:
+// it is reported, as the project's one-off run (logs/quadlet-network.md,
+// round 2).
+func TestNetworkAttachmentsReportsTheProjectsOneOffRun(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("network inspect", "demo_edge\tdemo-edge-1\tdemo-edge-run-1a2b\ndemo_egress\tdemo-gate-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\ndemo-edge-run-1a2b\n")
+	runner.OnOutput("container inspect", "/demo-edge-1\tFalse\n/demo-edge-run-1a2b\tTrue\n/demo-gate-1\tFalse\n")
+
+	got, err := r.NetworkAttachments(context.Background(), cfg(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ports.NetworkAttachment{{Network: "demo_edge", Container: "demo-edge-run-1a2b", OneOff: true}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("attachments = %+v, want the run as the project's one-off", got)
+	}
+}
+
 // A Compose older than 2.36 ignores COMPOSE_PROGRESS and prints plain lines.
 func TestNetworkAttachmentsReadsPlainProgress(t *testing.T) {
 	r, runner := newRuntime()

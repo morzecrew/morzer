@@ -526,8 +526,11 @@ disconnected its containers. So before anything starts, Compose is asked which
 networks the change re-creates, and a change that would re-create one with such
 a container already on it is refused, naming the container and the network.
 No container is touched. Disconnect it with `docker network disconnect
-<network> <container>` and run the change again. `apply`, `update`, `rollback`
-and `task run` refuse the same way. A Compose that cannot answer is not asked,
+<network> <container>` and run the change again. A one-off run of the
+installation on such a network, a migration, a task or a `docker compose run`,
+refuses the change too, named as the installation's: do not disconnect it, but
+wait for it to finish. `apply`, `update`, `rollback` and `task run` refuse the
+same way. A Compose that cannot answer is not asked,
 and the change goes ahead.
 
 The check sees only what is attached when it runs, so a change can still fail

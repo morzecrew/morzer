@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -206,9 +207,15 @@ func TestUpRefusesWhileAOneShotRunsOnTheNetwork(t *testing.T) {
 			cfg = withFile(t, cfg, "demo-migrate.container",
 				"[Container]\nImage=docker.io/library/busybox:1.36\nNetwork=demo-net.network\n\n[Service]\nType=oneshot\n")
 
-			err := r.Up(context.Background(), cfg, ports.UpOptions{})
+			got, err := r.NetworkAttachments(context.Background(), cfg, nil)
+			require.NoError(t, err)
+			assert.Equal(t, []ports.NetworkAttachment{{Network: "systemd-demo-net", Container: container, OneOff: true}}, got)
+
+			err = r.Up(context.Background(), cfg, ports.UpOptions{})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), container)
+			assert.NotContains(t, err.Error(), "another project")
+			assert.Contains(t, domain.AsError(err).Hint, "wait for it to finish")
 			assert.Equal(t, -1, p.index("--user stop "), "stopped:\n%s", strings.Join(p.calls, "\n"))
 		})
 	}

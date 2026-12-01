@@ -39,6 +39,25 @@ func TestConfigSetRefusesANetworkAnotherProjectIsOn(t *testing.T) {
 	assert.NotContains(t, renderedApplication(t, h), "log_level: debug")
 }
 
+// One of the installation's own one-off runs on that network, a migration or
+// a task, refuses the change too, and is to be waited for, not disconnected.
+func TestConfigSetWaitsForAOneOffRunOnTheNetwork(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	h.Runtime.Attachments = []ports.NetworkAttachment{{Network: "demo_edge", Container: "demo-web-run-1a2b", OneOff: true}}
+
+	_, err := ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{
+		Set: map[string]string{"log_level": "debug"},
+	})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "demo-web-run-1a2b on demo_edge")
+	assert.NotContains(t, err.Error(), "another project")
+	assert.Contains(t, domain.AsError(err).Hint, "wait for it to finish")
+	assert.NotContains(t, domain.AsError(err).Hint, "disconnect demo-web-run-1a2b from")
+}
+
 // The undo of a failed re-create reconnects the services' containers to the
 // networks they declare before it re-creates them with the old values, so a
 // container the failure left disconnected can be disconnected again, and is

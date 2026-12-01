@@ -731,6 +731,47 @@ type NetworkInspector interface {
 type NetworkAttachment struct {
 	Network   string
 	Container string
+
+	// OneOff marks a container of one of the project's own one-off runs, a
+	// migration or a task: it is waited for, since disconnecting it would
+	// break the run.
+	OneOff bool
+}
+
+// RefuseNetworkAttachments is the refusal for a start that would re-create a
+// network something is on, given before any container is touched: another
+// project's container is to be disconnected, and one of the project's own
+// one-off runs is to be waited for.
+func RefuseNetworkAttachments(attached []NetworkAttachment) error {
+	var others, runs []string
+	var first NetworkAttachment
+	for _, a := range attached {
+		named := a.Container + " on " + a.Network
+		if a.OneOff {
+			runs = append(runs, named)
+			continue
+		}
+		if len(others) == 0 {
+			first = a
+		}
+		others = append(others, named)
+	}
+	if len(others) == 0 {
+		return domain.RuntimeError(nil,
+			"cannot re-create a network while a one-off run of this installation is on it: %s",
+			strings.Join(runs, ", ")).
+			WithHint("it is a migration or a task, so do not disconnect it: wait for it to finish, " +
+				"then run this again; no container was touched")
+	}
+	message := "cannot re-create a network a container of another project is attached to: " + strings.Join(others, ", ")
+	wait := ""
+	if len(runs) > 0 {
+		message += "; a one-off run of this installation is on it too: " + strings.Join(runs, ", ")
+		wait = " and wait for the one-off run to finish"
+	}
+	return domain.RuntimeError(nil, "%s", message).
+		WithHint("disconnect %s from %s%s, then run this again; no container was touched",
+			first.Container, first.Network, wait)
 }
 
 // BundleReader reads a runtime's own files in a bundle without the runtime:

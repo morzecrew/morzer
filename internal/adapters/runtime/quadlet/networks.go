@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -40,7 +39,7 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, err
 	}
-	_, others, err := r.attachedTo(ctx, changed, services(b, before))
+	_, others, err := r.attachedTo(ctx, changed, b, before)
 	return others, err
 }
 
@@ -115,11 +114,28 @@ func services(bundles ...bundle) map[string]unitFile {
 	return out
 }
 
+// oneOff reports a container of one of the installation's one-off runs: a
+// one-shot's own, or the copy a run starts of any of its units, named after
+// the unit (oneshot.go).
+func oneOff(name string, bundles ...bundle) bool {
+	for _, b := range bundles {
+		for _, u := range b.containers() {
+			if u.oneshot() && name == b.containerName(u) ||
+				strings.HasPrefix(name, strings.TrimSuffix(u.name, ".container")+"-run-") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // attachedTo lists what is on each changed network: the units of the
-// installation's services there, by network, and every other container.
+// installation's services there, by network, and every other container, its
+// own one-off runs marked.
 func (r *Runtime) attachedTo(
-	ctx context.Context, changed []unitFile, own map[string]unitFile,
+	ctx context.Context, changed []unitFile, bundles ...bundle,
 ) (map[string][]string, []ports.NetworkAttachment, error) {
+	own := services(bundles...)
 	units := map[string][]string{}
 	var others []ports.NetworkAttachment
 	for _, u := range changed {
@@ -132,25 +148,13 @@ func (r *Runtime) attachedTo(
 			if c, ok := own[name]; ok {
 				units[network] = append(units[network], c.unitName())
 			} else {
-				others = append(others, ports.NetworkAttachment{Network: network, Container: name})
+				others = append(others, ports.NetworkAttachment{
+					Network: network, Container: name, OneOff: oneOff(name, bundles...),
+				})
 			}
 		}
 	}
 	return units, others, nil
-}
-
-// refuseAttached is the refusal the check before a start gives, for an Up
-// asked to go ahead anyway.
-func refuseAttached(others []ports.NetworkAttachment) error {
-	named := make([]string, len(others))
-	for i, a := range others {
-		named[i] = a.Container + " on " + a.Network
-	}
-	return domain.RuntimeError(nil,
-		"cannot re-create a network a container of another project is attached to: %s",
-		strings.Join(named, ", ")).
-		WithHint("disconnect %s from %s, then run this again; no container was touched",
-			others[0].Container, others[0].Network)
 }
 
 // recreateNetworks removes each changed network and has its unit create it
@@ -160,13 +164,13 @@ func refuseAttached(others []ports.NetworkAttachment) error {
 // container with it: Podman's refusal is the last guard, for a container that
 // attaches after the look, and the services stopped are then started again
 // before the failure is returned. It returns the units it stopped.
-func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, own map[string]unitFile) ([]string, error) {
-	units, others, err := r.attachedTo(ctx, changed, own)
+func (r *Runtime) recreateNetworks(ctx context.Context, changed []unitFile, bundles ...bundle) ([]string, error) {
+	units, others, err := r.attachedTo(ctx, changed, bundles...)
 	if err != nil {
 		return nil, err
 	}
 	if len(others) > 0 {
-		return nil, refuseAttached(others)
+		return nil, ports.RefuseNetworkAttachments(others)
 	}
 	var stopped []string
 	for _, u := range changed {
