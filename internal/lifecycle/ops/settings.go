@@ -616,7 +616,7 @@ var settings = map[string]setting{
 	},
 	"sync.hint_spread": {
 		Description: "the most a changed sync.hint waits before the timer lists the target, " +
-			"so machines do not all list at once; 30s when unset",
+			"so machines do not all list at once; 30s when unset, never more than sync.interval",
 		Read:   func(i domain.Installation) string { return i.Sync.SyncHintSpread().String() },
 		Stored: func(i domain.Installation) string { return i.Sync.HintSpread },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {

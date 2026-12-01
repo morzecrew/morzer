@@ -3,6 +3,7 @@ package suite
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -266,4 +267,22 @@ func TestAnOperatorsSyncAlwaysLists(t *testing.T) {
 	_, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
 	require.NoError(t, err)
 	assert.Equal(t, 3, r.lists(), "a dry run did not list")
+}
+
+// The largest spread the setting parses neither panics nor waits past
+// sync.interval (#483).
+func TestTheLargestSpreadWaitsNoLongerThanTheInterval(t *testing.T) {
+	r := newHintRig(t)
+	inst := installation(t, r.h)
+	inst.Sync.HintSpread = time.Duration(math.MaxInt64).String()
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	var slept []time.Duration
+	r.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
+		slept = append(slept, d)
+		return nil
+	}
+	r.hints.Set(hintName, "serial=1")
+	r.tick(t)
+	require.Len(t, slept, 1)
+	assert.LessOrEqual(t, slept[0], domain.DefaultSyncInterval)
 }

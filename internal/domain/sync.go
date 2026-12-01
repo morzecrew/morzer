@@ -110,12 +110,14 @@ func (c SyncConfig) SyncHintInterval() time.Duration {
 }
 
 // SyncHintSpread is the most a changed hint waits before the target is
-// listed, or the default.
+// listed, or the default, and never longer than SyncInterval, which would
+// delay the safety poll by more than an interval.
 func (c SyncConfig) SyncHintSpread() time.Duration {
+	spread := DefaultSyncHintSpread
 	if d, err := time.ParseDuration(c.HintSpread); err == nil && d >= 0 {
-		return d
+		spread = d
 	}
-	return DefaultSyncHintSpread
+	return min(spread, c.SyncInterval())
 }
 
 // TimerInterval is how often the sync timer ticks: with a hint, the shorter

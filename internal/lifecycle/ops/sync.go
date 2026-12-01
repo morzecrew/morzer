@@ -168,10 +168,10 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			word, now.Sub(last.At.Time).Round(time.Second))}
 		return report, d.recordHint(ctx, inst, opts, seen)
 	}
-	if changed {
+	if spread := cfg.SyncHintSpread(); changed && spread > 0 {
 		// Before anything takes the lock, so a waiting machine holds no
 		// operator up.
-		if err := d.sleep(ctx, rand.N(cfg.SyncHintSpread()+1)); err != nil { //nolint:gosec // a spread, not a secret
+		if err := d.sleep(ctx, rand.N(spread)); err != nil { //nolint:gosec // a spread, not a secret
 			return SyncReport{}, err
 		}
 	}

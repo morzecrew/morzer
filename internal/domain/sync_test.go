@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"context"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -153,6 +154,11 @@ func TestTheSyncTimerTicksAtTheHintIntervalWithAHint(t *testing.T) {
 	// poll: the timer ticks at the shorter, whichever was set first (#483).
 	c.Interval, c.HintInterval = "2m", "5m"
 	assert.Equal(t, 2*time.Minute, c.TimerInterval(), "the safety poll waited past sync.interval")
+
+	// A spread above sync.interval would delay the safety poll by more
+	// than an interval; the largest duration would overflow (#483).
+	c.HintSpread = time.Duration(math.MaxInt64).String()
+	assert.Equal(t, 2*time.Minute, c.SyncHintSpread(), "the spread outlasted sync.interval")
 }
 
 func TestASyncHintIsADNSName(t *testing.T) {
