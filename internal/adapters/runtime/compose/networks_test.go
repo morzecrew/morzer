@@ -99,6 +99,31 @@ func TestNetworkAttachmentsReadsWhatInspectCouldOfARunThatWentAway(t *testing.T)
 	}
 }
 
+// Output cut short can leave out a container still on the network, so the
+// check does not answer from it.
+func TestNetworkAttachmentsRefusesToAnswerFromOutputCutShort(t *testing.T) {
+	for name, cut := range map[string]string{"network inspect": "network inspect", "container inspect": "container inspect"} {
+		t.Run(name, func(t *testing.T) {
+			r, runner := newRuntime()
+			runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+			attached := exec.Result{Stdout: "demo_edge\tdemo-edge-1\tdemo-edge-run-1a2b\n"}
+			inspected := exec.Result{Stdout: "/demo-edge-1\tFalse\n"}
+			if cut == "network inspect" {
+				attached.Truncated = true
+			} else {
+				inspected.Truncated = true
+			}
+			runner.On("network inspect", attached)
+			runner.OnOutput("ps --all", "demo-edge-1\ndemo-edge-run-1a2b\n")
+			runner.On("container inspect", inspected)
+
+			if got, err := r.NetworkAttachments(context.Background(), cfg(), nil); err == nil {
+				t.Fatalf("answered %+v from output cut short", got)
+			}
+		})
+	}
+}
+
 // A Compose older than 2.36 ignores COMPOSE_PROGRESS and prints plain lines.
 func TestNetworkAttachmentsReadsPlainProgress(t *testing.T) {
 	r, runner := newRuntime()

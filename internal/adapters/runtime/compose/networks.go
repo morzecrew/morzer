@@ -47,6 +47,11 @@ func (r *Runtime) NetworkAttachments(
 	if err != nil {
 		return nil, wrapExit(err, "cannot read what is attached to "+strings.Join(networks, ", "), "")
 	}
+	// Output cut short can leave out a container still on the network.
+	if res.Truncated {
+		return nil, domain.RuntimeError(nil, "cannot read what is attached to %s: the output was cut short",
+			strings.Join(networks, ", "))
+	}
 	attached := res.Stdout
 
 	cmd = r.command(cfg, time.Minute, r.args(cfg, "ps", "--all", "--format", "{{.Name}}")...)
@@ -91,6 +96,10 @@ func (r *Runtime) NetworkAttachments(
 	var exitErr *exec.ExitError
 	if err != nil && (!errors.As(err, &exitErr) || strings.TrimSpace(res.Stdout) == "") {
 		return nil, wrapExit(err, "cannot read which of the project's containers are one-off runs", "")
+	}
+	if res.Truncated {
+		return nil, domain.RuntimeError(nil,
+			"cannot read which of the project's containers are one-off runs: the output was cut short")
 	}
 	var runs []string
 	for line := range strings.SplitSeq(strings.TrimSpace(res.Stdout), "\n") {
