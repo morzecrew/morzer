@@ -236,3 +236,45 @@ proposal: ASSUMED — every unit stopped for a network is started again; a unit 
 ```
 
 **Drift count: 0.**
+
+### Corrections, round 1
+
+- **The plan's step 0 (line 25)** expected `podman network inspect` to list
+  what is attached. It lists running containers only (step 0 above); what is
+  attached is read with `podman ps --all --filter network=`.
+- **Evidence of the first ruling's entry (line 56)**, `lifecycle.go:36`, is
+  `Up`'s signature and does not show the claim. The claim rests on the unit
+  the generator renders, recorded in step 0: `systemctl --user cat
+  mz477-net-network.service` gave `ExecStart=/usr/bin/podman network create
+  --ignore --opt mtu=${MZ_MTU} systemd-mz477-net`, `Type=oneshot`,
+  `RemainAfterExit=yes`.
+- **Evidence of the third step-0 entry (line 141)**, `lifecycle.go:46-57`, is
+  `Up`'s selection of the services it names. What the entry decided is at
+  `internal/adapters/runtime/quadlet/lifecycle.go:64-128`: the changed networks
+  read and checked whatever services are named, the re-create, and every
+  service stopped for it started again.
+
+**Drift count: 0.**
+
+### Built, round 1
+
+- `Up` lists what is on every changed network before it writes or stops
+  anything, and refuses with the message the check before the start gives;
+  `recreateNetworks` lists again before the stops and refuses the same way;
+  a removal Podman refuses has the services stopped started again
+  (`startAgain`) before the Up fails, with any failure to start them joined
+  to it.
+- `services` counts no one-shot, so a one-shot's container on a changed
+  network, the declared unit's or a run's copy, is reported and refuses the
+  change, and is never stopped.
+- Every unit stopped for a network is started again, a still-installed unit
+  of an earlier release included.
+- Red first: four tests against the code at `17c0bad9` (the refusal before
+  stopping, the services started again after a refused removal, both one-shot
+  cases, the installed service), and the real-Podman assertion that a refused
+  Up leaves the service running (`no such object` for its container before).
+- Five sabotage runs, each red, each file restored: no check before install,
+  no look before the stops, nothing started again after a refused removal,
+  one-shots counted as services, only declared services started again.
+
+**Drift count: 0.**
