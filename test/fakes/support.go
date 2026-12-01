@@ -586,8 +586,9 @@ type Supervisor struct {
 	ManagerPaths map[string][]string
 
 	// Periods maps a schedule to the shortest period SchedulePeriod answers
-	// for it; a schedule not in it has none.
-	Periods map[string]time.Duration
+	// for it; a schedule not in it has none. PeriodAsks counts the calls.
+	Periods    map[string]time.Duration
+	PeriodAsks int
 
 	Fail map[string]error
 }
@@ -619,6 +620,7 @@ func (s *Supervisor) ValidateSchedule(ctx context.Context, expr string) error {
 func (s *Supervisor) SchedulePeriod(ctx context.Context, expr string) (time.Duration, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.PeriodAsks++
 	return s.Periods[expr], s.Fail["SchedulePeriod"]
 }
 

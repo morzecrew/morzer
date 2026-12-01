@@ -11,6 +11,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -32,4 +33,20 @@ func TestAShortScheduleGetsADelayThatFitsIt(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(unitDir, "demo-backup.timer"))
 	require.NoError(t, err)
 	assert.Contains(t, string(body), "OnCalendar=*:0/5\nPersistent=true\nRandomizedDelaySec=100\nFixedRandomDelay=yes\n")
+}
+
+// doctor's unit check measures each schedule once. Building the unit
+// parameters twice asked the supervisor for every period twice, and on systemd
+// each ask is a systemd-analyze run.
+func TestDoctorMeasuresEachScheduleOnce(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(context.Background(), units, ports.EnableAll))
+	h.Supervisor.PeriodAsks = 0
+
+	doctorCheck(t, h, "system.units")
+	assert.Equal(t, 3, h.Supervisor.PeriodAsks, "the backup, fleet and doctor schedules, once each")
 }
