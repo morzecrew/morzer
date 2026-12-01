@@ -406,9 +406,11 @@ as this says:
 morzer config set fleet.schedule='*:0/15'   # publish, and refresh facts, every 15 minutes
 ```
 
-Each publish is delayed by an offset that stays the same on a machine, at most
-a third of the schedule's period and never more than 15 minutes, so machines
-that share a prefix are spread out and a short schedule keeps its cadence.
+Under systemd, each publish is delayed by up to 15 minutes, so machines that
+share a prefix are spread out. Where `systemd-analyze` can measure the
+schedule, the delay is at most a third of its period, and on systemd 247 or
+later it stays the same on a machine, so a short schedule keeps its cadence. On
+a Mac a publish runs at the time the schedule names.
 
 On a Mac, launchd runs a schedule at fixed times only, so a repetition such as
 `*:0/15` is refused there; `*:15` publishes at a quarter past each hour. The
