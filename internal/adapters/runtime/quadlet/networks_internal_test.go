@@ -388,17 +388,30 @@ func renamedNetworkRuntime(t *testing.T, p *netPodman) (*Runtime, ports.RuntimeC
 	return r, cfg
 }
 
-// A network whose NetworkName= changed exists under its old name only: its
-// containers are stopped, the old network removed, and the unit creates the
-// new one.
+// A network whose NetworkName= changed exists under its old name only: what
+// is on it refuses the re-create before anything is stopped or removed; with
+// nothing else on it, its containers are stopped, the old network removed,
+// and the unit creates the new one.
 func TestUpReCreatesANetworkWhoseNameChanged(t *testing.T) {
-	p := &netPodman{attached: map[string]string{"demo-old-net": "systemd-demo-web\n"}}
+	p := &netPodman{attached: map[string]string{"demo-old-net": "systemd-demo-web\nguest\n"}}
 	r, cfg := renamedNetworkRuntime(t, p)
 
+	got, err := r.NetworkAttachments(context.Background(), cfg, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []ports.NetworkAttachment{{Network: "demo-old-net", Container: "guest"}}, got)
+	err = r.Up(context.Background(), cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "guest on demo-old-net")
+	for _, verb := range []string{"daemon-reload", "--user stop ", "--user start ", "network rm"} {
+		assert.Equal(t, -1, p.index(verb), "%q ran:\n%s", verb, strings.Join(p.calls, "\n"))
+	}
+
+	p.attached["demo-old-net"] = "systemd-demo-web\n"
+	refused := len(p.calls) - 1
 	require.NoError(t, r.Up(context.Background(), cfg, ports.UpOptions{}))
 	stop, rm := p.index("stop demo-web.service"), p.index("network rm demo-old-net")
 	restart := p.index("restart demo-net-network.service")
-	assert.True(t, stop >= 0 && stop < rm && rm < restart && p.started("demo-web.service", restart),
+	assert.True(t, stop > refused && stop < rm && rm < restart && p.started("demo-web.service", restart),
 		"want stop, rm of the old name, restart of the unit, start:\n%s", strings.Join(p.calls, "\n"))
 }
 
