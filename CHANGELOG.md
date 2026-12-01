@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-01
+
+An installation can now run on rootless Podman with the `quadlet` runtime, and
+a user other than root can own one. Backups go under a prefix per installation,
+so several installations can share a target, and a target or sync can be
+reached through proxies. A secret can reach a service as an environment
+variable, checked against what the runtime resolves, and a vendor can sign its
+channel's index, which a machine that pins the vendor's key checks on every
+poll.
+
+Installation state moves to schema 25, so a 0.19 manager refuses a machine
+0.20.0 has run on, and fleet rows move to schema 5, so upgrade the manager you
+read the fleet with first. Operators may notice:
+
+- Backups taken from now on are under `backups/<product>/<installation-id>/`,
+  which a 0.19 manager does not see, so recover them with 0.20.0. Backups
+  already at a target's root are still read and pruned, except on a target
+  recorded with `--prefix-only`.
+
+- A release that uses `hash`, `pick`, `shuffle` or `intRange`, an `env`
+  secret, `backup.data: none` or `backup.off_machine` needs manager 0.20.0.
+
+- A change to a network's options re-creates every service on it, and is
+  refused while another project's container or one of the installation's own
+  one-off runs is on it.
+
+- Timers are rewritten after the next `apply`, `start` or `update`. The
+  scheduled backup then waits for the Docker daemon it starts. On systemd 247
+  or later each timer's random delay becomes an offset fixed per machine, and
+  the backup, fleet and doctor offsets fit a short schedule (see Fixed).
+
 ### Added
 
 - A backup target and `sync.target` can name proxies, with `--proxy` and
@@ -17,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fleet.schedule` sets when the fleet row is published and its facts
   refreshed, as an `OnCalendar` expression; hourly when unset. The row now
   carries `fleet_schedule` and the sync block's `interval`, so an authority
-  can tell how often each machine reports and fetches. Rows move to schema 5.
+  can tell how often each machine reports and fetches.
 
 - Before a service that takes a secret as an environment variable starts or
   is re-created, the manager checks what the runtime itself resolves, by
@@ -60,8 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A fleet row now says where the installation's backups are: how many
   targets, when the newest backup was taken, how new a backup every target
   holds, and whether a recovery key exists. `fleet ls` shows it in a `backup`
-  column. Rows move to schema 4, so upgrade the manager you read the fleet with
-  first.
+  column.
 
 - A release can declare `backup.off_machine: expected` when its data cannot be
   rebuilt. `doctor` then warns on a machine with no backup target, and the
@@ -83,7 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Linux, a release can declare the `quadlet` runtime, and an installation
   of your own then runs on rootless Podman under your own systemd manager.
   It loads the images a bundle carries, and `doctor` checks that the
-  registry it pulls from answers. It is untested by the acceptance run.
+  registry it pulls from answers.
 
 - A release declaring several runtimes installs with the one
   `morzer init --runtime` names. `release verify` checks each runtime's
@@ -98,7 +128,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `morzer backup target add --prefix-only` records a target that is read only
   under the installation's prefix, so a credential limited to that prefix
   works. Backups older managers left at its root are then not read or pruned.
-  The installation state moves to schema 24.
 
 ### Changed
 
@@ -117,8 +146,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A bundle behind HTTPS authentication no longer needs its password in the
   URL, where argv and shell history keep it. A credential goes only to the
-  server it names, never across a redirect. Installation state moves to schema
-  23, so an older manager refuses a machine this one ran on.
+  server it names, never across a redirect.
 
 - A server that redirects without end no longer gets the reference's query
   printed and journaled with the refusal. A signed URL carries its token
@@ -1937,7 +1965,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.19.1...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/morzecrew/morzer/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/morzecrew/morzer/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/morzecrew/morzer/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/morzecrew/morzer/compare/v0.17.1...v0.18.0

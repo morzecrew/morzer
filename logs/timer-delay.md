@@ -212,3 +212,29 @@ proposal: ASSUMED — the calendar timers keep systemd's default AccuracySec: me
 ```
 
 **Drift count: 0.**
+
+## Correction, accuracy measured again, 2026-12-01
+
+The round-1 entry says the default accuracy "shifted every run by the same
+half second". It does not. Measured again on systemd 261: two user timers on
+`*:*:0/20` with `RandomizedDelaySec=6` and `FixedRandomDelay=yes`, 780 s,
+about 39 slots each, each run timed from its 20 s calendar slot:
+
+| Timer | Runs | Missed slots | Offset from the slot (s) |
+|---|---|---|---|
+| default `AccuracySec` (1 min) | 39 | 0 | climbs 0.5 s a run to 6.18, holds about ten runs, resets low; always 0.96 to 6.18 |
+| `AccuracySec=1s` | 39 | 0 | 6.18 throughout (twice 5.71) |
+
+The offset is bounded by the fixed delay and does not accumulate, so no run
+is pushed past the next and the default accuracy stays, as decided. Only the
+description was wrong.
+
+**Drift count: 0.**
+
+The correction above says the offset is bounded by the fixed delay, and its
+own table reaches 6.18 s against `RandomizedDelaySec=6`. What the measurement
+shows is narrower: every run fired between 0.96 and 6.18 s after its slot,
+far inside the 20 s to the next, and the offset did not accumulate, so no run
+was pushed past the next. The decision stands on that.
+
+**Drift count: 0.**
