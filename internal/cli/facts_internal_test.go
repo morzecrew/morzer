@@ -58,10 +58,18 @@ func TestTheFactsRunTravelsInTheEnvelope(t *testing.T) {
 func TestASuccessfulFactsRunHasAllFourFields(t *testing.T) {
 	rec := domain.OperationRecord{ID: "op_01", Type: domain.OpTypeApply, Status: domain.StatusSucceeded}
 	env := envelopeAfter(t, ops.Result{Record: rec, Facts: &ops.FactsRun{Ran: true, OK: true, Ms: 40}})
-	facts, _ := env["facts"].(map[string]any)
-	problem, ok := facts["problem"]
-	if !ok || problem != "" {
-		t.Errorf("facts.problem = %v (present %v), want an empty string", problem, ok)
+	facts, ok := env["facts"].(map[string]any)
+	if !ok {
+		t.Fatalf("the envelope has no facts: %v", env)
+	}
+	want := map[string]any{"ran": true, "ok": true, "ms": float64(40), "problem": ""}
+	for k, v := range want {
+		if got, present := facts[k]; !present || got != v {
+			t.Errorf("facts.%s = %v (present %v), want %v", k, got, present, v)
+		}
+	}
+	if len(facts) != len(want) {
+		t.Errorf("facts carries more than its outcome: %v", facts)
 	}
 }
 
@@ -80,7 +88,11 @@ func TestSyncNowCarriesItsFactsRun(t *testing.T) {
 	if !ok || facts["ran"] != true {
 		t.Fatalf("the envelope has no facts run: %v", env)
 	}
-	if data, _ := env["data"].(map[string]any); data["facts"] != nil {
+	data, ok := env["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("the envelope has no sync report: %v", env)
+	}
+	if data["facts"] != nil {
 		t.Errorf("the report carries the run too: %v", data)
 	}
 }
