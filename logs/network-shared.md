@@ -101,3 +101,40 @@ proposal: ASSUMED — refines the ruling: the widening repeats the dry run with 
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `recreating` in the Compose adapter: the dry run of an up of the named
+  services, and while it re-creates a network a service not yet named
+  declares (`config --format json`), that service is added and the dry run
+  asked again; named none, nothing is widened. `NetworkAttachments` inspects
+  the networks the widened up re-creates. `Up` brings up, reconnects, checks
+  image mounts for and waits on the widened services; a dry run that fails
+  leaves it as named.
+- Red first: `TestUpWidensToEveryServiceOnANetworkItReCreates`,
+  `TestUpWidensUntilNoServiceIsAdded` and
+  `TestNetworkAttachmentsSeesWhatTheWidenedUpReCreates` failed before the
+  change, the last only once it also asserted which networks were inspected;
+  it had passed on the fake's fixed answer. The docker test
+  `TestAChangeNamingOneServiceReCreatesTheOthersOnItsNetwork` failed with
+  `network …_egress has active endpoints (name:"…-edge-1" …)`.
+  `TestUpWaitsOnTheNamedServicesAlone` counted the dry run as an up; it now
+  leaves it out.
+- Eight sabotage runs, each red, each file restored from git: no service ever
+  added, `Up` ignoring the widening (the unit tests and the docker test), a
+  single dry run, the wait kept to the named services, a failed dry run
+  failing the up, the whole project dry-run, and the reconnect kept to the
+  named services. Ignoring the widening first left
+  `TestUpWidensUntilNoServiceIsAdded` green, because the dry run's own command
+  line named every service; the up it checks is forced now, and it goes red.
+- `go vet` with and without the docker tag, `go test ./...`, golangci-lint
+  (0 issues; with the docker tag, only the `contextcheck` findings already in
+  `prune_images_docker_test.go`, `env_delivery_docker_test.go` and the
+  `docker` helper's callers in `network_change_docker_test.go`),
+  `just docs-check` (52 pages, 184 checks), runtimecheck (19 known mentions,
+  0 runtime branches) and the changelog validator (220) pass. With the docker
+  tag, the Compose runtime contracts, `TestComposeUp*` and every network test
+  pass against Docker 29.7.2 and Compose 5.5.1. Compose 2.38.2 is read from its
+  source, not run.
+
+**Drift count: 0.**
