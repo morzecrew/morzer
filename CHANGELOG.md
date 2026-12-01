@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `sync.hint` is a DNS name whose TXT strings change after each publish. The
+  timer reads it every `sync.hint_interval`, or `sync.interval` if shorter,
+  and lists only on a change or every `sync.interval`. State moves to schema
+  26, which 0.20 cannot read, and fleet rows to 6: upgrade the fleet's reader
+  first.
+
 ## [0.20.0] - 2026-12-01
 
 An installation can now run on rootless Podman with the `quadlet` runtime, and

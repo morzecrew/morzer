@@ -2,8 +2,10 @@ package domain_test
 
 import (
 	"context"
+	"math"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -99,4 +101,93 @@ func TestAnInstallationsSyncBlockIsValidated(t *testing.T) {
 	assert.Contains(t, err.Error(), "sync.interval")
 	assert.Equal(t, domain.DefaultSyncInterval, fast.Sync.SyncInterval(),
 		"a reader was handed an interval below the minimum")
+
+	// The hint's values, as the settings take them (#483).
+	for field, set := range map[string]func(*domain.SyncConfig){
+		"sync.hint":          func(s *domain.SyncConfig) { s.Hint = "has space.example.org" },
+		"sync.hint_interval": func(s *domain.SyncConfig) { s.HintInterval = "1s" },
+		"sync.hint_spread":   func(s *domain.SyncConfig) { s.HintSpread = "soon" },
+	} {
+		bad := base
+		set(&bad.Sync)
+		err = bad.Validate()
+		require.Error(t, err, field)
+		assert.Contains(t, err.Error(), field)
+	}
+}
+
+// A hint is compared as a whole set, never read: the same strings in another
+// order are the same hint, and one past the bounds is no hint at all (#482).
+func TestAHintIsItsSetOfStrings(t *testing.T) {
+	a, err := domain.HintDigest([]string{"serial=42", "at=noon"})
+	require.NoError(t, err)
+	b, err := domain.HintDigest([]string{"at=noon", "serial=42"})
+	require.NoError(t, err)
+	assert.Equal(t, a, b, "the order of the TXT strings changed the hint")
+	c, err := domain.HintDigest([]string{"serial=43", "at=noon"})
+	require.NoError(t, err)
+	assert.NotEqual(t, a, c)
+	assert.NotContains(t, a, "serial", "the digest carries a value")
+
+	nine := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+	_, err = domain.HintDigest(nine)
+	assert.Error(t, err, "nine strings were read")
+	long := make([]byte, 256)
+	for i := range long {
+		long[i] = 'x'
+	}
+	_, err = domain.HintDigest([]string{string(long)})
+	assert.Error(t, err, "a string over 255 bytes was read")
+	_, err = domain.HintDigest(nil)
+	assert.NoError(t, err, "an empty set is a set")
+
+	// A set holds each string once (#483).
+	once, err := domain.HintDigest([]string{"a", "b"})
+	require.NoError(t, err)
+	twice, err := domain.HintDigest([]string{"a", "b", "a"})
+	require.NoError(t, err)
+	assert.Equal(t, once, twice, "a repeated string changed the hint")
+
+	// A string holding the separator is not two strings (#483).
+	joined, err := domain.HintDigest([]string{"a\x00b"})
+	require.NoError(t, err)
+	split, err := domain.HintDigest([]string{"a", "b"})
+	require.NoError(t, err)
+	assert.NotEqual(t, joined, split, "two sets hashed alike")
+}
+
+// With a hint, the timer ticks at the hint interval and the target is still
+// listed at sync.interval; without one, the timer is sync.interval (#482).
+func TestTheSyncTimerTicksAtTheHintIntervalWithAHint(t *testing.T) {
+	c := domain.SyncConfig{Interval: "1h"}
+	assert.Equal(t, time.Hour, c.TimerInterval())
+	c.Hint = "_morzer.example.org"
+	assert.Equal(t, domain.DefaultSyncHintInterval, c.TimerInterval())
+	c.HintInterval = "30s"
+	assert.Equal(t, 30*time.Second, c.TimerInterval())
+	assert.Equal(t, time.Hour, c.SyncInterval(), "the safety poll moved with the hint")
+	assert.Equal(t, domain.DefaultSyncHintSpread, c.SyncHintSpread())
+	c.HintSpread = "0s"
+	assert.Equal(t, time.Duration(0), c.SyncHintSpread())
+
+	// A hint interval longer than sync.interval would stretch the safety
+	// poll: the timer ticks at the shorter, whichever was set first (#483).
+	c.Interval, c.HintInterval = "2m", "5m"
+	assert.Equal(t, 2*time.Minute, c.TimerInterval(), "the safety poll waited past sync.interval")
+
+	// A spread above sync.interval would delay the safety poll by more
+	// than an interval; the largest duration would overflow (#483).
+	c.HintSpread = time.Duration(math.MaxInt64).String()
+	assert.Equal(t, 2*time.Minute, c.SyncHintSpread(), "the spread outlasted sync.interval")
+}
+
+func TestASyncHintIsADNSName(t *testing.T) {
+	for _, ok := range []string{"x7k2q.hints.example.org", "_morzer.example.org", "example.org."} {
+		assert.NoError(t, domain.ValidateSyncHint(ok), ok)
+	}
+	// A single label is relative: the resolver would append its search
+	// domains (#483).
+	for _, bad := range []string{"", "has space.example.org", "https://example.org", "a..b", "-x.example.org", "single", "single."} {
+		assert.Error(t, domain.ValidateSyncHint(bad), bad)
+	}
 }

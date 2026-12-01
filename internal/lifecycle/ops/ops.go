@@ -118,6 +118,9 @@ type Deps struct {
 	Notifier   ports.Notifier
 
 	Hooks ports.HookRunner
+
+	// Hints reads a sync hint (#482). Without one, a hint is unreadable.
+	Hints ports.HintResolver
 	Tools *tools.Registry
 
 	Bus    *events.Bus
@@ -143,6 +146,9 @@ type Deps struct {
 
 	// Now is the clock. Injectable for the same reason.
 	Now func() time.Time
+
+	// Sleep waits d or until ctx ends; nil is a real wait.
+	Sleep func(ctx context.Context, d time.Duration) error
 
 	// FreeSpace reports the bytes available on the filesystem holding a
 	// path. Injectable for the same reason as the clock: a diagnostic whose
@@ -599,6 +605,20 @@ func (d *Deps) managerInstallHint(then string) string {
 			"--dir ~/.local/bin`, then %s with that copy", d.ManagerVersion, then)
 	}
 	return ""
+}
+
+func (d *Deps) sleep(ctx context.Context, wait time.Duration) error {
+	if d.Sleep != nil {
+		return d.Sleep(ctx, wait)
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func (d *Deps) now() time.Time {

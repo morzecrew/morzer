@@ -1148,7 +1148,7 @@ step "a target to publish the row to"
 step "fleet publish --dry-run shows the row and writes nothing"
 "${MORZER}" --root "${ROOT}" --json fleet publish --dry-run --target "file://${FLEET_TARGET}" >"${WORK}/fleet-dry.json" ||
 	fail "fleet publish --dry-run failed: $(cat "${WORK}/fleet-dry.json")"
-jq -e '.data.row.schema == 5 and .data.row.bound != ""' "${WORK}/fleet-dry.json" >/dev/null ||
+jq -e '.data.row.schema == 6 and .data.row.bound != ""' "${WORK}/fleet-dry.json" >/dev/null ||
 	fail "--dry-run described the row instead of producing it"
 # Backups were taken above, so the row names the newest: the block is built
 # from what the binary wires, which no suite test sees.

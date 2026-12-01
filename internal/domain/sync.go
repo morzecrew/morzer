@@ -1,9 +1,12 @@
 package domain
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,6 +60,113 @@ type SyncConfig struct {
 	// Facts is the facts this machine last produced for the authority, and
 	// whether the latest run produced them.
 	Facts *SyncFacts `yaml:"facts,omitempty" json:"facts,omitempty"`
+
+	// Hint is a DNS name whose TXT strings the publisher changes after each
+	// publish (#482). With one, the timer ticks every HintInterval, or
+	// Interval when that is shorter, and lists the target only when the set
+	// changed, or once the last listing is older than Interval. HintInterval
+	// and HintSpread are Go durations; empty is the default.
+	Hint         string `yaml:"hint,omitempty" json:"hint,omitempty"`
+	HintInterval string `yaml:"hint_interval,omitempty" json:"hint_interval,omitempty"`
+	HintSpread   string `yaml:"hint_spread,omitempty" json:"hint_spread,omitempty"`
+
+	// HintSeen is what the hint last said, written only when it changes.
+	HintSeen *SyncHint `yaml:"hint_seen,omitempty" json:"hint_seen,omitempty"`
+}
+
+// SyncHint is the hint as last read: a digest of its set of strings, never
+// the strings, when that set last changed, and whether it could be read and
+// since when (#482).
+type SyncHint struct {
+	Digest  string `yaml:"digest,omitempty" json:"digest,omitempty"`
+	Changed Time   `yaml:"changed,omitempty" json:"changed,omitzero"`
+	State   string `yaml:"state" json:"state"`
+	Since   Time   `yaml:"since,omitempty" json:"since,omitzero"`
+}
+
+// A hint's states, as the fleet row reports them.
+const (
+	HintOK         = "ok"
+	HintUnreadable = "unreadable"
+	HintOff        = "off"
+)
+
+// A hint's bounds, its timer's defaults and floor, and how long a changed
+// hint is spread over.
+const (
+	MaxHintStrings          = 8
+	MaxHintStringLen        = 255
+	DefaultSyncHintInterval = time.Minute
+	MinSyncHintInterval     = 10 * time.Second
+	DefaultSyncHintSpread   = 30 * time.Second
+)
+
+// SyncHintInterval is how often the hint is read, or the default.
+func (c SyncConfig) SyncHintInterval() time.Duration {
+	if d, err := time.ParseDuration(c.HintInterval); err == nil && d >= MinSyncHintInterval {
+		return d
+	}
+	return DefaultSyncHintInterval
+}
+
+// SyncHintSpread is the most a changed hint waits before the target is
+// listed, or the default, and never longer than SyncInterval, which would
+// delay the safety poll by more than an interval.
+func (c SyncConfig) SyncHintSpread() time.Duration {
+	spread := DefaultSyncHintSpread
+	if d, err := time.ParseDuration(c.HintSpread); err == nil && d >= 0 {
+		spread = d
+	}
+	return min(spread, c.SyncInterval())
+}
+
+// TimerInterval is how often the sync timer ticks: with a hint, the shorter
+// of its interval and SyncInterval, so the safety poll holds whichever is
+// set first, and the hint decides whether a tick lists; SyncInterval without.
+func (c SyncConfig) TimerInterval() time.Duration {
+	if c.Hint != "" {
+		return min(c.SyncHintInterval(), c.SyncInterval())
+	}
+	return c.SyncInterval()
+}
+
+// HintDigest is the digest a hint's set of strings is compared by, the same
+// whatever their order. A set past the bounds is not read.
+func HintDigest(values []string) (string, error) {
+	if len(values) > MaxHintStrings {
+		return "", Usage("the hint holds %d TXT strings, more than %d", len(values), MaxHintStrings)
+	}
+	// A set: each string once, in any order.
+	sorted := slices.Compact(slices.Sorted(slices.Values(values)))
+	sum := sha256.New()
+	for _, v := range sorted {
+		if len(v) > MaxHintStringLen {
+			return "", Usage("a TXT string of the hint is %d bytes, more than %d", len(v), MaxHintStringLen)
+		}
+		// Length-prefixed, so a string holding a separator is not two.
+		sum.Write(binary.BigEndian.AppendUint32(nil, uint32(len(v)))) //nolint:gosec // bounded by MaxHintStringLen
+		sum.Write([]byte(v))
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// hintLabel is a DNS label as TXT names use them, underscores included.
+var hintLabel = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$`)
+
+// ValidateSyncHint checks a hint's DNS name, a trailing dot allowed. Two
+// labels at least: a single one is relative, and the resolver would append
+// its search domains.
+func ValidateSyncHint(name string) error {
+	host := strings.TrimSuffix(name, ".")
+	ok := strings.Contains(host, ".") && len(host) <= 253
+	for label := range strings.SplitSeq(host, ".") {
+		ok = ok && hintLabel.MatchString(label)
+	}
+	if !ok {
+		return Usage("%q is not a DNS name with at least two labels", name).
+			WithHint("the name whose TXT strings the publisher changes, e.g. x7k2q.hints.example.org")
+	}
+	return nil
 }
 
 // SyncFacts records the facts kept for the next row publish: the digest of

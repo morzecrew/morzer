@@ -431,6 +431,10 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// convert: absent reaches the store directly and publishes
 			// on the hour, as before.
 			i.SchemaVersion = 25
+		case 25:
+			// 25 -> 26 added the sync hint (#482). Nothing to convert:
+			// absent lists the target on every tick, as before.
+			i.SchemaVersion = 26
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

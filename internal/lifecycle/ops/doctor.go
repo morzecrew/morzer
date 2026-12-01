@@ -207,6 +207,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkDiskSpace(),
 		d.checkStagedInputs(),
 		d.checkSync(inst),
+		d.checkSyncHint(inst),
 	)
 	if d.DiskEncrypted != nil {
 		checks = append(checks, d.checkDiskEncryption(inst))
@@ -889,6 +890,38 @@ func (d *Deps) checkSync(inst domain.Installation) preflight.Check {
 					"desired-state document %d expires at %s, within a day", a.Serial, a.ExpiresAt.Format(time.RFC3339))
 			}
 			return preflight.OK("document %d applied", a.Serial)
+		},
+	}
+}
+
+// checkSyncHint reports a sync hint that has not been readable for three
+// intervals (#482), apart from sync.authority, so a target that has failed as
+// long hides nothing (#483). The target is still listed every sync.interval,
+// so this is latency, never correctness.
+func (d *Deps) checkSyncHint(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "sync.hint",
+		Category:    preflight.CategoryConfig,
+		Description: "the sync hint is readable",
+		Run: func(context.Context) events.CheckResult {
+			s, h := inst.Sync, inst.Sync.HintSeen
+			switch {
+			case s.Hint == "":
+				return preflight.OK("no sync hint is set")
+			case !s.Enabled:
+				return preflight.OK("sync is not enabled, so sync.hint %s is not read", s.Hint)
+			case h == nil:
+				return preflight.OK("sync.hint %s has not been read yet", s.Hint)
+			case h.State == domain.HintUnreadable && d.now().Sub(h.Since.Time)/3 > s.SyncInterval():
+				return preflight.Warn(fmt.Sprintf("check the TXT record at %s and this machine's resolver; "+
+					"the target is still listed every sync.interval", s.Hint),
+					"the sync hint %s has not been readable since %s, more than three intervals",
+					s.Hint, h.Since.Format(time.RFC3339))
+			case h.State == domain.HintUnreadable:
+				return preflight.OK("sync.hint %s has been unreadable since %s; "+
+					"the target is still listed every sync.interval", s.Hint, h.Since.Format(time.RFC3339))
+			}
+			return preflight.OK("sync.hint %s is %s", s.Hint, h.State)
 		},
 	}
 }

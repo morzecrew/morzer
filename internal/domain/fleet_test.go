@@ -307,6 +307,21 @@ func TestARowSaysHowOftenItsMachinePublishesAndFetches(t *testing.T) {
 	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
 	assert.Equal(t, "1m0s", row.Sync.Interval, "the row claimed a fraction the timer drops")
 
+	// A hint is named and its state given, never its strings (#482).
+	assert.Equal(t, domain.HintOff, row.Sync.HintState, "a machine with no hint did not say so")
+	inst.Sync.Hint = "_morzer.example.org"
+	inst.Sync.HintSeen = &domain.SyncHint{Digest: "d1g3st", Changed: at("2026-08-13T09:30:00Z"),
+		State: domain.HintUnreadable, Since: at("2026-08-13T09:50:00Z")}
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.Equal(t, domain.HintUnreadable, row.Sync.HintState)
+	assert.Equal(t, at("2026-08-13T09:30:00Z"), row.Sync.LastHint)
+	raw, err := json.Marshal(row)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "d1g3st", "the row published the hint's digest")
+	// No host names on a row, as the proxy's address is withheld (#472).
+	assert.NotContains(t, string(raw), "example.org", "the row published the hint's DNS name")
+	inst.Sync.Hint, inst.Sync.HintSeen = "", nil
+
 	// No target, no fleet timer: a row published by hand claims no
 	// cadence (#473).
 	inst.Backup.Targets = nil

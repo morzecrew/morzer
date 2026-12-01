@@ -87,6 +87,33 @@ fetch goes through, tried in order and never bypassed, with
 `sync.proxy_credentials` for their logins; see
 [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy).
 
+## A hint
+
+A machine learns of a new document only at its next listing, so a short
+`sync.interval` is a listing per machine per interval in the store's log, and
+a long one is slow. `sync.hint` names a DNS name whose TXT strings the
+publisher changes after each publish. With one, the timer ticks every
+`sync.hint_interval`, or every `sync.interval` if that is shorter, and reads
+it first:
+
+| The hint | The tick |
+|---|---|
+| its set of strings changed | waits up to `sync.hint_spread`, then runs the cycle below |
+| unchanged, the last listing younger than `sync.interval` | stops, with no request to the target |
+| the last listing older than `sync.interval` | runs the cycle whatever the hint says |
+| cannot be read, or holds more than 8 strings or one over 255 bytes | as unchanged |
+
+The safety listing can come up to a third of the timer's interval after
+`sync.interval`, the timer's own random delay, as every sync tick always has.
+
+The machine never writes the hint and never reads anything into it: it compares
+the whole set with the one it last saw, and keeps only a digest of it. A
+forged, replayed or stale hint costs one listing at most, since a document is
+verified as always, and a hint that cannot be read costs latency, never
+correctness. Only the timer's tick reads the hint: an operator's
+`morzer sync now`, and a dry run, list the target whatever it says. The hint is
+read through the system resolver.
+
 ## A cycle
 
 Each tick, or `morzer sync now`:
@@ -339,8 +366,8 @@ a fact, and a task that prints a credential sends it to the authority.
 | [Statement](attestations.md) | a `desired_state` block naming the document's serial, ciphertext digest and the authority's key id |
 | [Notifications](../operating/notifications.md#what-is-sent) | `sync.refused` once per refused document, `sync.expired` when a cycle first finds the document in force expired |
 | `config list`, `status --json` | the pending values, with the release they were checked against, and their names |
-| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals |
-| Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` after the last tick, with up to a third of it as spread |
+| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three |
+| Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` after the last tick, or every `sync.hint_interval` with a hint, with up to a third of it as spread |
 
 ## A local change to a managed name
 

@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
+	"github.com/morzecrew/morzer/internal/adapters/dnshint"
 	"github.com/morzecrew/morzer/internal/adapters/health"
 	"github.com/morzecrew/morzer/internal/adapters/hooks"
 	managerfeed "github.com/morzecrew/morzer/internal/adapters/managerfeed/github"
@@ -1148,6 +1149,7 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		// statements about this installation. RFC 0028 §2.
 		Signer:         signminisign.New(paths.SigningKeyFile(), paths.Product),
 		Checker:        signminisign.NewChecker(),
+		Hints:          dnshint.New(),
 		Renderer:       gotemplate.New(),
 		Supervisor:     newSupervisor(runner, paths),
 		Hooks:          hookRunner,

@@ -1,14 +1,20 @@
 package cli
 
 import (
+	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // `sync status` is where a refusal's full text is read, since the fleet row
@@ -40,4 +46,37 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 	out.Reset()
 	printSyncStatus(&out, ops.SyncStatusReport{Interval: "15m0s"})
 	assert.Equal(t, "sync:        off\ninterval:    15m0s\n", out.String())
+}
+
+// The timer's `sync now --unattended` is the tick that reads the hint: the
+// flag must reach the cycle, or the hint is never consulted (#483).
+func TestTheTimersTickReadsTheHint(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	st := state.New(paths)
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	digest, err := domain.HintDigest([]string{"serial=1"})
+	require.NoError(t, err)
+	require.NoError(t, st.SaveInstallation(ctx, domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+		Sync: domain.SyncConfig{
+			Enabled: true, Target: "file:///srv/state", Authority: "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3",
+			Hint:      "_hint.example.org",
+			LastFetch: &domain.SyncFetch{At: domain.NewTime(now.Add(-time.Minute)), Result: domain.SyncCurrent},
+			HintSeen:  &domain.SyncHint{Digest: digest, State: domain.HintOK},
+		},
+	}))
+	hints := fakes.NewHints()
+	hints.Set("_hint.example.org", "serial=1")
+	app := &App{
+		Stream: ui.Streams{Out: io.Discard, Err: io.Discard},
+		Deps:   &ops.Deps{Paths: paths, State: st, Hints: hints, Now: func() time.Time { return now }},
+	}
+
+	cmd := newSyncNowCommand(app)
+	cmd.SetArgs([]string{"--unattended"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, 1, hints.Reads(), "the timer's tick did not read the hint")
 }
