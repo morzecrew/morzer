@@ -77,6 +77,9 @@ func (r *Runtime) recreating(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]string, []string, error) {
 	services = slices.Clone(services)
+	// One bound for the whole widening, however many rounds it takes.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 	var declared map[string][]string
 	for {
 		cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), services...)...)
