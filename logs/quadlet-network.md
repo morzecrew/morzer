@@ -308,3 +308,49 @@ proposal: ASSUMED — ports.NetworkAttachment carries OneOff for a container of 
 ```
 
 **Drift count: 0.**
+
+## Review of #479, round 4, 2026-12-01
+
+Both measured on Podman 6.1.1 with the tests that now pin them, in
+`test/suite/network_podman_test.go`.
+
+- **A one-shot labels a network with values its unit does not read.** Up at
+  MTU 1400; the services stopped, the network unit stopped and the network
+  removed; a one-shot run with 1450 had the network unit create the network,
+  at 1400, read from the parameter copy, which a one-shot after the first Up
+  leaves as it is (`oneshot.go`, `parameters: first`), while `install`
+  hashed the label from 1450. The next Up at 1450 left it at 1400:
+  `TestQuadletANetworkAOneShotCreatesIsReCreatedByTheNextUp`, expected 1450,
+  actual 1400.
+- **A network whose NetworkName= changed is never re-created.** Up with
+  `NetworkName=<product>-a`, then the file set to `<product>-b` and Up again:
+  the service stayed on `<product>-a`, and `<product>-a` was still there:
+  `TestQuadletARenamedNetworkTakesItsContainersAlong`. `changedNetworks` looks
+  only under the declared name, which does not exist yet, and the network unit
+  is active, so the new one is never created.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: drift
+at: 2026-12-01T03:09:11Z
+attempt: 4
+claim: the label was decided to be a network's definition, its text and the value of every variable it names, so that it says what the network was created from; on a path that leaves the parameter copy as it is, install hashed the caller's values, which the network unit does not read, and a network created there carried a label it was not created from
+evidence: internal/adapters/runtime/quadlet/oneshot.go:65-69
+action: decided
+proposal: ASSUMED — a network is labelled with the values its unit reads: the caller's when the copy is written, and the copy's own, read back from it, when it is not
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T03:09:11Z
+attempt: 4
+claim: a network file whose NetworkName= changed exists under its installed name only, which the comparison by label never looks at, and its unit is active, so the network under the new name is never created and the containers stay on the old one
+evidence: internal/adapters/runtime/quadlet/networks.go:51-67
+action: decided
+proposal: ASSUMED — a declared network whose installed file of the same name gave it another name counts as changed whenever the old one exists: what is on the old one refuses or is stopped, the old network is removed, and the unit creates the new one; a file renamed whole is left as before, its containers re-created onto the new file's network by their changed definitions, and the old network left as RemoveOrphans leaves an orphan's
+```
+
+**Drift count: 1.**
