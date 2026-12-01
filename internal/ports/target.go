@@ -220,7 +220,8 @@ func (p ProxyRoute) GoString() string { return p.String() }
 
 // ProxyObserver hears, for each request to a target through a proxy, the
 // 1-based position of the proxy that carries it, its URL, and whether the
-// connection was already open.
+// connection was already open. A target a proxy can reach reports a request it
+// makes directly too, at position 0 with no URL.
 type ProxyObserver func(position int, proxyURL string, reused bool)
 
 type proxyObserverKey struct{}

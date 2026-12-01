@@ -576,7 +576,7 @@ func newRootCommand(app *App) *cobra.Command {
 				// at the verbose level only (RFC 0066 decision 17).
 				log := app.log
 				cmd.SetContext(ports.WithProxyObserver(cmd.Context(), func(position int, proxyURL string, reused bool) {
-					if !reused {
+					if !reused && position > 0 {
 						log.Debug("reached a backup target through a proxy", "proxy", proxyURL, "position", position)
 					}
 				}))

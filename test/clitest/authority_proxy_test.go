@@ -93,6 +93,22 @@ func TestTheAuthorityReachesTheTargetThroughItsProxy(t *testing.T) {
 	}
 }
 
+// Reached directly, the target is said to be reached through no proxy:
+// neither the envelope nor the verbose log names one (#492).
+func TestTheAuthorityReachesTheTargetDirectlyWithNoProxyNamed(t *testing.T) {
+	r := New(t)
+	creds, _, served := authorityStore(t)
+	args := []string{"fleet", "ls", "s3://bucket/fleet", "--credentials-file", creds}
+
+	if _, named := r.Run(append(args, "--json")...).ExitCode(0).JSON()["proxy"]; named {
+		t.Error("the envelope named a proxy for a request made directly")
+	}
+	r.Run(append(args, "--verbose")...).ExitCode(0).NoOutputContains("through a proxy")
+	if served.Load() == 0 {
+		t.Error("the store was not reached directly")
+	}
+}
+
 // A proxy's login is read from a file, one per --proxy, and never printed.
 func TestTheAuthorityLogsInToItsProxyFromAFile(t *testing.T) {
 	r := New(t)

@@ -319,3 +319,26 @@ func TestAStalledProxyGivesWayToTheNext(t *testing.T) {
 		})
 	}
 }
+
+// A request made directly is heard at position 0, so one that follows a
+// proxied request is not taken for it (#492).
+func TestADirectRequestIsHeardAtPositionZero(t *testing.T) {
+	s := startStore(t, false, nil)
+	target := New()
+	direct, err := target.sharedTransport(true)
+	require.NoError(t, err)
+	dialer, ok := direct.(*http.Transport)
+	require.True(t, ok)
+	dialer.Proxy = nil // the machine's own proxy settings are not what this measures
+	dialer.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		_, port, _ := net.SplitHostPort(s.addr)
+		return (&net.Dialer{}).DialContext(ctx, network, "127.0.0.1:"+port)
+	}
+	c, err := target.client(ports.TargetRef{Credentials: ports.TargetCredentials{Endpoint: "https://" + s.addr}})
+	require.NoError(t, err)
+
+	var seen observed
+	_, _ = c.BucketExists(seen.observe(context.Background()), "bucket")
+	assert.Equal(t, 1, s.seen, "the request did not reach the store")
+	assert.Equal(t, []string{"new  0"}, seen.calls)
+}

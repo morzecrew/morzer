@@ -82,6 +82,7 @@ What this guarantees, per report:
 - **A proxy is named by its position.** When a request to a target went
   through a proxy, the envelope carries `proxy`, the position, counted from 1,
   of the proxy that carried the command's last request; never its address.
+  When that last request went directly, `proxy` is absent.
 - **Plain is line-oriented and stable in a log.** It is not "rich without
   colour": rich may draw a bordered callout where plain writes a labelled block,
   because a box drawn in a journal is noise that outlives the terminal.
