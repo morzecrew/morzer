@@ -21,3 +21,15 @@ func TestHintsKeepsItsOwnCopy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"serial=1"}, got)
 }
+
+// What a lookup was handed is kept as handed, whatever its caller does next.
+func TestHintsKeepsItsOwnCopyOfTheRoutes(t *testing.T) {
+	h := fakes.NewHints()
+	routes := []ports.ProxyRoute{{URL: "http://127.0.0.1:3128"}}
+	_, _ = h.LookupTXT(context.Background(), "_hint.example.org", ports.HintLookup{Proxies: routes})
+	routes[0].URL = "changed"
+	assert.Equal(t, "http://127.0.0.1:3128", h.Via().Proxies[0].URL)
+	got := h.Via()
+	got.Proxies[0].URL = "changed too"
+	assert.Equal(t, "http://127.0.0.1:3128", h.Via().Proxies[0].URL)
+}

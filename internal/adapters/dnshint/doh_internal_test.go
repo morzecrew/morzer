@@ -171,6 +171,8 @@ func TestAResolverThatNeverAnswersOverHTTPSIsBounded(t *testing.T) {
 	_, err := r.LookupTXT(context.Background(), hintName, ports.HintLookup{Resolver: d.direct()})
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), time.Second)
+	// The request reached the server, so the bound is what ended it.
+	assert.Equal(t, int32(1), d.hits.Load(), "the error came before the resolver was asked")
 }
 
 // With proxies, the resolver is reached through them, in order, and the

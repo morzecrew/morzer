@@ -82,12 +82,15 @@ func TestTheResolverIsNamedNowhereItIsPublished(t *testing.T) {
 
 	report, err := ops.Doctor(context.Background(), r.h.Deps)
 	require.NoError(t, err)
+	var found bool
 	for _, res := range report.Results {
 		if res.ID == "sync.hint" {
+			found = true
 			assert.Contains(t, res.Message, "over HTTPS")
 			assert.NotContains(t, res.Message, "dns.example")
 		}
 	}
+	require.True(t, found, "no sync.hint check")
 
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: installation(t, r.h), PublishedAt: domain.NewTime(r.h.Deps.Now())})
 	raw, err := json.Marshal(row)

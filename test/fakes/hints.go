@@ -40,7 +40,9 @@ func (h *Hints) Reads() int {
 func (h *Hints) Via() ports.HintLookup {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.via
+	via := h.via
+	via.Proxies = slices.Clone(via.Proxies)
+	return via
 }
 
 // LookupTXT answers what Set gave name, or not found.
@@ -49,6 +51,7 @@ func (h *Hints) LookupTXT(_ context.Context, name string, via ports.HintLookup) 
 	defer h.mu.Unlock()
 	h.reads++
 	h.via = via
+	h.via.Proxies = slices.Clone(via.Proxies)
 	if h.Err != nil {
 		return nil, h.Err
 	}
