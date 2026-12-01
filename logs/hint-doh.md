@@ -1,0 +1,84 @@
+# hint-doh · #484, the sync hint over DNS over HTTPS, through the sync proxies
+
+On branch `hint-doh` from `main` at `fce8ffa1`. Implements #484, the follow-up
+#482 deferred: with `sync.hint_resolver` set, the hint's TXT set is resolved
+with DNS over HTTPS (RFC 8484) instead of the system resolver, and with
+`sync.proxy` set that request goes through the same proxies as the store,
+fail-closed. For 0.21.0, with #483. The decisions it needs were put to the
+author with the plan and ruled on 2026-12-01.
+
+**Drift count: 0.**
+
+| Class | Test | Meaning |
+|---|---|---|
+| `discovery` | Could not have been known before code existed | Healthy — the spec was right to be silent |
+| `spec-gap` | Could have been known; the spec was silent or at the wrong altitude | The design process missed something |
+| `drift` | The spec covered it and it was built otherwise anyway | **A defect** |
+| `irreducible` | No amount of design settles it | Stop and spike |
+
+## Plan, 2026-12-01
+
+- `sync.hint_resolver`: an `https://` URL with no login, stored in installation
+  state; `http://` refused. Cleared, it is the system resolver again.
+- With it set, the hint's TXT set comes from the resolver by RFC 8484, with
+  the bounds the system path has (at most 8 strings of 255 bytes), a capped
+  response size, and the 10 s bound; any failure is an unreadable hint and
+  never fails a cycle.
+- With `sync.proxy` set, the request goes through those proxies and their
+  logins, in order, never direct; TLS throughout.
+- The S3 adapter's proxy dialing moves, unchanged, into a package both use.
+
+| File | Change |
+|---|---|
+| `internal/adapters/target/s3/proxy.go` → a shared package | The dialer #472 built, moved as it is; the S3 adapter uses it. |
+| `internal/adapters/dnshint` | DNS over HTTPS beside the system resolver. |
+| `internal/ports/hint.go`, `internal/lifecycle/ops/sync.go`, `settings.go` | The lookup takes the resolver URL and the routes; the setting. |
+| `internal/domain/sync.go` | `SyncConfig.HintResolver`, validated. |
+| Tests, `pages/docs`, `CHANGELOG.md` | A fake DoH server, the proxy lab, a real resolver by hand; docs; `### Added`. |
+
+### Decisions this plan needs
+
+1. Wire format. Lean: RFC 8484 `application/dns-message` by GET, encoded with
+   `golang.org/x/net/dns/dnsmessage` (already in `go.mod`); not the JSON form,
+   which is no standard.
+2. The proxy dialer. Lean: extracted into a shared package, not copied, so
+   the fail-closed rule cannot drift between two copies.
+3. The port. Lean: `LookupTXT` takes the resolver URL and the proxy routes the
+   lifecycle resolved; the adapter chooses the system resolver or DNS over
+   HTTPS; the lifecycle stays free of network code.
+4. Schema. Lean: shares installation schema 26 with #483, 0.21.0 being
+   unreleased.
+5. Without `sync.proxy`. Lean: direct, the resolver seeing the machine's
+   address, as the docs say; fail-closed only when proxies are set.
+6. The fleet row. Lean: never carries the resolver URL, as it carries no hint
+   name.
+
+### Rulings, 2026-12-01
+
+The author ruled "record leans" on 2026-12-01, so each lean stands.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T20:17:41Z
+attempt: 1
+claim: sync.hint_resolver is refused because #482 deferred DNS over HTTPS, so a hint is always read through the system resolver, which sees the machine's queries whatever sync.proxy says
+evidence: internal/lifecycle/ops/settings.go:632
+action: decided
+proposal: ASSUMED — sync.hint_resolver takes an https URL with no login; with it set the hint's TXT set is resolved by RFC 8484 GET as application/dns-message through golang.org/x/net/dns/dnsmessage, with the system path's bounds, a capped response and a 10 s bound, any failure an unreadable hint; with sync.proxy set it goes through those proxies and logins, never direct; without, direct; the fleet row never carries the URL
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T20:17:41Z
+attempt: 1
+claim: the proxy dialing #472 built, which tries routes in order and never falls back to a direct connection, lives privately in the S3 adapter, and the hint adapter needs the same dialing
+evidence: internal/adapters/target/s3/proxy.go:111
+action: decided
+proposal: ASSUMED — the dialer moves unchanged into a package the S3 and hint adapters share, proven by the existing proxy tests; LookupTXT takes the resolver URL and the routes the lifecycle resolved, so the lifecycle holds no network code; SyncConfig.HintResolver shares installation schema 26 with #483
+```
+
+**Drift count: 0.**
