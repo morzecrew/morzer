@@ -3019,7 +3019,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>sync</code></td>
-<td>whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, and <code>pending</code>, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured</td>
+<td>whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), and <code>pending</code>, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured</td>
 </tr>
 <tr>
 <td><code>facts_digest</code></td>
@@ -3043,8 +3043,9 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 5, which added <code>fleet_schedule</code>, the <code>sync</code> block's
-<code>interval</code> and its last fetch's <code>proxy</code>. Schema 4 added <code>backup</code>. Schema 3
+<p>Rows are schema 6, which added the <code>sync</code> block's <code>last_hint</code> and
+<code>hint_state</code>. Schema 5 added <code>fleet_schedule</code>, the <code>sync</code> block's <code>interval</code>
+and its last fetch's <code>proxy</code>. Schema 4 added <code>backup</code>. Schema 3
 added <code>staged</code> and the
 <code>sync</code> block's <code>pending</code>. Schema 2 added <code>age_recipient</code>, <code>sync</code>, <code>facts_digest</code> and <code>facts_problem</code>. A
 manager refuses a row of a newer schema than it reads as written by a newer

@@ -2025,6 +2025,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-hint" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A hint
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-cycle" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2482,6 +2493,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-hint" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A hint
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-cycle" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2821,6 +2843,48 @@ The authority's credential, and the rest of what is on the target, are in
 fetch goes through, tried in order and never bypassed, with
 <code>sync.proxy_credentials</code> for their logins; see
 <a href="../backup-targets/#reaching-a-target-through-a-proxy">reaching a target through a proxy</a>.</p>
+<h2 id="a-hint">A hint<a class="headerlink" href="#a-hint" title="Permanent link">&para;</a></h2>
+<p>A machine learns of a new document only at its next listing, so a short
+<code>sync.interval</code> is a listing per machine per interval in the store's log, and
+a long one is slow. <code>sync.hint</code> names a DNS name whose TXT strings the
+publisher changes after each publish. With one, the timer ticks every
+<code>sync.hint_interval</code>, or every <code>sync.interval</code> if that is shorter, and reads
+it first:</p>
+<table>
+<thead>
+<tr>
+<th>The hint</th>
+<th>The tick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>its set of strings changed</td>
+<td>waits up to <code>sync.hint_spread</code>, then runs the cycle below</td>
+</tr>
+<tr>
+<td>unchanged, the last listing younger than <code>sync.interval</code></td>
+<td>stops, with no request to the target</td>
+</tr>
+<tr>
+<td>the last listing older than <code>sync.interval</code></td>
+<td>runs the cycle whatever the hint says</td>
+</tr>
+<tr>
+<td>cannot be read, or holds more than 8 strings or one over 255 bytes</td>
+<td>as unchanged</td>
+</tr>
+</tbody>
+</table>
+<p>The safety listing can come up to a third of the timer's interval after
+<code>sync.interval</code>, the timer's own random delay, as every sync tick always has.</p>
+<p>The machine never writes the hint and never reads anything into it: it compares
+the whole set with the one it last saw, and keeps only a digest of it. A
+forged, replayed or stale hint costs one listing at most, since a document is
+verified as always, and a hint that cannot be read costs latency, never
+correctness. Only the timer's tick reads the hint: an operator's
+<code>morzer sync now</code>, and a dry run, list the target whatever it says. The hint is
+read through the system resolver.</p>
 <h2 id="a-cycle">A cycle<a class="headerlink" href="#a-cycle" title="Permanent link">&para;</a></h2>
 <p>Each tick, or <code>morzer sync now</code>:</p>
 <ol>
@@ -3174,11 +3238,11 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 </tr>
 <tr>
 <td><code>doctor</code></td>
-<td><code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals</td>
+<td><code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three</td>
 </tr>
 <tr>
 <td>Supervisor</td>
-<td><code>&lt;product&gt;-sync.timer</code> and <code>&lt;product&gt;-sync.service</code> while <code>sync.enabled</code> is on, every <code>sync.interval</code> after the last tick, with up to a third of it as spread</td>
+<td><code>&lt;product&gt;-sync.timer</code> and <code>&lt;product&gt;-sync.service</code> while <code>sync.enabled</code> is on, every <code>sync.interval</code> after the last tick, or every <code>sync.hint_interval</code> with a hint, with up to a third of it as spread</td>
 </tr>
 </tbody>
 </table>
