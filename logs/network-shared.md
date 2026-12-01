@@ -55,3 +55,49 @@ proposal: ASSUMED — the Compose adapter's Up widens named services to every se
 ```
 
 **Drift count: 0.**
+
+## Step 0, measured 2026-12-01
+
+Docker 29.7.2, Compose 5.5.1. A throwaway project, `mz476a`: `gate` on
+`egress`, `edge` on `edge` and `egress`, each network's MTU from its own
+variable, both at 1400.
+
+- **The dry run of the one service names the network.** `COMPOSE_PROGRESS=json
+  docker compose --dry-run up -d gate` at `egress` 1450 writes
+  `{"id":"Network mz476a_egress","status":"Working","text":"Removing"}` and
+  `…"Done","text":"Removed"}`; with only `edge`'s MTU changed it names no
+  network, since `gate` does not use it.
+- **The change fails on the other service's endpoint.** `up -d
+  --force-recreate gate` at 1450 fails with `error while removing network:
+  network mz476a_egress has active endpoints (name:"mz476a-edge-1" …)`;
+  `egress` stays at 1400, `gate` is exited and on no network, `edge` runs
+  on both.
+- **The undo still recovers.** `up -d --force-recreate gate` at 1400: `gate`
+  runs on `egress` with its aliases `mz476a-gate-1,gate`; the network never
+  diverged at the old value, since its removal failed.
+- **Naming both gets through.** `up -d --force-recreate gate edge` at 1450:
+  both run, `egress` at 1450, `edge` still 1400.
+- **Compose 2.38.2 selects the same way**, read from its source at `v2.38.2`:
+  a named up keeps the named services and their dependencies
+  (`cmd/compose/compose.go:365`, `project.WithSelectedServices(services)`),
+  drops the networks no selected service uses
+  (`:371`, `WithoutUnnecessaryResources()`), and `removeDivergedNetwork`
+  stops and disconnects only the selected services declaring the network
+  (`pkg/compose/create.go:1416-1449`). Its dry run reports the removal as
+  `Removed`, which the parser reads since #475.
+
+### Decisions building it needs
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T01:18:38Z
+attempt: 1
+claim: a service added for one network may declare another network the up re-creates, whose other services then hold it in use; and Up and the check are separate port calls, so one dry run cannot serve both without state kept between them
+evidence: internal/adapters/runtime/compose/networks.go:28
+action: decided
+proposal: ASSUMED — refines the ruling: the widening repeats the dry run with the widened services until it adds none, bounded by the project's services; Up and NetworkAttachments each run it, so a checked start runs the dry run twice; a dry run that fails leaves an Up as named, as #475 leaves the check; the wait for named services waits for the widened ones too
+```
+
+**Drift count: 0.**
