@@ -124,6 +124,24 @@ func TestASkippedFactsRunIsNotARun(t *testing.T) {
 	assert.False(t, res.Facts.Ran)
 }
 
+// A stopped installation's facts run gives way, and says so.
+func TestAStoppedInstallationsFactsRunIsNotARun(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	_, err := ops.Stop(ctx, f.h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	runs := len(f.h.Runtime.OneShots)
+
+	identity := filepath.Join(t.TempDir(), "next.age")
+	recipient, err := sopsage.GenerateIdentity(identity)
+	require.NoError(t, err)
+	res, err := ops.SetSettings(ctx, f.h.Deps, ops.SetSettingsOptions{Set: map[string]string{"sync.recipient": recipient}})
+	require.NoError(t, err)
+	require.NotNil(t, res.Facts, "a stopped machine's run said nothing")
+	assert.False(t, res.Facts.Ran)
+	assert.Len(t, f.h.Runtime.OneShots, runs, "the facts task ran on a stopped installation")
+}
+
 // interrupting cancels the operation's context when the facts task starts, as
 // a Ctrl-C during the run would.
 type interrupting struct {
@@ -160,6 +178,8 @@ func TestAnInterruptedFactsRunSaysSo(t *testing.T) {
 	assert.Contains(t, warned.all(), "interrupted")
 	assert.Contains(t, warned.all(), "the previous facts stay")
 	assert.NotContains(t, warned.all(), "cannot record", "an interrupted run tried to record under the cancelled context")
+	assert.Equal(t, 1, strings.Count(warned.all(), "the previous facts stay"), warned.all())
+	assert.NotContains(t, warned.all(), "facts task entry", "an interrupted run warned twice")
 	assert.Equal(t, before, f.state(t).Facts, "an interrupted run changed the recorded facts")
 }
 
@@ -233,5 +253,13 @@ func TestEveryOperationCarriesTheFactsRunThatFollowed(t *testing.T) {
 	_, err = ops.Stop(ctx, f.h.Deps, ops.StopOptions{})
 	require.NoError(t, err)
 	res, err = ops.Start(ctx, f.h.Deps, ops.Options{})
+	ran(t, res, err)
+
+	f.h.setHookEnv()
+	_, err = ops.Backup(ctx, f.h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	res, err = ops.Restore(ctx, f.h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: f.inst.ID,
+	})
 	ran(t, res, err)
 }
