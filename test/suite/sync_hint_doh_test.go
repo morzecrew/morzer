@@ -19,10 +19,10 @@ const hintResolver = "https://dns.example/dns-query"
 // system resolver again (#484).
 func TestTheHintResolverSetting(t *testing.T) {
 	r := newHintRig(t)
-	for _, bad := range []string{"http://dns.example/dns-query", "https://relay:s3cr3t@dns.example/dns-query"} {
+	for _, bad := range []string{"http://dns.example/dns-query", "https://relay:pw1a2b@dns.example/dns-query"} {
 		err := setSettings(t, r.h, map[string]string{"sync.hint_resolver": bad})
 		require.Error(t, err, bad)
-		assert.NotContains(t, err.Error(), "s3cr3t", "the refusal printed a login")
+		assert.NotContains(t, err.Error(), "pw1a2b", "the refusal printed a login")
 	}
 	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.hint_resolver": hintResolver}))
 	assert.Equal(t, hintResolver, r.state(t).HintResolver)
