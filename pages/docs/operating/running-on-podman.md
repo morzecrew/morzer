@@ -91,6 +91,12 @@ morzer apply
   start creates it again from the same unit and the values it was last
   applied with. Keep data in named volumes or bind mounts: anything written
   inside a container is gone at its next stop.
+- **A changed network is created again.** Quadlet creates a network once and
+  keeps it, whatever its `.network` file says later. So when the file or a
+  value it names changes, its containers are stopped, the network removed and
+  created again, and the containers started. A container that is not the
+  installation's on it refuses the change first; see
+  [parameters](../reference/parameters.md#a-network-another-projects-container-is-on).
 - **A one-shot**, a migration or a task, runs as a copy of its service's unit,
   with a container of its own beside the running service.
 - **A release can carry its images in the bundle.** `init` and `update` load

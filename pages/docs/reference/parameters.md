@@ -537,8 +537,13 @@ container to every existing network its service declares that it is not on,
 and re-creates the services with the old values. Each container is replaced
 with its volumes, as any re-create replaces it.
 
-Under Quadlet a network keeps the options it was created with: a changed
-`.network` file does not re-create it, so nothing is refused.
+Under Quadlet, a network whose `.network` file or the values it names changed
+is re-created the same way. Its containers are stopped, the network removed and
+created again, and the containers started, whichever services the change names.
+Podman refuses to remove a network another container is on, running or only
+created, so a change that would re-create one with such a container on it is
+refused before anything stops, naming both. Remove it, or disconnect it with
+`podman network disconnect <network> <container>`, and run the change again.
 
 ### A value an older release left behind
 
