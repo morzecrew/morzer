@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sync.hint` names a DNS name whose TXT strings the publisher changes after
+  each publish. The timer reads it every `sync.hint_interval` and lists the
+  target only when they changed, or every `sync.interval`; the fleet row says
+  whether it reads. State moves to schema 26, fleet rows to 6.
+
 - A backup target and `sync.target` can name proxies, with `--proxy` and
   `sync.proxy`, tried in order, so the object store sees a proxy's address
   rather than the machine's. Nothing falls back to a direct connection, and
