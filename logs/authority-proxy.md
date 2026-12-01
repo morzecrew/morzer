@@ -104,3 +104,41 @@ proposal: ASSUMED — the --json envelope carries proxy, the position of the --p
 ```
 
 **Drift count: 0.**
+
+## Built, 2026-12-01
+
+- `ops.TargetOptions.ProxyLogins` and `ops.ProxyLogin`: logins read from files,
+  applied in `targetsFor` after the routes are resolved, each replacing the
+  credentials file's login at its position, an empty one none; a count that
+  does not pair, files without proxies, or files beside `--proxy-credentials`
+  are refused before the target is reached. Passwords are registered with the
+  redactor.
+- `internal/cli/proxy_flags.go`: `--proxy` and `--proxy-credentials-file` on
+  `state publish`, `state ls`, `state facts` and `fleet ls`; `fleet publish`
+  also takes `--proxy-credentials`; `backup list`, `backup fetch`,
+  `backup verify` and `installation import --from-backup` take
+  `--proxy-credentials-file` beside their `--proxy-credentials`. A file is
+  read with `os.ReadFile`, so `/proc/self/fd/N` works; its first line is
+  split at the first colon; one that is not a login is named with its
+  position, never what it holds.
+- The `--json` envelope carries `proxy`, the position, from 1, of the proxy
+  that carried the last request to a target, from the proxy observer.
+- Red first: the suite tests did not compile before `ProxyLogins` existed;
+  `TestTheAuthorityReachesTheTargetThroughItsProxy` read no `proxy` in the
+  envelope. `TestTheAuthorityLogsInToItsProxyFromAFile` was written after the
+  flags and proven by sabotage.
+- `state ls` through a dead proxy reports the target's row as "no proxy …
+  answered" and exits 0, as it reports any unreachable target; `fleet ls`
+  fails. Neither reaches the store directly.
+- Twelve sabotage runs, each red, each file restored: the login files not
+  applied; any count of files pairing; a file beside a secret allowed; each of
+  the three state commands without its flags (green until
+  `TestEveryAuthorityCommandTakesAProxy` was added); `fleet ls` dropping its
+  proxies; the envelope naming no proxy; the login not split; a bad login file
+  quoted; files not counted against the proxies.
+- `go vet` with no tag, `docker` and `podman`, `go test ./...`, golangci-lint
+  (0 issues), runtimecheck (19, 0 branches), `just docs-check` (52 pages, 184
+  checks), `just log-check`, the changelog validator (220) and, with the
+  `docker` tag, `TestAStoreReachedOnlyThroughAProxy` pass.
+
+**Drift count: 0.**
