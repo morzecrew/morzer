@@ -235,3 +235,90 @@ Built for the review of #483, each red first:
   in 0.1 s, and went red (10 s) with the bound removed.
 
 **Drift count: 0.**
+
+## Review of #483, round 2, 2026-12-01
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-01T17:45:07Z
+attempt: 3
+claim: the timer's sync now --unattended used the flag only to treat a held lock as a skip and never told the cycle, so the hint was never read on the timer; and Options.Unattended, the obvious carrier, also makes an applied document's render refuse a file it does not own
+evidence: internal/cli/sync.go:37
+action: decided
+proposal: ASSUMED — SyncOptions gains Tick, set by sync now --unattended, and only a Tick reads sync.hint; Options.Unattended is left as it was, so applying a document behaves as before (written right after the code, in the same uncommitted change)
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T17:45:07Z
+attempt: 3
+claim: the plan, from #482, has the fleet row carry sync.hint, the name; RFC 0057 and fleet.md keep host names off the row, and the proxy's address is withheld for that reason (#472)
+evidence: internal/domain/fleet.go:173
+action: decided
+proposal: ASSUMED — ruled by the author 2026-12-01: the row drops the hint's DNS name and keeps hint_state and last_hint only; departs from the plan's "sync.hint (the name, or empty)"
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T17:45:07Z
+attempt: 3
+claim: sync.hint_spread takes any duration, the largest wraps negative when one is added before rand.N, and a spread above sync.interval delays the safety poll by more than an interval
+evidence: internal/domain/sync.go:114
+action: decided
+proposal: ASSUMED — the effective spread is the smaller of sync.hint_spread and sync.interval, with no refusal, as the timer's interval is the smaller of two (attempt 2); a zero spread sleeps not at all, and nothing adds to it
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T17:45:07Z
+attempt: 3
+claim: a single-label sync.hint is relative, so the resolver appends its search domains and a machine may read a name the operator never meant
+evidence: internal/domain/sync.go:154
+action: decided
+proposal: ASSUMED — refines attempt 1's name rule: sync.hint must have at least two labels, a trailing dot allowed
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-01T17:45:07Z
+attempt: 3
+claim: the safety listing can run up to the timer's own random delay, a third of its interval, past sync.interval, as every sync tick already does
+evidence: internal/domain/sync.go:124
+action: decided
+proposal: ASSUMED — left as it is and documented: the same bound the sync timer has always had
+```
+
+Corrections to earlier entries, which stay as written:
+
+- The attempt-2 entry for the hint's doctor warning is `drift`, not
+  `spec-gap`: the plan specified "doctor warns when no hint has been read for
+  more than three intervals", and it was built behind sync.authority's earlier
+  returns, otherwise than specified.
+- The two attempt-1 `discovery` entries, on `sync.last_fetch` and on the sync
+  timer's period, are `spec-gap`: both relied on code that existed before this
+  work, so both could have been known when the plan was written.
+
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: drift
+at: 2026-12-01T17:45:24Z
+attempt: 3
+claim: correction of attempt 2's spec-gap: the plan specified that doctor warns when no hint was read for three intervals, and the warning was built behind sync.authority's earlier returns, so a silent target hid it — built otherwise than specified
+evidence: internal/lifecycle/ops/doctor.go:901
+action: decided
+proposal: ASSUMED — unchanged from attempt 2: sync.hint is its own check
+```
+
+**Drift count: 1.**
