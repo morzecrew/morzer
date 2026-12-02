@@ -431,3 +431,11 @@ proposal: ASSUMED — when a view fails during an operation whose start it took,
   checks; log-check OK.
 
 **Drift count: 1.**
+
+## A note on round 3, 2026-12-02
+
+Appended rather than edited: "cubic on round 2" under round 3's heading means
+the code review of round 2's commits, 5 threads, checked against the code and
+Bubble Tea 1.3.10.
+
+**Drift count: 1.**
