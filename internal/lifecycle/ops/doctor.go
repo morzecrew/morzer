@@ -191,8 +191,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		// checker structurally cannot find, because the sentence contains
 		// no runtime's name. `sops` stays spelled: the secret provider is
 		// not the runtime, and nothing about a second runtime changes it.
-		checks = append(checks, d.runtimeToolChecks()...)
-		return append(checks, preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{}))
+		return append(checks, d.installToolChecks()...)
 	}
 
 	checks = append(checks,
@@ -1519,6 +1518,36 @@ func checkMode(inst domain.Installation) preflight.Check {
 				inst.Mode)
 		},
 	}
+}
+
+// installToolChecks are the tools a machine needs before it has an
+// installation: the runtime's, and sops for the secret state. `doctor` with no
+// installation runs these, any ready runtime passing; `init` builds its own
+// from the same per-runtime checks, holding the runtime it will use to its
+// tools when it knows that runtime up front (#486).
+func (d *Deps) installToolChecks() []preflight.Check {
+	return append(d.runtimeToolChecks(), d.sopsToolCheck())
+}
+
+// sopsToolCheck is sops at any version: the secret state is written with it,
+// and morzer asks for no minimum.
+func (d *Deps) sopsToolCheck() preflight.Check {
+	return preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
+}
+
+// runtimeToolChecksFor holds one runtime to its tools, each check fatal, as
+// runtimeToolChecks holds the only runtime a manager drives.
+func (d *Deps) runtimeToolChecksFor(r ports.Runtime) []preflight.Check {
+	requirer, ok := r.(ports.ToolRequirer)
+	if !ok {
+		return nil
+	}
+	floors := toolFloors(r)
+	var out []preflight.Check
+	for _, name := range requirer.RequiredTools() {
+		out = append(out, d.runtimeTool(r.Name(), name, floors[name]))
+	}
+	return out
 }
 
 // runtimeToolChecks asks the wired runtimes what they need on this host.

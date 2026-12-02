@@ -234,6 +234,9 @@ func (s *Store) load(ctx context.Context) (document, error) {
 
 // decryptError turns SOPS's failure modes into messages that name a remedy.
 func (s *Store) decryptError(err error) error {
+	if notRunnable(err) {
+		return s.missing(err)
+	}
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
 		return domain.SecretsError(err, "cannot decrypt %s", s.file)
@@ -254,9 +257,45 @@ func (s *Store) decryptError(err error) error {
 			WithHint("restore %s from your backup; without it the secret state cannot be read",
 				s.identityFile)
 	default:
-		return domain.SecretsError(err, "cannot decrypt %s", s.file).
+		return domain.SecretsError(err, "cannot decrypt %s: %s", s.file, strings.TrimSpace(exitErr.Stderr)).
 			WithHint("run `morzer doctor` to check the secret configuration")
 	}
+}
+
+// encryptError names what stopped an encryption. The recipients hint goes only
+// with a message of sops's that names a recipient: on a machine without sops
+// it sent the operator to check keys that were fine (#486).
+func (s *Store) encryptError(err error) error {
+	if notRunnable(err) {
+		return s.missing(err)
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return domain.SecretsError(err, "cannot encrypt the secret state")
+	}
+	said := strings.TrimSpace(exitErr.Stderr)
+	if strings.Contains(strings.ToLower(said), "recipient") {
+		return domain.SecretsError(err, "cannot encrypt the secret state: %s", said).
+			WithHint("check that the recipients in %s are valid age public keys", s.file)
+	}
+	return domain.SecretsError(err, "cannot encrypt the secret state: %s", said)
+}
+
+// notRunnable is a sops that could not be started at all: not installed, not
+// on PATH, or not where WithSopsBinary points.
+func notRunnable(err error) bool {
+	return errors.Is(err, domain.ErrToolMissing) || errors.Is(err, fs.ErrNotExist)
+}
+
+// missing reports a sops that could not be started.
+func (s *Store) missing(err error) error {
+	if s.sopsBinary != "sops" {
+		return domain.SecretsError(err, "sops is not installed at %s", s.sopsBinary).
+			WithHint("install sops there, or point the manager at the sops it should run")
+	}
+	return domain.SecretsError(err, "sops is not installed, or not on PATH").
+		WithHint("install sops where the manager runs, on the PATH of the user running it; " +
+			"`morzer doctor` checks it")
 }
 
 // save encrypts and writes the document atomically.
@@ -305,8 +344,7 @@ func (s *Store) saveWithRecipients(ctx context.Context, doc document, recipients
 		CaptureOutput: true,
 	})
 	if err != nil {
-		return domain.SecretsError(err, "cannot encrypt the secret state").
-			WithHint("check that the recipients in %s are valid age public keys", s.file)
+		return s.encryptError(err)
 	}
 
 	// 0600: the ciphertext is not readable by group or others. Encryption
