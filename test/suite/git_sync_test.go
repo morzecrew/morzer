@@ -2,16 +2,19 @@ package suite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/target"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -124,7 +127,8 @@ func TestTheRowGoesToAGitSyncTargetAlone(t *testing.T) {
 
 	result, err := ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
 	require.NoError(t, err)
-	report := result.Data.(ops.FleetPublishReport)
+	report, ok := result.Data.(ops.FleetPublishReport)
+	require.True(t, ok)
 	require.Len(t, report.Targets, 1)
 	assert.Equal(t, g.url(), report.Targets[0].URL)
 	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
@@ -139,13 +143,13 @@ func TestTheRowGoesToAGitSyncTargetAlone(t *testing.T) {
 
 	// A new command, which has read nothing yet, against a repository
 	// that answers nothing.
-	objects, err := target.NewObjects(r.h.Deps.Targets.(*target.Registry), g.adapter())
-	require.NoError(t, err)
-	r.h.Deps.Objects = objects
+	r.h.Deps.Objects = freshObjects(t, r, g)
 	g.set(func(g *gitServer) { g.failAll = true })
 	result, err = ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
 	require.NoError(t, err)
-	failed := result.Data.(ops.FleetPublishReport).Targets[0]
+	again, ok := result.Data.(ops.FleetPublishReport)
+	require.True(t, ok)
+	failed := again.Targets[0]
 	assert.False(t, failed.Published, "a row was published over one that could not be read")
 	assert.NotEmpty(t, failed.Error)
 }
@@ -217,4 +221,83 @@ func TestGitTargetSettings(t *testing.T) {
 	require.NoError(t, err)
 	err = setSettings(t, h, map[string]string{"sync.proxy": "socks5h://127.0.0.1:1080"})
 	assert.Error(t, err, "a proxy was accepted for a git+ssh target")
+}
+
+// A tick that reads nothing tells doctor the host answered, at most once a
+// minute, and doctor's window never drops under three minutes, so a 10s git
+// interval is not warned of between those writes (logs/rfc-0069-git-target.md).
+func TestASkippedGitTickKeepsTheAuthorityHeardFrom(t *testing.T) {
+	r, _ := newGitSyncRig(t)
+	r.publish(t, 100, "parameters:\n  log_level: debug\n")
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.interval": "10s"}))
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+
+	now := r.h.Deps.Now()
+	inst := installation(t, r.h)
+	inst.Sync.LastReached = domain.NewTime(now.Add(-2 * time.Minute))
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "sync.authority").Status,
+		"doctor warned of a git target two minutes quiet, inside its three-minute window")
+
+	require.Equal(t, "ref unchanged", r.tick(t).Skipped)
+	assert.True(t, r.state(t).LastReached.Equal(now), "a skip a minute after the last answer did not record this one")
+
+	inst = installation(t, r.h)
+	inst.Sync.LastReached = domain.NewTime(now.Add(-30 * time.Second))
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	require.Equal(t, "ref unchanged", r.tick(t).Skipped)
+	assert.True(t, r.state(t).LastReached.Equal(now.Add(-30*time.Second)), "a skip within a minute wrote state")
+}
+
+// doctor asks the repository for the state ref and reads the row this
+// machine pushed there, warning before the first and passing after it
+// (decision 19).
+func TestDoctorChecksAGitSyncTarget(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
+		"doctor passed a repository holding no row of this machine's")
+	_, err := ops.FleetPublish(context.Background(), r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "network.sync_repository").Status)
+
+	g.set(func(g *gitServer) { g.failAll = true })
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	check := doctorCheck(t, r.h, "network.sync_repository")
+	assert.Equal(t, events.CheckWarn, check.Status)
+	assert.Contains(t, check.Message, "did not answer")
+}
+
+func freshObjects(t *testing.T, r *syncRig, g *gitServer) ports.ObjectStore {
+	t.Helper()
+	backups, ok := r.h.Deps.Targets.(*target.Registry)
+	require.True(t, ok)
+	objects, err := target.NewObjects(backups, g.adapter())
+	require.NoError(t, err)
+	return objects
+}
+
+// rowUnreadable fails every read of the fleet row and passes the rest
+// through, so a publish's ordering check fails while its write would not.
+type rowUnreadable struct{ ports.ObjectStore }
+
+func (u rowUnreadable) GetObject(ctx context.Context, ref ports.TargetRef, key string) ([]byte, error) {
+	if strings.HasSuffix(key, "/"+domain.FleetFileName) {
+		return nil, errors.New("the read failed on the way")
+	}
+	return u.ObjectStore.GetObject(ctx, ref, key)
+}
+
+// A git publish whose read of the row already there failed is not made, even
+// where its write would get through: the ordering check never ran (decision
+// 21). An object store's publish goes on, for a credential that cannot read.
+func TestAGitPublishWhoseOrderingReadFailedIsNotMade(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	r.h.Deps.Objects = rowUnreadable{freshObjects(t, r, g)}
+	result, err := ops.FleetPublish(context.Background(), r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	report, ok := result.Data.(ops.FleetPublishReport)
+	require.True(t, ok)
+	status := report.Targets[0]
+	assert.False(t, status.Published, "a row was published with no ordering check")
+	assert.Contains(t, status.Error, "could not be read")
 }

@@ -140,7 +140,7 @@ func SyncNow(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error)
 // publish` does not.
 func (d *Deps) publishSyncOutcome(ctx context.Context) {
 	inst, err := d.loadInstallation(ctx)
-	if err != nil || !(inst.Backup.HasTargets() || inst.Sync.Git()) {
+	if err != nil || (!inst.Backup.HasTargets() && !inst.Sync.Git()) {
 		return
 	}
 	if _, err := FleetPublish(ctx, d, FleetPublishOptions{afterOperation: true}); err != nil {

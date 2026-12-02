@@ -158,7 +158,7 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	report.ExpiresAt = domain.NewTime(now.Add(validFor))
 
 	// The target may be a git repository (RFC 0069 decision 1).
-	opts.TargetOptions.Sync = true
+	opts.Sync = true
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return report, err
@@ -484,7 +484,7 @@ func StateList(ctx context.Context, d *Deps, opts StateListOptions) (StateReport
 		return StateReport{}, err
 	}
 	// The target may be a git repository (RFC 0069 decision 1).
-	opts.TargetOptions.Sync = true
+	opts.Sync = true
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return StateReport{}, err
@@ -578,7 +578,7 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 		return report, domain.Usage("state facts needs --identity, the authority's age identity")
 	}
 	// The target may be a git repository (RFC 0069 decision 1).
-	opts.TargetOptions.Sync = true
+	opts.Sync = true
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return report, err

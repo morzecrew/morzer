@@ -89,7 +89,15 @@ func username(ref ports.TargetRef) string {
 // it is reached through them alone, as an s3 target is (decision 12); every
 // response body is bounded, the advertisement's as well as the pack's.
 func httpClient(ref ports.TargetRef, roots *x509.CertPool) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}
 	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
 	tr.ResponseHeaderTimeout = 60 * time.Second
 	if routes := ref.Proxies; len(routes) > 0 {
