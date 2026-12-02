@@ -178,6 +178,15 @@ func TestWithTheSwitchOffAReleaseIsRefusedAndTheRestApplies(t *testing.T) {
 	assert.Equal(t, domain.ReleaseRefused, report.Release.State)
 	assert.Equal(t, domain.ReleaseNotAllowed, report.Release.Class)
 
+	// Allowed afterwards, the refused hold is still not one in force.
+	allowed := installation(t, r.h)
+	allowed.Sync.AllowRelease = domain.AllowReleaseGated
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, allowed))
+	check := doctorCheck(t, r.h, "sync.release")
+	assert.Equal(t, "ok", string(check.Status), "a refused hold was reported as holding: %s", check.Message)
+	allowed.Sync.AllowRelease = ""
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, allowed))
+
 	armAutoApply(t, r.h)
 	res, err := ops.RunUnattended(ctx, r.h.Deps, ops.UnattendedOptions{})
 	require.NoError(t, err)
@@ -243,6 +252,10 @@ func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
 			inst := installation(t, r.h)
 			assert.Equal(t, "debug", inst.Parameters["log_level"], "the rest of the document was not applied")
 			assert.Equal(t, tc.class, releaseState(t, r).Class)
+			row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+			require.NotNil(t, row.Sync.Release, "the row says nothing of the release")
+			assert.Equal(t, tc.class, row.Sync.Release.Class)
+			assert.Equal(t, domain.ReleaseRefused, row.Sync.Release.State)
 		})
 	}
 }
@@ -313,10 +326,13 @@ func TestAHeldBackReleaseIsInstalledAtTheNextCycle(t *testing.T) {
 			assert.Equal(t, "1.2.0", currentVersion(t, r.h))
 			assert.Equal(t, tc.cause, releaseState(t, r).Cause)
 
-			// Still held, a tick changes nothing.
+			// Still held, a tick changes nothing, not even when it got there.
+			reached := releaseState(t, r).At
+			clockLater(r.h, time.Minute)
 			again := r.syncOK(t)
 			assert.Equal(t, domain.SyncCurrent, again.Result)
 			assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+			assert.Equal(t, reached, releaseState(t, r).At, "a tick that found it still held moved when it got there")
 
 			tc.heal(t, r)
 			next := r.syncOK(t)
@@ -739,4 +755,132 @@ func TestTheSwitchNeedsAKeyTheChannelAndConsent(t *testing.T) {
 	assert.Contains(t, err.Error(), "update.channel cannot be turned off while sync.allow_release is ungated")
 	require.NoError(t, set(map[string]string{"sync.allow_release": "off", "update.check": "false"}))
 	assert.Empty(t, installation(t, r.h).Sync.AllowRelease)
+}
+
+// A hold lapses with its document: once that expires, the timer installs as
+// it would with no authority at all.
+func TestAHoldLapsesWithItsDocument(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	r.stage(t)
+	r.publish(t, 40, "release:\n  hold: true\nparameters:\n  admin_email: "+adminEmail+
+		"\nsecrets:\n  api_token: token-from-the-authority\n")
+	require.Equal(t, domain.ReleaseHeld, r.syncOK(t).Release.State)
+	armAutoApply(t, r.h)
+
+	held, err := ops.RunUnattended(ctx, r.h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	require.False(t, held.Applied, "the timer installed under the hold")
+
+	clockLater(r.h, 8*24*time.Hour)
+	res, err := ops.RunUnattended(ctx, r.h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Applied, "a lapsed hold still held the timer: %s", res.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+}
+
+// A document applied while the timer's tick staged takes the release from it:
+// the tick's install is refused under the update's lock.
+func TestAHoldAppliedWhileTheTickRanStopsItsInstall(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	r.stage(t)
+	r.publish(t, 40, "parameters:\n  admin_email: "+adminEmail+"\nsecrets:\n  api_token: token-from-the-authority\n")
+	r.syncOK(t)
+	armAutoApply(t, r.h)
+
+	held := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, before: func() {
+		if held {
+			return
+		}
+		held = true
+		inst := installation(t, r.h)
+		inst.Sync.Release = &domain.SyncRelease{
+			Serial: inst.Sync.Applied.Serial, AuthorityKeyID: inst.Sync.Applied.AuthorityKeyID,
+			Hold: true, State: domain.ReleaseHeld,
+		}
+		require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	}}
+	_, err := ops.RunUnattended(context.Background(), r.h.Deps, ops.UnattendedOptions{})
+	require.True(t, held)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "took its release while the tick ran")
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+// A named install whose document a newer one replaced while it waited for the
+// lock is not installed, and leaves the newer document's outcome alone.
+func TestANamedInstallSupersededBeforeTheLockInstallsNothing(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	replaced := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, before: func() {
+		inst := installation(t, r.h)
+		if replaced || inst.Sync.Applied == nil || inst.Sync.Applied.Serial != 40 {
+			return
+		}
+		replaced = true
+		inst.Sync.Applied.Serial = 41
+		inst.Sync.Release = &domain.SyncRelease{
+			Serial: 41, AuthorityKeyID: inst.Sync.Applied.AuthorityKeyID, Hold: true, State: domain.ReleaseHeld,
+		}
+		require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.True(t, replaced)
+	require.NotNil(t, report.Release)
+	assert.NotEqual(t, domain.ReleaseRefused, report.Release.State,
+		"a release the newer document took over was reported refused: %s", report.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+	assert.Equal(t, 0, countUpdates(t, r.h), "the superseded release was installed")
+	assert.Equal(t, domain.ReleaseHeld, releaseState(t, r).State, "the newer document's outcome was overwritten")
+}
+
+// A named update that ran and failed is not tried again under its serial, even
+// when its outcome was never recorded, as after a crash: the journal says.
+func TestAFailedInstallWhoseOutcomeWasLostIsNotRetried(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, func(t *testing.T, dir string) {
+		t.Helper()
+		path := filepath.Join(dir, "hooks", "smoke-test")
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(raw), "set -eu\n",
+			"set -eu\n[ ! -f \"${DEMO_DATA_DIR:?}/.fail-smoke\" ] || exit 1\n", 1)), 0o755))
+	})
+	ctx := context.Background()
+	failSmoke(t, r.h)
+	r.publish(t, 40, namesRelease("1.3.0"))
+	_, _ = r.sync(t)
+	require.Equal(t, domain.ReleaseFailed, releaseState(t, r).Class)
+	updates := countUpdates(t, r.h)
+
+	inst := installation(t, r.h)
+	inst.Sync.Release.State, inst.Sync.Release.Class, inst.Sync.Release.OperationID = domain.ReleasePending, "", ""
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseFailed, report.Release.Class, report.Summary())
+	assert.Equal(t, updates, countUpdates(t, r.h), "the serial's update ran again")
+	assert.NotEmpty(t, releaseState(t, r).OperationID)
+}
+
+// A resumed named install still names its document, in the journal and in its
+// statement.
+func TestAResumedNamedInstallStillNamesItsDocument(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	armed := true
+	store := r.h.Deps.State
+	r.h.Deps.State = saveThenFail{saveFailingWhen{StateStore: store, when: recording("admin_email", adminEmail), armed: &armed}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	_, _ = r.sync(t)
+	r.h.Deps.State = store
+	require.False(t, armed, "the update's record step never ran")
+
+	result, err := ops.Update(context.Background(), r.h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, To: "1.3.0"})
+	require.NoError(t, err)
+	assert.Equal(t, "40", result.Record.Flags["document_serial"])
+	assert.Equal(t, domain.MinisignKeyID(r.key), result.Record.Flags["document_authority_key_id"])
+	statement := syncStatement(t, r.h, result.Record.ID)
+	require.NotNil(t, statement, "the resumed update's statement names no document")
+	assert.Equal(t, int64(40), statement.Serial)
 }

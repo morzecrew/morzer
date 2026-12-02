@@ -186,14 +186,15 @@ func TestADesiredStateDocumentNamesItsRelease(t *testing.T) {
 
 	for body, want := range map[string]string{
 		"release:\n  version: 1.3.0\n  hold: true\n": "exactly one of version or hold",
-		"release: {}\n":                  "exactly one of version or hold",
-		"release:\n":                     "exactly one of version or hold",
-		"release:\n  channel: stable\n":  `release.channel is not`,
-		"release:\n  hold: false\n":      "release.hold is only ever true",
-		"release:\n  hold: yes\n":        "release.hold is only ever true",
-		"release:\n  version: latest\n":  `release.version "latest" is not a version`,
-		"release:\n  version: [1.3.0]\n": "release.version is not a single value",
-		"release: 1.3.0\n":               "release is a mapping",
+		"release: {}\n":                      "exactly one of version or hold",
+		"release:\n":                         "exactly one of version or hold",
+		"release:\n  channel: stable\n":      `release.channel is not`,
+		"release:\n  hold: false\n":          "release.hold is only ever true",
+		"release:\n  hold: yes\n":            "release.hold is only ever true",
+		"release:\n  version: latest\n":      `release.version "latest" is not a version`,
+		"release:\n  version: 1.3.0+local\n": `release.version "1.3.0+local" carries build metadata`,
+		"release:\n  version: [1.3.0]\n":     "release.version is not a single value",
+		"release: 1.3.0\n":                   "release is a mapping",
 	} {
 		_, _, err := ops.ParseDesiredState([]byte(envelope + body))
 		require.Error(t, err, "%q", body)
@@ -205,6 +206,10 @@ func TestADesiredStateDocumentNamesItsRelease(t *testing.T) {
 	assert.Contains(t, err.Error(), `"release" is not a section of a change document`)
 	assert.Contains(t, domain.AsError(err).Hint, "sync.allow_release",
 		"the refusal does not say where a release is named")
+
+	_, _, err = ops.ParseDesiredState([]byte(envelope + "channel: stable\n"))
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "unset and release", "a document's hint leaves out release")
 
 	release, change, err := ops.ParseDesiredStateBody([]byte("release:\n  hold: true\nparameters:\n  site: a\n"))
 	require.NoError(t, err)

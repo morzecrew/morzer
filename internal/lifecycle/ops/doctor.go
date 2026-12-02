@@ -913,9 +913,14 @@ func (d *Deps) checkSyncRelease(inst domain.Installation) preflight.Check {
 			case !s.ReleaseInForce(d.now()) && (r.State == domain.ReleaseHeld || r.State == domain.ReleasePending):
 				return preflight.Warn("the authority's next document decides; until then the update timer does",
 					"the authority's %s lapsed with document %d", r.Describe(), r.Serial)
-			case r.Hold:
+			case r.Hold && s.ReleaseInForce(d.now()):
 				candidate, err := d.State.UpdateCandidate(ctx)
-				if err == nil && candidate.IsStaged() {
+				if err != nil {
+					return preflight.Warn("check the state directory",
+						"the update candidate cannot be read (%s), so whether the hold keeps a release back is unknown",
+						domain.AsError(err).Message)
+				}
+				if candidate.IsStaged() {
 					return preflight.Warn(fmt.Sprintf("`morzer update --to %s` installs it here; a document "+
 						"without the hold lifts it", candidate.Version),
 						"the authority holds this machine's release while %s is staged", candidate.Version)

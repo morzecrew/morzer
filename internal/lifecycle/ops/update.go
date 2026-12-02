@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -217,6 +218,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 	switch {
 	case opts.named != nil:
 		op.Flags["document_serial"] = strconv.FormatInt(opts.named.Serial, 10)
+		op.Flags["document_digest"] = opts.named.Digest
 		op.Flags["document_authority_key_id"] = opts.named.AuthorityKeyID
 	case inst.Sync.ReleaseInForce(d.now()):
 		// An operator's update while the authority owns the release:
@@ -243,6 +245,13 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 			slices.Sort(entries)
 			if entries = slices.Compact(entries); len(entries) > 0 {
 				op.Flags[key] = strings.Join(entries, ",")
+			}
+		}
+		// The document a named install's run was for, which its resume
+		// still is, in the journal and the statement (RFC 0068).
+		for _, key := range []string{"document_serial", "document_digest", "document_authority_key_id"} {
+			if v := prior.Flags[key]; v != "" && op.Flags[key] == "" {
+				op.Flags[key] = v
 			}
 		}
 	}
@@ -278,14 +287,23 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		if err := d.refuseChangedPending(ctx, recorded); err != nil {
 			return err
 		}
-		if opts.named != nil {
-			if err := d.refuseNamedMoved(ctx, staged, opts.Channel); err != nil {
+		switch {
+		case opts.named != nil:
+			if err := d.refuseNamedMoved(ctx, staged, opts.Channel, *opts.named); err != nil {
+				return err
+			}
+		case opts.Unattended:
+			// The timer's install, while a document applied as it
+			// staged took the release (RFC 0068 decision 15).
+			if err := d.refuseAuthorityOwned(ctx, staged); err != nil {
 				return err
 			}
 		}
 		if opts.Unattended {
 			if err := d.refuseHeldForIndex(ctx, staged, opts.Channel); err != nil {
-				if opts.named != nil {
+				// Only the index's own refusal is index-expired; a
+				// state that cannot be read is a preflight refusal.
+				if opts.named != nil && errors.Is(err, domain.ErrValidation) {
 					return &releaseRefusal{class: domain.ReleaseIndexExpired, err: err}
 				}
 				return err
@@ -327,6 +345,9 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 			staged, from, from.Version, renderedConfigFor(result.State))
 		in.Verification.SignatureVerified, in.Verification.KeyID = verifiedHere(result.State)
 		in.DesiredState = opts.named
+		if in.DesiredState == nil {
+			in.DesiredState = documentFromFlags(op.Flags)
+		}
 		emitAttestation(ctx, d, result.Record, in)
 	}
 

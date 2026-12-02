@@ -173,8 +173,12 @@ func parseChangeDocument(data []byte, env *DesiredStateEnvelope, envelope bool) 
 				err = readEnvelope(env, key, entry.Value)
 				break
 			}
+			hint := "the sections are settings, parameters, secrets and unset"
+			if env != nil {
+				hint = "the sections are settings, parameters, secrets, unset and release"
+			}
 			return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
-				WithHint("the sections are settings, parameters, secrets and unset")
+				WithHint("%s", hint)
 		}
 		if err != nil {
 			return change, seen, err
@@ -215,6 +219,11 @@ func readRelease(node ast.Node) (*DesiredRelease, error) {
 			v, err := domain.ParseVersion(text)
 			if err != nil {
 				return nil, lineError(entry.Value, "release.version %q is not a version", text)
+			}
+			// Equality ignores build metadata, so 1.3.0+local would
+			// read as the installed 1.3.0.
+			if v.Metadata() != "" {
+				return nil, lineError(entry.Value, "release.version %q carries build metadata", text)
 			}
 			rel.Version = v.String()
 		case "hold":

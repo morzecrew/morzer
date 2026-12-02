@@ -3,9 +3,12 @@ package ops
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 )
 
@@ -166,6 +169,15 @@ func (d *Deps) installNamed(
 		// Replaced since the cycle staged it, by another poll.
 		return refuse(domain.ReleaseNotOffered, nil)
 	}
+	// Tried once per serial (decision 9), even when what became of the
+	// update was never recorded, as after a crash: the journal says.
+	if ran, err := d.namedUpdateRan(ctx, accepted); err != nil || ran != nil {
+		if err != nil {
+			return nil, err
+		}
+		out.OperationID = ran.ID
+		return refuse(domain.ReleaseFailed, fmt.Errorf("%s ended %s", ran.ID, ran.Status))
+	}
 
 	current, err := d.State.CurrentRelease(ctx)
 	if err != nil {
@@ -210,7 +222,9 @@ func (d *Deps) installNamed(
 	case err == nil:
 		out.State = domain.ReleaseInstalled
 		return &out, nil
-	case errors.Is(err, domain.ErrLocked):
+	case errors.Is(err, domain.ErrLocked), errors.Is(err, errNamedSuperseded):
+		// Nothing to record: the lock is another operation's, or a newer
+		// document owns the release now and has its own outcome.
 		return nil, nil
 	case errors.As(err, &refusal):
 		return refuse(refusal.class, err)
@@ -227,7 +241,9 @@ func (d *Deps) installNamed(
 // still the named version, from the channel followed now (decision 5). The
 // cycle's own poll is what the channel offered; one that landed while the
 // install waited for the lock has the last word.
-func (d *Deps) refuseNamedMoved(ctx context.Context, staged domain.Release, channel string) error {
+func (d *Deps) refuseNamedMoved(
+	ctx context.Context, staged domain.Release, channel string, doc domain.AttestedDesiredState,
+) error {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return err
@@ -235,6 +251,10 @@ func (d *Deps) refuseNamedMoved(ctx context.Context, staged domain.Release, chan
 	if !inst.Sync.AllowsRelease() {
 		return &releaseRefusal{class: domain.ReleaseNotAllowed, err: domain.ValidationError(nil,
 			"sync.allow_release was turned off, so the release the authority named is not installed")}
+	}
+	if r := inst.Sync.Release; r == nil || r.Serial != doc.Serial || r.AuthorityKeyID != doc.AuthorityKeyID ||
+		r.Version != staged.Version().String() || !inst.Sync.ReleaseInForce(d.now()) {
+		return errNamedSuperseded
 	}
 	candidate, err := d.State.UpdateCandidate(ctx)
 	if err != nil {
@@ -246,6 +266,55 @@ func (d *Deps) refuseNamedMoved(ctx context.Context, staged domain.Release, chan
 			"the channel no longer offers %s, so the release the authority named is not installed", staged.Version())}
 	}
 	return nil
+}
+
+// errNamedSuperseded stops a named install whose document no longer owns the
+// release by the time the update holds the lock: a newer one replaced or
+// lifted it, or it expired.
+var errNamedSuperseded = errors.New("the document that named the release no longer owns it")
+
+// refuseAuthorityOwned refuses the update timer's install, under the update's
+// lock, while the authority owns the release: a document applied while the
+// tick staged has the last word, as the index has (RFC 0068 decision 15).
+func (d *Deps) refuseAuthorityOwned(ctx context.Context, staged domain.Release) error {
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return err
+	}
+	if inst.Sync.ReleaseInForce(d.now()) {
+		return domain.ValidationError(nil,
+			"the authority this installation follows took its release while the tick ran, so %s is not installed",
+			staged.Version())
+	}
+	return nil
+}
+
+// namedUpdateRan is the update a document's serial already ran, from the
+// journal, nil when none did.
+func (d *Deps) namedUpdateRan(ctx context.Context, named domain.SyncRelease) (*domain.OperationRecord, error) {
+	recs, err := d.State.Operations(ctx, ports.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	serial := strconv.FormatInt(named.Serial, 10)
+	for _, rec := range recs {
+		if rec.Type == domain.OpTypeUpdate && rec.Flags["document_serial"] == serial &&
+			rec.Flags["document_authority_key_id"] == named.AuthorityKeyID {
+			return &rec, nil
+		}
+	}
+	return nil, nil
+}
+
+// documentFromFlags is the document a journalled update names, nil for none.
+func documentFromFlags(flags map[string]string) *domain.AttestedDesiredState {
+	serial, err := strconv.ParseInt(flags["document_serial"], 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &domain.AttestedDesiredState{
+		Serial: serial, Digest: flags["document_digest"], AuthorityKeyID: flags["document_authority_key_id"],
+	}
 }
 
 // releaseCycle judges a release, and installs an accepted one; a dry run
@@ -270,6 +339,11 @@ func (d *Deps) recordRelease(ctx context.Context, authority string, opts SyncOpt
 			return
 		}
 		changed = r.State != outcome.State || r.Class != outcome.Class || r.Cause != outcome.Cause
+		if !changed {
+			// When it reached this state, which a retry that found it
+			// unchanged does not move.
+			outcome.At = r.At
+		}
 		s.Release = &outcome
 	})
 	return changed, err

@@ -46,6 +46,26 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 	out.Reset()
 	printSyncStatus(&out, ops.SyncStatusReport{Interval: "15m0s"})
 	assert.Equal(t, "sync:        off\ninterval:    15m0s\n", out.String())
+
+	// The release the applied document named, with its refusal's text.
+	out.Reset()
+	printSyncStatus(&out, ops.SyncStatusReport{
+		Interval: "15m0s", AllowRelease: domain.AllowReleaseGated,
+		Release: &domain.SyncRelease{
+			Serial: 100, At: at, Version: "1.3.0", State: domain.ReleaseRefused, Class: domain.ReleaseGate,
+			Message: "the release declares no usable compatibility.database_schema_produces",
+		},
+	})
+	for _, want := range []string{
+		"releases:    may be named by the authority (gated)\n",
+		"release:     document 100 at 2026-11-10T12:00:00Z: release 1.3.0 refused (gate)\n",
+		"             the release declares no usable",
+	} {
+		assert.Contains(t, out.String(), want)
+	}
+	out.Reset()
+	printSyncStatus(&out, ops.SyncStatusReport{Interval: "15m0s", AllowRelease: domain.AllowReleaseOff})
+	assert.NotContains(t, out.String(), "release")
 }
 
 // The timer's `sync now --unattended` is the tick that reads the hint: the

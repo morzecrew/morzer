@@ -180,6 +180,8 @@ func (r SyncRelease) Describe() string {
 		what = "hold"
 	}
 	switch {
+	case r.Hold && r.State == ReleaseHeld:
+		return "hold in force"
 	case r.Class != "":
 		return what + " " + r.State + " (" + r.Class + ")"
 	case r.Cause != "":

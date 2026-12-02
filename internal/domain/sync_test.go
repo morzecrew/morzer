@@ -286,6 +286,8 @@ func TestTheRowCarriesTheReleaseAndNeverItsMessage(t *testing.T) {
 			Digest: "sha256:abc", Message: "the release reads pw1a2b",
 		}},
 	}
+	assert.Equal(t, "release 1.3.0 refused (gate)", inst.Sync.Release.Describe())
+	assert.Equal(t, "hold in force", domain.SyncRelease{Hold: true, State: domain.ReleaseHeld}.Describe())
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
 	require.NotNil(t, row.Sync)
 	require.NotNil(t, row.Sync.Release)
