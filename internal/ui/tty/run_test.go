@@ -344,12 +344,16 @@ func TestCtrlCReachesTheViewThatFollowed(t *testing.T) {
 }
 
 // stalledScreen takes no output until released, and keeps it from then on.
+// entered is closed at the first write, once the view is stuck on it.
 type stalledScreen struct {
 	release chan struct{}
+	entered chan struct{}
+	once    sync.Once
 	lockedBuffer
 }
 
 func (s *stalledScreen) Write(p []byte) (int, error) {
+	s.once.Do(func() { close(s.entered) })
 	<-s.release
 	return s.lockedBuffer.Write(p)
 }
@@ -358,7 +362,7 @@ func (s *stalledScreen) Write(p []byte) (int, error) {
 // operation, its warning and its outcome once it takes output again (#496).
 func TestAStalledTerminalStillShowsWhatMatters(t *testing.T) {
 	bus := events.NewBus()
-	out := &stalledScreen{release: make(chan struct{})}
+	out := &stalledScreen{release: make(chan struct{}), entered: make(chan struct{})}
 
 	tty.Run(tty.Options{
 		Output:    out,
@@ -368,6 +372,12 @@ func TestAStalledTerminalStillShowsWhatMatters(t *testing.T) {
 	}, func() {
 		bus.Publish(events.OperationStarted("op-1", domain.OpTypeUpdate, "update demo", []string{"pull"}, false))
 		bus.Publish(events.StepStarted("op-1", "pull", "pull images", 0, 1))
+		// The flood comes only once the view is stuck on the terminal.
+		select {
+		case <-out.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the view never wrote to the terminal")
+		}
 		for range 20000 {
 			bus.Publish(events.StepOutput("", "", "pulling a layer"))
 		}
