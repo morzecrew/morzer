@@ -30,6 +30,12 @@ read the fleet with first. Operators may notice:
 
 ### Added
 
+- A desired-state document can name the release its machine installs from
+  its channel, or stop the update timer with `hold: true`, where
+  `sync.allow_release` is `gated`, keeping the timer's gate, or `ungated`.
+  The row's `sync.release` reports it; a machine before 0.21.0 refuses the
+  document whole.
+
 - `state publish`, `state ls`, `state facts`, `fleet ls` and `fleet publish`
   take `--proxy`, as the backup readers do, and every command reaching a target
   named with `--target` takes `--proxy-credentials-file`, a login per proxy read
@@ -53,10 +59,19 @@ read the fleet with first. Operators may notice:
 
 ### Fixed
 
-- `init` refuses with exit 3, before it creates anything, a machine without
-  `sops` or without the tools of the runtime it will use. Docker must be
-  running, not only installed. The hint that blamed the recipients for a
+- A channel poll that failed for a reason the next need not repeat, such as
+  a registry that did not answer or answered with a server error, a
+  cancelled download or a full disk, is tried again at the next poll, rather
+  than remembered as a refused release until the tag moved.
+
+- `init` refuses with exit 3, having created nothing but, on a Mac, the
+  docker CLI's two directories, a machine without `sops` or the tools of
+  its runtime. Docker must be running, not only installed. The hint that blamed the recipients for a
   missing `sops` now goes only with an error from `sops` that names one.
+
+- `doctor` on a Mac with no installation warns, rather than fails, that
+  Docker and Compose are checked when `init` creates the directory root's
+  docker CLI is kept in.
 
 ## [0.20.0] - 2026-12-01
 

@@ -137,7 +137,8 @@ import (
 // Bumped to 26 for `sync.hint`, its interval and spread, and `sync.hint_seen`
 // (#482). An older manager would drop them on its next write, and the timer it
 // rewrote would list the target on every tick of the hint interval. 26 also
-// carries `sync.hint_resolver` (#484); one release's fields share its bump.
+// carries `sync.hint_resolver` (#484), and `sync.allow_release` and
+// `sync.release` (RFC 0068); one release's fields share its bump.
 const InstallationSchemaVersion = 26
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -1303,6 +1304,22 @@ func (i Installation) Validate() error {
 	}
 	if i.Sync.HintResolver != "" && ValidateSyncHintResolver(i.Sync.HintResolver) != nil {
 		v.add("sync.hint_resolver", "is not an https:// URL with a host and no login")
+	}
+
+	switch i.Sync.AllowRelease {
+	case "", AllowReleaseOff:
+	case AllowReleaseGated, AllowReleaseUngated:
+		// A release moved from elsewhere is only one a pinned key signed,
+		// fetched from the channel the operator consented to contact
+		// (RFC 0068 decision 4).
+		if !i.Policy.RequireSignature || len(i.Policy.SigningKeys) == 0 {
+			v.add("sync.allow_release", "needs policy.require_signature with a signing key")
+		}
+		if i.Update.Channel == "" || !i.Update.Check {
+			v.add("sync.allow_release", "needs update.channel and update.check, which staging a release contacts")
+		}
+	default:
+		v.add("sync.allow_release", "is not off, gated or ungated")
 	}
 
 	if i.Update.AutoApply && !i.Policy.RequireSignature {

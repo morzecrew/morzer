@@ -39,7 +39,7 @@ const (
 	// (RFC 0066), the position of the proxy that carried the last fetch,
 	// and `fleet_schedule` and `sync.interval` (#470); one release's
 	// fields share its bump. 6 added `sync.last_hint` and `sync.hint_state`
-	// (#482).
+	// (#482), and `sync.release` (RFC 0068).
 	FleetSchemaVersion = 6
 
 	// FleetPrefix is the key namespace rows live under on a target.
@@ -173,6 +173,21 @@ type FleetSync struct {
 	// strings. Schema 6.
 	LastHint  Time   `json:"last_hint,omitzero"`
 	HintState string `json:"hint_state,omitempty"`
+
+	// Release is what became of the release the applied document named,
+	// or of its hold (RFC 0068 decision 18). Never a refusal's text nor a
+	// release's notes. Schema 6.
+	Release *FleetSyncRelease `json:"release,omitempty"`
+}
+
+// FleetSyncRelease is a named release as the row reports it.
+type FleetSyncRelease struct {
+	Version string `json:"version,omitempty"`
+	Hold    bool   `json:"hold,omitempty"`
+	State   string `json:"state"`
+	Class   string `json:"class,omitempty"`
+	Cause   string `json:"cause,omitempty"`
+	At      Time   `json:"at"`
 }
 
 // FleetSyncDocument is one document as the row reports it.
@@ -224,6 +239,11 @@ func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
 	if pending != nil {
 		out.Pending = slices.Sorted(maps.Keys(pending.Parameters))
 	}
+	if r := c.Release; r != nil {
+		out.Release = &FleetSyncRelease{
+			Version: r.Version, Hold: r.Hold, State: r.State, Class: r.Class, Cause: r.Cause, At: r.At,
+		}
+	}
 	return out.bounded()
 }
 
@@ -237,6 +257,12 @@ func (s *FleetSync) bounded() *FleetSync {
 	out.AuthorityKeyID = boundedText(out.AuthorityKeyID)
 	out.Interval = boundedText(out.Interval)
 	out.HintState = boundedText(out.HintState)
+	if r := out.Release; r != nil {
+		b := *r
+		b.Version, b.State = boundedText(b.Version), boundedText(b.State)
+		b.Class, b.Cause = boundedText(b.Class), boundedText(b.Cause)
+		out.Release = &b
+	}
 	doc := func(d *FleetSyncDocument) *FleetSyncDocument {
 		if d == nil {
 			return nil

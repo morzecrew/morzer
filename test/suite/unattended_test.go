@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1175,4 +1176,26 @@ func TestARunningOperationIsNotAnIntervention(t *testing.T) {
 
 	_, err := ops.RunUnattended(ctx, h.Deps, ops.UnattendedOptions{Options: ops.Options{DryRun: true}})
 	require.NoError(t, err, "a running operation was refused as if it needed a person")
+}
+
+// The update timer's tick that meets a registry failing the download fails
+// once, and the next tick installs the release (#502).
+func TestATickWhoseDownloadFailedInstallsAtTheNextTick(t *testing.T) {
+	h, registry := recoverableChannel(t)
+	ctx := context.Background()
+
+	registry.mu.Lock()
+	registry.blobStatus = http.StatusBadGateway
+	registry.mu.Unlock()
+	_, err := ops.RunUnattended(ctx, h.Deps, ops.UnattendedOptions{})
+	require.Error(t, err, "a tick whose download failed reported nothing")
+	assert.Equal(t, "1.2.0", currentVersion(t, h))
+
+	registry.mu.Lock()
+	registry.blobStatus = 0
+	registry.mu.Unlock()
+	res, err := ops.RunUnattended(ctx, h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Applied, "the next tick did not install the release: %s", res.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, h))
 }

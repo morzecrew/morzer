@@ -416,3 +416,16 @@ func TestHTTPSNamesACertificateProblemInsteadOfRetrying(t *testing.T) {
 	assert.Contains(t, err.Error(), "certificate")
 	assert.Contains(t, domain.AsError(err).Hint, "no option to skip verification")
 }
+
+// Retries spent on a server error keep it as their cause, so a channel poll
+// tells a mirror that kept failing from a bundle it refused, and fetches
+// again at the next poll (#502).
+func TestHTTPSSpentRetriesKeepTheirCause(t *testing.T) {
+	source, host := serveBundle(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}), https.WithBackoff(time.Millisecond))
+	_, err := source.Resolve(context.Background(), ports.Ref{Scheme: "https", Location: host + "/bundle.tar.zst"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "after 3 attempts")
+	assert.ErrorIs(t, err, domain.ErrRuntime, "the spent retries lost the server error they were spent on")
+}

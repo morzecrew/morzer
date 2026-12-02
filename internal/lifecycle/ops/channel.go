@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -273,6 +274,12 @@ func (d *Deps) stageUnderLock(
 		return domain.Release{}, err
 	}
 	rel, stageErr := d.stageCandidate(ctx, state.Pinned, result.Ref, marks, judged)
+	if stageErr != nil && transientStaging(stageErr) {
+		// The transport's failure or this machine's, not the artifact's:
+		// the next attempt need not repeat it, so nothing is recorded and
+		// the next poll fetches again (#502).
+		return domain.Release{}, stageErr
+	}
 	if stageErr != nil {
 		// A refusal is recorded, not merely returned. The tag will still
 		// point here on the next tick, and a poll that remembered only
@@ -309,6 +316,28 @@ func (d *Deps) stageUnderLock(
 
 	result.Candidate = candidate
 	return rel, nil
+}
+
+// transientStaging reports a staging failure that is the transport's or this
+// machine's own: a registry that could not be reached or answered with a
+// server error, a download cut off, retries spent on either (the HTTPS
+// source keeps the cause), a download cancelled, a store this machine could
+// not write, whether atomicfs says so or the extraction's own write failed
+// on a full, read-only or failing disk, or a context that ended. Every other
+// failure is the artifact's, and recorded. Enumerated this way round so a
+// kind nobody listed keeps the refusal it always had, rather than a bundle
+// downloaded every tick.
+func transientStaging(err error) bool {
+	for _, kind := range []error{
+		domain.ErrRuntime, domain.ErrInternal, domain.ErrInstallation, domain.ErrInterrupted,
+		context.Canceled, context.DeadlineExceeded,
+		syscall.ENOSPC, syscall.EDQUOT, syscall.EROFS, syscall.EIO,
+	} {
+		if errors.Is(err, kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastSeenUpstream is what this machine has already decided about.
@@ -634,6 +663,20 @@ func RunUnattended(ctx context.Context, d *Deps, opts UnattendedOptions) (Unatte
 		return out, nil
 	}
 	out.Staged = candidate
+
+	// The authority owns the release while its document names one or
+	// holds (RFC 0068 decision 15): staged and notified, never installed
+	// here, whatever auto_apply says. Its own cycle installs a named one.
+	if inst.Sync.ReleaseInForce(d.now()) {
+		why := fmt.Sprintf("the authority this installation follows names %s as its release, "+
+			"so the sync cycle installs that and the timer installs nothing", inst.Sync.Release.Version)
+		if inst.Sync.Release.Hold {
+			why = "the authority this installation follows holds its release, so nothing is installed " +
+				"unattended until a document without the hold, or its expiry; `morzer update` still runs"
+		}
+		out.Assessment = domain.UnattendedAssessment{Reasons: []string{why}}
+		return out, nil
+	}
 
 	if !inst.Update.AutoApply {
 		// Not a refusal to report as a failure: staging *is* the
