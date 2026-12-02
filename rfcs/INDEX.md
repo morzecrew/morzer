@@ -19,7 +19,7 @@ second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
 only **0068** has work anybody can pick up: it is ruled, and one PR builds it
-for 0.22.0. 0027 and 0031 have each shipped
+for 0.21.0. 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -47,7 +47,7 @@ phase shipped, and a reader deciding what to work on needs the other half.
   0023 P3.
 - **[0068 — A desired-state document names the release a machine installs](0068-a-desired-state-document-names-the-release-a-machine-installs.md).**
   📝 Proposed 2026-12-02 from #488 and ruled the same day, decisions 6 and
-  12–23 as recommended. One PR builds it, for 0.22.0, after 0.21.0.
+  12–23 as recommended. One PR builds it, for 0.21.0.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
