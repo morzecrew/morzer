@@ -97,7 +97,13 @@ func TestAGitTipIsRecordedOnlyAfterAReadConcludes(t *testing.T) {
 	assert.Equal(t, domain.SyncUnreachable, r.tick(t).Result)
 	assert.Nil(t, r.state(t).RefSeen, "a tip was recorded by a read that did not conclude")
 
-	g.set(func(g *gitServer) { g.failAll = false })
+	// The tick's ls-refs answered, and the fetch after it did not.
+	g.set(func(g *gitServer) { g.failAll, g.v2Only = false, true })
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	assert.Equal(t, domain.SyncUnreachable, r.tick(t).Result)
+	assert.Nil(t, r.state(t).RefSeen, "a tip was recorded by a fetch that failed after the tick's ask")
+
+	g.set(func(g *gitServer) { g.v2Only = false })
 	assert.Equal(t, domain.SyncOK, r.tick(t).Result)
 }
 
@@ -205,15 +211,16 @@ func TestGitTargetSettings(t *testing.T) {
 	err = setSettings(t, h, map[string]string{"sync.interval": "5s"})
 	assert.Error(t, err, "an interval under 10s was accepted")
 
+	// Refused by the command, naming the floor, before validation could.
 	err = setSettings(t, h, map[string]string{"sync.target": "file:///srv/sync"})
 	require.Error(t, err, "moving to an object store kept a 10s interval")
-	assert.Contains(t, err.Error(), "sync.interval")
+	assert.Contains(t, err.Error(), "the floor for")
 	require.NoError(t, setSettings(t, h, map[string]string{"sync.target": "file:///srv/sync", "sync.interval": "1m"}))
 
 	require.NoError(t, setSettings(t, h, map[string]string{"sync.hint": "sync.example.com"}))
 	err = setSettings(t, h, map[string]string{"sync.target": g.url()})
 	require.Error(t, err, "a git target was accepted beside a hint")
-	assert.Contains(t, err.Error(), "sync.hint")
+	assert.Contains(t, domain.AsError(err).Hint, "unset sync.hint", "refused by validation, not by the command")
 
 	ssh, err := ports.SyncTargetURL("git+ssh://git@example.com/fleet.git")
 	require.NoError(t, err)

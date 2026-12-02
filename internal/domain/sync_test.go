@@ -296,3 +296,36 @@ func TestTheRowCarriesTheReleaseAndNeverItsMessage(t *testing.T) {
 	assert.Equal(t, domain.FleetSyncRelease{Version: "1.3.0", State: domain.ReleaseRefused, Class: domain.ReleaseGate},
 		*row.Sync.Release)
 }
+
+// A hand-edited git sync.target is held to its own floor, takes no hint, and
+// moving to an object store brings the minute floor back (RFC 0069 decision 7).
+func TestAGitSyncTargetIsValidatedByItsKind(t *testing.T) {
+	base := domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+	}
+	git := base
+	git.Sync = domain.SyncConfig{Target: "git+https://git.example.invalid/acme/fleet.git", Interval: "10s"}
+	require.NoError(t, git.Validate(), "a 10s interval was refused on a git target")
+	assert.Equal(t, 10*time.Second, git.Sync.SyncInterval())
+
+	git.Sync.Interval = "5s"
+	require.Error(t, git.Validate(), "an interval under 10s was accepted on a git target")
+
+	bucket := base
+	bucket.Sync = domain.SyncConfig{Target: "s3://bucket/state", Interval: "10s"}
+	require.Error(t, bucket.Validate(), "a 10s interval was accepted on an object store")
+
+	for field, set := range map[string]func(*domain.SyncConfig){
+		"sync.hint":          func(s *domain.SyncConfig) { s.Hint = "sync.example.org" },
+		"sync.hint_interval": func(s *domain.SyncConfig) { s.HintInterval = "30s" },
+		"sync.hint_spread":   func(s *domain.SyncConfig) { s.HintSpread = "5s" },
+		"sync.hint_resolver": func(s *domain.SyncConfig) { s.HintResolver = "https://dns.example.org/dns-query" },
+	} {
+		hinted := base
+		hinted.Sync = domain.SyncConfig{Target: "git+ssh://git@git.example.invalid/acme/fleet.git"}
+		set(&hinted.Sync)
+		err := hinted.Validate()
+		require.Error(t, err, "%s was accepted beside a git target", field)
+		assert.Contains(t, err.Error(), field)
+	}
+}

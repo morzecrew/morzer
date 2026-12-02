@@ -42,6 +42,7 @@ type gitServer struct {
 	requests []gitRequest
 	v0Only   bool   // strip Git-Protocol, as a server that speaks only v0
 	failAll  bool   // answer 503 to everything
+	v2Only   bool   // answer 503 to every request not asking for protocol v2
 	token    string // required as the basic-auth password, when set
 }
 
@@ -74,6 +75,7 @@ func newGitServer(t *testing.T) *gitServer {
 			wants:  bytes.Contains(body, []byte("want ")),
 		})
 		v0, fail, token := g.v0Only, g.failAll, g.token
+		fail = fail || (g.v2Only && r.Header.Get("Git-Protocol") == "")
 		g.mu.Unlock()
 		if fail {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
