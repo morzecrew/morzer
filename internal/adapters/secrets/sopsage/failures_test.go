@@ -10,6 +10,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -277,5 +278,95 @@ func TestRenderRefusesWhenARequiredSecretIsMissing(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "session_key") {
 		t.Errorf("the refusal does not name what is missing: %v", err)
+	}
+}
+
+// sopsNotFound is what the runner gives for a sops that is not on PATH.
+var sopsNotFound = domain.Preflight(domain.ErrToolMissing, "required tool %q was not found in PATH", "sops")
+
+// A failed encryption names its cause: a sops that is not there, a recipient
+// sops rejects, or whatever else sops said. The recipients hint went with all
+// three, so a machine without sops sent its operator to check good keys (#486).
+func TestAFailedEncryptionNamesItsCause(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fail          func(*fakes.Scripted)
+		message, hint string
+	}{
+		"sops not installed": {
+			fail:    func(r *fakes.Scripted) { r.OnError("encrypt", sopsNotFound) },
+			message: "sops is not installed, or not on PATH",
+			hint:    "install sops",
+		},
+		"a recipient sops rejects": {
+			fail: func(r *fakes.Scripted) {
+				r.OnExit("encrypt", 1, `failed to parse input as Bech32-encoded age public key: `+
+					`malformed recipient "age1bad": invalid character data part: s[1]=111`)
+			},
+			message: `malformed recipient "age1bad"`,
+			hint:    "are valid age public keys",
+		},
+		"another failure": {
+			fail: func(r *fakes.Scripted) {
+				r.OnExit("encrypt", 2, "Error unmarshalling file: Could not unmarshal input data")
+			},
+			message: "Error unmarshalling file",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, runner, _ := scriptedStore(t, "")
+			tc.fail(runner)
+
+			e := domain.AsError(store.Set(context.Background(), "db_password", domain.NewSecret("new")))
+			if e == nil {
+				t.Fatal("a failed encryption reported success")
+			}
+			if !strings.Contains(e.Message, tc.message) {
+				t.Errorf("message %q, want it to say %q", e.Message, tc.message)
+			}
+			if tc.hint != "" && !strings.Contains(e.Hint, tc.hint) {
+				t.Errorf("hint %q, want %q", e.Hint, tc.hint)
+			}
+			if !strings.Contains(tc.hint, "age public keys") && strings.Contains(e.Hint, "age public keys") {
+				t.Errorf("the recipients hint went with a failure that names no recipient: %q", e.Hint)
+			}
+		})
+	}
+}
+
+// A sops that is not there cannot decrypt either, and says so.
+func TestADecryptionWithoutSopsSaysSo(t *testing.T) {
+	store, runner, _ := scriptedStore(t, encrypted)
+	runner.OnError("decrypt", sopsNotFound)
+
+	e := domain.AsError(func() error { _, err := store.Load(context.Background()); return err }())
+	if e == nil || !strings.Contains(e.Message, "sops is not installed, or not on PATH") {
+		t.Fatalf("a missing sops read as: %+v", e)
+	}
+	if !strings.Contains(e.Hint, "install sops") || !strings.Contains(e.Hint, "PATH") {
+		t.Errorf("hint %q, want how to install sops on the PATH", e.Hint)
+	}
+}
+
+// A sops binary configured where there is none, run by the real runner, is
+// reported as missing there, not as a bad recipient.
+func TestAConfiguredSopsThatIsNotThereSaysWhere(t *testing.T) {
+	dir := t.TempDir()
+	identity := filepath.Join(dir, "identity")
+	if _, err := sopsage.GenerateIdentity(identity); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(dir, "bin", "sops")
+	store := sopsage.New(infraexec.New(), filepath.Join(dir, "secrets.sops.yaml"), identity,
+		sopsage.WithSOPSBinary(missing))
+
+	e := domain.AsError(store.Set(context.Background(), "db_password", domain.NewSecret("new")))
+	if e == nil || !strings.Contains(e.Message, "sops is not installed at "+missing) {
+		t.Fatalf("a missing configured sops read as: %+v", e)
+	}
+	if strings.Contains(e.Hint, "age public keys") {
+		t.Errorf("a missing sops was blamed on the recipients: %q", e.Hint)
+	}
+	if !strings.Contains(e.Hint, "install sops there") {
+		t.Errorf("hint %q, want to install sops where it is configured", e.Hint)
 	}
 }

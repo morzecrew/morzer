@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
+	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 )
@@ -308,6 +310,22 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	// also verifies the resolved digest against the configured signature
 	// policy, and a plan does not: claiming the release was validated would
 	// promise a check that only the operation makes.
+	// Before anything is created, so a machine without sops, or without its
+	// runtime's tools, is refused with what it lacks rather than six steps in
+	// with state that a rollback leaves behind (#486).
+	report := preflight.NewRunner(d.Bus).Run(ctx, d.initToolChecks(ctx, opts))
+	if err := interrupted(ctx); err != nil {
+		return Result{}, err
+	}
+	// The runner stops at a deadline, and checks it never ran did not pass.
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return Result{}, domain.Preflight(ctx.Err(), "the tool checks did not finish in time").
+			WithHint("run `morzer doctor` to see which tool is slow to answer")
+	}
+	if err := report.Err(); err != nil {
+		return Result{}, err
+	}
+
 	validated := false
 	if opts.DryRun && opts.ReleasePath != "" {
 		var err error
@@ -1422,6 +1440,25 @@ func (d *Deps) runtimeForNewInstallation(ctx context.Context, st *engine.State, 
 		return "", nil
 	}
 	return runtimeForRelease(r, d.requestedRuntime(ctx, opts))
+}
+
+// initToolChecks are the tools init needs before it creates anything: the
+// runtime it will use, each tool fatal, and sops. Another runtime this manager
+// drives may be ready and the installation still cannot run on this one. With
+// a release that names no runtime, which one is not known until it is staged,
+// and any runtime that is ready will do, as for doctor with no installation.
+func (d *Deps) initToolChecks(ctx context.Context, opts InitOptions) []preflight.Check {
+	if !runtimeKnownUpFront(opts) {
+		return d.installToolChecks()
+	}
+	r := d.Runtime
+	if name := d.requestedRuntime(ctx, opts); name != "" {
+		r = d.runtimeNamed(name)
+	}
+	if r == nil {
+		return d.installToolChecks()
+	}
+	return append(d.runtimeToolChecksFor(r), d.sopsToolCheck())
 }
 
 // runtimeKnownUpFront reports whether init knows its runtime before it stages
