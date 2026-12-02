@@ -223,6 +223,26 @@ func TestARefusedInitOnAMacCreatesOnlyTheEnginesDirectories(t *testing.T) {
 	}
 }
 
+// A refused `init --repair` on a Mac leaves the directories it found as it
+// found them: the two it creates before its checks are created only when
+// missing, and correcting an existing one's mode is the repair's own step.
+func TestARefusedRepairOnAMacLeavesExistingDirectoriesAlone(t *testing.T) {
+	ctx := context.Background()
+	h := macHarness(t, func(r infraexec.Runner) infraexec.Runner { return noSops{r} })
+	require.NoError(t, os.MkdirAll(h.Paths.ManagerDir(), 0o755))
+	require.NoError(t, os.Chmod(h.Paths.VarDir, 0o755))
+	require.NoError(t, os.Chmod(h.Paths.ManagerDir(), 0o755))
+
+	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, Repair: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"sops" was not found in PATH`)
+	for _, dir := range []string{h.Paths.VarDir, h.Paths.ManagerDir()} {
+		info, err := os.Stat(dir)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o755), info.Mode().Perm(), "a refused repair changed the mode of %s", dir)
+	}
+}
+
 // A plan on a fresh Mac creates nothing, so root's docker CLI cannot be
 // settled yet: its docker checks warn, as doctor's do, and the plan goes on.
 func TestAPlanOfInitOnAFreshMacCreatesNothing(t *testing.T) {
