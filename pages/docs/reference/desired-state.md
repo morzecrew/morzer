@@ -184,6 +184,90 @@ pending for the next one. An update to another release than the one the values
 were checked against checks them again, and one it refuses stops it before
 anything runs.
 
+## Naming the release
+
+```yaml
+release:
+  version: 1.3.0   # install this, from this machine's own channel
+```
+
+```yaml
+release:
+  hold: true       # the update timer installs nothing while this holds
+```
+
+A document may name the release its machine installs, or hold it where it is,
+on a machine whose operator lets it with
+[`sync.allow_release`](parameters.md#installation-settings-are-not-parameters):
+
+| `sync.allow_release` | A document's `release` |
+| --- | --- |
+| `off`, the default | refused as `not-allowed`; the rest of the document applies |
+| `gated` | taken, and a named release is installed only if the update timer's gate passes it: `rollback_safe` and a readable `database_schema_produces` |
+| `ungated` | taken, without that gate |
+
+`gated` and `ungated` need `release.require_signature` with a trusted key,
+`update.channel` and `update.check`: a named release is only ever one a pinned
+vendor key signed, staged from the channel the operator consented to contact.
+None of the three can be turned off while `sync.allow_release` is on.
+
+`release` holds exactly one of `version`, a semver, or `hold: true`. Both,
+neither, another key, or `hold: false` makes the document invalid, and it is
+refused whole. A document without `release` lifts what an earlier one said. A
+manager before 0.21.0 refuses a document carrying `release` whole as `invalid`,
+so name a release only to machines whose row shows 0.21.0 or later.
+
+**A version** is installed within one cycle, in this order:
+
+1. The cycle stages it from the machine's own channel, as the update timer
+   stages, verified against the pinned key, the channel's signed index and the
+   digest.
+2. It applies the configuration, so names only that release lists are kept for
+   it, as [names for the staged release](#names-for-the-staged-release) are: a
+   document can set a secret in the same breath as naming the release that
+   reads it.
+3. It installs the release as `update --to` naming the channel, with the
+   pre-update backup and the rollback a failed update gets. Under the update's
+   lock, the staged release must still be the one named, from the channel
+   followed now, and the channel's index is judged as for the timer's install.
+   Its journal and its [statement](attestations.md) name the document.
+
+Only the release the channel offers now can be named, and never one older than
+the one installed. Naming the installed release changes nothing and reports
+`installed`, whatever the channel offers. The checks run in this order, and a
+refusal refuses `release` alone: the rest of the document applies and its
+serial is recorded.
+
+| `state` | `class` or `cause` | Why |
+| --- | --- | --- |
+| `refused` | `not-allowed` | `sync.allow_release` is off |
+| `installed` | | the named release runs, already or now |
+| `refused` | `older` | older than the one installed; a document never goes back |
+| `refused` | `no-backup` | `policy.skip_backup_before_update` is set, and the pre-update backup is required here |
+| `refused` | `not-offered` | the channel does not offer it now: it moved past it, it is older than the release staged, the channel never offered it, or its bundle did not verify |
+| `refused` | `index-expired` | the channel's signed index has expired, or names another release |
+| `pending` | `stopped`, `waiting`, `drift`, `unreachable` | held back, as the timer's install is, by a stopped installation, an operation waiting for a person, a configuration file that differs from what the release renders, or a registry the staging could not reach; tried again on every tick while the document is in force, a tick the hint skips included |
+| `refused` | `gate` | under `gated`, the update timer's gate refuses it |
+| `refused` | `upgrade-from` | its `upgrade_from` or `min_manager_version` excludes this machine |
+| `refused` | `preflight` | `update` refused it before anything ran, such as a value the release needs and nothing gave |
+| `refused` | `failed` | the update ran and failed or rolled back; not tried again under this serial, and a newer document naming it is tried |
+
+**A hold** stops the update timer installing anything, `update.auto_apply` or
+not, while the applied document carries it. The timer still stages and
+notifies, so the row keeps showing what waits. An operator's `morzer update`
+still runs, and its journal records `authority_release=hold`.
+
+While the applied document names a version or holds, the authority owns the
+release: the timer installs nothing, and the cycle installs a named one. Once
+that document expires the authority owns nothing, for a version as for a hold,
+and the timer decides again; `doctor` says so.
+
+`sync now --dry-run` stages and installs nothing. It reports what it can decide
+without fetching, `not-allowed`, `installed`, `older` and `no-backup`, and
+otherwise that the release would be staged and installed. Since nothing is
+staged, a value only an unstaged release lists plans as `unmanageable`, though
+the real cycle stages first and applies it.
+
 ## Outcomes
 
 | Result | What happened | Recorded as refused |
@@ -237,7 +321,8 @@ morzer sync status --json
 
 Prints the target, the authority's key id, the interval, the last document
 applied and when it expires, the last refused with its step, class, names and
-full text, and what the last cycle found.
+full text, what the last cycle found, and what became of the release the
+applied document named, with a refusal's full text.
 
 ## The authority's commands
 
@@ -405,11 +490,11 @@ a fact, and a task that prints a credential sends it to the authority.
 
 | Where | What |
 | --- | --- |
-| [Fleet row](fleet.md#what-the-row-carries) | `age_recipient`, `facts_digest`, `facts_problem` and `staged`, the release the channel staged, and a `sync` block with the applied and refused serials, steps, classes and names, never a refusal's text, and `pending`, the parameters kept for the staged release, by name. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last |
-| [Statement](attestations.md) | a `desired_state` block naming the document's serial, ciphertext digest and the authority's key id |
+| [Fleet row](fleet.md#what-the-row-carries) | `age_recipient`, `facts_digest`, `facts_problem` and `staged`, the release the channel staged, and a `sync` block with the applied and refused serials, steps, classes and names, never a refusal's text, `pending`, the parameters kept for the staged release, by name, and `release`, what became of the release the applied document named. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last |
+| [Statement](attestations.md) | a `desired_state` block naming the document's serial, ciphertext digest and the authority's key id, on the configuration's statement and on the statement of an update the document named |
 | [Notifications](../operating/notifications.md#what-is-sent) | `sync.refused` once per refused document, `sync.expired` when a cycle first finds the document in force expired |
 | `config list`, `status --json` | the pending values, with the release they were checked against, and their names |
-| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three |
+| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three; `sync.release` warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document |
 | Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` after the last tick, or every `sync.hint_interval` with a hint, with up to a third of it as spread |
 
 ## A local change to a managed name
@@ -426,7 +511,9 @@ the value given wins over the pending one. The `secret` commands are unchanged.
 Settings are limited to `installation.domains` and `installation.profile`, and
 only those the release also lists. A document can never change `sync.*`, which
 names whom the machine follows, nor `release.*`, `update.*`, policy, recipients,
-or backup and notify targets. Changing `sync.authority` is a local act, and it
+or backup and notify targets. Its `release` section is not a setting: it names
+a release only on a machine whose operator set `sync.allow_release`, and only
+one that machine's own channel offers. Changing `sync.authority` is a local act, and it
 clears the serials the machine applied and refused, so a new authority starts a
 watermark of its own.
 

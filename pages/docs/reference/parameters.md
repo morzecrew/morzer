@@ -356,6 +356,7 @@ morzer config unset update.channel           # back to absent, which is always t
 | `sync.hint_spread` | The most a changed `sync.hint` waits before the timer lists the target, so machines do not all list in the same second. Absent takes `30s`; longer than `sync.interval` waits `sync.interval` at most. |
 | `sync.hint_resolver` | A DNS over HTTPS resolver `sync.hint` is read through, an `https://` URL with no login, query or fragment. With `sync.proxy` set it is reached through those proxies alone, never directly; without, as the store is without one, which honours `HTTPS_PROXY` and `NO_PROXY`. Changing it forgets what the hint last said. Absent is the system resolver. See [a hint](desired-state.md#a-hint). |
 | `sync.enabled` | Fetch and apply desired-state documents on a timer. Refused without `sync.authority` and `sync.target`. Absent means off. |
+| `sync.allow_release` | Whether the authority's document may [name the release](desired-state.md#naming-the-release) this machine installs from its own channel: `off`, `gated`, where a named release must pass the update timer's gate, or `ungated`. Anything but `off` needs `release.require_signature` with a trusted key, `update.channel` and `update.check`, and none of them can be turned off while it is on. Absent means off. |
 
 `backup.schedule` is the same value `morzer init --backup-schedule` takes, and
 until it was a setting it could not be changed afterwards at all. Changing it
