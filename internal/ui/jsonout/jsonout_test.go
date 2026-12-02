@@ -262,3 +262,36 @@ func TestAnEmptyListAnywhereInTheDataIsAnEmptyArray(t *testing.T) {
 		t.Error("the data passed in was modified")
 	}
 }
+
+// The envelope names the proxy that carried the last request to a target, and
+// none when the last request went directly (#492).
+func TestTheEnvelopeNamesTheProxyOfTheLastRequest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		positions []int
+		want      any
+	}{
+		"through the second proxy":  {[]int{1, 2}, float64(2)},
+		"directly after a proxy":    {[]int{2, 0}, nil},
+		"through a proxy, directly": {[]int{0, 1}, float64(1)},
+		"no request":                {nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			p := jsonout.New(jsonout.Options{Out: &out})
+			for _, position := range tc.positions {
+				p.Proxied(position)
+			}
+			if err := p.Write("morzer state ls", nil, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			var envelope map[string]any
+			if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			got, present := envelope["proxy"]
+			if (tc.want == nil && present) || (tc.want != nil && (!present || got != tc.want)) {
+				t.Errorf("proxy is %v (present %v), want %v:\n%s", got, present, tc.want, out.String())
+			}
+		})
+	}
+}

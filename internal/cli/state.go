@@ -79,6 +79,7 @@ func newStatePublishCommand(app *App) *cobra.Command {
 	var (
 		targetURL       string
 		credentialsFile string
+		proxy           proxyFlags
 		rosterFile      string
 		product         string
 		installation    string
@@ -122,11 +123,15 @@ func newStatePublishCommand(app *App) *cobra.Command {
 				return domain.Usage("state publish needs --key, the authority's signing key").
 					WithHint("`morzer state key generate ./authority.key` makes one")
 			}
+			target, err := proxy.options(ops.TargetOptions{
+				Options: app.operationOptions(), URL: targetURL, Credentials: creds,
+			})
+			if err != nil {
+				return err
+			}
 			report, err := ops.StatePublish(cmd.Context(), app.Deps, ops.StatePublishOptions{
-				TargetOptions: ops.TargetOptions{
-					Options: app.operationOptions(), URL: targetURL, Credentials: creds,
-				},
-				Roster: roster, Product: product, InstallationID: installation,
+				TargetOptions: target,
+				Roster:        roster, Product: product, InstallationID: installation,
 				Document: doc, Signer: signer.New(keyPath, "authority"),
 				Serial: serial, ValidFor: validFor, Recipients: recipients,
 			})
@@ -140,6 +145,7 @@ func newStatePublishCommand(app *App) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&targetURL, "target", "", "target the installation publishes its fleet row to and pulls from")
 	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
+	proxy.bind(f, "reach --target")
 	f.StringVar(&rosterFile, "expect", "", "roster of the installations, and the key each signs its row with")
 	f.StringVar(&product, "product", "", "the installation's product")
 	f.StringVar(&installation, "installation", "", "the installation's id")
@@ -200,6 +206,7 @@ func newStateListCommand(app *App) *cobra.Command {
 	var (
 		targetURL       string
 		credentialsFile string
+		proxy           proxyFlags
 		rosterFile      string
 	)
 	cmd := &cobra.Command{
@@ -226,11 +233,15 @@ func newStateListCommand(app *App) *cobra.Command {
 			if targetURL == "" {
 				return domain.Usage("state ls needs --target")
 			}
+			target, err := proxy.options(ops.TargetOptions{
+				Options: app.operationOptions(), URL: targetURL, Credentials: creds,
+			})
+			if err != nil {
+				return err
+			}
 			report, err := ops.StateList(cmd.Context(), app.Deps, ops.StateListOptions{
-				TargetOptions: ops.TargetOptions{
-					Options: app.operationOptions(), URL: targetURL, Credentials: creds,
-				},
-				Roster: roster,
+				TargetOptions: target,
+				Roster:        roster,
 			})
 			if err != nil {
 				return err
@@ -241,6 +252,7 @@ func newStateListCommand(app *App) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&targetURL, "target", "", "target the installations publish their fleet rows to")
 	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
+	proxy.bind(f, "reach --target")
 	f.StringVar(&rosterFile, "expect", "", "roster of the installations, and the key each signs its row with")
 	return cmd
 }
@@ -249,6 +261,7 @@ func newStateFactsCommand(app *App) *cobra.Command {
 	var (
 		targetURL       string
 		credentialsFile string
+		proxy           proxyFlags
 		rosterFile      string
 		product         string
 		installation    string
@@ -275,11 +288,15 @@ func newStateFactsCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			target, err := proxy.options(ops.TargetOptions{
+				Options: app.operationOptions(), URL: targetURL, Credentials: creds,
+			})
+			if err != nil {
+				return err
+			}
 			report, err := ops.StateFacts(cmd.Context(), app.Deps, ops.StateFactsOptions{
-				TargetOptions: ops.TargetOptions{
-					Options: app.operationOptions(), URL: targetURL, Credentials: creds,
-				},
-				Roster: roster, Product: product, InstallationID: installation, Identity: identity,
+				TargetOptions: target,
+				Roster:        roster, Product: product, InstallationID: installation, Identity: identity,
 			})
 			if err != nil {
 				return err
@@ -300,6 +317,7 @@ func newStateFactsCommand(app *App) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&targetURL, "target", "", "target the installation publishes its fleet row and facts to")
 	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
+	proxy.bind(f, "reach --target")
 	f.StringVar(&rosterFile, "expect", "", "roster of the installations, and the key each signs its row with")
 	f.StringVar(&product, "product", "", "the installation's product")
 	f.StringVar(&installation, "installation", "", "the installation's id")

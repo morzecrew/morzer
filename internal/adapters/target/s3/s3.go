@@ -186,6 +186,7 @@ func (t *Target) client(ref ports.TargetRef) (*minio.Client, error) {
 		transport, err = t.proxiedTransport(ref.Proxies)
 	} else {
 		transport, err = t.sharedTransport(secure)
+		transport = observing{inner: transport}
 	}
 	if err != nil {
 		return nil, err

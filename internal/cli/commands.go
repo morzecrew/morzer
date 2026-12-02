@@ -1089,7 +1089,7 @@ func requireRemoteMode(remote bool, read remoteRead) error {
 			WithHint("a configured target is read as `backup target add --prefix-only` " +
 				"recorded it; name another with --target to read it only under the prefix")
 	}
-	if (len(read.proxies) > 0 || len(read.proxyCredentials) > 0) && read.target == "" {
+	if (len(read.proxies) > 0 || len(read.proxyCredentials) > 0 || len(read.proxyLoginFiles) > 0) && read.target == "" {
 		// A configured target goes through its own proxies.
 		return domain.Usage("--proxy needs --target").
 			WithHint("a configured target goes through the proxies `backup target add` " +
@@ -1121,6 +1121,10 @@ type remoteRead struct {
 	// 0066 decision 6).
 	proxies          []string
 	proxyCredentials []string
+
+	// proxyLoginFiles are those proxies' logins read from files, for a
+	// machine whose secret state is not readable (#492).
+	proxyLoginFiles []string
 }
 
 // bind registers the flags every reader shares beside --target, whose help
@@ -1133,6 +1137,7 @@ func (r *remoteRead) bind(f *pflag.FlagSet, verb string) {
 	f.BoolVar(&r.prefixOnly, "prefix-only", false,
 		"read --target only under the installation's prefix, for a credential limited to it")
 	bindProxies(f, &r.proxies, &r.proxyCredentials, "reach --target")
+	bindProxyLoginFiles(f, &r.proxyLoginFiles)
 }
 
 // bindProxies registers --proxy and --proxy-credentials (RFC 0066).
@@ -1146,7 +1151,11 @@ func bindProxies(f *pflag.FlagSet, proxies, logins *[]string, what string) {
 }
 
 // remoteOptions selects a target and whose backups on it a reader reads.
-func (a *App) remoteOptions(read remoteRead, creds ports.TargetCredentials) ops.TargetOptions {
+func (a *App) remoteOptions(read remoteRead, creds ports.TargetCredentials) (ops.TargetOptions, error) {
+	logins, err := readProxyLogins(read.proxyLoginFiles)
+	if err != nil {
+		return ops.TargetOptions{}, err
+	}
 	return ops.TargetOptions{
 		Options:      a.operationOptions(),
 		URL:          read.target,
@@ -1157,7 +1166,8 @@ func (a *App) remoteOptions(read remoteRead, creds ports.TargetCredentials) ops.
 
 		Proxies:          read.proxies,
 		ProxyCredentials: read.proxyCredentials,
-	}
+		ProxyLogins:      logins,
+	}, nil
 }
 
 // listRemoteBackups prints what is on a target.
@@ -1167,7 +1177,11 @@ func (a *App) listRemoteBackups(cmd *cobra.Command, read remoteRead) error {
 		return err
 	}
 
-	backups, err := ops.ListRemote(cmd.Context(), a.Deps, a.remoteOptions(read, creds))
+	target, err := a.remoteOptions(read, creds)
+	if err != nil {
+		return err
+	}
+	backups, err := ops.ListRemote(cmd.Context(), a.Deps, target)
 	if err != nil {
 		return err
 	}
@@ -1235,8 +1249,12 @@ func (a *App) verifyRemoteBackups(cmd *cobra.Command, id string, read remoteRead
 		return err
 	}
 
+	target, err := a.remoteOptions(read, creds)
+	if err != nil {
+		return err
+	}
 	result, err := ops.VerifyRemote(cmd.Context(), a.Deps, ops.FetchOptions{
-		TargetOptions: a.remoteOptions(read, creds),
+		TargetOptions: target,
 		BackupID:      id,
 	})
 	if err != nil {

@@ -299,6 +299,8 @@ prunes again.
 | `--valid-for` | How long the document stays valid, at least `1m`. Default `168h`. |
 | `--recipient` | An age recipient to encrypt to as well, such as the authority's own. Repeat for several. |
 | `--credentials-file` | The target's credentials, as `fleet ls` takes them. |
+| `--proxy` | Reach the target through this proxy; repeat it for fallbacks. See [through a proxy](#through-a-proxy). |
+| `--proxy-credentials-file` | A file holding `user:password` for the `--proxy` at the same position. |
 | `--dry-run` | Everything but the writes. |
 
 ### state ls
@@ -335,6 +337,19 @@ decrypted with `--identity`, the authority's age identity. `--json` carries
 them in `data.facts`, with the row's `row_published_at`. A row older than a day
 is said to be stale on stderr: a bucket writer who puts back an older row with
 its own facts passes every check, and its age is how that shows.
+
+### Through a proxy
+
+`state publish`, `state ls` and `state facts`, like `fleet ls`, take `--proxy`:
+the target is reached only through the proxies named, `socks5h://`,
+`socks5://` or `http://`, tried in order and never directly, as a machine's
+`sync.proxy` is. An authority has no secret state to name a login in, so
+`--proxy-credentials-file` names a file holding `user:password` for the
+`--proxy` at the same position, read as `--credentials-file` is: a
+`/proc/self/fd/N` path keeps the password off the command line. Give one per
+`--proxy`, an empty file for none. `--json` names the proxy that carried the
+last request by its position, as [`proxy`](output-modes.md#every-report-goes-through-the-mode),
+never its address.
 
 ## Facts
 

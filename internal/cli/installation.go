@@ -241,6 +241,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 		prefixOnly      bool
 		proxies         []string
 		proxyLogins     []string
+		proxyLoginFiles []string
 		mode            string
 		installUnits    bool
 	)
@@ -284,7 +285,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 				return domain.Usage("--prefix-only needs --target").
 					WithHint("it says how to read the target the backup is on")
 			}
-			if (len(proxies) > 0 || len(proxyLogins) > 0) && targetURL == "" {
+			if (len(proxies) > 0 || len(proxyLogins) > 0 || len(proxyLoginFiles) > 0) && targetURL == "" {
 				return domain.Usage("--proxy needs --target").
 					WithHint("it says how to reach the target the backup is on")
 			}
@@ -330,7 +331,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 				found, err := readBackupIdentity(cmd.Context(), app, id, identity, remoteRead{
 					target: targetURL, credentialsFile: credentialsFile,
 					installation: installation, prefixOnly: prefixOnly,
-					proxies: proxies, proxyCredentials: proxyLogins,
+					proxies: proxies, proxyCredentials: proxyLogins, proxyLoginFiles: proxyLoginFiles,
 				})
 				if err != nil {
 					return err
@@ -403,6 +404,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 	cmd.Flags().BoolVar(&prefixOnly, "prefix-only", false,
 		"read --target only under the installation's prefix, for a credential limited to it")
 	bindProxies(cmd.Flags(), &proxies, &proxyLogins, "reach --target")
+	bindProxyLoginFiles(cmd.Flags(), &proxyLoginFiles)
 	cmd.Flags().StringVar(&mode, "mode", "",
 		"dev rebuilds as a sandbox, which also drops the export's backup "+
 			"targets. Omitted keeps whatever the export was; a sandbox can never "+
@@ -433,7 +435,11 @@ func readBackupIdentity(
 	if err != nil {
 		return ops.BackupExport{}, err
 	}
-	return ops.ExportFromRemoteBackup(ctx, app.Deps, app.remoteOptions(read, creds), backupID, identity)
+	target, err := app.remoteOptions(read, creds)
+	if err != nil {
+		return ops.BackupExport{}, err
+	}
+	return ops.ExportFromRemoteBackup(ctx, app.Deps, target, backupID, identity)
 }
 
 // printImportNextSteps says what an operator must do next, and the one thing

@@ -563,12 +563,20 @@ func newRootCommand(app *App) *cobra.Command {
 			if err := app.setup(cmd.Context()); err != nil {
 				return err
 			}
+			if app.json != nil {
+				// The --json envelope names the proxy that carried the
+				// last request to a target, by position (#492).
+				presenter := app.json
+				cmd.SetContext(ports.WithProxyObserver(cmd.Context(), func(position int, _ string, _ bool) {
+					presenter.Proxied(position)
+				}))
+			}
 			if app.Flags.verbose && app.log != nil {
 				// Which proxy carried each new connection to a target,
 				// at the verbose level only (RFC 0066 decision 17).
 				log := app.log
 				cmd.SetContext(ports.WithProxyObserver(cmd.Context(), func(position int, proxyURL string, reused bool) {
-					if !reused {
+					if !reused && position > 0 {
 						log.Debug("reached a backup target through a proxy", "proxy", proxyURL, "position", position)
 					}
 				}))

@@ -853,6 +853,7 @@ Lists backups, newest first.
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 | `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
+| `--proxy-credentials-file` | Or a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, for a machine whose secret state is not readable: a `/proc/self/fd/N` path keeps it off the command line. Repeat once per `--proxy`, an empty file for none; not beside `--proxy-credentials`. |
 
 ### backup target
 
@@ -900,6 +901,7 @@ bucket is one you should be able to look at before it overwrites a database.
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 | `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
+| `--proxy-credentials-file` | Or a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, for a machine whose secret state is not readable: a `/proc/self/fd/N` path keeps it off the command line. Repeat once per `--proxy`, an empty file for none; not beside `--proxy-credentials`. |
 
 ### backup verify
 
@@ -930,6 +932,7 @@ the target it is given, unless `--installation` names one.
 | `--prefix-only` | Read `--target` only under the installation's prefix, for a credential limited to it. It narrows a configured target too; without it, a configured target is read as it was added. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 | `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://` or `http://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
+| `--proxy-credentials-file` | Or a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, for a machine whose secret state is not readable: a `/proc/self/fd/N` path keeps it off the command line. Repeat once per `--proxy`, an empty file for none; not beside `--proxy-credentials`. |
 
 ## restore
 
