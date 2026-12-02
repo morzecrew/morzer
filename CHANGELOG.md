@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A desired-state document can name the release its machine installs from
+  its channel, or stop the update timer with `hold: true`, where
+  `sync.allow_release` is `gated`, keeping the timer's gate, or `ungated`.
+  The row's `sync.release` reports it; a machine before 0.21.0 refuses the
+  document whole.
+
 - `state publish`, `state ls`, `state facts`, `fleet ls` and `fleet publish`
   take `--proxy`, as the backup readers do, and every command reaching a target
   named with `--target` takes `--proxy-credentials-file`, a login per proxy read

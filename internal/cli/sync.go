@@ -148,4 +148,13 @@ func printSyncStatus(w io.Writer, r ops.SyncStatusReport) {
 	if !r.LastReached.IsZero() {
 		line("reached", at(r.LastReached))
 	}
+	if r.AllowRelease != "" && r.AllowRelease != domain.AllowReleaseOff {
+		line("releases", "may be named by the authority ("+r.AllowRelease+")")
+	}
+	if rel := r.Release; rel != nil {
+		line("release", fmt.Sprintf("document %d at %s: %s", rel.Serial, at(rel.At), rel.Describe()))
+		if rel.Message != "" {
+			fmt.Fprintf(w, "%-12s %s\n", "", rel.Message)
+		}
+	}
 }

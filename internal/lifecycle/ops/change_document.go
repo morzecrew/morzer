@@ -49,8 +49,25 @@ func (c ConfigChange) IsEmpty() bool {
 // key, a list or a map where a value goes, a null, a tag, an anchor or an
 // alias is refused, each with its line.
 func ParseConfigChange(data []byte) (ConfigChange, error) {
-	change, _, err := parseChangeDocument(data, nil)
+	change, _, err := parseChangeDocument(data, nil, false)
 	return change, err
+}
+
+// ParseDesiredStateBody reads what an authority publishes for one
+// installation: a change document's body, which may also name the release
+// (RFC 0068 §5.1), with no envelope, since `state publish` writes that.
+func ParseDesiredStateBody(data []byte) (*DesiredRelease, ConfigChange, error) {
+	var env DesiredStateEnvelope
+	change, _, err := parseChangeDocument(data, &env, false)
+	return env.Release, change, err
+}
+
+// DesiredRelease is a document's `release` section: a version its machine
+// installs from its own channel, or a hold on the update timer (RFC 0068
+// §5.1). Exactly one of the two.
+type DesiredRelease struct {
+	Version string
+	Hold    bool
 }
 
 // DesiredStateEnvelope is what a desired-state document says about itself,
@@ -63,6 +80,9 @@ type DesiredStateEnvelope struct {
 	Serial       int64
 	IssuedAt     time.Time
 	ExpiresAt    time.Time
+
+	// Release is the document's `release` section, nil when it has none.
+	Release *DesiredRelease
 }
 
 // ParseDesiredState reads a decrypted desired-state document: the envelope,
@@ -70,7 +90,7 @@ type DesiredStateEnvelope struct {
 // rules. Every envelope field is required.
 func ParseDesiredState(data []byte) (DesiredStateEnvelope, ConfigChange, error) {
 	var env DesiredStateEnvelope
-	change, seen, err := parseChangeDocument(data, &env)
+	change, seen, err := parseChangeDocument(data, &env, true)
 	if err != nil {
 		return env, change, err
 	}
@@ -91,9 +111,10 @@ func ParseDesiredState(data []byte) (DesiredStateEnvelope, ConfigChange, error) 
 	return env, change, nil
 }
 
-// parseChangeDocument walks a document's top level. With env, the envelope
-// keys are read into it; without, they are unknown sections like any other.
-func parseChangeDocument(data []byte, env *DesiredStateEnvelope) (ConfigChange, map[string]bool, error) {
+// parseChangeDocument walks a document's top level. With env, a `release`
+// section is read into it, and with envelope the envelope keys are too;
+// without, each is an unknown section like any other.
+func parseChangeDocument(data []byte, env *DesiredStateEnvelope, envelope bool) (ConfigChange, map[string]bool, error) {
 	change := ConfigChange{}
 	seen := map[string]bool{}
 	if len(data) > ChangeDocumentLimit {
@@ -140,19 +161,86 @@ func parseChangeDocument(data []byte, env *DesiredStateEnvelope) (ConfigChange, 
 			}
 		case "unset":
 			change.Unset, err = unsetLists(entry.Value)
+		case "release":
+			if env == nil {
+				return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
+					WithHint("a release is named by the authority's desired-state document, " +
+						"on a machine whose operator set sync.allow_release")
+			}
+			env.Release, err = readRelease(entry.Value)
 		default:
-			if env != nil && isEnvelopeKey(key) {
+			if envelope && isEnvelopeKey(key) {
 				err = readEnvelope(env, key, entry.Value)
 				break
 			}
+			hint := "the sections are settings, parameters, secrets and unset"
+			if env != nil {
+				hint = "the sections are settings, parameters, secrets, unset and release"
+			}
 			return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
-				WithHint("the sections are settings, parameters, secrets and unset")
+				WithHint("%s", hint)
 		}
 		if err != nil {
 			return change, seen, err
 		}
 	}
 	return change, seen, nil
+}
+
+// readRelease reads a `release` section: exactly one of a version, which is
+// a semver, or `hold: true`. A document without `release` is what lifts a
+// hold, so `hold: false` is not a second way to say it.
+func readRelease(node ast.Node) (*DesiredRelease, error) {
+	m, err := mappingOf(node, "release")
+	if err != nil {
+		return nil, err
+	}
+	rel := &DesiredRelease{}
+	seen := map[string]bool{}
+	var entries []*ast.MappingValueNode
+	if m != nil {
+		entries = m.Values
+	}
+	for _, entry := range entries {
+		key, err := keyOf(entry)
+		if err != nil {
+			return nil, err
+		}
+		if seen[key] {
+			return nil, lineError(entry.Key, "release.%s appears twice", key)
+		}
+		seen[key] = true
+		switch key {
+		case "version":
+			text, ok := scalarText(entry.Value)
+			if !ok {
+				return nil, lineError(entry.Value, "release.version is not a single value")
+			}
+			v, err := domain.ParseVersion(text)
+			if err != nil {
+				return nil, lineError(entry.Value, "release.version %q is not a version", text)
+			}
+			// Equality ignores build metadata, so 1.3.0+local would
+			// read as the installed 1.3.0.
+			if v.Metadata() != "" {
+				return nil, lineError(entry.Value, "release.version %q carries build metadata", text)
+			}
+			rel.Version = v.String()
+		case "hold":
+			if b, ok := entry.Value.(*ast.BoolNode); !ok || !b.Value || b.GetToken().Value != "true" {
+				return nil, lineError(entry.Value, "release.hold is only ever true").
+					WithHint("a document without release lifts a hold")
+			}
+			rel.Hold = true
+		default:
+			return nil, lineError(entry.Key, "release.%s is not a key release takes", key).
+				WithHint("release takes version or hold")
+		}
+	}
+	if seen["version"] == seen["hold"] {
+		return nil, lineError(node, "release holds exactly one of version or hold")
+	}
+	return rel, nil
 }
 
 func isEnvelopeKey(key string) bool {

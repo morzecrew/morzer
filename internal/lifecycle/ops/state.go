@@ -52,8 +52,9 @@ type StatePublishOptions struct {
 	InstallationID string
 
 	// Document is the change the authority sends: a change document's
-	// sections, without the envelope this command adds. It is cumulative,
-	// every value the authority manages for the installation (decision 24).
+	// sections, and the release it names if any (RFC 0068), without the
+	// envelope this command adds. It is cumulative, every value the
+	// authority manages for the installation (decision 24).
 	Document []byte
 
 	// Signer signs with the authority's key.
@@ -123,7 +124,10 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		return report, domain.Usage("the roster lists %s %s without a key", opts.Product, opts.InstallationID).
 			WithHint("add the key its row signs with: `morzer fleet publish --dry-run --json` on that machine prints it")
 	}
-	if _, err := ParseConfigChange(opts.Document); err != nil {
+	// A desired-state body, which may name the release (RFC 0068): the
+	// machine judges it against sync.allow_release, and the authority
+	// cannot know that setting from here.
+	if _, _, err := ParseDesiredStateBody(opts.Document); err != nil {
 		return report, err
 	}
 	for _, r := range opts.Recipients {

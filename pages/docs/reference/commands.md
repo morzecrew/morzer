@@ -337,6 +337,11 @@ whatever it came from, a local path included. `rollback` is how a machine goes
 back, and `--allow-older` installs an older release on purpose. See [never
 older](../operating/updating.md#never-older).
 
+While the authority's document holds the release or names one, `update` still
+runs: a hold binds the update timer, not a person. Its journal records what the
+document said, `authority_release=hold` or the version. See
+[naming the release](desired-state.md#naming-the-release).
+
 `--check` and `--stage` are alternatives, and both stop short of installing.
 See [following a channel](../operating/updating.md#following-a-channel) for what
 staging leaves behind and what a poll costs.

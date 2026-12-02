@@ -46,6 +46,9 @@ type syncRig struct {
 	// write puts one object where the machine reads: a file under offsite,
 	// unless a test points the machine at another target.
 	write func(t *testing.T, key string, data []byte)
+
+	// registry is the channel's, on a rig that follows one.
+	registry *fakeRegistry
 }
 
 func newSyncRig(t *testing.T) *syncRig {

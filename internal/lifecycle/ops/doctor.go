@@ -207,6 +207,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkStagedInputs(),
 		d.checkSync(inst),
 		d.checkSyncHint(inst),
+		d.checkSyncRelease(inst),
 	)
 	if d.DiskEncrypted != nil {
 		checks = append(checks, d.checkDiskEncryption(inst))
@@ -889,6 +890,43 @@ func (d *Deps) checkSync(inst domain.Installation) preflight.Check {
 					"desired-state document %d expires at %s, within a day", a.Serial, a.ExpiresAt.Format(time.RFC3339))
 			}
 			return preflight.OK("document %d applied", a.Serial)
+		},
+	}
+}
+
+// checkSyncRelease reports the release the authority names (RFC 0068): a hold
+// in force while a newer release is staged, which keeps the machine off it
+// (§5.9), and a hold or a pending release that lapsed with its document,
+// after which the update timer decides again (decision 21).
+func (d *Deps) checkSyncRelease(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "sync.release",
+		Category:    preflight.CategoryConfig,
+		Description: "the release the authority names",
+		Run: func(ctx context.Context) events.CheckResult {
+			s, r, now := inst.Sync, inst.Sync.Release, d.now()
+			switch {
+			case r == nil:
+				return preflight.OK("no document names this machine's release")
+			case !s.AllowsRelease():
+				return preflight.OK("sync.allow_release is off, so the update timer decides")
+			case !s.ReleaseInForce(now) && (r.State == domain.ReleaseHeld || r.State == domain.ReleasePending):
+				return preflight.Warn("the authority's next document decides; until then the update timer does",
+					"the authority's %s lapsed with document %d", r.Describe(), r.Serial)
+			case r.Hold && s.ReleaseInForce(now):
+				candidate, err := d.State.UpdateCandidate(ctx)
+				if err != nil {
+					return preflight.Warn("check the state directory",
+						"the update candidate cannot be read (%s), so whether the hold keeps a release back is unknown",
+						domain.AsError(err).Message)
+				}
+				if candidate.IsStaged() {
+					return preflight.Warn(fmt.Sprintf("`morzer update --to %s` installs it here; a document "+
+						"without the hold lifts it", candidate.Version),
+						"the authority holds this machine's release while %s is staged", candidate.Version)
+				}
+			}
+			return preflight.OK("document %d: %s", r.Serial, r.Describe())
 		},
 	}
 }

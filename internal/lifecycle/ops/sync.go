@@ -78,6 +78,10 @@ type SyncReport struct {
 	// Facts is the facts run that followed the document's change, which
 	// the envelope carries beside the report.
 	Facts *FactsRun `json:"-"`
+
+	// Release is what became of the release the document in force names,
+	// when it names one and the cycle judged it (RFC 0068).
+	Release *domain.SyncRelease `json:"release,omitempty"`
 }
 
 // errSyncStale stops a document a concurrent cycle has applied first.
@@ -102,6 +106,7 @@ type fetchedDocument struct {
 	digest    string
 	expiresAt domain.Time
 	change    ConfigChange
+	release   *DesiredRelease
 }
 
 // SyncNow runs one cycle, and publishes the fleet row when its outcome is news
@@ -113,12 +118,18 @@ func SyncNow(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error)
 		last = inst.Sync.LastFetch.Result
 	}
 	report, err := syncCycle(ctx, d, opts)
+	// A release the document in force left pending is tried on every tick,
+	// one the hint skipped included, unless this cycle judged one already.
+	releaseNews := false
+	if err == nil && report.Release == nil {
+		report.Release, releaseNews, err = d.retryRelease(ctx, opts)
+	}
 	// A failure of the machine's own records nothing, so it changes no row.
 	recorded := report.Result != domain.SyncFailed || report.Step != ""
 	// Every `ok` applied a new serial, even one whose values were in force.
 	news := report.Result != last || report.Step != "" || report.Result == domain.SyncOK
-	news = news && recorded
-	if report.Result != "" && news && !opts.DryRun && report.Skipped == "" {
+	news = news && recorded && report.Result != "" && report.Skipped == ""
+	if (news || releaseNews) && !opts.DryRun {
 		d.publishSyncOutcome(ctx)
 	}
 	return report, err
@@ -281,6 +292,17 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		return report, d.recordFetch(ctx, inst, opts, now, outcome, via())
 	}
 
+	// Judged, and staged, before the configuration, so names only the
+	// named release manages wait for it as pending values (RFC 0068
+	// decision 13).
+	verdict, err := d.judgeRelease(ctx, inst, doc.release, opts)
+	if err != nil {
+		return SyncReport{}, err
+	}
+	if verdict != nil {
+		stamp(verdict, domain.SyncRelease{Serial: doc.serial, AuthorityKeyID: keyID, Digest: doc.digest}, now)
+	}
+
 	run, err := d.runChange(ctx, opts.Options, doc.change, changeExtras{
 		sort: func(ctx context.Context, rel domain.Release, hasRel bool) (*stagedNames, error) {
 			return d.sortManaged(ctx, rel, hasRel, doc.change)
@@ -300,6 +322,20 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			}
 			after.Sync.LastFetch = &domain.SyncFetch{At: now, Result: domain.SyncOK, Proxy: via()}
 			after.Sync.LastReached = now
+			// What the document says of the release commits with its
+			// serial; one without `release` lifts what an earlier one
+			// said (decision 21).
+			after.Sync.Release = nil
+			if verdict != nil {
+				v := *verdict
+				if !after.Sync.AllowsRelease() && v.Class != domain.ReleaseNotAllowed {
+					v.State, v.Class, v.Cause, v.Message = domain.ReleaseRefused, domain.ReleaseNotAllowed, "", ""
+				}
+				// What commits is what the cycle reports and installs.
+				verdict = &v
+				recorded := v
+				after.Sync.Release = &recorded
+			}
 			return nil
 		},
 		desiredState: &domain.AttestedDesiredState{
@@ -347,7 +383,15 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		return report, errors.Join(err, recordErr)
 	}
 	report.NoChange, report.DryRun = run.noChange, opts.DryRun
-	return report, nil
+	report.Release = verdict
+	installed, err := d.releaseCycle(ctx, opts, verdict)
+	if installed != nil && installed != verdict {
+		report.Release = installed
+		if _, recordErr := d.recordRelease(ctx, cfg.Authority, opts, *installed); recordErr != nil {
+			err = errors.Join(err, recordErr)
+		}
+	}
+	return report, err
 }
 
 // fetchDesiredState is §5.8's steps 1 to 3: the newest complete pair, verified,
@@ -450,7 +494,7 @@ func (d *Deps) fetchDesiredState(
 				env.Product, env.Installation, env.Serial),
 		}
 	}
-	doc.change, doc.expiresAt = change, domain.NewTime(env.ExpiresAt)
+	doc.change, doc.expiresAt, doc.release = change, domain.NewTime(env.ExpiresAt), env.Release
 	if !now.Before(env.ExpiresAt) {
 		return doc, "", &syncRefusal{
 			result: domain.SyncExpired, step: "check", class: string(domain.SyncExpired),
@@ -781,6 +825,11 @@ type SyncStatusReport struct {
 	Refused        *domain.SyncDocument `json:"refused,omitempty"`
 	LastFetch      *domain.SyncFetch    `json:"last_fetch,omitempty"`
 	LastReached    domain.Time          `json:"last_reached,omitzero"`
+
+	// AllowRelease and Release are whether a document may name the
+	// release, and what became of the one the applied document named.
+	AllowRelease string              `json:"allow_release"`
+	Release      *domain.SyncRelease `json:"release,omitempty"`
 }
 
 // SyncStatus reads what sync last did. It changes nothing.
@@ -794,11 +843,24 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		Enabled: s.Enabled, Target: s.Target, AuthorityKeyID: domain.MinisignKeyID(s.Authority),
 		Interval: s.SyncInterval().String(),
 		Applied:  s.Applied, Refused: s.Refused, LastFetch: s.LastFetch, LastReached: s.LastReached,
+		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,
 	}, nil
 }
 
-// Summary is the cycle's outcome in one line.
+// Summary is the cycle's outcome in one line, and the named release's.
 func (r SyncReport) Summary() string {
+	line := r.documentSummary()
+	switch rel := r.Release; {
+	case rel == nil:
+	case rel.State == domain.ReleasePending && rel.Cause == "" && r.DryRun:
+		line += "; would stage and install release " + rel.Version
+	default:
+		line += "; " + rel.Describe()
+	}
+	return line
+}
+
+func (r SyncReport) documentSummary() string {
 	switch {
 	case r.Skipped != "":
 		return r.Skipped + "; skipping this tick"
