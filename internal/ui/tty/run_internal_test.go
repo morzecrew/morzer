@@ -119,6 +119,76 @@ func TestAViewThatFailsHandsOnWhatItDidNotDraw(t *testing.T) {
 	}
 }
 
+// drawnOn waits, a bounded time, for the view to have drawn want.
+func drawnOn(t *testing.T, s *screen, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(s.String(), want) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the view never drew %q:\n%s", want, s.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// failingFirstView makes the first view's program quit when told, and then
+// keeps its failure from being known until released: the window between a
+// view ending and the loop learning it failed.
+func failingFirstView(t *testing.T) (quit func(), exited <-chan struct{}, fail func()) {
+	t.Helper()
+	var programs atomic.Int32
+	q, x, f := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	runProgram = func(p *tea.Program) (tea.Model, error) {
+		if programs.Add(1) != 1 {
+			return p.Run()
+		}
+		go func() {
+			<-q
+			p.Quit()
+		}()
+		m, _ := p.Run()
+		close(x)
+		<-f
+		return m, errors.New("the terminal went away")
+	}
+	t.Cleanup(func() { runProgram = (*tea.Program).Run })
+	return func() { close(q) }, x, func() { close(f) }
+}
+
+// An event sent as the view fails, after it stopped taking events and before
+// its failure is known, is handed on rather than lost (#496).
+func TestAnEventSentAsTheViewFailsIsHandedOn(t *testing.T) {
+	quit, exited, fail := failingFirstView(t)
+	bus := events.NewBus()
+	var out screen
+	var fallback seen
+
+	Run(Options{
+		Output:           &out,
+		Input:            idleInput(t),
+		Theme:            theme.New(false, false),
+		Subscribe:        func(s events.Sink) func() { return bus.Subscribe(s) },
+		Fallback:         &fallback,
+		OnDisplayFailure: func(error) {},
+	}, func() {
+		bus.Publish(events.OperationStarted("op-1", domain.OpTypeUpdate, "update demo", []string{"pull", "start"}, false))
+		drawnOn(t, &out, "update demo")
+		quit()
+		<-exited
+		bus.Publish(events.Message(events.LevelWarn, "a warning as the view failed"))
+		// Time for the loop to reach the warning while the failure is
+		// not yet known. The view hands it on whatever the timing; the
+		// pause is what lets a loop that checks before sending lose it.
+		time.Sleep(50 * time.Millisecond)
+		fail()
+		bus.Publish(events.OperationFinished("op-1", domain.OpTypeUpdate, domain.StatusSucceeded, time.Millisecond, nil))
+	})
+
+	if !fallback.has(events.KindMessage, "a warning as the view failed") {
+		t.Errorf("the warning sent as the view failed was lost: %+v", fallback.events)
+	}
+}
+
 // A view stalled through a step that prints a great deal keeps a bounded
 // queue: old output lines go, and every boundary, warning and outcome stays,
 // with the newest lines and the newest progress (#496).

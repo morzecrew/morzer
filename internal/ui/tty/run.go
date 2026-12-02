@@ -155,6 +155,26 @@ func show(opts Options, q *queue, handOver func(error)) {
 			opts.Fallback.Handle(e)
 		}
 	}
+	// send hands e to the view and reports whether the view took it.
+	// Send returns without delivering once the view's context is
+	// cancelled, which its shutdown does before its failure is known, so
+	// that is settled once the view has ended rather than by a check made
+	// before sending.
+	send := func(e events.Event) bool {
+		taken := make(chan struct{})
+		program.Send(eventMsg{event: e, taken: taken})
+		select {
+		case <-taken:
+			return true
+		case <-done:
+			select {
+			case <-taken:
+				return true
+			default:
+				return false
+			}
+		}
+	}
 
 	start()
 	finished := false // the current program's operation has finished
@@ -184,7 +204,9 @@ func show(opts Options, q *queue, handOver func(error)) {
 		if e.Kind == events.KindOperationFinished {
 			finished = true
 		}
-		program.Send(eventMsg{event: e})
+		if !send(e) && failed.Load() {
+			handOn(e)
+		}
 	}
 	program.Quit()
 	<-done
