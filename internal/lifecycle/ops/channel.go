@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -320,14 +321,23 @@ func (d *Deps) stageUnderLock(
 // transientStaging reports a staging failure that is the transport's or this
 // machine's own: a registry that could not be reached or answered with a
 // server error, a download cut off, retries spent on either (the HTTPS
-// source keeps the cause), a store this machine could not write, or a
-// context that ended. Every other failure is the artifact's, and recorded.
-// Enumerated this way round so a kind nobody listed keeps the refusal it
-// always had, rather than a bundle downloaded every tick.
+// source keeps the cause), a download cancelled, a store this machine could
+// not write, whether atomicfs says so or the extraction's own write failed
+// on a full, read-only or failing disk, or a context that ended. Every other
+// failure is the artifact's, and recorded. Enumerated this way round so a
+// kind nobody listed keeps the refusal it always had, rather than a bundle
+// downloaded every tick.
 func transientStaging(err error) bool {
-	return errors.Is(err, domain.ErrRuntime) || errors.Is(err, domain.ErrInternal) ||
-		errors.Is(err, domain.ErrInstallation) ||
-		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	for _, kind := range []error{
+		domain.ErrRuntime, domain.ErrInternal, domain.ErrInstallation, domain.ErrInterrupted,
+		context.Canceled, context.DeadlineExceeded,
+		syscall.ENOSPC, syscall.EDQUOT, syscall.EROFS, syscall.EIO,
+	} {
+		if errors.Is(err, kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastSeenUpstream is what this machine has already decided about.

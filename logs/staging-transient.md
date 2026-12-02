@@ -72,3 +72,17 @@ evidence: internal/lifecycle/ops/channel.go:281
 action: decided
 proposal: UNLISTED — a staging failure of the transport or of this machine is not recorded as a refusal, and the next poll fetches again
 ```
+
+## Review, 2026-12-02
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-02T15:32:09Z
+attempt: 1
+claim: Decision 1 listed the transport's and this machine's failures by domain kind, and two do not arrive as those kinds. The HTTPS source returns domain.Interrupted when its retry backoff is cancelled, and atomicfs wraps a failed write of an extracted file as ValidationError, keeping the OS error as its cause, so a full disk was recorded as a refused release. Decided: ErrInterrupted joins the list, and so do ENOSPC, EDQUOT, EROFS and EIO anywhere in the chain; ENOENT does not, since a file the bundle lacks is the artifact's.
+evidence: internal/lifecycle/ops/channel.go:334
+action: decided
+proposal: UNLISTED — a staging failure that is a cancelled download, or a full, over-quota, read-only or failing disk, is not recorded as a refusal
+```

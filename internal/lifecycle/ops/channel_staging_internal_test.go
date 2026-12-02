@@ -3,6 +3,8 @@ package ops
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,6 +26,12 @@ func TestOnlyTheArtifactsFailuresAreRecordedAsRefusals(t *testing.T) {
 		{name: "this machine's own failure", err: domain.Internal(nil, "cannot create the download file"), transient: true},
 		{name: "a context that ended", err: fmt.Errorf("fetch: %w", context.DeadlineExceeded), transient: true},
 		{name: "a cancelled one", err: fmt.Errorf("fetch: %w", context.Canceled), transient: true},
+		{name: "a download cancelled in its retry backoff", err: domain.Interrupted("download of x was cancelled"), transient: true},
+		{name: "a full disk while extracting", err: diskError(syscall.ENOSPC), transient: true},
+		{name: "a quota spent while extracting", err: diskError(syscall.EDQUOT), transient: true},
+		{name: "a read-only store", err: diskError(syscall.EROFS), transient: true},
+		{name: "a disk that failed", err: diskError(syscall.EIO), transient: true},
+		{name: "a file the bundle does not have", err: diskError(syscall.ENOENT)},
 		{name: "a signature that does not verify", err: domain.ValidationError(nil, "the signature does not verify")},
 		{name: "a digest that does not match", err: domain.ValidationError(domain.ErrDigestMismatch, "the channel published 1.3.0 again")},
 		{name: "a release the registry does not have", err: domain.ValidationError(domain.ErrReleaseNotFound, "no artifact")},
@@ -35,4 +43,10 @@ func TestOnlyTheArtifactsFailuresAreRecordedAsRefusals(t *testing.T) {
 			assert.Equal(t, tc.transient, transientStaging(tc.err))
 		})
 	}
+}
+
+// diskError is a failure to write an extracted file, as atomicfs wraps one.
+func diskError(errno syscall.Errno) error {
+	return domain.ValidationError(&fs.PathError{Op: "write", Path: "manifest.yaml", Err: errno},
+		"cannot write %q from the archive", "manifest.yaml")
 }
