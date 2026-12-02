@@ -304,6 +304,13 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 			}
 		}
 		if opts.Unattended {
+			// An index record that cannot be read is this machine's own
+			// failure, refused as such, and never a held index.
+			if opts.named != nil && len(inst.Policy.SigningKeys) > 0 {
+				if _, err := d.channelIndexRecords(); err != nil {
+					return err
+				}
+			}
 			if err := d.refuseHeldForIndex(ctx, staged, opts.Channel); err != nil {
 				// Only the index's own refusal is index-expired; a
 				// state that cannot be read is a preflight refusal.

@@ -260,6 +260,12 @@ func (d *Deps) refuseNamedMoved(
 		inst.Sync.AllowRelease != mode {
 		return errNamedSuperseded
 	}
+	// The pre-update backup is required on this path (decision 23), and
+	// skipping it may have been set since the release was judged.
+	if inst.Policy.SkipBackupBeforeUpdate {
+		return &releaseRefusal{class: domain.ReleaseNoBackup, err: domain.ValidationError(nil,
+			"policy.skip_backup_before_update was set, so the release the authority named is not installed")}
+	}
 	ran, err := d.namedUpdateRan(ctx, doc)
 	if err != nil {
 		return err

@@ -950,3 +950,47 @@ func TestAGateDecidedUnderAnotherModeIsJudgedAgain(t *testing.T) {
 	require.NotNil(t, next.Release)
 	assert.Equal(t, domain.ReleaseGate, next.Release.Class, next.Summary())
 }
+
+// Skipping the pre-update backup set while the install waited for the lock
+// refuses it there, as no-backup: the backup is required on this path.
+func TestSkippingTheBackupBeforeTheLockRefusesTheInstall(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	skipped := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, only: domain.OpTypeUpdate, before: func() {
+		if skipped {
+			return
+		}
+		skipped = true
+		inst := installation(t, r.h)
+		inst.Policy.SkipBackupBeforeUpdate = true
+		require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.True(t, skipped)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseNoBackup, report.Release.Class, report.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+// An index record that cannot be read under the lock refuses the install as
+// this machine's own failure, preflight, and never as an expired index.
+func TestAnUnreadableIndexRecordUnderTheLockIsAPreflightRefusal(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	vendor := pinVendorKey(t, r)
+	vendor.publish(1000, vendor.release)
+	broken := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, only: domain.OpTypeUpdate, before: func() {
+		if broken {
+			return
+		}
+		broken = true
+		require.NoError(t, os.WriteFile(r.h.Deps.Paths.ChannelIndexesFile(), []byte("null\n"), 0o640))
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.True(t, broken)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleasePreflight, report.Release.Class, report.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
