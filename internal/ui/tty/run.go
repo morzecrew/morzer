@@ -44,12 +44,17 @@ type Options struct {
 	Subscribe func(events.Sink) func()
 
 	// OnDisplayFailure is called when the program cannot start, or dies
-	// mid-run. It is how the caller hands the rest of the operation back to
-	// the plain presenter.
+	// mid-run, and with nil once Run is done otherwise.
 	//
 	// It is not an error return, because a rendering fault is not an
 	// operation fault and must never reach an exit code.
 	OnDisplayFailure func(error)
+
+	// Fallback is handed every event no view drew, in order, from the
+	// moment a view failed: the queued ones as well as those that come
+	// after, so nothing is lost between the failure and the caller's next
+	// presenter, and nothing reaches both (#496).
+	Fallback events.Sink
 }
 
 // Run attaches the live view to the bus, runs work, and tears the view down.
@@ -95,6 +100,10 @@ func Run(opts Options, work func()) {
 	handOver(nil)
 }
 
+// runProgram runs a view's program: a variable so a test can make one fail
+// when it chooses, which Bubble Tea gives no way to do from outside.
+var runProgram = (*tea.Program).Run
+
 // show draws the queued events, a program for each operation, until the queue
 // is closed and empty.
 func show(opts Options, q *queue, handOver func(error)) {
@@ -115,7 +124,7 @@ func show(opts Options, q *queue, handOver func(error)) {
 		program, done = p, d
 		go func() {
 			defer close(d)
-			final, err := p.Run()
+			final, err := runProgram(p)
 			if err != nil {
 				failed.Store(true)
 				handOver(err)
@@ -140,10 +149,17 @@ func show(opts Options, q *queue, handOver func(error)) {
 		late = nil
 	}
 
+	handOn := func(e events.Event) {
+		if opts.Fallback != nil {
+			opts.Fallback.Handle(e)
+		}
+	}
+
 	start()
 	finished := false // the current program's operation has finished
 	for e, ok := q.pop(); ok; e, ok = q.pop() {
 		if failed.Load() {
+			handOn(e)
 			continue
 		}
 		if finished && e.Kind == events.KindMessage && (e.Level == events.LevelWarn || e.Level == events.LevelError) {
@@ -152,9 +168,15 @@ func show(opts Options, q *queue, handOver func(error)) {
 		}
 		if e.Kind == events.KindOperationStarted && finished {
 			// The finished view draws its last frame first, so the two
-			// never share the screen.
+			// never share the screen. Send returned once the view took
+			// the finish, so it may fail while shutting down: no view
+			// opens after one that failed.
 			<-done
 			flush()
+			if failed.Load() {
+				handOn(e)
+				continue
+			}
 			start()
 			finished = false
 		}
