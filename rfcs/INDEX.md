@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-none has work anybody can pick up. **0069** awaits its author's rulings on its
-`OPEN` decisions, and nothing is built before them. 0027 and 0031 have each shipped
+only **0069** has work anybody can pick up: it is ruled, and one PR builds it
+for 0.22.0. 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -46,8 +46,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   when an operator asks to keep them, and the Quadlet implementation with
   0023 P3.
 - **[0069 — A git repository a machine syncs and publishes through](0069-a-git-repository-a-machine-syncs-and-publishes-through.md).**
-  📝 Proposed 2026-12-03 from #491. Awaiting the author's rulings on decisions
-  7 to 11 and 19, all `OPEN`; one PR builds it once they are ruled, and not before.
+  📝 Proposed 2026-12-03 from #491 and ruled the same day, decisions 7, 8, 9,
+  11 and 19 as recommended. One PR builds it, for 0.22.0.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
