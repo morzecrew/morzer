@@ -245,9 +245,11 @@ func TestAllowReleaseNeedsAKeyTheChannelAndConsent(t *testing.T) {
 		"no channel":          func(i *domain.Installation) { i.Update.Channel = "" },
 		"no consent to check": func(i *domain.Installation) { i.Update.Check = false },
 	} {
-		err := inst(mutate).Validate()
-		require.Error(t, err, name)
-		assert.Contains(t, err.Error(), "sync.allow_release", name)
+		t.Run(name, func(t *testing.T) {
+			err := inst(mutate).Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "sync.allow_release")
+		})
 	}
 }
 
