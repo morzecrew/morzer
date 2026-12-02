@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -993,4 +994,41 @@ func TestAnUnreadableIndexRecordUnderTheLockIsAPreflightRefusal(t *testing.T) {
 	require.NotNil(t, report.Release)
 	assert.Equal(t, domain.ReleasePreflight, report.Release.Class, report.Summary())
 	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+// A download the registry fails while the cycle stages the named release is
+// this machine's to retry, not the vendor refusing it: the release is
+// pending, unreachable, and the next tick stages it again (#502).
+func TestANamedReleaseWhoseDownloadFailedIsStagedAgainAtTheNextTick(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	r.registry.mu.Lock()
+	r.registry.blobStatus = http.StatusServiceUnavailable
+	r.registry.mu.Unlock()
+
+	r.publish(t, 40, "release:\n  version: 1.3.0\nparameters:\n  log_level: debug\n")
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleasePending, report.Release.State, report.Summary())
+	assert.Equal(t, domain.ReleaseUnreachable, report.Release.Cause)
+	candidate, err := r.h.Deps.State.UpdateCandidate(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, candidate.Refused, "the failed download was remembered as a refusal")
+
+	// The next tick, with nothing newer published, stages it: the update
+	// then refuses it for the value only 1.3.0 reads, which document 40,
+	// published before it was staged, could not give.
+	r.registry.mu.Lock()
+	r.registry.blobStatus = 0
+	r.registry.mu.Unlock()
+	again := r.syncOK(t)
+	assert.Equal(t, domain.SyncCurrent, again.Result)
+	require.NotNil(t, again.Release, "the tick did not try the pending release")
+	assert.Equal(t, domain.ReleasePreflight, again.Release.Class, again.Summary())
+	candidate, err = r.h.Deps.State.UpdateCandidate(context.Background())
+	require.NoError(t, err)
+	assert.True(t, candidate.IsStaged(), "the next tick did not stage the release again")
+
+	r.publish(t, 41, namesRelease("1.3.0"))
+	assert.Equal(t, domain.ReleaseInstalled, r.syncOK(t).Release.State)
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
 }

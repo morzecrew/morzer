@@ -319,6 +319,10 @@ func withoutCredentials(err error, target string) error {
 
 type retryable struct{ error }
 
+// Unwrap keeps the failure's own kind reachable through the retries spent on
+// it, so a caller tells a server that kept failing from a refusal (#502).
+func (r retryable) Unwrap() error { return r.error }
+
 func isRetryable(err error) bool {
 	var r retryable
 	return errors.As(err, &r)

@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -622,4 +623,50 @@ func TestAnUpdateCheckAsksTheChannelWhenTheRecordedSourceCannotList(t *testing.T
 		Ref: h.Release.Root, Explicit: true})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot list available versions")
+}
+
+// A blob the registry fails mid-poll is a failure of the transport, not a
+// refusal of the release: nothing is recorded, and the next poll fetches and
+// stages it (#502).
+func TestABlobTheRegistryFailsIsFetchedAgainAtTheNextPoll(t *testing.T) {
+	h, registry, _, _ := followingHarness(t)
+	ctx := context.Background()
+
+	registry.mu.Lock()
+	registry.blobStatus = http.StatusServiceUnavailable
+	registry.mu.Unlock()
+	_, err := ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, domain.ErrRuntime)
+	candidate, err := h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero(), "a failure of the transport was recorded as a refusal: %q", candidate.Refused)
+
+	registry.mu.Lock()
+	registry.blobStatus = 0
+	registry.mu.Unlock()
+	res, err := ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	assert.True(t, res.Candidate.IsStaged(), "the next poll did not fetch the release again: %s", res.Summary())
+}
+
+// A blob that does not match its digest is the artifact's own refusal, and is
+// remembered: the next poll fetches nothing.
+func TestACorruptBlobIsRememberedAndNotFetchedAgain(t *testing.T) {
+	h, registry, _, _ := followingHarness(t)
+	ctx := context.Background()
+
+	registry.mu.Lock()
+	registry.corruptBlob = true
+	registry.mu.Unlock()
+	_, err := ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.Error(t, err)
+	candidate, err := h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	require.NotEmpty(t, candidate.Refused, "a corrupt bundle was not recorded as refused")
+
+	fetched := registry.blobBytes.Load()
+	_, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	assert.Equal(t, fetched, registry.blobBytes.Load(), "a refused bundle was fetched again")
 }
