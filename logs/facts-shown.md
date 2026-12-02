@@ -293,3 +293,58 @@ proposal: ASSUMED — the command's result is built by a function of its own, an
   docs-check 52 pages, 184 checks; changelog validator 220, as before.
 
 **Drift count: 0.**
+
+## Review round 2, 2026-12-02
+
+CodeRabbit's first review of #496: 4 threads, each checked against the code
+and Bubble Tea 1.3.10 before acting.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: drift
+at: 2026-12-02T01:38:11Z
+attempt: 1
+claim: a facts run whose recording fails after a good task warns twice, once that the facts cannot be recorded and once that the previous facts stay, where the ruling has one warning
+evidence: internal/lifecycle/ops/facts.go:233
+action: decided
+proposal: ASSUMED — one warning, the recording error folded into it beside "the previous facts stay"; problem stays "the facts could not be recorded" and the operation still exits 0
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-02T01:38:11Z
+attempt: 1
+claim: after a display failure, events queued while plain output was muted are dropped, and the operator's plain output starts wherever the bus happens to be when it is unmuted, so a queued warning or outcome can vanish
+evidence: internal/ui/tty/run.go:146
+action: decided
+proposal: ASSUMED — the live view takes a fallback sink and hands it every event it did not draw, in order, from the failure on; the CLI keeps its plain presenter muted until the view returns, and the fallback is a second plain presenter on the same stream, so nothing is lost and nothing is printed twice; a package variable stands for Program.Run so a test can make a view fail when it chooses
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-02T01:38:11Z
+attempt: 1
+claim: Program.Send in Bubble Tea 1.3.10 returns once the event loop takes the message (tea.go:774), so a finished view is still shutting down when the next operation starts, and a failure while waiting for it is not seen before the next view opens beside plain output
+evidence: internal/ui/tty/run.go:156
+action: decided
+proposal: ASSUMED — the failure is checked after the wait; with one, no next view opens, and the operation's events go to the fallback
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-02T01:38:11Z
+attempt: 1
+claim: the queue between the bus and the view is unbounded, and every line a subprocess prints is an event, so a terminal stalled through an image pull or a build grows it without limit
+evidence: internal/ui/tty/run.go:188
+action: decided
+proposal: ASSUMED — at most 256 step output lines are queued; past that the oldest queued line is dropped, since the view shows only the last 3 lines of a step and a step boundary clears them; a queued progress event is replaced by the next one for the same step; every other event, operation and step boundaries, warnings and outcomes among them, is always kept; no marker for dropped lines, since what the view shows once it catches up is the same newest lines
+```
+
+**Drift count: 1.**
