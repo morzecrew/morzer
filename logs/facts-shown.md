@@ -348,3 +348,25 @@ proposal: ASSUMED — at most 256 step output lines are queued; past that the ol
 ```
 
 **Drift count: 1.**
+
+## Round 2 built, 2026-12-02
+
+- **Red first.** One warning on a failed record: red, two warnings. A view
+  that fails while shutting down, made to fail through the `runProgram`
+  variable: red on the old loop, which opened a second view and drew the
+  next operation beside plain output, and dropped the queued warning. The
+  fallback assertions are written against the new `Fallback` option, so
+  their red is at compile. The bounded queue: red, 20,205 events held
+  through 20,000 lines. The stalled-terminal run through `Run` is a guard
+  that the bound keeps boundaries, the warning and the outcome; it passes on
+  the unbounded queue too.
+- **Sabotage, 6 mutations, all caught.** Two warnings again, no hand-on
+  after a failure, a view opened after a failure, dropping the oldest event
+  of any kind, no progress folding, dropping the newest line.
+- **Not tested.** The CLI keeping its plain presenter muted until the view
+  returns: no in-process test drives `runLive`, which needs a terminal.
+- **Verified.** go build and vet with no tag, docker and podman; go test
+  ./... (56 packages ok); golangci-lint 0 issues; runtimecheck 19/0;
+  docs-check 52 pages, 184 checks; log-check OK.
+
+**Drift count: 1.**
