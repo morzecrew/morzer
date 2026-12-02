@@ -380,11 +380,18 @@ func (t *Target) dialTCP(ctx context.Context, addr string) (net.Conn, error) {
 // clientConfig builds the SSH configuration, refusing anything that would
 // weaken authentication in either direction.
 func (t *Target) clientConfig(ref ports.TargetRef) (*ssh.ClientConfig, ssh.Signer, error) {
+	return ClientConfig(ref)
+}
+
+// ClientConfig is clientConfig for any target reached over SSH: an ssh://
+// backup target, and a git+ssh:// repository (RFC 0069 decision 10), which
+// pins its host key the same way and with no way around it.
+func ClientConfig(ref ports.TargetRef) (*ssh.ClientConfig, ssh.Signer, error) {
 	creds := ref.Credentials
 
 	if strings.TrimSpace(creds.PrivateKey) == "" {
 		return nil, nil, domain.BackupError(nil,
-			"the ssh backup target %s has no private key", ref).
+			"the ssh target %s has no private key", ref).
 			WithHint("put one in a secret as `private_key`, alongside `known_hosts`, " +
 				"and name it with --credentials")
 	}
@@ -406,11 +413,11 @@ func (t *Target) clientConfig(ref ports.TargetRef) (*ssh.ClientConfig, ssh.Signe
 			hint = "this key is encrypted; add `passphrase` to the same secret"
 		}
 		return nil, nil, domain.BackupError(nil,
-			"the private key for the backup target %s cannot be read", ref).
+			"the private key for the target %s cannot be read", ref).
 			WithHint("%s", hint)
 	}
 
-	callback, algorithms, err := t.hostKeyCallback(ref)
+	callback, algorithms, err := hostKeyCallback(ref)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -445,11 +452,11 @@ func (t *Target) clientConfig(ref ports.TargetRef) (*ssh.ClientConfig, ssh.Signe
 // the package comment: the harm is not that an impostor reads the backup -- it
 // cannot -- but that it can accept every push, answer every listing, and leave
 // an operator believing they have off-site backups they do not have.
-func (t *Target) hostKeyCallback(ref ports.TargetRef) (ssh.HostKeyCallback, []string, error) {
+func hostKeyCallback(ref ports.TargetRef) (ssh.HostKeyCallback, []string, error) {
 	raw := strings.TrimSpace(ref.Credentials.KnownHosts)
 	if raw == "" {
 		return nil, nil, domain.BackupError(nil,
-			"the ssh backup target %s pins no host key", ref).
+			"the ssh target %s pins no host key", ref).
 			WithHint("add `known_hosts` to the target's credentials. Get the line " +
 				"with `ssh-keyscan -p <port> <host>`, and check it against the " +
 				"host's own `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` -- " +
@@ -461,7 +468,7 @@ func (t *Target) hostKeyCallback(ref ports.TargetRef) (ssh.HostKeyCallback, []st
 	algorithms, err := pinnedAlgorithms(raw)
 	if err != nil {
 		return nil, nil, domain.BackupError(nil,
-			"the `known_hosts` value for the backup target %s is not valid", ref).
+			"the `known_hosts` value for the target %s is not valid", ref).
 			WithHint("it is a line in the format `ssh-keyscan <host>` prints: " +
 				"hostname, key type, then the key")
 	}
@@ -489,7 +496,7 @@ func (t *Target) hostKeyCallback(ref ports.TargetRef) (ssh.HostKeyCallback, []st
 	callback, err := knownhosts.New(file.Name())
 	if err != nil {
 		return nil, nil, domain.BackupError(nil,
-			"the `known_hosts` value for the backup target %s is not valid", ref).
+			"the `known_hosts` value for the target %s is not valid", ref).
 			WithHint("it is a line in the format `ssh-keyscan <host>` prints: " +
 				"hostname, key type, then the key")
 	}

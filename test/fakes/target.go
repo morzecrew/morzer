@@ -164,6 +164,22 @@ func (t *BackupTarget) DeleteObject(ctx context.Context, ref ports.TargetRef, ke
 	return blob.DeleteObject(ctx, t.store(ctx, ref), key)
 }
 
+// PutObjects writes and deletes in order, as an object store does.
+func (t *BackupTarget) PutObjects(ctx context.Context, ref ports.TargetRef, changes []ports.ObjectChange) error {
+	for _, c := range changes {
+		var err error
+		if c.Data == nil {
+			err = t.DeleteObject(ctx, ref, c.Key)
+		} else {
+			err = t.PutObject(ctx, ref, c.Key, c.Data)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Objects returns the keys currently held, sorted. For assertions about what a
 // half-finished push left behind.
 func (t *BackupTarget) Objects() []string {

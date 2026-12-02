@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -209,6 +210,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkSyncHint(inst),
 		d.checkSyncRelease(inst),
 	)
+	if inst.Sync.Git() {
+		checks = append(checks, d.checkSyncRepository(inst))
+	}
 	if d.DiskEncrypted != nil {
 		checks = append(checks, d.checkDiskEncryption(inst))
 	}
@@ -866,7 +870,9 @@ func (d *Deps) checkSync(inst domain.Installation) preflight.Check {
 			now := d.now()
 			// Divided rather than multiplied, so a very long interval
 			// cannot overflow into a negative window.
-			silent := func(since time.Duration) bool { return since/3 > s.SyncInterval() }
+			// Never under a minute: a git target's ticks that read
+			// nothing record the answer at most once a minute (RFC 0069).
+			silent := func(since time.Duration) bool { return since/3 > max(s.SyncInterval(), domain.MinSyncInterval) }
 			switch {
 			case s.LastReached.IsZero() && s.LastFetch != nil:
 				return preflight.Warn("check sync.target and its credential, then `morzer sync now`",
@@ -1384,6 +1390,58 @@ func (d *Deps) checkRequiredSecrets(rel domain.Release) preflight.Check {
 				return preflight.Fail("", "cannot read secrets: %s", domain.AsError(err).Message)
 			}
 			return preflight.SecretsPresent(schema, set).Run(ctx)
+		},
+	}
+}
+
+// checkSyncRepository asks a git sync.target for the machine's state ref, as
+// a tick does, and reads the row this machine last pushed there (RFC 0069
+// decision 19). A push the host refuses is otherwise silent between
+// publishes, so a row older than two fleet.schedule periods is warned of.
+func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "network.sync_repository",
+		Category:    preflight.CategoryNetwork,
+		Description: "the git sync.target answers, and holds this machine's recent row",
+		Run: func(ctx context.Context) events.CheckResult {
+			tips, ok := d.Objects.(ports.RefTips)
+			if !ok {
+				return preflight.OK("this build reaches no git repository")
+			}
+			probeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			target, err := d.resolveSyncTarget(probeCtx, syncTargetConfig(inst.Sync))
+			if err == nil {
+				_, err = tips.PrefixTip(probeCtx, target, domain.DesiredStatePrefix(inst.Product, inst.ID))
+			}
+			if err != nil {
+				return preflight.Warn("check sync.target and its credential, then `morzer sync now`",
+					"the repository did not answer: %s", domain.AsError(err).Message)
+			}
+			key, err := domain.FleetKey(inst.Product, inst.ID)
+			if err != nil {
+				return preflight.Warn("", "%s", domain.AsError(err).Message)
+			}
+			body, err := d.Objects.GetObject(probeCtx, target, key)
+			if err != nil {
+				return preflight.Warn("run `morzer fleet publish`, which says what the host answers",
+					"the repository holds no row of this machine's: %s", domain.AsError(err).Message)
+			}
+			var row domain.FleetRow
+			if err := json.Unmarshal(body, &row); err != nil {
+				return preflight.Warn("run `morzer fleet publish`", "what the repository holds is not a fleet row")
+			}
+			period := d.schedulePeriod(ctx, inst.Policy.FleetSchedule)
+			if period <= 0 {
+				period = time.Hour
+			}
+			if age := d.now().Sub(row.PublishedAt.Time); age/2 > period {
+				return preflight.Warn("run `morzer fleet publish`, which says what the host answers",
+					"the row on the repository was published at %s, more than two fleet.schedule periods ago",
+					row.PublishedAt.Time.UTC().Format(time.RFC3339))
+			}
+			return preflight.OK("the repository answers, and holds the row published at %s",
+				row.PublishedAt.Time.UTC().Format(time.RFC3339))
 		},
 	}
 }

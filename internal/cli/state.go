@@ -143,7 +143,7 @@ func newStatePublishCommand(app *App) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&targetURL, "target", "", "target the installation publishes its fleet row to and pulls from")
+	f.StringVar(&targetURL, "target", "", "target the installation publishes its fleet row to and pulls from: a backup target URL, or a git+https:// or git+ssh:// repository")
 	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
 	proxy.bind(f, "reach --target")
 	f.StringVar(&rosterFile, "expect", "", "roster of the installations, and the key each signs its row with")
@@ -250,7 +250,7 @@ func newStateListCommand(app *App) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&targetURL, "target", "", "target the installations publish their fleet rows to")
+	f.StringVar(&targetURL, "target", "", "target the installations publish their fleet rows to, a git repository among them")
 	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
 	proxy.bind(f, "reach --target")
 	f.StringVar(&rosterFile, "expect", "", "roster of the installations, and the key each signs its row with")
@@ -315,7 +315,7 @@ func newStateFactsCommand(app *App) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&targetURL, "target", "", "target the installation publishes its fleet row and facts to")
+	f.StringVar(&targetURL, "target", "", "target the installation publishes its fleet row and facts to, a git repository among them")
 	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
 	proxy.bind(f, "reach --target")
 	f.StringVar(&rosterFile, "expect", "", "roster of the installations, and the key each signs its row with")

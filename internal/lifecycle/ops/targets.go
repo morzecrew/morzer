@@ -49,7 +49,38 @@ func (d *Deps) resolveTargets(ctx context.Context, inst domain.Installation) ([]
 
 // resolveTarget resolves one configured target.
 func (d *Deps) resolveTarget(ctx context.Context, cfg domain.BackupTargetConfig) (ports.TargetRef, error) {
-	ref, err := ports.TargetURL(cfg.URL)
+	return d.resolveTargetWith(ctx, cfg, ports.TargetURL)
+}
+
+// objectSchemes are the transports sync and the fleet reach: the backup
+// targets', and a git repository's where the build wires one.
+func (d *Deps) objectSchemes() []string {
+	if s, ok := d.Objects.(interface{ Schemes() []string }); ok {
+		return s.Schemes()
+	}
+	if d.Targets != nil {
+		return d.Targets.Schemes()
+	}
+	return nil
+}
+
+// syncTargetConfig is sync.target as a target to resolve.
+func syncTargetConfig(cfg domain.SyncConfig) domain.BackupTargetConfig {
+	return domain.BackupTargetConfig{
+		URL: cfg.Target, Credentials: cfg.Credentials, Proxies: cfg.Proxy, ProxyCredentials: cfg.ProxyCredentials,
+	}
+}
+
+// resolveSyncTarget resolves sync.target, which may be a git repository
+// (RFC 0069 decision 1).
+func (d *Deps) resolveSyncTarget(ctx context.Context, cfg domain.BackupTargetConfig) (ports.TargetRef, error) {
+	return d.resolveTargetWith(ctx, cfg, ports.SyncTargetURL)
+}
+
+func (d *Deps) resolveTargetWith(
+	ctx context.Context, cfg domain.BackupTargetConfig, parse func(string) (ports.TargetRef, error),
+) (ports.TargetRef, error) {
+	ref, err := parse(cfg.URL)
 	if err != nil {
 		return ports.TargetRef{}, err
 	}
@@ -78,9 +109,9 @@ func (d *Deps) proxyRoutes(
 		}
 		return nil, nil
 	}
-	if ref.Scheme != "s3" {
-		return nil, domain.Usage("%s is reached directly: a proxy is only for s3:// targets", ref).
-			WithHint("an ssh:// target cannot go through a proxy yet, and a file:// one is local")
+	if ref.Scheme != "s3" && ref.Scheme != "git+https" {
+		return nil, domain.Usage("%s is reached directly: a proxy is only for s3:// and git+https:// targets", ref).
+			WithHint("an ssh:// or git+ssh:// target cannot go through a proxy yet, and a file:// one is local")
 	}
 	if len(logins) > len(proxies) {
 		return nil, domain.Usage("%d proxy logins for %d proxies", len(logins), len(proxies)).
@@ -203,7 +234,7 @@ func ParseTargetCredentials(raw string) (ports.TargetCredentials, error) {
 	if creds.IsZero() {
 		return creds, domain.ValidationError(nil, "it names no credential field").
 			WithHint("expected some of: access_key_id, secret_access_key, region, " +
-				"endpoint, private_key, passphrase, known_hosts")
+				"endpoint, private_key, passphrase, known_hosts, username, token")
 	}
 	return creds, nil
 }
@@ -622,6 +653,10 @@ type TargetOptions struct {
 	// configures.
 	URL string
 
+	// Sync lets URL name a git repository: the command reads or writes sync
+	// documents or fleet rows, never backups (RFC 0069 decision 1).
+	Sync bool
+
 	// Credentials are supplied from outside the secret store.
 	//
 	// This is the escape hatch of RFC 0009 §5.5, and it is not a
@@ -747,7 +782,11 @@ func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]por
 	}
 
 	if opts.URL != "" {
-		ref, err := ports.TargetURL(opts.URL)
+		parse := ports.TargetURL
+		if opts.Sync {
+			parse = ports.SyncTargetURL
+		}
+		ref, err := parse(opts.URL)
 		if err != nil {
 			return nil, err
 		}

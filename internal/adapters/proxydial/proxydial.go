@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"time"
@@ -159,4 +160,28 @@ func connect(ctx context.Context, conn net.Conn, route ports.ProxyRoute, login b
 		return errors.New("the proxy sent data before the tunnel opened")
 	}
 	return nil
+}
+
+// Observing tells a request's ProxyObserver which of the target's proxies
+// carried it, or position 0 when none of them did: the request went directly,
+// or, without proxies of the target's own, through one the environment names
+// (HTTPS_PROXY), which has no position. The s3 and git targets share it.
+func Observing(inner http.RoundTripper) http.RoundTripper { return observing{inner: inner} }
+
+type observing struct {
+	inner http.RoundTripper
+}
+
+func (o observing) RoundTrip(req *http.Request) (*http.Response, error) {
+	if observe := ports.ProxyObserverFrom(req.Context()); observe != nil {
+		trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+			position, proxyURL := 0, ""
+			if conn, ok := info.Conn.(*Conn); ok {
+				position, proxyURL = conn.Position, conn.URL
+			}
+			observe(position, proxyURL, info.Reused)
+		}}
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	}
+	return o.inner.RoundTrip(req)
 }

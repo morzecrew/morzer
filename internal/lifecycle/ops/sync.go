@@ -140,7 +140,7 @@ func SyncNow(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error)
 // publish` does not.
 func (d *Deps) publishSyncOutcome(ctx context.Context) {
 	inst, err := d.loadInstallation(ctx)
-	if err != nil || !inst.Backup.HasTargets() {
+	if err != nil || !(inst.Backup.HasTargets() || inst.Sync.Git()) {
 		return
 	}
 	if _, err := FleetPublish(ctx, d, FleetPublishOptions{afterOperation: true}); err != nil {
@@ -159,6 +159,9 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		return SyncReport{}, err
 	}
 	cfg := inst.Sync
+	if cfg.Enabled && cfg.Git() && opts.Tick && !opts.DryRun {
+		return gitCycle(ctx, d, opts, inst)
+	}
 	// Only the timer's tick: an operator's sync now, or a dry run, lists
 	// whatever the hint says (#483).
 	if !cfg.Enabled || cfg.Hint == "" || !opts.Tick || opts.DryRun {
@@ -201,6 +204,69 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	}
 	d.recordHint(ctx, inst, opts, seen)
 	return report, err
+}
+
+// gitCycle asks a git target where the machine's state ref is, and reads it
+// only when it moved since the last read that concluded, or when that read
+// left a release to retry (RFC 0069 §5.4, decision 6). The tip is recorded
+// only after a read concludes, and is the one asked for before it: a ref that
+// moved meanwhile is read again at the next tick, never skipped.
+func gitCycle(ctx context.Context, d *Deps, opts SyncOptions, inst domain.Installation) (SyncReport, error) {
+	cfg := inst.Sync
+	tips, ok := d.Objects.(ports.RefTips)
+	if !ok {
+		return listCycle(ctx, d, opts)
+	}
+	target, err := d.resolveSyncTarget(ctx, syncTargetConfig(cfg))
+	if err != nil {
+		return listCycle(ctx, d, opts)
+	}
+	tip, err := tips.PrefixTip(ctx, target, domain.DesiredStatePrefix(inst.Product, inst.ID))
+	if err != nil {
+		// The read records the target as unreachable, as any cycle does.
+		return listCycle(ctx, d, opts)
+	}
+	now := domain.NewTime(d.now())
+	if seen := cfg.RefSeen; seen != nil && seen.Tip == tip && !releaseToRetry(cfg) {
+		d.recordReached(ctx, inst, opts, now)
+		return SyncReport{Skipped: "ref unchanged"}, nil
+	}
+	report, err := listCycle(ctx, d, opts)
+	concluded := err == nil && report.Result != "" &&
+		report.Result != domain.SyncUnreachable && report.Result != domain.SyncFailed
+	if concluded && (report.Release == nil || report.Release.State != domain.ReleasePending) {
+		seen := domain.SyncRef{Tip: tip, At: now}
+		if _, werr := d.updateSync(ctx, cfg.Authority, opts, func(s *domain.SyncConfig) {
+			if s.Target == cfg.Target {
+				s.RefSeen = &seen
+			}
+		}); werr != nil {
+			d.warnf("cannot record where the sync ref is: %s", domain.AsError(werr).Message)
+		}
+	}
+	return report, err
+}
+
+// releaseToRetry says the document in force left a named release pending,
+// which RFC 0068 retries at every tick whatever the ref says.
+func releaseToRetry(cfg domain.SyncConfig) bool {
+	return cfg.Release != nil && cfg.Release.State == domain.ReleasePending
+}
+
+// recordReached keeps LastReached fresh across ticks that read nothing, at
+// most once a minute, so doctor hears the target answer without a state write
+// on every ten-second tick (logs/rfc-0069-git-target.md).
+func (d *Deps) recordReached(ctx context.Context, inst domain.Installation, opts SyncOptions, now domain.Time) {
+	if !inst.Sync.LastReached.IsZero() && now.Sub(inst.Sync.LastReached.Time) < domain.MinSyncInterval {
+		return
+	}
+	if _, err := d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) {
+		if s.Target == inst.Sync.Target {
+			s.LastReached = now
+		}
+	}); err != nil {
+		d.warnf("cannot record that the sync target answered: %s", domain.AsError(err).Message)
+	}
 }
 
 // readHint reads the hint's set of strings and digests it, or says it cannot.
@@ -402,9 +468,7 @@ func (d *Deps) fetchDesiredState(
 ) (fetchedDocument, domain.SyncOutcome, error) {
 	var doc fetchedDocument
 	cfg := inst.Sync
-	target, err := d.resolveTarget(ctx, domain.BackupTargetConfig{
-		URL: cfg.Target, Credentials: cfg.Credentials, Proxies: cfg.Proxy, ProxyCredentials: cfg.ProxyCredentials,
-	})
+	target, err := d.resolveSyncTarget(ctx, syncTargetConfig(cfg))
 	if err != nil {
 		// Recorded as a target this machine cannot reach, which is what
 		// `doctor` reports, rather than a tick failing where nobody looks.

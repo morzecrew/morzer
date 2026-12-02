@@ -11,6 +11,7 @@ package target
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/adapters/scheme"
@@ -145,6 +146,14 @@ func (r *Registry) DeleteObject(ctx context.Context, ref ports.TargetRef, key st
 	return store.DeleteObject(ctx, ref, key)
 }
 
+func (r *Registry) PutObjects(ctx context.Context, ref ports.TargetRef, changes []ports.ObjectChange) error {
+	store, err := r.objectStore(ref)
+	if err != nil {
+		return err
+	}
+	return store.PutObjects(ctx, ref, changes)
+}
+
 func (r *Registry) objectStore(ref ports.TargetRef) (ports.ObjectStore, error) {
 	t, err := r.For(ref)
 	if err != nil {
@@ -157,4 +166,110 @@ func (r *Registry) objectStore(ref ports.TargetRef) (ports.ObjectStore, error) {
 			WithHint("attestations and fleet rows go to file://, ssh:// and s3:// targets")
 	}
 	return store, nil
+}
+
+// ObjectAdapter is a store that holds objects and never backups, under the
+// schemes it declares: a git repository (RFC 0069 decision 1).
+type ObjectAdapter interface {
+	ports.ObjectStore
+	Schemes() []string
+}
+
+// Objects dispatches the object half: every backup target's, through the
+// backup registry, and that of the stores which hold objects and never
+// backups. Backups resolve through the backup registry alone, so a store
+// registered only here can never be handed a backup.
+type Objects struct {
+	backups *Registry
+	stores  *scheme.Index[ObjectAdapter]
+}
+
+var (
+	_ ports.ObjectStore = (*Objects)(nil)
+	_ ports.RefTips     = (*Objects)(nil)
+)
+
+// NewObjects indexes stores beside the backup registry. A scheme both claim
+// is a wiring error.
+func NewObjects(backups *Registry, stores ...ObjectAdapter) (*Objects, error) {
+	index, err := scheme.NewIndex("object store", stores...)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range index.Schemes() {
+		if _, taken := backups.Lookup(s); taken {
+			return nil, domain.Internal(nil, "a backup target and an object store both claim the %q scheme", s)
+		}
+	}
+	return &Objects{backups: backups, stores: index}, nil
+}
+
+// Schemes are every scheme an object may be reached by.
+func (o *Objects) Schemes() []string {
+	return slices.Sorted(slices.Values(append(o.backups.Schemes(), o.stores.Schemes()...)))
+}
+
+func (o *Objects) store(ref ports.TargetRef) (ports.ObjectStore, error) {
+	if s, ok := o.stores.Lookup(ref.Scheme); ok {
+		return s, nil
+	}
+	if _, ok := o.backups.Lookup(ref.Scheme); ok {
+		return o.backups.objectStore(ref)
+	}
+	return nil, domain.Usage("no target is configured for %q URLs", ref.Scheme).
+		WithHint("this build supports: %s", strings.Join(o.Schemes(), ", "))
+}
+
+func (o *Objects) PutObject(ctx context.Context, ref ports.TargetRef, key string, data []byte) error {
+	s, err := o.store(ref)
+	if err != nil {
+		return err
+	}
+	return s.PutObject(ctx, ref, key, data)
+}
+
+func (o *Objects) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix string) ([]string, error) {
+	s, err := o.store(ref)
+	if err != nil {
+		return nil, err
+	}
+	return s.ObjectKeys(ctx, ref, prefix)
+}
+
+func (o *Objects) GetObject(ctx context.Context, ref ports.TargetRef, key string) ([]byte, error) {
+	s, err := o.store(ref)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetObject(ctx, ref, key)
+}
+
+func (o *Objects) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
+	s, err := o.store(ref)
+	if err != nil {
+		return err
+	}
+	return s.DeleteObject(ctx, ref, key)
+}
+
+func (o *Objects) PutObjects(ctx context.Context, ref ports.TargetRef, changes []ports.ObjectChange) error {
+	s, err := o.store(ref)
+	if err != nil {
+		return err
+	}
+	return s.PutObjects(ctx, ref, changes)
+}
+
+// PrefixTip asks a store whose keys live under refs; any other store has no
+// tip, which is an error rather than a guess.
+func (o *Objects) PrefixTip(ctx context.Context, ref ports.TargetRef, prefix string) (string, error) {
+	s, err := o.store(ref)
+	if err != nil {
+		return "", err
+	}
+	tips, ok := s.(ports.RefTips)
+	if !ok {
+		return "", domain.Internal(nil, "%s keeps no refs to ask", ref)
+	}
+	return tips.PrefixTip(ctx, ref, prefix)
 }

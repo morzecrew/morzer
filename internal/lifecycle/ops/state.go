@@ -157,6 +157,8 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	report.IssuedAt = domain.NewTime(now)
 	report.ExpiresAt = domain.NewTime(now.Add(validFor))
 
+	// The target may be a git repository (RFC 0069 decision 1).
+	opts.TargetOptions.Sync = true
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return report, err
@@ -174,7 +176,7 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	if err != nil {
 		return report, err
 	}
-	signed, _, err := d.authorityPairs(ctx, target, opts.Product, opts.InstallationID, pub.Line)
+	signed, others, err := d.authorityPairs(ctx, target, opts.Product, opts.InstallationID, pub.Line)
 	if err != nil {
 		return report, err
 	}
@@ -215,6 +217,29 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	}
 	report.AuthorityKeyID = sig.KeyID
 	if opts.DryRun {
+		return report, nil
+	}
+
+	if domain.IsGitScheme(target.Scheme) {
+		// One commit holding the newest pairs, the new one among them,
+		// pushed with a lease on the ref as it was read: a moved ref is
+		// refused, never merged (RFC 0069 decisions 4 and 13).
+		remove, err := d.prunePlan(ctx, target, opts.Product, opts.InstallationID, serial,
+			append([]int64{serial}, signed...), others)
+		if err != nil {
+			return report, err
+		}
+		changes := []ports.ObjectChange{
+			{Key: report.Document, Data: sealed.Bytes()}, {Key: report.Signature, Data: sig.Encoded},
+		}
+		for _, old := range remove {
+			doc, sigKey := domain.DesiredStateKeys(opts.Product, opts.InstallationID, old)
+			changes = append(changes, ports.ObjectChange{Key: sigKey}, ports.ObjectChange{Key: doc})
+		}
+		if err := d.Objects.PutObjects(ctx, target, changes); err != nil {
+			return report, err
+		}
+		report.Pruned = remove
 		return report, nil
 	}
 
@@ -352,10 +377,33 @@ func (d *Deps) pruneDesiredState(
 	if err != nil {
 		return nil, domain.AsError(err).Message
 	}
+	remove, err := d.prunePlan(ctx, target, product, id, published, signed, others)
+	if err != nil {
+		return nil, domain.AsError(err).Message
+	}
+
+	var pruned []int64
+	for _, serial := range remove {
+		doc, sig := domain.DesiredStateKeys(product, id, serial)
+		for _, k := range []string{sig, doc} {
+			if err := d.Objects.DeleteObject(ctx, target, k); err != nil {
+				return pruned, domain.AsError(err).Message
+			}
+		}
+		pruned = append(pruned, serial)
+	}
+	return pruned, ""
+}
+
+// prunePlan is which pairs pruneDesiredState removes, given the pairs the
+// authority signed, newest first, and the rest.
+func (d *Deps) prunePlan(
+	ctx context.Context, target ports.TargetRef, product, id string, published int64, signed, others []int64,
+) ([]int64, error) {
 	prefix := domain.DesiredStatePrefix(product, id)
 	listed, err := d.Objects.ObjectKeys(ctx, target, strings.TrimSuffix(prefix, "/"))
 	if err != nil {
-		return nil, domain.AsError(err).Message
+		return nil, err
 	}
 	complete := map[int64]bool{}
 	docs, sigs := map[int64]bool{}, map[int64]bool{}
@@ -382,18 +430,7 @@ func (d *Deps) pruneDesiredState(
 		}
 	}
 	slices.Sort(remove)
-
-	var pruned []int64
-	for _, serial := range remove {
-		doc, sig := domain.DesiredStateKeys(product, id, serial)
-		for _, k := range []string{sig, doc} {
-			if err := d.Objects.DeleteObject(ctx, target, k); err != nil {
-				return pruned, domain.AsError(err).Message
-			}
-		}
-		pruned = append(pruned, serial)
-	}
-	return pruned, ""
+	return remove, nil
 }
 
 // StateListOptions are `state ls`'s.
@@ -446,6 +483,8 @@ func StateList(ctx context.Context, d *Deps, opts StateListOptions) (StateReport
 	if err != nil {
 		return StateReport{}, err
 	}
+	// The target may be a git repository (RFC 0069 decision 1).
+	opts.TargetOptions.Sync = true
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return StateReport{}, err
@@ -453,6 +492,11 @@ func StateList(ctx context.Context, d *Deps, opts StateListOptions) (StateReport
 	byName := map[string]ports.TargetRef{}
 	for _, t := range targets {
 		byName[t.String()] = t
+		if domain.IsGitScheme(t.Scheme) {
+			// Every state ref at once, in batches, rather than a fetch
+			// per row (RFC 0069 decision 17); each row then reads its own.
+			_, _ = d.Objects.ObjectKeys(ctx, t, "state")
+		}
 	}
 
 	report := StateReport{Targets: fleet.Targets, Expected: fleet.Expected, Limitations: fleet.Limitations}
@@ -533,6 +577,8 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 	case opts.Identity == "":
 		return report, domain.Usage("state facts needs --identity, the authority's age identity")
 	}
+	// The target may be a git repository (RFC 0069 decision 1).
+	opts.TargetOptions.Sync = true
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return report, err

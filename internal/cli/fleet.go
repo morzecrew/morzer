@@ -113,7 +113,7 @@ func newFleetPublishCommand(app *App) *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVar(&targetURL, "target", "",
-		"target URL to publish to; the installation's targets when omitted")
+		"target URL to publish to, a git repository among them; when omitted, a git sync.target, or else the installation's backup targets")
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials")
 	proxy.bindWithSecrets(f, "reach --target")

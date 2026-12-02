@@ -275,6 +275,7 @@ func FleetList(ctx context.Context, d *Deps, opts FleetListOptions) (FleetReport
 		return FleetReport{}, domain.Internal(nil, "no target registry was wired")
 	}
 
+	opts.TargetOptions.Sync = true // a git repository too (RFC 0069 decision 1)
 	targets, err := d.targetsFor(ctx, opts.TargetOptions)
 	if err != nil {
 		return FleetReport{}, err
