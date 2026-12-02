@@ -370,3 +370,43 @@ proposal: ASSUMED — at most 256 step output lines are queued; past that the ol
   docs-check 52 pages, 184 checks; log-check OK.
 
 **Drift count: 1.**
+
+## Review round 3, 2026-12-02
+
+cubic on round 2: 5 threads, checked against the code and Bubble Tea 1.3.10.
+
+### Pinned citations for round 2
+
+The round 2 entries above cite lines the fixes then moved. As they stood when
+the entries were written, at `a212f81c`:
+
+- One warning on a failed record: `git show a212f81c:internal/lifecycle/ops/facts.go | sed -n '233p'` — `d.warnf("cannot record this machine's facts: %s", domain.AsError(err).Message)`
+- Events dropped after a display failure: `git show a212f81c:internal/ui/tty/run.go | sed -n '146p'` — `if failed.Load() {`
+- No view after one that failed: `git show a212f81c:internal/ui/tty/run.go | sed -n '156p'` — `<-done`
+- The unbounded queue: `git show a212f81c:internal/ui/tty/run.go | sed -n '188p'` — `func (q *queue) push(e events.Event) {`
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-02T02:09:40Z
+attempt: 1
+claim: Program.Send returns without delivering once the view's context is cancelled, which its shutdown does before Run returns and the failure is recorded, so an event sent in that window, which the 500 ms wait for the read loop can stretch, is neither drawn nor handed on
+evidence: internal/ui/tty/run.go:187
+action: decided
+proposal: ASSUMED — each event carries a channel the view closes when its model takes the event; the loop waits for that or for the view to end, and an event the view never took goes to the fallback when the view failed, so every event is drawn or handed on, decided per event rather than by a check made before sending
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-02T02:09:40Z
+attempt: 1
+claim: the fallback presenter numbers steps from an operation start it never saw when a view fails mid-operation, so plain output prints [n/0]
+evidence: internal/ui/plain/plain.go:88
+action: decided
+proposal: ASSUMED — when a view fails during an operation whose start it took, that start is handed to the fallback before anything else; the operator sees the operation's header twice, in the dead view and again in plain output, which marks where plain output picks up, and that is accepted; plain keeps no other state from earlier events
+```
+
+**Drift count: 1.**
