@@ -56,6 +56,31 @@ type harness struct {
 	Release domain.Release
 }
 
+// toolsHere answers the version probes for sops and the fake runtime's Docker
+// and Compose, so no test depends on what the machine running the suite has
+// installed: init checks them before it creates anything (#486). A test about
+// a missing tool scripts its own registry. Every other tool is the host's.
+type toolsHere struct{ infraexec.Runner }
+
+func (r toolsHere) Look(name string) (string, error) {
+	if name == "sops" || name == "docker" {
+		return "/usr/bin/" + name, nil
+	}
+	return r.Runner.Look(name)
+}
+
+func (r toolsHere) Run(ctx context.Context, cmd infraexec.Command) (infraexec.Result, error) {
+	switch {
+	case cmd.Argv[0] == "/usr/bin/sops":
+		return infraexec.Result{Stdout: "sops 3.13.3\n"}, nil
+	case cmd.Argv[0] == "/usr/bin/docker" && len(cmd.Argv) > 1 && cmd.Argv[1] == "compose":
+		return infraexec.Result{Stdout: "5.5.1\n"}, nil
+	case cmd.Argv[0] == "/usr/bin/docker":
+		return infraexec.Result{Stdout: `{"Client":{"Version":"29.7.2"},"Server":{"Version":"29.7.2"}}`}, nil
+	}
+	return r.Runner.Run(ctx, cmd)
+}
+
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	return newHarnessFor(t, "demo")
@@ -142,7 +167,7 @@ func newHarnessAt(t *testing.T, product string, layout func(dir, product string)
 		Source:         local.New(),
 		Verifier:       checksum.New(),
 		Hooks:          hooks.NewRunner(runner),
-		Tools:          tools.NewRegistry(runner),
+		Tools:          tools.NewRegistry(toolsHere{runner}),
 		Bus:            bus,
 		Engine:         engine.New(stateStore, bus),
 		ManagerVersion: domain.MustParseVersion("1.0.0"),

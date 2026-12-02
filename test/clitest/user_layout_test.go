@@ -2,6 +2,7 @@ package clitest_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -238,6 +239,18 @@ func TestInitOfAUserInstallationAsksTheEngineOfItsRuntime(t *testing.T) {
 	}
 	r := clitest.NewUser(t)
 	t.Setenv("MORZER_TEST_DOCKER_INFO", `["name=seccomp,profile=builtin","name=cgroupns"]`)
+	// init holds the Quadlet runtime to its tools before it creates anything
+	// (#486), and the host's podman cannot answer from this test's runtime
+	// directory: a stand-in reports a version above the runtime's floor.
+	real, _ := exec.LookPath("podman")
+	rest := "exit 1\n"
+	if real != "" {
+		rest = "exec '" + real + "' \"$@\"\n"
+	}
+	podman := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'podman version 5.7.0'; exit 0; fi\n" + rest
+	if err := os.WriteFile(r.Path("bin", "podman"), []byte(podman), 0o755); err != nil { //nolint:gosec // a stand-in podman
+		t.Fatal(err)
+	}
 	manifest := filepath.Join(r.Bundle, "manifest.yaml")
 	raw, err := os.ReadFile(manifest)
 	if err != nil {

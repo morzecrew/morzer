@@ -52,7 +52,39 @@ func New(t *testing.T) *Runner {
 	t.Setenv(cli.ProductEnv, "")
 
 	root := t.TempDir()
-	return &Runner{t: t, Root: root, Bundle: hermeticBundle(t)}
+	r := &Runner{t: t, Root: root, Bundle: hermeticBundle(t)}
+	// What the host's docker would do client-side, such as reading a Compose
+	// file, it still does; it is found before the stand-in goes on PATH.
+	real, _ := exec.LookPath("docker")
+	standInDocker(t, r.Path("bin"), real)
+	return r
+}
+
+// standInDocker puts a `docker` on PATH that answers `info` with the security
+// options in MORZER_TEST_DOCKER_INFO, a rootful daemon's unless a test says
+// otherwise, and its version and Compose's as a running daemon does, which
+// `init` checks before it creates anything (#486). Anything else goes to real,
+// the host's docker, or fails as a daemon that is down does when real is empty.
+// No test then depends on the host's daemon running.
+func standInDocker(t *testing.T, bin, real string) {
+	t.Helper()
+	rest := "echo 'Cannot connect to the Docker daemon. Is the docker daemon running?' >&2\nexit 1\n"
+	if real != "" {
+		rest = "exec '" + real + "' \"$@\"\n"
+	}
+	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = info ]; then printf '%s\\n' \"$MORZER_TEST_DOCKER_INFO\"; exit 0; fi\n" +
+		"if [ \"$1\" = version ]; then echo '{\"Client\":{\"Version\":\"29.7.2\"},\"Server\":{\"Version\":\"29.7.2\"}}'; exit 0; fi\n" +
+		"if [ \"$1\" = compose ] && [ \"$2\" = version ]; then echo 5.5.1; exit 0; fi\n" +
+		rest
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil { //nolint:gosec // a stand-in docker
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("MORZER_TEST_DOCKER_INFO", `["name=seccomp,profile=builtin"]`)
 }
 
 // NewUser returns a runner whose commands name no layout, run by a user other
@@ -60,10 +92,8 @@ func New(t *testing.T) *Runner {
 // configuration directory are inside Root, so no test reads a real home.
 // Skipped as root, whose layout is the system's.
 //
-// A `docker` on PATH answers `info` with the security options in
-// MORZER_TEST_DOCKER_INFO, a rootless daemon's unless a test says otherwise,
-// and fails everything else as a daemon that is down does. Whatever daemon the
-// host runs is then never asked whose it is.
+// The stand-in `docker` New puts on PATH reports a rootless daemon's security
+// options here, and fails what it does not answer as a daemon that is down.
 func NewUser(t *testing.T) *Runner {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -74,17 +104,8 @@ func NewUser(t *testing.T) *Runner {
 	t.Setenv("XDG_RUNTIME_DIR", r.Path("run"))
 	t.Setenv("XDG_CONFIG_HOME", r.Path("config"))
 
-	bin := r.Path("bin")
-	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = info ]; then printf '%s\\n' \"$MORZER_TEST_DOCKER_INFO\"; exit 0; fi\n" +
-		"echo 'Cannot connect to the Docker daemon. Is the docker daemon running?' >&2\nexit 1\n"
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil { //nolint:gosec // a stand-in docker
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// Nothing past the stand-in: the host's daemon is not whose it is.
+	standInDocker(t, r.Path("bin"), "")
 	t.Setenv("MORZER_TEST_DOCKER_INFO", `["name=seccomp,profile=builtin","name=rootless"]`)
 
 	r.user = true
