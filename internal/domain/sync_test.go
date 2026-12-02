@@ -221,3 +221,74 @@ func TestASyncHintResolverIsAnHTTPSURLWithNoLogin(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "sync.hint_resolver")
 }
+
+// sync.allow_release takes its three values, and anything but off needs a
+// pinned key, the channel and update.check (RFC 0068 decision 4).
+func TestAllowReleaseNeedsAKeyTheChannelAndConsent(t *testing.T) {
+	inst := func(mutate func(*domain.Installation)) domain.Installation {
+		i := domain.Installation{
+			SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+			Policy: domain.DefaultPolicy(),
+		}
+		i.Policy.RequireSignature, i.Policy.SigningKeys = true, []string{"RWQfakekey"}
+		i.Update.Channel, i.Update.Check = "oci://registry.example/demo/bundle:stable", true
+		i.Sync.AllowRelease = domain.AllowReleaseGated
+		mutate(&i)
+		return i
+	}
+	require.NoError(t, inst(func(*domain.Installation) {}).Validate())
+	require.NoError(t, inst(func(i *domain.Installation) { i.Sync.AllowRelease = domain.AllowReleaseOff }).Validate())
+	for name, mutate := range map[string]func(*domain.Installation){
+		"another value":       func(i *domain.Installation) { i.Sync.AllowRelease = "sometimes" },
+		"no signature":        func(i *domain.Installation) { i.Policy.RequireSignature = false },
+		"no key":              func(i *domain.Installation) { i.Policy.SigningKeys = nil },
+		"no channel":          func(i *domain.Installation) { i.Update.Channel = "" },
+		"no consent to check": func(i *domain.Installation) { i.Update.Check = false },
+	} {
+		err := inst(mutate).Validate()
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "sync.allow_release", name)
+	}
+}
+
+// The authority owns the release only while the applied document that named
+// it is in force, on a machine that allows it (decisions 15 and 21).
+func TestAReleaseIsInForceOnlyWithItsDocument(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	cfg := domain.SyncConfig{
+		AllowRelease: domain.AllowReleaseGated,
+		Applied: &domain.SyncDocument{Serial: 40, AuthorityKeyID: "K",
+			ExpiresAt: domain.NewTime(now.Add(time.Hour))},
+		Release: &domain.SyncRelease{Serial: 40, AuthorityKeyID: "K", Hold: true, State: domain.ReleaseHeld},
+	}
+	assert.True(t, cfg.ReleaseInForce(now))
+	assert.False(t, cfg.ReleaseInForce(now.Add(2*time.Hour)), "an expired document still owns the release")
+
+	off := cfg
+	off.AllowRelease = ""
+	assert.False(t, off.ReleaseInForce(now), "a machine that does not allow it is owned")
+	refused := cfg
+	refused.Release = &domain.SyncRelease{Serial: 40, AuthorityKeyID: "K", Hold: true,
+		State: domain.ReleaseRefused, Class: domain.ReleaseNotAllowed}
+	assert.False(t, refused.ReleaseInForce(now), "a release refused as not-allowed owns the machine")
+	other := cfg
+	other.Applied = &domain.SyncDocument{Serial: 41, AuthorityKeyID: "K", ExpiresAt: cfg.Applied.ExpiresAt}
+	assert.False(t, other.ReleaseInForce(now), "a release another document named owns the machine")
+}
+
+// The row's release block is built field by field: never the refusal's text,
+// which can quote what the release refused.
+func TestTheRowCarriesTheReleaseAndNeverItsMessage(t *testing.T) {
+	inst := domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+		Sync: domain.SyncConfig{Target: "s3://b/p", Authority: "RWQfakekey", Release: &domain.SyncRelease{
+			Serial: 40, Version: "1.3.0", State: domain.ReleaseRefused, Class: domain.ReleaseGate,
+			Digest: "sha256:abc", Message: "the release reads pw1a2b",
+		}},
+	}
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+	require.NotNil(t, row.Sync)
+	require.NotNil(t, row.Sync.Release)
+	assert.Equal(t, domain.FleetSyncRelease{Version: "1.3.0", State: domain.ReleaseRefused, Class: domain.ReleaseGate},
+		*row.Sync.Release)
+}

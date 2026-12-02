@@ -162,3 +162,55 @@ func TestADesiredStateEnvelopeIsComplete(t *testing.T) {
 		assert.Contains(t, err.Error(), tc.want)
 	}
 }
+
+// A document names its release with exactly one of a version or a hold (RFC
+// 0068 §5.1); anything else is an invalid document, refused whole. A local
+// change document never carries one, and the authority's body, which `state
+// publish` takes, may.
+func TestADesiredStateDocumentNamesItsRelease(t *testing.T) {
+	env, _, err := ops.ParseDesiredState([]byte(envelope + "release:\n  version: 1.3.0\n"))
+	require.NoError(t, err)
+	require.NotNil(t, env.Release)
+	assert.Equal(t, "1.3.0", env.Release.Version)
+	assert.False(t, env.Release.Hold)
+
+	env, _, err = ops.ParseDesiredState([]byte(envelope + "release:\n  hold: true\n"))
+	require.NoError(t, err)
+	require.NotNil(t, env.Release)
+	assert.True(t, env.Release.Hold)
+	assert.Empty(t, env.Release.Version)
+
+	env, _, err = ops.ParseDesiredState([]byte(envelope + "parameters:\n  site: example.com\n"))
+	require.NoError(t, err)
+	assert.Nil(t, env.Release, "a document without release says nothing about it")
+
+	for body, want := range map[string]string{
+		"release:\n  version: 1.3.0\n  hold: true\n": "exactly one of version or hold",
+		"release: {}\n":                  "exactly one of version or hold",
+		"release:\n":                     "exactly one of version or hold",
+		"release:\n  channel: stable\n":  `release.channel is not`,
+		"release:\n  hold: false\n":      "release.hold is only ever true",
+		"release:\n  hold: yes\n":        "release.hold is only ever true",
+		"release:\n  version: latest\n":  `release.version "latest" is not a version`,
+		"release:\n  version: [1.3.0]\n": "release.version is not a single value",
+		"release: 1.3.0\n":               "release is a mapping",
+	} {
+		_, _, err := ops.ParseDesiredState([]byte(envelope + body))
+		require.Error(t, err, "%q", body)
+		assert.Contains(t, err.Error(), want, "%q", body)
+	}
+
+	_, err = ops.ParseConfigChange([]byte("release:\n  version: 1.3.0\n"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"release" is not a section of a change document`)
+	assert.Contains(t, domain.AsError(err).Hint, "sync.allow_release",
+		"the refusal does not say where a release is named")
+
+	release, change, err := ops.ParseDesiredStateBody([]byte("release:\n  hold: true\nparameters:\n  site: a\n"))
+	require.NoError(t, err)
+	require.NotNil(t, release)
+	assert.True(t, release.Hold)
+	assert.Equal(t, map[string]string{"site": "a"}, change.Parameters)
+	_, _, err = ops.ParseDesiredStateBody([]byte(envelope))
+	require.Error(t, err, "the authority's body is not an envelope")
+}

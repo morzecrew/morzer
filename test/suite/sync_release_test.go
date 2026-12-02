@@ -1,0 +1,598 @@
+package suite
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// RFC 0068: an authority's document names the release its machine installs,
+// from the machine's own channel, or holds it where it is. The rig is the
+// pending-values rig: 1.2.0 installed, following an authority, and a channel
+// whose 1.3.0 needs admin_email, which only it declares and lets the
+// authority manage, and reads api_token, which only it declares.
+
+// newReleaseRig is that rig on a machine that lets the authority name its
+// release, with patch applied to the channel's 1.3.0.
+func newReleaseRig(t *testing.T, allow string, patch func(t *testing.T, dir string)) *syncRig {
+	t.Helper()
+	r := newPendingRigWith(t, patch)
+	inst := installation(t, r.h)
+	inst.Policy.RequireSignature = true
+	inst.Policy.SigningKeys = []string{"RWQfakekey"}
+	inst.Sync.AllowRelease = allow
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	r.inst = inst
+	return r
+}
+
+// namesRelease is a document body naming version, with what 1.3.0 needs,
+// and more parameters, each a `name: value` line.
+func namesRelease(version string, parameters ...string) string {
+	body := "release:\n  version: " + version + "\nparameters:\n  admin_email: " + adminEmail + "\n"
+	for _, p := range parameters {
+		body += "  " + p + "\n"
+	}
+	return body + "secrets:\n  api_token: token-from-the-authority\n"
+}
+
+// releaseState is what state records of the named release.
+func releaseState(t *testing.T, r *syncRig) domain.SyncRelease {
+	t.Helper()
+	rel := installation(t, r.h).Sync.Release
+	require.NotNil(t, rel, "state records nothing of the release")
+	return *rel
+}
+
+// onlyUpdate is the one update operation in the journal.
+func onlyUpdate(t *testing.T, h *harness) domain.OperationRecord {
+	t.Helper()
+	recs, err := h.Deps.State.Operations(context.Background(), ports.Filter{})
+	require.NoError(t, err)
+	var updates []domain.OperationRecord
+	for _, rec := range recs {
+		if rec.Type == domain.OpTypeUpdate {
+			updates = append(updates, rec)
+		}
+	}
+	require.Len(t, updates, 1)
+	return updates[0]
+}
+
+// everyLock runs before ahead of every lock taken, where hookedLocker runs
+// it once.
+type everyLock struct {
+	inner  ports.Locker
+	before func()
+}
+
+func (l *everyLock) Acquire(ctx context.Context, name string, opts ports.LockOptions) (func() error, error) {
+	l.before()
+	return l.inner.Acquire(ctx, name, opts)
+}
+
+func (l *everyLock) Owner(ctx context.Context, name string) (ports.LockOwner, bool, error) {
+	return l.inner.Owner(ctx, name)
+}
+
+// The whole of it, in one cycle: the release staged, the document's values
+// applied with those only 1.3.0 reads left pending, and the update taking
+// them, its journal and its statement naming the document. The row reports
+// it, and no value reaches it.
+func TestADocumentNamingTheReleaseInstallsItInOneCycle(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.Equal(t, domain.SyncOK, report.Result, report.Summary())
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseInstalled, report.Release.State, report.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+	assert.Contains(t, report.Summary(), "release 1.3.0 installed")
+
+	inst := installation(t, r.h)
+	assert.Equal(t, adminEmail, inst.Parameters["admin_email"], "the update did not take the pending value")
+	assert.Nil(t, inst.Pending)
+	token, ok := r.secret(t, "api_token")
+	require.True(t, ok)
+	assert.Equal(t, "token-from-the-authority", token)
+	rel := releaseState(t, r)
+	assert.Equal(t, int64(40), rel.Serial)
+	assert.Equal(t, domain.ReleaseInstalled, rel.State)
+
+	// The update took the value the document's configuration left pending
+	// for the release the cycle staged: stage, config, update.
+	update := onlyUpdate(t, r.h)
+	assert.Equal(t, "admin_email", update.Flags["pending"])
+	assert.Equal(t, "40", update.Flags["document_serial"])
+	assert.Equal(t, domain.MinisignKeyID(r.key), update.Flags["document_authority_key_id"])
+	assert.Equal(t, update.ID, rel.OperationID)
+	statement := syncStatement(t, r.h, update.ID)
+	require.NotNil(t, statement, "the update's statement names no document")
+	assert.Equal(t, int64(40), statement.Serial)
+
+	// Naming the installed release again changes nothing.
+	updates := countUpdates(t, r.h)
+	r.publish(t, 41, namesRelease("1.3.0"))
+	again := r.syncOK(t)
+	require.NotNil(t, again.Release)
+	assert.Equal(t, domain.ReleaseInstalled, again.Release.State)
+	assert.Equal(t, updates, countUpdates(t, r.h), "naming the installed release ran an update")
+
+	inst = installation(t, r.h)
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "file://" + r.offsite}}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	_, err := ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	row, body := publishedRow(t, r.offsite, inst)
+	require.NotNil(t, row.Sync)
+	require.NotNil(t, row.Sync.Release)
+	assert.Equal(t, "1.3.0", row.Sync.Release.Version)
+	assert.Equal(t, domain.ReleaseInstalled, row.Sync.Release.State)
+	assert.NotContains(t, string(body), adminEmail, "a value reached the row")
+	assert.NotContains(t, string(body), "token-from-the-authority", "a secret reached the row")
+}
+
+// With the switch off, a version and a hold are each refused as not-allowed,
+// the rest of the document applies, and the timer is what it was.
+func TestWithTheSwitchOffAReleaseIsRefusedAndTheRestApplies(t *testing.T) {
+	r := newReleaseRig(t, "", nil)
+	ctx := context.Background()
+	// Staged by the timer, so the values only 1.3.0 reads wait for it.
+	r.stage(t)
+
+	r.publish(t, 40, namesRelease("1.3.0", "log_level: debug"))
+	report := r.syncOK(t)
+	require.Equal(t, domain.SyncOK, report.Result, report.Summary())
+	assert.Equal(t, domain.ReleaseNotAllowed, report.Release.Class)
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+	inst := installation(t, r.h)
+	assert.Equal(t, int64(40), inst.Sync.Applied.Serial, "a refused release refused the document")
+	assert.Equal(t, "debug", inst.Parameters["log_level"])
+
+	r.publish(t, 41, "release:\n  hold: true\nparameters:\n  admin_email: "+adminEmail+"\n")
+	report = r.syncOK(t)
+	assert.Equal(t, domain.ReleaseRefused, report.Release.State)
+	assert.Equal(t, domain.ReleaseNotAllowed, report.Release.Class)
+
+	armAutoApply(t, r.h)
+	res, err := ops.RunUnattended(ctx, r.h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Applied, "a hold bound a machine that did not allow it: %s", res.Summary())
+}
+
+// Each refusal leaves the machine on its release and the rest of the
+// document applied, with its class in state and in the row.
+func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
+	setManifest := func(from, to string) func(t *testing.T, dir string) {
+		return func(t *testing.T, dir string) {
+			t.Helper()
+			patchManifest(t, dir, from, to)
+		}
+	}
+	for _, tc := range []struct {
+		name, allow, version, body, class string
+		patch                             func(t *testing.T, dir string)
+		before                            func(t *testing.T, r *syncRig)
+	}{
+		{name: "older", version: "1.1.0", class: domain.ReleaseOlder},
+		{name: "a version the channel does not offer", version: "1.4.0", class: domain.ReleaseNotOffered},
+		{name: "one older than staged", version: "1.2.5", class: domain.ReleaseNotOffered,
+			before: func(t *testing.T, r *syncRig) { t.Helper(); r.stage(t) }},
+		{name: "no backup", version: "1.3.0", class: domain.ReleaseNoBackup,
+			before: func(t *testing.T, r *syncRig) {
+				t.Helper()
+				inst := installation(t, r.h)
+				inst.Policy.SkipBackupBeforeUpdate = true
+				require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+			}},
+		{name: "a value the release needs", version: "1.3.0", class: domain.ReleasePreflight,
+		},
+		{name: "the gate", version: "1.3.0", class: domain.ReleaseGate,
+			patch: setManifest("rollback_safe: true", "rollback_safe: false")},
+		{name: "upgrade-from", version: "1.3.0", class: domain.ReleaseUpgradeFrom,
+			patch: setManifest(`min_manager_version: "0.16.0"`, `min_manager_version: "99.0.0"`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			allow := domain.AllowReleaseGated
+			if tc.allow != "" {
+				allow = tc.allow
+			}
+			r := newReleaseRig(t, allow, tc.patch)
+			if tc.before != nil {
+				tc.before(t, r)
+			}
+			// No value only 1.3.0 reads: refused before it is staged, a
+			// document naming one would be refused whole.
+			r.publish(t, 40, "release:\n  version: "+tc.version+"\nparameters:\n  log_level: debug\n")
+			report := r.syncOK(t)
+			require.Equal(t, domain.SyncOK, report.Result, report.Summary())
+			require.NotNil(t, report.Release)
+			assert.Equal(t, domain.ReleaseRefused, report.Release.State, report.Summary())
+			assert.Equal(t, tc.class, report.Release.Class, report.Summary())
+			assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+			inst := installation(t, r.h)
+			assert.Equal(t, "debug", inst.Parameters["log_level"], "the rest of the document was not applied")
+			assert.Equal(t, tc.class, releaseState(t, r).Class)
+		})
+	}
+}
+
+// The operator lifts the gate with ungated: the release the gate refuses
+// installs.
+func TestUngatedInstallsWhatTheGateRefuses(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseUngated, func(t *testing.T, dir string) {
+		t.Helper()
+		patchManifest(t, dir, "rollback_safe: true", "rollback_safe: false")
+	})
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseInstalled, report.Release.State, report.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+}
+
+// What holds the timer's install back holds this one, reported as pending
+// with its cause, and the first cycle after the cause clears installs it,
+// with nothing newer published.
+func TestAHeldBackReleaseIsInstalledAtTheNextCycle(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		cause      string
+		hold, heal func(t *testing.T, r *syncRig)
+	}{
+		{cause: domain.ReleaseStopped,
+			hold: func(t *testing.T, r *syncRig) {
+				t.Helper()
+				inst := installation(t, r.h)
+				inst.Stopped = &domain.Stop{At: domain.NewTime(r.h.Deps.Now()), OperationID: "op_stop"}
+				require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+			},
+			heal: func(t *testing.T, r *syncRig) {
+				t.Helper()
+				inst := installation(t, r.h)
+				inst.Stopped = nil
+				require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+			}},
+		{cause: domain.ReleaseWaiting,
+			hold: func(t *testing.T, r *syncRig) {
+				t.Helper()
+				require.NoError(t, r.h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+					SchemaVersion: 1, ID: "op_stuck", Type: domain.OpTypeUpdate,
+					Status: domain.StatusManualIntervention, StartedAt: domain.NewTime(r.h.Deps.Now()),
+				}))
+			},
+			heal: func(t *testing.T, r *syncRig) {
+				t.Helper()
+				recs, err := r.h.Deps.State.Operations(ctx, ports.Filter{})
+				require.NoError(t, err)
+				for _, rec := range recs {
+					if rec.ID == "op_stuck" {
+						rec.Status = domain.StatusCompensated
+						require.NoError(t, r.h.Deps.State.AppendOperation(ctx, rec))
+					}
+				}
+			}},
+	} {
+		t.Run(tc.cause, func(t *testing.T) {
+			r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+			tc.hold(t, r)
+			r.publish(t, 40, namesRelease("1.3.0"))
+			report := r.syncOK(t)
+			require.NotNil(t, report.Release)
+			assert.Equal(t, domain.ReleasePending, report.Release.State, report.Summary())
+			assert.Equal(t, tc.cause, report.Release.Cause)
+			assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+			assert.Equal(t, tc.cause, releaseState(t, r).Cause)
+
+			// Still held, a tick changes nothing.
+			again := r.syncOK(t)
+			assert.Equal(t, domain.SyncCurrent, again.Result)
+			assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+
+			tc.heal(t, r)
+			next := r.syncOK(t)
+			assert.Equal(t, domain.SyncCurrent, next.Result, "something newer was published")
+			require.NotNil(t, next.Release, "the tick did not look at the pending release")
+			assert.Equal(t, domain.ReleaseInstalled, next.Release.State, next.Summary())
+			assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+			assert.Equal(t, domain.ReleaseInstalled, releaseState(t, r).State)
+		})
+	}
+}
+
+// moveChannel has the channel point at 1.4.0, as a vendor publishing again
+// does.
+func moveChannel(t *testing.T, r *syncRig) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "bundle-1.4.0.tar.zst")
+	writeTarZst(t, otherRelease(t, r, nil), path)
+	archive, err := os.ReadFile(path)
+	require.NoError(t, err)
+	r.registry.republish(archive)
+}
+
+// The channel is what the document's release is checked against when it is
+// applied and again before the install: one the channel moved past while the
+// install was held back is refused, and the installed release named after the
+// channel moved is installed, whatever the channel offers.
+func TestAChannelThatMovesOnRefusesTheHeldBackInstall(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	inst := installation(t, r.h)
+	inst.Stopped = &domain.Stop{At: domain.NewTime(r.h.Deps.Now()), OperationID: "op_stop"}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+
+	r.publish(t, 40, namesRelease("1.3.0"))
+	require.Equal(t, domain.ReleaseStopped, r.syncOK(t).Release.Cause)
+
+	moveChannel(t, r)
+	inst = installation(t, r.h)
+	inst.Stopped = nil
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	next := r.syncOK(t)
+	require.NotNil(t, next.Release)
+	assert.Equal(t, domain.ReleaseRefused, next.Release.State, next.Summary())
+	assert.Equal(t, domain.ReleaseNotOffered, next.Release.Class)
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+
+	// 1.4.0 manages neither admin_email nor api_token.
+	r.publish(t, 41, "release:\n  version: 1.2.0\n")
+	assert.Equal(t, domain.ReleaseInstalled, r.syncOK(t).Release.State,
+		"naming the installed release after the channel moved was refused")
+}
+
+// Under the lock, right before installing, the staged candidate must still be
+// the named release: one another poll replaced meanwhile is not installed.
+func TestTheInstallIsRefusedWhenTheCandidateChangedUnderIt(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	r.stage(t)
+
+	// Another poll's record lands once the configuration committed, after
+	// the cycle's own checks and before the update's lock.
+	replaced := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, before: func() {
+		inst, err := r.h.Deps.State.LoadInstallation(ctx)
+		require.NoError(t, err)
+		if replaced || inst.Sync.Applied == nil || inst.Sync.Applied.Serial != 40 {
+			return
+		}
+		replaced = true
+		candidate, err := r.h.Deps.State.UpdateCandidate(ctx)
+		require.NoError(t, err)
+		candidate.SourceRef = "oci://elsewhere.example/demo/bundle:stable"
+		require.NoError(t, r.h.Deps.State.SetUpdateCandidate(ctx, candidate))
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseNotOffered, report.Release.Class, report.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+	require.True(t, replaced, "the candidate was never replaced, so nothing was checked under the lock")
+	assert.Contains(t, releaseState(t, r).Message, "no longer offers 1.3.0")
+}
+
+// A named release whose index names another release, or has expired, is
+// refused as index-expired: the authority cannot override the vendor's
+// freshness signal.
+func TestAReleaseBehindAnIndexNamingAnotherIsRefused(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	vendor := pinVendorKey(t, r)
+	vendor.publish(1000, unservedRelease)
+
+	// Nothing is staged, so no value only 1.3.0 reads.
+	r.publish(t, 40, "release:\n  version: 1.3.0\n")
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseIndexExpired, report.Release.Class, report.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+func TestAnIndexThatExpiresWhileTheInstallWaitsRefusesIt(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	vendor := pinVendorKey(t, r)
+	vendor.issued = r.h.Deps.Now().Add(-5 * 24 * time.Hour)
+	vendor.publish(1000, vendor.release)
+	inst := installation(t, r.h)
+	inst.Stopped = &domain.Stop{At: domain.NewTime(r.h.Deps.Now()), OperationID: "op_stop"}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+
+	r.publish(t, 40, namesRelease("1.3.0"))
+	require.Equal(t, domain.ReleaseStopped, r.syncOK(t).Release.Cause)
+
+	clockLater(r.h, 3*24*time.Hour)
+	inst = installation(t, r.h)
+	inst.Stopped = nil
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	next := r.syncOK(t)
+	require.NotNil(t, next.Release)
+	assert.Equal(t, domain.ReleaseIndexExpired, next.Release.Class, next.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+// pinVendorKey pins a vendor key on r, whose index judges the channel, as
+// indexedChannel does.
+func pinVendorKey(t *testing.T, r *syncRig) indexVendor {
+	t.Helper()
+	ctx := context.Background()
+	keyPath := filepath.Join(t.TempDir(), "vendor.key")
+	pub, err := signer.New(keyPath, "vendor").EnsureKey(ctx)
+	require.NoError(t, err)
+	inst := installation(t, r.h)
+	inst.Policy.SigningKeys = []string{pub.Line}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	ref, err := ports.ParseRef(inst.Update.Channel)
+	require.NoError(t, err)
+	resolved, err := r.h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	return indexVendor{
+		t: t, registry: r.registry, keyPath: keyPath,
+		release: domain.ChannelIndexRelease{Version: resolved.Version, Digest: resolved.Digest},
+		issued:  r.h.Deps.Now().Add(-time.Hour),
+	}
+}
+
+// A failed install rolls back and is not tried again under its serial; a
+// newer document naming it is a new decision, and is tried.
+func TestAFailedInstallIsTriedOncePerSerial(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, func(t *testing.T, dir string) {
+		t.Helper()
+		path := filepath.Join(dir, "hooks", "smoke-test")
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		patched := strings.Replace(string(raw), "set -eu\n", "set -eu\n[ ! -f \"${DEMO_DATA_DIR:?}/.fail-smoke\" ] || "+
+			"{ echo \"injected smoke failure\" >&2; exit 1; }\n", 1)
+		require.NotEqual(t, string(raw), patched)
+		require.NoError(t, os.WriteFile(path, []byte(patched), 0o755))
+	})
+	heal := failSmoke(t, r.h)
+
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report, _ := r.sync(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseFailed, report.Release.Class, report.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+	assert.NotEmpty(t, releaseState(t, r).OperationID)
+	candidate, err := r.h.Deps.State.UpdateCandidate(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, candidate.Failed, "a document's failed install marked the timer's candidate")
+
+	updates := countUpdates(t, r.h)
+	r.syncOK(t)
+	assert.Equal(t, updates, countUpdates(t, r.h), "a failed install was tried again under its serial")
+
+	heal()
+	r.publish(t, 41, namesRelease("1.3.0"))
+	assert.Equal(t, domain.ReleaseInstalled, r.syncOK(t).Release.State)
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+}
+
+// A hold stops the timer installing anything, auto_apply on, while it stages
+// and notifies. An operator's update still runs, and its journal says it ran
+// under a hold. A document without the hold lifts it, and so does its expiry.
+func TestAHoldBindsTheTimerAndNotAPerson(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	r.stage(t)
+	r.publish(t, 40, "release:\n  hold: true\nparameters:\n  admin_email: "+adminEmail+
+		"\nsecrets:\n  api_token: token-from-the-authority\n")
+	report := r.syncOK(t)
+	assert.Equal(t, domain.ReleaseHeld, report.Release.State)
+
+	inst := installation(t, r.h)
+	inst.Update.AutoApply = true
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	res, err := ops.RunUnattended(ctx, r.h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	assert.False(t, res.Applied, "the timer installed under a hold")
+	assert.True(t, res.Staged.IsStaged(), "a hold stopped staging")
+	assert.Contains(t, res.Summary(), "holds its release")
+
+	doctor := doctorCheck(t, r.h, "sync.release")
+	assert.Equal(t, "warn", string(doctor.Status), doctor.Message)
+	assert.Contains(t, doctor.Message, "1.3.0 is staged")
+
+	// Lapsed with its document: the timer decides again.
+	later := r.h.Deps.Now
+	clockLater(r.h, 8*24*time.Hour)
+	assert.False(t, installation(t, r.h).Sync.ReleaseInForce(r.h.Deps.Now()))
+	doctor = doctorCheck(t, r.h, "sync.release")
+	assert.Contains(t, doctor.Message, "lapsed")
+	r.h.Deps.Now = later
+
+	result, err := ops.Update(ctx, r.h.Deps, ops.UpdateOptions{To: "1.3.0"})
+	require.NoError(t, err)
+	assert.Equal(t, "hold", result.Record.Flags["authority_release"])
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+}
+
+func TestADocumentWithoutTheHoldLiftsIt(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	r.stage(t)
+	values := "parameters:\n  admin_email: " + adminEmail + "\nsecrets:\n  api_token: token-from-the-authority\n"
+	r.publish(t, 40, "release:\n  hold: true\n"+values)
+	require.Equal(t, domain.ReleaseHeld, r.syncOK(t).Release.State)
+	r.publish(t, 41, values)
+	require.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+	assert.Nil(t, installation(t, r.h).Sync.Release, "a document without release left the hold recorded")
+
+	armAutoApply(t, r.h)
+	res, err := ops.RunUnattended(ctx, r.h.Deps, ops.UnattendedOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Applied, "the hold was not lifted: %s", res.Summary())
+}
+
+// A dry run stages nothing and records nothing, and reports what it can
+// decide without fetching.
+func TestADryRunOfANamedReleaseStagesNothing(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	r.publish(t, 40, "release:\n  version: 1.3.0\n")
+	report, err := ops.SyncNow(ctx, r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	assert.Contains(t, report.Summary(), "would stage and install release 1.3.0")
+	candidate, err := r.h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero(), "a dry run staged the release")
+	assert.Nil(t, installation(t, r.h).Sync.Release)
+	assert.Equal(t, 0, countUpdates(t, r.h))
+
+	// With it staged already, the values only it reads plan as pending.
+	r.stage(t)
+	report, err = ops.SyncNow(ctx, r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	assert.Contains(t, report.Summary(), "would stage and install release 1.3.0")
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+
+	r.publish(t, 41, namesRelease("1.1.0"))
+	report, err = ops.SyncNow(ctx, r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	assert.Equal(t, domain.ReleaseOlder, report.Release.Class)
+}
+
+// The switch needs a pinned key, the channel and update.check, and none of
+// them can be turned off under it.
+func TestTheSwitchNeedsAKeyTheChannelAndConsent(t *testing.T) {
+	r := newPendingRig(t)
+	ctx := context.Background()
+	set := func(values map[string]string) error {
+		_, err := ops.SetSettings(ctx, r.h.Deps, ops.SetSettingsOptions{Set: values})
+		return err
+	}
+	err := set(map[string]string{"sync.allow_release": "gated"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "sync.allow_release needs release.require_signature")
+	require.Error(t, set(map[string]string{"sync.allow_release": "sometimes"}))
+
+	inst := installation(t, r.h)
+	inst.Policy.SigningKeys = []string{"RWQfakekey"}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	require.NoError(t, set(map[string]string{"release.require_signature": "true", "sync.allow_release": "ungated"}))
+	assert.Equal(t, domain.AllowReleaseUngated, installation(t, r.h).Sync.AllowRelease)
+
+	for name, value := range map[string]string{"update.check": "false", "release.require_signature": "false"} {
+		err := set(map[string]string{name: value})
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "cannot be turned off while sync.allow_release is ungated", name)
+	}
+	_, err = ops.SetSettings(ctx, r.h.Deps, ops.SetSettingsOptions{Unset: []string{"update.channel"}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "update.channel cannot be turned off while sync.allow_release is ungated")
+	require.NoError(t, set(map[string]string{"sync.allow_release": "off", "update.check": "false"}))
+	assert.Empty(t, installation(t, r.h).Sync.AllowRelease)
+}

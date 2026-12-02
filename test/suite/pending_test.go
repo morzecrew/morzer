@@ -31,7 +31,7 @@ func newPendingRig(t *testing.T) *syncRig {
 
 func newPendingRigWith(t *testing.T, patch func(t *testing.T, dir string)) *syncRig {
 	t.Helper()
-	h, _, _, _ := followingHarnessWith(t, func(t *testing.T, dir string) {
+	h, registry, _, _ := followingHarnessWith(t, func(t *testing.T, dir string) {
 		t.Helper()
 		migrateNoFurther(t, dir)
 		requireAdminEmail(t, dir)
@@ -51,6 +51,7 @@ func newPendingRigWith(t *testing.T, patch func(t *testing.T, dir string)) *sync
 	inst.Update = update
 	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 	r.inst = inst
+	r.registry = registry
 	return r
 }
 

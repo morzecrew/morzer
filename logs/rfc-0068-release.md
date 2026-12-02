@@ -211,3 +211,17 @@ evidence: internal/lifecycle/ops/change_document.go:148
 action: decided
 proposal: UNLISTED — a manager before 0.21.0 refuses a document carrying `release` whole, as invalid; the authority names a release only to machines whose row shows 0.21.0 or later
 ```
+
+## Building, 2026-12-02
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-02T12:17:08Z
+attempt: 1
+claim: A dry run stages nothing (U9), and RFC 0058's sort reads the staged release to decide which names wait for it. So a dry run of a document that names a release not yet staged, and gives a value only that release reads, plans the document as refused whole (unmanageable), where the real run stages first and applies it. Found writing the dry-run test. Decided: kept; a plan cannot know what an unfetched release manages, and fetching it is the change a plan declines. With the release staged, by the timer or `update --stage`, the plan agrees with the run. The docs say so.
+evidence: test/suite/sync_release_test.go:555
+action: decided
+proposal: UNLISTED — a dry run of a document naming an unstaged release plans its values against what is staged now, and can report a refusal the real run does not make
+```
