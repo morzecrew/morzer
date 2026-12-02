@@ -96,6 +96,11 @@ answer differs from what this machine has already seen is the bundle
 downloaded. An unchanged channel therefore costs a few kilobytes at most,
 whatever the size of the release.
 
+A bundle the poll refuses, because its signature, digest or version does not
+pass, is remembered, and not downloaded again until the tag moves. A download
+that fails on the way, a registry that does not answer or answers with a
+server error, is not: the next poll fetches the bundle again.
+
 There is **no interval floor**. The cost belongs to your vendor's registry
 rather than to the manager, and a rate-limited registry counts manifest
 requests: a cadence chosen without regard to that will exhaust a budget other

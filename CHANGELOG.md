@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A channel poll whose download failed on the way, at a registry that did
+  not answer or answered with a server error, is tried again at the next
+  poll, rather than remembered as a refused release until the tag moved.
+
 - `init` refuses with exit 3, having created nothing but, on a Mac, the
   docker CLI's two directories, a machine without `sops` or the tools of
   its runtime. Docker must be running, not only installed. The hint that blamed the recipients for a
