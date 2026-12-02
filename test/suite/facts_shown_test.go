@@ -3,6 +3,7 @@ package suite
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -443,4 +444,51 @@ func TestFactsMadeForAChangedRecipientAreNotReportedKept(t *testing.T) {
 	assert.False(t, res.Facts.OK, "facts that were not kept read as a success")
 	assert.Equal(t, "the recipient or the release changed while the task ran", res.Facts.Problem)
 	assert.Contains(t, warned.all(), "these facts were not kept")
+}
+
+// onSave runs a hook before each save of the installation; an error from it
+// is the store's.
+type onSave struct {
+	ports.StateStore
+	hook func() error
+}
+
+func (s onSave) SaveInstallation(ctx context.Context, inst domain.Installation) error {
+	if err := s.hook(); err != nil {
+		return err
+	}
+	return s.StateStore.SaveInstallation(ctx, inst)
+}
+
+// A good task whose facts cannot be recorded warns once, saying why and that
+// the previous facts stay, and leaves the operation succeeded (#496).
+func TestAFactsRecordThatFailsWarnsOnce(t *testing.T) {
+	f := newFactsRig(t)
+	before := f.state(t).Facts
+	// New facts, so there is a record to save.
+	f.h.Runtime.OneShotResults["app"] = ports.ExitResult{Stdout: relayFacts + "port=4433\n"}
+	began, failed := false, false
+	f.h.Deps.Locker = onLock{Locker: f.h.Deps.Locker, hook: func(name string) error {
+		began = began || name == "facts"
+		return nil
+	}}
+	f.h.Deps.State = onSave{StateStore: f.h.Deps.State, hook: func() error {
+		if began && !failed {
+			failed = true
+			return errors.New("disk full")
+		}
+		return nil
+	}}
+	var warned warnings
+	defer f.h.Deps.Bus.Subscribe(&warned)()
+
+	res, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.True(t, failed, "the record was never saved")
+	require.NotNil(t, res.Facts)
+	assert.Equal(t, "the facts could not be recorded", res.Facts.Problem)
+	assert.Equal(t, 1, strings.Count(warned.all(), "facts"+":"), "the failure did not warn once:\n%s", warned.all())
+	assert.Contains(t, warned.all(), "disk full")
+	assert.Contains(t, warned.all(), "the previous facts stay")
+	assert.Equal(t, before, f.state(t).Facts)
 }

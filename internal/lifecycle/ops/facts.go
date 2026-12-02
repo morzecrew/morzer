@@ -221,6 +221,9 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 		d.removeFactsExcept(facts.Digest)
 		return nil
 	})
+	// What the one warning says: the problem, and why it could not be
+	// recorded when that failed too. The row keeps the problem alone.
+	said := problem
 	switch {
 	case beforePublish && errors.Is(err, domain.ErrLocked):
 		// Another operation took the lock while the task ran. This
@@ -229,20 +232,20 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 		// again.
 	case err != nil && ctx.Err() != nil:
 		return interrupted()
+	case err != nil && problem == "":
+		problem = "the facts could not be recorded"
+		said = problem + ": " + domain.AsError(err).Message
 	case err != nil:
-		d.warnf("cannot record this machine's facts: %s", domain.AsError(err).Message)
-		if problem == "" {
-			problem = "the facts could not be recorded"
-		}
+		said = problem + ", and that could not be recorded: " + domain.AsError(err).Message
 	}
 	switch {
 	case stale:
 		problem = "the recipient or the release changed while the task ran"
 		d.warnf("facts: %s; these facts were not kept", problem)
 	case problem != "" && task.hint != "":
-		d.warnf("facts: %s; the previous facts stay; %s", problem, task.hint)
+		d.warnf("facts: %s; the previous facts stay; %s", said, task.hint)
 	case problem != "":
-		d.warnf("facts: %s; the previous facts stay", problem)
+		d.warnf("facts: %s; the previous facts stay", said)
 	}
 	run.OK, run.Problem = problem == "", problem
 	return run
