@@ -113,10 +113,23 @@ func TestAViewThatFailsHandsOnWhatItDidNotDraw(t *testing.T) {
 	if strings.Contains(out.String(), "run task facts") {
 		t.Errorf("a view drew the next operation beside plain output:\n%s", out.String())
 	}
-	if !fallback.has(events.KindOperationStarted, "run task facts") ||
-		!fallback.has(events.KindMessage, "the previous facts stay") ||
-		!fallback.has(events.KindOperationFinished, "") {
-		t.Errorf("what the view did not draw was not handed on: %+v", fallback.events)
+	want := []events.Event{
+		{Kind: events.KindOperationStarted, OpID: "op-2", Description: "run task facts"},
+		{Kind: events.KindMessage, Message: "facts: the facts task exited 3; the previous facts stay"},
+		{Kind: events.KindOperationFinished, OpID: "op-2"},
+	}
+	fallback.mu.Lock()
+	got := fallback.events
+	fallback.mu.Unlock()
+	if len(got) != len(want) {
+		t.Fatalf("handed on %d events, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		g := got[i]
+		if g.Kind != w.Kind || g.OpID != w.OpID || g.Description != w.Description || g.Message != w.Message {
+			t.Errorf("event %d handed on is %s %q %q %q, want %s %q %q %q", i,
+				g.Kind, g.OpID, g.Description, g.Message, w.Kind, w.OpID, w.Description, w.Message)
+		}
 	}
 }
 
