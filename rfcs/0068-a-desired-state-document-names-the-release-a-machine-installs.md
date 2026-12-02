@@ -184,12 +184,11 @@ secrets:
 ### 5.2 The machine's switch
 
 `sync.allow_release`, a local setting like everything under `sync.*`, `off` by
-default. Under decision 6's recommendation it takes two more values: `gated`,
-where a named release must pass the update timer's own gate, and `ungated`,
-where it needn't. Either is refused unless `policy.require_signature` is on
-with at least one signing key, as `update.auto_apply` is (RFC 0016 §5.3): a
-release moved from elsewhere is only ever one a pinned vendor key signed.
-Under decision 6's other options it is a boolean.
+default. As decision 6 is ruled, it takes two more values: `gated`, where a
+named release must pass the update timer's own gate, and `ungated`, where it
+needn't. Either is refused unless `policy.require_signature` is on with at
+least one signing key, as `update.auto_apply` is (RFC 0016 §5.3): a release
+moved from elsewhere is only ever one a pinned vendor key signed.
 
 With it off, a document carrying `release`, a version or a hold, has that
 section refused, as `not-allowed`, and the rest applied (decision 14). A hold
@@ -239,15 +238,15 @@ Within one sync cycle, after the document is verified and decrypted:
    failed update gets. Its journal and its attestation name the document
    (decision 19).
 
-Whether the update timer's unattended gate (`rollback_safe`, a readable
-`database_schema_produces`) applies here is decision 6, `OPEN`. The install
-runs on the sync timer with nobody at the machine, and a release whose
-migration the previous one can't read leaves the restore after a late
-failure to nobody. Yet the releases an authority most needs to order are
-often the ones that aren't `rollback_safe`. Recommended: the gate applies
-unless the machine's operator set `sync.allow_release=ungated`, so whoever
-answers for that machine's restore decides, where no document reaches. A
-release the gate stops is refused as `gate`.
+The update timer's unattended gate (`rollback_safe`, a readable
+`database_schema_produces`) applies here unless the machine's operator set
+`sync.allow_release=ungated` (decision 6, ruled (b)). The install runs on the
+sync timer with nobody at the machine, and a release whose migration the
+previous one can't read leaves the restore after a late failure to nobody.
+Yet the releases an authority most needs to order are often the ones that
+aren't `rollback_safe`, so whoever answers for that machine's restore
+decides, where no document reaches. A release the gate stops is refused as
+`gate`.
 
 The pre-update backup is required on this path (decision 23): while the
 machine skips it (`policy.skip_backup_before_update`), a named release is
