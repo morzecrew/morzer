@@ -1,7 +1,8 @@
 # RFC 0068 — A desired-state document names the release a machine installs
 
-- **Status:** 📝 Draft — Proposed 2026-12-02 from #488. Decisions 6 and 12–23
-  are `OPEN`, each with a recommendation, for the author to rule.
+- **Status:** 📝 Draft — Proposed 2026-12-02 from #488, and ruled by the
+  author the same day: decisions 6 and 12–23 as recommended, 6 as (b) and 23
+  as (a). One PR builds it, for 0.21.0.
 - **Scope:** Lets an authority's desired-state document
   ([RFC 0057](0057-desired-state-an-installation-pulls-and-applies-to-itself.md))
   carry a `release` section: either a version the machine installs, or `hold`,
@@ -183,12 +184,11 @@ secrets:
 ### 5.2 The machine's switch
 
 `sync.allow_release`, a local setting like everything under `sync.*`, `off` by
-default. Under decision 6's recommendation it takes two more values: `gated`,
-where a named release must pass the update timer's own gate, and `ungated`,
-where it needn't. Either is refused unless `policy.require_signature` is on
-with at least one signing key, as `update.auto_apply` is (RFC 0016 §5.3): a
-release moved from elsewhere is only ever one a pinned vendor key signed.
-Under decision 6's other options it is a boolean.
+default. As decision 6 is ruled, it takes two more values: `gated`, where a
+named release must pass the update timer's own gate, and `ungated`, where it
+needn't. Either is refused unless `policy.require_signature` is on with at
+least one signing key, as `update.auto_apply` is (RFC 0016 §5.3): a release
+moved from elsewhere is only ever one a pinned vendor key signed.
 
 With it off, a document carrying `release`, a version or a hold, has that
 section refused, as `not-allowed`, and the rest applied (decision 14). A hold
@@ -238,15 +238,15 @@ Within one sync cycle, after the document is verified and decrypted:
    failed update gets. Its journal and its attestation name the document
    (decision 19).
 
-Whether the update timer's unattended gate (`rollback_safe`, a readable
-`database_schema_produces`) applies here is decision 6, `OPEN`. The install
-runs on the sync timer with nobody at the machine, and a release whose
-migration the previous one can't read leaves the restore after a late
-failure to nobody. Yet the releases an authority most needs to order are
-often the ones that aren't `rollback_safe`. Recommended: the gate applies
-unless the machine's operator set `sync.allow_release=ungated`, so whoever
-answers for that machine's restore decides, where no document reaches. A
-release the gate stops is refused as `gate`.
+The update timer's unattended gate (`rollback_safe`, a readable
+`database_schema_produces`) applies here unless the machine's operator set
+`sync.allow_release=ungated` (decision 6, ruled (b)). The install runs on the
+sync timer with nobody at the machine, and a release whose migration the
+previous one can't read leaves the restore after a late failure to nobody.
+Yet the releases an authority most needs to order are often the ones that
+aren't `rollback_safe`, so whoever answers for that machine's restore
+decides, where no document reaches. A release the gate stops is refused as
+`gate`.
 
 The pre-update backup is required on this path (decision 23): while the
 machine skips it (`policy.skip_backup_before_update`), a named release is
@@ -422,7 +422,8 @@ isn't `rollback_safe` by a second value of it.
 
 ## 10. Unresolved questions
 
-Decisions 6 and 12–23, below, each with a recommendation.
+~~Decisions 6 and 12–23, below, each with a recommendation.~~ None. Each was
+ruled on 2026-12-02, or is an `ASSUMED` row the build may depart from.
 
 ## 11. Decisions
 
@@ -433,24 +434,24 @@ Decisions 6 and 12–23, below, each with a recommendation.
 | 3 | `ASSUMED` | **Never older.** A version older than the installed release is refused as `older`; a document can't pass `--allow-older`. |
 | 4 | `ASSUMED` | **Off by default, and local.** `sync.allow_release` is a machine setting no document can change, refused unless `policy.require_signature` is on with a signing key, as `update.auto_apply` is. |
 | 5 | `ASSUMED` | **The install is `update --to`, naming the channel.** Stage if needed; then, under the lock and right before installing, the channel's signed index (where pinned) is judged again and the version must still be the one the channel offers, as the timer's install is checked (RFC 0037 decision 3), a check an operator's `update --to` skips. Then the pre-update backup (decision 23), preflight, `upgrade_from`, `min_manager_version`, and the rollback a failed update gets. No new install path. |
-| 6 | `OPEN` | **Does the unattended gate apply to a document-driven install?** The gate is `rollback_safe` and a readable `database_schema_produces`. The install runs on the sync timer with nobody at the machine, and a release whose migration the previous one can't read leaves the restore after a late failure to nobody. (a) Keep the gate: a document installs only what `auto_apply` would. (b) Keep it unless the machine's operator lifts it locally: `sync.allow_release` takes `off`, `gated` or `ungated`. (c) Skip it, as first drafted: naming the version is the attended decision, made at the authority. Recommended: (b). By default it is as safe as (a). The releases an authority most needs to order are often the ones that aren't `rollback_safe`, and whether one may land with nobody at the machine is for whoever answers for its restore, its operator, set where no document reaches. Whichever is ruled, RFC 0016's gate still governs the timer. |
+| 6 | `ASSUMED` | **Does the unattended gate apply to a document-driven install?** The gate is `rollback_safe` and a readable `database_schema_produces`. The install runs on the sync timer with nobody at the machine, and a release whose migration the previous one can't read leaves the restore after a late failure to nobody. (a) Keep the gate: a document installs only what `auto_apply` would. (b) Keep it unless the machine's operator lifts it locally: `sync.allow_release` takes `off`, `gated` or `ungated`. (c) Skip it, as first drafted: naming the version is the attended decision, made at the authority. Recommended: (b). By default it is as safe as (a). The releases an authority most needs to order are often the ones that aren't `rollback_safe`, and whether one may land with nobody at the machine is for whoever answers for its restore, its operator, set where no document reaches. Whichever is ruled, RFC 0016's gate still governs the timer. Was `OPEN`; ruled by the author 2026-12-02: (b), as recommended. |
 | 7 | `ASSUMED` | **Held back as the timer is.** A stopped installation, a configuration file that differs from what the release renders, and an operation waiting for a person hold the install, reported as `pending` with a `cause` of `stopped`, `drift` or `waiting`; it runs at the first cycle after. |
 | 8 | `ASSUMED` | **Idempotent.** Naming the installed release changes nothing and reports `installed`, whatever the channel offers now: the one exception to decision 16. |
 | 9 | `ASSUMED` | **Tried once per serial.** A named version that failed and rolled back isn't tried again under the same serial; a newer document naming it is a new decision. |
 | 10 | `ASSUMED` | **A hold binds the timer and documents, not a person, and only where `sync.allow_release` is on.** Where it is off, a hold is refused as `not-allowed` and binds nothing. An operator's `morzer update` at the machine runs under a hold, and the journal says so. |
 | 11 | `ASSUMED` | **Phasing.** One PR after the rulings, for 0.21.0, with docs and changelog. |
-| 12 | `OPEN` | **Does `hold` stop staging, or only installing?** Recommended: only installing. Staging is RFC 0016's safe middle state, and the row keeps showing the authority what waits. |
-| 13 | `OPEN` | **Does the document's configuration reach the named release exactly as pending values do?** Recommended: yes. The cycle stages the named release before applying the configuration, so RFC 0058's sort sees it as staged; names only it manages go pending, and the update takes them. |
-| 14 | `OPEN` | **What a refused `release` does to the rest of the document.** Recommended: the rest applies and the serial is recorded as applied; the `release` part is reported refused with its class. A document whose configuration is refused is still refused whole, `release` with it. |
-| 15 | `OPEN` | **The update timer and `auto_apply` beside a document's `release`.** Recommended: while the newest applied document names a version or holds, on a machine with `sync.allow_release` on, the timer stages and `auto_apply` installs nothing; without a `release` section, or with one refused as `not-allowed`, the timer is what it is today. |
-| 16 | `OPEN` | **Which versions a document can name; in particular one older than a release staged but not installed.** Recommended: only the channel's current release, checked when the document is applied and again right before installing (decision 5). One the channel has moved past is refused as `not-offered`, staged or not, and so is one older than staged. The installed release is the exception (decision 8). The authority chooses when, never which; a channel that moves on mid-rollout moves the waves with it, `upgrade_from` permitting. |
-| 17 | `OPEN` | **Rollback by document.** Recommended: never, as the issue proposes; going back stays `morzer rollback` at the machine, a decision made there each time (RFC 0037 decision 4). |
-| 18 | `OPEN` | **The row's fields and the schemas.** Recommended: `sync.release` with `version` or `hold`, `state`, `class` (refused), `cause` (pending) and `at`, sharing fleet row schema 6 and installation schema 26 with #482 and #484, all unreleased in 0.21.0. |
-| 19 | `OPEN` | **Attesting a document-driven update.** Recommended: the update's attestation names the document, its serial, digest and authority key id, as `config apply`'s does (`AttestedDesiredState`). |
-| 20 | `OPEN` | **The channel's signed index expired, or naming another release.** Recommended: refuse the named install as `index-expired`, as the timer holds (RFC 0037 decision 3), judged again right before installing (decision 5): an authority can't override the vendor's freshness signal. |
-| 21 | `OPEN` | **How long a hold lasts.** Recommended: while the newest applied document carries it and hasn't expired. An authority gone quiet stops holding its fleet when its last document expires, and `doctor` warns while a held machine has a newer release staged. |
-| 22 | `OPEN` | **Several machines, and their order.** Recommended: morzer orders nothing across machines; each acts on its own document, and waves are the authority's to sequence from the rows. No group documents, no rollout state in morzer. |
-| 23 | `OPEN` | **The pre-update backup on this path.** The machine's `policy.skip_backup_before_update` turns it off for every update. (a) Require it: while that is set, a named release is refused as `no-backup`, as `auto_apply` is (RFC 0016 §5.3). (b) Take it when the machine does, and stop promising it. Recommended: (a). The install runs with nobody at the machine, and the backup is what a late failure is restored from; an operator who skips it for snapshots of their own can still update by hand. |
+| 12 | `ASSUMED` | **Does `hold` stop staging, or only installing?** Recommended: only installing. Staging is RFC 0016's safe middle state, and the row keeps showing the authority what waits. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 13 | `ASSUMED` | **Does the document's configuration reach the named release exactly as pending values do?** Recommended: yes. The cycle stages the named release before applying the configuration, so RFC 0058's sort sees it as staged; names only it manages go pending, and the update takes them. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 14 | `ASSUMED` | **What a refused `release` does to the rest of the document.** Recommended: the rest applies and the serial is recorded as applied; the `release` part is reported refused with its class. A document whose configuration is refused is still refused whole, `release` with it. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 15 | `ASSUMED` | **The update timer and `auto_apply` beside a document's `release`.** Recommended: while the newest applied document names a version or holds, on a machine with `sync.allow_release` on, the timer stages and `auto_apply` installs nothing; without a `release` section, or with one refused as `not-allowed`, the timer is what it is today. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 16 | `ASSUMED` | **Which versions a document can name; in particular one older than a release staged but not installed.** Recommended: only the channel's current release, checked when the document is applied and again right before installing (decision 5). One the channel has moved past is refused as `not-offered`, staged or not, and so is one older than staged. The installed release is the exception (decision 8). The authority chooses when, never which; a channel that moves on mid-rollout moves the waves with it, `upgrade_from` permitting. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 17 | `ASSUMED` | **Rollback by document.** Recommended: never, as the issue proposes; going back stays `morzer rollback` at the machine, a decision made there each time (RFC 0037 decision 4). Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 18 | `ASSUMED` | **The row's fields and the schemas.** Recommended: `sync.release` with `version` or `hold`, `state`, `class` (refused), `cause` (pending) and `at`, sharing fleet row schema 6 and installation schema 26 with #482 and #484, all unreleased in 0.21.0. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 19 | `ASSUMED` | **Attesting a document-driven update.** Recommended: the update's attestation names the document, its serial, digest and authority key id, as `config apply`'s does (`AttestedDesiredState`). Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 20 | `ASSUMED` | **The channel's signed index expired, or naming another release.** Recommended: refuse the named install as `index-expired`, as the timer holds (RFC 0037 decision 3), judged again right before installing (decision 5): an authority can't override the vendor's freshness signal. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 21 | `ASSUMED` | **How long a hold lasts.** Recommended: while the newest applied document carries it and hasn't expired. An authority gone quiet stops holding its fleet when its last document expires, and `doctor` warns while a held machine has a newer release staged. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 22 | `ASSUMED` | **Several machines, and their order.** Recommended: morzer orders nothing across machines; each acts on its own document, and waves are the authority's to sequence from the rows. No group documents, no rollout state in morzer. Was `OPEN`; ruled by the author 2026-12-02: as recommended. |
+| 23 | `ASSUMED` | **The pre-update backup on this path.** The machine's `policy.skip_backup_before_update` turns it off for every update. (a) Require it: while that is set, a named release is refused as `no-backup`, as `auto_apply` is (RFC 0016 §5.3). (b) Take it when the machine does, and stop promising it. Recommended: (a). The install runs with nobody at the machine, and the backup is what a late failure is restored from; an operator who skips it for snapshots of their own can still update by hand. Was `OPEN`; ruled by the author 2026-12-02: (a), as recommended. |
 
 ## 12. Phasing
 
