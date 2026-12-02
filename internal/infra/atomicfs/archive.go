@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/klauspost/compress/zstd"
 
@@ -314,7 +315,9 @@ func checkFreeSpace(dst string, limits ExtractLimits, declared int64) error {
 		return nil
 	}
 	if free < limits.MaxTotalSize {
-		return domain.ValidationError(domain.ErrValidation,
+		// ENOSPC as the cause: a disk without room is this machine's, which
+		// a channel poll fetches again once there is room (#502).
+		return domain.ValidationError(syscall.ENOSPC,
 			"the bundle needs up to %s and %s is free on %s",
 			domain.ByteSize(limits.MaxTotalSize), domain.ByteSize(free), dst).
 			WithHint("free some space, or install to a filesystem that has room")

@@ -2,6 +2,7 @@ package atomicfs
 
 import (
 	"errors"
+	"syscall"
 	"testing"
 )
 
@@ -109,6 +110,11 @@ func TestTheFreeSpaceCheckRefusesBeforeAnythingIsWritten(t *testing.T) {
 	err := checkFreeSpace("/somewhere", limits, 12<<30)
 	if err == nil {
 		t.Fatal("a bundle larger than the disk was accepted")
+	}
+	// A full disk is this machine's, which a channel poll fetches again
+	// once there is room, and never remembers as a refused release (#502).
+	if !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("a disk with no room is not told apart from a bad bundle: %v", err)
 	}
 
 	freeSpace = func(string) (int64, error) { return 40 << 30, nil }
