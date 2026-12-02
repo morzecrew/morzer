@@ -236,7 +236,9 @@ Only the release the channel offers now can be named, and never one older than
 the one installed. Naming the installed release changes nothing and reports
 `installed`, whatever the channel offers. The checks run in this order, and a
 refusal refuses `release` alone: the rest of the document applies and its
-serial is recorded.
+serial is recorded. A document whose configuration is refused, such as one
+naming a name no release lets be managed, is still refused whole, `release`
+with it.
 
 | `state` | `class` or `cause` | Why |
 | --- | --- | --- |
@@ -263,8 +265,8 @@ that document expires the authority owns nothing, for a version as for a hold,
 and the timer decides again; `doctor` says so.
 
 `sync now --dry-run` stages and installs nothing. It reports what it can decide
-without fetching, `not-allowed`, `installed`, `older` and `no-backup`, and
-otherwise that the release would be staged and installed. Since nothing is
+without fetching, `not-allowed`, `installed`, `older` and `no-backup`, a hold
+as `held`, and otherwise that the release would be staged and installed. Since nothing is
 staged, a value only an unstaged release lists plans as `unmanageable`, though
 the real cycle stages first and applies it.
 
