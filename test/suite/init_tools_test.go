@@ -270,7 +270,7 @@ func TestDoctorOnAFreshMacWarnsThatInitChecksDocker(t *testing.T) {
 		if r.ID == "tools.docker" || r.ID == "tools.compose" {
 			seen++
 			assert.Equal(t, events.CheckWarn, r.Status, r.ID)
-			assert.Contains(t, r.Message, "when `init` creates "+h.Paths.ManagerDir(), r.ID)
+			assert.Contains(t, r.Message, "once it creates "+h.Paths.ManagerDir(), r.ID)
 		}
 	}
 	assert.Equal(t, 2, seen, "doctor ran no docker or compose check")

@@ -105,7 +105,7 @@ func (d *Deps) runtimeTool(runtime, name string, floor domain.Constraint) prefli
 	check.Run = func(ctx context.Context) events.CheckResult {
 		if _, err := d.EngineCLI(ctx); errors.Is(err, domain.ErrEngineUnsettled) {
 			return preflight.Warn("",
-				"not checked yet: root's docker CLI is settled, and %s checked, when `init` creates %s",
+				"not checked yet: `init` settles root's docker CLI, and checks %s, once it creates %s",
 				name, d.Paths.ManagerDir())
 		}
 		return run(ctx)
