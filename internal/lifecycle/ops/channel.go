@@ -273,6 +273,12 @@ func (d *Deps) stageUnderLock(
 		return domain.Release{}, err
 	}
 	rel, stageErr := d.stageCandidate(ctx, state.Pinned, result.Ref, marks, judged)
+	if stageErr != nil && transientStaging(stageErr) {
+		// The transport's failure or this machine's, not the artifact's:
+		// the next attempt need not repeat it, so nothing is recorded and
+		// the next poll fetches again (#502).
+		return domain.Release{}, stageErr
+	}
 	if stageErr != nil {
 		// A refusal is recorded, not merely returned. The tag will still
 		// point here on the next tick, and a poll that remembered only
@@ -309,6 +315,19 @@ func (d *Deps) stageUnderLock(
 
 	result.Candidate = candidate
 	return rel, nil
+}
+
+// transientStaging reports a staging failure that is the transport's or this
+// machine's own: a registry that could not be reached or answered with a
+// server error, a download cut off, retries spent on either (the HTTPS
+// source keeps the cause), a store this machine could not write, or a
+// context that ended. Every other failure is the artifact's, and recorded.
+// Enumerated this way round so a kind nobody listed keeps the refusal it
+// always had, rather than a bundle downloaded every tick.
+func transientStaging(err error) bool {
+	return errors.Is(err, domain.ErrRuntime) || errors.Is(err, domain.ErrInternal) ||
+		errors.Is(err, domain.ErrInstallation) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // lastSeenUpstream is what this machine has already decided about.
