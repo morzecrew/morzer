@@ -250,3 +250,53 @@ func TestTwoProductsFollowOneAuthorityThroughOneBucket(t *testing.T) {
 	_, err = s3.New().GetObject(ctx, authorityRef(t, url, scoped["demo"]), relayDoc)
 	assert.Error(t, err, "demo's credential read relay's document")
 }
+
+// RFC 0068 end to end: the authority's `state publish` carries `release`
+// through an object store, and the machine stages the release from its own
+// channel, takes the document's values, and installs it.
+func TestAnAuthorityNamesTheReleaseThroughAnObjectStore(t *testing.T) {
+	root, _ := startS3Container(t)
+	const bucket = "state-release"
+	createBucket(t, root, bucket)
+	ctx := context.Background()
+
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	registry, err := target.NewRegistry(localdir.New(), s3.New())
+	require.NoError(t, err)
+	r.h.Deps.Targets, r.h.Deps.Objects = registry, registry
+	r.h.Secrets.Seed(map[string]string{"state_s3": credentialDocument(root)})
+	url := "s3://" + bucket + "/"
+	inst := installation(t, r.h)
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: url, Credentials: "state_s3"}}
+	inst.Sync.Target, inst.Sync.Credentials = url, "state_s3"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	_, err = ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+
+	roster := domain.FleetRoster{Schema: 1, Installations: []domain.FleetRosterEntry{{
+		Product: inst.Product, ID: inst.ID, PublicKey: inst.Signing.PublicKey,
+	}}}
+	_, err = ops.StatePublish(ctx, r.h.Deps, ops.StatePublishOptions{
+		TargetOptions: ops.TargetOptions{URL: url, Credentials: root}, Roster: roster,
+		Product: inst.Product, InstallationID: inst.ID, Document: []byte(namesRelease("1.3.0")),
+		Signer: r.authority, Serial: 50,
+	})
+	require.NoError(t, err)
+
+	report := r.syncOK(t)
+	require.Equal(t, domain.SyncOK, report.Result, report.Summary())
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseInstalled, report.Release.State, report.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+	assert.Equal(t, adminEmail, installation(t, r.h).Parameters["admin_email"])
+
+	list, err := ops.StateList(ctx, r.h.Deps, ops.StateListOptions{
+		TargetOptions: ops.TargetOptions{URL: url, Credentials: root}, Roster: roster,
+	})
+	require.NoError(t, err)
+	require.Len(t, list.Rows, 1)
+	require.NotNil(t, list.Rows[0].Sync)
+	require.NotNil(t, list.Rows[0].Sync.Release, "the row the authority reads says nothing of the release")
+	assert.Equal(t, domain.ReleaseInstalled, list.Rows[0].Sync.Release.State)
+}

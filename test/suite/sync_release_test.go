@@ -194,9 +194,9 @@ func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		name, allow, version, body, class string
-		patch                             func(t *testing.T, dir string)
-		before                            func(t *testing.T, r *syncRig)
+		name, allow, version, class string
+		patch                       func(t *testing.T, dir string)
+		before                      func(t *testing.T, r *syncRig)
 
 		// stopped: judged when the document is applied, before what
 		// holds an install back, so a stopped machine refuses it too.
@@ -213,8 +213,7 @@ func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
 				inst.Policy.SkipBackupBeforeUpdate = true
 				require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 			}},
-		{name: "a value the release needs", version: "1.3.0", class: domain.ReleasePreflight,
-		},
+		{name: "a value the release needs", version: "1.3.0", class: domain.ReleasePreflight},
 		{name: "the gate", version: "1.3.0", class: domain.ReleaseGate,
 			patch: setManifest("rollback_safe: true", "rollback_safe: false")},
 		{name: "upgrade-from", version: "1.3.0", class: domain.ReleaseUpgradeFrom,
@@ -266,7 +265,6 @@ func TestUngatedInstallsWhatTheGateRefuses(t *testing.T) {
 // with its cause, and the first cycle after the cause clears installs it,
 // with nothing newer published.
 func TestAHeldBackReleaseIsInstalledAtTheNextCycle(t *testing.T) {
-	ctx := context.Background()
 	for _, tc := range []struct {
 		cause      string
 		hold, heal func(t *testing.T, r *syncRig)
@@ -276,30 +274,30 @@ func TestAHeldBackReleaseIsInstalledAtTheNextCycle(t *testing.T) {
 				t.Helper()
 				inst := installation(t, r.h)
 				inst.Stopped = &domain.Stop{At: domain.NewTime(r.h.Deps.Now()), OperationID: "op_stop"}
-				require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+				require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 			},
 			heal: func(t *testing.T, r *syncRig) {
 				t.Helper()
 				inst := installation(t, r.h)
 				inst.Stopped = nil
-				require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+				require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 			}},
 		{cause: domain.ReleaseWaiting,
 			hold: func(t *testing.T, r *syncRig) {
 				t.Helper()
-				require.NoError(t, r.h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+				require.NoError(t, r.h.Deps.State.AppendOperation(context.Background(), domain.OperationRecord{
 					SchemaVersion: 1, ID: "op_stuck", Type: domain.OpTypeUpdate,
 					Status: domain.StatusManualIntervention, StartedAt: domain.NewTime(r.h.Deps.Now()),
 				}))
 			},
 			heal: func(t *testing.T, r *syncRig) {
 				t.Helper()
-				recs, err := r.h.Deps.State.Operations(ctx, ports.Filter{})
+				recs, err := r.h.Deps.State.Operations(context.Background(), ports.Filter{})
 				require.NoError(t, err)
 				for _, rec := range recs {
 					if rec.ID == "op_stuck" {
 						rec.Status = domain.StatusCompensated
-						require.NoError(t, r.h.Deps.State.AppendOperation(ctx, rec))
+						require.NoError(t, r.h.Deps.State.AppendOperation(context.Background(), rec))
 					}
 				}
 			}},
@@ -371,9 +369,8 @@ func TestAnUnreachableRegistryLeavesTheReleasePending(t *testing.T) {
 // before the configuration commits, the record says so; after it, the
 // update's lock does.
 func TestTheSwitchTurnedOffMidCycleRefusesTheRelease(t *testing.T) {
-	ctx := context.Background()
 	beforeRecord := func(r *syncRig) bool {
-		candidate, err := r.h.Deps.State.UpdateCandidate(ctx)
+		candidate, err := r.h.Deps.State.UpdateCandidate(context.Background())
 		require.NoError(t, err)
 		return candidate.IsStaged()
 	}
@@ -402,7 +399,7 @@ func TestTheSwitchTurnedOffMidCycleRefusesTheRelease(t *testing.T) {
 				turned = true
 				inst := installation(t, r.h)
 				inst.Sync.AllowRelease = ""
-				require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+				require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 			}}
 			r.publish(t, 40, tc.body)
 			report := r.syncOK(t)
