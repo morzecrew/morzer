@@ -136,9 +136,13 @@ func TestInitWhoseToolChecksRunOutOfTimeIsRefused(t *testing.T) {
 type onDesktop struct {
 	infraexec.Runner
 	managerDir string
+	refuse     error // a refusal once the directory exists
 }
 
 func (r onDesktop) settle(context.Context) (ports.EngineCLI, error) {
+	if r.refuse != nil {
+		return ports.EngineCLI{}, r.refuse
+	}
 	if _, err := os.Stat(r.managerDir); err != nil {
 		return ports.EngineCLI{}, domain.Preflight(fmt.Errorf("%w: %w", domain.ErrEngineUnsettled, err),
 			"the docker CLI root runs is kept in %s, which `init` creates", r.managerDir)
@@ -160,7 +164,7 @@ func macHarness(t *testing.T, wrap func(infraexec.Runner) infraexec.Runner) *har
 	t.Helper()
 	h := newHarness(t)
 	require.NoError(t, os.RemoveAll(h.Paths.VarDir))
-	desktop := onDesktop{wrap(infraexec.New()), h.Paths.ManagerDir()}
+	desktop := onDesktop{wrap(infraexec.New()), h.Paths.ManagerDir(), nil}
 	h.Deps.Tools = tools.NewRegistry(desktop)
 	h.Deps.EngineCLI = desktop.settle
 	return h
@@ -251,4 +255,36 @@ func TestDoctorOnAFreshMacWarnsThatInitChecksDocker(t *testing.T) {
 	}
 	assert.Equal(t, 2, seen, "doctor ran no docker or compose check")
 	assert.NoDirExists(t, h.Paths.VarDir, "doctor created a directory")
+}
+
+// Only "not yet" is a warning: a Mac whose engine refuses its CLI for another
+// reason still fails doctor's docker and compose checks.
+func TestDoctorOnAMacStillFailsAnEngineThatRefusesItsCLI(t *testing.T) {
+	h := newHarness(t)
+	desktop := onDesktop{toolsHere{infraexec.New()}, h.Paths.ManagerDir(),
+		domain.Preflight(domain.ErrToolMissing, "root does not run docker at /usr/local/bin/docker: the admin user can replace it")}
+	h.Deps.Tools = tools.NewRegistry(desktop)
+	h.Deps.EngineCLI = desktop.settle
+
+	for _, id := range []string{"tools.docker", "tools.compose"} {
+		check := doctorCheck(t, h, id)
+		assert.Equal(t, events.CheckFail, check.Status, id)
+		assert.Contains(t, check.Message, "the admin user can replace it", id)
+	}
+}
+
+// On Linux, where root runs the docker CLI on PATH, a refused init on a fresh
+// machine has created nothing at all, the directory a Mac's CLI is kept in
+// included.
+func TestARefusedInitOnAFreshLinuxMachineCreatesNothing(t *testing.T) {
+	h := newHarness(t)
+	require.NoError(t, os.RemoveAll(h.Paths.VarDir))
+	h.Deps.Tools = tools.NewRegistry(noSops{})
+	before := treeUnder(h)
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"sops" was not found in PATH`)
+	assert.Equal(t, before, treeUnder(h), "a refused init wrote under the product's directories")
+	assert.NoDirExists(t, h.Paths.VarDir)
 }
