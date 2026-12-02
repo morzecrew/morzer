@@ -64,16 +64,23 @@ func newSyncNowCommand(app *App) *cobra.Command {
 					report.Skipped = "another operation holds the lock"
 					err = nil
 				}
-				if err != nil && report.Result == "" {
-					return ops.Result{}, err
-				}
-				return ops.Result{Summary: report.Summary(), Data: report}, err
+				return syncNowResult(report, err)
 			})
 		},
 	}
 	cmd.Flags().BoolVar(&unattended, "unattended", false,
 		"one scheduled tick: exit 0 when another operation holds the lock")
 	return cmd
+}
+
+// syncNowResult is a cycle's report as the operation's result: the report as
+// its data, and the facts run the document's change was followed by beside
+// it, for the envelope.
+func syncNowResult(report ops.SyncReport, err error) (ops.Result, error) {
+	if err != nil && report.Result == "" {
+		return ops.Result{}, err
+	}
+	return ops.Result{Summary: report.Summary(), Data: report, Facts: report.Facts}, err
 }
 
 func newSyncStatusCommand(app *App) *cobra.Command {

@@ -124,8 +124,12 @@ func New(t *theme.Theme, onCancel func()) *Model {
 	}
 }
 
-// eventMsg carries a bus event into the program's update loop.
-type eventMsg struct{ event events.Event }
+// eventMsg carries a bus event into the program's update loop. taken, when
+// set, is closed once the model has the event: how Run learns the view took it.
+type eventMsg struct {
+	event events.Event
+	taken chan struct{}
+}
 
 // tickMsg advances the elapsed clock.
 type tickMsg time.Time
@@ -187,6 +191,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tick()
 
 	case eventMsg:
+		if msg.taken != nil {
+			close(msg.taken)
+		}
 		return m, m.apply(msg.event)
 	}
 	return m, nil

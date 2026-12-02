@@ -1882,6 +1882,9 @@ type Result struct {
 
 	// Data is operation-specific payload for --json.
 	Data any `json:"data,omitempty"`
+
+	// Facts is the facts run that followed, when this machine makes facts.
+	Facts *FactsRun `json:"facts,omitempty"`
 }
 
 // describe builds the operation title shown in the live view.
