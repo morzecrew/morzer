@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -192,12 +193,21 @@ func show(opts Options, q *queue, handOver func(error)) {
 	flush()
 }
 
-// queue holds the events the view has yet to draw. Unbounded, so a push never
-// waits: an operation publishes far fewer events than would matter.
+// maxQueuedOutput is how many step output lines the queue holds for a view
+// that has fallen behind. The view shows a step's last outputTail lines and a
+// step boundary clears them, so the oldest are lines it would only have
+// scrolled past.
+const maxQueuedOutput = 256
+
+// queue holds the events the view has yet to draw. A push never waits. Every
+// line a subprocess prints is an event, so output lines past
+// maxQueuedOutput go oldest first, and a step's progress keeps its newest
+// reading alone; every other event is kept (#496).
 type queue struct {
 	mu     sync.Mutex
 	more   *sync.Cond
 	events []events.Event
+	output int // the step output lines among events
 	closed bool
 }
 
@@ -210,10 +220,27 @@ func newQueue() *queue {
 func (q *queue) push(e events.Event) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.closed {
-		q.events = append(q.events, e)
-		q.more.Signal()
+	if q.closed {
+		return
 	}
+	switch e.Kind {
+	case events.KindStepProgress:
+		for i := range q.events {
+			if p := &q.events[i]; p.Kind == e.Kind && p.OpID == e.OpID && p.StepID == e.StepID {
+				*p = e
+				return
+			}
+		}
+	case events.KindStepOutput:
+		if q.output == maxQueuedOutput {
+			i := slices.IndexFunc(q.events, func(e events.Event) bool { return e.Kind == events.KindStepOutput })
+			q.events = slices.Delete(q.events, i, i+1)
+			q.output--
+		}
+		q.output++
+	}
+	q.events = append(q.events, e)
+	q.more.Signal()
 }
 
 func (q *queue) close() {
@@ -236,5 +263,8 @@ func (q *queue) pop() (events.Event, bool) {
 	}
 	e := q.events[0]
 	q.events = q.events[1:]
+	if e.Kind == events.KindStepOutput {
+		q.output--
+	}
 	return e, true
 }

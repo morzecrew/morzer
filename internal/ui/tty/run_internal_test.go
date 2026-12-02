@@ -3,7 +3,9 @@ package tty
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -114,5 +116,59 @@ func TestAViewThatFailsHandsOnWhatItDidNotDraw(t *testing.T) {
 		!fallback.has(events.KindMessage, "the previous facts stay") ||
 		!fallback.has(events.KindOperationFinished, "") {
 		t.Errorf("what the view did not draw was not handed on: %+v", fallback.events)
+	}
+}
+
+// A view stalled through a step that prints a great deal keeps a bounded
+// queue: old output lines go, and every boundary, warning and outcome stays,
+// with the newest lines and the newest progress (#496).
+func TestTheQueueStaysBoundedThroughAFloodOfOutput(t *testing.T) {
+	q := newQueue()
+	q.push(events.OperationStarted("op-1", domain.OpTypeUpdate, "update demo", []string{"pull"}, false))
+	q.push(events.StepStarted("op-1", "pull", "pull images", 0, 1))
+	for i := range 20000 {
+		q.push(events.StepOutput("", "", fmt.Sprintf("layer %d", i)))
+		if i%100 == 0 {
+			q.push(events.StepProgress("op-1", "pull", float64(i)/20000, ""))
+		}
+	}
+	q.push(events.Message(events.LevelWarn, "a warning"))
+	q.push(events.StepFinished("op-1", "pull", domain.StepSucceeded, time.Second, nil))
+	q.push(events.OperationFinished("op-1", domain.OpTypeUpdate, domain.StatusSucceeded, time.Second, nil))
+
+	q.mu.Lock()
+	held := len(q.events)
+	q.mu.Unlock()
+	if held > 300 {
+		t.Fatalf("the queue holds %d events", held)
+	}
+
+	q.close()
+	var kinds []events.Kind
+	var lastLine string
+	var progress []float64
+	for e, ok := q.pop(); ok; e, ok = q.pop() {
+		kinds = append(kinds, e.Kind)
+		switch e.Kind {
+		case events.KindStepOutput:
+			lastLine = e.Message
+		case events.KindStepProgress:
+			progress = append(progress, e.Progress)
+		}
+	}
+	for _, want := range []events.Kind{events.KindOperationStarted, events.KindStepStarted,
+		events.KindMessage, events.KindStepFinished, events.KindOperationFinished} {
+		if !slices.Contains(kinds, want) {
+			t.Errorf("%s was dropped", want)
+		}
+	}
+	if kinds[0] != events.KindOperationStarted || kinds[len(kinds)-1] != events.KindOperationFinished {
+		t.Errorf("the operation's boundaries moved: first %s, last %s", kinds[0], kinds[len(kinds)-1])
+	}
+	if lastLine != "layer 19999" {
+		t.Errorf("the newest line is %q", lastLine)
+	}
+	if len(progress) != 1 || progress[0] != float64(19900)/20000 {
+		t.Errorf("progress readings %v, want the newest alone", progress)
 	}
 }

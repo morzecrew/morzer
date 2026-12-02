@@ -342,3 +342,45 @@ func TestCtrlCReachesTheViewThatFollowed(t *testing.T) {
 		bus.Publish(events.OperationFinished("op-2", domain.OpTypeTask, domain.StatusInterrupted, time.Millisecond, nil))
 	})
 }
+
+// stalledScreen takes no output until released, and keeps it from then on.
+type stalledScreen struct {
+	release chan struct{}
+	lockedBuffer
+}
+
+func (s *stalledScreen) Write(p []byte) (int, error) {
+	<-s.release
+	return s.lockedBuffer.Write(p)
+}
+
+// A terminal stalled through a step that prints a great deal still shows the
+// operation, its warning and its outcome once it takes output again (#496).
+func TestAStalledTerminalStillShowsWhatMatters(t *testing.T) {
+	bus := events.NewBus()
+	out := &stalledScreen{release: make(chan struct{})}
+
+	tty.Run(tty.Options{
+		Output:    out,
+		Input:     pipeInput(t),
+		Theme:     theme.New(false, false),
+		Subscribe: func(s events.Sink) func() { return bus.Subscribe(s) },
+	}, func() {
+		bus.Publish(events.OperationStarted("op-1", domain.OpTypeUpdate, "update demo", []string{"pull"}, false))
+		bus.Publish(events.StepStarted("op-1", "pull", "pull images", 0, 1))
+		for range 20000 {
+			bus.Publish(events.StepOutput("", "", "pulling a layer"))
+		}
+		bus.Publish(events.Message(events.LevelWarn, "a warning worth reading"))
+		bus.Publish(events.StepFinished("op-1", "pull", domain.StepFailed, time.Millisecond, nil))
+		bus.Publish(events.OperationFinished("op-1", domain.OpTypeUpdate, domain.StatusFailed, time.Millisecond, nil))
+		close(out.release)
+	})
+
+	drawn := out.String()
+	for _, want := range []string{"update demo", "a warning worth reading", "failed"} {
+		if !strings.Contains(drawn, want) {
+			t.Errorf("%q was lost:\n%s", want, drawn)
+		}
+	}
+}
