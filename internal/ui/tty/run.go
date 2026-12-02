@@ -150,10 +150,19 @@ func show(opts Options, q *queue, handOver func(error)) {
 		late = nil
 	}
 
+	// active is the start of the operation a view is drawing, once the
+	// view took it. Plain output numbers steps from an operation's start,
+	// so a failed view's is handed on first.
+	var active *events.Event
 	handOn := func(e events.Event) {
-		if opts.Fallback != nil {
-			opts.Fallback.Handle(e)
+		if opts.Fallback == nil {
+			return
 		}
+		if active != nil {
+			opts.Fallback.Handle(*active)
+			active = nil
+		}
+		opts.Fallback.Handle(e)
 	}
 	// send hands e to the view and reports whether the view took it.
 	// Send returns without delivering once the view's context is
@@ -204,8 +213,18 @@ func show(opts Options, q *queue, handOver func(error)) {
 		if e.Kind == events.KindOperationFinished {
 			finished = true
 		}
-		if !send(e) && failed.Load() {
-			handOn(e)
+		if !send(e) {
+			if failed.Load() {
+				handOn(e)
+			}
+			continue
+		}
+		switch e.Kind {
+		case events.KindOperationStarted:
+			started := e
+			active = &started
+		case events.KindOperationFinished:
+			active = nil
 		}
 	}
 	program.Quit()

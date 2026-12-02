@@ -16,6 +16,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/ui/plain"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
@@ -186,6 +187,43 @@ func TestAnEventSentAsTheViewFailsIsHandedOn(t *testing.T) {
 
 	if !fallback.has(events.KindMessage, "a warning as the view failed") {
 		t.Errorf("the warning sent as the view failed was lost: %+v", fallback.events)
+	}
+}
+
+// After a view fails mid-operation, plain output numbers the operation's steps
+// as the view did, from the start the view took (#496).
+func TestPlainOutputPicksUpTheOperationAViewFailedIn(t *testing.T) {
+	quit, exited, fail := failingFirstView(t)
+	bus := events.NewBus()
+	var out, plainOut screen
+	failed := make(chan struct{})
+
+	Run(Options{
+		Output:           &out,
+		Input:            idleInput(t),
+		Theme:            theme.New(false, false),
+		Subscribe:        func(s events.Sink) func() { return bus.Subscribe(s) },
+		Fallback:         plain.New(&plainOut, false),
+		OnDisplayFailure: func(error) { close(failed) },
+	}, func() {
+		bus.Publish(events.OperationStarted("op-1", domain.OpTypeUpdate, "update demo", []string{"pull", "start"}, false))
+		bus.Publish(events.StepStarted("op-1", "pull", "pull images", 0, 2))
+		drawnOn(t, &out, "pull images")
+		quit()
+		<-exited
+		fail()
+		<-failed
+		bus.Publish(events.StepFinished("op-1", "pull", domain.StepSucceeded, time.Millisecond, nil))
+		bus.Publish(events.StepStarted("op-1", "start", "start services", 1, 2))
+		bus.Publish(events.OperationFinished("op-1", domain.OpTypeUpdate, domain.StatusSucceeded, time.Millisecond, nil))
+	})
+
+	printed := plainOut.String()
+	if !strings.Contains(printed, "[2/2] start services") {
+		t.Errorf("plain output lost the operation's step count:\n%s", printed)
+	}
+	if !strings.Contains(printed, "update demo (2 steps)") {
+		t.Errorf("plain output does not say which operation it picks up:\n%s", printed)
 	}
 }
 
