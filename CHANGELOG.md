@@ -34,10 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `init` refuses with exit 3, before it creates anything, a machine without
+- `init` refuses with exit 3, before it creates any state, a machine without
   `sops` or without the tools of the runtime it will use. Docker must be
   running, not only installed. The hint that blamed the recipients for a
   missing `sops` now goes only with an error from `sops` that names one.
+
+- `doctor` on a Mac with no installation warns, rather than fails, that
+  Docker and Compose are checked when `init` creates the directory root's
+  docker CLI is kept in.
 
 ## [0.20.0] - 2026-12-01
 

@@ -312,7 +312,13 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	// promise a check that only the operation makes.
 	// Before anything is created, so a machine without sops, or without its
 	// runtime's tools, is refused with what it lacks rather than six steps in
-	// with state that a rollback leaves behind (#486).
+	// with state that a rollback leaves behind (#486). On a Mac, after the
+	// directory the docker CLI is settled into, which the checks settle.
+	if !opts.DryRun {
+		if err := d.createEngineDirs(); err != nil {
+			return Result{}, err
+		}
+	}
 	report := preflight.NewRunner(d.Bus).Run(ctx, d.initToolChecks(ctx, opts))
 	if err := interrupted(ctx); err != nil {
 		return Result{}, err
@@ -1459,6 +1465,27 @@ func (d *Deps) initToolChecks(ctx context.Context, opts InitOptions) []preflight
 		return d.installToolChecks()
 	}
 	return append(d.runtimeToolChecksFor(r), d.sopsToolCheck())
+}
+
+// createEngineDirs creates, where the manager settles the docker CLI root runs
+// (a Mac's, RFC 0055 decision 18), VarDir and the manager directory the CLI is
+// kept in, with the modes ManagedDirs gives them, and nothing else: the tool
+// checks then settle and check the CLI, as the steps' first docker command did.
+// A check that refuses leaves the two, and a retry reuses them. A plan does not
+// call it, and its docker checks warn instead (logs/fix-init-macos.md).
+func (d *Deps) createEngineDirs() error {
+	if d.EngineCLI == nil {
+		return nil
+	}
+	for _, dir := range d.Paths.ManagedDirs() {
+		if dir.Path != d.Paths.VarDir && dir.Path != d.Paths.ManagerDir() {
+			continue
+		}
+		if err := atomicfs.MkdirExact(dir.Path, os.FileMode(dir.Mode)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // runtimeKnownUpFront reports whether init knows its runtime before it stages

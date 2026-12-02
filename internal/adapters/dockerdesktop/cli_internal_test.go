@@ -298,7 +298,22 @@ func TestNothingIsSettledBeforeTheManagerDirectoryExists(t *testing.T) {
 	_, err := r.engine().Settle(context.Background())
 
 	require.ErrorContains(t, err, "which `init` creates")
+	// doctor, and a plan, tell "not yet" from a refusal by this alone.
+	assert.ErrorIs(t, err, domain.ErrEngineUnsettled)
 	assert.NoDirExists(t, r.managerDir)
+}
+
+// A manager directory that is there and cannot be read is not "not yet".
+func TestAManagerDirectoryThatWillNotReadIsARefusal(t *testing.T) {
+	r := newRig(t)
+	file := filepath.Join(r.managerDir, "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	r.managerDir = filepath.Join(file, "manager")
+
+	_, err := r.engine().Settle(context.Background())
+
+	require.ErrorContains(t, err, "which `init` creates")
+	assert.NotErrorIs(t, err, domain.ErrEngineUnsettled)
 }
 
 // Without Docker Desktop, the CLI on PATH runs only if nobody but root can

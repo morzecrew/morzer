@@ -86,6 +86,15 @@ var (
 	// mints.
 	ErrNoSigningKey = errors.New("installation has no signing key")
 
+	// ErrEngineUnsettled marks an engine CLI that cannot be settled yet
+	// because the directory `init` keeps it in does not exist: on a Mac,
+	// before `init`, the copy of Docker Desktop's CLI root runs.
+	//
+	// **Not a failure of the tool.** Nothing has checked it yet, and only
+	// `init` may create the directory: `doctor`, and a plan, report it as
+	// a warning, and `init` creates the directory before it checks.
+	ErrEngineUnsettled = errors.New("the engine's CLI is not settled yet")
+
 	// ErrTemplateSyntax marks a manifest template that does not parse, as
 	// opposed to one that parses and refers to something absent.
 	//

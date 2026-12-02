@@ -125,15 +125,22 @@ units: systemd's, or launchd's jobs on a Mac.
 It never overwrites an existing installation, and it does not start the product:
 run `apply` afterwards.
 
-Before it creates anything, it checks the tools it will need: those of the
+Before it creates any state, it checks the tools it will need: those of the
 runtime it will use, the one `--runtime` names, a repair's, or with no release
 the default, and `sops`. A
-machine that lacks one is refused, exit 3, naming what is missing, and nothing
+machine that lacks one is refused, exit 3, naming what is missing, and no state
 is created. With a release that declares several runtimes and none named, any
 runtime that has its tools will do, as for [`doctor`](#doctor) with no
 installation. Docker is asked its version through its daemon, so a daemon that
 is down is refused too: start Docker before `init`. A dry run and a repair are
 checked the same way.
+
+On a Mac, root runs a copy of Docker Desktop's CLI kept in the installation's
+manager directory, so `init` creates that directory and the one above it before
+the checks, and nothing else; a refused check leaves the two, and the next
+`init` reuses them. A dry run creates nothing, so there Docker and Compose are
+reported as warnings, checked when `init` runs, as [`doctor`](#doctor) reports
+them with no installation.
 
 ```sh
 morzer init --release ./bundle --profile embedded --domain example.com \
