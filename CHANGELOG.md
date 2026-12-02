@@ -9,20 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.21.0] - 2026-12-02
 
-A machine can watch a DNS name for a change and list the sync target only
-when it does, or on its interval. It can read that name with DNS over HTTPS,
-through its proxies. An authority's own commands now reach a target through
-proxies too. `init` checks the tools it needs before it creates anything. The
-facts run that follows an operation now shows on screen and in `--json`.
+An authority's desired-state document can name the release a machine
+installs from its own channel, or hold the machine on the one it runs, on a
+machine whose operator allows it. A machine can watch a DNS name for a change
+and list the sync target only when it does, or on its interval, reading that
+name with DNS over HTTPS through its proxies. An authority's own commands now
+reach a target through proxies too. `init` checks the tools it needs before it
+creates anything. The facts run that follows an operation now shows on screen
+and in `--json`, and a channel poll whose download failed on the way is tried
+again rather than remembered as a refusal.
 
 Installation state moves to schema 26, so a 0.20 manager refuses a machine
 0.21.0 has run on, and fleet rows move to schema 6, so upgrade the manager you
 read the fleet with first. Operators may notice:
 
-- `init` now exits 3 before its first step on a machine without `sops` or
-  without the tools of the runtime it will use, and, for Docker, on one whose
-  daemon is not running. A script that ran `init` before installing those
-  tools must now install them first.
+- A document naming the release, or holding it, acts only where the machine's
+  operator set `sync.allow_release` to `gated` or `ungated`; it is `off` by
+  default. Either needs `release.require_signature` with a trusted key,
+  `update.channel` and `update.check`, none of which can then be turned off.
+
+- A manager before 0.21.0 refuses a document carrying `release` whole, so
+  upgrade a machine before naming its release.
+
+- While the authority's document names a release or holds, the update timer
+  installs nothing, `update.auto_apply` or not. `morzer update` still runs,
+  and its journal records what the document said.
+
+- `init` now exits 3 before its first step on a machine without `sops` or its
+  runtime's tools, or whose Docker daemon is not running, so a script must
+  install them first. On a Mac it first creates only the two directories
+  root's docker CLI is kept in.
 
 - The `--json` envelope can carry two new fields: `facts`, after an operation
   a facts run followed, and `proxy`, the position of the proxy that carried
@@ -66,8 +82,9 @@ read the fleet with first. Operators may notice:
 
 - `init` refuses with exit 3, having created nothing but, on a Mac, the
   docker CLI's two directories, a machine without `sops` or the tools of
-  its runtime. Docker must be running, not only installed. The hint that blamed the recipients for a
-  missing `sops` now goes only with an error from `sops` that names one.
+  its runtime. Docker must be running, not only installed. The hint that
+  blamed the recipients for a missing `sops` now goes only with an error from
+  `sops` that names one.
 
 - `doctor` on a Mac with no installation warns, rather than fails, that
   Docker and Compose are checked when `init` creates the directory root's
