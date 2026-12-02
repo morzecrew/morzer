@@ -235,8 +235,8 @@ func TestPlainOutputPicksUpTheOperationAViewFailedIn(t *testing.T) {
 	if !strings.Contains(printed, "[2/2] start services") {
 		t.Errorf("plain output lost the operation's step count:\n%s", printed)
 	}
-	if !strings.Contains(printed, "update demo (2 steps)") {
-		t.Errorf("plain output does not say which operation it picks up:\n%s", printed)
+	if !strings.HasPrefix(printed, "update demo (2 steps)") {
+		t.Errorf("plain output does not start with the operation it picks up:\n%s", printed)
 	}
 }
 
