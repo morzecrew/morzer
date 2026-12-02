@@ -410,3 +410,24 @@ proposal: ASSUMED — when a view fails during an operation whose start it took,
 ```
 
 **Drift count: 1.**
+
+## Round 3 built, 2026-12-02
+
+- **Red first.** An event sent as the view fails: red 3 of 3, through the
+  `runProgram` variable, a first view that quits on demand and keeps its
+  failure from being known until released, with a 50 ms pause for the loop
+  to reach the event in that window. The fixed loop hands the event on
+  whatever the timing; only the red needs the pause. Plain output picking
+  up a failed operation: red 3 of 3, `[2/0]` and no header. The ordered
+  check on what a failed view hands on, and the stalled terminal entered
+  before the flood, strengthen tests that already passed.
+- **Sabotage, 3 mutations.** An untaken event counted as taken, and no
+  replay of the start: caught. The start handed on after the first event:
+  survived, since the test asked only that plain output held the header;
+  it now asks that plain output start with it, and the mutation is caught.
+- **Verified.** go build and vet with no tag, docker and podman; go test
+  ./... (56 packages ok); go test -race -count=3 on the view, ok;
+  golangci-lint 0 issues; runtimecheck 19/0; docs-check 52 pages, 184
+  checks; log-check OK.
+
+**Drift count: 1.**
