@@ -3224,6 +3224,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td><code>sync.enabled</code></td>
 <td>Fetch and apply desired-state documents on a timer. Refused without <code>sync.authority</code> and <code>sync.target</code>. Absent means off.</td>
 </tr>
+<tr>
+<td><code>sync.allow_release</code></td>
+<td>Whether the authority's document may <a href="../desired-state/#naming-the-release">name the release</a> this machine installs from its own channel: <code>off</code>, <code>gated</code>, where a named release must pass the update timer's gate, or <code>ungated</code>. Anything but <code>off</code> needs <code>release.require_signature</code> with a trusted key, <code>update.channel</code> and <code>update.check</code>, and none of them can be turned off while it is on. Absent means off.</td>
+</tr>
 </tbody>
 </table>
 <p><code>backup.schedule</code> is the same value <code>morzer init --backup-schedule</code> takes, and

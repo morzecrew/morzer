@@ -1183,6 +1183,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rolling-a-release-out-in-waves" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Rolling a release out in waves
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keep-the-authority-heard-from" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2459,6 +2470,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rolling-a-release-out-in-waves" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Rolling a release out in waves
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keep-the-authority-heard-from" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2695,6 +2717,42 @@ is installed; the machine's channel and its tick do.</p>
 <p>The row's <code>sync.pending</code> names what is waiting. A document published before the
 release is staged is refused as <code>unmanageable</code>, and the next one, once the row
 names the release, is taken.</p>
+<h2 id="rolling-a-release-out-in-waves">Rolling a release out in waves<a class="headerlink" href="#rolling-a-release-out-in-waves" title="Permanent link">&para;</a></h2>
+<p>On machines whose operator set <code>sync.allow_release</code>, a document can
+<a href="../../reference/desired-state/#naming-the-release">name the release</a> the
+machine installs, from its own channel, or hold it where it is. You choose
+when, never which: the machine installs only the release its channel offers
+now, and never an older one.</p>
+<ol>
+<li>Upgrade the manager you publish and read the fleet with, and the machines,
+   to 0.21.0 or later. An older machine refuses a document carrying <code>release</code>
+   whole.</li>
+<li>Hold the fleet, so no timer installs the release while you roll it out:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nt">release</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<ol>
+<li>Publish a document naming the release for the first wave, with any value
+   the release needs beside it:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nt">release</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.3.0</span>
+</code></pre></div>
+<ol>
+<li>Read the wave's rows. <code>sync.release</code> says what became of it: <code>installed</code>,
+   <code>pending</code> with its cause, or <code>refused</code> with its class.</li>
+</ol>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>ls<span class="w"> </span>s3://acme-state/demo<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w"> </span>--json<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'.data.rows[].row.sync.release'</span>
+</code></pre></div>
+<ol>
+<li>Name it for the next wave, or keep holding the rest if a wave failed.</li>
+</ol>
+<p>A hold lasts while the document carrying it is in force: publish before
+<code>expires_at</code>, or the machines go back to their own timers. A machine whose
+operator set <code>sync.allow_release=gated</code> installs only what its update timer's
+gate would pass; <code>ungated</code> lifts that gate. Whether it may is the operator's
+decision, made on the machine.</p>
 <h2 id="keep-the-authority-heard-from">Keep the authority heard from<a class="headerlink" href="#keep-the-authority-heard-from" title="Permanent link">&para;</a></h2>
 <p><code>doctor</code> warns when the document in force expires within a day, and when the
 target has not answered for three intervals. A target that withholds your

@@ -2058,6 +2058,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#naming-the-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Naming the release
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outcomes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2537,6 +2548,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#naming-the-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Naming the release
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outcomes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2991,6 +3013,148 @@ is dropped, and the journal names it. An update that fails or rolls back keeps
 pending for the next one. An update to another release than the one the values
 were checked against checks them again, and one it refuses stops it before
 anything runs.</p>
+<h2 id="naming-the-release">Naming the release<a class="headerlink" href="#naming-the-release" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nt">release</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.3.0</span><span class="w">   </span><span class="c1"># install this, from this machine's own channel</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nt">release</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">       </span><span class="c1"># the update timer installs nothing while this holds</span>
+</code></pre></div>
+<p>A document may name the release its machine installs, or hold it where it is,
+on a machine whose operator lets it with
+<a href="../parameters/#installation-settings-are-not-parameters"><code>sync.allow_release</code></a>:</p>
+<table>
+<thead>
+<tr>
+<th><code>sync.allow_release</code></th>
+<th>A document's <code>release</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>off</code>, the default</td>
+<td>refused as <code>not-allowed</code>; the rest of the document applies</td>
+</tr>
+<tr>
+<td><code>gated</code></td>
+<td>taken, and a named release is installed only if the update timer's gate passes it: <code>rollback_safe</code> and a readable <code>database_schema_produces</code></td>
+</tr>
+<tr>
+<td><code>ungated</code></td>
+<td>taken, without that gate</td>
+</tr>
+</tbody>
+</table>
+<p><code>gated</code> and <code>ungated</code> need <code>release.require_signature</code> with a trusted key,
+<code>update.channel</code> and <code>update.check</code>: a named release is only ever one a pinned
+vendor key signed, staged from the channel the operator consented to contact.
+None of the three can be turned off while <code>sync.allow_release</code> is on.</p>
+<p><code>release</code> holds exactly one of <code>version</code>, a semver, or <code>hold: true</code>. Both,
+neither, another key, or <code>hold: false</code> makes the document invalid, and it is
+refused whole. A document without <code>release</code> lifts what an earlier one said. A
+manager before 0.21.0 refuses a document carrying <code>release</code> whole as <code>invalid</code>,
+so name a release only to machines whose row shows 0.21.0 or later.</p>
+<p><strong>A version</strong> is installed within one cycle, in this order:</p>
+<ol>
+<li>The cycle stages it from the machine's own channel, as the update timer
+   stages, verified against the pinned key, the channel's signed index and the
+   digest.</li>
+<li>It applies the configuration, so names only that release lists are kept for
+   it, as <a href="#names-for-the-staged-release">names for the staged release</a> are: a
+   document can set a secret in the same breath as naming the release that
+   reads it.</li>
+<li>It installs the release as <code>update --to</code> naming the channel, with the
+   pre-update backup and the rollback a failed update gets. Under the update's
+   lock, the staged release must still be the one named, from the channel
+   followed now, and the channel's index is judged as for the timer's install.
+   Its journal and its <a href="../attestations/">statement</a> name the document.</li>
+</ol>
+<p>Only the release the channel offers now can be named, and never one older than
+the one installed. Naming the installed release changes nothing and reports
+<code>installed</code>, whatever the channel offers. The checks run in this order, and a
+refusal refuses <code>release</code> alone: the rest of the document applies and its
+serial is recorded. A document whose configuration is refused, such as one
+naming a name no release lets be managed, is still refused whole, <code>release</code>
+with it.</p>
+<table>
+<thead>
+<tr>
+<th><code>state</code></th>
+<th><code>class</code> or <code>cause</code></th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>refused</code></td>
+<td><code>not-allowed</code></td>
+<td><code>sync.allow_release</code> is off</td>
+</tr>
+<tr>
+<td><code>installed</code></td>
+<td></td>
+<td>the named release runs, already or now</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>older</code></td>
+<td>older than the one installed; a document never goes back</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>no-backup</code></td>
+<td><code>policy.skip_backup_before_update</code> is set, and the pre-update backup is required here</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>not-offered</code></td>
+<td>the channel does not offer it now: it moved past it, it is older than the release staged, the channel never offered it, or its bundle did not verify</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>index-expired</code></td>
+<td>the channel's signed index has expired, or names another release</td>
+</tr>
+<tr>
+<td><code>pending</code></td>
+<td><code>stopped</code>, <code>waiting</code>, <code>drift</code>, <code>unreachable</code></td>
+<td>held back, as the timer's install is, by a stopped installation, an operation waiting for a person, a configuration file that differs from what the release renders, or a registry the staging could not reach; tried again on every tick while the document is in force, a tick the hint skips included</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>gate</code></td>
+<td>under <code>gated</code>, the update timer's gate refuses it</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>upgrade-from</code></td>
+<td>its <code>upgrade_from</code> or <code>min_manager_version</code> excludes this machine</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>preflight</code></td>
+<td><code>update</code> refused it before anything ran, such as a value the release needs and nothing gave</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>failed</code></td>
+<td>the update ran and failed or rolled back; not tried again under this serial, and a newer document naming it is tried</td>
+</tr>
+</tbody>
+</table>
+<p><strong>A hold</strong> stops the update timer installing anything, <code>update.auto_apply</code> or
+not, while the applied document carries it. The timer still stages and
+notifies, so the row keeps showing what waits. An operator's <code>morzer update</code>
+still runs, and its journal records <code>authority_release=hold</code>.</p>
+<p>While the applied document names a version or holds, the authority owns the
+release: the timer installs nothing, and the cycle installs a named one. Once
+that document expires the authority owns nothing, for a version as for a hold,
+and the timer decides again; <code>doctor</code> says so.</p>
+<p><code>sync now --dry-run</code> stages and installs nothing. It reports what it can decide
+without fetching, <code>not-allowed</code>, <code>installed</code>, <code>older</code> and <code>no-backup</code>, a hold
+as <code>held</code>, and otherwise that the release would be staged and installed. Since nothing is
+staged, a value only an unstaged release lists plans as <code>unmanageable</code>, though
+the real cycle stages first and applies it.</p>
 <h2 id="outcomes">Outcomes<a class="headerlink" href="#outcomes" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3099,7 +3263,8 @@ morzer<span class="w"> </span>sync<span class="w"> </span>status<span class="w">
 </code></pre></div>
 <p>Prints the target, the authority's key id, the interval, the last document
 applied and when it expires, the last refused with its step, class, names and
-full text, and what the last cycle found.</p>
+full text, what the last cycle found, and what became of the release the
+applied document named, with a refusal's full text.</p>
 <h2 id="the-authoritys-commands">The authority's commands<a class="headerlink" href="#the-authoritys-commands" title="Permanent link">&para;</a></h2>
 <p><code>state</code> needs no installation of its own, as <code>fleet ls</code> needs none. It runs
 where the authority's key is.</p>
@@ -3307,11 +3472,11 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 <tbody>
 <tr>
 <td><a href="../fleet/#what-the-row-carries">Fleet row</a></td>
-<td><code>age_recipient</code>, <code>facts_digest</code>, <code>facts_problem</code> and <code>staged</code>, the release the channel staged, and a <code>sync</code> block with the applied and refused serials, steps, classes and names, never a refusal's text, and <code>pending</code>, the parameters kept for the staged release, by name. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last</td>
+<td><code>age_recipient</code>, <code>facts_digest</code>, <code>facts_problem</code> and <code>staged</code>, the release the channel staged, and a <code>sync</code> block with the applied and refused serials, steps, classes and names, never a refusal's text, <code>pending</code>, the parameters kept for the staged release, by name, and <code>release</code>, what became of the release the applied document named. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last</td>
 </tr>
 <tr>
 <td><a href="../attestations/">Statement</a></td>
-<td>a <code>desired_state</code> block naming the document's serial, ciphertext digest and the authority's key id</td>
+<td>a <code>desired_state</code> block naming the document's serial, ciphertext digest and the authority's key id, on the configuration's statement and on the statement of an update the document named</td>
 </tr>
 <tr>
 <td><a href="../../operating/notifications/#what-is-sent">Notifications</a></td>
@@ -3323,7 +3488,7 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 </tr>
 <tr>
 <td><code>doctor</code></td>
-<td><code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three</td>
+<td><code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three; <code>sync.release</code> warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document</td>
 </tr>
 <tr>
 <td>Supervisor</td>
@@ -3342,7 +3507,9 @@ the value given wins over the pending one. The <code>secret</code> commands are 
 <p>Settings are limited to <code>installation.domains</code> and <code>installation.profile</code>, and
 only those the release also lists. A document can never change <code>sync.*</code>, which
 names whom the machine follows, nor <code>release.*</code>, <code>update.*</code>, policy, recipients,
-or backup and notify targets. Changing <code>sync.authority</code> is a local act, and it
+or backup and notify targets. Its <code>release</code> section is not a setting: it names
+a release only on a machine whose operator set <code>sync.allow_release</code>, and only
+one that machine's own channel offers. Changing <code>sync.authority</code> is a local act, and it
 clears the serials the machine applied and refused, so a new authority starts a
 watermark of its own.</p>
 <p>An installation imported with <code>--mode dev</code> drops <code>sync.*</code>: a sandbox keeps
