@@ -663,14 +663,47 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Sync.Enabled = false },
 	},
+	// Whether the authority's document may name this machine's release
+	// (RFC 0068 decision 4). Local, as every sync.* setting is; what it
+	// needs is asked of the whole command's result, by checkSyncPolicy.
+	"sync.allow_release": {
+		Description: "let the authority's document name the release this machine installs from its own channel: " +
+			"off, gated (only what the update timer's gate passes) or ungated; " +
+			"needs release.require_signature, update.channel and update.check",
+		Read: func(i domain.Installation) string {
+			if i.Sync.AllowRelease == "" {
+				return domain.AllowReleaseOff
+			}
+			return i.Sync.AllowRelease
+		},
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			switch v := strings.TrimSpace(raw); v {
+			case domain.AllowReleaseOff:
+				i.Sync.AllowRelease = ""
+			case domain.AllowReleaseGated, domain.AllowReleaseUngated:
+				i.Sync.AllowRelease = v
+			default:
+				return domain.Usage("%q is not off, gated or ungated", raw).
+					WithHint("gated installs only what the update timer's gate would; " +
+						"ungated also what is not rollback_safe")
+			}
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.AllowRelease = "" },
+	},
 }
 
 // checkSyncPolicy refuses following documents with no key to check them
 // against or nowhere to fetch them from, as `update.auto_apply` is refused
-// without a signature requirement (RFC 0057 §5.5). Asked of the whole
-// command's result, as checkSignaturePolicy is: settings apply in name order,
-// and `sync.enabled` sorts before `sync.target`.
-func checkSyncPolicy(after domain.Installation) error {
+// without a signature requirement (RFC 0057 §5.5), and a document naming the
+// release without a pinned key, a channel, or the operator's consent to
+// contact it (RFC 0068 decision 4). Asked of the whole command's result, as
+// checkSignaturePolicy is: settings apply in name order, and `sync.enabled`
+// sorts before `sync.target`.
+func checkSyncPolicy(before, after domain.Installation) error {
+	if err := checkReleasePolicy(before, after); err != nil {
+		return err
+	}
 	if !after.Sync.Enabled {
 		return nil
 	}
@@ -683,6 +716,34 @@ func checkSyncPolicy(after domain.Installation) error {
 			WithHint("set it with `morzer config set sync.target=<url> sync.credentials=<secret>`")
 	}
 	return nil
+}
+
+// checkReleasePolicy is checkSyncPolicy's half for sync.allow_release: a
+// release moved from elsewhere is only one a pinned key signed, from the
+// channel the operator follows and consented to contact.
+func checkReleasePolicy(before, after domain.Installation) error {
+	if !after.Sync.AllowsRelease() {
+		return nil
+	}
+	var missing string
+	switch {
+	case !after.Policy.RequireSignature || len(after.Policy.SigningKeys) == 0:
+		missing = "release.require_signature"
+	case after.Update.Channel == "":
+		missing = "update.channel"
+	case !after.Update.Check:
+		missing = "update.check"
+	default:
+		return nil
+	}
+	if before.Sync.AllowsRelease() {
+		return domain.Usage("%s cannot be turned off while sync.allow_release is %s", missing, after.Sync.AllowRelease).
+			WithHint("turn sync.allow_release off first, or in the same command: "+
+				"`morzer config set sync.allow_release=off %s=...`", missing)
+	}
+	return domain.Usage("sync.allow_release needs %s: a release the authority names is only one "+
+		"a pinned vendor key signed, staged from the channel this machine follows", missing).
+		WithHint("set release.require_signature=true with a trusted key, update.channel and update.check=true first")
 }
 
 // retentionCount reads a retention override. The release's own count is what
@@ -957,7 +1018,7 @@ func SetSettings(ctx context.Context, d *Deps, opts SetSettingsOptions) (Result,
 	if err := checkSignaturePolicy(inst, next); err != nil {
 		return Result{}, err
 	}
-	if err := checkSyncPolicy(next); err != nil {
+	if err := checkSyncPolicy(inst, next); err != nil {
 		return Result{}, err
 	}
 	if err := d.refuseManagedSettings(ctx, inst, changed, opts.Force); err != nil {
@@ -1028,7 +1089,7 @@ func SetSettings(ctx context.Context, d *Deps, opts SetSettingsOptions) (Result,
 		if err := checkSignaturePolicy(prior, fresh); err != nil {
 			return err
 		}
-		if err := checkSyncPolicy(fresh); err != nil {
+		if err := checkSyncPolicy(prior, fresh); err != nil {
 			return err
 		}
 		// Again under the lock: sync turned on while this waited is

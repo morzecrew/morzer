@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +65,12 @@ type UpdateOptions struct {
 	// already: what is pending now is for a later update, so it takes none
 	// of it and clears none of it.
 	pendingDone bool
+
+	// named is the desired-state document that named this release (RFC
+	// 0068), which its journal and its statement name (decision 19).
+	// Set, the staged candidate must still be that release under the
+	// lock (decision 5).
+	named *domain.AttestedDesiredState
 }
 
 // Update installs a new release over the current one.
@@ -207,6 +214,19 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		Steps:       updateSteps(d, inst, from, fallback, source, staged, opts, prior),
 		Flags:       carryReplaced(updateFlags(inst, opts), prior),
 	}
+	switch {
+	case opts.named != nil:
+		op.Flags["document_serial"] = strconv.FormatInt(opts.named.Serial, 10)
+		op.Flags["document_authority_key_id"] = opts.named.AuthorityKeyID
+	case inst.Sync.ReleaseInForce(d.now()):
+		// An operator's update while the authority owns the release:
+		// a hold binds the timer, not a person, and the journal says
+		// what the document said (RFC 0068 decision 10).
+		op.Flags["authority_release"] = inst.Sync.Release.Version
+		if inst.Sync.Release.Hold {
+			op.Flags["authority_release"] = "hold"
+		}
+	}
 	// What its record step drops of what was left pending, named before it
 	// runs, as the journal names every value it is given (RFC 0058 decision 7).
 	if dropped := undeclaredPending(inst, staged); len(dropped) > 0 && clearsPending(inst, opts) {
@@ -258,8 +278,16 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		if err := d.refuseChangedPending(ctx, recorded); err != nil {
 			return err
 		}
+		if opts.named != nil {
+			if err := d.refuseNamedMoved(ctx, staged, opts.Channel); err != nil {
+				return err
+			}
+		}
 		if opts.Unattended {
 			if err := d.refuseHeldForIndex(ctx, staged, opts.Channel); err != nil {
+				if opts.named != nil {
+					return &releaseRefusal{class: domain.ReleaseIndexExpired, err: err}
+				}
 				return err
 			}
 		}
@@ -298,6 +326,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		in := attestationInputs(attestedInstallation(inst, staged, result.Record),
 			staged, from, from.Version, renderedConfigFor(result.State))
 		in.Verification.SignatureVerified, in.Verification.KeyID = verifiedHere(result.State)
+		in.DesiredState = opts.named
 		emitAttestation(ctx, d, result.Record, in)
 	}
 

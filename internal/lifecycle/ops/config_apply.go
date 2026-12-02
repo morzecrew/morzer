@@ -398,7 +398,7 @@ func (d *Deps) planChange(
 	if err := checkSignaturePolicy(inst, next); err != nil {
 		problems = append(problems, err)
 	}
-	if err := checkSyncPolicy(next); err != nil {
+	if err := checkSyncPolicy(inst, next); err != nil {
 		problems = append(problems, err)
 	}
 

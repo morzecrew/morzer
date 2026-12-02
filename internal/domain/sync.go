@@ -78,6 +78,114 @@ type SyncConfig struct {
 
 	// HintSeen is what the hint last said, written only when it changes.
 	HintSeen *SyncHint `yaml:"hint_seen,omitempty" json:"hint_seen,omitempty"`
+
+	// AllowRelease is whether a document may name this machine's release
+	// (RFC 0068 §5.2): off, gated, where a named release passes the update
+	// timer's gate, or ungated. Empty is off.
+	AllowRelease string `yaml:"allow_release,omitempty" json:"allow_release,omitempty"`
+
+	// Release is what the applied document said of the release and what
+	// became of it (decision 18), nil when it said nothing.
+	Release *SyncRelease `yaml:"release,omitempty" json:"release,omitempty"`
+}
+
+// sync.allow_release's values.
+const (
+	AllowReleaseOff     = "off"
+	AllowReleaseGated   = "gated"
+	AllowReleaseUngated = "ungated"
+)
+
+// AllowsRelease reports whether a document may name this machine's release.
+func (c SyncConfig) AllowsRelease() bool {
+	return c.AllowRelease == AllowReleaseGated || c.AllowRelease == AllowReleaseUngated
+}
+
+// ReleaseInForce reports whether the authority owns this machine's release
+// now: the applied document names a version or holds, on a machine that
+// allows it, and has not expired (decisions 15 and 21). The update timer
+// then installs nothing; a quiet authority hands the machine back to it.
+func (c SyncConfig) ReleaseInForce(now time.Time) bool {
+	r, a := c.Release, c.Applied
+	return r != nil && c.AllowsRelease() && r.Class != ReleaseNotAllowed &&
+		a != nil && a.Serial == r.Serial && a.AuthorityKeyID == r.AuthorityKeyID &&
+		(a.ExpiresAt.IsZero() || now.Before(a.ExpiresAt.Time))
+}
+
+// SyncRelease is a document's `release` and its outcome, as state records
+// it and the fleet row reports it (RFC 0068 §5.7).
+type SyncRelease struct {
+	// Serial and AuthorityKeyID are the document that named it.
+	Serial         int64  `yaml:"serial" json:"serial"`
+	AuthorityKeyID string `yaml:"authority_key_id" json:"authority_key_id"`
+
+	// Digest is the document's, which the update's statement names
+	// (decision 19). Local: the row reports the serial alone.
+	Digest string `yaml:"digest,omitempty" json:"digest,omitempty"`
+
+	// Version or Hold is what the document said.
+	Version string `yaml:"version,omitempty" json:"version,omitempty"`
+	Hold    bool   `yaml:"hold,omitempty" json:"hold,omitempty"`
+
+	// State is installed, pending, held or refused; Class says why a
+	// refused one was, and Cause what holds a pending one back. Pending
+	// with no cause is accepted, and installed at the cycle's next step.
+	State string `yaml:"state" json:"state"`
+	Class string `yaml:"class,omitempty" json:"class,omitempty"`
+	Cause string `yaml:"cause,omitempty" json:"cause,omitempty"`
+	At    Time   `yaml:"at" json:"at"`
+
+	// OperationID is the update that installed it or failed, when one ran.
+	OperationID string `yaml:"operation_id,omitempty" json:"operation_id,omitempty"`
+
+	// Message is the refusal's own text, redacted, for `sync status`.
+	// Local only, as SyncDocument's is: the row never carries it.
+	Message string `yaml:"message,omitempty" json:"message,omitempty"`
+}
+
+// A named release's states (RFC 0068 §5.7).
+const (
+	ReleaseInstalled = "installed"
+	ReleasePending   = "pending"
+	ReleaseHeld      = "held"
+	ReleaseRefused   = "refused"
+)
+
+// Why a named release was refused.
+const (
+	ReleaseNotAllowed   = "not-allowed"
+	ReleaseNotOffered   = "not-offered"
+	ReleaseOlder        = "older"
+	ReleaseIndexExpired = "index-expired"
+	ReleaseGate         = "gate"
+	ReleaseNoBackup     = "no-backup"
+	ReleaseUpgradeFrom  = "upgrade-from"
+	ReleasePreflight    = "preflight"
+	ReleaseFailed       = "failed"
+)
+
+// What holds a pending release back. Unreachable is a registry the staging
+// could not reach, this machine's own failure, retried as the rest are.
+const (
+	ReleaseStopped     = "stopped"
+	ReleaseDrift       = "drift"
+	ReleaseWaiting     = "waiting"
+	ReleaseUnreachable = "unreachable"
+)
+
+// Describe is the outcome in a few words, never the message.
+func (r SyncRelease) Describe() string {
+	what := "release " + r.Version
+	if r.Hold {
+		what = "hold"
+	}
+	switch {
+	case r.Class != "":
+		return what + " " + r.State + " (" + r.Class + ")"
+	case r.Cause != "":
+		return what + " " + r.State + " (" + r.Cause + ")"
+	}
+	return what + " " + r.State
 }
 
 // SyncHint is the hint as last read: a digest of its set of strings, never
