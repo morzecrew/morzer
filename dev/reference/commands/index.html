@@ -4568,6 +4568,10 @@ manifest, and verifies the checksums by re-reading what was written.</p>
 <td><code>--proxy-credentials</code></td>
 <td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
 </tr>
+<tr>
+<td><code>--proxy-credentials-file</code></td>
+<td>Or a file holding <code>user:password</code> for the <code>--proxy</code> at the same position, read as <code>--credentials-file</code> is, for a machine whose secret state is not readable: a <code>/proc/self/fd/N</code> path keeps it off the command line. Repeat once per <code>--proxy</code>, an empty file for none; not beside <code>--proxy-credentials</code>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="backup-target">backup target<a class="headerlink" href="#backup-target" title="Permanent link">&para;</a></h3>
@@ -4649,6 +4653,10 @@ bucket is one you should be able to look at before it overwrites a database.</p>
 <td><code>--proxy-credentials</code></td>
 <td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
 </tr>
+<tr>
+<td><code>--proxy-credentials-file</code></td>
+<td>Or a file holding <code>user:password</code> for the <code>--proxy</code> at the same position, read as <code>--credentials-file</code> is, for a machine whose secret state is not readable: a <code>/proc/self/fd/N</code> path keeps it off the command line. Repeat once per <code>--proxy</code>, an empty file for none; not beside <code>--proxy-credentials</code>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="backup-verify">backup verify<a class="headerlink" href="#backup-verify" title="Permanent link">&para;</a></h3>
@@ -4700,6 +4708,10 @@ the target it is given, unless <code>--installation</code> names one.</p>
 <tr>
 <td><code>--proxy-credentials</code></td>
 <td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials-file</code></td>
+<td>Or a file holding <code>user:password</code> for the <code>--proxy</code> at the same position, read as <code>--credentials-file</code> is, for a machine whose secret state is not readable: a <code>/proc/self/fd/N</code> path keeps it off the command line. Repeat once per <code>--proxy</code>, an empty file for none; not beside <code>--proxy-credentials</code>.</td>
 </tr>
 </tbody>
 </table>

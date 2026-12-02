@@ -2163,6 +2163,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#through-a-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Through a proxy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2625,6 +2636,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         state facts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#through-a-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Through a proxy
       </span>
     </span>
   </a>
@@ -3162,6 +3184,14 @@ prunes again.</p>
 <td>The target's credentials, as <code>fleet ls</code> takes them.</td>
 </tr>
 <tr>
+<td><code>--proxy</code></td>
+<td>Reach the target through this proxy; repeat it for fallbacks. See <a href="#through-a-proxy">through a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>--proxy-credentials-file</code></td>
+<td>A file holding <code>user:password</code> for the <code>--proxy</code> at the same position.</td>
+</tr>
+<tr>
 <td><code>--dry-run</code></td>
 <td>Everything but the writes.</td>
 </tr>
@@ -3194,6 +3224,17 @@ decrypted with <code>--identity</code>, the authority's age identity. <code>--js
 them in <code>data.facts</code>, with the row's <code>row_published_at</code>. A row older than a day
 is said to be stale on stderr: a bucket writer who puts back an older row with
 its own facts passes every check, and its age is how that shows.</p>
+<h3 id="through-a-proxy">Through a proxy<a class="headerlink" href="#through-a-proxy" title="Permanent link">&para;</a></h3>
+<p><code>state publish</code>, <code>state ls</code> and <code>state facts</code>, like <code>fleet ls</code>, take <code>--proxy</code>:
+the target is reached only through the proxies named, <code>socks5h://</code>,
+<code>socks5://</code> or <code>http://</code>, tried in order and never directly, as a machine's
+<code>sync.proxy</code> is. An authority has no secret state to name a login in, so
+<code>--proxy-credentials-file</code> names a file holding <code>user:password</code> for the
+<code>--proxy</code> at the same position, read as <code>--credentials-file</code> is: a
+<code>/proc/self/fd/N</code> path keeps the password off the command line. Give one per
+<code>--proxy</code>, an empty file for none. <code>--json</code> names the proxy that carried the
+last request by its position, as <a href="../output-modes/#every-report-goes-through-the-mode"><code>proxy</code></a>,
+never its address.</p>
 <h2 id="facts">Facts<a class="headerlink" href="#facts" title="Permanent link">&para;</a></h2>
 <p>A machine tells the authority what it needs to address documents to it and to
 others about it, such as a public key and the address it is reached at. The

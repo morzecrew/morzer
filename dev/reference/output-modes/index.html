@@ -2638,6 +2638,12 @@ reviewed: a test fails the build on a direct print from the command layer.</p>
   under <code>--json</code> its list is <code>[]</code>, never <code>null</code> — whether the list is <code>data</code>
   itself, as for <code>backup list</code>, or a field inside it, as <code>entries</code> is for
   <code>attest log</code>.</li>
+<li><strong>A proxy is named by its position.</strong> When a request to a target went
+  through a proxy, the envelope carries <code>proxy</code>, the position, counted from 1,
+  of the proxy that carried the command's last request; never its address.
+  When none of the target's proxies carried that last request, <code>proxy</code> is
+  absent: it went directly, or through a proxy the environment names with
+  <code>HTTPS_PROXY</code>, which has no position.</li>
 <li><strong>Plain is line-oriented and stable in a log.</strong> It is not "rich without
   colour": rich may draw a bordered callout where plain writes a labelled block,
   because a box drawn in a journal is noise that outlives the terminal.</li>
