@@ -3549,15 +3549,21 @@ configuration, the encrypted secret state and, optionally, the init system's
 units: systemd's, or launchd's jobs on a Mac.</p>
 <p>It never overwrites an existing installation, and it does not start the product:
 run <code>apply</code> afterwards.</p>
-<p>Before it creates anything, it checks the tools it will need: those of the
+<p>Before it creates any state, it checks the tools it will need: those of the
 runtime it will use, the one <code>--runtime</code> names, a repair's, or with no release
 the default, and <code>sops</code>. A
-machine that lacks one is refused, exit 3, naming what is missing, and nothing
-is created. With a release that declares several runtimes and none named, any
+machine that lacks one is refused, exit 3, naming what is missing, and no state
+is created, but on a Mac the two directories below. With a release that declares several runtimes and none named, any
 runtime that has its tools will do, as for <a href="#doctor"><code>doctor</code></a> with no
 installation. Docker is asked its version through its daemon, so a daemon that
 is down is refused too: start Docker before <code>init</code>. A dry run and a repair are
 checked the same way.</p>
+<p>On a Mac, root runs a copy of Docker Desktop's <abbr title="Command-Line Interface">CLI</abbr> kept in the installation's
+manager directory, so <code>init</code> creates that directory and the one above it before
+the checks, when they are missing, and nothing else; a refused check leaves the
+two, and the next <code>init</code> reuses them. A dry run creates nothing, so there Docker and Compose are
+reported as warnings, checked when <code>init</code> runs, as <a href="#doctor"><code>doctor</code></a> reports
+them with no installation.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>init<span class="w"> </span>--release<span class="w"> </span>./bundle<span class="w"> </span>--profile<span class="w"> </span>embedded<span class="w"> </span>--domain<span class="w"> </span>example.com<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--recovery-recipient<span class="w"> </span>age1...
 </code></pre></div>
