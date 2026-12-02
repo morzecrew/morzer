@@ -65,6 +65,26 @@ hourly timer once the target is one of its backup targets, or with
 `morzer fleet publish`. The row carries the age recipient documents are
 encrypted to.
 
+### Or through a git repository
+
+A private repository on GitHub, GitLab, Gitea or any host that serves git
+does the same job with no charge per request, and lets the machine check for a
+new document every ten seconds:
+
+```sh
+morzer secret set sync_git < sync-git-credential.yaml   # token: ... , or private_key and known_hosts
+morzer config set sync.target=git+https://github.com/acme/fleet.git sync.credentials=sync_git
+morzer config set sync.interval=10s
+```
+
+The row and facts then go to the repository and to no backup target, on the
+fleet timer as before, and the authority names the same URL as `--target`. On
+GitHub, give each machine a deploy key with write access, or a fine-grained
+token for the one repository, and add a ruleset that lets only the
+authority's credential push `refs/heads/state/**`. The layout, what a machine's
+credential can reach and what each tick costs are in
+[in a git repository](../reference/desired-state.md#in-a-git-repository).
+
 ## 3. Publish a document
 
 Write the whole state you manage for this installation, not only what changed:

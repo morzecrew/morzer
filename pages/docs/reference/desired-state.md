@@ -126,6 +126,88 @@ read within 10 seconds is an unreadable hint, as is a proxy whose login cannot
 be read. Neither the resolver nor the hint's name is published in the fleet
 row.
 
+## In a git repository
+
+`sync.target` may name a private git repository instead of an object store:
+`git+https://host/owner/repo.git` or `git+ssh://git@host/owner/repo.git`. It
+carries the same documents, and the machine's row and facts, at no cost per
+request on hosts that serve small repositories for free. A git repository
+never holds backups: `backup target add git+…` is refused.
+
+Each writer has a ref of its own:
+
+| Ref | Written by | Holds |
+|---|---|---|
+| `refs/heads/state/<product>/<installation-id>` | the authority, with `state publish` | the newest three pairs, at the keys [above](#on-the-target) |
+| `refs/heads/fleet/<product>/<installation-id>` | the machine | its row, `status.json` and `status.json.minisig`, and its facts beside it |
+
+Every write replaces its ref with one commit that has no parent, holding the
+files an object store would hold. Neither ref keeps history, so no document
+outlives the three a bucket keeps. Each push names the commit it read, and the
+host refuses it if the ref moved since: two writers never overwrite each other
+blind. A host may still keep a replaced commit, fetchable by its id, until it
+collects it; what it keeps is ciphertext and signed rows. Commits are by
+`morzer`, with the installation id in place of an address, and carry nothing
+the files do not. Nothing in a commit is trusted: documents, rows and facts
+are checked exactly as they are on a bucket.
+
+**The tick.** Each tick of the timer asks the host for the machine's state ref
+alone, with protocol v2's `ls-refs`, and stops there when the ref is where the
+last cycle that finished found it. Only a ref that moved is fetched, one commit
+deep. A cycle that could not reach the host records nothing, so the next tick
+reads again, and so does every tick while a [named release](#naming-the-release)
+is pending. That makes `sync.interval` as short as `10s` cheap, and a git target
+allows it; an object store keeps the `1m` floor. A [hint](#a-hint) has nothing
+to add, so `sync.hint` and its settings are refused beside a git target. A tick
+that reads nothing tells `doctor` the host answered at most once a minute.
+
+A host that speaks only protocol v0 cannot answer for one ref, and sends the
+name of every ref in the repository each tick: about 100 bytes a ref, two refs
+an installation. GitHub and GitLab speak v2. Every push downloads that list
+too, on every host, as any git client's push does. A listing such as `fleet ls`
+downloads each machine's facts with its row, since one commit carries both.
+
+**Credentials.** `sync.credentials` names a secret holding the
+[credential document](backup-targets.md#the-credential-document): `token`, and
+optionally `username`, for `git+https://`; `private_key`, `passphrase` and a
+required `known_hosts` for `git+ssh://`, as an `ssh://` target reads them. The
+token is sent as HTTP basic authentication and never reaches a command line,
+the journal or a message. The server's certificate is checked against the
+system's roots, with no way to turn that off.
+
+**What the credential reaches.** A git host scopes a credential to a
+repository, not to a ref. The machine's credential must write its fleet ref, so
+it can read every installation's documents, which are encrypted to their
+machines but whose ref names say which installations exist, and, unless the
+host restricts refs, push to any ref. It cannot forge anything: documents are
+signed by the authority and rows checked against the roster. It can delete or
+rewind another machine's refs, which reads as no document, a replay, a stale
+row or an absent one. Close what matters to you:
+
+- On GitHub, a ruleset that lets only the authority's credential push
+  `refs/heads/state/**` keeps machines off the documents. Let both
+  `refs/heads/state/**` and `refs/heads/fleet/**` be replaced, since every
+  write replaces its ref.
+- Where the list of installations is itself sensitive, give each installation
+  a repository of its own, which the authority's credential reaches.
+
+**The row.** With a git `sync.target`, the row and facts go there and to no
+backup target, so the authority reads them where it writes documents. The fleet
+timer runs once a git `sync.target` is set, backup target or not. `doctor`
+asks the host for the state ref and warns when the row it holds is older than
+two `fleet.schedule` periods, since a push the host refuses is otherwise
+silent between publishes.
+
+**Proxies.** `sync.proxy` applies to `git+https://` as to `s3://`: every
+connection goes through the proxies in order, never directly. A `git+ssh://`
+target takes no proxy; its fetch and push honour `ALL_PROXY` in the manager's
+environment, which its units do not set.
+
+**Bounds.** A fetch is refused past 16 MiB on the wire, past 16 MiB of
+everything it inflates to, or with any file over 1 MiB. A listing fetches 64
+refs at a time and splits around one past the bounds, which is reported as an
+unreadable row while the rest are listed.
+
 ## A cycle
 
 Each tick, or `morzer sync now`:

@@ -94,3 +94,81 @@ evidence: internal/domain/backuptarget.go:194
 action: decided
 proposal: UNLISTED — a git target URL carrying a password is refused, naming the credentials document as where a token goes
 ```
+
+## Building, 2026-12-03
+
+The URL refusal ruled under U4 needed no code: `ParseSyncTarget` shares
+`ParseBackupTarget`'s grammar, which already refuses a URL carrying a password
+(`internal/domain/backuptarget.go:101`).
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T05:10:00Z
+attempt: 1
+claim: The adapter remembers each ref it read within a command, so a key listed and then read is fetched once and a write leases the tip the read saw. A process that runs more than one cycle, as the suite does, then read a state ref's stale snapshot after the ref moved: the tick saw the new tip and the read served the old files, reporting current. Decided: the tick's ls-refs answer outranks the snapshot, and a cached ref whose tip differs is dropped before the read.
+evidence: internal/adapters/target/gitrepo/gitrepo.go:361
+action: decided
+proposal: UNLISTED — a git ref's snapshot is dropped when the server reports a different tip
+```
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T05:10:00Z
+attempt: 1
+claim: doctor's sync.authority check warns once the target has not answered for three sync intervals, by LastReached. With a 10s git interval that is 30s, and a tick that skips writes nothing, so every skip would have to write state to keep doctor quiet. Decided: a skipped tick refreshes LastReached at most once a minute, and doctor's window is three times the larger of sync.interval and one minute, for every target.
+evidence: internal/lifecycle/ops/doctor.go:875
+action: decided
+proposal: UNLISTED — a git tick that reads nothing records that the target answered at most once a minute; doctor's silence window never drops under three minutes
+```
+
+```divergence
+decision: 15
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T05:10:00Z
+attempt: 1
+claim: Decision 15 gives a fleet commit the row's published_at as its time. The adapter writes keys and knows nothing of a row, and a state ref's commit has no row at all. Built: the commit's time is the moment of the push, in whole seconds, which for a fleet publish is the row's own moment within the command; author and committer stay morzer with the installation for an address, and nothing else rides in the commit.
+evidence: internal/adapters/target/gitrepo/pack.go:307
+action: departed
+proposal: ASSUMED — a commit's time is the push's, in whole seconds; it carries nothing the files do not
+```
+
+```divergence
+decision: 4
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T05:10:00Z
+attempt: 1
+claim: Decision 4 has fleet publish call PutObjects on every store. On an object store PutObjects is the same puts in the same order, but fleet publish reports a row that landed apart from a signature that did not, and the facts apart from the row, which one call returning one error cannot. Built: fleet publish calls PutObjects for a git target, where all four files land in one commit or none do, and keeps its separate puts for an object store, whose writes are unchanged.
+evidence: internal/lifecycle/ops/fleet_publish.go:195
+action: departed
+proposal: ASSUMED — PutObjects is called where it makes one change; an object store's fleet publish keeps its per-object report
+```
+
+```divergence
+decision: 19
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T05:10:00Z
+attempt: 1
+claim: Decision 19 warns when the fleet ref has not moved in two fleet.schedule periods. A ref's movement has no time of its own short of reading its commit, whose time decision 15 makes the push's. Built: doctor reads this machine's row from the repository and warns when its published_at is older than two periods, which measures the same thing through the row the authority reads; the check is network.sync_repository, beside the ls-refs that proves the repository answers.
+evidence: internal/lifecycle/ops/doctor.go:1401
+action: departed
+proposal: ASSUMED — doctor warns when the row on a git target is older than two fleet.schedule periods
+```
+
+```divergence
+decision: 12
+grade: ASSUMED
+class: discovery
+at: 2026-12-03T05:10:00Z
+attempt: 1
+claim: Decision 12 refuses a proxy on git+ssh, and that holds. With none configured, go-git's SSH transport dials through golang.org/x/net/proxy, which reads ALL_PROXY from the environment, where the ssh:// target and the tick's own ls-refs dial directly. A machine's units set no ALL_PROXY. Decided: accepted, and the docs say a git+ssh fetch or push honours ALL_PROXY in the manager's environment; no configured proxy is ever bypassed.
+evidence: `grep -n 'proxy.Dial(ctx' $(go env GOMODCACHE)/github.com/go-git/go-git/v5@v5.19.4/plumbing/transport/ssh/common.go` prints 192
+action: departed
+proposal: ASSUMED — git+ssh takes no configured proxy; its fetch and push honour ALL_PROXY in the environment, as go-git dials
+```

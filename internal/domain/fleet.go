@@ -427,10 +427,11 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		FactsDigest:  boundedText(in.FactsDigest),
 		PublishedAt:  in.PublishedAt,
 	}
-	// Only while the fleet timer is installed, which a configured target
-	// decides: a row published by hand claims no cadence (#473). Bounded: it
-	// comes from installation.yaml, which an operator can hand-edit.
-	if in.Installation.Backup.HasTargets() {
+	// Only while the fleet timer is installed, which a configured target,
+	// or a git sync.target (RFC 0069 decision 8), decides: a row published by
+	// hand claims no cadence (#473). Bounded: it comes from
+	// installation.yaml, which an operator can hand-edit.
+	if in.Installation.Backup.HasTargets() || in.Installation.Sync.Git() {
 		row.FleetSchedule = boundedText(in.Installation.Policy.EffectiveFleetSchedule())
 	}
 	if f := in.Installation.Sync.Facts; f != nil {
