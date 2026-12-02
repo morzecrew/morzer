@@ -225,3 +225,33 @@ evidence: test/suite/sync_release_test.go:555
 action: decided
 proposal: UNLISTED — a dry run of a document naming an unstaged release plans its values against what is staged now, and can report a refusal the real run does not make
 ```
+
+## Reconciling, 2026-12-02
+
+Two corrections found while the build's rows were reviewed for RFC 0068.
+
+```divergence
+decision: 5
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-02T17:20:37Z
+attempt: 2
+claim: The entry above for "checked again right before installing" was logged as unlisted, and it narrows decision 5, which reads as a second look at what the channel offers, under the lock and right before installing. The build makes no registry call under the lock: the install cycle's own peek is what the channel offers, and under the lock the staged candidate must still be the named version from the channel followed now, with the index judged as for the timer. A channel that moves between the peek and the lock is not caught by that install; the next cycle's peek is. Recorded here against decision 5, which it departs from.
+evidence: internal/lifecycle/ops/sync_release.go:108
+action: departed
+proposal: ASSUMED — under the lock, the named install is checked against the staged candidate and the index, not a second peek; a channel moving between the cycle's peek and the lock is caught at the next cycle
+```
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: drift
+at: 2026-12-02T17:20:37Z
+attempt: 1
+claim: The ruled order of the checks puts not-offered before index-expired. judgeRelease reports a staging refusal the channel's index made, one that names another release, as index-expired before it asks whether the named version is staged, so that refusal is index-expired and not not-offered; and a registry the staging could not reach is pending, unreachable, at the staging step, which the ruled order leaves unplaced. Built that way without an entry first.
+evidence: internal/lifecycle/ops/sync_release.go:108
+action: decided
+proposal: UNLISTED — the checks run not-allowed; installed or older; no-backup; staged, or pending unreachable; index-expired for a staging refusal the index made; not-offered; index-expired for an index that expired or names another release; the configuration; pending (stopped, waiting, drift); gate; upgrade-from; preflight; the update
+```
+
+**Drift count: 1.**
