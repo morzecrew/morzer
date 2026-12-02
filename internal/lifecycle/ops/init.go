@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -312,7 +313,14 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	// promise a check that only the operation makes.
 	// Before anything is created, so a machine without sops, or without its
 	// runtime's tools, is refused with what it lacks rather than six steps in
-	// with state that a rollback leaves behind (#486).
+	// with state that a rollback leaves behind (#486). The one exception is a
+	// Mac's: VarDir and the manager directory the docker CLI is settled into,
+	// created first when missing, since the checks settle the CLI there.
+	if !opts.DryRun {
+		if err := d.createEngineDirs(); err != nil {
+			return Result{}, err
+		}
+	}
 	report := preflight.NewRunner(d.Bus).Run(ctx, d.initToolChecks(ctx, opts))
 	if err := interrupted(ctx); err != nil {
 		return Result{}, err
@@ -1442,7 +1450,8 @@ func (d *Deps) runtimeForNewInstallation(ctx context.Context, st *engine.State, 
 	return runtimeForRelease(r, d.requestedRuntime(ctx, opts))
 }
 
-// initToolChecks are the tools init needs before it creates anything: the
+// initToolChecks are the tools init needs before it creates anything but, on
+// a Mac, the two directories createEngineDirs makes for the docker CLI: the
 // runtime it will use, each tool fatal, and sops. Another runtime this manager
 // drives may be ready and the installation still cannot run on this one. With
 // a release that names no runtime, which one is not known until it is staged,
@@ -1459,6 +1468,35 @@ func (d *Deps) initToolChecks(ctx context.Context, opts InitOptions) []preflight
 		return d.installToolChecks()
 	}
 	return append(d.runtimeToolChecksFor(r), d.sopsToolCheck())
+}
+
+// createEngineDirs creates, where the manager settles the docker CLI root runs
+// (a Mac's, RFC 0055 decision 18), VarDir and the manager directory the CLI is
+// kept in, with the modes ManagedDirs gives them, and nothing else: the tool
+// checks then settle and check the CLI, as the steps' first docker command did.
+// Only a missing one: correcting an existing one's mode is a repair's own
+// step, and a refused repair leaves what it found. A check that refuses leaves
+// the two, and a retry reuses them. A plan does not call it, and its docker
+// checks warn instead (logs/fix-init-macos.md).
+func (d *Deps) createEngineDirs() error {
+	if d.EngineCLI == nil {
+		return nil
+	}
+	for _, dir := range d.Paths.ManagedDirs() {
+		if dir.Path != d.Paths.VarDir && dir.Path != d.Paths.ManagerDir() {
+			continue
+		}
+		// Any other failure to read either path has refused init already,
+		// at InstallationExists, which reads the manager directory's
+		// installation.json.
+		if _, err := os.Stat(dir.Path); !errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := atomicfs.MkdirExact(dir.Path, os.FileMode(dir.Mode)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // runtimeKnownUpFront reports whether init knows its runtime before it stages

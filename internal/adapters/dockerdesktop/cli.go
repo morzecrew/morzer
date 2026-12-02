@@ -163,6 +163,10 @@ func (e *Engine) Settle(ctx context.Context) (ports.EngineCLI, error) {
 	}
 	managerDir := filepath.Dir(e.dir)
 	if _, err := os.Stat(managerDir); err != nil {
+		// Missing is "not yet": doctor, and a plan, warn on it.
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("%w: %w", domain.ErrEngineUnsettled, err)
+		}
 		return ports.EngineCLI{}, domain.Preflight(err,
 			"the docker CLI root runs is kept in %s, which `init` creates", managerDir)
 	}

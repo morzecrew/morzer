@@ -81,19 +81,34 @@ func (d *Deps) checkToolFloors() (preflight.Check, bool) {
 
 // runtimeTool is preflight.Tool for a tool a runtime requires, held to the
 // runtime's floor for it rather than to a release's constraint.
+//
+// While the engine's CLI cannot be settled yet, before `init` creates the
+// directory it is kept in, the check warns: doctor, and a plan, may not create
+// it, and a check that cannot run has not failed. A real init creates it first.
 func (d *Deps) runtimeTool(runtime, name string, floor domain.Constraint) preflight.Check {
 	check := preflight.Tool(d.Tools, name, domain.Constraint{})
-	if floor.IsZero() {
+	if !floor.IsZero() {
+		check.Description += " " + floor.String()
+		check.Run = func(ctx context.Context) events.CheckResult {
+			info, err := d.toolFit(ctx, runtime, name, floor)
+			if err != nil {
+				e := domain.AsError(err)
+				return preflight.Fail(e.Hint, "%s", e.Message)
+			}
+			return preflight.OK("%s", info.Version)
+		}
+	}
+	if d.EngineCLI == nil {
 		return check
 	}
-	check.Description += " " + floor.String()
+	run := check.Run
 	check.Run = func(ctx context.Context) events.CheckResult {
-		info, err := d.toolFit(ctx, runtime, name, floor)
-		if err != nil {
-			e := domain.AsError(err)
-			return preflight.Fail(e.Hint, "%s", e.Message)
+		if _, err := d.EngineCLI(ctx); errors.Is(err, domain.ErrEngineUnsettled) {
+			return preflight.Warn("",
+				"not checked yet: `init` settles root's docker CLI, and checks %s, once it creates %s",
+				name, d.Paths.ManagerDir())
 		}
-		return preflight.OK("%s", info.Version)
+		return run(ctx)
 	}
 	return check
 }
