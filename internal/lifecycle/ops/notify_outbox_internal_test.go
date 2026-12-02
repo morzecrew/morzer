@@ -104,3 +104,17 @@ func TestTheFleetUnitParamsFollowTheInstallation(t *testing.T) {
 		t.Errorf("schedule %q, want the recorded *:0/15", p.FleetSchedule)
 	}
 }
+
+// A git sync.target runs the fleet timer with no backup target, since the row
+// goes there in their place (RFC 0069 decision 8).
+func TestTheFleetTimerRunsForAGitSyncTarget(t *testing.T) {
+	d := &Deps{}
+	inst := domain.Installation{Product: "demo"}
+	if d.unitParams(context.Background(), inst).FleetTimer {
+		t.Error("a machine with nowhere to publish has a fleet timer")
+	}
+	inst.Sync.Target = "git+ssh://git@git.example.invalid/acme/fleet.git"
+	if !d.unitParams(context.Background(), inst).FleetTimer {
+		t.Error("a machine whose row goes to a git sync.target has no fleet timer")
+	}
+}

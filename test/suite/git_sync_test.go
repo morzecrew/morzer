@@ -260,6 +260,12 @@ func TestDoctorChecksAGitSyncTarget(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "network.sync_repository").Status)
 
+	// Three hours on, with no publish since: past two hourly periods.
+	clockLater(r.h, 3*time.Hour)
+	stale := doctorCheck(t, r.h, "network.sync_repository")
+	assert.Equal(t, events.CheckWarn, stale.Status, "doctor passed a row three periods old")
+	assert.Contains(t, stale.Message, "two fleet.schedule periods")
+
 	g.set(func(g *gitServer) { g.failAll = true })
 	r.h.Deps.Objects = freshObjects(t, r, g)
 	check := doctorCheck(t, r.h, "network.sync_repository")
