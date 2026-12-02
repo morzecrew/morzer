@@ -420,9 +420,14 @@ func stepRunTask(
 			// journalled, which would make a quote the task's output in
 			// the journal (RFC 0035 decision 20).
 			if !res.OK() {
-				return domain.RuntimeError(nil, "task %s, the service %q, exited with code %d",
-					opts.Name, task.Service, res.ExitCode).
-					WithHint("what the task printed says why: it follows the step list, and is under `data` with --json")
+				failed := domain.RuntimeError(nil, "task %s, the service %q, exited with code %d",
+					opts.Name, task.Service, res.ExitCode)
+				if opts.facts {
+					// What a facts task printed is the facts, which no
+					// screen and no envelope shows.
+					return failed.WithHint("what it printed is kept from the screen, as the facts are: `morzer task run %s --output` shows it", opts.Name)
+				}
+				return failed.WithHint("what the task printed says why: it follows the step list, and is under `data` with --json")
 			}
 			return nil
 		},

@@ -1651,6 +1651,9 @@ func (a *App) finish(result ops.Result) {
 			rec := result.Record
 			a.jsonRecord = &rec
 		}
+		if result.Facts != nil {
+			a.json.SetFacts(result.Facts)
+		}
 		return
 	}
 	if result.Summary != "" && !a.Flags.quiet {

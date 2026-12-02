@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   26, which 0.20 cannot read, and fleet rows to 6: upgrade the fleet's reader
   first.
 
+### Changed
+
+- The facts run after a successful operation shows as an operation of its
+  own, as `fleet publish` shows it, and a failure or interrupt warns that
+  the previous facts stay while the operation still exits 0. With `--json`,
+  the envelope carries `facts`: `ran`, `ok`, `ms` and `problem`.
+
 ### Fixed
 
 - `init` refuses with exit 3, before it creates anything, a machine without

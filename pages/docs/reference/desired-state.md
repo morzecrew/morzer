@@ -382,6 +382,22 @@ not start, or facts it could not encrypt, sign or keep. Never what it printed.
 The run is a task operation, journalled and attested like one, not sent to
 notify targets, and not what the row reports as the last operation.
 
+The run shows as an operation of its own after the one it followed, as
+`fleet publish` shows it: `run task <name>`, its steps, then done or the
+failure. The update timer's and a sync's logs show the same lines. A failure,
+or an interrupt during the run, warns that the previous facts stay and leaves
+the operation it followed succeeded, with exit status 0. With `--json`, the
+envelope carries `facts`, with no progress events of its own:
+
+| Field | Meaning |
+|-------|---------|
+| `ran` | false when the run gave way, to a stopped installation or a held lock |
+| `ok` | the facts were made and kept |
+| `ms` | how long the task's operation took |
+| `problem` | empty when `ok`; otherwise why the previous facts stay, or that what the run made was not kept because the recipient or the release changed while it ran |
+
+An operation on a machine that makes no facts has no `facts`.
+
 **Facts are for public halves and addresses.** morzer cannot tell a secret from
 a fact, and a task that prints a credential sends it to the authority.
 

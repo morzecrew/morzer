@@ -74,6 +74,10 @@ type SyncReport struct {
 
 	// Skipped is why the cycle did not run, when it did not.
 	Skipped string `json:"skipped,omitempty"`
+
+	// Facts is the facts run that followed the document's change, which
+	// the envelope carries beside the report.
+	Facts *FactsRun `json:"-"`
 }
 
 // errSyncStale stops a document a concurrent cycle has applied first.
@@ -302,7 +306,7 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			Serial: doc.serial, Digest: doc.digest, AuthorityKeyID: keyID,
 		},
 	})
-	report := SyncReport{Result: domain.SyncOK, Serial: doc.serial, OperationID: run.record.ID}
+	report := SyncReport{Result: domain.SyncOK, Serial: doc.serial, OperationID: run.record.ID, Facts: run.facts}
 	switch {
 	case errors.Is(err, errSyncStale):
 		return SyncReport{Result: domain.SyncCurrent, Serial: doc.serial}, nil

@@ -1,9 +1,12 @@
 package tty
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
+	"sync/atomic"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -42,32 +45,37 @@ type Options struct {
 	Subscribe func(events.Sink) func()
 
 	// OnDisplayFailure is called when the program cannot start, or dies
-	// mid-run. It is how the caller hands the rest of the operation back to
-	// the plain presenter.
+	// mid-run, and with nil once Run is done otherwise.
 	//
 	// It is not an error return, because a rendering fault is not an
 	// operation fault and must never reach an exit code.
 	OnDisplayFailure func(error)
+
+	// Fallback is handed every event no view drew, in order, from the
+	// moment a view failed: the queued ones as well as those that come
+	// after, so nothing is lost between the failure and the caller's next
+	// presenter, and nothing reaches both (#496).
+	Fallback events.Sink
 }
 
 // Run attaches the live view to the bus, runs work, and tears the view down.
 //
-// The program lives for the operation and no longer. Everything outside one --
+// A program lives for one operation and no longer. Everything outside one --
 // `status`, an error raised before the engine is reached -- is plain output,
-// and there is no state worth keeping between operations anyway.
+// and there is no state worth keeping between operations anyway. An operation
+// that starts after the previous one finished, as the facts run follows an
+// apply, gets a program of its own, once the finished one has drawn its last
+// frame (#490).
+//
+// The bus is the engine's and delivers on its goroutine, so events are queued
+// and drawn from a goroutine of their own: a terminal that is slow to take
+// output never holds the operation (#496). Run returns once every queued
+// event is drawn.
 //
 // This function is why internal/cli does not import Bubble Tea: the whole
 // terminal-program lifecycle lives here, behind an interface made of the
 // event bus and a closure.
 func Run(opts Options, work func()) {
-	program := tea.NewProgram(
-		New(opts.Theme, opts.OnCancel),
-		tea.WithOutput(opts.Output),
-		tea.WithInput(opts.Input),
-	)
-
-	// Once, because it is called both from the goroutine below when the
-	// program dies early and unconditionally once work returns.
 	var once sync.Once
 	handOver := func(err error) {
 		once.Do(func() {
@@ -77,37 +85,227 @@ func Run(opts Options, work func()) {
 		})
 	}
 
-	done := make(chan struct{})
+	q := newQueue()
+	shown := make(chan struct{})
 	go func() {
-		defer close(done)
-		final, err := program.Run()
-		if err != nil {
-			handOver(err)
-			return
-		}
-		// The second Ctrl-C's force quit. Exiting here rather than in
-		// the model means Run has returned -- Bubble Tea has restored
-		// the terminal -- so the operator's shell comes back cooked
-		// instead of raw with no echo.
-		if m, ok := final.(*Model); ok && m.forceQuit {
-			os.Exit(domain.ExitInterrupted)
-		}
+		defer close(shown)
+		show(opts, q, handOver)
 	}()
 
-	// p.Send is a no-op once the program has exited, so a late event -- or
-	// one arriving after a display failure -- cannot panic the sink.
-	unsubscribe := opts.Subscribe(Subscribe(program))
+	unsubscribe := opts.Subscribe(events.SinkFunc(q.push))
 	work()
 	unsubscribe()
+	q.close()
+	<-shown
 
-	// The model quits itself on operation.finished. This covers the paths
-	// that never emit one -- a lock timeout, a preflight refusal, a bundle
-	// that failed verification -- so a failure before the engine starts
-	// cannot leave a program running with nothing to draw.
+	handOver(nil)
+}
+
+// runProgram runs a view's program: a variable so a test can make one fail
+// when it chooses, which Bubble Tea gives no way to do from outside.
+var runProgram = (*tea.Program).Run
+
+// show draws the queued events, a program for each operation, until the queue
+// is closed and empty.
+func show(opts Options, q *queue, handOver func(error)) {
+	var (
+		program *tea.Program
+		done    chan struct{}
+		// Set by a program that could not run: plain output has taken
+		// over from there.
+		failed atomic.Bool
+	)
+	start := func() {
+		p := tea.NewProgram(
+			New(opts.Theme, opts.OnCancel),
+			tea.WithOutput(opts.Output),
+			tea.WithInput(opts.Input),
+		)
+		d := make(chan struct{})
+		program, done = p, d
+		go func() {
+			defer close(d)
+			final, err := runProgram(p)
+			if err != nil {
+				failed.Store(true)
+				handOver(err)
+				return
+			}
+			if m, ok := final.(*Model); ok && m.forceQuit {
+				os.Exit(domain.ExitInterrupted)
+			}
+		}()
+	}
+
+	// late are the warnings published after the view drew its last frame,
+	// which no program is left to draw; drawn as the view draws one, once
+	// no view is on the screen.
+	var late []string
+	flush := func() {
+		if opts.Output != nil && opts.Theme != nil {
+			for _, msg := range late {
+				_, _ = fmt.Fprintln(opts.Output, opts.Theme.Warn(opts.Theme.Symbols.Warn+" "+msg))
+			}
+		}
+		late = nil
+	}
+
+	// active is the start of the operation a view is drawing, once the
+	// view took it. Plain output numbers steps from an operation's start,
+	// so a failed view's is handed on first.
+	var active *events.Event
+	handOn := func(e events.Event) {
+		if opts.Fallback == nil {
+			return
+		}
+		if active != nil {
+			opts.Fallback.Handle(*active)
+			active = nil
+		}
+		opts.Fallback.Handle(e)
+	}
+	// send hands e to the view and reports whether the view took it.
+	// Send returns without delivering once the view's context is
+	// cancelled, which its shutdown does before its failure is known, so
+	// that is settled once the view has ended rather than by a check made
+	// before sending.
+	send := func(e events.Event) bool {
+		taken := make(chan struct{})
+		program.Send(eventMsg{event: e, taken: taken})
+		select {
+		case <-taken:
+			return true
+		case <-done:
+			select {
+			case <-taken:
+				return true
+			default:
+				return false
+			}
+		}
+	}
+
+	start()
+	finished := false // the current program's operation has finished
+	for e, ok := q.pop(); ok; e, ok = q.pop() {
+		if failed.Load() {
+			handOn(e)
+			continue
+		}
+		if finished && e.Kind == events.KindMessage && (e.Level == events.LevelWarn || e.Level == events.LevelError) {
+			late = append(late, e.Message)
+			continue
+		}
+		if e.Kind == events.KindOperationStarted && finished {
+			// The finished view draws its last frame first, so the two
+			// never share the screen. Send returned once the view took
+			// the finish, so it may fail while shutting down: no view
+			// opens after one that failed.
+			<-done
+			flush()
+			if failed.Load() {
+				handOn(e)
+				continue
+			}
+			start()
+			finished = false
+		}
+		if e.Kind == events.KindOperationFinished {
+			finished = true
+		}
+		if !send(e) {
+			if failed.Load() {
+				handOn(e)
+			}
+			continue
+		}
+		switch e.Kind {
+		case events.KindOperationStarted:
+			started := e
+			active = &started
+		case events.KindOperationFinished:
+			active = nil
+		}
+	}
 	program.Quit()
 	<-done
+	// Whether or not the view failed: plain output was muted when these
+	// were published, so nothing else has shown them.
+	flush()
+}
 
-	// Whatever comes next -- the result summary, the error, the next
-	// command in the shell -- belongs to the plain path again.
-	handOver(nil)
+// maxQueuedOutput is how many step output lines the queue holds for a view
+// that has fallen behind. The view shows a step's last outputTail lines and a
+// step boundary clears them, so the oldest are lines it would only have
+// scrolled past.
+const maxQueuedOutput = 256
+
+// queue holds the events the view has yet to draw. A push never waits. Every
+// line a subprocess prints is an event, so output lines past
+// maxQueuedOutput go oldest first, and a step's progress keeps its newest
+// reading alone; every other event is kept (#496).
+type queue struct {
+	mu     sync.Mutex
+	more   *sync.Cond
+	events []events.Event
+	output int // the step output lines among events
+	closed bool
+}
+
+func newQueue() *queue {
+	q := &queue{}
+	q.more = sync.NewCond(&q.mu)
+	return q
+}
+
+func (q *queue) push(e events.Event) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed {
+		return
+	}
+	switch e.Kind {
+	case events.KindStepProgress:
+		for i := range q.events {
+			if p := &q.events[i]; p.Kind == e.Kind && p.OpID == e.OpID && p.StepID == e.StepID {
+				*p = e
+				return
+			}
+		}
+	case events.KindStepOutput:
+		if q.output == maxQueuedOutput {
+			i := slices.IndexFunc(q.events, func(e events.Event) bool { return e.Kind == events.KindStepOutput })
+			q.events = slices.Delete(q.events, i, i+1)
+			q.output--
+		}
+		q.output++
+	}
+	q.events = append(q.events, e)
+	q.more.Signal()
+}
+
+func (q *queue) close() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	q.more.Signal()
+}
+
+// pop waits for the next event, and reports false once the queue is closed
+// and empty.
+func (q *queue) pop() (events.Event, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for len(q.events) == 0 && !q.closed {
+		q.more.Wait()
+	}
+	if len(q.events) == 0 {
+		return events.Event{}, false
+	}
+	e := q.events[0]
+	q.events = q.events[1:]
+	if e.Kind == events.KindStepOutput {
+		q.output--
+	}
+	return e, true
 }

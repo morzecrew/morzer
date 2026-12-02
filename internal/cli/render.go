@@ -10,6 +10,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/plain"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 	"github.com/morzecrew/morzer/internal/ui/tty"
 	"github.com/morzecrew/morzer/internal/ui/views"
@@ -141,8 +142,12 @@ func (a *App) runOperation(ctx context.Context, fn func(context.Context) (ops.Re
 // the path that produces its result.
 func (a *App) runLive(work func()) {
 	// Muted rather than unsubscribed: the plain presenter narrates
-	// everything outside an operation, and it is also the fallback here.
+	// everything outside an operation. Unmuted only once the view has
+	// returned: until then what a failed view did not draw reaches the
+	// operator through Fallback, in order, and the presenter on the bus
+	// would print it a second time.
 	a.plain.Mute()
+	defer a.plain.Unmute()
 
 	tty.Run(tty.Options{
 		Output: a.Stream.Err,
@@ -154,6 +159,7 @@ func (a *App) runLive(work func()) {
 		// would have.
 		OnCancel:  a.cancelOperation,
 		Subscribe: func(s events.Sink) func() { return a.bus.Subscribe(s) },
+		Fallback:  plain.New(a.Stream.Err, a.Flags.verbose),
 		OnDisplayFailure: func(err error) {
 			if err != nil {
 				// Logged, not returned. The operator loses the
@@ -163,7 +169,6 @@ func (a *App) runLive(work func()) {
 				a.log.Warn("the live renderer failed; falling back to plain output",
 					"error", err)
 			}
-			a.plain.Unmute()
 		},
 	}, work)
 }
