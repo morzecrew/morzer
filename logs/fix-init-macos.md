@@ -89,3 +89,32 @@ evidence: internal/adapters/dockerdesktop/cli.go:165
 action: decided
 proposal: ASSUMED — where the manager settles the engine's CLI, init creates VarDir and its manager directory with their managed modes right before the tool checks and nothing else, except on a plan; doctor, and a plan, warn while the directory is missing, told apart by a sentinel
 ```
+
+## Built, 2026-12-02
+
+The tests are in `test/suite/init_tools_test.go`, against a fake engine that
+settles the CLI as `Engine.Settle` does: `init` on a fresh Mac passes its
+checks; a refused one creates only the two directories, with their modes; a
+plan creates nothing; `doctor` warns, and still fails an engine that refuses
+its CLI for another reason; a refused `init` on a fresh Linux machine creates
+nothing. `internal/adapters/dockerdesktop/cli_internal_test.go` pins the
+sentinel to a missing directory alone. The `CHANGELOG.md` entry of #489 and
+the `init` section of `pages/docs/reference/commands.md` say what a Mac
+creates before the checks.
+
+A note on decision 1, which says a refused check leaves the two directories
+"and the CLI's copy" behind: the copy is there only when settling succeeded,
+as when Docker's check passed and a later one refused. A settle that fails
+leaves the two directories alone.
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-02T13:04:21Z
+attempt: 1
+claim: Decision 1 creates the two directories with their managed modes before the checks, and is silent on ones that already exist. Created with MkdirExact, an existing VarDir or manager directory had its mode set before the checks, so `init --repair` refused for a missing tool still changed the machine. Settle reads only that the manager directory exists, never its mode. Decided: only a missing one is created; correcting an existing one's mode stays the repair's own step, after the checks.
+evidence: internal/lifecycle/ops/init.go:1488
+action: decided
+proposal: UNLISTED — before its checks, init on a Mac creates VarDir and the manager directory only where missing, and changes nothing about ones that exist
+```
