@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-02
+
+A machine can watch a DNS name for a change and list the sync target only
+when it does, or on its interval. It can read that name with DNS over HTTPS,
+through its proxies. An authority's own commands now reach a target through
+proxies too. `init` checks the tools it needs before it creates anything. The
+facts run that follows an operation now shows on screen and in `--json`.
+
+Installation state moves to schema 26, so a 0.20 manager refuses a machine
+0.21.0 has run on, and fleet rows move to schema 6, so upgrade the manager you
+read the fleet with first. Operators may notice:
+
+- `init` now exits 3 before its first step on a machine without `sops` or
+  without the tools of the runtime it will use, and, for Docker, on one whose
+  daemon is not running. A script that ran `init` before installing those
+  tools must now install them first.
+
+- The `--json` envelope can carry two new fields: `facts`, after an operation
+  a facts run followed, and `proxy`, the position of the proxy that carried
+  the last request to a target.
+
 ### Added
 
 - `state publish`, `state ls`, `state facts`, `fleet ls` and `fleet publish`
@@ -21,9 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `sync.hint` is a DNS name whose TXT strings change after each publish. The
   timer reads it every `sync.hint_interval`, or `sync.interval` if shorter,
-  and lists only on a change or every `sync.interval`. State moves to schema
-  26, which 0.20 cannot read, and fleet rows to 6: upgrade the fleet's reader
-  first.
+  and lists only on a change or every `sync.interval`.
 
 ### Changed
 
@@ -1997,7 +2016,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.20.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/morzecrew/morzer/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/morzecrew/morzer/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/morzecrew/morzer/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/morzecrew/morzer/compare/v0.18.0...v0.19.0
