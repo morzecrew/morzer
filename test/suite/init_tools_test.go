@@ -243,6 +243,21 @@ func TestARefusedRepairOnAMacLeavesExistingDirectoriesAlone(t *testing.T) {
 	}
 }
 
+// A path init cannot use for one of the two directories is refused before
+// createEngineDirs looks at it: the installation's own check reads the manager
+// directory's installation.json, and names the path that failed.
+func TestAnEngineDirectoryThatIsAFileIsRefusedByName(t *testing.T) {
+	h := macHarness(t, func(r infraexec.Runner) infraexec.Runner { return toolsHere{r} })
+	require.NoError(t, os.MkdirAll(h.Paths.VarDir, 0o750))
+	require.NoError(t, os.WriteFile(h.Paths.ManagerDir(), []byte("not a directory"), 0o644))
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), h.Paths.ManagerDir()+"/installation.json")
+	assert.Contains(t, err.Error(), "not a directory")
+	assert.NotContains(t, err.Error(), "which `init` creates", "a docker check reported what the directory refused")
+}
+
 // A plan on a fresh Mac creates nothing, so root's docker CLI cannot be
 // settled yet: its docker checks warn, as doctor's do, and the plan goes on.
 func TestAPlanOfInitOnAFreshMacCreatesNothing(t *testing.T) {

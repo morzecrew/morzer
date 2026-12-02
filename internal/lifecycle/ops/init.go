@@ -1486,6 +1486,9 @@ func (d *Deps) createEngineDirs() error {
 		if dir.Path != d.Paths.VarDir && dir.Path != d.Paths.ManagerDir() {
 			continue
 		}
+		// Any other failure to read either path has refused init already,
+		// at InstallationExists, which reads the manager directory's
+		// installation.json.
 		if _, err := os.Stat(dir.Path); !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
