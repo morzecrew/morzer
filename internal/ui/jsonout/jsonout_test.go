@@ -288,8 +288,9 @@ func TestTheEnvelopeNamesTheProxyOfTheLastRequest(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
 				t.Fatal(err)
 			}
-			if got := envelope["proxy"]; got != tc.want {
-				t.Errorf("proxy is %v, want %v:\n%s", got, tc.want, out.String())
+			got, present := envelope["proxy"]
+			if (tc.want == nil && present) || (tc.want != nil && (!present || got != tc.want)) {
+				t.Errorf("proxy is %v (present %v), want %v:\n%s", got, present, tc.want, out.String())
 			}
 		})
 	}
