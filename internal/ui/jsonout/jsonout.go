@@ -128,8 +128,8 @@ func (p *Presenter) Handle(e events.Event) {
 }
 
 // Proxied records the position of the proxy that carried a request to a
-// target, 0 for a request made directly; the envelope names the last request's
-// proxy, and none when it went directly.
+// target, 0 for one that none of the command's proxies carried; the envelope
+// names the last request's proxy, and none after a request at position 0.
 func (p *Presenter) Proxied(position int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

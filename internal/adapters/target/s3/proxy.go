@@ -76,8 +76,10 @@ func (t *Target) proxiedTransport(routes []ports.ProxyRoute) (http.RoundTripper,
 	return rt, nil
 }
 
-// observing tells a request's ProxyObserver which proxy carried it, or
-// position 0 when it went directly.
+// observing tells a request's ProxyObserver which of the target's proxies
+// carried it, or position 0 when none of them did: the request went directly,
+// or, without proxies of the target's own, through one the environment names
+// (HTTPS_PROXY), which has no position.
 type observing struct {
 	inner http.RoundTripper
 }
