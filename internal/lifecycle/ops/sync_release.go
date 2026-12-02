@@ -147,10 +147,6 @@ func (d *Deps) installNamed(
 	if err != nil {
 		return nil, err
 	}
-	// Turned off since the verdict: the document no longer reaches it.
-	if !inst.Sync.AllowsRelease() {
-		return refuse(domain.ReleaseNotAllowed, nil)
-	}
 	// Held back as the timer's own install is (decision 7).
 	if inst.Stopped != nil {
 		return hold(domain.ReleaseStopped, inst.Stopped.Describe())
@@ -227,13 +223,18 @@ func (d *Deps) installNamed(
 }
 
 // refuseNamedMoved is the named install's check under the update's lock: the
-// staged candidate is still the named version, from the channel followed now
-// (decision 5). The cycle's own poll is what the channel offered; one that
-// landed while the install waited for the lock has the last word.
+// machine still lets a document name its release, and the staged candidate is
+// still the named version, from the channel followed now (decision 5). The
+// cycle's own poll is what the channel offered; one that landed while the
+// install waited for the lock has the last word.
 func (d *Deps) refuseNamedMoved(ctx context.Context, staged domain.Release, channel string) error {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return err
+	}
+	if !inst.Sync.AllowsRelease() {
+		return &releaseRefusal{class: domain.ReleaseNotAllowed, err: domain.ValidationError(nil,
+			"sync.allow_release was turned off, so the release the authority named is not installed")}
 	}
 	candidate, err := d.State.UpdateCandidate(ctx)
 	if err != nil {

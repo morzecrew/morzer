@@ -150,6 +150,17 @@ func TestADocumentNamingTheReleaseInstallsItInOneCycle(t *testing.T) {
 func TestWithTheSwitchOffAReleaseIsRefusedAndTheRestApplies(t *testing.T) {
 	r := newReleaseRig(t, "", nil)
 	ctx := context.Background()
+
+	// Refused before anything is staged: a document does not have a
+	// machine that never allowed it contact the vendor's registry.
+	fetched := r.registry.blobBytes.Load()
+	r.publish(t, 39, "release:\n  version: 1.3.0\n")
+	assert.Equal(t, domain.ReleaseNotAllowed, r.syncOK(t).Release.Class)
+	candidate, err := r.h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero(), "a machine that does not allow it staged the release")
+	assert.Equal(t, fetched, r.registry.blobBytes.Load(), "a machine that does not allow it fetched the release")
+
 	// Staged by the timer, so the values only 1.3.0 reads wait for it.
 	r.stage(t)
 
@@ -186,12 +197,16 @@ func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
 		name, allow, version, body, class string
 		patch                             func(t *testing.T, dir string)
 		before                            func(t *testing.T, r *syncRig)
+
+		// stopped: judged when the document is applied, before what
+		// holds an install back, so a stopped machine refuses it too.
+		stopped bool
 	}{
-		{name: "older", version: "1.1.0", class: domain.ReleaseOlder},
-		{name: "a version the channel does not offer", version: "1.4.0", class: domain.ReleaseNotOffered},
-		{name: "one older than staged", version: "1.2.5", class: domain.ReleaseNotOffered,
+		{name: "older", version: "1.1.0", class: domain.ReleaseOlder, stopped: true},
+		{name: "a version the channel does not offer", version: "1.4.0", class: domain.ReleaseNotOffered, stopped: true},
+		{name: "one older than staged", version: "1.2.5", class: domain.ReleaseNotOffered, stopped: true,
 			before: func(t *testing.T, r *syncRig) { t.Helper(); r.stage(t) }},
-		{name: "no backup", version: "1.3.0", class: domain.ReleaseNoBackup,
+		{name: "no backup", version: "1.3.0", class: domain.ReleaseNoBackup, stopped: true,
 			before: func(t *testing.T, r *syncRig) {
 				t.Helper()
 				inst := installation(t, r.h)
@@ -213,6 +228,9 @@ func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
 			r := newReleaseRig(t, allow, tc.patch)
 			if tc.before != nil {
 				tc.before(t, r)
+			}
+			if tc.stopped {
+				stop(t, r)
 			}
 			// No value only 1.3.0 reads: refused before it is staged, a
 			// document naming one would be refused whole.
@@ -309,6 +327,90 @@ func TestAHeldBackReleaseIsInstalledAtTheNextCycle(t *testing.T) {
 			assert.Equal(t, domain.ReleaseInstalled, next.Release.State, next.Summary())
 			assert.Equal(t, "1.3.0", currentVersion(t, r.h))
 			assert.Equal(t, domain.ReleaseInstalled, releaseState(t, r).State)
+		})
+	}
+}
+
+// stop records the installation as stopped, as `morzer stop` leaves it.
+func stop(t *testing.T, r *syncRig) {
+	t.Helper()
+	inst := installation(t, r.h)
+	inst.Stopped = &domain.Stop{At: domain.NewTime(r.h.Deps.Now()), OperationID: "op_stop"}
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+}
+
+// A registry the staging cannot reach is this machine's own failure: the
+// release waits, pending, and the first tick that reaches it installs it.
+func TestAnUnreachableRegistryLeavesTheReleasePending(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	inst := installation(t, r.h)
+	channel := inst.Update.Channel
+	inst.Update.Channel = "oci://127.0.0.1:1/demo/bundle:stable"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+
+	r.publish(t, 40, "release:\n  version: 1.3.0\n")
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleasePending, report.Release.State, report.Summary())
+	assert.Equal(t, domain.ReleaseUnreachable, report.Release.Cause)
+
+	inst = installation(t, r.h)
+	inst.Update.Channel = channel
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	next := r.syncOK(t)
+	require.NotNil(t, next.Release)
+	assert.Equal(t, domain.ReleaseRefused, next.Release.State, next.Summary())
+	// Tried: refused by the update itself, before its engine ran.
+	assert.Equal(t, domain.ReleasePreflight, next.Release.Class, "1.3.0 needs admin_email, which nothing gave")
+	assert.Contains(t, next.Release.Message, "admin_email")
+}
+
+// sync.allow_release turned off while a cycle runs reaches it: the release is
+// refused as not-allowed, recorded so, and nothing is installed. Turned off
+// before the configuration commits, the record says so; after it, the
+// update's lock does.
+func TestTheSwitchTurnedOffMidCycleRefusesTheRelease(t *testing.T) {
+	ctx := context.Background()
+	beforeRecord := func(r *syncRig) bool {
+		candidate, err := r.h.Deps.State.UpdateCandidate(ctx)
+		require.NoError(t, err)
+		return candidate.IsStaged()
+	}
+	beforeUpdate := func(r *syncRig) bool {
+		applied := installation(t, r.h).Sync.Applied
+		return applied != nil && applied.Serial == 40
+	}
+	for name, tc := range map[string]struct {
+		body string
+		when func(r *syncRig) bool
+	}{
+		"a version, before the record": {namesRelease("1.3.0"), beforeRecord},
+		"a hold, before the record":    {"release:\n  hold: true\n", beforeRecord},
+		"a version, before the update": {namesRelease("1.3.0"), beforeUpdate},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+			if strings.Contains(tc.body, "hold") {
+				r.stage(t)
+			}
+			turned := false
+			r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, before: func() {
+				if turned || !tc.when(r) {
+					return
+				}
+				turned = true
+				inst := installation(t, r.h)
+				inst.Sync.AllowRelease = ""
+				require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+			}}
+			r.publish(t, 40, tc.body)
+			report := r.syncOK(t)
+			require.True(t, turned, "the switch was never turned off")
+			require.NotNil(t, report.Release)
+			assert.Equal(t, domain.ReleaseNotAllowed, report.Release.Class, report.Summary())
+			assert.Equal(t, domain.ReleaseNotAllowed, releaseState(t, r).Class)
+			assert.Equal(t, "1.2.0", currentVersion(t, r.h))
 		})
 	}
 }
@@ -421,6 +523,51 @@ func TestAnIndexThatExpiresWhileTheInstallWaitsRefusesIt(t *testing.T) {
 	next := r.syncOK(t)
 	require.NotNil(t, next.Release)
 	assert.Equal(t, domain.ReleaseIndexExpired, next.Release.Class, next.Summary())
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+// An index that has expired when the document is applied refuses the release
+// then, before what holds an install back.
+func TestAnIndexExpiredWhenTheDocumentIsAppliedRefusesIt(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	vendor := pinVendorKey(t, r)
+	vendor.issued = r.h.Deps.Now().Add(-5 * 24 * time.Hour)
+	vendor.publish(1000, vendor.release)
+	r.stage(t)
+	clockLater(r.h, 3*24*time.Hour)
+	stop(t, r)
+
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseRefused, report.Release.State, report.Summary())
+	assert.Equal(t, domain.ReleaseIndexExpired, report.Release.Class)
+}
+
+// And one that expires after the cycle's checks, while the install waits for
+// the lock, is judged again under it.
+func TestAnIndexThatExpiresBeforeTheLockRefusesTheInstall(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	ctx := context.Background()
+	vendor := pinVendorKey(t, r)
+	vendor.issued = r.h.Deps.Now().Add(-5 * 24 * time.Hour)
+	vendor.publish(1000, vendor.release)
+
+	moved := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, before: func() {
+		inst, err := r.h.Deps.State.LoadInstallation(ctx)
+		require.NoError(t, err)
+		if moved || inst.Sync.Applied == nil || inst.Sync.Applied.Serial != 40 {
+			return
+		}
+		moved = true
+		clockLater(r.h, 3*24*time.Hour)
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.True(t, moved)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseIndexExpired, report.Release.Class, report.Summary())
 	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
 }
 

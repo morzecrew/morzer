@@ -331,7 +331,10 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 				if !after.Sync.AllowsRelease() && v.Class != domain.ReleaseNotAllowed {
 					v.State, v.Class, v.Cause, v.Message = domain.ReleaseRefused, domain.ReleaseNotAllowed, "", ""
 				}
-				after.Sync.Release = &v
+				// What commits is what the cycle reports and installs.
+				verdict = &v
+				recorded := v
+				after.Sync.Release = &recorded
 			}
 			return nil
 		},
