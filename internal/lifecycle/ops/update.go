@@ -72,6 +72,10 @@ type UpdateOptions struct {
 	// Set, the staged candidate must still be that release under the
 	// lock (decision 5).
 	named *domain.AttestedDesiredState
+
+	// namedMode is the sync.allow_release the named release's gate was
+	// decided under, which must still hold under the lock.
+	namedMode string
 }
 
 // Update installs a new release over the current one.
@@ -289,7 +293,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		}
 		switch {
 		case opts.named != nil:
-			if err := d.refuseNamedMoved(ctx, staged, opts.Channel, *opts.named); err != nil {
+			if err := d.refuseNamedMoved(ctx, staged, opts.Channel, *opts.named, opts.namedMode); err != nil {
 				return err
 			}
 		case opts.Unattended:

@@ -75,10 +75,15 @@ func onlyUpdate(t *testing.T, h *harness) domain.OperationRecord {
 type everyLock struct {
 	inner  ports.Locker
 	before func()
+
+	// only limits it to the locks one type of operation takes.
+	only domain.OperationType
 }
 
 func (l *everyLock) Acquire(ctx context.Context, name string, opts ports.LockOptions) (func() error, error) {
-	l.before()
+	if l.only == "" || opts.Owner.Type == string(l.only) {
+		l.before()
+	}
 	return l.inner.Acquire(ctx, name, opts)
 }
 
@@ -883,4 +888,65 @@ func TestAResumedNamedInstallStillNamesItsDocument(t *testing.T) {
 	statement := syncStatement(t, r.h, result.Record.ID)
 	require.NotNil(t, statement, "the resumed update's statement names no document")
 	assert.Equal(t, int64(40), statement.Serial)
+}
+
+// The serial is tried once under the update's lock: an update for it that
+// another cycle ran and finished while this one waited is not run again.
+func TestASerialAnotherCycleTriedIsNotRunAgain(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, nil)
+	// At the update's lock, after every check made before it.
+	appended := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, only: domain.OpTypeUpdate, before: func() {
+		inst := installation(t, r.h)
+		if appended {
+			return
+		}
+		appended = true
+		require.NoError(t, r.h.Deps.State.AppendOperation(context.Background(), domain.OperationRecord{
+			SchemaVersion: 1, ID: "op_other_cycle", Type: domain.OpTypeUpdate, Status: domain.StatusCompensated,
+			StartedAt: domain.NewTime(r.h.Deps.Now()), FinishedAt: domain.NewTime(r.h.Deps.Now()),
+			Flags: map[string]string{
+				"document_serial": "40", "document_authority_key_id": inst.Sync.Applied.AuthorityKeyID,
+			},
+		}))
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.True(t, appended)
+	require.NotNil(t, report.Release)
+	assert.Equal(t, domain.ReleaseFailed, report.Release.Class, report.Summary())
+	assert.Equal(t, "op_other_cycle", releaseState(t, r).OperationID)
+	assert.Equal(t, 1, countUpdates(t, r.h), "the serial's update ran a second time")
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+}
+
+// A gate decided under one sync.allow_release does not carry an install made
+// under another: changed while the install waited for the lock, the release
+// is judged again at the next cycle.
+func TestAGateDecidedUnderAnotherModeIsJudgedAgain(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseUngated, func(t *testing.T, dir string) {
+		t.Helper()
+		patchManifest(t, dir, "rollback_safe: true", "rollback_safe: false")
+	})
+	// At the update's lock, after the install judged the gate.
+	gated := false
+	r.h.Deps.Locker = &everyLock{inner: r.h.Deps.Locker, only: domain.OpTypeUpdate, before: func() {
+		if gated {
+			return
+		}
+		inst := installation(t, r.h)
+		gated = true
+		inst.Sync.AllowRelease = domain.AllowReleaseGated
+		require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	}}
+	r.publish(t, 40, namesRelease("1.3.0"))
+	r.syncOK(t)
+	require.True(t, gated)
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h), "a release the gate refuses was installed on an ungated decision")
+	assert.Equal(t, domain.ReleasePending, releaseState(t, r).State, "the install judged the gate after the change")
+	assert.Empty(t, releaseState(t, r).Class)
+
+	next := r.syncOK(t)
+	require.NotNil(t, next.Release)
+	assert.Equal(t, domain.ReleaseGate, next.Release.Class, next.Summary())
 }

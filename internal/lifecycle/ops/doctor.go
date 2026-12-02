@@ -904,16 +904,16 @@ func (d *Deps) checkSyncRelease(inst domain.Installation) preflight.Check {
 		Category:    preflight.CategoryConfig,
 		Description: "the release the authority names",
 		Run: func(ctx context.Context) events.CheckResult {
-			s, r := inst.Sync, inst.Sync.Release
+			s, r, now := inst.Sync, inst.Sync.Release, d.now()
 			switch {
 			case r == nil:
 				return preflight.OK("no document names this machine's release")
 			case !s.AllowsRelease():
 				return preflight.OK("sync.allow_release is off, so the update timer decides")
-			case !s.ReleaseInForce(d.now()) && (r.State == domain.ReleaseHeld || r.State == domain.ReleasePending):
+			case !s.ReleaseInForce(now) && (r.State == domain.ReleaseHeld || r.State == domain.ReleasePending):
 				return preflight.Warn("the authority's next document decides; until then the update timer does",
 					"the authority's %s lapsed with document %d", r.Describe(), r.Serial)
-			case r.Hold && s.ReleaseInForce(d.now()):
+			case r.Hold && s.ReleaseInForce(now):
 				candidate, err := d.State.UpdateCandidate(ctx)
 				if err != nil {
 					return preflight.Warn("check the state directory",

@@ -3,7 +3,6 @@ package ops
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -35,6 +34,9 @@ import (
 type releaseRefusal struct {
 	class string
 	err   error
+
+	// opID is the update the refusal names, as a serial's earlier one.
+	opID string
 }
 
 func (r *releaseRefusal) Error() string { return r.err.Error() }
@@ -169,15 +171,6 @@ func (d *Deps) installNamed(
 		// Replaced since the cycle staged it, by another poll.
 		return refuse(domain.ReleaseNotOffered, nil)
 	}
-	// Tried once per serial (decision 9), even when what became of the
-	// update was never recorded, as after a crash: the journal says.
-	if ran, err := d.namedUpdateRan(ctx, accepted); err != nil || ran != nil {
-		if err != nil {
-			return nil, err
-		}
-		out.OperationID = ran.ID
-		return refuse(domain.ReleaseFailed, fmt.Errorf("%s ended %s", ran.ID, ran.Status))
-	}
 
 	current, err := d.State.CurrentRelease(ctx)
 	if err != nil {
@@ -215,6 +208,7 @@ func (d *Deps) installNamed(
 		named: &domain.AttestedDesiredState{
 			Serial: accepted.Serial, Digest: accepted.Digest, AuthorityKeyID: accepted.AuthorityKeyID,
 		},
+		namedMode: inst.Sync.AllowRelease,
 	})
 	out.OperationID = result.Record.ID
 	var refusal *releaseRefusal
@@ -227,6 +221,9 @@ func (d *Deps) installNamed(
 		// document owns the release now and has its own outcome.
 		return nil, nil
 	case errors.As(err, &refusal):
+		if refusal.opID != "" {
+			out.OperationID = refusal.opID
+		}
 		return refuse(refusal.class, err)
 	case result.Record.ID == "":
 		return refuse(domain.ReleasePreflight, err)
@@ -241,8 +238,14 @@ func (d *Deps) installNamed(
 // still the named version, from the channel followed now (decision 5). The
 // cycle's own poll is what the channel offered; one that landed while the
 // install waited for the lock has the last word.
+//
+// It is also where a serial is tried once (decision 9), from the journal, so
+// an outcome a crash lost does not run the update again, nor does a second
+// cycle that judged it alongside the first; and where a gate decided under
+// another sync.allow_release than now's sends the release back to the next
+// cycle.
 func (d *Deps) refuseNamedMoved(
-	ctx context.Context, staged domain.Release, channel string, doc domain.AttestedDesiredState,
+	ctx context.Context, staged domain.Release, channel string, doc domain.AttestedDesiredState, mode string,
 ) error {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
@@ -253,8 +256,17 @@ func (d *Deps) refuseNamedMoved(
 			"sync.allow_release was turned off, so the release the authority named is not installed")}
 	}
 	if r := inst.Sync.Release; r == nil || r.Serial != doc.Serial || r.AuthorityKeyID != doc.AuthorityKeyID ||
-		r.Version != staged.Version().String() || !inst.Sync.ReleaseInForce(d.now()) {
+		r.Version != staged.Version().String() || !inst.Sync.ReleaseInForce(d.now()) ||
+		inst.Sync.AllowRelease != mode {
 		return errNamedSuperseded
+	}
+	ran, err := d.namedUpdateRan(ctx, doc)
+	if err != nil {
+		return err
+	}
+	if ran != nil {
+		return &releaseRefusal{class: domain.ReleaseFailed, opID: ran.ID, err: domain.ValidationError(nil,
+			"%s, the update document %d named, ended %s, and a serial is tried once", ran.ID, doc.Serial, ran.Status)}
 	}
 	candidate, err := d.State.UpdateCandidate(ctx)
 	if err != nil {
@@ -270,7 +282,8 @@ func (d *Deps) refuseNamedMoved(
 
 // errNamedSuperseded stops a named install whose document no longer owns the
 // release by the time the update holds the lock: a newer one replaced or
-// lifted it, or it expired.
+// lifted it, or it expired; or whose gate was decided under another
+// sync.allow_release, which the next cycle judges again.
 var errNamedSuperseded = errors.New("the document that named the release no longer owns it")
 
 // refuseAuthorityOwned refuses the update timer's install, under the update's
@@ -291,7 +304,7 @@ func (d *Deps) refuseAuthorityOwned(ctx context.Context, staged domain.Release) 
 
 // namedUpdateRan is the update a document's serial already ran, from the
 // journal, nil when none did.
-func (d *Deps) namedUpdateRan(ctx context.Context, named domain.SyncRelease) (*domain.OperationRecord, error) {
+func (d *Deps) namedUpdateRan(ctx context.Context, named domain.AttestedDesiredState) (*domain.OperationRecord, error) {
 	recs, err := d.State.Operations(ctx, ports.Filter{})
 	if err != nil {
 		return nil, err
