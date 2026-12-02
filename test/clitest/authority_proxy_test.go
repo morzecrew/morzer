@@ -113,7 +113,7 @@ func TestTheAuthorityReachesTheTargetDirectlyWithNoProxyNamed(t *testing.T) {
 func TestTheAuthorityLogsInToItsProxyFromAFile(t *testing.T) {
 	r := New(t)
 	creds, resolve, _ := authorityStore(t)
-	const password = "pr0xy-s3cr3t"
+	const password = "relay-pw1a2b"
 	p := proxylab.Start(t, proxylab.SOCKS5, "relay", password, resolve)
 	args := []string{"fleet", "ls", "s3://bucket/fleet", "--credentials-file", creds, "--proxy", p.URL()}
 

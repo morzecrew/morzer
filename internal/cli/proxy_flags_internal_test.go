@@ -46,19 +46,19 @@ func TestALoginFileIsOneLineOrEmpty(t *testing.T) {
 // blank first line would otherwise ask the proxy with no login at all.
 func TestALoginFileThatHoldsMoreIsRefused(t *testing.T) {
 	for name, content := range map[string]string{
-		"a blank line before the login":  "\nrelay:s3cr3t\n",
-		"whitespace before the login":    " \t\r\nrelay:s3cr3t",
-		"a second line after the login":  "relay:s3cr3t\nother:s3cr3t\n",
-		"no colon":                       "relays3cr3t\n",
-		"no user":                        ":s3cr3t\n",
-		"larger than any login could be": "relay:" + strings.Repeat("s3cr3t", maxProxyLoginFile/6),
+		"a blank line before the login":  "\nrelay:pw1a2b\n",
+		"whitespace before the login":    " \t\r\nrelay:pw1a2b",
+		"a second line after the login":  "relay:pw1a2b\nother:pw1a2b\n",
+		"no colon":                       "relaypw1a2b\n",
+		"no user":                        ":pw1a2b\n",
+		"larger than any login could be": "relay:" + strings.Repeat("pw1a2b", maxProxyLoginFile/6),
 	} {
 		t.Run(name, func(t *testing.T) {
 			empty := loginFileHolding(t, "")
 			_, err := readProxyLogins([]string{empty, loginFileHolding(t, content)})
 			require.ErrorIs(t, err, domain.ErrUsage)
 			assert.Contains(t, err.Error(), "for --proxy 2")
-			assert.NotContains(t, err.Error(), "s3cr3t")
+			assert.NotContains(t, err.Error(), "pw1a2b")
 			assert.NotContains(t, err.Error(), "relay")
 		})
 	}
