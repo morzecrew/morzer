@@ -166,6 +166,47 @@ The row's `sync.pending` names what is waiting. A document published before the
 release is staged is refused as `unmanageable`, and the next one, once the row
 names the release, is taken.
 
+## Rolling a release out in waves
+
+On machines whose operator set `sync.allow_release`, a document can
+[name the release](../reference/desired-state.md#naming-the-release) the
+machine installs, from its own channel, or hold it where it is. You choose
+when, never which: the machine installs only the release its channel offers
+now, and never an older one.
+
+1. Upgrade the manager you publish and read the fleet with, and the machines,
+   to 0.21.0 or later. An older machine refuses a document carrying `release`
+   whole.
+2. Hold the fleet, so no timer installs the release while you roll it out:
+
+   ```yaml
+   release:
+     hold: true
+   ```
+
+3. Publish a document naming the release for the first wave, with any value
+   the release needs beside it:
+
+   ```yaml
+   release:
+     version: 1.3.0
+   ```
+
+4. Read the wave's rows. `sync.release` says what became of it: `installed`,
+   `pending` with its cause, or `refused` with its class.
+
+   ```sh
+   morzer fleet ls s3://acme-state/demo --expect ./roster.yaml --json | jq '.data.rows[].row.sync.release'
+   ```
+
+5. Name it for the next wave, or keep holding the rest if a wave failed.
+
+A hold lasts while the document carrying it is in force: publish before
+`expires_at`, or the machines go back to their own timers. A machine whose
+operator set `sync.allow_release=gated` installs only what its update timer's
+gate would pass; `ungated` lifts that gate. Whether it may is the operator's
+decision, made on the machine.
+
 ## Keep the authority heard from
 
 `doctor` warns when the document in force expires within a day, and when the

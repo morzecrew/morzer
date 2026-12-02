@@ -191,15 +191,15 @@ is recovered with.
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster) |
-| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), and `pending`, the parameters a document left for the staged release, by name and never by value; absent when no sync target or authority is configured |
+| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, and `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, or a run that did not start |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
 | `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while no backup target is configured, since no fleet timer runs then and the row is published only by hand: see [publishing on a schedule](#publishing-on-a-schedule) |
 | `published_at` | when this row was written |
 
-Rows are schema 6, which added the `sync` block's `last_hint` and
-`hint_state`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`
+Rows are schema 6, which added the `sync` block's `last_hint`,
+`hint_state` and `release`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`
 and its last fetch's `proxy`. Schema 4 added `backup`. Schema 3
 added `staged` and the
 `sync` block's `pending`. Schema 2 added `age_recipient`, `sync`, `facts_digest` and `facts_problem`. A

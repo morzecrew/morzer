@@ -664,6 +664,20 @@ func RunUnattended(ctx context.Context, d *Deps, opts UnattendedOptions) (Unatte
 	}
 	out.Staged = candidate
 
+	// The authority owns the release while its document names one or
+	// holds (RFC 0068 decision 15): staged and notified, never installed
+	// here, whatever auto_apply says. Its own cycle installs a named one.
+	if inst.Sync.ReleaseInForce(d.now()) {
+		why := fmt.Sprintf("the authority this installation follows names %s as its release, "+
+			"so the sync cycle installs that and the timer installs nothing", inst.Sync.Release.Version)
+		if inst.Sync.Release.Hold {
+			why = "the authority this installation follows holds its release, so nothing is installed " +
+				"unattended until a document without the hold, or its expiry; `morzer update` still runs"
+		}
+		out.Assessment = domain.UnattendedAssessment{Reasons: []string{why}}
+		return out, nil
+	}
+
 	if !inst.Update.AutoApply {
 		// Not a refusal to report as a failure: staging *is* the
 		// configured behaviour here, and a timer that exited non-zero

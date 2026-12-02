@@ -455,5 +455,6 @@ ruled on 2026-12-02, or is an `ASSUMED` row the build may depart from.
 
 ## 12. Phasing
 
-One phase, one PR, once decisions 6 and 12–23 are ruled: the document section, the
-setting, the cycle's install, the state and row fields, the docs. For 0.21.0.
+One phase, one PR, now that decisions 6 and 12–23 are ruled: the document
+section, the setting, the cycle's install, the state and row fields, the docs.
+For 0.21.0.
