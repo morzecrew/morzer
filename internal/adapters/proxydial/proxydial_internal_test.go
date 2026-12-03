@@ -91,3 +91,37 @@ func TestAnHTTPSProxyIsReachedOverTLS(t *testing.T) {
 	assert.Contains(t, failed.Failed[0], "localhost")
 	assert.Contains(t, failed.Failed[1], plainURL+": TLS with the proxy: ")
 }
+
+// A proxy that offers nothing newer than TLS 1.1 is refused, as the far end
+// would be (decision 5).
+func TestAnHTTPSProxyBelowTLS12IsRefused(t *testing.T) {
+	srv := httptest.NewUnstartedServer(nil)
+	srv.StartTLS()
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	cfg := srv.TLS.Clone()
+	srv.Close()
+	cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS10, tls.VersionTLS11
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = conn.Close() }()
+				_, _ = io.Copy(io.Discard, conn)
+			}()
+		}
+	}()
+
+	base := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
+	_, err = Dial(context.Background(), []ports.ProxyRoute{{URL: "https://" + ln.Addr().String()}}, base, "store.test:443")
+	var failed *Failed
+	require.ErrorAs(t, err, &failed)
+	require.Len(t, failed.Failed, 1)
+	assert.Contains(t, failed.Failed[0], "TLS with the proxy: ", "a proxy below TLS 1.2 got past the handshake")
+}
