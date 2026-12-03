@@ -3039,7 +3039,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>sync</code></td>
-<td>whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), <code>pending</code>, the parameters a document left for the staged release, by name and never by value, and <code>release</code>, what became of the release the applied document <a href="../desired-state/#naming-the-release">named</a>: <code>version</code> or <code>hold</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text; absent when no sync target or authority is configured</td>
+<td>whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), <code>pending</code>, the parameters a document left for the staged release, by name and never by value, <code>release</code>, what became of the release the applied document <a href="../desired-state/#naming-the-release">named</a>: <code>version</code> or <code>hold</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text, <code>hint_interval</code>, how often the hint is read, while one is set, and <code>intervals</code>, what became of the applied document's <a href="../desired-state/#setting-the-intervals"><code>sync</code> and <code>fleet</code> sections</a>: <code>state</code>, <code>class</code> when refused, <code>names</code>, the fields it set, <code>clamped</code>, each field held to a bound with <code>name</code> and <code>bound</code>, and <code>at</code>, never a value the authority sent; <code>interval</code> and <code>hint_interval</code> are the ones in force, a document's included; absent when no sync target or authority is configured</td>
 </tr>
 <tr>
 <td><code>facts_digest</code></td>
@@ -3055,7 +3055,11 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>fleet_schedule</code></td>
-<td>the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git <code>sync.target</code> is configured, since no fleet timer runs then and the row is published only by hand: see <a href="#publishing-on-a-schedule">publishing on a schedule</a></td>
+<td>the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git <code>sync.target</code> is configured, since no fleet timer runs then and the row is published only by hand, and while the timer runs on <code>fleet_interval</code>: see <a href="#publishing-on-a-schedule">publishing on a schedule</a></td>
+</tr>
+<tr>
+<td><code>fleet_interval</code></td>
+<td>how often this row is published instead, as a duration such as <code>15m0s</code>, when the timer runs on an interval, a document's included; never beside <code>fleet_schedule</code></td>
 </tr>
 <tr>
 <td><code>published_at</code></td>
@@ -3063,7 +3067,8 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 6, which added the <code>sync</code> block's <code>last_hint</code>,
+<p>Rows are schema 7, which added <code>fleet_interval</code> and the <code>sync</code> block's
+<code>hint_interval</code> and <code>intervals</code>. Schema 6 added the <code>sync</code> block's <code>last_hint</code>,
 <code>hint_state</code> and <code>release</code>. Schema 5 added <code>fleet_schedule</code>, the <code>sync</code> block's <code>interval</code>
 and its last fetch's <code>proxy</code>. Schema 4 added <code>backup</code>. Schema 3
 added <code>staged</code> and the
@@ -3329,9 +3334,19 @@ a Mac a publish runs at the time the schedule names.</p>
 <p>On a Mac, launchd runs a schedule at fixed times only, so a repetition such as
 <code>*:0/15</code> is refused there; <code>*:15</code> publishes at a quarter past each hour. The
 forms it takes are in <a href="../parameters/#schedules-on-a-mac">schedules on a Mac</a>.</p>
-<p>The row carries the schedule as <code>fleet_schedule</code>, and how often the machine
-fetches documents as <code>sync.interval</code>. They are the machine's own settings,
-which an authority reads and never changes.</p>
+<p>To publish every so often rather than at set times, give <code>fleet.interval</code>
+instead: the timer then runs that long after the last publish, with a random
+delay of up to a third of it, and two minutes after boot. On a Mac launchd
+runs it every interval with no random delay, and the start at boot publishes
+once an interval has passed since the last. A machine runs one or the other, so setting either while the other is set is refused unless the same
+<a href="../parameters/#several-names-in-one-change">change</a> unsets it:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">printf</span><span class="w"> </span><span class="s1">'settings:\n  fleet.interval: 15m\nunset:\n  settings: [fleet.schedule]\n'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>morzer<span class="w"> </span>config<span class="w"> </span>apply
+</code></pre></div>
+<p>The row carries the schedule as <code>fleet_schedule</code>, or the interval as
+<code>fleet_interval</code>, and how often the machine fetches documents as
+<code>sync.interval</code>. An authority reads them, and changes them only where the
+machine's operator set <code>sync.allow_intervals</code>, within the bounds the operator
+set: see <a href="../desired-state/#setting-the-intervals">setting the intervals</a>.</p>
 <p>A tick that failed is not retried. A row that did not leave is a gap in a view
 whose subject is fine, and the next tick carries the current truth rather than
 an hour-old one.</p>

@@ -2080,6 +2080,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#setting-the-intervals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Setting the intervals
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outcomes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2581,6 +2592,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#setting-the-intervals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Setting the intervals
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outcomes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2844,7 +2866,9 @@ change. For setting one up, see
 </code></pre></div>
 <p>Below the envelope it is a <a href="../parameters/#several-names-in-one-change">change document</a>,
 read by the same rules: <code>settings</code>, <code>parameters</code>, <code>secrets</code> and <code>unset</code>, each
-optional, names not mentioned untouched. Every envelope field is required:</p>
+optional, names not mentioned untouched. It may also carry
+<a href="#naming-the-release"><code>release</code></a>, and <a href="#setting-the-intervals"><code>sync</code> and <code>fleet</code></a>,
+which a local change document never does. Every envelope field is required:</p>
 <table>
 <thead>
 <tr>
@@ -3273,6 +3297,109 @@ without fetching, <code>not-allowed</code>, <code>installed</code>, <code>older<
 as <code>held</code>, and otherwise that the release would be staged and installed. Since nothing is
 staged, a value only an unstaged release lists plans as <code>unmanageable</code>, though
 the real cycle stages first and applies it.</p>
+<h2 id="setting-the-intervals">Setting the intervals<a class="headerlink" href="#setting-the-intervals" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nt">sync</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2m</span><span class="w">          </span><span class="c1"># list the target every two minutes</span>
+<span class="w">  </span><span class="nt">hint_interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30s</span><span class="w">    </span><span class="c1"># read sync.hint every thirty seconds</span>
+<span class="nt">fleet</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15m</span><span class="w">         </span><span class="c1"># publish the fleet row every fifteen minutes</span>
+</code></pre></div>
+<p>A document may set how often its machine syncs and reports, on a machine whose
+operator lets it with
+<a href="../parameters/#installation-settings-are-not-parameters"><code>sync.allow_intervals</code></a>:</p>
+<table>
+<thead>
+<tr>
+<th><code>sync.allow_intervals</code></th>
+<th>A document's <code>sync</code> and <code>fleet</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>off</code>, the default</td>
+<td>refused as <code>not-allowed</code>; the rest of the document applies</td>
+</tr>
+<tr>
+<td><code>bounded</code></td>
+<td>taken, each value held between the machine's bounds for it</td>
+</tr>
+</tbody>
+</table>
+<p>Each value is a duration in whole seconds, such as <code>90s</code>, <code>2m</code> or <code>1h</code>. A key
+the document leaves out stays at the machine's own setting, and a document
+without either section hands every interval back to it. An unknown key, a key
+twice, zero, a negative or a fraction of a second makes the document invalid,
+and so does an empty section; it is refused whole. A document never carries a
+calendar such as <code>fleet.schedule</code>. A manager whose rows are before schema 7
+refuses a document carrying either section whole as <code>invalid</code>, so <code>state
+publish</code> refuses to send one to a machine whose row is older.</p>
+<p><strong>The bounds.</strong> A value is held to the nearer bound, never refused, and the row
+names each field held and the bound it met:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Bounds</th>
+<th>Default bounds</th>
+<th>Floor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sync.interval</code></td>
+<td><code>sync.interval_min</code>, <code>sync.interval_max</code></td>
+<td><code>1m</code> to <code>1h</code></td>
+<td><code>1m</code>, or <code>10s</code> with a git <code>sync.target</code></td>
+</tr>
+<tr>
+<td><code>sync.hint_interval</code></td>
+<td><code>sync.hint_interval_min</code>, <code>sync.hint_interval_max</code></td>
+<td><code>10s</code> to <code>10m</code></td>
+<td><code>10s</code></td>
+</tr>
+<tr>
+<td><code>fleet.interval</code></td>
+<td><code>fleet.interval_min</code>, <code>fleet.interval_max</code></td>
+<td><code>1m</code> to <code>1h</code></td>
+<td><code>1m</code></td>
+</tr>
+</tbody>
+</table>
+<p>On a git target <code>sync.interval_min</code> still defaults to <code>1m</code>, so a document asking
+for <code>10s</code> gets <code>1m</code> unless the operator lowers it, even on a machine whose own
+<code>sync.interval</code> is <code>10s</code>. The bounds hold only a document's values, never the
+operator's own settings. A bound changed later holds the document's value at
+once, and the timers are rewritten in the same change.</p>
+<p>A document's <code>fleet.interval</code> stands in for whichever of <code>fleet.schedule</code> and
+<code>fleet.interval</code> the machine sets. <code>hint_interval</code> without <code>sync.hint</code>, and
+<code>fleet.interval</code> on a machine with no fleet timer, are recorded and reported,
+and no timer reads them.</p>
+<p><strong>Applying them.</strong> The values commit with the document's serial, and the timers
+are rewritten after the state when an interval in force changed. A document
+that changes only an interval in force runs a <code>config</code> operation with the record
+step alone; its journal names the intervals in <code>intervals</code> and those held to a
+bound in <code>clamped</code>, and its <a href="../attestations/">statement</a> names the document.
+Intervals that leave what is in force unchanged run nothing.</p>
+<p>A rewrite that fails warns and fails nothing: the document's intervals are in
+force, <code>doctor</code>'s <code>system.units</code> warns, and every cycle that is not a dry run
+rewrites the timers until it succeeds. On a Mac, the sync job never rewrites
+its own units for a document's intervals, since reloading the job stops the
+tick doing it: the timers are rewritten by the next command run outside the
+job, such as <code>sudo morzer sync now</code>, <code>config set</code>, <code>apply</code> or <code>update</code>, and
+<code>doctor</code> warns until then.</p>
+<p><strong>Handing them back.</strong> The machine's own intervals are back in force:</p>
+<ul>
+<li>once the applied document expires, at the first cycle past it, with a warning
+  and no operation, even on a tick the hint skips or one whose target does not
+  answer;</li>
+<li>in the same journalled change that turns <code>sync.allow_intervals</code> off, changes
+  <code>sync.authority</code> or <code>sync.target</code>, or turns <code>sync.enabled</code> off. Its journal
+  records <code>sync.intervals=dropped</code>.</li>
+</ul>
+<p><code>config get sync.interval</code> reads the machine's own setting, and
+<a href="#sync-status"><code>sync status</code></a> prints the interval in force and where it came
+from. <code>sync now --dry-run</code> reports what it would put in force and what it would
+hold to a bound, and changes nothing.</p>
 <h2 id="outcomes">Outcomes<a class="headerlink" href="#outcomes" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3379,10 +3506,15 @@ again.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>sync<span class="w"> </span>status
 morzer<span class="w"> </span>sync<span class="w"> </span>status<span class="w"> </span>--json
 </code></pre></div>
-<p>Prints the target, the authority's key id, the interval, the last document
+<p>Prints the target, the authority's key id, each interval in force and, once
+<code>sync.allow_intervals</code> is on, where it came from: <code>(local)</code>, or <code>(document N)</code>
+with any bound it was held to. Then the last document
 applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
-applied document named, with a refusal's full text.</p>
+applied document named, with a refusal's full text. Its <abbr title="JavaScript Object Notation">JSON</abbr> carries
+<code>intervals_in_force</code>, each with <code>name</code>, <code>value</code>, <code>source</code>, <code>serial</code> and <code>bound</code>,
+<code>intervals</code>, the row's block, and <code>units_pending</code> while the timers wait to be
+rewritten for them.</p>
 <h2 id="the-authoritys-commands">The authority's commands<a class="headerlink" href="#the-authoritys-commands" title="Permanent link">&para;</a></h2>
 <p><code>state</code> needs no installation of its own, as <code>fleet ls</code> needs none. It runs
 where the authority's key is.</p>
@@ -3590,7 +3722,7 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 <tbody>
 <tr>
 <td><a href="../fleet/#what-the-row-carries">Fleet row</a></td>
-<td><code>age_recipient</code>, <code>facts_digest</code>, <code>facts_problem</code> and <code>staged</code>, the release the channel staged, and a <code>sync</code> block with the applied and refused serials, steps, classes and names, never a refusal's text, <code>pending</code>, the parameters kept for the staged release, by name, and <code>release</code>, what became of the release the applied document named. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last</td>
+<td><code>age_recipient</code>, <code>facts_digest</code>, <code>facts_problem</code> and <code>staged</code>, the release the channel staged, and a <code>sync</code> block with the applied and refused serials, steps, classes and names, never a refusal's text, <code>pending</code>, the parameters kept for the staged release, by name, <code>release</code>, what became of the release the applied document named, and <code>intervals</code>, what became of its <code>sync</code> and <code>fleet</code> sections. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last</td>
 </tr>
 <tr>
 <td><a href="../attestations/">Statement</a></td>
@@ -3606,11 +3738,11 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 </tr>
 <tr>
 <td><code>doctor</code></td>
-<td><code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three; <code>sync.release</code> warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document</td>
+<td><code>system.units</code> warns while the timers wait to be rewritten for a document's intervals; <code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three; <code>sync.release</code> warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document</td>
 </tr>
 <tr>
 <td>Supervisor</td>
-<td><code>&lt;product&gt;-sync.timer</code> and <code>&lt;product&gt;-sync.service</code> while <code>sync.enabled</code> is on, every <code>sync.interval</code> after the last tick, or every <code>sync.hint_interval</code> with a hint, with up to a third of it as spread</td>
+<td><code>&lt;product&gt;-sync.timer</code> and <code>&lt;product&gt;-sync.service</code> while <code>sync.enabled</code> is on, every <code>sync.interval</code> in force after the last tick, or every <code>sync.hint_interval</code> in force with a hint when it is shorter, with up to a third of it as spread</td>
 </tr>
 </tbody>
 </table>
@@ -3627,7 +3759,9 @@ only those the release also lists. A document can never change <code>sync.*</cod
 names whom the machine follows, nor <code>release.*</code>, <code>update.*</code>, policy, recipients,
 or backup and notify targets. Its <code>release</code> section is not a setting: it names
 a release only on a machine whose operator set <code>sync.allow_release</code>, and only
-one that machine's own channel offers. Changing <code>sync.authority</code> is a local act, and it
+one that machine's own channel offers. Its <code>sync</code> and <code>fleet</code> sections are not
+settings either: they set intervals only on a machine whose operator set
+<code>sync.allow_intervals</code>, and only within its bounds. Changing <code>sync.authority</code> is a local act, and it
 clears the serials the machine applied and refused, so a new authority starts a
 watermark of its own.</p>
 <p>An installation imported with <code>--mode dev</code> drops <code>sync.*</code>: a sandbox keeps

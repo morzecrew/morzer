@@ -3130,7 +3130,15 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>fleet.schedule</code></td>
-<td>When the <a href="../fleet/#publishing-on-a-schedule">fleet row</a> is published, and its facts refreshed before it, as a systemd <code>OnCalendar</code> expression. Absent takes the hourly default, <code>*-*-* *:00:00</code>.</td>
+<td>When the <a href="../fleet/#publishing-on-a-schedule">fleet row</a> is published, and its facts refreshed before it, as a systemd <code>OnCalendar</code> expression. Absent takes the hourly default, <code>*-*-* *:00:00</code>. Refused while <code>fleet.interval</code> is set, unless the same <code>config apply</code> unsets it.</td>
+</tr>
+<tr>
+<td><code>fleet.interval</code></td>
+<td>How often the fleet row is published instead, a duration of at least <code>1m</code>: every interval after the last, as the sync timer runs, with a random delay of a third of it, and two minutes after boot. On a Mac launchd runs it every interval with no random delay, and the start at boot publishes once an interval has passed since the last. Refused while <code>fleet.schedule</code> is set, unless the same <code>config apply</code> unsets it. Absent runs the calendar.</td>
+</tr>
+<tr>
+<td><code>fleet.interval_min</code>, <code>fleet.interval_max</code></td>
+<td>The shortest and longest <code>fleet.interval</code> the authority's document may set, held to them; at least <code>1m</code>. Absent takes <code>1m</code> and <code>1h</code>. They never hold this machine's own <code>fleet.interval</code>.</td>
 </tr>
 <tr>
 <td><code>doctor.scheduled</code></td>
@@ -3202,7 +3210,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>sync.interval</code></td>
-<td>How often the sync timer fetches, a duration of at least <code>1m</code>, or <code>10s</code> with a git <code>sync.target</code>, whose tick reads only a ref that moved. Absent takes <code>15m</code>. With <code>sync.hint</code>, the longest the target goes unlisted.</td>
+<td>How often the sync timer fetches, a duration of at least <code>1m</code>, or <code>10s</code> with a git <code>sync.target</code>, whose tick reads only a ref that moved. Absent takes <code>15m</code>. With <code>sync.hint</code>, the longest the target goes unlisted. A document's <code>sync.interval</code> stands in for it while <code>sync.allow_intervals</code> lets it; <code>config get</code> still reads this one.</td>
 </tr>
 <tr>
 <td><code>sync.hint</code></td>
@@ -3227,6 +3235,18 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <tr>
 <td><code>sync.allow_release</code></td>
 <td>Whether the authority's document may <a href="../desired-state/#naming-the-release">name the release</a> this machine installs from its own channel: <code>off</code>, <code>gated</code>, where a named release must pass the update timer's gate, or <code>ungated</code>. Anything but <code>off</code> needs <code>release.require_signature</code> with a trusted key, <code>update.channel</code> and <code>update.check</code>, and none of them can be turned off while it is on. Absent means off.</td>
+</tr>
+<tr>
+<td><code>sync.allow_intervals</code></td>
+<td>Whether the authority's document may <a href="../desired-state/#setting-the-intervals">set how often this machine syncs and reports</a>: <code>off</code>, or <code>bounded</code>, where each value is held between the bounds below. Turning it off puts this machine's own intervals back in force at once, in a journalled change. Absent means off.</td>
+</tr>
+<tr>
+<td><code>sync.interval_min</code>, <code>sync.interval_max</code></td>
+<td>The shortest and longest <code>sync.interval</code> the authority's document may set. The minimum is at least <code>1m</code>, or <code>10s</code> with a git <code>sync.target</code>, and moving the target off git is refused while it is under <code>1m</code>. Absent takes <code>1m</code>, on a git target too, and <code>1h</code>.</td>
+</tr>
+<tr>
+<td><code>sync.hint_interval_min</code>, <code>sync.hint_interval_max</code></td>
+<td>The shortest and longest <code>sync.hint_interval</code> the authority's document may set; at least <code>10s</code>. Absent takes <code>10s</code> and <code>10m</code>.</td>
 </tr>
 </tbody>
 </table>

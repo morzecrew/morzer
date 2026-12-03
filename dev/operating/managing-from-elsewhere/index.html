@@ -1211,6 +1211,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#watching-a-machine-more-closely-for-a-while" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Watching a machine more closely for a while
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keep-the-authority-heard-from" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2515,6 +2526,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#watching-a-machine-more-closely-for-a-while" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Watching a machine more closely for a while
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keep-the-authority-heard-from" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2802,6 +2824,25 @@ now, and never an older one.</p>
 operator set <code>sync.allow_release=gated</code> installs only what its update timer's
 gate would pass; <code>ungated</code> lifts that gate. Whether it may is the operator's
 decision, made on the machine.</p>
+<h2 id="watching-a-machine-more-closely-for-a-while">Watching a machine more closely for a while<a class="headerlink" href="#watching-a-machine-more-closely-for-a-while" title="Permanent link">&para;</a></h2>
+<p>On machines whose operator set <code>sync.allow_intervals=bounded</code>, a document can
+<a href="../../reference/desired-state/#setting-the-intervals">set how often</a> the
+machine lists the target, reads its hint, and publishes its row. Shorten them
+while you watch a rollout or an incident, then publish a document without the
+sections to hand the timers back:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">sync</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1m</span>
+<span class="nt">fleet</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
+</code></pre></div>
+<p>Each value is held within the bounds the operator set, <code>1m</code> to <code>1h</code> by default,
+and the row's <code>sync.intervals</code> names any field held to a bound. Read
+<code>fleet_interval</code> and <code>sync.interval</code> for what is in force. A machine whose
+operator did not allow it refuses the sections as <code>not-allowed</code> and applies the
+rest of the document. Send them only to machines whose row is schema 7 or
+later; an older manager refuses the whole document.</p>
+<p>The intervals last while the document carrying them is in force: past
+<code>expires_at</code> the machine's own are back at the next cycle.</p>
 <h2 id="keep-the-authority-heard-from">Keep the authority heard from<a class="headerlink" href="#keep-the-authority-heard-from" title="Permanent link">&para;</a></h2>
 <p><code>doctor</code> warns when the document in force expires within a day, and when the
 target has not answered for three intervals. A target that withholds your
