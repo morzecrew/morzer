@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `morzer tui` opens a console that lists every installation on the machine
+  and shows the selected one's status, releases, backups and history, each
+  read again on its own and marked with when it was read. It observes and
+  never acts: it takes no lock, writes nothing and shows no secret. It needs
+  an interactive terminal (RFC 0073).
 - `sync.target` can name a private git repository, `git+https://` or
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so

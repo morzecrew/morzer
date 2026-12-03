@@ -1,0 +1,656 @@
+package tty
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+)
+
+// ConsoleReads are everything `morzer tui` can do to a machine: read it.
+//
+// Functions rather than dependencies, as Watch takes its Refresh, so the
+// console holds no store, adapter or engine and has nothing it could write
+// with (RFC 0073 decision 4). The string is a product name the inventory
+// returned; the operator never types one.
+type ConsoleReads struct {
+	Inventory func(context.Context) ([]ops.InstallationEntry, error)
+	Status    func(context.Context, string) (ops.Status, error)
+	Releases  func(context.Context, string) ([]ops.ReleaseEntry, error)
+	Backups   func(context.Context, string) ([]ports.BackupRef, error)
+	History   func(context.Context, string) (ops.History, error)
+}
+
+// ConsoleOptions configure one console session.
+type ConsoleOptions struct {
+	Output io.Writer
+	Input  io.Reader
+	Theme  *theme.Theme
+	Reads  ConsoleReads
+	// Select is the installation shown first, when the operator named one.
+	Select string
+}
+
+// The refresh cadence of RFC 0073 §5.4. Defaults, not settings.
+const (
+	consoleTick    = 2 * time.Second  // the selected installation's status, as Watch
+	consoleSlow    = 10 * time.Second // the inventory, and a visible list panel
+	consoleTimeout = 10 * time.Second // one read
+	consoleReads   = 4                // at most this many reads at once
+	consoleList    = 26               // the installation list's width
+	consoleWide    = 100              // two panes from this width
+	consoleMinW    = 60
+	consoleMinH    = 16
+)
+
+type panelKind int
+
+const (
+	panelOverview panelKind = iota
+	panelReleases
+	panelBackups
+	panelHistory
+)
+
+var panelNames = [...]string{"Overview", "Releases", "Backups", "History"}
+
+// Console runs the operator console until the operator quits.
+//
+// The second alt-screen program, beside Watch and for the same reason: an
+// observation has no scrollback worth keeping. Like Watch it observes and never
+// acts. No key starts an operation; those are commands, they take the lock and
+// they journal.
+func Console(ctx context.Context, opts ConsoleOptions) error {
+	model := newConsoleModel(ctx, opts)
+	defer model.cancel()
+	program := tea.NewProgram(model,
+		tea.WithOutput(opts.Output),
+		tea.WithInput(opts.Input),
+		tea.WithAltScreen(),
+		tea.WithContext(ctx),
+	)
+	if _, err := program.Run(); err != nil && ctx.Err() == nil {
+		return err
+	}
+	return nil
+}
+
+// observation is what one panel knows: its last good reading and when it was
+// taken, kept apart from the last attempt and its error, so a failed refresh
+// shows as stale rather than replacing what was known (decision 7).
+type observation struct {
+	value   any
+	ok      time.Time
+	err     error
+	tried   time.Time
+	pending bool
+}
+
+type panelKey struct {
+	product string
+	panel   panelKind
+}
+
+type consoleModel struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	theme  *theme.Theme
+	reads  ConsoleReads
+	now    func() time.Time
+
+	width, height int
+
+	inventory observation
+	entries   []ops.InstallationEntry
+	cursor    int
+
+	// selected is the installation shown, and gen counts selections so a
+	// read for the previous one is discarded when it lands (decision 5's
+	// "no late result replaces another installation's").
+	selected string
+	chosen   bool
+	gen      int
+	selCtx   context.Context
+	selStop  context.CancelFunc
+
+	panel    panelKind
+	panelFoc bool
+	narrowOn bool
+	help     bool
+	scroll   int
+	panels   map[panelKey]*observation
+	ids      map[string]string
+	inFlight int
+}
+
+type consoleTickMsg time.Time
+
+type inventoryMsg struct {
+	entries []ops.InstallationEntry
+	err     error
+	at      time.Time
+}
+
+type panelMsg struct {
+	key   panelKey
+	gen   int
+	value any
+	err   error
+	at    time.Time
+}
+
+func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
+	ctx, cancel := context.WithCancel(ctx)
+	m := &consoleModel{
+		ctx:    ctx,
+		cancel: cancel,
+		theme:  opts.Theme,
+		reads:  opts.Reads,
+		now:    time.Now,
+		panels: map[panelKey]*observation{},
+		ids:    map[string]string{},
+	}
+	if opts.Select != "" {
+		m.selected, m.chosen = opts.Select, true
+	}
+	m.selCtx, m.selStop = context.WithCancel(ctx)
+	return m
+}
+
+func (m *consoleModel) Init() tea.Cmd {
+	return tea.Batch(m.readInventory(), m.readVisible(true), m.tick())
+}
+
+func (m *consoleModel) tick() tea.Cmd {
+	return tea.Tick(consoleTick, func(t time.Time) tea.Msg { return consoleTickMsg(t) })
+}
+
+// start runs one read off the update loop, unless that read is already in
+// flight or four are. A read that ignores its deadline keeps its slot until it
+// returns, so a wedged daemon is never asked twice.
+func (m *consoleModel) start(o *observation, read func() tea.Msg) tea.Cmd {
+	if o.pending || m.inFlight >= consoleReads {
+		return nil
+	}
+	o.pending, o.tried = true, m.now()
+	m.inFlight++
+	return read
+}
+
+func (m *consoleModel) readInventory() tea.Cmd {
+	ctx := m.ctx
+	return m.start(&m.inventory, func() tea.Msg {
+		c, cancel := context.WithTimeout(ctx, consoleTimeout)
+		defer cancel()
+		entries, err := m.reads.Inventory(c)
+		return inventoryMsg{entries: entries, err: err, at: time.Now()}
+	})
+}
+
+func (m *consoleModel) observation(k panelKey) *observation {
+	o, ok := m.panels[k]
+	if !ok {
+		o = &observation{}
+		m.panels[k] = o
+	}
+	return o
+}
+
+// readPanel reads one panel of the selected installation.
+func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
+	if m.selected == "" {
+		return nil
+	}
+	k := panelKey{m.selected, kind}
+	ctx, gen, reads := m.selCtx, m.gen, m.reads
+	return m.start(m.observation(k), func() tea.Msg {
+		c, cancel := context.WithTimeout(ctx, consoleTimeout)
+		defer cancel()
+		var (
+			v   any
+			err error
+		)
+		switch kind {
+		case panelOverview:
+			v, err = reads.Status(c, k.product)
+		case panelReleases:
+			v, err = reads.Releases(c, k.product)
+		case panelBackups:
+			v, err = reads.Backups(c, k.product)
+		case panelHistory:
+			v, err = reads.History(c, k.product)
+		}
+		return panelMsg{key: k, gen: gen, value: v, err: err, at: time.Now()}
+	})
+}
+
+// readVisible reads what is on screen: the status every tick, and a list panel
+// when it has never been read or its slow interval has passed.
+func (m *consoleModel) readVisible(force bool) tea.Cmd {
+	if m.selected == "" {
+		return nil
+	}
+	cmds := []tea.Cmd{m.readPanel(panelOverview)}
+	if m.panel != panelOverview {
+		o := m.observation(panelKey{m.selected, m.panel})
+		if force || o.tried.IsZero() || m.now().Sub(o.tried) >= consoleSlow {
+			cmds = append(cmds, m.readPanel(m.panel))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *consoleModel) selectProduct(product string) tea.Cmd {
+	if product == m.selected {
+		return nil
+	}
+	m.selStop()
+	m.selCtx, m.selStop = context.WithCancel(m.ctx)
+	m.selected, m.chosen = product, true
+	m.gen++
+	m.scroll = 0
+	return m.readVisible(true)
+}
+
+func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		return m, nil
+
+	case tea.KeyMsg:
+		return m, m.key(msg.String())
+
+	case consoleTickMsg:
+		cmds := []tea.Cmd{m.tick(), m.readVisible(false)}
+		if m.now().Sub(m.inventory.tried) >= consoleSlow {
+			cmds = append(cmds, m.readInventory())
+		}
+		return m, tea.Batch(cmds...)
+
+	case inventoryMsg:
+		m.inFlight--
+		m.inventory.pending = false
+		if msg.err != nil {
+			m.inventory.err = msg.err
+			return m, nil
+		}
+		m.inventory.err, m.inventory.ok, m.inventory.value = nil, msg.at, true
+		m.entries = msg.entries
+		m.cursor = m.indexOf(m.selected, m.cursor)
+		if !m.chosen && len(m.entries) > 0 {
+			return m, m.selectProduct(m.entries[0].Product)
+		}
+		return m, nil
+
+	case panelMsg:
+		m.inFlight--
+		o := m.observation(msg.key)
+		o.pending = false
+		if msg.gen != m.gen {
+			// Read for an installation no longer selected. Its answer
+			// may be stale by the time it is looked at again, and it
+			// was asked under a cancelled context.
+			return m, nil
+		}
+		if msg.err != nil {
+			o.err = msg.err
+			return m, nil
+		}
+		if s, ok := msg.value.(ops.Status); ok {
+			m.sameInstallation(msg.key.product, s.InstallationID)
+			o = m.observation(msg.key)
+		}
+		o.value, o.ok, o.err = msg.value, msg.at, nil
+		return m, nil
+	}
+	return m, nil
+}
+
+// sameInstallation drops what was read about a product when the installation
+// answering to its name is a different one: removed and initialised again.
+func (m *consoleModel) sameInstallation(product, id string) {
+	if prev, seen := m.ids[product]; seen && prev != id {
+		for k := range m.panels {
+			if k.product == product {
+				delete(m.panels, k)
+			}
+		}
+	}
+	m.ids[product] = id
+}
+
+func (m *consoleModel) indexOf(product string, fallback int) int {
+	for i, e := range m.entries {
+		if e.Product == product {
+			return i
+		}
+	}
+	return max(0, min(fallback, len(m.entries)-1))
+}
+
+func (m *consoleModel) wide() bool { return m.width >= consoleWide }
+
+func (m *consoleModel) key(k string) tea.Cmd {
+	switch k {
+	case "q", "ctrl+c":
+		return tea.Quit
+	case "?":
+		m.help = !m.help
+		return nil
+	case "esc":
+		switch {
+		case m.help:
+			m.help = false
+		case !m.wide() && m.narrowOn:
+			m.narrowOn, m.panelFoc = false, false
+		case m.panelFoc:
+			m.panelFoc = false
+		}
+		return nil
+	case "r":
+		return tea.Batch(m.readInventory(), m.readVisible(true))
+	case "tab", "shift+tab":
+		m.panelFoc = !m.panelFoc
+		if !m.wide() {
+			m.narrowOn = m.panelFoc
+		}
+		return nil
+	case "enter":
+		if len(m.entries) == 0 {
+			return nil
+		}
+		cmd := m.selectProduct(m.entries[m.cursor].Product)
+		if !m.wide() {
+			m.panelFoc, m.narrowOn = true, true
+		}
+		return cmd
+	case "1", "2", "3", "4":
+		m.panel, m.scroll = panelKind(k[0]-'1'), 0
+		return m.readVisible(false)
+	case "up", "k", "down", "j":
+		step := 1
+		if k == "up" || k == "k" {
+			step = -1
+		}
+		if m.panelFoc {
+			m.scroll = max(0, m.scroll+step)
+			return nil
+		}
+		if len(m.entries) == 0 {
+			return nil
+		}
+		m.cursor = max(0, min(len(m.entries)-1, m.cursor+step))
+	}
+	return nil
+}
+
+func (m *consoleModel) View() string {
+	t := m.theme
+	if m.width == 0 {
+		return "\n  " + t.Dim("reading the machine…") + "\n"
+	}
+	if m.width < consoleMinW || m.height < consoleMinH {
+		return fmt.Sprintf("\n  %s\n", t.Warn(fmt.Sprintf(
+			"the console needs %dx%d; this terminal is %dx%d", consoleMinW, consoleMinH, m.width, m.height)))
+	}
+
+	bodyH := m.height - 2
+	var body []string
+	switch {
+	case m.help:
+		body = fit(m.helpLines(), m.width, bodyH)
+	case m.wide():
+		left := fit(m.listLines(), consoleList, bodyH)
+		right := fit(m.panelLines(m.width-consoleList-3), m.width-consoleList-3, bodyH)
+		body = make([]string, bodyH)
+		for i := range body {
+			body[i] = left[i] + " " + t.Dim("│") + " " + right[i]
+		}
+	case m.narrowOn:
+		body = fit(m.panelLines(m.width), m.width, bodyH)
+	default:
+		body = fit(m.listLines(), m.width, bodyH)
+	}
+
+	header := t.Bold(" morzer") + t.Dim(" · installations")
+	mode := t.Dim("OBSERVE ")
+	header += strings.Repeat(" ", max(1, m.width-ui.Width(header)-ui.Width(mode))) + mode
+	footer := t.Dim(" j/k move · Tab focus · Enter select · 1-4 panel · r refresh · ? help · q quit")
+	return header + "\n" + strings.Join(body, "\n") + "\n" + fit([]string{footer}, m.width, 1)[0]
+}
+
+func (m *consoleModel) listLines() []string {
+	t := m.theme
+	lines := []string{t.Bold("INSTALLATIONS")}
+	switch {
+	case m.inventory.value == nil && m.inventory.err != nil:
+		return append(lines, t.Fail(t.Symbols.Fail+" cannot list"))
+	case m.inventory.value == nil:
+		return append(lines, t.Dim("reading…"))
+	case len(m.entries) == 0:
+		return append(lines, t.Dim("none on this machine"))
+	}
+	for i, e := range m.entries {
+		cursor := "  "
+		if i == m.cursor {
+			cursor = t.Active(t.Symbols.Active) + " "
+		}
+		name := clean(e.Product)
+		if e.Product == m.selected {
+			name = t.Bold(name)
+		}
+		var mark string
+		switch {
+		case e.Skipped:
+			mark = " " + t.Warn("? skipped")
+		case e.Problem != "":
+			mark = " " + t.Fail(t.Symbols.Fail+" unreadable")
+		case e.Stopped != nil:
+			mark = " " + t.Dim("stopped")
+		}
+		lines = append(lines, cursor+name+mark)
+	}
+	if m.inventory.err != nil {
+		lines = append(lines, "", t.Warn("stale: "+clean(m.inventory.err.Error())))
+	}
+	return lines
+}
+
+func (m *consoleModel) panelLines(width int) []string {
+	t := m.theme
+	if m.selected == "" {
+		if m.inventory.value == nil && m.inventory.err != nil {
+			return []string{t.Fail(t.Symbols.Fail + " cannot list the installations: " + clean(m.inventory.err.Error()))}
+		}
+		return []string{t.Dim("select an installation")}
+	}
+	tabs := make([]string, len(panelNames))
+	for i, name := range panelNames {
+		label := fmt.Sprintf("%d %s", i+1, name)
+		if panelKind(i) == m.panel {
+			label = t.Highlight(label)
+		} else {
+			label = t.Dim(label)
+		}
+		tabs[i] = label
+	}
+	lines := []string{t.Bold(clean(m.selected)), strings.Join(tabs, "  ")}
+
+	o := m.observation(panelKey{m.selected, m.panel})
+	lines = append(lines, m.freshness(o), "")
+	if o.value == nil {
+		return lines
+	}
+	var buf sizedBuffer
+	buf.width = width
+	if err := ui.Render(&buf, ui.ModeRich, t, o.value); err != nil {
+		return append(lines, t.Fail(err.Error()))
+	}
+	rendered := strings.Split(strings.TrimRight(clean(buf.String()), "\n"), "\n")
+	m.scroll = min(m.scroll, max(0, len(rendered)-1))
+	return append(lines, rendered[m.scroll:]...)
+}
+
+// freshness says how old a panel is, and why, so a failed read never looks like
+// a fresh one and an unread panel never looks like an empty one.
+func (m *consoleModel) freshness(o *observation) string {
+	t := m.theme
+	switch {
+	case o.value == nil && o.err != nil:
+		return t.Fail(t.Symbols.Fail + " could not read: " + clean(o.err.Error()))
+	case o.value == nil:
+		return t.Dim("reading…")
+	case o.err != nil:
+		return t.Warn("read "+o.ok.Format("15:04:05")+" · stale: ") + t.Warn(clean(o.err.Error()))
+	case o.pending:
+		return t.Dim("read " + o.ok.Format("15:04:05") + " · refreshing")
+	}
+	return t.Dim("read " + o.ok.Format("15:04:05"))
+}
+
+func (m *consoleModel) helpLines() []string {
+	t := m.theme
+	return []string{
+		t.Bold("KEYS"),
+		"",
+		"  ↑/↓, j/k        move in the list, or scroll the panel",
+		"  Tab, Shift+Tab  move focus between the list and the panel",
+		"  Enter           show the installation under the cursor",
+		"  1  2  3  4      overview, releases, backups, history",
+		"  r               read what is shown again",
+		"  Esc             close this help, or go back",
+		"  q, Ctrl+C       quit",
+		"",
+		t.Dim("The console observes. Every change is a command: `morzer update`,"),
+		t.Dim("`morzer rollback`, `morzer backup`, which take the lock and journal."),
+		t.Dim("A panel's time is when it was last read; \"stale\" means the latest"),
+		t.Dim("read failed and the panel shows the one before it."),
+	}
+}
+
+// fit cuts lines to exactly height rows of exactly width cells.
+func fit(lines []string, width, height int) []string {
+	out := make([]string, height)
+	for i := range out {
+		var line string
+		if i < len(lines) {
+			line = ansi.Truncate(lines[i], width, "…")
+		}
+		out[i] = line + strings.Repeat(" ", max(0, width-ui.Width(line)))
+	}
+	return out
+}
+
+// sizedBuffer is a pane: a writer that states its width, so a registered view
+// draws for the pane rather than for the terminal (decision 20).
+type sizedBuffer struct {
+	bytes.Buffer
+	width int
+}
+
+func (b *sizedBuffer) ScreenWidth() int { return b.width }
+
+// clean keeps what a report may put on the console's screen: text, newlines,
+// tabs and colour. Every other escape sequence and control character is
+// dropped, so a journal entry or an error message carrying one cannot move the
+// cursor, clear the screen or retitle the terminal.
+func clean(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == 0x1b:
+			i += escapeLen(s[i:], &b)
+			continue
+		case c == '\n' || c == '\t':
+			b.WriteByte(c)
+		case c < 0x20 || c == 0x7f:
+		case c >= utf8.RuneSelf:
+			r, size := utf8.DecodeRuneInString(s[i:])
+			if r >= 0x80 && r <= 0x9f {
+				// A C1 control: the eight-bit spelling of ESC and a
+				// letter, so CSI and the string introducers carry a
+				// sequence that is dropped with them.
+				i += size + c1Len(s[i+size:], r)
+				continue
+			}
+			b.WriteString(s[i : i+size])
+			i += size
+			continue
+		default:
+			b.WriteByte(c)
+		}
+		i++
+	}
+	return b.String()
+}
+
+// c1Len is the length of what follows the C1 control r: a CSI's parameters and
+// final byte, or a control string up to its terminator.
+func c1Len(s string, r rune) int {
+	switch r {
+	case 0x9b:
+		for j := 0; j < len(s); j++ {
+			if s[j] >= 0x40 && s[j] <= 0x7e {
+				return j + 1
+			}
+		}
+		return len(s)
+	case 0x90, 0x98, 0x9d, 0x9e, 0x9f:
+		for j := 0; j < len(s); j++ {
+			switch {
+			case s[j] == 0x07:
+				return j + 1
+			case strings.HasPrefix(s[j:], "\u009c"):
+				return j + len("\u009c")
+			case s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\':
+				return j + 2
+			}
+		}
+		return len(s)
+	}
+	return 0
+}
+
+// escapeLen is the length of the escape sequence at the start of s, writing it
+// to b only when it sets colour.
+func escapeLen(s string, b *strings.Builder) int {
+	if len(s) < 2 {
+		return len(s)
+	}
+	switch s[1] {
+	case '[':
+		for j := 2; j < len(s); j++ {
+			if s[j] >= 0x40 && s[j] <= 0x7e {
+				if s[j] == 'm' {
+					b.WriteString(s[:j+1])
+				}
+				return j + 1
+			}
+		}
+		return len(s)
+	case ']', 'P', '_', '^', 'X':
+		for j := 2; j < len(s); j++ {
+			if s[j] == 0x07 {
+				return j + 1
+			}
+			if s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\' {
+				return j + 2
+			}
+		}
+		return len(s)
+	}
+	return 2
+}

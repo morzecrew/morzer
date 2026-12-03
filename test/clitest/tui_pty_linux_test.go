@@ -1,0 +1,215 @@
+package clitest_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
+
+	"github.com/morzecrew/morzer/internal/cli"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/test/clitest"
+)
+
+// The console as an operator opens it: a pseudo-terminal, the real wiring for
+// each installation, every panel shown, and q. RFC 0073 T05 and T09 through
+// production's path rather than a model's: the installations' files are byte
+// for byte what they were, no secret reaches the screen, and the terminal is
+// handed back.
+//
+// Linux-only by its plumbing, as the prompt's pty tests are.
+
+const consoleCanary = "tui-canary-6d1f20"
+
+func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
+	r := withTwoInstallations(t)
+	r.RunWithInput(consoleCanary+"\n", "--product", "demo", "secret", "set", "smtp_password").ExitCode(0)
+	demoID := r.Run("--json", "--product", "demo", "status").Field("data.installation_id").(string)
+	sandboxID := r.Run("--json", "--product", "sandbox", "status").Field("data.installation_id").(string)
+	before := treeOf(t, r.Root)
+
+	console := openConsole(t, r.Root)
+	console.waitFor(t, demoID)
+	for _, key := range []string{"2", "3", "4", "1"} {
+		console.press(t, key)
+	}
+	console.waitFor(t, "newest first")
+	console.press(t, "j")
+	console.press(t, "\r")
+	console.waitFor(t, sandboxID)
+	console.press(t, "q")
+
+	assert.Equal(t, 0, console.exit(t))
+	out := console.output()
+	assert.Contains(t, out, "\x1b[?1049l", "the alternate screen was left")
+	assert.NotContains(t, out, consoleCanary)
+	assert.Equal(t, before, treeOf(t, r.Root), "opening the console changed an installation's files")
+}
+
+func TestTheConsoleRefusesAnInstallationThatIsNotThere(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	console := openConsole(t, r.Root, "--product", "nope")
+	assert.Equal(t, domain.ExitUsage, console.exit(t))
+	console.waitFor(t, `no installation named "nope"`)
+	assert.NotContains(t, console.output(), "\x1b[?1049h", "refused before the screen was taken")
+}
+
+// TestAConsoleOpenedOnAConfigShowsThatInstallationAlone is §5.1's rule: a scope
+// the operator named by its configuration is never widened to the machine.
+func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
+	r := withTwoInstallations(t)
+	demoID := r.Run("--json", "--product", "demo", "status").Field("data.installation_id").(string)
+
+	console := openConsole(t, r.Root, "--config", r.Path("etc", "demo", "installation.yaml"))
+	console.waitFor(t, demoID)
+	console.press(t, "q")
+	assert.Equal(t, 0, console.exit(t))
+	assert.NotContains(t, console.output(), "sandbox")
+}
+
+type consoleRun struct {
+	master *os.File
+	mu     sync.Mutex
+	out    bytes.Buffer
+	done   chan int
+}
+
+func openConsole(t *testing.T, root string, args ...string) *consoleRun {
+	t.Helper()
+	master, slave := openPTY(t)
+	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 120}))
+
+	// A terminal an operator has: nothing here may say "do not draw".
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("CI", "")
+	t.Setenv("COLUMNS", "")
+	t.Setenv("INVOCATION_ID", "")
+	require.NoError(t, os.Unsetenv("INVOCATION_ID"))
+
+	c := &consoleRun{master: master, done: make(chan int, 1)}
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := master.Read(buf)
+			c.mu.Lock()
+			c.out.Write(buf[:n])
+			c.mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	argv := append(append([]string{"--root", root}, args...), "tui")
+	go func() {
+		c.done <- cli.ExecuteWith(context.Background(), cli.BuildInfo{Version: "test"}, argv,
+			ui.Streams{Out: slave, Err: slave, In: slave})
+	}()
+	return c
+}
+
+func (c *consoleRun) output() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.out.String()
+}
+
+func (c *consoleRun) waitFor(t *testing.T, want ...string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		out := c.output()
+		found := true
+		for _, w := range want {
+			found = found && strings.Contains(out, w)
+		}
+		if found {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("the console never showed %q; it showed:\n%s", want, c.output())
+}
+
+func (c *consoleRun) press(t *testing.T, key string) {
+	t.Helper()
+	_, err := c.master.Write([]byte(key))
+	require.NoError(t, err)
+	time.Sleep(100 * time.Millisecond)
+}
+
+func (c *consoleRun) exit(t *testing.T) int {
+	t.Helper()
+	select {
+	case code := <-c.done:
+		return code
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the console did not end; it showed:\n%s", c.output())
+		return -1
+	}
+}
+
+// openPTY returns the two ends of a fresh pseudo-terminal, or skips where the
+// environment has none.
+func openPTY(t *testing.T) (master, slave *os.File) {
+	t.Helper()
+	m, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("no pty available: %v", err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	n, err := unix.IoctlGetInt(int(m.Fd()), unix.TIOCGPTN)
+	require.NoError(t, err)
+	require.NoError(t, unix.IoctlSetPointerInt(int(m.Fd()), unix.TIOCSPTLCK, 0))
+	s, err := os.OpenFile(fmt.Sprintf("/dev/pts/%d", n), os.O_RDWR|unix.O_NOCTTY, 0)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	return m, s
+}
+
+// treeOf is every file and directory under root with its mode, size, time and
+// contents, as one comparable string.
+func treeOf(t *testing.T, root string) string {
+	t.Helper()
+	var lines []string
+	require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		line := fmt.Sprintf("%s %v %d %s", path, info.Mode(), info.Size(), info.ModTime().Format(time.RFC3339Nano))
+		if d.Type().IsRegular() {
+			f, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			h := sha256.New()
+			_, err = io.Copy(h, f)
+			_ = f.Close()
+			if err != nil {
+				return err
+			}
+			line += fmt.Sprintf(" %x", h.Sum(nil))
+		}
+		lines = append(lines, line)
+		return nil
+	}))
+	sort.Strings(lines)
+	return strings.Join(lines, "\n")
+}

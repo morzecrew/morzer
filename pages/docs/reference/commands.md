@@ -93,6 +93,7 @@ user's installation. See
 | [`start`](#start) | Bring a stopped product back. |
 | [`restart`](#restart) | Re-create services from the installed release. |
 | [`status`](#status) | Show what is deployed and whether it is working. |
+| [`tui`](#tui) | Observe every installation on the machine in an interactive console. |
 | [`doctor`](#doctor) | Run read-only diagnostics. |
 | [`logs`](#logs) | Read the deployment's logs. |
 | [`ps`](#ps) | List the deployment's containers. |
@@ -461,9 +462,10 @@ to stop an operator proceeding as though nothing happened.
 
 ### Watching
 
-`--watch` redraws the status on a timer until you press `q`. It is the only view
-that takes over the screen, and it restores what was there when it exits — there
-is nothing in a repeatedly-redrawn table worth keeping in the scrollback.
+`--watch` redraws the status on a timer until you press `q`. It takes over the
+screen, as [`morzer tui`](../operating/the-console.md) does, and restores what was
+there when it exits — there is nothing in a repeatedly-redrawn table worth
+keeping in the scrollback.
 
 It observes and never acts. No key restarts a service or clears an
 intervention: those take the deployment lock and are journaled, which makes them
@@ -479,6 +481,18 @@ It is refused without a terminal, rather than falling back to printing the table
 in a loop — a `--watch` left in a unit file would otherwise fill a journal with
 thousands of copies of the same output. For scripts, poll `morzer status --json`
 instead.
+
+## tui
+
+Opens a console that lists every installation on the machine and shows the
+selected one's status, releases, backups and history, each read again on its own
+and marked with when it was read. It takes no flags of its own; `--product` or
+`--config` selects the installation shown first. See
+[The console](../operating/the-console.md).
+
+It observes and never acts, and takes no lock. It needs an interactive terminal:
+under `--json`, `--plain`, `CI` or `TERM=dumb` it exits 2 and names the commands
+that print the same reports.
 
 ## doctor
 

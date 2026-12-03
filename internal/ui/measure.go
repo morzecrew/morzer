@@ -52,9 +52,15 @@ type Screen struct {
 // answer with stderr's width for output nobody is looking at, and a table would
 // then drop columns to fit a screen the reader is not reading from.
 //
-// COLUMNS still wins. An operator who exports it means it for everything, and
-// it is what lets the golden tests pin every width without a pty.
+// COLUMNS still wins over a terminal. An operator who exports it means it for
+// everything, and it is what lets the golden tests pin every width without a
+// pty. A writer that states its own width wins over both: it is a pane inside
+// a screen -- the console's (RFC 0073 decision 20) -- and neither the terminal
+// nor COLUMNS knows how wide the pane is.
 func ScreenFor(w any) Screen {
+	if s, ok := w.(interface{ ScreenWidth() int }); ok {
+		return FixedScreen(s.ScreenWidth())
+	}
 	if v, ok := os.LookupEnv("COLUMNS"); ok {
 		if n := atoiSafe(v); n > minContentWidth {
 			return Screen{Width: n, Known: true}

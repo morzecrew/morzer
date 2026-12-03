@@ -1,0 +1,318 @@
+package tty
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+	_ "github.com/morzecrew/morzer/internal/ui/views" // the registered views the panels draw with
+)
+
+// The console's model, driven by its messages with no terminal and no timer:
+// RFC 0073 §6, T01–T04, T06, T07, T09 and T10. Reads are started by the
+// model and counted there, so what these assert about in-flight reads holds
+// without any read running.
+
+var consoleClock = time.Date(2026, 12, 3, 12, 31, 8, 0, time.UTC)
+
+func fakeReads() ConsoleReads {
+	return ConsoleReads{
+		Inventory: func(context.Context) ([]ops.InstallationEntry, error) { return nil, nil },
+		Status: func(_ context.Context, p string) (ops.Status, error) {
+			return ops.Status{Product: p, InstallationID: "inst_" + p}, nil
+		},
+		Releases: func(context.Context, string) ([]ops.ReleaseEntry, error) { return nil, nil },
+		Backups:  func(context.Context, string) ([]ports.BackupRef, error) { return nil, nil },
+		History:  func(context.Context, string) (ops.History, error) { return ops.History{}, nil },
+	}
+}
+
+func newTestConsole(t *testing.T, width, height int, th *theme.Theme) *consoleModel {
+	t.Helper()
+	if th == nil {
+		th = theme.New(false, true)
+	}
+	m := newConsoleModel(context.Background(), ConsoleOptions{Theme: th, Reads: fakeReads()})
+	t.Cleanup(m.cancel)
+	m.now = func() time.Time { return consoleClock }
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	return m
+}
+
+func entries(products ...string) []ops.InstallationEntry {
+	out := make([]ops.InstallationEntry, len(products))
+	for i, p := range products {
+		out[i] = ops.InstallationEntry{Product: p}
+	}
+	return out
+}
+
+// listed starts the inventory read, as Init does, and lands its answer.
+func listed(m *consoleModel, es []ops.InstallationEntry, err error) {
+	m.readInventory()
+	m.Update(inventoryMsg{entries: es, err: err, at: consoleClock})
+}
+
+// answer lands a read the model started for the selected installation.
+func answer(m *consoleModel, kind panelKind, v any, err error) {
+	m.Update(panelMsg{key: panelKey{m.selected, kind}, gen: m.gen, value: v, err: err, at: consoleClock})
+}
+
+func shown(m *consoleModel) string { return ansi.Strip(m.View()) }
+
+// assertFits is the layout's own contract: every row exactly as wide as the
+// terminal, so a long name or a wide rune never wraps and scrolls the screen.
+func assertFits(t *testing.T, m *consoleModel) {
+	t.Helper()
+	lines := strings.Split(m.View(), "\n")
+	assert.Len(t, lines, m.height)
+	for i, line := range lines {
+		assert.LessOrEqual(t, ui.Width(line), m.width, "row %d: %q", i, ansi.Strip(line))
+	}
+}
+
+func TestTheListTellsEveryKindOfInstallationApart(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	assert.Contains(t, shown(m), "reading…")
+
+	listed(m, []ops.InstallationEntry{
+		{Product: "demo"},
+		{Product: "wiki", Problem: "installation state is from a newer morzer"},
+		{Product: "odd", Skipped: true},
+		{Product: "parked", Stopped: &domain.Stop{}},
+	}, nil)
+
+	s := shown(m)
+	assert.Contains(t, s, "demo")
+	assert.Contains(t, s, "wiki ✗ unreadable")
+	assert.Contains(t, s, "odd ? skipped")
+	assert.Contains(t, s, "parked stopped")
+	assert.Equal(t, "demo", m.selected, "the first installation is shown when none was named")
+	assertFits(t, m)
+
+	empty := newTestConsole(t, 120, 30, nil)
+	listed(empty, nil, nil)
+	assert.Contains(t, shown(empty), "none on this machine")
+	assert.Contains(t, shown(empty), "select an installation")
+
+	broken := newTestConsole(t, 120, 30, nil)
+	listed(broken, nil, errors.New("permission denied reading /etc"))
+	assert.Contains(t, shown(broken), "cannot list the installations: permission denied reading /etc")
+	assert.NotContains(t, shown(broken), "none on this machine", "unreadable is not empty")
+}
+
+func TestAFailedStatusReadKeepsTheLastOneAndSaysItIsStale(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+
+	answer(m, panelOverview, nil, errors.New("cannot connect to the Docker daemon"))
+	assert.Contains(t, shown(m), "could not read: cannot connect to the Docker daemon")
+	assert.NotContains(t, shown(m), "inst_demo")
+
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
+	assert.Contains(t, shown(m), "read 12:31:08")
+	assert.NotContains(t, shown(m), "stale")
+
+	answer(m, panelOverview, nil, errors.New("cannot connect to the Docker daemon"))
+	s := shown(m)
+	assert.Contains(t, s, "read 12:31:08 · stale: cannot connect to the Docker daemon")
+	assert.Contains(t, s, "inst_demo", "the last good reading stays on screen")
+
+	// The inventory read never touches the runtime, so it is unaffected.
+	assert.Contains(t, s, "demo")
+	assert.NoError(t, m.inventory.err)
+}
+
+func TestALateReadForTheLastInstallationNeverReplacesTheCurrentOne(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	m.reads.Status = func(_ context.Context, p string) (ops.Status, error) {
+		return ops.Status{Product: p, InstallationID: "inst_" + p}, nil
+	}
+	listed(m, entries("alpha", "beta"), nil)
+	require.Equal(t, "alpha", m.selected)
+
+	// alpha's read was started by the selection; beta is chosen before it
+	// returns, and beta's own read answers first.
+	alphaRead := m.observation(panelKey{"alpha", panelOverview})
+	require.True(t, alphaRead.pending)
+	lateGen := m.gen
+	m.key("j")
+	m.key("enter")
+	require.Equal(t, "beta", m.selected)
+	answer(m, panelOverview, ops.Status{Product: "beta", InstallationID: "inst_beta"}, nil)
+
+	m.Update(panelMsg{key: panelKey{"alpha", panelOverview}, gen: lateGen,
+		value: ops.Status{Product: "alpha", InstallationID: "inst_alpha"}, at: consoleClock})
+
+	s := shown(m)
+	assert.Contains(t, s, "inst_beta")
+	assert.NotContains(t, s, "inst_alpha")
+	assert.False(t, alphaRead.pending, "the late read gave its slot back")
+	assert.Nil(t, alphaRead.value, "a read for an installation no longer selected is discarded")
+}
+
+func TestAnotherInstallationUnderTheSameNameDropsWhatWasRead(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
+	m.key("4")
+	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{{ID: "op_old"}}}, nil)
+	require.Contains(t, shown(m), "op_old")
+
+	m.key("1")
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	assert.Contains(t, shown(m), "inst_new")
+	assert.Nil(t, m.observation(panelKey{"demo", panelHistory}).value,
+		"the journal read belonged to the installation that was removed")
+}
+
+func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	status := m.observation(panelKey{"demo", panelOverview})
+	require.True(t, status.pending)
+	before := m.inFlight
+
+	for range 3 {
+		m.Update(consoleTickMsg(consoleClock))
+	}
+	assert.Equal(t, before, m.inFlight, "ticks while the status read is out start nothing")
+	m.key("r")
+	assert.Equal(t, before+1, m.inFlight, "r reads the inventory again, and not the status")
+
+	m.key("2")
+	m.key("3")
+	assert.Equal(t, 4, m.inFlight)
+	m.key("4")
+	assert.Equal(t, 4, m.inFlight, "a fifth read waits")
+	assert.False(t, m.observation(panelKey{"demo", panelHistory}).pending)
+}
+
+func TestAPanelShowsWhatTheCommandShows(t *testing.T) {
+	th := theme.New(false, true)
+	m := newTestConsole(t, 120, 40, th)
+	listed(m, entries("demo"), nil)
+	status := ops.Status{
+		Product: "demo", InstallationID: "inst_demo", Mode: "sandbox",
+		CurrentRelease: &domain.ReleaseRecord{Name: "demo", Version: domain.MustParseVersion("2.4.0")},
+		Problems:       []string{"the health check for web failed"},
+	}
+	answer(m, panelOverview, status, nil)
+
+	// The registered view, drawn at the pane's width: what `morzer status`
+	// prints on a terminal that wide.
+	buf := &sizedBuffer{width: 120 - consoleList - 3}
+	require.NoError(t, ui.Render(buf, ui.ModeRich, th, status))
+	s := shown(m)
+	for _, line := range strings.Split(ansi.Strip(buf.String()), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			assert.Contains(t, s, line)
+		}
+	}
+	assertFits(t, m)
+}
+
+func TestTheKeysMoveFocusAndPanelsAndTheLayoutFitsTheTerminal(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo", "wiki"), nil)
+
+	m.key("2")
+	assert.Equal(t, panelReleases, m.panel)
+	m.key("tab")
+	assert.True(t, m.panelFoc)
+	m.key("j")
+	assert.Equal(t, "demo", m.selected, "with the panel focused, j scrolls rather than selects")
+	m.key("esc")
+	m.key("j")
+	assert.Equal(t, "demo", m.selected, "moving the cursor selects nothing; Enter does")
+	m.key("enter")
+	assert.Equal(t, "wiki", m.selected)
+	assert.False(t, m.panelFoc, "on a wide terminal the list keeps the focus")
+	m.key("?")
+	assert.Contains(t, shown(m), "KEYS")
+	m.key("esc")
+	assert.NotContains(t, shown(m), "KEYS")
+	assertFits(t, m)
+
+	// Narrow: one pane at a time, Enter opens it and Esc comes back.
+	n := newTestConsole(t, 80, 24, nil)
+	listed(n, entries("demo", "wiki"), nil)
+	assert.Contains(t, shown(n), "INSTALLATIONS")
+	n.key("j")
+	assert.Equal(t, "demo", n.selected, "moving the cursor on a narrow terminal selects nothing")
+	n.key("enter")
+	assert.Equal(t, "wiki", n.selected)
+	assert.NotContains(t, shown(n), "INSTALLATIONS")
+	n.key("esc")
+	assert.Contains(t, shown(n), "INSTALLATIONS")
+	assertFits(t, n)
+
+	small := newTestConsole(t, 59, 15, nil)
+	assert.Contains(t, shown(small), "the console needs 60x16; this terminal is 59x15")
+
+	// The ASCII theme and a wide rune in a report.
+	a := newTestConsole(t, 100, 20, theme.New(false, false))
+	listed(a, []ops.InstallationEntry{{Product: "demo"}, {Product: "wiki", Problem: "x"}}, nil)
+	answer(a, panelOverview, nil, errors.New("状態を読めません: "+strings.Repeat("長い", 60)))
+	assert.NotContains(t, a.View(), "✗")
+	assertFits(t, a)
+}
+
+func TestAReportCannotDriveTheTerminal(t *testing.T) {
+	in := "ok \x1b[31mred\x1b[0m\x1b[2J\x1b]0;owned\x07\x1b[10;10H\x1bP+q\x1b\\\u009b2J\x07\x08\r done\n\tnext"
+	assert.Equal(t, "ok \x1b[31mred\x1b[0m done\n\tnext", clean(in))
+
+	m := newTestConsole(t, 120, 30, theme.New(true, true))
+	listed(m, entries("demo"), nil)
+	m.key("4")
+	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{
+		{ID: "op_\x1b[2J\x1b]0;owned\x07x", Type: domain.OpTypeApply},
+	}}, nil)
+	v := m.View()
+	assert.NotContains(t, v, "\x1b[2J")
+	assert.NotContains(t, v, "\x1b]0;")
+	assert.Contains(t, ansi.Strip(v), "op_x")
+}
+
+func TestALongHistoryIsCutAndSaysHowLong(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.key("4")
+	ops20 := make([]domain.OperationRecord, 20)
+	for i := range ops20 {
+		ops20[i] = domain.OperationRecord{ID: fmt.Sprintf("op_%02d", i), Type: domain.OpTypeApply}
+	}
+	answer(m, panelHistory, ops.History{Total: 143, Operations: ops20}, nil)
+	assert.Contains(t, shown(m), "20 of 143 operations")
+	assertFits(t, m)
+}
+
+// TestTheConsoleRunsAsAProgram is the model under Bubble Tea itself: Init
+// reads the inventory, the first installation is selected and read, and q
+// ends the program.
+func TestTheConsoleRunsAsAProgram(t *testing.T) {
+	reads := fakeReads()
+	reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) { return entries("demo", "wiki"), nil }
+	m := newConsoleModel(context.Background(), ConsoleOptions{Theme: theme.New(false, true), Reads: reads})
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(120, 40))
+
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
+		return strings.Contains(string(b), "inst_demo")
+	}, teatest.WithDuration(5*time.Second))
+	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
+}

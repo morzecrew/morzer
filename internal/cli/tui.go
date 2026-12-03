@@ -1,0 +1,199 @@
+package cli
+
+import (
+	"context"
+	"sync"
+
+	"github.com/spf13/cobra"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/tty"
+)
+
+// newTUICommand is `morzer tui`, the operator console of RFC 0073.
+func newTUICommand(app *App) *cobra.Command {
+	return &cobra.Command{
+		Use:   "tui",
+		Short: "Observe this machine's installations in an interactive console",
+		Long: "Open a console that lists the installations on this machine and shows the one\n" +
+			"selected: its status, its releases, its backups and its history, each read\n" +
+			"again on its own and marked with when it was read.\n\n" +
+			"The console observes and never acts. Every change is still a command --\n" +
+			"`update`, `rollback`, `backup` -- which takes the lock and journals.\n\n" +
+			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
+			"and TERM=dumb. --product or --config selects an installation first.",
+		Example: "  morzer tui\n" +
+			"  morzer --product example tui",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return app.console(cmd.Context())
+		},
+	}
+}
+
+// console runs the console, after refusing every run it cannot draw on, as
+// `status --watch` refuses them and for the same reasons (RFC 0073 decision 11).
+func (a *App) console(ctx context.Context) error {
+	if a.Mode == ui.ModeJSON {
+		return domain.Usage("tui and --json cannot be combined").
+			WithHint("the console is for a person; `morzer ls --json` and `morzer status --json` are the machine-readable reads")
+	}
+	if !a.rich() {
+		return domain.Usage("tui needs a terminal").
+			WithHint("run `morzer ls` and `morzer status` for the same reports as plain text")
+	}
+
+	// A named installation that is not there is refused here, before the
+	// screen is taken, with the error `status` gives for the same flag.
+	selected := a.chosenProduct()
+	if selected != "" {
+		if exists, err := a.Deps.State.InstallationExists(ctx); err != nil || !exists {
+			if _, statusErr := ops.GetStatus(ctx, a.Deps); statusErr != nil {
+				return statusErr
+			}
+		}
+	}
+
+	a.plain.Mute()
+	defer a.plain.Unmute()
+
+	return tty.Console(ctx, tty.ConsoleOptions{
+		Output: a.Stream.Err,
+		Input:  a.terminalInput(),
+		Theme:  a.theme(),
+		Reads:  newConsoleScopes(a).reads(),
+		Select: selected,
+	})
+}
+
+// consoleScopes is the console's read adapter: one set of dependencies per
+// installation, built once and read through from then on (RFC 0073 decision 5).
+//
+// Building is serial, because the only builder is wireAt and it assigns the
+// App's own fields. Reading is not: a *ops.Deps, once built, is safe to read
+// from several goroutines, and the console reads at most four things at once.
+type consoleScopes struct {
+	app     *App
+	machine *ops.Deps
+	// only is the installation --config named. The console shows it alone,
+	// because a configuration outside the standard layout is a scope the
+	// machine's listing may not find, and showing the machine instead would
+	// widen what the operator asked for (RFC 0073 §5.1).
+	only string
+
+	mu     sync.Mutex
+	scopes map[string]*consoleScope
+}
+
+type consoleScope struct {
+	deps *ops.Deps
+	id   string
+	// backupErr is why the backup engine could not be attached, which is
+	// what `backup list` would have said.
+	backupErr error
+}
+
+func newConsoleScopes(a *App) *consoleScopes {
+	c := &consoleScopes{app: a, machine: a.Deps, scopes: map[string]*consoleScope{}}
+	if a.Flags.configDir != "" {
+		c.only = a.Deps.Paths.Product
+	}
+	return c
+}
+
+// onlyScope is the listing's row for product, or a row naming where its
+// configuration is when the listing did not find it.
+func onlyScope(entries []ops.InstallationEntry, product, etc string) []ops.InstallationEntry {
+	for _, e := range entries {
+		if e.Product == product {
+			return []ops.InstallationEntry{e}
+		}
+	}
+	return []ops.InstallationEntry{{Product: product, Path: etc}}
+}
+
+func (c *consoleScopes) reads() tty.ConsoleReads {
+	return tty.ConsoleReads{
+		Inventory: func(ctx context.Context) ([]ops.InstallationEntry, error) {
+			entries, err := ops.ListInstallations(ctx, c.machine, ops.ListOptions{})
+			if err != nil || c.only == "" {
+				return entries, err
+			}
+			return onlyScope(entries, c.only, c.machine.Paths.EtcDir), nil
+		},
+		Status: func(ctx context.Context, product string) (ops.Status, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.Status{}, err
+			}
+			status, err := ops.GetStatus(ctx, s.deps)
+			if err == nil && s.id != "" && status.InstallationID != s.id {
+				// Removed and initialised again under the same name.
+				// The backup engine holds the old installation, so
+				// the scope is built again and asked once more.
+				if s, err = c.scope(ctx, product, true); err != nil {
+					return ops.Status{}, err
+				}
+				status, err = ops.GetStatus(ctx, s.deps)
+			}
+			return status, err
+		},
+		Releases: func(ctx context.Context, product string) ([]ops.ReleaseEntry, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return nil, err
+			}
+			return ops.InstalledReleases(ctx, s.deps)
+		},
+		Backups: func(ctx context.Context, product string) ([]ports.BackupRef, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return nil, err
+			}
+			if s.deps.Backup == nil {
+				return nil, s.backupErr
+			}
+			return s.deps.Backup.List(ctx)
+		},
+		History: func(ctx context.Context, product string) (ops.History, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.History{}, err
+			}
+			return ops.ListHistory(ctx, s.deps, defaultHistoryLimit)
+		},
+	}
+}
+
+// scope returns product's dependencies, building them the first time and when
+// rebuild says the installation behind the name changed.
+func (c *consoleScopes) scope(ctx context.Context, product string, rebuild bool) (*consoleScope, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s, ok := c.scopes[product]; ok && !rebuild {
+		return s, nil
+	}
+
+	// wireAt replaces a.Deps, and the command's own wiring is put back
+	// after, so nothing else in this run reads an installation it did not
+	// resolve.
+	a := c.app
+	saved := a.Deps
+	defer func() { a.Deps = saved }()
+	if err := a.rewireForProduct(ctx, product); err != nil {
+		return nil, err
+	}
+	s := &consoleScope{deps: a.Deps}
+	// Named by the inventory, so the several-installations refusal --
+	// which is about an operator who named none -- does not apply.
+	s.deps.ProductNamed = true
+	s.backupErr = a.attachBackupEngine(ctx)
+	if inst, err := s.deps.State.LoadInstallation(ctx); err == nil {
+		s.id = inst.ID
+	}
+	c.scopes[product] = s
+	return s, nil
+}
