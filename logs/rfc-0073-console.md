@@ -495,3 +495,47 @@ proposal: ASSUMED — no allowlisted command lacks a dry run, so the no-preview 
 ```
 
 **Drift count: 0.**
+
+## P3 sabotage sweep, 2026-12-04
+
+39 mutants of `console.go`, `console_act.go` and `tui_act.go`, run as a bash
+script on the committed build against the model tests, the controller's tests
+and the PTY tests. The first pass: 33 killed, 4 survived, 2 did not build. The
+two that did not build were rewritten to build, and both are killed. After the
+tests the survivors asked for: 38 killed, 1 survived.
+
+The sweep found a defect, and a claim in the plan that holds only in part.
+
+- **The dry run's output was never capped.** `capped` embedded a
+  `bytes.Buffer`, and `os/exec` copies a command's output through the
+  destination's `ReadFrom` when it has one. The embedded buffer's `ReadFrom`
+  bypassed the cap. The buffer is now a field, and a 70,000-byte dry run is cut
+  at 64 KiB in `TestTheReviewIsTheCommandsOwnDryRun`.
+- **Ctrl+C at the terminal does not reach the console during a hand-over of
+  these four commands.** Each draws its progress with a terminal program of its
+  own (`internal/ui/tty/run.go:119`) in raw mode, so the terminal sends Ctrl+C
+  to the command as a key and signals nobody. The command ends as interrupted
+  (exit 130), and the console never sees the key. The plan's first entry says
+  the operator's Ctrl+C reaches both processes. That holds for a command that
+  has not taken raw mode, or one still starting: then the terminal sends SIGINT
+  to the whole group. A Ctrl+C test survived the uncut context, because it
+  never signalled the console. `TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole`
+  sends SIGINT to the group during a hand-over, as such a terminal does. It
+  fails with the console tied to the root context and passes cut from it.
+
+Tests added for the first pass's survivors: the interrupt to the group (the
+uncut context), a review that could not be made offers nothing to run
+(`review-error-passes`), and a dry run that finds the operator's keys on its
+standard input. That last mutant passed the first pass only because the test
+process's standard input is empty.
+
+The survivor:
+
+- `review-skips-offered`: the review dry-runs an action without first checking
+  the allowlist again. The console reviews only an action from the list it was
+  offered (`internal/ui/tty/console_act.go:158`), and the hand-over checks the
+  allowlist again before anything runs (`internal/cli/tui_act.go:60`), so no
+  input the console can send tells the two apart. The check is defence in
+  depth on a path the console does not reach.
+
+**Drift count: 0.**
