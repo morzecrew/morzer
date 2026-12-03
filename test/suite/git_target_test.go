@@ -1,6 +1,7 @@
 package suite
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/x509"
@@ -477,4 +478,101 @@ func TestAGitTargetOverSSH(t *testing.T) {
 	_, err = gitrepo.New().GetObject(ctx, ref, gitFleetKey)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "pins no host key")
+}
+
+// connectProxy is an HTTP CONNECT proxy that counts the tunnels it opens.
+type connectProxy struct {
+	addr    string
+	mu      sync.Mutex
+	tunnels []string
+}
+
+func newConnectProxy(t *testing.T) *connectProxy {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	p := &connectProxy{addr: listener.Addr().String()}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go p.serve(conn)
+		}
+	}()
+	return p
+}
+
+func (p *connectProxy) serve(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	br := bufio.NewReader(conn)
+	req, err := http.ReadRequest(br)
+	if err != nil || req.Method != http.MethodConnect {
+		return
+	}
+	upstream, err := net.Dial("tcp", req.Host)
+	if err != nil {
+		_, _ = conn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\n\r\n"))
+		return
+	}
+	defer func() { _ = upstream.Close() }()
+	p.mu.Lock()
+	p.tunnels = append(p.tunnels, req.Host)
+	p.mu.Unlock()
+	_, _ = conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+	go func() { _, _ = io.Copy(upstream, br) }()
+	_, _ = io.Copy(conn, upstream)
+}
+
+// Through sync.proxy, every request to a git+https target goes through the
+// proxy, and one that cannot be reached fails it with nothing made directly
+// (decision 12).
+func TestAGitTargetIsReachedThroughItsProxyAlone(t *testing.T) {
+	g := newGitServer(t)
+	p := newConnectProxy(t)
+	ctx := context.Background()
+	ref := g.ref()
+	ref.Proxies = []ports.ProxyRoute{{URL: "http://" + p.addr}}
+
+	require.NoError(t, g.adapter().PutObject(ctx, ref, gitFleetKey, []byte("through the proxy")))
+	_, err := g.adapter().PrefixTip(ctx, ref, "fleet/demo/inst_01GITTARGET")
+	require.NoError(t, err)
+	p.mu.Lock()
+	tunnels := len(p.tunnels)
+	p.mu.Unlock()
+	assert.Positive(t, tunnels, "no request went through the proxy")
+
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	deadAddr := dead.Addr().String()
+	require.NoError(t, dead.Close())
+	ref.Proxies = []ports.ProxyRoute{{URL: "http://" + deadAddr}}
+	g.reset()
+	_, err = g.adapter().GetObject(ctx, ref, gitFleetKey)
+	require.Error(t, err, "a read went through with its proxy unreachable")
+	_, err = g.adapter().PrefixTip(ctx, ref, "fleet/demo/inst_01GITTARGET")
+	require.Error(t, err)
+	assert.Empty(t, g.reset(), "a request reached the repository directly")
+}
+
+// Files git packs as deltas of each other are read whole: the pack's
+// deltas are resolved, and checked against the hashes the commit names.
+func TestAGitRefPackedAsDeltasReadsWhole(t *testing.T) {
+	g := newGitServer(t)
+	ctx := context.Background()
+	base := bytes.Repeat([]byte("morzer git target delta base line\n"), 4096)
+	other := append(bytes.Clone(base[:len(base)-6]), []byte("edit!\n")...)
+	g.commitBlobs(t, gitStateRef, map[string][]byte{
+		"state/demo/inst_01GITTARGET/1.age": base,
+		"state/demo/inst_01GITTARGET/2.age": other,
+	})
+	a := g.adapter()
+	got1, err := a.GetObject(ctx, g.ref(), "state/demo/inst_01GITTARGET/1.age")
+	require.NoError(t, err)
+	got2, err := a.GetObject(ctx, g.ref(), "state/demo/inst_01GITTARGET/2.age")
+	require.NoError(t, err)
+	assert.Equal(t, base, got1)
+	assert.Equal(t, other, got2)
 }
