@@ -232,13 +232,15 @@ dependency order:
 
 1. `docker compose up --detach --no-deps --no-recreate --scale <svc>=2 <svc>`,
    without `--wait`. Compose creates a second container from the new
-   configuration and leaves the old one alone (§3, measured).
+   configuration and leaves the old one alone (§3, measured). From here
+   Docker DNS returns the new copy's address as well, before it is healthy
+   (§5.8).
 2. Wait for the new container, by its ID, to report `healthy`. The swaps
    share one 10-minute deadline, so each waits for what the ones before it
-   left (decision 17). Not with Compose's `--wait`, which waits on the old
-   container too: an old copy that is already unhealthy would fail a swap
-   that doesn't need it, which is #351's failure in a new place
-   (decision 6).
+   left, and the step's timeout grows to make room for them (decision 17).
+   Not with Compose's `--wait`, which waits on the old container too: an old
+   copy that is already unhealthy would fail a swap that doesn't need it,
+   which is #351's failure in a new place (decision 6).
 3. Inspect the new container once more. If it is no longer running and
    healthy, the swap fails as in §5.5's first case. Otherwise stop the old
    container by its ID, with the service's own `stop_grace_period`, and
@@ -248,17 +250,17 @@ Which containers are old and which new is read before step 1 and after it,
 by ID, from the `com.docker.compose.service` label, never by number or
 name. A service that already has more than one container before step 1 is
 left from an interrupted swap. It isn't swapped: the project `up`
-reconciles it in place (§5.5, decision 19). Its configuration hash can't
-tell the copies apart, since under `--force-recreate` both carry the same
-one.
+reconciles it in place (§5.5, decision 19).
 
 The service then has one container, numbered one higher than before, on
 the new configuration. The `up` that follows finds it converged.
 
-A service the operation won't recreate (same configuration hash, no
-`--force-recreate`) is not swapped: there is nothing to replace. Under
-`--force-recreate` a marked service is swapped too, since step 1 creates a
-copy whatever the hash.
+A service the operation won't recreate (same configuration hash) is not
+swapped: there is nothing to replace. Under `--force-recreate` a marked
+service is replaced in place with the rest, and the plan says so
+(decision 20). The project `up` recreates every service it is given under
+that flag, so a copy swapped before it would be recreated again, in place:
+the outage without the benefit.
 
 ### 5.4 Order among the rest of the start
 
@@ -286,7 +288,10 @@ Both are read from the `--dry-run` that `recreating` already runs
   the stop.** morzer removes the new copy, and the old one is untouched and
   still serving. The step fails, and the update's compensation runs as
   today: the configuration is put back and the previous release's `up`
-  finds the old copy at the old hash, so nothing restarts.
+  finds the old copy at the old hash, so that service doesn't restart. A
+  marked service swapped earlier in the same step is at the new
+  configuration by then, and the compensation's `up` recreates it in place,
+  as it recreates every replaced service today (decision 9).
 - **The new copy fails after the old one stopped.** This is a release that
   fails after it starts, as today. The `health-checks` step that follows
   catches it, and the update's compensation runs.
@@ -316,8 +321,9 @@ start-first; Quadlet replaces it in place". Decision 12.
 
 - **The plan** (`--dry-run`) lists each marked service the operation will
   recreate as `started beside the running container`, or as
-  `replaced in place` with the reason from §5.2 or §5.4. Its JSON carries
-  `"replacement": "start-first" | "stop-first"` and the reason, per service.
+  `replaced in place` with the reason from §5.2, §5.3 or §5.4. Its JSON
+  carries `"replacement": "start-first" | "stop-first"` and the reason, per
+  service.
 - **The `start-services` step** carries one detail line per swap:
   "app: new container healthy, old container stopped".
 - **The journal** records the step's details as it does today. No new
@@ -327,10 +333,15 @@ start-first; Quadlet replaces it in place". Decision 12.
 
 morzer can't check any of these. The authoring page says them plainly:
 
-- **The proxy resolves the name per connection, or retries.** During the
-  overlap Docker DNS returns both copies, and after it only the new one. A
-  proxy that resolved once at start (nginx without `resolver`) keeps
-  sending to the address of a container that no longer exists.
+- **The proxy resolves the name per connection and retries a failed
+  connection.** During the overlap Docker DNS returns both copies, and
+  after it only the new one. A proxy that resolved once at start (nginx
+  without `resolver`) keeps sending to the address of a container that no
+  longer exists. Resolving per connection isn't enough on its own: DNS
+  returns the new copy's address from the moment it starts, health or not
+  (§5.3, step 1), so until it listens a connection to it fails. A proxy
+  that retries, on the name's other address or after a pause, rides
+  through that window. morzer doesn't route around it (§4).
 - **The service drains on SIGTERM.** In-flight requests finish within
   `stop_grace_period`. That is the drain; there is no separate knob
   (decision 13).
@@ -361,17 +372,21 @@ In `test/suite`, with the fake runtime recording calls:
   for a copy that was healthy and isn't at the check before the stop.
 - Two marked services share one wait deadline: the second waits only for
   what the first left.
+- When the second of two marked services fails its swap, the first, already
+  swapped, is recreated in place by the compensation's `up`.
 - A service with two containers before its swap is not swapped, and the
   project `up` is its only call.
 - A marked service whose configuration hash is unchanged is not swapped.
-  Under `--force-recreate` it is.
+  Under `--force-recreate` it isn't either: the plan names it `replaced in
+  place`, and it sees only the `up`.
 - Quadlet: a marked service gets the restart it gets today, and one line
   saying so.
 - `release verify` refuses a marked service that the release's own files
   make ineligible, naming the condition (decision 4).
 
 In the acceptance lane, on a real daemon: a release with a proxy
-publishing a port and a marked application behind it. A probe opens a new
+publishing a port, configured as §5.8 asks, and a marked application
+behind it. A probe opens a new
 connection through the proxy every 100 ms while an update changes the
 application. It fails if one connection fails. The same release with the
 mark removed shows the gap, so the test proves it measures something.
@@ -404,7 +419,8 @@ mark removed shows the gap, so the test proves it measures something.
 
 ## 9. Risks
 
-- **A proxy that caches DNS** turns a swap into an outage that the plan
+- **A proxy that caches DNS, or doesn't retry,** turns a swap into an
+  outage, or into failed requests while the new copy starts, that the plan
   calls start-first. That is the release's to get right (§5.8), and the
   acceptance test is the shape it should copy.
 - **Two copies writing.** §5.2 refuses read-write mounts, but a service can
@@ -440,16 +456,17 @@ mark removed shows the gap, so the test proves it measures something.
 | 7 | `ASSUMED` | **Swaps before the project `up`, or after.** (a) Swaps first, in dependency order, then the `up`, which finds them converged. (b) The `up` first, over the unmarked services by name, then the swaps. In (b), an `up` that starts a dependant recreates a changed marked dependency in place unless `--no-deps`, which would drop the dependency handling the `up` exists for. **Lean: (a).** Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 8 | `ASSUMED` | **A marked service is replaced in place when the same operation recreates a service it depends on or a network it is on** (§5.4), read from the `--dry-run` `recreating` runs. Its dependency's restart, or the network's, is an outage for it anyway. |
 | 9 | `ASSUMED` | **It applies wherever `start-services` replaces containers**: `apply`, `update` and `rollback`. Not `restart`, which means restart. Not the update's compensation, which puts back a known state in place. Not a migration's one-shot. |
-| 10 | `ASSUMED` | **A new copy that fails is removed, and the old one is never touched** (§5.5). The compensation's `up` then finds the old copy at the old hash and restarts nothing. |
+| 10 | `ASSUMED` | **A new copy that fails is removed, and the old one is never touched** (§5.5). The compensation's `up` then finds that service's old copy at the old hash and doesn't restart it. A service swapped earlier in the same step is recreated in place, as the compensation recreates every replaced service today. |
 | 11 | `ASSUMED` | **A failure to stop or remove the old copy fails the step.** A failed stop leaves both copies running; a failed removal leaves the old copy stopped and the new one serving. The compensation's `up` at scale one removes the surplus; which copy it keeps is §10's question, a spike before this is built. |
 | 12 | `ASSUMED` | **Quadlet.** (a) Replaces in place, with one line saying so per operation. (b) Refuses a release with a marked service under Quadlet. (c) Implements a second unit per marked service. **Lean: (a).** (b) blocks a release that works today over a speed-up, and (c) is a design of its own. Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 13 | `ASSUMED` | **No drain setting.** The service's `stop_grace_period` is the drain, as it is for every stop today. |
 | 14 | `ASSUMED` | **No schema gate.** Migrations already run before any container is replaced, while the old release serves (`apply.go:282-283`). The overlap adds seconds of the same condition, not a new one. |
 | 15 | `ASSUMED` | **The plan names each marked service's replacement and the reason for a fallback**, with `replacement` in its JSON (§5.7). The step carries one line per swap. Nothing new in the journal or the fleet row. |
 | 16 | `ASSUMED` | **No manifest `api_version` change and no `min_manager_version` floor**, which follows from decision 2 (a). Under (b) a floor is needed. |
-| 17 | `ASSUMED` | **The swaps share one 10-minute wait deadline**, the budget `up --wait` has today, and each new copy waits for what is left of it. The swaps and the project `up`'s own 10 minutes then fit the step's existing 20-minute timeout (`apply.go:1177`, `:1191`), which separate 10-minute waits per swap would overrun with two marked services. |
+| 17 | `ASSUMED` | **The swaps share one 10-minute wait deadline**, the budget `up --wait` has today, and each new copy waits for what is left of it. Separate 10-minute waits per swap would overrun the step with two marked services. **`start-services`' timeout goes from 20 to 30 minutes** (`apply.go:1177`, `:1191`), so the swaps' waits, their stops and the project `up`'s own 10 minutes keep the 10 minutes of slack the `up` alone has today. The timeout is set when the step is built, before the merged configuration says what is marked, so it rises for every operation; one with nothing marked only takes longer to time out on a hang outside the `up`'s wait. Stop grace periods long enough to use up the slack fail the step, as a hung `up` does today. |
 | 18 | `ASSUMED` | **When to build it.** (a) Now. (b) When a release is ready to declare it, so the acceptance test is written against a real shape rather than a fixture. No release in hand would use it (§2). **Lean: (b)**, the way 0027 gates its P2. If the author has such a release, (a). Was `OPEN`; ruled by the author 2026-12-03: (b), the lean. |
-| 19 | `ASSUMED` | **A service found with more than one container before its swap isn't swapped.** An earlier swap was interrupted; the project `up` reconciles it in place and, at the new configuration, keeps the new copy (§3, measured). Telling the copies apart by configuration hash fails under `--force-recreate`, where both carry the same one, and an in-place fallback is today's behaviour. |
+| 19 | `ASSUMED` | **A service found with more than one container before its swap isn't swapped.** An earlier swap was interrupted; the project `up` reconciles it in place and, at the new configuration, keeps the new copy (§3, measured). An in-place fallback is today's behaviour and needs no way to tell the copies apart. |
+| 20 | `ASSUMED` | **Under `--force-recreate` a marked service is replaced in place**, and the plan says so. The project `up` recreates every service it is given under that flag, so a swapped copy would be recreated again in place. Keeping swapped services out of a forced `up` would mean naming the rest with `--no-deps`, which drops the dependency handling the `up` exists for (decision 7). An operator who forces recreation has asked for every container to be replaced. |
 
 ## 12. Phasing
 
