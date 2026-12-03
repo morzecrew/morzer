@@ -34,7 +34,8 @@ No secret is shown, in any panel.
 The list on the left is every installation the machine holds, read from their
 state files alone, so it answers while Docker is down. An installation whose
 state will not load is marked `✗ unreadable`; a directory that could not be
-opened is marked `? skipped`.
+opened is marked `? skipped`. Opened with `--config`, the list holds that
+installation alone.
 
 The panel on the right is the selected installation:
 
