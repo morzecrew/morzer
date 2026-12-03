@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0069** has work anybody can pick up: it is ruled, and one PR builds it
-for 0.22.0. 0027 and 0031 have each shipped
+only **0070** has work anybody can pick up: it is ruled, and one PR builds it.
+**0069** is built (#506) and waits only for the RFC to record its build. 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -48,6 +48,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
 - **[0069 — A git repository a machine syncs and publishes through](0069-a-git-repository-a-machine-syncs-and-publishes-through.md).**
   📝 Proposed 2026-12-03 from #491 and ruled the same day, decisions 7, 8, 9,
   11 and 19 as recommended. One PR builds it, for 0.22.0.
+- **[0070 — A desired-state document sets how often a machine syncs and reports](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md).**
+  📝 Proposed 2026-12-03 from #508 and ruled the same day, decisions 16 to 21
+  as recommended. One PR builds it.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -79,7 +82,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0070**. Before creating an RFC, glance at the table
+The next free number is **0071**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -159,6 +162,7 @@ number in the filename in sync.
 | [0067](0067-env-secret-delivery-checked-against-the-runtime.md) | Env-secret delivery checked against the runtime | ✅ Complete | Checking, before a service starts, that each variable an `env` secret delivers resolves in the runtime's own configuration to the secret, compared by fingerprint. |
 | [0068](0068-a-desired-state-document-names-the-release-a-machine-installs.md) | A desired-state document names the release a machine installs | ✅ Complete | Letting an authority's document name the release a machine installs from its own channel, or hold it, on machines that allow it, so a fleet can update in waves without a login per machine. |
 | [0069](0069-a-git-repository-a-machine-syncs-and-publishes-through.md) | A git repository a machine syncs and publishes through | 📝 Draft | Letting a machine fetch its desired-state documents from, and publish its fleet row and facts to, a private git repository, one ref per writer, for a fast sync loop without per-request costs. |
+| [0070](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md) | A desired-state document sets how often a machine syncs and reports, within bounds the machine sets | 📝 Draft | Let an authority's document set how often a machine fetches, reads its hint and publishes its row, held within bounds the machine's operator sets. |
 
 ## Status legend
 
