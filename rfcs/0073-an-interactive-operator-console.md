@@ -3,7 +3,8 @@
 - **Status:** 📝 Draft — proposed by the author 2026-12-03 and adopted the
   same day: decisions 1–11 and 13–18 as recommended. Decision 12, whether a
   later phase may hand the terminal to a command, stays `OPEN` and is ruled on
-  its own, so P1 and P2 observe only. P1 is built first.
+  its own, so P1 and P2 observe only. P1 is built first. Decisions 22–24
+  were added in review the same day.
 - **Scope:** Adds `morzer tui`, an optional, persistent terminal view for
   observing the installations on a machine, built on the terminal stack the
   binary already has. P1 lists the installations and shows the one selected:
@@ -26,7 +27,8 @@
   (`ListInstallations`); [`internal/lifecycle/ops/status.go`](../internal/lifecycle/ops/status.go)
   (`Status`, `GetStatus`); [`internal/lifecycle/ops/prune.go`](../internal/lifecycle/ops/prune.go)
   (`InstalledReleases`); [`internal/lifecycle/ops/history.go`](../internal/lifecycle/ops/history.go)
-  (`ListHistory`); [`internal/ui/view.go`](../internal/ui/view.go) (`Render`,
+  (`ListHistory`); [`internal/lifecycle/ops/sources.go`](../internal/lifecycle/ops/sources.go)
+  (`NewSourceCredentials`, `Hold`); [`internal/ui/view.go`](../internal/ui/view.go) (`Render`,
   the view registry); [`internal/ui/measure.go`](../internal/ui/measure.go)
   (`ScreenFor`); [`internal/ui/mode.go`](../internal/ui/mode.go)
   (`ResolveMode`); [`.golangci.yml`](../.golangci.yml) (the `terminal` and
@@ -46,8 +48,12 @@
 ## 1. Summary
 
 An operator logs into a machine, runs `morzer tui`, and sees what is
-installed, what is deployed, what has failed, and whether the installation
-can be recovered. The unit of navigation is an installation, not a container.
+installed, what is deployed, what has failed, and the evidence they weigh
+before recovering an installation: its last local backup, the releases it
+retains and the operations that need a person. The console shows that
+evidence and does not judge it: whether a backup restores, or exists off the
+host, is not something these reports know. The unit of navigation is an
+installation, not a container.
 The console presents the reports morzer already produces, drawn by the views
 that already draw them; it does not invent a second account of the machine.
 
@@ -166,9 +172,15 @@ or an `*os.File` that is a terminal, and otherwise uses 100 columns
 (`root.go:1042`) builds a fresh `*ops.Deps` and assigns it to `a.Deps`
 (`root.go:1210`). `rewireForProduct` (`root.go:1678`) does the same for a
 product named after the pre-run, because adapters capture their paths at
-construction. `wireAt` also replaces two `App` fields, `bundleRuntimes`
-(`root.go:1076`) and `sourceCredentials`, whose closure reads `a.Deps`
-(`root.go:1110`). **Correction:** the draft asked for "a fresh or safely
+construction. `wireAt` also replaces the `App`'s `bundleRuntimes`
+(`root.go:1076`). It keeps the release source across a rewire, and with it
+the HTTPS source's credential lookup, which is built once and reads whichever
+`a.Deps` the `App` holds when a fetch asks (`root.go:1104-1110`,
+`sources.go:39`). A fetch through one product's captured dependencies could
+therefore look up another's credentials. No console read fetches: status,
+releases, backups, history and the inventory read state, the release store
+and the backups directory, and none calls the release source, a backup
+target or the manager feed (decision 24). **Correction:** the draft asked for "a fresh or safely
 immutable scoped dependency set" per request. What the code allows is
 narrower: wiring is not safe to run concurrently, and a `*ops.Deps` is safe
 to read once captured. So the console's read adapter wires each product
@@ -306,7 +318,12 @@ type ConsoleReads struct {
 The string is a product name taken from the inventory, never typed by the
 operator. The CLI implements each with the existing read: `ListInstallations`
 without `--status`, `GetStatus`, `InstalledReleases`, `Backup.List` and
-`ListHistory` with a limit.
+`ListHistory` with a limit. The backups read attaches the backup engine
+first, every time, as `backup list` does (`commands.go:1059-1063`), and on
+its own copy of the product's dependencies, so a read in flight never sees
+the engine change under it. An attach error, such as an installation with no
+release yet, is the backups panel's error, never the console's (decision
+22).
 
 Scope (§3): the CLI wires a product the first time it is read, serially,
 under one mutex, captures the resulting `*ops.Deps`, and reads through that
@@ -345,10 +362,13 @@ may change the installation between two reads.
 
 These are defaults, not settings. Each read gets a bounded context, 10
 seconds for the local reads. A timeout is a failed read, not a health
-verdict. A read that ignores cancellation keeps its slot until it returns,
-so a wedged daemon is never asked twice. At most four reads run at once, and
-a tick that finds its panel's read in flight is skipped, as `Watch` skips
-one (`watch.go:191-199`).
+verdict. At most four reads run at once, and a tick that finds its panel's
+read in flight is skipped, as `Watch` skips one (`watch.go:191-199`). A read
+that ignores cancellation keeps its panel's in-flight mark until it returns,
+so a wedged daemon is never asked twice; but ten seconds past its deadline it
+gives back its place among the four, so four reads that never return cannot
+stop the inventory or another installation from being read. What is left
+behind is at most one abandoned read per panel (decision 23).
 
 ```text
 operator switches A -> B
@@ -505,7 +525,8 @@ rollout.
 | No plaintext secret or recovery material in the console's state, output or arguments. | Only reports that are already redacted are shown; a seeded-canary test. |
 | Terminal text from a report cannot drive the terminal. | Control and escape sequences in report strings are stripped before display. |
 | A stale or failed read never shows as success. | Per-panel freshness with its own timestamps. |
-| A slow read never blocks navigation or piles up. | Bounded contexts, an in-flight guard per panel, a cap of four. |
+| A slow read never blocks navigation or piles up. | Bounded contexts, an in-flight guard per panel, a cap of four that a read gives back ten seconds past its deadline. |
+| No console read fetches, or reaches a backup target, the manager feed or a notifier. | The ops-level test hands the reads a release source, a target, a feed and a notifier that fail if called. |
 | The terminal is restored on quit, error and signal. | Bubble Tea's teardown, as `Watch` relies on; a PTY test where feasible. |
 | Existing CLI output is unchanged. | The existing suites and docs checks. |
 
@@ -528,7 +549,10 @@ is shown, not on animation frames.
 | T09 | A secret canary never reaches the screen, and escape sequences in report text are stripped. | P1 |
 | T10 | A long history stays bounded and shows the total when cut. | P1 |
 | T11 | Expensive diagnostics run only on request. | P2 |
-| T12–T15 | P3's argv allowlist, review invalidation, PTY hand-over and real-deployment parity, as the draft lists them. | P3 |
+| T12 | The action's argv is built from an allowlist: spaces and shell metacharacters in a target pass literally, an unknown action or a mismatched installation identity is refused, and no shell or implicit `--force` is ever involved. | P3 |
+| T13 | A review is voided when the observed state changes before the hand-over, and the command itself still refuses an incompatible target, lock or signature. A command with no dry run says so rather than showing a preview. | P3 |
+| T14 | Under a PTY the hand-over restores the normal screen, the child's prompts work, Ctrl+C reaches the process that owns it, and a child's failure or cancellation returns to a refreshed console. Losing the terminal and cleaning up the child are tested. | P3 |
+| T15 | On a throwaway real deployment, each allowed update, backup, rollback and restart is delegated, and its journal is compared with the same command typed: no operation behaves differently. | P3 |
 | T16 | Missing, stale and invalid fleet reports are never shown healthy. | P4 |
 
 `just ci`, the docs checks and the acceptance lane run as for every change.
@@ -578,6 +602,11 @@ control plane.
 - **What each read costs, and whether reading writes anything.** Settled by
   P0 before P1 is built, and recorded in the build's log.
 - **Decision 12.** Ruled by the author after P1 ships, or never.
+- **Binding the release source's credentials to a product.** Needed only by a
+  console read that fetches, and none does (decision 24). A panel that ever
+  fetches must first look credentials up in its own installation without
+  breaking `init`'s hold (`sources.go:43-51`); how is decided with that
+  panel.
 
 ## 11. Decisions
 
@@ -604,6 +633,9 @@ control plane.
 | 19 | `ASSUMED` | **The console lives in `internal/ui/tty`**, beside `Watch`, not in a new `internal/ui/tui`. The `views` depguard rule denies Lip Gloss in every `internal/ui` package but `theme` and `tty` (`.golangci.yml:101-113`), and the console lays out with it; `tty` is exempt because it builds the Bubble Tea programs. No lint rule changes. Added when the draft was adopted, from §3. |
 | 20 | `ASSUMED` | **Panels are drawn by the registered views, at the pane's width.** `ScreenFor` (`measure.go:57`) honours a writer that states its width, so `ui.Render` draws a report for a pane as it draws it for a terminal; the overview calls `views.StatusDoc` with a fixed screen, as `statusWatch` does. No view is copied. Added when the draft was adopted, from §3. |
 | 21 | `ASSUMED` | **History is `ListHistory` with a limit**, showing the total when cut. It reads the whole journal today (`history.go:23-31`); paging is added only if P0 measures a journal where that read is slow. Added when the draft was adopted, from §3. |
+| 22 | `ASSUMED` | **The backups read attaches the backup engine on every read**, as `backup list` does, on a copy of the product's dependencies; an attach error is that panel's error. An engine attached once would keep "no release is installed" after the first release lands. Added in review, 2026-12-03. |
+| 23 | `ASSUMED` | **A read gives back its place among the four ten seconds past its deadline**, and keeps its panel's in-flight mark until it returns. Four reads that ignore cancellation cannot stop the console; a panel is still never asked twice. Added in review, 2026-12-03. |
+| 24 | `ASSUMED` | **No console read in P1 or P2 fetches** through the release source, or calls a backup target, the manager feed or a notifier. The source's credential lookup follows whichever installation the `App` holds (`root.go:1104-1110`), so a read that fetched could use another installation's credentials; binding it to a product is left to the panel that first needs it (§10). Added in review, 2026-12-03. |
 
 ## 12. Phasing
 
