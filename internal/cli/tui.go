@@ -23,8 +23,10 @@ func newTUICommand(app *App) *cobra.Command {
 			"selected: its status, releases, backups, history, services, configuration and\n" +
 			"sync, each read again on its own and marked with when it was read. Its logs\n" +
 			"and doctor are read only when asked for, with r on their panel.\n\n" +
-			"The console observes and never acts. Every change is still a command --\n" +
-			"`update`, `rollback`, `backup` -- which takes the lock and journals.\n\n" +
+			"Its reads change nothing. With a it runs a backup, a restart, an update or a\n" +
+			"rollback for you: it shows the command's own --dry-run first, then hands the\n" +
+			"terminal to the command as you would type it, which takes the lock and\n" +
+			"journals.\n\n" +
 			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
 			"and TERM=dumb. --product or --config selects an installation first.",
 		Example: "  morzer tui\n" +
@@ -82,6 +84,7 @@ func (a *App) console(ctx context.Context) error {
 		Input:  a.terminalInput(),
 		Theme:  a.theme(),
 		Reads:  scopes.reads(),
+		Act:    scopes.act(),
 		Select: selected,
 	})
 }

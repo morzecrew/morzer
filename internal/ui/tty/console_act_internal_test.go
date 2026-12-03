@@ -1,0 +1,203 @@
+package tty
+
+import (
+	"context"
+	"errors"
+	"os/exec"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// fakeAct records what the console asked of the controller and answers as told.
+type fakeAct struct {
+	actions  []ConsoleAction
+	review   ConsoleReview
+	voided   error
+	reviewed []ConsoleAction
+	handed   []ConsoleReview
+}
+
+func (f *fakeAct) act() ConsoleAct {
+	return ConsoleAct{
+		Offer: func(context.Context, string) ([]ConsoleAction, error) { return f.actions, nil },
+		Review: func(_ context.Context, _ string, a ConsoleAction) (ConsoleReview, error) {
+			f.reviewed = append(f.reviewed, a)
+			r := f.review
+			r.Action = a
+			return r, nil
+		},
+		HandOver: func(_ context.Context, _ string, r ConsoleReview) (HandOverCommand, error) {
+			f.handed = append(f.handed, r)
+			if f.voided != nil {
+				return nil, f.voided
+			}
+			return nil, nil
+		},
+	}
+}
+
+// press sends a key and lands what it started, as the program would.
+func press(m *consoleModel, k string) tea.Cmd {
+	cmd := m.key(k)
+	if cmd == nil {
+		return nil
+	}
+	switch msg := cmd().(type) {
+	case offerMsg, reviewMsg, handOverMsg:
+		_, next := m.Update(msg)
+		return next
+	}
+	return cmd
+}
+
+var backup = ConsoleAction{Label: "backup", Args: []string{"backup"}, Line: "morzer --product=demo backup"}
+
+func actingConsole(t *testing.T, f *fakeAct) *consoleModel {
+	t.Helper()
+	m := newTestConsole(t, 120, 40, nil)
+	m.act = f.act()
+	listed(m, entries("demo"), nil)
+	return m
+}
+
+// §5.8's flow in the model: the menu from the allowlist, the review with the
+// command's own dry run, and the terminal handed over only on y.
+func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
+	f := &fakeAct{
+		actions: []ConsoleAction{backup, {Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}, Line: "morzer update --to=1.3.0"}},
+		review:  ConsoleReview{Plan: "would run 3 steps\n  create-backup", Passed: true, Identity: "id"},
+	}
+	m := actingConsole(t, f)
+	assert.Contains(t, shown(m), "a act")
+
+	press(m, "a")
+	view := shown(m)
+	assert.Contains(t, view, "ACT ON demo")
+	assert.Contains(t, view, "1  backup")
+	assert.Contains(t, view, "2  update to 1.3.0")
+	assert.Contains(t, view, "morzer update --to=1.3.0")
+	assert.Nil(t, press(m, "y"), "nothing is handed over from the menu")
+	assert.Empty(t, f.handed)
+
+	press(m, "2")
+	require.Len(t, f.reviewed, 1)
+	assert.Equal(t, []string{"update", "--to=1.3.0"}, f.reviewed[0].Args)
+	view = shown(m)
+	assert.Contains(t, view, "create-backup")
+	assert.Contains(t, view, "y runs it, with the terminal")
+
+	next := press(m, "y")
+	require.Len(t, f.handed, 1)
+	assert.Equal(t, "id", f.handed[0].Identity, "the hand-over is checked against what was reviewed")
+	assert.NotNil(t, next, "the terminal is handed over")
+	assert.Nil(t, m.acting)
+}
+
+// A dry run that refuses offers nothing to run; a review voided at the
+// hand-over cannot be confirmed again, only reviewed again (T13).
+func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}, review: ConsoleReview{Plan: "error: the lock is held", Passed: false}}
+	m := actingConsole(t, f)
+	press(m, "a")
+	press(m, "1")
+	assert.Contains(t, shown(m), "the dry run did not pass, so there is nothing to run")
+	assert.Nil(t, press(m, "y"))
+	assert.Empty(t, f.handed)
+
+	f.review.Passed, f.voided = true, errors.New("not run: its lock changed since the review")
+	press(m, "esc")
+	assert.Nil(t, m.acting)
+	press(m, "a")
+	press(m, "1")
+	assert.Nil(t, press(m, "y"))
+	assert.Contains(t, shown(m), "not run: its lock changed since the review")
+	assert.Nil(t, press(m, "y"), "a voided review is not confirmed twice")
+	assert.Len(t, f.handed, 1)
+
+	press(m, "a")
+	assert.Contains(t, shown(m), "1  backup", "a reviews again from the menu")
+}
+
+// A review that could not be made is not one that passed.
+func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}}
+	m := actingConsole(t, f)
+	f.review = ConsoleReview{Passed: true}
+	m.act.Review = func(context.Context, string, ConsoleAction) (ConsoleReview, error) {
+		return f.review, errors.New("the dry run did not start: no such file")
+	}
+	press(m, "a")
+	press(m, "1")
+	assert.Contains(t, shown(m), "the dry run did not start")
+	assert.Nil(t, press(m, "y"))
+	assert.Empty(t, f.handed)
+}
+
+// An answer for an action that was closed, or replaced, is not shown.
+func TestALateAnswerForAClosedActionIsDropped(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}}
+	m := actingConsole(t, f)
+	stale, ok := m.key("a")().(offerMsg)
+	require.True(t, ok)
+	press(m, "esc")
+	press(m, "a")
+	stale.actions = []ConsoleAction{{Label: "rollback to 0.9.0"}}
+	m.Update(stale)
+	assert.NotContains(t, shown(m), "rollback to 0.9.0")
+}
+
+// The command's outcome is the console's status line, a failure shown as one,
+// and every panel is read again (§5.8).
+func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}}
+	m := actingConsole(t, f)
+	answer(m, panelOverview, nil, nil)
+	m.panel = panelHistory
+	answer(m, panelHistory, nil, nil)
+
+	exit := exec.Command("sh", "-c", "exit 9").Run()
+	_, cmd := m.Update(handedBackMsg{label: backup.Label, err: exit})
+	assert.Contains(t, shown(m), "backup exited with status 9")
+	assert.NotNil(t, cmd)
+	assert.True(t, m.observation(panelKey{"demo", panelHistory}).pending, "the panel shown is read again")
+	assert.True(t, m.observation(panelKey{"demo", panelOverview}).pending, "and the overview")
+
+	// A panel not on screen, read a moment before, is read again when shown.
+	m.panel = panelBackups
+	answer(m, panelBackups, nil, nil)
+	m.observation(panelKey{"demo", panelBackups}).tried = consoleClock
+	m.panel = panelHistory
+	m.Update(handedBackMsg{label: backup.Label})
+	press(m, "3")
+	assert.True(t, m.observation(panelKey{"demo", panelBackups}).pending)
+}
+
+func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
+	killed := exec.Command("sh", "-c", "kill -9 $$").Run()
+	for _, c := range []struct {
+		err  error
+		want string
+		ok   bool
+	}{
+		{nil, "backup finished", true},
+		{exec.Command("sh", "-c", "exit 4").Run(), "backup exited with status 4", false},
+		{killed, "backup was ended by a signal", false},
+		{errors.New("no such file"), "backup did not run: no such file", false},
+	} {
+		got, ok := HandOverOutcome("backup", c.err)
+		assert.Equal(t, c.want, got)
+		assert.Equal(t, c.ok, ok)
+	}
+}
+
+// Without a controller the console only observes: no key acts.
+func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	assert.NotContains(t, shown(m), "a act")
+	assert.Nil(t, m.key("a"))
+	assert.Nil(t, m.acting)
+}

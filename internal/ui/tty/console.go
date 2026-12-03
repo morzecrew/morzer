@@ -54,6 +54,8 @@ type ConsoleOptions struct {
 	Input  io.Reader
 	Theme  *theme.Theme
 	Reads  ConsoleReads
+	// Act hands an action to its command; zero, the console only observes.
+	Act ConsoleAct
 	// Select is the installation shown first, when the operator named one.
 	Select string
 }
@@ -99,13 +101,20 @@ func onRequest(kind panelKind) bool { return kind == panelLogs || kind == panelD
 // acts. No key starts an operation; those are commands, they take the lock and
 // they journal.
 func Console(ctx context.Context, opts ConsoleOptions) error {
-	model := newConsoleModel(ctx, opts)
+	// Cut from the root's cancellation. A command given the terminal runs in
+	// the console's process group, so an operator's Ctrl+C reaches both, and
+	// the command owns it (§5.8): the signal that cancels the root must not
+	// end the console under it. Bubble Tea ignores signals while a command
+	// has the terminal, and outside that ends the program on SIGINT and
+	// SIGTERM itself.
+	run := context.WithoutCancel(ctx)
+	model := newConsoleModel(run, opts)
 	defer model.cancel()
 	program := tea.NewProgram(model,
 		tea.WithOutput(opts.Output),
 		tea.WithInput(opts.Input),
 		tea.WithAltScreen(),
-		tea.WithContext(ctx),
+		tea.WithContext(run),
 	)
 	if _, err := program.Run(); err != nil && ctx.Err() == nil {
 		return err
@@ -137,6 +146,7 @@ type consoleModel struct {
 	cancel context.CancelFunc
 	theme  *theme.Theme
 	reads  ConsoleReads
+	act    ConsoleAct
 	now    func() time.Time
 
 	width, height int
@@ -168,6 +178,13 @@ type consoleModel struct {
 	// consoleGrace (decision 23).
 	slots    map[int]bool
 	nextSlot int
+
+	// acting is an action being chosen or reviewed, and outcome how the
+	// last command handed the terminal ended.
+	acting    *acting
+	actGen    int
+	outcome   string
+	outcomeOK bool
 }
 
 type consoleTickMsg time.Time
@@ -198,6 +215,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		cancel: cancel,
 		theme:  opts.Theme,
 		reads:  opts.Reads,
+		act:    opts.Act,
 		now:    time.Now,
 		panels: map[panelKey]*observation{},
 		slots:  map[int]bool{},
@@ -330,6 +348,7 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	m.selected, m.chosen = product, true
 	m.gen++
 	m.scroll = 0
+	m.outcome = ""
 	return m.readVisible(true)
 }
 
@@ -341,6 +360,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		return m, m.key(msg.String())
+
+	case offerMsg, reviewMsg, handOverMsg, handedBackMsg:
+		return m, m.actUpdate(msg)
 
 	case consoleTickMsg:
 		cmds := []tea.Cmd{m.tick(), m.readVisible(false)}
@@ -440,9 +462,14 @@ func (m *consoleModel) indexOf(product string, fallback int) int {
 func (m *consoleModel) wide() bool { return m.width >= consoleWide }
 
 func (m *consoleModel) key(k string) tea.Cmd {
+	if m.acting != nil {
+		return m.actKey(k)
+	}
 	switch k {
 	case "q", "ctrl+c":
 		return tea.Quit
+	case "a":
+		return m.openAct()
 	case "?":
 		m.help = !m.help
 		return nil
@@ -507,6 +534,8 @@ func (m *consoleModel) View() string {
 	bodyH := m.height - 2
 	var body []string
 	switch {
+	case m.acting != nil:
+		body = fit(m.actLines(), m.width, bodyH)
 	case m.help:
 		body = fit(m.helpLines(), m.width, bodyH)
 	case m.wide():
@@ -524,8 +553,15 @@ func (m *consoleModel) View() string {
 
 	header := t.Bold(" morzer") + t.Dim(" · installations")
 	mode := t.Dim("OBSERVE ")
+	if m.acting != nil {
+		mode = t.Warn("ACT ")
+	}
 	header += strings.Repeat(" ", max(1, m.width-ui.Width(header)-ui.Width(mode))) + mode
-	footer := t.Dim(" j/k move · Tab focus · Enter select · 1-9 panel · r refresh · ? help · q quit")
+	keys := " j/k move · Tab focus · Enter select · 1-9 panel · r refresh"
+	if m.act.Offer != nil {
+		keys += " · a act"
+	}
+	footer := t.Dim(keys + " · ? help · q quit")
 	return header + "\n" + strings.Join(body, "\n") + "\n" + fit([]string{footer}, m.width, 1)[0]
 }
 
@@ -583,6 +619,13 @@ func (m *consoleModel) panelLines(width int) []string {
 		return []string{t.Dim("select an installation")}
 	}
 	lines := []string{m.heading(clean(m.selected), m.panelFoc)}
+	if m.outcome != "" {
+		if m.outcomeOK {
+			lines = append(lines, t.OK(clean(m.outcome)))
+		} else {
+			lines = append(lines, t.Fail(clean(m.outcome)))
+		}
+	}
 	// The tabs, on as many rows as the pane needs, so none is cut off.
 	var row string
 	for i, name := range panelNames {
@@ -702,11 +745,14 @@ func (m *consoleModel) helpLines() []string {
 		"                  logs, doctor, configuration, sync",
 		"  r               read what is shown again; on the logs and doctor",
 		"                  panels, the only thing that reads them",
+		"  a               choose an update, rollback, backup or restart, review",
+		"                  its dry run, and run the command with the terminal",
 		"  Esc             close this help, or go back",
 		"  q, Ctrl+C       quit",
 		"",
 		t.Dim("The console observes. Every change is a command: `morzer update`,"),
-		t.Dim("`morzer rollback`, `morzer backup`, which take the lock and journal."),
+		t.Dim("`morzer rollback`, `morzer backup`, `morzer restart`, which take the"),
+		t.Dim("lock and journal; a lets the console run one for you, as typed."),
 		t.Dim("A panel's time is when it was last read; \"stale\" means the latest"),
 		t.Dim("read failed and the panel shows the one before it."),
 	}
