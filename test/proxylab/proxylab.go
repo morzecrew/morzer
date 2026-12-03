@@ -1,8 +1,8 @@
 // Package proxylab runs the proxies a target can be reached through, for tests:
 // SOCKS5, HTTP CONNECT, and HTTP CONNECT over TLS, each recording the address
-// it was asked to reach and resolving names itself, as a real proxy does. The same code runs in-process
-// for unit tests and, built into a container, between the test and a store it
-// cannot reach directly.
+// it was asked to reach and resolving names itself, as a real proxy does. The
+// same code runs in-process for unit tests and, built into a container,
+// between the test and a store it cannot reach directly.
 package proxylab
 
 import (
