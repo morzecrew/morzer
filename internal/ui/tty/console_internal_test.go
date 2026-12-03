@@ -224,8 +224,8 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 }
 
 // TestAReadThatNeverReturnsIsGivenUpOnByTheClock is decision 23's timer: the
-// read is started with an expiry beside it, and the expiry arrives while the
-// read is still out. In a bubble, so the clock is the production one and no
+// read is started with an expiry beside it, the expiry arrives while the read
+// is still out, and the screen says the read failed. In a bubble, so the clock is the production one and no
 // test time passes.
 func TestAReadThatNeverReturnsIsGivenUpOnByTheClock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -244,8 +244,15 @@ func TestAReadThatNeverReturnsIsGivenUpOnByTheClock(t *testing.T) {
 		for _, cmd := range batch {
 			go func() { got <- cmd() }()
 		}
-		assert.Equal(t, slotExpiredMsg(m.inventory.slot), <-got)
+		expired := <-got
+		assert.Equal(t, slotExpiredMsg(m.inventory.slot), expired)
 		assert.Equal(t, consoleTimeout+consoleGrace, time.Since(start))
+
+		// Given up on, it says so rather than "reading…" for the rest
+		// of the session, and is still never asked twice.
+		m.Update(expired)
+		assert.Contains(t, shown(m), "no answer in 20s")
+		assert.True(t, m.inventory.pending)
 	})
 }
 

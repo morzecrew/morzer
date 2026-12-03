@@ -308,6 +308,17 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case slotExpiredMsg:
 		delete(m.slots, int(msg))
+		// The read is failed, and says so; it keeps its in-flight
+		// mark until it returns, so it is still never asked twice.
+		expired := func(o *observation) {
+			if o.pending && o.slot == int(msg) {
+				o.err = fmt.Errorf("no answer in %s", consoleTimeout+consoleGrace)
+			}
+		}
+		expired(&m.inventory)
+		for _, o := range m.panels {
+			expired(o)
+		}
 		return m, nil
 
 	case inventoryMsg:
