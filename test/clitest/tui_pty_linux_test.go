@@ -79,6 +79,23 @@ func TestTheConsoleRefusesARunWithNoKeysToRead(t *testing.T) {
 	assert.NotContains(t, console.output(), "\x1b[?1049h", "refused before the screen was taken")
 }
 
+// Wiring an installation whose notify target no longer resolves logs that
+// it was dropped. Under the console that line would be drawn over the
+// screen, so nothing is logged while the console has it.
+func TestNothingIsLoggedOverTheConsole(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	r.SetSecret("chat_webhook", "https://hooks.example/T0/B1/console")
+	r.Run("notify", "target", "add", "--name", "chat", "--url-secret", "chat_webhook").ExitCode(0)
+	r.Run("secret", "remove", "chat_webhook", "--force").ExitCode(0)
+	id := fmt.Sprint(r.Run("--json", "status").Field("data.installation_id"))
+
+	console := openConsole(t, r.Root)
+	console.waitFor(t, id)
+	_, screen, ok := strings.Cut(console.quit(t), "\x1b[?1049h")
+	require.True(t, ok)
+	assert.NotContains(t, screen, "notify target was dropped")
+}
+
 // TestAConsoleOpenedOnAConfigShowsThatInstallationAlone is §5.1's rule: a scope
 // the operator named by its configuration is never widened to the machine.
 func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {

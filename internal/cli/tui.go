@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 
 	"github.com/spf13/cobra"
@@ -61,6 +62,14 @@ func (a *App) console(ctx context.Context) error {
 
 	a.plain.Mute()
 	defer a.plain.Unmute()
+
+	// Wiring a product logs, a notify target it dropped for one, and a line
+	// written while the console has the terminal is drawn over it. The
+	// console notifies nobody, so it reads with nothing logged; put back
+	// after the scopes close, when no read can still be wiring.
+	logger := a.log
+	a.log = slog.New(slog.DiscardHandler)
+	defer func() { a.log = logger }()
 
 	scopes := newConsoleScopes(a)
 	// Bubble Tea returns without waiting for the reads still out, and the
