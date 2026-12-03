@@ -40,9 +40,13 @@ const (
 	MaxPackBytes     = 16 << 20
 	MaxInflatedBytes = 16 << 20
 	maxPackObjects   = 8192
+	maxTreeEntries   = 8192
 
-	// listBatch is how many refs a listing fetches at once (decision 17).
-	listBatch = 64
+	// listBatch is how many refs a listing fetches at once (decision 17),
+	// and maxListingBytes what one listing keeps across its batches: refs
+	// past it read as too large, as one past a fetch's bounds does.
+	listBatch       = 64
+	maxListingBytes = 256 << 20
 )
 
 // ErrTooLarge is a fetch refused at a bound. A listing splits around it; a
@@ -156,9 +160,13 @@ func (t *Target) snapshotOf(ctx context.Context, ref ports.TargetRef, name plumb
 	}
 	got, err := t.fetchRefs(ctx, ref, []plumbing.ReferenceName{name})
 	if errors.Is(err, ErrTooLarge) {
-		// Remembered as such: its keys read as too large, and a write
-		// over it is refused rather than fetched again.
+		// Remembered as such, with the tip it is at: its keys read as too
+		// large, a write over it is refused rather than fetched again, and
+		// an unchanged tip keeps it remembered.
 		s := &snapshot{err: err}
+		if g := got[name]; g != nil {
+			s.tip = g.tip
+		}
 		t.remember(ref, name, s)
 		return s, nil
 	}
@@ -184,7 +192,11 @@ func (t *Target) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix str
 		}
 		names = []plumbing.ReferenceName{name}
 	} else {
-		listed, err := t.listRefs(ctx, ref, "refs/heads/"+prefix+"/")
+		under := "refs/heads/"
+		if prefix != "" {
+			under += prefix + "/"
+		}
+		listed, err := t.listRefs(ctx, ref, under)
 		if err != nil {
 			return nil, err
 		}
@@ -313,6 +325,17 @@ func (t *Target) PutObjects(ctx context.Context, ref ports.TargetRef, changes []
 	}
 	if mapsEqual(files, s.files) {
 		return nil
+	}
+	// A ref a reader could not fetch back would stop every later read and
+	// write of it, so a write is held to the reader's bound, with room for
+	// the trees and the commit.
+	total := 0
+	for _, data := range files {
+		total += len(data)
+	}
+	if total > MaxInflatedBytes-1<<20 {
+		return domain.ValidationError(ports.ErrObjectTooLarge,
+			"%s on %s would hold %d bytes, more than a reader fetches", name, ref, total)
 	}
 	installation := strings.Split(strings.TrimPrefix(name.String(), "refs/heads/"), "/")[2]
 	tip, err := t.push(ctx, ref, name, s.tip, files, installation)

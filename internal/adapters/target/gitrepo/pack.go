@@ -174,6 +174,9 @@ func (p packed) get(h plumbing.Hash, typ plumbing.ObjectType) (*plumbing.MemoryO
 
 // files walks the commit at tip and returns its regular files by path. A
 // symlink or a submodule is not a file this layer wrote, and is left out.
+// The walk is bounded too: a tree may name one subtree thousands of times
+// with nothing more on the wire, so the entries visited and the bytes
+// returned are counted, and past either the ref is too large.
 func (p packed) files(tip plumbing.Hash) (map[string][]byte, error) {
 	obj, err := p.get(tip, plumbing.CommitObject)
 	if err != nil {
@@ -184,6 +187,7 @@ func (p packed) files(tip plumbing.Hash) (map[string][]byte, error) {
 		return nil, err
 	}
 	out := map[string][]byte{}
+	entries, returned := 0, 0
 	var walk func(h plumbing.Hash, dir string, depth int) error
 	walk = func(h plumbing.Hash, dir string, depth int) error {
 		if depth > 16 {
@@ -198,6 +202,9 @@ func (p packed) files(tip plumbing.Hash) (map[string][]byte, error) {
 			return err
 		}
 		for _, e := range tree.Entries {
+			if entries++; entries > maxTreeEntries {
+				return fmt.Errorf("%w: past %d tree entries", ErrTooLarge, maxTreeEntries)
+			}
 			name := path.Join(dir, e.Name)
 			switch e.Mode {
 			case filemode.Dir:
@@ -208,6 +215,9 @@ func (p packed) files(tip plumbing.Hash) (map[string][]byte, error) {
 				raw, ok := p[e.Hash]
 				if !ok || raw.typ != plumbing.BlobObject {
 					return fmt.Errorf("the pack does not hold %s", name)
+				}
+				if returned += len(raw.data); returned > MaxInflatedBytes {
+					return fmt.Errorf("%w: past %d bytes of files", ErrTooLarge, MaxInflatedBytes)
 				}
 				out[name] = raw.data
 			}
@@ -239,7 +249,9 @@ func buildCommit(files map[string][]byte, installation string, when time.Time) (
 			return plumbing.ZeroHash, err
 		}
 		h, err := store.SetEncodedObject(obj)
-		if err == nil {
+		// Once each: two files with the same bytes are one blob, and a
+		// pack that lists an object twice is one a strict host refuses.
+		if err == nil && !slices.Contains(hashes, h) {
 			hashes = append(hashes, h)
 		}
 		return h, err

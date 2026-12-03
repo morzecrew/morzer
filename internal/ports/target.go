@@ -494,6 +494,8 @@ func (c TargetCredentials) MarshalJSON() ([]byte, error) {
 		PrivateKey      string `json:"private_key,omitempty"`
 		Passphrase      string `json:"passphrase,omitempty"`
 		KnownHosts      string `json:"known_hosts,omitempty"`
+		Username        string `json:"username,omitempty"`
+		Token           string `json:"token,omitempty"`
 	}
 	const hidden = "[redacted]"
 	set := func(v string) string {
@@ -516,6 +518,9 @@ func (c TargetCredentials) MarshalJSON() ([]byte, error) {
 		// authenticates anybody to anything -- but it is credential
 		// material an operator configured, and its shape is enough.
 		KnownHosts: set(c.KnownHosts),
+		// A git host's login name is no secret; its token is.
+		Username: c.Username,
+		Token:    set(c.Token),
 	})
 }
 

@@ -165,6 +165,13 @@ func parseTarget(raw string, sync bool) (BackupTargetURL, error) {
 				"%q is a git repository, which carries sync documents and fleet rows, never backups", raw).
 				WithHint("name it as sync.target; back up to a file://, ssh:// or s3:// target")
 		}
+		// A token written as the login, as some hosts accept one, would be
+		// stored and printed with the URL: an HTTPS login comes only from
+		// the credential document. git+ssh:// keeps its git@ login.
+		if u.Scheme == "git+https" && u.User != nil {
+			return BackupTargetURL{}, Usage("the git+https:// target carries a login, which is never read from the URL").
+				WithHint("put username and token in the credential document, named with sync.credentials or given with --credentials-file")
+		}
 		if u.Host == "" || u.Hostname() == "" {
 			return BackupTargetURL{}, Usage("the %s:// target names no host", u.Scheme).
 				WithHint("write git+https://github.com/owner/repo.git or git+ssh://git@github.com/owner/repo.git")
@@ -173,7 +180,7 @@ func parseTarget(raw string, sync bool) (BackupTargetURL, error) {
 			return BackupTargetURL{}, Usage("the %s:// target names no repository", u.Scheme).
 				WithHint("write git+https://github.com/owner/repo.git or git+ssh://git@github.com/owner/repo.git")
 		}
-		if u.RawQuery != "" || u.Fragment != "" {
+		if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
 			return BackupTargetURL{}, Usage("the %s:// target carries a query or fragment", u.Scheme).
 				WithHint("name the repository alone, as git clone would take it")
 		}

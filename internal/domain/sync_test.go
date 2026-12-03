@@ -315,17 +315,39 @@ func TestAGitSyncTargetIsValidatedByItsKind(t *testing.T) {
 	bucket.Sync = domain.SyncConfig{Target: "s3://bucket/state", Interval: "10s"}
 	require.Error(t, bucket.Validate(), "a 10s interval was accepted on an object store")
 
-	for field, set := range map[string]func(*domain.SyncConfig){
-		"sync.hint":          func(s *domain.SyncConfig) { s.Hint = "sync.example.org" },
-		"sync.hint_interval": func(s *domain.SyncConfig) { s.HintInterval = "30s" },
-		"sync.hint_spread":   func(s *domain.SyncConfig) { s.HintSpread = "5s" },
-		"sync.hint_resolver": func(s *domain.SyncConfig) { s.HintResolver = "https://dns.example.org/dns-query" },
+	for _, tc := range []struct {
+		name string
+		set  func(*domain.SyncConfig)
+	}{
+		{"sync.hint", func(s *domain.SyncConfig) { s.Hint = "sync.example.org" }},
+		{"sync.hint_interval", func(s *domain.SyncConfig) { s.HintInterval = "30s" }},
+		{"sync.hint_spread", func(s *domain.SyncConfig) { s.HintSpread = "5s" }},
+		{"sync.hint_resolver", func(s *domain.SyncConfig) { s.HintResolver = "https://dns.example.org/dns-query" }},
 	} {
-		hinted := base
-		hinted.Sync = domain.SyncConfig{Target: "git+ssh://git@git.example.invalid/acme/fleet.git"}
-		set(&hinted.Sync)
-		err := hinted.Validate()
-		require.Error(t, err, "%s was accepted beside a git target", field)
-		assert.Contains(t, err.Error(), field)
+		t.Run(tc.name, func(t *testing.T) {
+			hinted := base
+			hinted.Sync = domain.SyncConfig{Target: "git+ssh://git@git.example.invalid/acme/fleet.git"}
+			tc.set(&hinted.Sync)
+			err := hinted.Validate()
+			require.Error(t, err, "%s was accepted beside a git target", tc.name)
+			assert.Contains(t, err.Error(), tc.name)
+		})
 	}
+}
+
+// A git target is one whatever case its scheme is written in, as the parser
+// reads it; a git+https:// login, where a token would sit, is refused, and so
+// is a URL ending in a query or fragment marker.
+func TestAGitTargetIsReadAsTheParserReadsIt(t *testing.T) {
+	assert.True(t, domain.SyncConfig{Target: "GIT+HTTPS://git.example.invalid/acme/fleet.git"}.Git())
+	for _, raw := range []string{
+		"git+https://pw1a2b@git.example.invalid/acme/fleet.git",
+		"git+https://git.example.invalid/acme/fleet.git?",
+		"git+https://git.example.invalid/acme/fleet.git#",
+	} {
+		_, err := domain.ParseSyncTarget(raw)
+		assert.Error(t, err, "%s was accepted", raw)
+	}
+	_, err := domain.ParseSyncTarget("git+ssh://git@git.example.invalid/acme/fleet.git")
+	assert.NoError(t, err, "git+ssh's git@ login was refused")
 }

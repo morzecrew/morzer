@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type remote struct {
 	transport transport.Transport
 	auth      transport.AuthMethod
 	http      *http.Client // git+https only, for the tick's own ls-refs
+	ssh       bool
 }
 
 // remoteFor builds the transport per call, never through go-git's global
@@ -43,10 +45,14 @@ type remote struct {
 func (t *Target) remoteFor(ref ports.TargetRef) (*remote, error) {
 	switch ref.Scheme {
 	case "git+https":
-		ep, err := transport.NewEndpoint("https://" + ref.Host + ref.Path)
+		ep, err := transport.NewEndpoint((&url.URL{Scheme: "https", Host: ref.Host, Path: ref.Path}).String())
 		if err != nil {
 			return nil, domain.Usage("%s is not a repository URL", ref)
 		}
+		// go-git writes an endpoint's path into every request URL as it
+		// holds it, so it holds the escaped form: a # in a repository's
+		// path would otherwise end the path there.
+		ep.Path = (&url.URL{Path: ref.Path}).EscapedPath()
 		client := httpClient(ref, t.roots)
 		r := &remote{endpoint: ep, transport: githttp.NewClient(client), http: client}
 		if ref.Credentials.Token != "" {
@@ -62,7 +68,7 @@ func (t *Target) remoteFor(ref ports.TargetRef) (*remote, error) {
 			user = "git"
 		}
 		ref.User = user
-		ep, err := transport.NewEndpoint("ssh://" + user + "@" + ref.Host + ref.Path)
+		ep, err := transport.NewEndpoint((&url.URL{Scheme: "ssh", User: url.User(user), Host: ref.Host, Path: ref.Path}).String())
 		if err != nil {
 			return nil, domain.Usage("%s is not a repository URL", ref)
 		}
@@ -72,7 +78,7 @@ func (t *Target) remoteFor(ref ports.TargetRef) (*remote, error) {
 		}
 		auth := &gitssh.PublicKeys{User: user, Signer: signer}
 		auth.HostKeyCallback = cfg.HostKeyCallback
-		return &remote{endpoint: ep, transport: gitssh.NewClient(cfg), auth: auth}, nil
+		return &remote{endpoint: ep, transport: gitssh.NewClient(cfg), auth: auth, ssh: true}, nil
 	}
 	return nil, domain.Internal(nil, "%s is not a git repository", ref)
 }
@@ -89,10 +95,12 @@ func username(ref ports.TargetRef) string {
 // it is reached through them alone, as an s3 target is (decision 12); every
 // response body is bounded, the advertisement's as well as the pack's.
 func httpClient(ref ports.TargetRef, roots *x509.CertPool) *http.Client {
+	// HTTP/1.1 only: a connection through a proxy is not a *tls.Conn, so
+	// the transport could not see HTTP/2 negotiated on it, and git's smart
+	// protocol needs nothing more.
 	tr := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          10,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
@@ -113,6 +121,17 @@ func httpClient(ref ports.TargetRef, roots *x509.CertPool) *http.Client {
 	return &http.Client{
 		Transport: bounded{inner: proxydial.Observing(tr), limit: MaxPackBytes + 1<<20},
 		Timeout:   5 * time.Minute,
+		// The login goes with every request, so a redirect may not take it
+		// off HTTPS or to another host.
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("the repository redirected too many times")
+			}
+			if req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host {
+				return fmt.Errorf("the repository redirected to %s://%s, off its own HTTPS host", req.URL.Scheme, req.URL.Host)
+			}
+			return nil
+		},
 	}
 }
 
@@ -163,7 +182,9 @@ func unreachable(ref ports.TargetRef, err error, format string, args ...any) err
 // advertised is the repository's refs and capabilities, as upload-pack
 // advertises them. An empty repository has none.
 func (r *remote) advertised(ctx context.Context, ref ports.TargetRef) (transport.UploadPackSession, *packp.AdvRefs, error) {
-	sess, err := r.transport.NewUploadPackSession(r.endpoint, r.auth)
+	sess, err := openSession(ctx, r.ssh, func() (transport.UploadPackSession, error) {
+		return r.transport.NewUploadPackSession(r.endpoint, r.auth)
+	})
 	if err != nil {
 		return nil, nil, unreachable(ref, err, "cannot reach %s", ref)
 	}
@@ -194,10 +215,13 @@ func (t *Target) listRefs(ctx context.Context, ref ports.TargetRef, prefix strin
 	}
 	var out []plumbing.ReferenceName
 	for name := range adv.References {
-		if strings.HasPrefix(name, prefix) {
-			if _, err := refFor(strings.TrimPrefix(name, "refs/heads/")); err == nil {
-				out = append(out, plumbing.ReferenceName(name))
-			}
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		// A writer's own ref exactly: one below it, such as
+		// refs/heads/fleet/demo/<id>/experiment, is nobody's row.
+		if own, err := refFor(strings.TrimPrefix(name, "refs/heads/")); err == nil && own.String() == name {
+			out = append(out, plumbing.ReferenceName(name))
 		}
 	}
 	slices.Sort(out)
@@ -209,13 +233,23 @@ func (t *Target) listRefs(ctx context.Context, ref ports.TargetRef, prefix strin
 // too large, and the rest are fetched (decision 17).
 func (t *Target) fetchBatched(ctx context.Context, ref ports.TargetRef, names []plumbing.ReferenceName) (map[plumbing.ReferenceName]*snapshot, error) {
 	out := map[plumbing.ReferenceName]*snapshot{}
+	kept := 0
 	var fetch func(batch []plumbing.ReferenceName) error
 	fetch = func(batch []plumbing.ReferenceName) error {
+		if kept > maxListingBytes {
+			for _, n := range batch {
+				out[n] = &snapshot{err: fmt.Errorf("%w: the listing passed %d bytes", ErrTooLarge, maxListingBytes)}
+			}
+			return nil
+		}
 		got, err := t.fetchRefs(ctx, ref, batch)
 		switch {
 		case err == nil:
 			for n, s := range got {
 				out[n] = s
+				for _, data := range s.files {
+					kept += len(data)
+				}
 			}
 			return nil
 		case !errors.Is(err, ErrTooLarge):
@@ -292,7 +326,8 @@ func (t *Target) fetchRefs(ctx context.Context, ref ports.TargetRef, names []plu
 	}
 	objects, err := readPack(pack)
 	if err != nil {
-		return nil, unreachable(ref, err, "cannot read what %s sent", ref)
+		// With the tips, so a ref past the bounds is remembered where it is.
+		return out, unreachable(ref, err, "cannot read what %s sent", ref)
 	}
 	for _, n := range names {
 		s := out[n]
@@ -321,7 +356,9 @@ func (t *Target) push(
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
-	sess, err := r.transport.NewReceivePackSession(r.endpoint, r.auth)
+	sess, err := openSession(ctx, r.ssh, func() (transport.ReceivePackSession, error) {
+		return r.transport.NewReceivePackSession(r.endpoint, r.auth)
+	})
 	if err != nil {
 		return plumbing.ZeroHash, unreachable(ref, err, "cannot reach %s", ref)
 	}
@@ -339,6 +376,11 @@ func (t *Target) push(
 	if current != old {
 		return plumbing.ZeroHash, moved(ref, name)
 	}
+	// Without report-status the host would not say whether the update
+	// landed, and a push taken for done is a lease nobody checked.
+	if !caps.Supports(capability.ReportStatus) {
+		return plumbing.ZeroHash, domain.BackupError(nil, "%s does not report whether a push lands", ref)
+	}
 
 	req := packp.NewReferenceUpdateRequestFromCapabilities(caps)
 	req.Commands = []*packp.Command{{Name: name, Old: old, New: built.commit}}
@@ -347,12 +389,13 @@ func (t *Target) push(
 	if err != nil {
 		return plumbing.ZeroHash, unreachable(ref, err, "cannot push %s to %s", name, ref)
 	}
-	if status != nil {
-		if err := status.Error(); err != nil {
-			return plumbing.ZeroHash, domain.BackupError(nil, "%s refused the update of %s: %s",
-				ref, name, ref.Redact(err.Error())).
-				WithHint("a host that protects %s must let this credential replace it", name)
-		}
+	if status == nil {
+		return plumbing.ZeroHash, domain.BackupError(nil, "%s did not report whether %s was updated", ref, name)
+	}
+	if err := status.Error(); err != nil {
+		return plumbing.ZeroHash, domain.BackupError(nil, "%s refused the update of %s: %s",
+			ref, name, ref.Redact(err.Error())).
+			WithHint("a host that protects %s must let this credential replace it", name)
 	}
 	return built.commit, nil
 }
@@ -361,4 +404,37 @@ func (t *Target) push(
 func moved(ref ports.TargetRef, name plumbing.ReferenceName) error {
 	return domain.ValidationError(nil, "%s moved on %s while this ran", name, ref).
 		WithHint("run it again: it reads the ref afresh")
+}
+
+// openSession runs a go-git session constructor, which over SSH dials and
+// shakes hands without the command's context, and gives up when ctx ends or
+// two minutes pass; a session that opens afterwards is closed. Over HTTPS
+// the constructor touches no network, and runs as it is.
+func openSession[S io.Closer](ctx context.Context, viaSSH bool, open func() (S, error)) (S, error) {
+	if !viaSSH {
+		return open()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	type result struct {
+		s   S
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		s, err := open()
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		return r.s, r.err
+	case <-ctx.Done():
+		go func() {
+			if r := <-done; r.err == nil {
+				_ = r.s.Close()
+			}
+		}()
+		var none S
+		return none, fmt.Errorf("the repository did not open a session: %w", ctx.Err())
+	}
 }

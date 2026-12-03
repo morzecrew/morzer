@@ -140,7 +140,7 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		return Result{}, err
 	}
 
-	targets, err := d.fleetTargets(ctx, inst, opts.TargetOptions)
+	targets, err := d.fleetTargets(ctx, opts.TargetOptions)
 	if err != nil {
 		return Result{}, err
 	}
@@ -232,18 +232,10 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 
 // fleetTargets is where the row goes: with a git sync.target and no target
 // named on the command, there alone, in place of the backup targets (RFC
-// 0069 decision 8); otherwise the targets named or configured, as before. A
-// target named by hand may be a git repository.
-func (d *Deps) fleetTargets(ctx context.Context, inst domain.Installation, opts TargetOptions) ([]ports.TargetRef, error) {
+// 0069 decision 8), which targetsFor decides for every reader of rows;
+// otherwise the targets named or configured, as before.
+func (d *Deps) fleetTargets(ctx context.Context, opts TargetOptions) ([]ports.TargetRef, error) {
 	opts.Sync = true
-	named := opts.URL != "" || !opts.Credentials.IsZero() || len(opts.Proxies) > 0 || len(opts.ProxyCredentials) > 0
-	if !named && inst.Sync.Git() {
-		target, err := d.resolveSyncTarget(ctx, syncTargetConfig(inst.Sync))
-		if err != nil {
-			return nil, err
-		}
-		return []ports.TargetRef{target}, nil
-	}
 	return d.targetsFor(ctx, opts)
 }
 

@@ -221,7 +221,8 @@ func ParseTargetCredentials(raw string) (ports.TargetCredentials, error) {
 	if strings.TrimSpace(raw) == "" {
 		return creds, domain.ValidationError(nil, "it is empty").
 			WithHint("a credential document is YAML: access_key_id and " +
-				"secret_access_key for s3://, private_key and known_hosts for ssh://")
+				"secret_access_key for s3://, private_key and known_hosts for ssh:// and git+ssh://, " +
+				"token and username for git+https://")
 	}
 
 	if err := yaml.Unmarshal([]byte(raw), &creds); err != nil {
@@ -229,7 +230,8 @@ func ParseTargetCredentials(raw string) (ports.TargetCredentials, error) {
 		// offending line, which here is a credential.
 		return ports.TargetCredentials{}, domain.ValidationError(nil, "it is not valid YAML").
 			WithHint("a credential document is YAML: access_key_id and " +
-				"secret_access_key for s3://, private_key and known_hosts for ssh://")
+				"secret_access_key for s3://, private_key and known_hosts for ssh:// and git+ssh://, " +
+				"token and username for git+https://")
 	}
 	if creds.IsZero() {
 		return creds, domain.ValidationError(nil, "it names no credential field").
@@ -802,6 +804,15 @@ func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]por
 					break
 				}
 			}
+			// sync.target is a configured target too, for a command that
+			// reaches it: named, it keeps its credential and its route
+			// (RFC 0069).
+			if cfg == nil && opts.Sync && inst.Sync.Target != "" {
+				if parsed, parseErr := ports.SyncTargetURL(inst.Sync.Target); parseErr == nil && parsed.Canonical() == ref.Canonical() {
+					sync := syncTargetConfig(inst.Sync)
+					cfg = &sync
+				}
+			}
 		}
 		// Proxies named with the target replace a configured target's own;
 		// without them, a configured target keeps its route whatever
@@ -810,7 +821,7 @@ func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]por
 		// An installation that is there and cannot be read may name proxies
 		// for this target, so it is not read without a route named here
 		// (RFC 0066 decision 24). One that is not there names none.
-		if loadErr != nil && !flagged && ref.Scheme == "s3" && !d.installationAbsent(ctx) {
+		if loadErr != nil && !flagged && (ref.Scheme == "s3" || ref.Scheme == "git+https") && !d.installationAbsent(ctx) {
 			return nil, domain.InstallationError(loadErr,
 				"%s is not read: the installation that may name its proxies cannot be read", ref).
 				WithHint("repair the installation, or name the target's proxies with --proxy")
@@ -859,7 +870,7 @@ func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]por
 			if flagged {
 				use.Proxies, use.ProxyCredentials = opts.Proxies, opts.ProxyCredentials
 			}
-			resolved, err := d.resolveTarget(ctx, use)
+			resolved, err := d.resolveTargetWith(ctx, use, parse)
 			switch {
 			case err == nil:
 				return []ports.TargetRef{resolved}, nil
@@ -874,6 +885,15 @@ func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]por
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// Rows and documents go to a git sync.target in place of the backup
+	// targets, so a command reading them reads it (RFC 0069 decision 8).
+	if opts.Sync && inst.Sync.Git() {
+		target, err := d.resolveSyncTarget(ctx, syncTargetConfig(inst.Sync))
+		if err != nil {
+			return nil, err
+		}
+		return []ports.TargetRef{target}, nil
 	}
 	if !inst.Backup.HasTargets() {
 		return nil, domain.Usage("this installation configures no backup targets").

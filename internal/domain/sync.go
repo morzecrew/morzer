@@ -100,10 +100,29 @@ type SyncRef struct {
 	At  Time   `yaml:"at" json:"at"`
 }
 
-// Git reports whether Target is a git repository (RFC 0069).
+// Git reports whether Target is a git repository (RFC 0069). The scheme is
+// compared as the URL parser reads it, whatever case it was written in.
 func (c SyncConfig) Git() bool {
 	scheme, _, ok := strings.Cut(strings.TrimSpace(c.Target), "://")
-	return ok && IsGitScheme(scheme)
+	return ok && IsGitScheme(strings.ToLower(scheme))
+}
+
+// HintsSet names the hint settings this configuration sets, which a git
+// target refuses (RFC 0069 decision 7): one list for every place that asks.
+func (c SyncConfig) HintsSet() []string {
+	var out []string
+	for _, h := range []struct {
+		key string
+		set bool
+	}{
+		{"sync.hint", c.Hint != ""}, {"sync.hint_interval", c.HintInterval != ""},
+		{"sync.hint_spread", c.HintSpread != ""}, {"sync.hint_resolver", c.HintResolver != ""},
+	} {
+		if h.set {
+			out = append(out, h.key)
+		}
+	}
+	return out
 }
 
 // MinInterval is the shortest sync.interval this target allows: a git

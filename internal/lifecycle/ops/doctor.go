@@ -1428,8 +1428,12 @@ func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
 					"the repository holds no row of this machine's: %s", domain.AsError(err).Message)
 			}
 			var row domain.FleetRow
-			if err := json.Unmarshal(body, &row); err != nil {
+			if err := json.Unmarshal(body, &row); err != nil || row.Validate() != nil {
 				return preflight.Warn("run `morzer fleet publish`", "what the repository holds is not a fleet row")
+			}
+			// This machine's row, or the date says nothing about it.
+			if row.Product != inst.Product || row.InstallationID != inst.ID {
+				return preflight.Warn("run `morzer fleet publish`", "the repository holds another installation's row at this machine's key")
 			}
 			period := d.schedulePeriod(ctx, inst.Policy.FleetSchedule)
 			if period <= 0 {

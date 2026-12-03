@@ -170,10 +170,13 @@ downloads each machine's facts with its row, since one commit carries both.
 **Credentials.** `sync.credentials` names a secret holding the
 [credential document](backup-targets.md#the-credential-document): `token`, and
 optionally `username`, for `git+https://`; `private_key`, `passphrase` and a
-required `known_hosts` for `git+ssh://`, as an `ssh://` target reads them. The
-token is sent as HTTP basic authentication and never reaches a command line,
-the journal or a message. The server's certificate is checked against the
-system's roots, with no way to turn that off.
+required `known_hosts` for `git+ssh://`, as an `ssh://` target reads them. A
+`git+https://` URL carrying a login is refused, since a token written there
+would be stored and printed with it. The token is sent as HTTP basic
+authentication and never reaches a command line, the journal or a message, and
+a redirect off the repository's HTTPS host is refused rather than followed with
+it. The server's certificate is checked against the system's roots, with no way
+to turn that off.
 
 **What the credential reaches.** A git host scopes a credential to a
 repository, not to a ref. The machine's credential must write its fleet ref, so
@@ -192,7 +195,10 @@ row or an absent one. Close what matters to you:
   a repository of its own, which the authority's credential reaches.
 
 **The row.** With a git `sync.target`, the row and facts go there and to no
-backup target, so the authority reads them where it writes documents. The fleet
+backup target, so the authority reads them where it writes documents, and
+`fleet ls`, `state ls` and `state facts` on the machine read it there when no
+`--target` is given. A `--target` naming the `sync.target` keeps its credential
+and proxies. The fleet
 timer runs once a git `sync.target` is set, backup target or not. `doctor`
 asks the host for the state ref and warns when the row it holds is older than
 two `fleet.schedule` periods, since a push the host refuses is otherwise
@@ -200,13 +206,15 @@ silent between publishes.
 
 **Proxies.** `sync.proxy` applies to `git+https://` as to `s3://`: every
 connection goes through the proxies in order, never directly. A `git+ssh://`
-target takes no proxy; its fetch and push honour `ALL_PROXY` in the manager's
-environment, which its units do not set.
+target takes no proxy; its tick, fetch and push honour `ALL_PROXY` in the
+manager's environment, which its units do not set.
 
 **Bounds.** A fetch is refused past 16 MiB on the wire, past 16 MiB of
-everything it inflates to, or with any file over 1 MiB. A listing fetches 64
-refs at a time and splits around one past the bounds, which is reported as an
-unreadable row while the rest are listed.
+everything it inflates to, with any file over 1 MiB, or with a tree that names
+more than 8,192 entries. A write a reader could not fetch back is refused
+before it leaves. A listing fetches 64 refs at a time and splits around one
+past the bounds, which is reported as an unreadable row while the rest are
+listed, and keeps at most 256 MiB across its batches.
 
 ## A cycle
 

@@ -227,14 +227,17 @@ func gitCycle(ctx context.Context, d *Deps, opts SyncOptions, inst domain.Instal
 		return listCycle(ctx, d, opts)
 	}
 	now := domain.NewTime(d.now())
-	if seen := cfg.RefSeen; seen != nil && seen.Tip == tip && !releaseToRetry(cfg) {
+	if seen := cfg.RefSeen; seen != nil && seen.Tip == tip && !mustReadAgain(cfg, now) {
 		d.recordReached(ctx, inst, opts, now)
 		return SyncReport{Skipped: "ref unchanged"}, nil
 	}
 	report, err := listCycle(ctx, d, opts)
 	concluded := err == nil && report.Result != "" &&
 		report.Result != domain.SyncUnreachable && report.Result != domain.SyncFailed
-	if concluded && (report.Release == nil || report.Release.State != domain.ReleasePending) {
+	// A ref that was there when asked and gone when read moved meanwhile;
+	// recording the tip would skip it if it came back to the same commit.
+	vanished := report.Result == domain.SyncAbsent && tip != ""
+	if concluded && !vanished && (report.Release == nil || report.Release.State != domain.ReleasePending) {
 		seen := domain.SyncRef{Tip: tip, At: now}
 		if _, werr := d.updateSync(ctx, cfg.Authority, opts, func(s *domain.SyncConfig) {
 			if s.Target == cfg.Target {
@@ -247,10 +250,19 @@ func gitCycle(ctx context.Context, d *Deps, opts SyncOptions, inst domain.Instal
 	return report, err
 }
 
-// releaseToRetry says the document in force left a named release pending,
-// which RFC 0068 retries at every tick whatever the ref says.
-func releaseToRetry(cfg domain.SyncConfig) bool {
-	return cfg.Release != nil && cfg.Release.State == domain.ReleasePending
+// mustReadAgain says an unchanged ref is read anyway (§5.4, decision 6):
+// the last read did not conclude, as an outage leaves it; the document in
+// force left a named release pending, which RFC 0068 retries at every tick;
+// or the applied document has expired and no cycle has said so yet.
+func mustReadAgain(cfg domain.SyncConfig, now domain.Time) bool {
+	if last := cfg.LastFetch; last == nil || last.Result == domain.SyncUnreachable || last.Result == domain.SyncFailed {
+		return true
+	}
+	if cfg.Release != nil && cfg.Release.State == domain.ReleasePending && cfg.ReleaseInForce(now.Time) {
+		return true
+	}
+	a := cfg.Applied
+	return a != nil && !a.ExpiresAt.IsZero() && !now.Before(a.ExpiresAt.Time) && cfg.LastFetch.Result != domain.SyncExpired
 }
 
 // recordReached keeps LastReached fresh across ticks that read nothing, at

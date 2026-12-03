@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/net/proxy"
 
 	"github.com/morzecrew/morzer/internal/adapters/target/sftp"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -63,21 +64,21 @@ func (r *remote) lsRefHTTP(ctx context.Context, ref ports.TargetRef, name plumbi
 		return plumbing.ZeroHash, fmt.Errorf("the repository answered %s", resp.Status)
 	}
 	pr := newPktReader(resp.Body)
-	line, err := pr.next()
+	line, kind, err := pr.next()
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
 	// Smart HTTP may open with the service line and a flush.
 	if strings.HasPrefix(string(line), "# service=") {
-		if _, err := pr.next(); err != nil {
-			return plumbing.ZeroHash, err
+		if _, kind, err := pr.next(); err != nil || kind != pktFlush {
+			return plumbing.ZeroHash, errors.Join(err, errPkt)
 		}
-		if line, err = pr.next(); err != nil {
+		if line, kind, err = pr.next(); err != nil {
 			return plumbing.ZeroHash, err
 		}
 	}
 	if strings.TrimSpace(string(line)) != "version 2" {
-		return findV0(pr, line, name)
+		return findV0(pr, line, kind, name)
 	}
 	if err := pr.skipToFlush(); err != nil {
 		return plumbing.ZeroHash, err
@@ -122,13 +123,21 @@ func lsRefSSH(ctx context.Context, ref ports.TargetRef, name plumbing.ReferenceN
 	}
 	addr := ref.Host
 	if _, _, err := net.SplitHostPort(addr); err != nil {
-		addr = net.JoinHostPort(addr, "22")
+		addr = net.JoinHostPort(strings.TrimSuffix(strings.TrimPrefix(addr, "["), "]"), "22")
 	}
-	dialer := net.Dialer{Timeout: 30 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	// Dialled as go-git dials a fetch or a push, so the tick and the read
+	// after it take one route: direct, or ALL_PROXY where the environment
+	// names one (logs/rfc-0069-git-target.md).
+	dialCtx, cancelDial := context.WithTimeout(ctx, 30*time.Second)
+	conn, err := proxy.Dial(dialCtx, "tcp", addr)
+	cancelDial()
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
+	// A stall is bounded by the deadline, and a cancelled command closes
+	// the connection under whatever is blocked on it.
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	} else {
@@ -159,12 +168,12 @@ func lsRefSSH(ctx context.Context, ref ports.TargetRef, name plumbing.ReferenceN
 		return plumbing.ZeroHash, err
 	}
 	pr := newPktReader(io.LimitReader(stdout, MaxPackBytes))
-	line, err := pr.next()
+	line, kind, err := pr.next()
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
 	if strings.TrimSpace(string(line)) != "version 2" {
-		tip, err := findV0(pr, line, name)
+		tip, err := findV0(pr, line, kind, name)
 		_, _ = stdin.Write([]byte("0000")) // wants nothing
 		return tip, err
 	}
@@ -185,7 +194,6 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 func lsRefsRequest(name plumbing.ReferenceName) []byte {
 	var b bytes.Buffer
 	writePkt(&b, "command=ls-refs\n")
-	writePkt(&b, "agent=morzer\n")
 	b.WriteString("0001")
 	writePkt(&b, "ref-prefix "+name.String()+"\n")
 	b.WriteString("0000")
@@ -201,12 +209,17 @@ func writePkt(b *bytes.Buffer, s string) {
 func findV2(pr *pktReader, name plumbing.ReferenceName) (plumbing.Hash, error) {
 	var tip plumbing.Hash
 	for {
-		line, err := pr.next()
+		line, kind, err := pr.next()
 		if err != nil {
 			return plumbing.ZeroHash, err
 		}
-		if line == nil {
+		switch kind {
+		case pktFlush:
 			return tip, nil
+		case pktDelim, pktEnd:
+			// Only a flush ends an answer: anything else read as one
+			// would report the ref absent.
+			return plumbing.ZeroHash, errPkt
 		}
 		fields := strings.Fields(string(line))
 		if len(fields) >= 2 && fields[1] == name.String() {
@@ -220,10 +233,10 @@ func findV2(pr *pktReader, name plumbing.ReferenceName) (plumbing.Hash, error) {
 // findV0 reads a v0 advertisement from its first line to the flush. The first
 // line carries the capabilities after a NUL; an empty repository advertises
 // only "capabilities^{}".
-func findV0(pr *pktReader, first []byte, name plumbing.ReferenceName) (plumbing.Hash, error) {
+func findV0(pr *pktReader, first []byte, kind pktKind, name plumbing.ReferenceName) (plumbing.Hash, error) {
 	var tip plumbing.Hash
 	line := first
-	for line != nil {
+	for kind == pktData {
 		text, _, _ := strings.Cut(string(line), "\x00")
 		fields := strings.Fields(text)
 		if len(fields) >= 2 && fields[1] == name.String() {
@@ -234,9 +247,12 @@ func findV0(pr *pktReader, first []byte, name plumbing.ReferenceName) (plumbing.
 			tip = h
 		}
 		var err error
-		if line, err = pr.next(); err != nil {
+		if line, kind, err = pr.next(); err != nil {
 			return plumbing.ZeroHash, err
 		}
+	}
+	if kind != pktFlush {
+		return plumbing.ZeroHash, errPkt
 	}
 	return tip, nil
 }
@@ -252,9 +268,18 @@ func parseHash(s string) (plumbing.Hash, error) {
 	return h, nil
 }
 
-// pktReader reads pkt-lines: four hex digits of length, then the data. A
-// flush (0000) or a delimiter (0001) reads as nil.
+// pktReader reads pkt-lines: four hex digits of length, then the data, or a
+// flush (0000), a delimiter (0001) or a response end (0002), told apart.
 type pktReader struct{ r *bufio.Reader }
+
+type pktKind int
+
+const (
+	pktData pktKind = iota
+	pktFlush
+	pktDelim
+	pktEnd
+)
 
 func newPktReader(r io.Reader) *pktReader { return &pktReader{r: bufio.NewReader(r)} }
 
@@ -262,39 +287,47 @@ const maxPktLen = 65520
 
 var errPkt = errors.New("the repository's answer is not pkt-lines")
 
-func (p *pktReader) next() ([]byte, error) {
+func (p *pktReader) next() ([]byte, pktKind, error) {
 	var head [4]byte
 	if _, err := io.ReadFull(p.r, head[:]); err != nil {
-		return nil, err
+		return nil, pktData, err
 	}
 	n, err := strconv.ParseUint(string(head[:]), 16, 16)
 	if err != nil {
-		return nil, errPkt
+		return nil, pktData, errPkt
 	}
 	switch {
-	case n == 0, n == 1, n == 2:
-		return nil, nil
+	case n == 0:
+		return nil, pktFlush, nil
+	case n == 1:
+		return nil, pktDelim, nil
+	case n == 2:
+		return nil, pktEnd, nil
 	case n < 4 || n > maxPktLen:
-		return nil, errPkt
+		return nil, pktData, errPkt
 	}
 	line := make([]byte, n-4)
 	if _, err := io.ReadFull(p.r, line); err != nil {
-		return nil, err
+		return nil, pktData, err
 	}
 	if strings.HasPrefix(string(line), "ERR ") {
-		return nil, domain.BackupError(nil, "the repository refused: %s", strings.TrimSpace(string(line[4:])))
+		return nil, pktData, domain.BackupError(nil, "the repository refused: %s", strings.TrimSpace(string(line[4:])))
 	}
-	return bytes.TrimSuffix(line, []byte("\n")), nil
+	return bytes.TrimSuffix(line, []byte("\n")), pktData, nil
 }
 
+// skipToFlush reads a capability advertisement to its flush.
 func (p *pktReader) skipToFlush() error {
 	for {
-		line, err := p.next()
+		_, kind, err := p.next()
 		if err != nil {
 			return err
 		}
-		if line == nil {
+		switch kind {
+		case pktFlush:
 			return nil
+		case pktDelim, pktEnd:
+			return errPkt
 		}
 	}
 }

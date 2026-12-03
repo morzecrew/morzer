@@ -475,10 +475,14 @@ var settings = map[string]setting{
 				return domain.Usage("%s is not a transport this build has", ref.Scheme).
 					WithHint("this build supports: %s", strings.Join(schemes, ", "))
 			}
+			if ref.String() != i.Sync.Target {
+				// A tip is another repository's once the target moves.
+				i.Sync.RefSeen = nil
+			}
 			i.Sync.Target = ref.String()
 			return nil
 		},
-		Clear: func(i *domain.Installation) { i.Sync.Target = "" },
+		Clear: func(i *domain.Installation) { i.Sync.Target, i.Sync.RefSeen = "", nil },
 	},
 	"sync.credentials": {
 		Description: "the secret holding sync.target's credential document, as `backup target add --credentials` names one",
@@ -539,14 +543,16 @@ var settings = map[string]setting{
 				return err
 			}
 			if raw != i.Sync.Authority {
-				i.Sync.Applied, i.Sync.Refused = nil, nil
+				// The ref's tip too: a read under the old key refused what
+				// the new key may accept (RFC 0069 decision 6).
+				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen = nil, nil, nil
 			}
 			i.Sync.Authority = raw
 			return nil
 		},
 		Clear: func(i *domain.Installation) {
 			if i.Sync.Authority != "" {
-				i.Sync.Applied, i.Sync.Refused = nil, nil
+				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen = nil, nil, nil
 			}
 			i.Sync.Authority = ""
 		},
@@ -737,17 +743,9 @@ func checkSyncTargetKind(after domain.Installation) error {
 	if !after.Sync.Git() {
 		return nil
 	}
-	for _, hint := range []struct {
-		key string
-		set bool
-	}{
-		{"sync.hint", after.Sync.Hint != ""}, {"sync.hint_interval", after.Sync.HintInterval != ""},
-		{"sync.hint_spread", after.Sync.HintSpread != ""}, {"sync.hint_resolver", after.Sync.HintResolver != ""},
-	} {
-		if hint.set {
-			return domain.Usage("%s is not used with a git sync.target", hint.key).
-				WithHint("a git target's timer asks the repository whether its ref moved; unset %s", hint.key)
-		}
+	if set := after.Sync.HintsSet(); len(set) > 0 {
+		return domain.Usage("%s is not used with a git sync.target", set[0]).
+			WithHint("a git target's timer asks the repository whether its ref moved; unset %s", strings.Join(set, ", "))
 	}
 	return nil
 }

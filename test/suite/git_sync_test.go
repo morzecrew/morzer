@@ -115,9 +115,110 @@ func TestAGitTickReadsAgainWhileAReleaseIsPending(t *testing.T) {
 	require.Equal(t, domain.SyncOK, r.tick(t).Result)
 
 	inst := installation(t, r.h)
-	inst.Sync.Release = &domain.SyncRelease{Serial: 100, Version: "1.3.0", State: domain.ReleasePending}
+	inst.Sync.Release = &domain.SyncRelease{
+		Serial: 100, AuthorityKeyID: inst.Sync.Applied.AuthorityKeyID, Version: "1.3.0", State: domain.ReleasePending,
+	}
 	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
-	assert.Empty(t, r.tick(t).Skipped, "an unchanged ref skipped a pending release")
+	assert.Equal(t, "ref unchanged", r.tick(t).Skipped,
+		"a pending release this machine does not let the document own stopped the skip")
+
+	inst = installation(t, r.h)
+	inst.Policy.RequireSignature, inst.Policy.SigningKeys = true, []string{"RWQfakekey"}
+	inst.Update.Channel, inst.Update.Check = "oci://127.0.0.1:1/demo/bundle:stable", true
+	inst.Sync.AllowRelease = domain.AllowReleaseGated
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	assert.Empty(t, r.tick(t).Skipped, "an unchanged ref skipped a pending release in force")
+}
+
+// A tick reads an unchanged ref again while the last read did not conclude,
+// so a recovery after an outage is recorded rather than skipped (§5.4).
+func TestAnUnchangedGitRefIsReadAgainAfterAReadThatDidNotConclude(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	r.publish(t, 100, "parameters:\n  log_level: debug\n")
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+
+	// Each tick is a process of its own, which has read nothing yet.
+	g.set(func(g *gitServer) { g.failAll = true })
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	require.Equal(t, domain.SyncUnreachable, r.tick(t).Result)
+	g.set(func(g *gitServer) { g.failAll = false })
+
+	report := r.tick(t)
+	assert.Empty(t, report.Skipped, "the tick after an outage skipped an unchanged ref")
+	assert.Equal(t, domain.SyncCurrent, r.state(t).LastFetch.Result, "the recovery was not recorded")
+}
+
+// The document in force expiring under an unchanged ref is found by the tick
+// and recorded once; the tick after skips again.
+func TestAnExpiryUnderAnUnchangedGitRefIsRecorded(t *testing.T) {
+	r, _ := newGitSyncRig(t)
+	r.publish(t, 100, "parameters:\n  log_level: debug\n")
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+	require.Equal(t, "ref unchanged", r.tick(t).Skipped)
+
+	clockLater(r.h, 8*24*time.Hour)
+	assert.Equal(t, domain.SyncExpired, r.tick(t).Result, "an expiry under an unchanged ref was skipped")
+	assert.Equal(t, "ref unchanged", r.tick(t).Skipped, "a recorded expiry was read again")
+}
+
+// A ref that was there when the tick asked and gone when it read is not
+// recorded as seen: back at the same commit, it is read and applied.
+func TestARefThatVanishedDuringTheReadIsNotRecorded(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	r.publish(t, 100, "parameters:\n  log_level: debug\n")
+	ref := gitStateRefOf(r)
+	tip := gitRun(t, g.dir, "rev-parse", ref)
+	g.set(func(g *gitServer) {
+		g.afterLsRefs = func() { gitRun(t, g.dir, "update-ref", "-d", ref) }
+	})
+	assert.Equal(t, domain.SyncAbsent, r.tick(t).Result)
+	assert.Nil(t, r.state(t).RefSeen, "a tip was recorded for a ref the read found gone")
+
+	gitRun(t, g.dir, "update-ref", ref, tip)
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	assert.Equal(t, domain.SyncOK, r.tick(t).Result, "the restored ref was skipped")
+	assert.Equal(t, "debug", installation(t, r.h).Parameters["log_level"])
+}
+
+// Re-pinning the authority forgets the tip, so a document refused under the
+// old key is read under the new one; setting the same key keeps it.
+func TestChangingTheAuthorityForgetsTheGitTip(t *testing.T) {
+	r, _ := newGitSyncRig(t)
+	r.publish(t, 100, "parameters:\n  log_level: debug\n")
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+	require.NotNil(t, r.state(t).RefSeen)
+
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": r.key}))
+	assert.NotNil(t, r.state(t).RefSeen, "setting the same authority forgot the tip")
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": authorityKey2}))
+	assert.Nil(t, r.state(t).RefSeen, "a new authority kept the tip the old one's read recorded")
+}
+
+// Without --target, a reader of rows reads a git sync.target, where they are,
+// and a named URL that is the sync.target keeps its credential and route.
+func TestRowReadersFindAGitSyncTarget(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	ctx := context.Background()
+	_, err := ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+
+	list, err := ops.FleetList(ctx, r.h.Deps, ops.FleetListOptions{StaleAfter: -1})
+	require.NoError(t, err, "fleet ls with no target did not read the git sync.target")
+	assert.Equal(t, []string{g.url()}, list.Targets)
+	require.Len(t, list.Rows, 1)
+
+	g.set(func(g *gitServer) { g.token = "pw1a2b" })
+	require.NoError(t, r.h.Deps.Secrets.Set(ctx, "sync_git", domain.NewSecret("token: pw1a2b\n")))
+	inst := installation(t, r.h)
+	inst.Sync.Credentials = "sync_git"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	named, err := ops.FleetList(ctx, r.h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: g.url()}, StaleAfter: -1,
+	})
+	require.NoError(t, err)
+	require.Len(t, named.Rows, 1)
+	assert.Empty(t, named.Rows[0].Problem, "the named sync.target was read without its credential")
 }
 
 // With a git sync.target, the row goes there and to no backup target, as one

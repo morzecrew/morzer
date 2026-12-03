@@ -1295,16 +1295,8 @@ func (i Installation) Validate() error {
 	// is what a hint is for: one that silently did nothing would be worse
 	// than a refusal (RFC 0069 decision 7).
 	if i.Sync.Git() {
-		for _, hint := range []struct {
-			key string
-			set bool
-		}{
-			{"sync.hint", i.Sync.Hint != ""}, {"sync.hint_interval", i.Sync.HintInterval != ""},
-			{"sync.hint_spread", i.Sync.HintSpread != ""}, {"sync.hint_resolver", i.Sync.HintResolver != ""},
-		} {
-			if hint.set {
-				v.add(hint.key, "is not used with a git sync.target, whose timer checks the repository's ref itself")
-			}
+		for _, key := range i.Sync.HintsSet() {
+			v.add(key, "is not used with a git sync.target, whose timer checks the repository's ref itself")
 		}
 	}
 	if i.Sync.Hint != "" && ValidateSyncHint(i.Sync.Hint) != nil {

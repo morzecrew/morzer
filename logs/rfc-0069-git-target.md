@@ -172,3 +172,108 @@ evidence: `grep -n 'proxy.Dial(ctx' $(go env GOMODCACHE)/github.com/go-git/go-gi
 action: departed
 proposal: ASSUMED — git+ssh takes no configured proxy; its fetch and push honour ALL_PROXY in the environment, as go-git dials
 ```
+
+## Review, 2026-12-03
+
+PR #506's first review round. The plan above names the adapter's package
+`internal/adapters/target/git/`; it was built as
+`internal/adapters/target/gitrepo/`, so that the package and go-git's own
+`git` do not share a name.
+
+```divergence
+decision: 6
+grade: ASSUMED
+class: drift
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: §5.4 reads a ref when "the tip moved, or no read concluded since it was recorded". The skip as built compared only the tip and a pending release, so after an outage the tick skipped an unchanged ref with LastFetch still unreachable, and the recovery was never recorded. The spec covered it and it was built otherwise. Fixed: an unchanged ref is read again while the last fetch is unreachable or failed.
+evidence: internal/lifecycle/ops/sync.go:257
+action: departed
+proposal: ASSUMED — an unchanged ref is read again while the last read did not conclude, as §5.4 says
+```
+
+**Drift count: 1.**
+
+```divergence
+decision: 6
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: Decision 6's invariant names RFC 0068's pending release and nothing else, and is silent on four cases review found. A pending release counts only while ReleaseInForce, or an expired one would read every tick. An applied document's expiry under an unchanged ref was never found, so no expired outcome or notice. A ref present when asked and gone when read recorded the tip it no longer had, skipping it if it came back to that commit. A re-pinned authority kept the tip a read under the old key recorded, so a document refused then was not read again until the ref moved. Decided: each is read again or forgotten: mustReadAgain covers the first two, an absent result over a sampled tip records nothing, and sync.authority and sync.target clear RefSeen when they change.
+evidence: internal/lifecycle/ops/sync.go:239
+action: departed
+proposal: ASSUMED — an unchanged ref is read again for a pending release in force and an unrecorded expiry; a vanished ref is not recorded; changing the authority or the target forgets the tip
+```
+
+```divergence
+decision: 9
+grade: ASSUMED
+class: discovery
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: The ruling on decision 9 falls back to go-git's v0 list where a server speaks no v2. A v0 server answers the same discovery request with its whole advertisement, so the client parses it from that response, keeping its one ref, rather than opening a second connection through go-git. Packet kinds are told apart: only a flush ends an answer, so a delimiter or a response end is a protocol error rather than an absent ref.
+evidence: internal/adapters/target/gitrepo/lsrefs.go:236
+action: departed
+proposal: ASSUMED — the tick parses a v0 advertisement from the same response, and accepts only a flush as an answer's end
+```
+
+```divergence
+decision: 12
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T08:20:00Z
+attempt: 2
+claim: Correcting attempt 1: its class was discovery, but go-git v5.19.4's SSH dialer read ALL_PROXY in the pinned source before any code existed, and the RFC was silent, so it is spec-gap. And the tick's own ls-refs dialled directly while fetch and push honoured ALL_PROXY, two routes for one target. Built: the tick dials through golang.org/x/net/proxy too, as go-git does, so a git+ssh target takes one route, direct or ALL_PROXY's. No configured proxy is ever bypassed.
+evidence: internal/adapters/target/gitrepo/lsrefs.go:132
+action: departed
+proposal: ASSUMED — git+ssh takes no configured proxy; its tick, fetch and push all honour ALL_PROXY in the environment
+```
+
+```divergence
+decision: 14
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: Decision 14 bounds a fetch's pack, objects and inflated bytes, and review found three more ways to make a reader hold too much. A tree may name one subtree thousands of times at no cost on the wire, so walking it yields millions of paths. A listing keeps each batch's files, so its batches add up with no bound. And a write may push a ref past what a reader fetches, after which nothing reads or rewrites it. Decided: the walk counts entries (8192) and returned bytes; a listing keeps at most 256 MiB, past which refs read as too large; a write whose files pass the inflated bound less a mebibyte is refused before it leaves.
+evidence: internal/adapters/target/gitrepo/gitrepo.go:336
+action: departed
+proposal: ASSUMED — a fetch's tree walk, a listing's total and a write's size are bounded, as a fetch is
+```
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: go-git v5.19.4's SSH sessions dial and shake hands before the command's context reaches them, and decode the ref advertisement from the session with no bound. The host key is pinned, so only the authenticated host can send one. Decided: a session's setup runs under the command's context with a two-minute cap, giving up and closing a late session; the SSH advertisement's size is accepted as go-git's, on a host whose key the machine pinned, where HTTPS caps every response body.
+evidence: internal/adapters/target/gitrepo/remote.go:413
+action: decided
+proposal: UNLISTED — a git+ssh session's setup is bounded by the command and two minutes; its advertisement is as large as the pinned host sends
+```
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: The RFC says what the transport refuses and is silent on four things review found. A push to a host that does not advertise report-status would be taken for done. HTTP/2 negotiated through a proxy cannot be seen by the transport, whose connection is not a *tls.Conn. A redirect could carry the login off the HTTPS host. And a token written into a git+https:// URL as the login passed U4's password check. Decided: a push requires report-status and a status; the transport speaks HTTP/1.1; a redirect off the repository's HTTPS host is refused; a git+https:// URL with any login is refused, git+ssh:// keeping its git@.
+evidence: internal/adapters/target/gitrepo/remote.go:126
+action: decided
+proposal: UNLISTED — a git push needs report-status; HTTPS is HTTP/1.1 with redirects kept on the host; a git+https:// URL carries no login
+```
+
+```divergence
+decision: 8
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T08:20:00Z
+attempt: 1
+claim: Decision 8 sends the row to a git sync.target and is silent on who reads it there. fleet ls with no target read only the backup targets, which no longer receive the row, and a URL named on the command that was the sync.target got none of sync.credentials or sync.proxy, while an unreadable installation let a git+https target named without --proxy go direct. Decided: a reader of rows or documents with no target named reads a git sync.target; a named URL that is the sync.target keeps its credential and route; the unreadable-installation guard covers git+https as it covers s3.
+evidence: internal/lifecycle/ops/targets.go:891
+action: departed
+proposal: ASSUMED — every reader of rows and documents finds a git sync.target as fleet publish does, with its credential and route
+```

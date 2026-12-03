@@ -41,10 +41,13 @@ type gitServer struct {
 
 	mu       sync.Mutex
 	requests []gitRequest
-	v0Only   bool   // strip Git-Protocol, as a server that speaks only v0
-	failAll  bool   // answer 503 to everything
-	v2Only   bool   // answer 503 to every request not asking for protocol v2
-	token    string // required as the basic-auth password, when set
+	v0Only   bool // strip Git-Protocol, as a server that speaks only v0
+	failAll  bool // answer 503 to everything
+	v2Only   bool // answer 503 to every request not asking for protocol v2
+
+	// afterLsRefs runs once, after the first ls-refs is answered.
+	afterLsRefs func()
+	token       string // required as the basic-auth password, when set
 }
 
 // gitRequest is what one request asked for.
@@ -93,6 +96,15 @@ func newGitServer(t *testing.T) *gitServer {
 			r.Header.Del("Git-Protocol")
 		}
 		handler.ServeHTTP(w, r)
+		if bytes.Contains(body, []byte("command=ls-refs")) {
+			g.mu.Lock()
+			hook := g.afterLsRefs
+			g.afterLsRefs = nil
+			g.mu.Unlock()
+			if hook != nil {
+				hook()
+			}
+		}
 	}))
 	t.Cleanup(g.srv.Close)
 	g.roots = x509.NewCertPool()
@@ -161,7 +173,8 @@ func (g *gitServer) commitBlobs(t *testing.T, ref string, files map[string][]byt
 	}
 	idx := filepath.Join(t.TempDir(), "index")
 	env := func(cmd *exec.Cmd) *exec.Cmd {
-		cmd.Env = append(os.Environ(), "GIT_DIR="+g.dir, "GIT_WORK_TREE="+work, "GIT_INDEX_FILE="+idx,
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "HOME="+t.TempDir(),
+			"GIT_DIR="+g.dir, "GIT_WORK_TREE="+work, "GIT_INDEX_FILE="+idx,
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
 			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
 		return cmd
@@ -575,4 +588,108 @@ func TestAGitRefPackedAsDeltasReadsWhole(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, base, got1)
 	assert.Equal(t, other, got2)
+}
+
+// A tree naming one subtree many times inflates to almost nothing on the
+// wire and to millions of paths when walked; the walk is bounded and the ref
+// reads as too large (decision 14).
+func TestATreeBombIsRefused(t *testing.T) {
+	g := newGitServer(t)
+	blob := gitPipe(t, g.dir, "x", "hash-object", "-w", "--stdin")
+	var leaf, root strings.Builder
+	for n := range 100 {
+		fmt.Fprintf(&leaf, "100644 blob %s\tf%d\n", blob, n)
+	}
+	inner := gitPipe(t, g.dir, leaf.String(), "mktree")
+	for n := range 100 {
+		fmt.Fprintf(&root, "040000 tree %s\td%d\n", inner, n)
+	}
+	top := gitPipe(t, g.dir, root.String(), "mktree")
+	state := gitPipe(t, g.dir, fmt.Sprintf("040000 tree %s\tinst_01GITTARGET\n", top), "mktree")
+	demo := gitPipe(t, g.dir, fmt.Sprintf("040000 tree %s\tdemo\n", state), "mktree")
+	tree := gitPipe(t, g.dir, fmt.Sprintf("040000 tree %s\tstate\n", demo), "mktree")
+	commit := gitPipe(t, g.dir, "", "commit-tree", tree, "-m", "bomb")
+	gitRun(t, g.dir, "update-ref", gitStateRef, commit)
+
+	_, err := g.adapter().GetObject(context.Background(), g.ref(), gitStateKey)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ports.ErrObjectTooLarge)
+}
+
+func gitPipe(t *testing.T, dir, stdin string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Env = append(os.Environ(), "GIT_DIR="+dir, "GIT_CONFIG_NOSYSTEM=1", "HOME="+t.TempDir(),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "git %s: %s", strings.Join(args, " "), out)
+	return strings.TrimSpace(string(out))
+}
+
+// Two files with the same bytes are one blob in the pushed pack, which git
+// accepts; and a write a reader could not fetch back is refused before it
+// leaves (decision 14).
+func TestAGitWriteHoldsWhatAReaderCanFetch(t *testing.T) {
+	g := newGitServer(t)
+	ctx := context.Background()
+	require.NoError(t, g.adapter().PutObjects(ctx, g.ref(), []ports.ObjectChange{
+		{Key: "state/demo/inst_01GITTARGET/1.age", Data: []byte("same")},
+		{Key: "state/demo/inst_01GITTARGET/2.age", Data: []byte("same")},
+	}), "git refused a pack holding identical files")
+
+	var big []ports.ObjectChange
+	for n := range 16 {
+		big = append(big, ports.ObjectChange{
+			Key: fmt.Sprintf("state/demo/inst_01GITTARGET/%d.age", 10+n), Data: bytes.Repeat([]byte{byte(n)}, ports.MaxObjectBytes),
+		})
+	}
+	before := gitRun(t, g.dir, "rev-parse", gitStateRef)
+	err := g.adapter().PutObjects(ctx, g.ref(), big)
+	require.Error(t, err, "a ref no reader could fetch was written")
+	assert.ErrorIs(t, err, ports.ErrObjectTooLarge)
+	assert.Equal(t, before, gitRun(t, g.dir, "rev-parse", gitStateRef))
+}
+
+// A redirect off the repository's HTTPS host is refused, so the login it
+// carries never leaves over plaintext or to another host.
+func TestAGitRedirectOffItsHostIsRefused(t *testing.T) {
+	g := newGitServer(t)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("a request followed the redirect to plain HTTP")
+	}))
+	t.Cleanup(plain.Close)
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(redirect.Close)
+	pool := x509.NewCertPool()
+	pool.AddCert(redirect.Certificate())
+	ref, err := ports.SyncTargetURL("git+https://" + strings.TrimPrefix(redirect.URL, "https://") + "/fleet.git")
+	require.NoError(t, err)
+	ref.Credentials.Token = "pw1a2b"
+
+	_, err = gitrepo.New(gitrepo.WithRootCAs(pool)).PrefixTip(context.Background(), ref, "fleet/demo/inst_01GITTARGET")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "off its own HTTPS host")
+	_ = g
+}
+
+// A repository whose path holds an escaped character is asked for at that
+// path, not at the part before it: an unescaped # would end the path there.
+// (git http-backend itself cuts a path at #, so what is checked is the
+// request the server received.)
+func TestAGitPathWithAnEscapedCharacterIsAskedForWhole(t *testing.T) {
+	g := newGitServer(t)
+	ref, err := ports.SyncTargetURL("git+https://" + strings.TrimPrefix(g.srv.URL, "https://") + "/team%23blue/fleet.git")
+	require.NoError(t, err)
+	g.reset()
+	_, _ = g.adapter().PrefixTip(context.Background(), ref, "fleet/demo/inst_01GITTARGET")
+	_, _ = g.adapter().GetObject(context.Background(), ref, gitFleetKey)
+	requests := g.reset()
+	require.NotEmpty(t, requests)
+	for _, r := range requests {
+		assert.True(t, strings.HasPrefix(r.path, "/team#blue/fleet.git/"), "asked for %q", r.path)
+	}
 }
