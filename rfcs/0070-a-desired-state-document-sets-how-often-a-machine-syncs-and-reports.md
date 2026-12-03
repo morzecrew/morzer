@@ -318,8 +318,11 @@ off; their `sync.interval` was never changed, and is in force again.
 
 ### 5.7 Reported back
 
-The row's `sync.interval` stays what it is, the interval in force, the
-document's or the machine's. Beside it (decision 21):
+The row's `sync.interval` keeps its meaning, `SyncConfig.SyncInterval()`
+([`fleet.go:226`](../internal/domain/fleet.go)): how often the machine lists
+its target whatever its hint says, not the period its timer ticks at, which
+with a hint is the shorter of the two. Its value is now the document's or the
+machine's, whichever is in force. Beside it (decision 21):
 
 ```json
 "fleet_interval": "1m0s",
@@ -346,8 +349,11 @@ document's or the machine's. Beside it (decision 21):
   the values in force above. Absent when the document said nothing, or once
   its values lapsed.
 
-Fleet row schema 7, since 6 shipped in 0.21.0; installation schema 27, shared
-with RFC 0069, which is unreleased.
+Fleet row schema 7, since 6 shipped in 0.21.0. Installation schema 27, shared
+with RFC 0069 while neither is released, as one release's fields share its
+bump ([`installation.go:136`](../internal/domain/installation.go) and
+[`:140`](../internal/domain/installation.go)); 28 if a release ships 27
+without these fields.
 
 ### 5.8 Security
 
