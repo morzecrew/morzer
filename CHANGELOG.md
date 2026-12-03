@@ -39,9 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The help and docs for `morzer shell` now say that under `sudo` it is root's
-  shell: `sudo` sets `SHELL` and `HOME` from root's account, so the shell
-  reads root's rc files and none of yours. `sudo --preserve-env=HOME,SHELL
-  morzer shell <product>` starts your own where your sudo policy allows it,
+  shell by default: `sudo` sets `SHELL` and `HOME` from root's account unless
+  its policy keeps them, so the shell reads root's rc files and none of yours.
+  `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts your own
+  where your sudo policy allows it,
   at a cost the docs spell out: root then runs your rc files and uses your
   `PATH` and Docker configuration. The command itself is unchanged.
 

@@ -195,9 +195,11 @@ morzer status                       # demo
 exit                                # the pin ends with the shell
 ```
 
-The shell is root's, not yours. The same reset sets `SHELL` and `HOME` from
-root's account, and `morzer shell` starts `$SHELL` in the environment it was
-given, so you get root's login shell reading root's rc files. If root's shell
+By default the shell is root's, not yours. The same reset sets `SHELL` and
+`HOME` from root's account, and `morzer shell` starts `$SHELL` in the
+environment it was given, so you get root's login shell reading root's rc
+files. A sudo policy that keeps either variable with `env_keep` changes that;
+`sudo env` shows what yours passes. If root's shell
 is bash and yours is zsh, you get bash with root's prompt, and none of your
 plugins. `morzer` adds `MORZER_PRODUCT` and nothing else; it never sets `PS1`
 or `PROMPT`.

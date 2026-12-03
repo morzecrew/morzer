@@ -89,9 +89,11 @@ is written to disk.
   the shell's own status, or `128` plus the signal when the shell was killed
   by one.
 - `--json` is refused: the shell owns stdout until it exits.
-- Under `sudo`, the shell is root's. `sudo` sets `SHELL` and `HOME` from root's
-  account, so `$SHELL` is root's login shell and it reads root's rc files,
-  whatever your own shell is.
+- Under `sudo`, the shell is root's by default. `sudo`'s default `env_reset`
+  sets `SHELL` and `HOME` from root's account, so `$SHELL` is root's login
+  shell and it reads root's rc files, whatever your own shell is. A sudo policy
+  that keeps either with `env_keep` changes that; `sudo env` shows what yours
+  passes.
 - The shell is started as `$SHELL` alone, with no arguments, in the
   environment `morzer` was given plus `MORZER_PRODUCT`. `morzer` never sets
   `PS1` or `PROMPT`; [Several installations](../operating/several-installations.md#a-shell-pinned-to-one-installation)
