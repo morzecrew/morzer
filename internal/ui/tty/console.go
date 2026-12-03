@@ -461,7 +461,7 @@ func (m *consoleModel) View() string {
 	case m.help:
 		body = fit(m.helpLines(), m.width, bodyH)
 	case m.wide():
-		left := fit(m.listLines(), consoleList, bodyH)
+		left := fit(m.listLines(bodyH), consoleList, bodyH)
 		right := fit(m.panelLines(m.panelWidth()), m.panelWidth(), bodyH)
 		body = make([]string, bodyH)
 		for i := range body {
@@ -470,7 +470,7 @@ func (m *consoleModel) View() string {
 	case m.panelFoc:
 		body = fit(m.panelLines(m.width), m.width, bodyH)
 	default:
-		body = fit(m.listLines(), m.width, bodyH)
+		body = fit(m.listLines(bodyH), m.width, bodyH)
 	}
 
 	header := t.Bold(" morzer") + t.Dim(" · installations")
@@ -480,7 +480,8 @@ func (m *consoleModel) View() string {
 	return header + "\n" + strings.Join(body, "\n") + "\n" + fit([]string{footer}, m.width, 1)[0]
 }
 
-func (m *consoleModel) listLines() []string {
+// listLines is the list for a pane height rows tall.
+func (m *consoleModel) listLines(height int) []string {
 	t := m.theme
 	lines := []string{m.heading("INSTALLATIONS", !m.panelFoc)}
 	switch {
@@ -488,10 +489,20 @@ func (m *consoleModel) listLines() []string {
 		return append(lines, t.Fail(t.Symbols.Fail+" cannot list"))
 	case m.inventory.value == nil:
 		return append(lines, t.Dim("reading…"))
-	case len(m.entries) == 0:
+	}
+	// A failed refresh first, where no length of list pushes it off.
+	if m.inventory.err != nil {
+		lines = append(lines, t.Warn("stale: "+clean(m.inventory.err.Error())))
+	}
+	if len(m.entries) == 0 {
 		return append(lines, t.Dim("none on this machine"))
 	}
-	for i, e := range m.entries {
+	// The rows that fit, from where the cursor is still among them, so the
+	// installation Enter opens is on screen.
+	room := max(1, height-len(lines))
+	first := max(0, m.cursor-room+1)
+	for i := first; i < min(len(m.entries), first+room); i++ {
+		e := m.entries[i]
 		cursor := "  "
 		if i == m.cursor {
 			cursor = t.Active(t.Symbols.Active) + " "
@@ -510,9 +521,6 @@ func (m *consoleModel) listLines() []string {
 			mark = " " + t.Dim("stopped")
 		}
 		lines = append(lines, cursor+name+mark)
-	}
-	if m.inventory.err != nil {
-		lines = append(lines, "", t.Warn("stale: "+clean(m.inventory.err.Error())))
 	}
 	return lines
 }

@@ -496,3 +496,43 @@ func TestARefreshKeepsTheCursorWhereItWas(t *testing.T) {
 	assert.Equal(t, 0, m.cursor)
 	assert.Equal(t, "alpha", m.selected)
 }
+
+func manyEntries(n int) []ops.InstallationEntry {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = fmt.Sprintf("p%02d", i+1)
+	}
+	return entries(names...)
+}
+
+// A list longer than its pane shows a window that follows the cursor, so the
+// installation Enter opens is the one on screen, in either layout.
+func TestTheCursorIsAlwaysOnScreen(t *testing.T) {
+	m := newTestConsole(t, 120, 16, nil)
+	listed(m, manyEntries(20), nil)
+	for range 19 {
+		m.key("j")
+	}
+	assert.Contains(t, shown(m), "▸ p20")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
+	assert.Contains(t, shown(m), "▸ p20")
+	for range 19 {
+		m.key("k")
+	}
+	assert.Contains(t, shown(m), "▸ p01")
+	assertFits(t, m)
+}
+
+// A failed refresh of the list is said whatever the list holds: nothing, or
+// more than the pane has room for.
+func TestAFailedListingIsSaidWhateverTheListHolds(t *testing.T) {
+	m := newTestConsole(t, 120, 16, nil)
+	listed(m, nil, nil)
+	listed(m, nil, errors.New("permission denied"))
+	assert.Contains(t, shown(m), "stale: permission denied")
+
+	m = newTestConsole(t, 120, 16, nil)
+	listed(m, manyEntries(20), nil)
+	listed(m, nil, errors.New("permission denied"))
+	assert.Contains(t, shown(m), "stale: permission denied")
+}
