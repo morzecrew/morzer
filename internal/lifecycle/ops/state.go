@@ -124,9 +124,10 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		return report, domain.Usage("the roster lists %s %s without a key", opts.Product, opts.InstallationID).
 			WithHint("add the key its row signs with: `morzer fleet publish --dry-run --json` on that machine prints it")
 	}
-	// A desired-state body, which may name the release (RFC 0068): the
-	// machine judges it against sync.allow_release, and the authority
-	// cannot know that setting from here.
+	// A desired-state body, which may name the release (RFC 0068) and set
+	// the intervals (RFC 0070): the machine judges them against
+	// sync.allow_release and sync.allow_intervals, and the authority cannot
+	// know those settings from here.
 	if _, _, err := ParseDesiredStateBody(opts.Document); err != nil {
 		return report, err
 	}

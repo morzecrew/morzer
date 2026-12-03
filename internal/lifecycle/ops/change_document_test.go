@@ -211,13 +211,71 @@ func TestADesiredStateDocumentNamesItsRelease(t *testing.T) {
 
 	_, _, err = ops.ParseDesiredState([]byte(envelope + "channel: stable\n"))
 	require.Error(t, err)
-	assert.Contains(t, domain.AsError(err).Hint, "unset and release", "a document's hint leaves out release")
+	assert.Contains(t, domain.AsError(err).Hint, "unset, release", "a document's hint leaves out release")
 
-	release, change, err := ops.ParseDesiredStateBody([]byte("release:\n  hold: true\nparameters:\n  site: a\n"))
+	body, change, err := ops.ParseDesiredStateBody([]byte("release:\n  hold: true\nparameters:\n  site: a\n"))
 	require.NoError(t, err)
-	require.NotNil(t, release)
-	assert.True(t, release.Hold)
+	require.NotNil(t, body.Release)
+	assert.True(t, body.Release.Hold)
 	assert.Equal(t, map[string]string{"site": "a"}, change.Parameters)
 	_, _, err = ops.ParseDesiredStateBody([]byte(envelope))
 	require.Error(t, err, "the authority's body is not an envelope")
+}
+
+// A document sets the intervals in two sections of durations (RFC 0070 §5.1):
+// positive, whole seconds, each key once, and never an empty section, since a
+// document without one is what hands its timers back. A local change document
+// never carries them, and the authority's body may.
+func TestADesiredStateDocumentSetsTheIntervals(t *testing.T) {
+	env, _, err := ops.ParseDesiredState([]byte(envelope +
+		"sync:\n  interval: 2m\n  hint_interval: 90s\nfleet:\n  interval: 1h\n"))
+	require.NoError(t, err)
+	require.NotNil(t, env.Intervals)
+	assert.Equal(t, ops.DesiredIntervals{Interval: 2 * time.Minute, HintInterval: 90 * time.Second, FleetInterval: time.Hour},
+		*env.Intervals)
+
+	env, _, err = ops.ParseDesiredState([]byte(envelope + "fleet:\n  interval: 5m\n"))
+	require.NoError(t, err)
+	require.NotNil(t, env.Intervals)
+	assert.Equal(t, ops.DesiredIntervals{FleetInterval: 5 * time.Minute}, *env.Intervals,
+		"a section the document leaves out is zero, the machine's own")
+
+	env, _, err = ops.ParseDesiredState([]byte(envelope + "parameters:\n  site: example.com\n"))
+	require.NoError(t, err)
+	assert.Nil(t, env.Intervals, "a document without either section says nothing about the timers")
+
+	for _, tc := range []struct{ name, body, want string }{
+		{name: "an unknown key", body: "sync:\n  spread: 1m\n", want: "sync.spread is not a key sync takes"},
+		{name: "a fleet hint", body: "fleet:\n  hint_interval: 1m\n", want: "fleet.hint_interval is not a key fleet takes"},
+		{name: "a calendar", body: "fleet:\n  schedule: hourly\n", want: "fleet.schedule is not a key fleet takes"},
+		{name: "twice", body: "sync:\n  interval: 1m\n  interval: 2m\n", want: "is not valid YAML"},
+		{name: "not a duration", body: "sync:\n  interval: often\n", want: `sync.interval "often" is not a positive duration`},
+		{name: "no unit", body: "sync:\n  interval: 60\n", want: `sync.interval "60" is not a positive duration`},
+		{name: "zero", body: "sync:\n  interval: 0s\n", want: `sync.interval "0s" is not a positive duration`},
+		{name: "negative", body: "fleet:\n  interval: -1m\n", want: `fleet.interval "-1m" is not a positive duration`},
+		{name: "a fraction", body: "sync:\n  hint_interval: 1500ms\n", want: `sync.hint_interval "1500ms" is not a positive duration in whole seconds`},
+		{name: "a list", body: "sync:\n  interval: [1m]\n", want: "sync.interval is not a single value"},
+		{name: "empty", body: "sync: {}\n", want: "sync holds no interval"},
+		{name: "null", body: "fleet:\n", want: "fleet holds no interval"},
+		{name: "not a mapping", body: "sync: 2m\n", want: "sync is a mapping"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := ops.ParseDesiredState([]byte(envelope + tc.body))
+			require.Error(t, err, "%q", tc.body)
+			assert.Contains(t, err.Error(), tc.want, "%q", tc.body)
+		})
+	}
+
+	for _, section := range []string{"sync", "fleet"} {
+		_, err = ops.ParseConfigChange([]byte(section + ":\n  interval: 2m\n"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `"`+section+`" is not a section of a change document`)
+		assert.Contains(t, domain.AsError(err).Hint, "sync.allow_intervals",
+			"the refusal does not say where the intervals are set")
+	}
+
+	body, _, err := ops.ParseDesiredStateBody([]byte("sync:\n  interval: 2m\n"))
+	require.NoError(t, err, "`state publish` refused a body setting the intervals")
+	require.NotNil(t, body.Intervals)
+	assert.Equal(t, 2*time.Minute, body.Intervals.Interval)
 }
