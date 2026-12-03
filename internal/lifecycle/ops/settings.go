@@ -870,14 +870,16 @@ func checkIntervalSettings(after domain.Installation) error {
 			WithHint("unset one first, or in the same `morzer config apply` change")
 	}
 	problems := domain.ValidateIntervalBounds(after)
-	for _, name := range slices.Sorted(maps.Keys(problems)) {
-		err := domain.Usage("%s %s", name, problems[name])
-		if name == "sync.interval_min" && !after.Sync.Git() {
-			err = err.WithHint("only a git+https:// or git+ssh:// sync.target takes a bound under %s", domain.MinSyncInterval)
-		}
-		return err
+	if len(problems) == 0 {
+		return nil
 	}
-	return nil
+	// The first by name, so two runs refuse with the same one.
+	name := slices.Sorted(maps.Keys(problems))[0]
+	err := domain.Usage("%s %s", name, problems[name])
+	if name == "sync.interval_min" && !after.Sync.Git() {
+		err = err.WithHint("only a git+https:// or git+ssh:// sync.target takes a bound under %s", domain.MinSyncInterval)
+	}
+	return err
 }
 
 // checkReleasePolicy is checkSyncPolicy's half for sync.allow_release: a
