@@ -3642,7 +3642,7 @@ its own facts passes every check, and its age is how that shows.</p>
 <h3 id="through-a-proxy">Through a proxy<a class="headerlink" href="#through-a-proxy" title="Permanent link">&para;</a></h3>
 <p><code>state publish</code>, <code>state ls</code> and <code>state facts</code>, like <code>fleet ls</code>, take <code>--proxy</code>:
 the target is reached only through the proxies named, <code>socks5h://</code>,
-<code>socks5://</code> or <code>http://</code>, tried in order and never directly, as a machine's
+<code>socks5://</code>, <code>http://</code> or <code>https://</code>, tried in order and never directly, as a machine's
 <code>sync.proxy</code> is. An authority has no secret state to name a login in, so
 <code>--proxy-credentials-file</code> names a file holding <code>user:password</code> for the
 <code>--proxy</code> at the same position, read as <code>--credentials-file</code> is: a

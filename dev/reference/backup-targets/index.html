@@ -2818,11 +2818,21 @@ and the store sees only the proxy's address:</p>
 morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.proxy<span class="o">=</span>socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
 </code></pre></div>
 <ul>
-<li><strong>Schemes.</strong> <code>socks5h://</code>, <code>socks5://</code> and <code>http://</code> (CONNECT). With SOCKS,
-  the store's name is resolved by the proxy, so it is never looked up on the
-  machine; <code>socks5h</code> says so. A proxy URL carrying a login is refused, because
-  the URL is stored in plain text: name a secret holding <code>user:password</code> with
-  <code>--proxy-credentials</code>, once per <code>--proxy</code>, in the same order.</li>
+<li><strong>Schemes.</strong> <code>socks5h://</code>, <code>socks5://</code>, <code>http://</code> (CONNECT) and <code>https://</code>
+  (CONNECT over TLS to the proxy). With SOCKS, the store's name is resolved by
+  the proxy, so it is never looked up on the machine; <code>socks5h</code> says so. A
+  proxy URL carrying a login is refused, because the URL is stored in plain
+  text: name a secret holding <code>user:password</code> with <code>--proxy-credentials</code>, once
+  per <code>--proxy</code>, in the same order.</li>
+<li><strong>A login the network can't read.</strong> SOCKS and <code>http://</code> send the proxy's
+  login, and the name of the store, readable to anyone on the path. With
+  <code>https://proxy.example.org:443</code>, morzer opens TLS to the proxy first and
+  sends both inside it. The proxy's certificate must be valid for its name
+  against the system's roots, as the store's is; there is no switch to skip
+  that. A proxy whose TLS fails counts as one that refused, and the next is
+  tried. Write <code>https://</code> only for a proxy that serves TLS, and <code>http://</code>
+  only for one that doesn't: <code>http://</code> written for a TLS proxy sends the
+  login in the clear before the proxy hangs up.</li>
 <li><strong>Several proxies.</strong> Each new connection tries them in order and keeps the
   first that carries it. The next one is tried only before a request has gone
   out: when the proxy isn't there or refuses, when it can't reach the store,
