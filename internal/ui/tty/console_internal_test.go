@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -24,7 +25,7 @@ import (
 )
 
 // The console's model, driven by its messages with no terminal and no timer:
-// RFC 0073 §6, T01–T04, T06, T07, T09 and T10. Reads are started by the
+// RFC 0073 §6, T01–T04, T06, T07 and T09–T11. Reads are started by the
 // model and counted there, so what these assert about in-flight reads holds
 // without any read running.
 
@@ -39,6 +40,11 @@ func fakeReads() ConsoleReads {
 		Releases: func(context.Context, string) ([]ops.ReleaseEntry, error) { return nil, nil },
 		Backups:  func(context.Context, string) ([]ports.BackupRef, error) { return nil, nil },
 		History:  func(context.Context, string) (ops.History, error) { return ops.History{}, nil },
+		Services: func(context.Context, string) ([]ports.ServiceState, error) { return nil, nil },
+		Logs:     func(context.Context, string) (string, error) { return "", nil },
+		Doctor:   func(context.Context, string) (ops.DoctorReport, error) { return ops.DoctorReport{}, nil },
+		Config:   func(context.Context, string) (ConsoleConfig, error) { return ConsoleConfig{}, nil },
+		Sync:     func(context.Context, string) (ops.SyncStatusReport, error) { return ops.SyncStatusReport{}, nil },
 	}
 }
 
@@ -545,4 +551,229 @@ func TestAnErrorOverSeveralLinesStaysOnItsRow(t *testing.T) {
 	answer(m, panelOverview, nil, errors.New("first line\nsecond line"))
 	assertFits(t, m)
 	assert.Contains(t, shown(m), "first line second line")
+}
+
+// shownAsTheCommand asserts every line the registered view draws for report at
+// width is on the console's screen: what the command prints on a terminal that
+// wide (T06).
+func shownAsTheCommand(t *testing.T, m *consoleModel, th *theme.Theme, width int, report any) {
+	t.Helper()
+	buf := &sizedBuffer{width: width}
+	require.NoError(t, ui.Render(buf, ui.ModeRich, th, report))
+	require.NotEmpty(t, strings.TrimSpace(buf.String()), "%T draws nothing, so nothing is compared", report)
+	s := shown(m)
+	for _, line := range strings.Split(ansi.Strip(buf.String()), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			assert.Contains(t, s, line, "%T", report)
+		}
+	}
+}
+
+func TestEveryP2PanelShowsWhatItsCommandShows(t *testing.T) {
+	th := theme.New(false, true)
+	const width = 160 - consoleList - 3
+	m := newTestConsole(t, 160, 60, th)
+	listed(m, entries("demo"), nil)
+
+	services := []ports.ServiceState{
+		{Name: "app", Container: "demo-app-1", State: "running", Health: "unhealthy", Image: "registry.example/demo/app:2.4.0"},
+		{Name: "db", Container: "demo-db-1", State: "exited", Status: "Exited (1) 3 minutes ago"},
+	}
+	m.key("5")
+	answer(m, panelServices, services, nil)
+	shownAsTheCommand(t, m, th, width, services)
+
+	doctor := ops.DoctorReport{
+		Results: []events.CheckResult{
+			{ID: "runtime.services", Category: "runtime", Description: "services are running",
+				Status: events.CheckFail, Message: "db is not running", Remedy: "morzer start"},
+			{ID: "config.drift", Category: "config", Description: "configuration matches the release",
+				Status: events.CheckWarn, Message: "application.yaml differs"},
+		},
+		Worst:  events.CheckFail,
+		NotRun: []string{"release.update-available", "manager.version"},
+	}
+	doctor.Summary.Fail, doctor.Summary.Warn = 1, 1
+	m.key("7")
+	m.key("r")
+	answer(m, panelDoctor, doctor, nil)
+	shownAsTheCommand(t, m, th, width, doctor)
+	assert.Contains(t, shown(m), "not run here: release.update-available, manager.version; `morzer doctor` runs them")
+
+	config := ConsoleConfig{
+		Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{{Name: "log_level", Value: "debug", Source: "set"}}},
+		Settings:   ops.SettingsReport{Settings: []ops.SettingEntry{{Name: "update.channel", Value: "stable"}}},
+		Drift: ops.ConfigDiffReport{Release: "2.4.0", Targets: 1, Redacted: true, Drift: []ops.TargetDiff{
+			{Target: "/etc/demo/application.yaml", Diff: "--- a\n+++ b\n-level: info\n+level: debug\n"},
+		}},
+	}
+	m.key("8")
+	answer(m, panelConfig, config, nil)
+	for _, report := range []any{config.Drift, config.Parameters, config.Settings} {
+		shownAsTheCommand(t, m, th, width, report)
+	}
+	s := shown(m)
+	drift, parameter := strings.Index(s, "+level: debug"), strings.Index(s, "log_level")
+	require.True(t, drift >= 0 && parameter >= 0)
+	assert.Less(t, drift, parameter, "the drift, which is the finding, comes first")
+
+	sync := ops.SyncStatusReport{Enabled: true, Target: "s3://acme-state/demo", Interval: "15m0s",
+		LastReached: domain.NewTime(consoleClock)}
+	m.key("9")
+	answer(m, panelSync, sync, nil)
+	shownAsTheCommand(t, m, th, width, sync)
+	assert.Contains(t, shown(m), "target:      s3://acme-state/demo", "as `sync status` prints it")
+
+	// A log is shown as `logs` prints it, less what could drive the
+	// terminal (T09).
+	m.key("6")
+	m.key("r")
+	answer(m, panelLogs, "app-1  | started\x1b]0;owned\x07\nbatch-1  | \x1b[2Jdone\n", nil)
+	s = shown(m)
+	assert.Contains(t, s, "app-1  | started")
+	assert.Contains(t, s, "batch-1  | done")
+	assert.NotContains(t, m.View(), "\x1b]0;")
+	assert.NotContains(t, m.View(), "\x1b[2J")
+	assertFits(t, m)
+
+	answer(m, panelLogs, "", nil)
+	assert.Contains(t, shown(m), "no lines in the log", "an empty log is not an unread one")
+}
+
+// TestDoctorAndTheLogsRunOnlyWhenAskedFor is T11: opening the panel, the
+// ticks and a selection never run them; r with the panel shown does, once.
+func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo", "wiki"), nil)
+
+	for _, tc := range []struct {
+		key  string
+		kind panelKind
+		says string
+	}{
+		{"7", panelDoctor, "not run: r runs doctor here"},
+		{"6", panelLogs, "not read: r reads the end of each service's log"},
+	} {
+		m.key(tc.key)
+		o := func() *observation { return m.peek(panelKey{m.selected, tc.kind}) }
+		for range 3 {
+			m.Update(consoleTickMsg(consoleClock))
+		}
+		m.key("j")
+		m.key("enter")
+		m.key("k")
+		m.key("enter")
+		assert.True(t, o().tried.IsZero(), "%s ran before it was asked for", panelNames[tc.kind])
+		assert.Contains(t, shown(m), tc.says)
+
+		m.key("r")
+		require.True(t, o().pending, "r with the panel shown runs it")
+		answer(m, tc.kind, ops.DoctorReport{}, nil)
+		asked := o().tried
+		for range 3 {
+			m.Update(consoleTickMsg(consoleClock.Add(time.Hour)))
+		}
+		assert.False(t, o().pending, "a tick ran %s again", panelNames[tc.kind])
+		assert.Equal(t, asked, o().tried)
+	}
+
+	// Doctor's probes are bounded at thirty seconds each, so its read is
+	// given longer than a local read is.
+	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelLogs: consoleTimeout} {
+		b := newTestConsole(t, 120, 40, nil)
+		listed(b, entries("demo"), nil)
+		b.key(fmt.Sprint(int(kind) + 1))
+		b.key("r")
+		assert.Equal(t, bound, b.peek(panelKey{"demo", kind}).bound, panelNames[kind])
+	}
+}
+
+// Nine tabs do not fit a narrow pane on one row; none is cut off.
+func TestEveryTabIsOnScreenAtTheNarrowestWidth(t *testing.T) {
+	m := newTestConsole(t, consoleMinW, consoleMinH, nil)
+	listed(m, entries("demo"), nil)
+	m.key("enter")
+	s := shown(m)
+	for i, name := range panelNames {
+		assert.Contains(t, s, fmt.Sprintf("%d %s", i+1, name))
+	}
+	assertFits(t, m)
+}
+
+// Each P2 panel is read through its own read function, for the installation
+// shown, and nothing else answers for it.
+func TestEachP2PanelIsReadThroughItsOwnRead(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	asked := map[panelKind]string{}
+	m.reads.Services = func(_ context.Context, p string) ([]ports.ServiceState, error) {
+		asked[panelServices] = p
+		return []ports.ServiceState{{Name: "app"}}, nil
+	}
+	m.reads.Logs = func(_ context.Context, p string) (string, error) {
+		asked[panelLogs] = p
+		return "app-1  | up", nil
+	}
+	m.reads.Doctor = func(_ context.Context, p string) (ops.DoctorReport, error) {
+		asked[panelDoctor] = p
+		return ops.DoctorReport{NotRun: []string{"manager.version"}}, nil
+	}
+	m.reads.Config = func(_ context.Context, p string) (ConsoleConfig, error) {
+		asked[panelConfig] = p
+		return ConsoleConfig{Drift: ops.ConfigDiffReport{Release: "2.4.0"}}, nil
+	}
+	m.reads.Sync = func(_ context.Context, p string) (ops.SyncStatusReport, error) {
+		asked[panelSync] = p
+		return ops.SyncStatusReport{Target: "s3://acme-state/demo"}, nil
+	}
+	want := map[panelKind]any{
+		panelServices: []ports.ServiceState{{Name: "app"}},
+		panelLogs:     "app-1  | up",
+		panelDoctor:   ops.DoctorReport{NotRun: []string{"manager.version"}},
+		panelConfig:   ConsoleConfig{Drift: ops.ConfigDiffReport{Release: "2.4.0"}},
+		panelSync:     ops.SyncStatusReport{Target: "s3://acme-state/demo"},
+	}
+	for kind, value := range want {
+		batch, ok := m.readPanel(kind)().(tea.BatchMsg)
+		require.True(t, ok)
+		msg, ok := batch[0]().(panelMsg)
+		require.True(t, ok)
+		require.NoError(t, msg.err)
+		assert.Equal(t, value, msg.value, panelNames[kind])
+		assert.Equal(t, "demo", asked[kind], panelNames[kind])
+		m.Update(msg)
+	}
+}
+
+// Doctor's read is given its own bound, by the clock as well as on the
+// observation: its context's deadline, and the expiry that gives back its
+// place, both come two minutes after it starts (and ten seconds after that).
+func TestDoctorsReadRunsAgainstItsOwnBound(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newTestConsole(t, 120, 30, nil)
+		listed(m, entries("demo"), nil)
+		never := make(chan struct{})
+		defer close(never)
+		deadline := make(chan time.Time, 1)
+		m.reads.Doctor = func(ctx context.Context, _ string) (ops.DoctorReport, error) {
+			at, _ := ctx.Deadline()
+			deadline <- at
+			<-never
+			return ops.DoctorReport{}, nil
+		}
+
+		start := time.Now()
+		batch, ok := m.readPanel(panelDoctor)().(tea.BatchMsg)
+		require.True(t, ok)
+		got := make(chan tea.Msg, len(batch))
+		for _, cmd := range batch {
+			go func() { got <- cmd() }()
+		}
+		assert.Equal(t, consoleDoctor, (<-deadline).Sub(start))
+		expired := <-got
+		assert.Equal(t, consoleDoctor+consoleGrace, time.Since(start))
+		m.panel = panelDoctor
+		m.Update(expired)
+		assert.Contains(t, shown(m), "no answer in 2m10s")
+	})
 }

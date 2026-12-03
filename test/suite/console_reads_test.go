@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/render/gotemplate"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -145,20 +147,41 @@ func (m *host) readOnlyFor(product string, w *writes) *ops.Deps {
 	d.Runtime = readOnlyRuntime{w, m.Runtime}
 	d.Backup = readOnlyBackup{w, fakes.NewBackup()}
 	d.Health = fakes.NewHealth()
+	d.Redactor = logging.NewRedactor()
+	d.Renderer = gotemplate.New()
 	// Decision 24: no console read fetches, or reaches a target, the
 	// manager feed or a notifier. Each is present, so a nil check does not
 	// hide a call, and any call panics with the port's name in the trace.
 	d.Source = struct{ ports.ReleaseSource }{}
 	d.Targets = struct{ ports.BackupTarget }{}
+	d.Objects = struct{ ports.ObjectStore }{}
 	d.ManagerFeed = struct{ ports.ManagerFeed }{}
 	d.Notifier = struct{ ports.Notifier }{}
 	return &d
+}
+
+// reachesEverything gives product's installation every setting that makes
+// `doctor` reach off the machine: a backup target, a git sync target, and the
+// release and manager checks on. Without them the checks that call those ports
+// return before calling, and leaving them out would prove nothing.
+func (m *host) reachesEverything(product string) {
+	m.t.Helper()
+	ctx := context.Background()
+	store := state.New(domain.PathsUnder(m.Root, product))
+	inst, err := store.LoadInstallation(ctx)
+	require.NoError(m.t, err)
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "s3://backups.example.invalid/" + product}}
+	inst.Sync.Target = "git+ssh://git@git.example.invalid/acme/fleet.git"
+	inst.Update.Check = true
+	inst.Update.ManagerCheck = true
+	require.NoError(m.t, store.SaveInstallation(ctx, inst))
 }
 
 func TestTheConsolesReadsWriteNothing(t *testing.T) {
 	m := newHost(t, "demo", "wiki", "bare")
 	m.install("demo", 18081)
 	m.install("wiki", 18082)
+	m.reachesEverything("demo")
 	m.Runtime.Running = map[string]int{"demo": 1}
 	m.Runtime.Total = map[string]int{"demo": 2, "wiki": 1}
 	ctx := context.Background()
@@ -181,8 +204,67 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 		require.NoError(t, err, product)
 		_, err = ops.ListHistory(ctx, d, 20)
 		require.NoError(t, err, product)
+
+		// P2's. An installation with no release has no services, logs
+		// or configuration to read, and says so; what matters for it
+		// is that nothing was written or reached on the way.
+		installed := product != "bare"
+		check := func(err error) {
+			if installed {
+				require.NoError(t, err, product)
+			}
+		}
+		_, err = ops.ListServices(ctx, d)
+		check(err)
+		_, err = ops.LogTail(ctx, d, 100)
+		check(err)
+		_, err = ops.ConfigList(ctx, d)
+		check(err)
+		_, err = ops.ListSettings(ctx, d)
+		require.NoError(t, err, product)
+		_, err = ops.ConfigDiff(ctx, d)
+		check(err)
+		_, err = ops.SyncStatus(ctx, d)
+		require.NoError(t, err, product)
+		report, err := ops.LocalDoctor(ctx, d)
+		require.NoError(t, err, product)
+		if product == "demo" {
+			assert.Subset(t, report.NotRun, []string{
+				"release.update-available", "manager.version",
+				"backup.target-reachable", "backup.target-freshness",
+				"backup.attestations-pushed", "network.sync_repository",
+			})
+		}
 	}
 	assert.Empty(t, w.seen(), "a read attempted a write")
+}
+
+// The console's logs panel shows only what is scrubbed (RFC 0073 decision 10,
+// T09): a secret value a service logs never reaches it, and a log that cannot
+// be scrubbed is not shown at all.
+func TestTheConsolesLogTailIsScrubbedOrNotShown(t *testing.T) {
+	const canary = "console-canary-4b1e9a"
+	m := newHost(t, "demo")
+	m.install("demo", 18081)
+	m.Runtime.LogOutput = "app-1  | connecting with " + canary + "\n"
+	ctx := context.Background()
+
+	d := m.readOnlyFor("demo", &writes{})
+	secrets := fakes.NewSecretStore()
+	require.NoError(t, secrets.Set(ctx, "db_password", domain.NewSecret(canary)))
+	d.Secrets = secrets
+
+	text, err := ops.LogTail(ctx, d, 100)
+	require.NoError(t, err)
+	assert.Contains(t, text, "app-1  | connecting with ")
+	assert.NotContains(t, text, canary)
+	assert.Equal(t, []ports.LogOptions{{Tail: 100}}, m.Runtime.LogRequests, "a bounded tail, not followed")
+
+	secrets.Fail["Load"] = errors.New("the age identity is missing")
+	text, err = ops.LogTail(ctx, d, 100)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot be scrubbed")
+	assert.Empty(t, text)
 }
 
 // TestTheConsolesReadsRunTogether is decision 5's premise: once each product's
