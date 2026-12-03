@@ -132,3 +132,26 @@ evidence: internal/ui/views/history.go:43-46
 action: decided
 proposal: UNLISTED — a registered view's hints about its command's flags are shown in the console as the command shows them, under decision 20
 ```
+
+## Review of #516, 2026-12-03
+
+The RFC's first review added decisions 22 to 24 (`b7eea184`), merged into
+this branch at `096ed077`. The build follows each, so none is a departure:
+
+- **22.** The backups read attaches the backup engine on every read, on a
+  copy of the product's dependencies, as `backup list` does. The first build
+  attached it once at wiring, so an installation first read before its first
+  release kept saying "no release is installed" after one landed; the PTY test
+  now installs a release under an open console and sees the panel list.
+  Status keeps the engine attached at wiring, as `status --watch` does.
+- **23.** A read gives back its place among the four ten seconds past its
+  deadline and keeps its panel's in-flight mark until it returns. The model
+  test expires a stuck status read, sees the freed place serve the panel on
+  screen, and sees the status not asked again.
+- **24.** No console read fetches. The ops-level test now hands the reads a
+  release source, a backup target, a manager feed and a notifier that panic if
+  called, and they are not called.
+
+The same pass made `View` change nothing: it read panels through a helper
+that stored an empty observation, and clamped the scroll offset while
+drawing. Both now happen in `Update`.

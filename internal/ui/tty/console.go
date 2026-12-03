@@ -47,7 +47,8 @@ const (
 	consoleTick    = 2 * time.Second  // the selected installation's status, as Watch
 	consoleSlow    = 10 * time.Second // the inventory, and a visible list panel
 	consoleTimeout = 10 * time.Second // one read
-	consoleReads   = 4                // at most this many reads at once
+	consoleGrace   = 10 * time.Second // past its deadline, a read gives back its place
+	consoleMaxRead = 4                // at most this many reads at once
 	consoleList    = 26               // the installation list's width
 	consoleWide    = 100              // two panes from this width
 	consoleMinW    = 60
@@ -95,6 +96,7 @@ type observation struct {
 	err     error
 	tried   time.Time
 	pending bool
+	slot    int
 }
 
 type panelKey struct {
@@ -131,18 +133,27 @@ type consoleModel struct {
 	scroll   int
 	panels   map[panelKey]*observation
 	ids      map[string]string
-	inFlight int
+	// slots are the reads counted against the four, by number. A read
+	// leaves when it returns, or when it outlives its deadline by
+	// consoleGrace (decision 23).
+	slots    map[int]bool
+	nextSlot int
 }
 
 type consoleTickMsg time.Time
 
+// slotExpiredMsg says a read has outlived its deadline by consoleGrace.
+type slotExpiredMsg int
+
 type inventoryMsg struct {
+	slot    int
 	entries []ops.InstallationEntry
 	err     error
 	at      time.Time
 }
 
 type panelMsg struct {
+	slot  int
 	key   panelKey
 	gen   int
 	value any
@@ -159,6 +170,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		reads:  opts.Reads,
 		now:    time.Now,
 		panels: map[panelKey]*observation{},
+		slots:  map[int]bool{},
 		ids:    map[string]string{},
 	}
 	if opts.Select != "" {
@@ -177,24 +189,31 @@ func (m *consoleModel) tick() tea.Cmd {
 }
 
 // start runs one read off the update loop, unless that read is already in
-// flight or four are. A read that ignores its deadline keeps its slot until it
-// returns, so a wedged daemon is never asked twice.
-func (m *consoleModel) start(o *observation, read func() tea.Msg) tea.Cmd {
-	if o.pending || m.inFlight >= consoleReads {
+// flight or four are. A read that ignores its deadline keeps its panel's
+// in-flight mark until it returns, so a wedged daemon is never asked twice,
+// but gives back its place among the four consoleGrace after the deadline, so
+// four of them cannot stop every other read (decision 23).
+func (m *consoleModel) start(o *observation, read func(slot int) tea.Msg) tea.Cmd {
+	if o.pending || len(m.slots) >= consoleMaxRead {
 		return nil
 	}
-	o.pending, o.tried = true, m.now()
-	m.inFlight++
-	return read
+	m.nextSlot++
+	slot := m.nextSlot
+	m.slots[slot] = true
+	o.pending, o.tried, o.slot = true, m.now(), slot
+	return tea.Batch(
+		func() tea.Msg { return read(slot) },
+		tea.Tick(consoleTimeout+consoleGrace, func(time.Time) tea.Msg { return slotExpiredMsg(slot) }),
+	)
 }
 
 func (m *consoleModel) readInventory() tea.Cmd {
-	ctx := m.ctx
-	return m.start(&m.inventory, func() tea.Msg {
+	ctx, read := m.ctx, m.reads.Inventory
+	return m.start(&m.inventory, func(slot int) tea.Msg {
 		c, cancel := context.WithTimeout(ctx, consoleTimeout)
 		defer cancel()
-		entries, err := m.reads.Inventory(c)
-		return inventoryMsg{entries: entries, err: err, at: time.Now()}
+		entries, err := read(c)
+		return inventoryMsg{slot: slot, entries: entries, err: err, at: time.Now()}
 	})
 }
 
@@ -214,7 +233,7 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 	}
 	k := panelKey{m.selected, kind}
 	ctx, gen, reads := m.selCtx, m.gen, m.reads
-	return m.start(m.observation(k), func() tea.Msg {
+	return m.start(m.observation(k), func(slot int) tea.Msg {
 		c, cancel := context.WithTimeout(ctx, consoleTimeout)
 		defer cancel()
 		var (
@@ -231,7 +250,7 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 		case panelHistory:
 			v, err = reads.History(c, k.product)
 		}
-		return panelMsg{key: k, gen: gen, value: v, err: err, at: time.Now()}
+		return panelMsg{slot: slot, key: k, gen: gen, value: v, err: err, at: time.Now()}
 	})
 }
 
@@ -279,8 +298,12 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
+	case slotExpiredMsg:
+		delete(m.slots, int(msg))
+		return m, nil
+
 	case inventoryMsg:
-		m.inFlight--
+		delete(m.slots, msg.slot)
 		m.inventory.pending = false
 		if msg.err != nil {
 			m.inventory.err = msg.err
@@ -295,7 +318,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case panelMsg:
-		m.inFlight--
+		delete(m.slots, msg.slot)
 		o := m.observation(msg.key)
 		o.pending = false
 		if msg.gen != m.gen {
@@ -385,7 +408,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 			step = -1
 		}
 		if m.panelFoc {
-			m.scroll = max(0, m.scroll+step)
+			m.scroll = max(0, min(len(m.panelBody(m.panelWidth()))-1, m.scroll+step))
 			return nil
 		}
 		if len(m.entries) == 0 {
@@ -413,7 +436,7 @@ func (m *consoleModel) View() string {
 		body = fit(m.helpLines(), m.width, bodyH)
 	case m.wide():
 		left := fit(m.listLines(), consoleList, bodyH)
-		right := fit(m.panelLines(m.width-consoleList-3), m.width-consoleList-3, bodyH)
+		right := fit(m.panelLines(m.panelWidth()), m.panelWidth(), bodyH)
 		body = make([]string, bodyH)
 		for i := range body {
 			body[i] = left[i] + " " + t.Dim("│") + " " + right[i]
@@ -488,19 +511,40 @@ func (m *consoleModel) panelLines(width int) []string {
 	}
 	lines := []string{t.Bold(clean(m.selected)), strings.Join(tabs, "  ")}
 
-	o := m.observation(panelKey{m.selected, m.panel})
-	lines = append(lines, m.freshness(o), "")
+	lines = append(lines, m.freshness(m.peek(panelKey{m.selected, m.panel})), "")
+	body := m.panelBody(width)
+	return append(lines, body[min(m.scroll, max(0, len(body)-1)):]...)
+}
+
+// panelBody is the selected panel's report, drawn by its registered view at
+// the pane's width, or nothing before its first good read.
+func (m *consoleModel) panelBody(width int) []string {
+	o := m.peek(panelKey{m.selected, m.panel})
 	if o.value == nil {
-		return lines
+		return nil
 	}
-	var buf sizedBuffer
-	buf.width = width
-	if err := ui.Render(&buf, ui.ModeRich, t, o.value); err != nil {
-		return append(lines, t.Fail(err.Error()))
+	buf := &sizedBuffer{width: width}
+	if err := ui.Render(buf, ui.ModeRich, m.theme, o.value); err != nil {
+		return []string{m.theme.Fail(err.Error())}
 	}
-	rendered := strings.Split(strings.TrimRight(clean(buf.String()), "\n"), "\n")
-	m.scroll = min(m.scroll, max(0, len(rendered)-1))
-	return append(lines, rendered[m.scroll:]...)
+	return strings.Split(strings.TrimRight(clean(buf.String()), "\n"), "\n")
+}
+
+// peek is a panel's observation for drawing: never stored, so View changes
+// nothing it reads.
+func (m *consoleModel) peek(k panelKey) *observation {
+	if o, ok := m.panels[k]; ok {
+		return o
+	}
+	return &observation{}
+}
+
+// panelWidth is how wide the panel is drawn on this terminal.
+func (m *consoleModel) panelWidth() int {
+	if m.wide() {
+		return m.width - consoleList - 3
+	}
+	return m.width
 }
 
 // freshness says how old a panel is, and why, so a failed read never looks like

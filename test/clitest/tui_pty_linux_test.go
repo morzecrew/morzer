@@ -21,6 +21,8 @@ import (
 
 	"github.com/morzecrew/morzer/internal/cli"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/state"
+	"github.com/morzecrew/morzer/internal/release"
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/test/clitest"
 )
@@ -83,15 +85,39 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 
 // TestABackupsPanelWithNoReleaseSaysSo is decision 7: a backup list that could
 // not be read is not an empty one. `backup list` refuses before the first
-// release, and the panel says what it says.
+// release, and the panel says what it says -- until a release lands, when the
+// next read attaches the engine again and lists (decision 22).
 func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	r := withoutARelease(t)
 	console := openConsole(t, r.Root)
 	console.waitFor(t, "1 Overview")
 	console.press(t, "3")
 	console.waitFor(t, "could not read: no release is installed")
+
+	installRelease(t, r)
+	console.press(t, "r")
+	console.waitFor(t, "no backups")
 	console.press(t, "q")
 	assert.Equal(t, 0, console.exit(t))
+}
+
+// installRelease puts the bundle in demo's release store and records it as
+// current, as a finished update leaves them, without running anything.
+func installRelease(t *testing.T, r *clitest.Runner) {
+	t.Helper()
+	paths := domain.PathsUnder(r.Root, "demo")
+	root := filepath.Join(paths.ReleasesDir(), "1.2.0")
+	require.NoError(t, os.MkdirAll(paths.ReleasesDir(), 0o755))
+	require.NoError(t, os.CopyFS(root, os.DirFS(r.Bundle)))
+	rel, err := release.Load(root)
+	require.NoError(t, err)
+	require.NoError(t, state.New(paths).SetCurrentRelease(context.Background(), domain.ReleaseRecord{
+		SchemaVersion: domain.InstallationSchemaVersion,
+		Name:          rel.Name(),
+		Version:       rel.Version(),
+		Digest:        rel.Digest,
+		Root:          rel.Root,
+	}))
 }
 
 type consoleRun struct {

@@ -91,9 +91,6 @@ type consoleScopes struct {
 type consoleScope struct {
 	deps *ops.Deps
 	id   string
-	// backupErr is why the backup engine could not be attached, which is
-	// what `backup list` would have said.
-	backupErr error
 }
 
 func newConsoleScopes(a *App) *consoleScopes {
@@ -153,10 +150,11 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			if err != nil {
 				return nil, err
 			}
-			if s.deps.Backup == nil {
-				return nil, s.backupErr
+			engine, err := c.backupEngine(ctx, s)
+			if err != nil {
+				return nil, err
 			}
-			return s.deps.Backup.List(ctx)
+			return engine.List(ctx)
 		},
 		History: func(ctx context.Context, product string) (ops.History, error) {
 			s, err := c.scope(ctx, product, false)
@@ -166,6 +164,25 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			return ops.ListHistory(ctx, s.deps, defaultHistoryLimit)
 		},
 	}
+}
+
+// backupEngine attaches a backup engine for one backups read, as `backup list`
+// does before every listing (RFC 0073 decision 22): attached once, an
+// installation that had no release when it was first read would say so after
+// its first release landed. Attached to a copy of the scope's dependencies, so
+// a status read holding the scope never sees its engine replaced.
+func (c *consoleScopes) backupEngine(ctx context.Context, s *consoleScope) (ports.BackupEngine, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	a := c.app
+	saved := a.Deps
+	defer func() { a.Deps = saved }()
+	d := *s.deps
+	a.Deps = &d
+	if err := a.attachBackupEngine(ctx); err != nil {
+		return nil, err
+	}
+	return d.Backup, nil
 }
 
 // scope returns product's dependencies, building them the first time and when
@@ -190,7 +207,9 @@ func (c *consoleScopes) scope(ctx context.Context, product string, rebuild bool)
 	// Named by the inventory, so the several-installations refusal --
 	// which is about an operator who named none -- does not apply.
 	s.deps.ProductNamed = true
-	s.backupErr = a.attachBackupEngine(ctx)
+	// For status's last backup, as `status` attaches it, and tolerated as
+	// `status` tolerates it. The backups panel attaches its own per read.
+	_ = a.attachBackupEngine(ctx)
 	if inst, err := s.deps.State.LoadInstallation(ctx); err == nil {
 		s.id = inst.ID
 	}

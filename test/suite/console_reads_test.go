@@ -145,6 +145,13 @@ func (m *host) readOnlyFor(product string, w *writes) *ops.Deps {
 	d.Runtime = readOnlyRuntime{w, m.Runtime}
 	d.Backup = readOnlyBackup{w, fakes.NewBackup()}
 	d.Health = fakes.NewHealth()
+	// Decision 24: no console read fetches, or reaches a target, the
+	// manager feed or a notifier. Each is present, so a nil check does not
+	// hide a call, and any call panics with the port's name in the trace.
+	d.Source = struct{ ports.ReleaseSource }{}
+	d.Targets = struct{ ports.BackupTarget }{}
+	d.ManagerFeed = struct{ ports.ManagerFeed }{}
+	d.Notifier = struct{ ports.Notifier }{}
 	return &d
 }
 

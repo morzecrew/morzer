@@ -64,12 +64,13 @@ func entries(products ...string) []ops.InstallationEntry {
 // listed starts the inventory read, as Init does, and lands its answer.
 func listed(m *consoleModel, es []ops.InstallationEntry, err error) {
 	m.readInventory()
-	m.Update(inventoryMsg{entries: es, err: err, at: consoleClock})
+	m.Update(inventoryMsg{slot: m.inventory.slot, entries: es, err: err, at: consoleClock})
 }
 
 // answer lands a read the model started for the selected installation.
 func answer(m *consoleModel, kind panelKind, v any, err error) {
-	m.Update(panelMsg{key: panelKey{m.selected, kind}, gen: m.gen, value: v, err: err, at: consoleClock})
+	k := panelKey{m.selected, kind}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: v, err: err, at: consoleClock})
 }
 
 func shown(m *consoleModel) string { return ansi.Strip(m.View()) }
@@ -155,7 +156,7 @@ func TestALateReadForTheLastInstallationNeverReplacesTheCurrentOne(t *testing.T)
 	require.Equal(t, "beta", m.selected)
 	answer(m, panelOverview, ops.Status{Product: "beta", InstallationID: "inst_beta"}, nil)
 
-	m.Update(panelMsg{key: panelKey{"alpha", panelOverview}, gen: lateGen,
+	m.Update(panelMsg{slot: alphaRead.slot, key: panelKey{"alpha", panelOverview}, gen: lateGen,
 		value: ops.Status{Product: "alpha", InstallationID: "inst_alpha"}, at: consoleClock})
 
 	s := shown(m)
@@ -185,21 +186,38 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	status := m.observation(panelKey{"demo", panelOverview})
 	require.True(t, status.pending)
-	before := m.inFlight
+	before := len(m.slots)
 
 	for range 3 {
 		m.Update(consoleTickMsg(consoleClock))
 	}
-	assert.Equal(t, before, m.inFlight, "ticks while the status read is out start nothing")
+	assert.Equal(t, before, len(m.slots), "ticks while the status read is out start nothing")
 	m.key("r")
-	assert.Equal(t, before+1, m.inFlight, "r reads the inventory again, and not the status")
+	assert.Equal(t, before+1, len(m.slots), "r reads the inventory again, and not the status")
 
 	m.key("2")
 	m.key("3")
-	assert.Equal(t, 4, m.inFlight)
+	assert.Len(t, m.slots, 4)
 	m.key("4")
-	assert.Equal(t, 4, m.inFlight, "a fifth read waits")
+	assert.Len(t, m.slots, 4, "a fifth read waits")
 	assert.False(t, m.observation(panelKey{"demo", panelHistory}).pending)
+
+	// The status read never returns. Past its deadline and the grace it
+	// gives back its place, and nothing asks the runtime a second time.
+	stuck := status.slot
+	m.Update(slotExpiredMsg(stuck))
+	assert.Len(t, m.slots, 3)
+	assert.True(t, status.pending, "the panel still waits for its own read")
+	m.Update(consoleTickMsg(consoleClock))
+	assert.Len(t, m.slots, 4, "the freed place serves the history panel on screen")
+	assert.True(t, m.observation(panelKey{"demo", panelHistory}).pending)
+	assert.Equal(t, stuck, status.slot, "and the status is not asked again")
+
+	// When the abandoned read does return, it is recorded and counted once.
+	m.Update(panelMsg{slot: stuck, key: panelKey{"demo", panelOverview}, gen: m.gen,
+		value: ops.Status{Product: "demo", InstallationID: "inst_demo"}, at: consoleClock})
+	assert.Len(t, m.slots, 4)
+	assert.False(t, status.pending)
 }
 
 func TestAPanelShowsWhatTheCommandShows(t *testing.T) {
