@@ -155,3 +155,29 @@ this branch at `096ed077`. The build follows each, so none is a departure:
 The same pass made `View` change nothing: it read panels through a helper
 that stored an empty observation, and clamped the scroll offset while
 drawing. Both now happen in `Update`.
+
+## Sabotage sweep, 2026-12-03
+
+Thirty-one mutants at `24bf08df`, each built before it was tested; three
+that did not apply or compile were rewritten and run again at `39240421`.
+Twenty-nine are killed. Three survived the first pass and now have tests:
+a panel drawn at a default width instead of the pane's (a narrow terminal
+now lays a long problem out for the pane), the timer that gives a stuck
+read's place back (the model now waits for the expiry itself), and `View`
+storing an observation (a re-created installation's dropped panel stays
+dropped after drawing).
+
+Two survive, and why:
+
+- **Putting `a.Deps` back after wiring a product.** After the console only
+  `closeSources` reads it (`internal/cli/root.go:438-453`), the release
+  source is the same object across a rewire, and no console read opens a
+  backup target, so nothing a test can observe changes. Kept: it is what
+  keeps every later reader of the App on the installation the command
+  resolved.
+- **Wiring a product again when its installation ID changes.** The state is
+  read afresh through the old scope, so the new installation's status shows
+  either way. What the rewire changes is the runtime and the notifiers chosen
+  from the installation at wiring, which only a re-created installation on
+  another runtime would show; no fixture here varies the runtime cheaply.
+  Kept, as §5.3 asks.
