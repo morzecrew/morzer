@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -278,5 +279,191 @@ func TestAnUnreadableInstallationLeavesNoTargetReadDirect(t *testing.T) {
 		_, err := ops.ListRemote(ctx, bare.Deps, ops.TargetOptions{URL: "s3://fleet/backups", Credentials: file})
 		require.NoError(t, err)
 		assert.Empty(t, store.Routes)
+	})
+}
+
+// targetToReroute is a proxied harness with two s3 targets: the first added
+// with credentials, --prefix-only and a proxy with its login, the second direct.
+func targetToReroute(t *testing.T) (*harness, *fakes.BackupTarget) {
+	t.Helper()
+	ctx := context.Background()
+	h, fake := proxiedHarness(t)
+	require.NoError(t, h.Deps.Secrets.Set(ctx, "proxy_login", domain.NewSecret("relay:pw")))
+	require.NoError(t, h.Deps.Secrets.Set(ctx, "fleet_s3",
+		domain.NewSecret("access_key_id: AKIASTORED\nsecret_access_key: stored\n")))
+	for _, opts := range []ops.TargetAddOptions{
+		{URL: "s3://fleet/backups", Credentials: "fleet_s3", PrefixOnly: true,
+			Proxies: []string{proxyOne}, ProxyCredentials: []string{"proxy_login"}},
+		{URL: "s3://fleet/other"},
+	} {
+		_, err := ops.TargetAdd(ctx, h.Deps, opts)
+		require.NoError(t, err)
+	}
+	return h, fake
+}
+
+func savedTargets(t *testing.T, h *harness) []domain.BackupTargetConfig {
+	t.Helper()
+	inst, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	return inst.Backup.Targets
+}
+
+// `backup target set` replaces a target's proxies and their logins after
+// reaching it through them, and keeps everything else it was added with. The
+// URL is matched as add and remove match it, by canonical form.
+func TestTargetSetReplacesTheProxiesAndKeepsTheRest(t *testing.T) {
+	ctx := context.Background()
+	h, fake := targetToReroute(t)
+	before := savedTargets(t, h)
+
+	_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{
+		URL: "s3://fleet/backups/", Proxies: []string{proxyTwo, proxyTLS}, ProxyCredentials: []string{"", "proxy_login"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []ports.ProxyRoute{{URL: proxyTwo}, {URL: proxyTLS, Username: "relay", Password: "pw"}}, fake.Routes,
+		"the target was not reached through its new proxies before they were recorded")
+	assert.Equal(t, "AKIASTORED", fake.Credentials.AccessKeyID, "the probe dropped the target's credentials")
+
+	want := before[0]
+	want.Proxies, want.ProxyCredentials = []string{proxyTwo, proxyTLS}, []string{"", "proxy_login"}
+	assert.Equal(t, []domain.BackupTargetConfig{want, before[1]}, savedTargets(t, h))
+}
+
+// --no-proxy forgets the proxies and their logins, and the target is reached
+// directly before that is recorded.
+func TestTargetSetWithNoProxyReachesTheTargetDirectly(t *testing.T) {
+	ctx := context.Background()
+	h, fake := targetToReroute(t)
+	before := savedTargets(t, h)
+
+	result, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", NoProxy: true})
+	require.NoError(t, err)
+	assert.Contains(t, result.Summary, "now reached directly")
+	assert.Empty(t, fake.Routes, "the direct route was not the one probed")
+
+	after := savedTargets(t, h)
+	assert.Empty(t, after[0].Proxies)
+	assert.Empty(t, after[0].ProxyCredentials)
+	want := before[0]
+	want.Proxies, want.ProxyCredentials = after[0].Proxies, after[0].ProxyCredentials
+	assert.Equal(t, []domain.BackupTargetConfig{want, before[1]}, after)
+}
+
+// A new route that does not answer is refused at the probe, and the old one is
+// still the one recorded.
+func TestTargetSetThatDoesNotAnswerWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	h, fake := targetToReroute(t)
+	before := savedTargets(t, h)
+	fake.FailWith = errors.New("the proxy refused the tunnel")
+
+	_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "does not answer", "it failed somewhere other than the probe")
+	assert.Contains(t, domain.AsError(err).Hint, "old proxy settings are still in force")
+	assert.Equal(t, before, savedTargets(t, h))
+}
+
+// A dry run reaches the target through the new route and records nothing.
+func TestTargetSetDryRunWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	h, fake := targetToReroute(t)
+	before := savedTargets(t, h)
+
+	result, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{
+		Options: ops.Options{DryRun: true}, URL: "s3://fleet/backups", Proxies: []string{proxyTwo},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, result.Summary, "would be reached through "+proxyTwo)
+	assert.Equal(t, []ports.ProxyRoute{{URL: proxyTwo}}, fake.Routes)
+	assert.Equal(t, before, savedTargets(t, h))
+}
+
+// What add refuses in a route, set refuses, and so an unknown URL, a request
+// that changes nothing, and --no-proxy beside --proxy; none of them writes.
+func TestTargetSetRefusesWhatAddRefuses(t *testing.T) {
+	ctx := context.Background()
+	h, _ := targetToReroute(t)
+	before := savedTargets(t, h)
+	for name, c := range map[string]struct {
+		opts ops.TargetSetOptions
+		want string
+	}{
+		"an unknown URL":            {ops.TargetSetOptions{URL: "s3://fleet/elsewhere", Proxies: []string{proxyTwo}}, "is not a backup target"},
+		"a login in an https proxy": {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{"https://relay@proxy.example.org:443"}}, "carries a login"},
+		"a socks4 proxy":            {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{"socks4://p.lan:1080"}}, "scheme"},
+		"a login not set":           {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}, ProxyCredentials: []string{"absent"}}, "not set"},
+		"two logins for one":        {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}, ProxyCredentials: []string{"a", "b"}}, "2 proxy logins for 1 proxies"},
+		"logins for no proxy":       {ops.TargetSetOptions{URL: "s3://fleet/backups", ProxyCredentials: []string{"proxy_login"}}, "logins for no proxy"},
+		"--no-proxy and --proxy":    {ops.TargetSetOptions{URL: "s3://fleet/backups", NoProxy: true, Proxies: []string{proxyTwo}}, "--no-proxy is refused beside"},
+		"--no-proxy and a login":    {ops.TargetSetOptions{URL: "s3://fleet/backups", NoProxy: true, ProxyCredentials: []string{"proxy_login"}}, "--no-proxy is refused beside"},
+		"nothing to change":         {ops.TargetSetOptions{URL: "s3://fleet/backups"}, "nothing to change"},
+	} {
+		_, err := ops.TargetSet(ctx, h.Deps, c.opts)
+		require.Error(t, err, name)
+		assert.Contains(t, domain.AsError(err).Message, c.want, name)
+		assert.Equal(t, before, savedTargets(t, h), name)
+	}
+
+	_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/elsewhere", NoProxy: true})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "backup target list", "the unknown URL's refusal lost remove's hint")
+}
+
+// The target set keeps its members, so the units, which read only whether
+// there is a target, are left as they are: a reconciliation here would have
+// installed the fleet timer this machine's units lack.
+func TestTargetSetLeavesTheUnitsAlone(t *testing.T) {
+	ctx := context.Background()
+	h, _ := targetToReroute(t)
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(ctx, units, ports.EnableAll))
+	require.NotContains(t, h.Supervisor.Installed, "demo-fleet.timer")
+
+	_, err = ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
+	require.NoError(t, err)
+	assert.NotContains(t, h.Supervisor.Installed, "demo-fleet.timer", "target set reconciled the units")
+}
+
+// The installation is read again inside the lock: what changed after the first
+// read is kept, and a target removed meanwhile is refused rather than restored.
+func TestTargetSetRereadsTheInstallationInsideTheLock(t *testing.T) {
+	meanwhile := func(t *testing.T, h *harness, change func(*domain.Installation)) {
+		h.Locker.BeforeAcquire = func() {
+			h.Locker.BeforeAcquire = nil
+			ctx := context.Background()
+			inst, err := h.Deps.State.LoadInstallation(ctx)
+			require.NoError(t, err)
+			change(&inst)
+			require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+		}
+	}
+
+	t.Run("a target added meanwhile is kept", func(t *testing.T) {
+		ctx := context.Background()
+		h, _ := targetToReroute(t)
+		meanwhile(t, h, func(inst *domain.Installation) {
+			inst.Backup.Targets = append(inst.Backup.Targets, domain.BackupTargetConfig{URL: "s3://fleet/third"})
+		})
+		_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
+		require.NoError(t, err)
+		after := savedTargets(t, h)
+		require.Len(t, after, 3, "the target added meanwhile was lost")
+		assert.Equal(t, []string{proxyTwo}, after[0].Proxies)
+	})
+
+	t.Run("the target removed meanwhile is refused", func(t *testing.T) {
+		ctx := context.Background()
+		h, _ := targetToReroute(t)
+		meanwhile(t, h, func(inst *domain.Installation) { inst.Backup.Targets = inst.Backup.Targets[1:] })
+		_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
+		require.Error(t, err)
+		assert.Contains(t, domain.AsError(err).Message, "is not a backup target")
+		after := savedTargets(t, h)
+		require.Len(t, after, 1)
+		assert.Equal(t, "s3://fleet/other", after[0].URL, "the removed target came back")
 	})
 }

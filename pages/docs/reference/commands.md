@@ -887,6 +887,8 @@ Manages where backups are kept besides this machine. See
 [backup target URLs](backup-targets.md).
 
 `morzer backup target add <url>` records a target, checking it answers first.
+`morzer backup target set <url>` changes the proxies of one and keeps the rest
+it was added with, checking it answers through them first.
 `morzer backup target list` shows them and whether each is reachable.
 `morzer backup target remove <url>` stops using one and deletes nothing that is
 already there.
@@ -897,6 +899,7 @@ already there.
 | `--prefix-only` | Never read the target's root, only this installation's prefix, for a credential limited to it. The backups an older manager left at the root are then not read or pruned. See [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation). |
 | `--proxy` | Send every request to the target through this proxy (`socks5h://`, `socks5://`, `http://` or `https://`), never directly. Repeat it for fallbacks, tried in order. The endpoint must use TLS. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
+| `--no-proxy` | `set` only: reach the target directly, forgetting its proxies and their logins. Not beside `--proxy`. See [changing a target's proxies](backup-targets.md#changing-a-targets-proxies). |
 
 ### backup push
 

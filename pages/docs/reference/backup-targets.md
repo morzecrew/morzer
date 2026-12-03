@@ -252,6 +252,25 @@ A machine with no installation reads it as given.
 Only `s3://` targets go through a proxy; `ssh://` and `file://` are reached
 directly.
 
+### Changing a target's proxies
+
+`backup target set` replaces the proxies of a target you already have, with
+their logins, and `--no-proxy` takes them away:
+
+```sh
+morzer backup target set s3://backups.example/fleet/relay1 \
+    --proxy socks5h://127.0.0.1:1082 --proxy-credentials relay-login
+morzer backup target set s3://backups.example/fleet/relay1 --no-proxy
+```
+
+The target keeps its credentials and `--prefix-only`. It is read through the
+new route first, as `backup target add` reads a new target, and the route is
+recorded only when the target answers; otherwise the old one stays in force.
+The target is never removed in between, so no scheduled backup or publish
+misses it. `--proxy` and `--proxy-credentials` take the forms they take with
+`add`, and a login not named again is dropped. `sync.proxy` is changed apart,
+with `config set`, even when `sync.target` is the same store.
+
 ## Recovering an identity without downloading the backup
 
 Every backup carries the deployment's identity, and reading it does not require

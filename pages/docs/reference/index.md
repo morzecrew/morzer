@@ -77,6 +77,7 @@ here. The reference column points at the section that documents it; the
 | `morzer backup verify` | Re-read a backup and check its checksums | [commands](commands.md#backup-verify) |
 | `morzer backup target` | Manage where backups are kept besides this machine | [commands](commands.md#backup-target) |
 | `morzer backup target add` | Add a backup target | [commands](commands.md#backup-target) |
+| `morzer backup target set` | Change the proxies a backup target is reached through | [commands](commands.md#backup-target) |
 | `morzer backup target remove` | Stop keeping backups at a target | [commands](commands.md#backup-target) |
 | `morzer backup target list` | List backup targets and whether they can be reached | [commands](commands.md#backup-target) |
 | `morzer backup push` | Copy an existing backup to every configured target | [commands](commands.md#backup-push) |
