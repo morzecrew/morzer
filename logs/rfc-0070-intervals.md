@@ -260,7 +260,7 @@ class: discovery
 at: 2026-12-03T14:41:19Z
 attempt: 1
 claim: U6 has `sync status` name each interval's source, "local" included. Its `interval:` line is read by scripts as it stands, and on a machine where no document may set an interval the source says nothing. So the source is printed only once `sync.allow_intervals` is bounded, or while a document's value is in force; otherwise the line is as before, and the JSON always carries `intervals_in_force` with every source.
-evidence: internal/cli/sync.go:128-140
+evidence: `git show 6e6f8f94:internal/cli/sync.go | sed -n '128,140p'` — printSyncStatus prints the plain `interval:` line while no interval is in force, and an interval's source only once sync.allow_intervals is bounded or the source is a document
 action: decided
 proposal: UNLISTED — `sync status` prints an interval's source once sync.allow_intervals is bounded or a document's value is in force, and its line as before otherwise; the JSON carries every source
 ```
