@@ -1,12 +1,13 @@
 // Package proxylab runs the proxies a target can be reached through, for tests:
-// SOCKS5 and HTTP CONNECT, each recording the address it was asked to reach and
-// resolving names itself, as a real proxy does. The same code runs in-process
-// for unit tests and, built into a container, between the test and a store it
-// cannot reach directly.
+// SOCKS5, HTTP CONNECT, and HTTP CONNECT over TLS, each recording the address
+// it was asked to reach and resolving names itself, as a real proxy does. The
+// same code runs in-process for unit tests and, built into a container,
+// between the test and a store it cannot reach directly.
 package proxylab
 
 import (
 	"bufio"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
@@ -23,6 +25,9 @@ import (
 const (
 	SOCKS5 = "socks5"
 	HTTP   = "http"
+	// HTTPS is the HTTP proxy behind TLS, with httptest's certificate, so a
+	// test that trusts an httptest server trusts it too.
+	HTTPS = "https"
 )
 
 // Proxy is one running proxy.
@@ -52,6 +57,9 @@ func Start(t testing.TB, kind, user, password string, resolve map[string]string)
 	if err != nil {
 		t.Fatalf("cannot listen for a %s proxy: %v", kind, err)
 	}
+	if kind == HTTPS {
+		ln = tls.NewListener(ln, testTLS())
+	}
 	p := &Proxy{Kind: kind, User: user, Password: password, Resolve: resolve, ln: ln}
 	go p.Serve(ln, nil)
 	t.Cleanup(p.Close)
@@ -61,10 +69,19 @@ func Start(t testing.TB, kind, user, password string, resolve map[string]string)
 // URL is the proxy's address as a target names it.
 func (p *Proxy) URL() string {
 	scheme := "socks5h"
-	if p.Kind == HTTP {
-		scheme = "http"
+	if p.Kind == HTTP || p.Kind == HTTPS {
+		scheme = p.Kind
 	}
 	return scheme + "://" + p.ln.Addr().String()
+}
+
+// testTLS is httptest's own server certificate: valid for 127.0.0.1, ::1 and
+// example.com, and for no other name.
+func testTLS() *tls.Config {
+	srv := httptest.NewUnstartedServer(nil)
+	srv.StartTLS()
+	defer srv.Close()
+	return &tls.Config{Certificates: srv.TLS.Certificates, MinVersion: tls.VersionTLS12}
 }
 
 // Targets are the addresses the proxy was asked to reach, as asked.
@@ -96,7 +113,7 @@ func (p *Proxy) handle(conn net.Conn, log io.Writer) {
 	var ok func() error
 	var refuse func()
 	var err error
-	if p.Kind == HTTP {
+	if p.Kind == HTTP || p.Kind == HTTPS {
 		target, ok, refuse, err = p.connect(reader, conn)
 	} else {
 		target, ok, refuse, err = p.socks(reader, conn)

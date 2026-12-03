@@ -48,7 +48,7 @@ by hand is safe at any time and safe to repeat.
 | --- | --- |
 | `--target` | publish to one target instead of all of the installation's |
 | `--credentials-file` | a YAML credential document, for a target whose keys are not in the secret store |
-| `--proxy` | reach the target through this proxy (`socks5h://`, `socks5://` or `http://`); repeat it for fallbacks, tried in order, and the target is never connected to directly. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy) |
+| `--proxy` | reach the target through this proxy (`socks5h://`, `socks5://`, `http://` or `https://`); repeat it for fallbacks, tried in order, and the target is never connected to directly. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy) |
 | `--proxy-credentials` | the secret holding `user:password` for the `--proxy` at the same position |
 | `--proxy-credentials-file` | a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, so a `/proc/self/fd/N` path keeps it off the command line; once per `--proxy`, an empty file for none; not beside `--proxy-credentials` |
 | `--dry-run` | print the row that would be published and write nothing |
@@ -127,7 +127,7 @@ machine names its targets.
 | `--expect` | a [roster](#the-roster): which installations should be there, and the key each signs with |
 | `--stale-after` | call a row stale once it is this old (default 24h; a negative value judges nothing) |
 | `--credentials-file` | a YAML credential document for the target |
-| `--proxy` | reach the target through this proxy (`socks5h://`, `socks5://` or `http://`); repeat it for fallbacks, tried in order, and the target is never connected to directly. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy) |
+| `--proxy` | reach the target through this proxy (`socks5h://`, `socks5://`, `http://` or `https://`); repeat it for fallbacks, tried in order, and the target is never connected to directly. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy) |
 | `--proxy-credentials-file` | a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, so a `/proc/self/fd/N` path keeps it off the command line; once per `--proxy`, an empty file for none |
 
 `--json` emits the same data, and that is where anyone wanting a dashboard

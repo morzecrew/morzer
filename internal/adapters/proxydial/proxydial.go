@@ -1,9 +1,10 @@
 // Package proxydial opens a TLS connection through a list of proxies, tried
 // in order and never bypassed (RFC 0066). The next proxy is tried only while
 // nothing has been sent -- the proxy unreachable or refusing, its handshake
-// failing, its connection to the far end failing, TLS through it failing, or
-// all of it taking longer than Attempt -- so a request that went out is never
-// moved to another path. Nothing here dials the far end directly.
+// failing (TLS with an https:// proxy included, RFC 0072), its connection to
+// the far end failing, TLS through it failing, or all of it taking longer
+// than Attempt -- so a request that went out is never moved to another path.
+// Nothing here dials the far end directly.
 package proxydial
 
 import (
@@ -77,7 +78,7 @@ func Dial(ctx context.Context, routes []ports.ProxyRoute, base *tls.Config, addr
 func attempt(ctx context.Context, route ports.ProxyRoute, base *tls.Config, host, addr string) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, Attempt)
 	defer cancel()
-	conn, err := dialThrough(ctx, route, addr)
+	conn, err := dialThrough(ctx, route, base, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,9 @@ func attempt(ctx context.Context, route ports.ProxyRoute, base *tls.Config, host
 
 // dialThrough opens a tunnel to addr through one proxy. addr's host is handed
 // to the proxy as a name, so the proxy resolves it and no lookup is made here.
-func dialThrough(ctx context.Context, route ports.ProxyRoute, addr string) (net.Conn, error) {
+// An https:// proxy is verified against base's roots, those the far end is
+// verified against (RFC 0072 decision 7).
+func dialThrough(ctx context.Context, route ports.ProxyRoute, base *tls.Config, addr string) (net.Conn, error) {
 	u, err := domain.ParseProxy(route.URL)
 	if err != nil {
 		return nil, err
@@ -101,7 +104,7 @@ func dialThrough(ctx context.Context, route ports.ProxyRoute, addr string) (net.
 	forward := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	login := route.Username != "" || route.Password != ""
 
-	if u.Scheme != "http" {
+	if u.Scheme != "http" && u.Scheme != "https" {
 		var auth *proxy.Auth
 		if login {
 			auth = &proxy.Auth{User: route.Username, Password: route.Password}
@@ -120,6 +123,20 @@ func dialThrough(ctx context.Context, route ports.ProxyRoute, addr string) (net.
 	conn, err := forward.DialContext(ctx, "tcp", u.Host)
 	if err != nil {
 		return nil, err
+	}
+	if u.Scheme == "https" {
+		// Built fresh, never cloned from base, which carries the far end's
+		// name and ALPN (decision 8). CONNECT is HTTP/1.1, so no ALPN.
+		secured := tls.Client(conn, &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			RootCAs:    base.RootCAs,
+			ServerName: u.Hostname(),
+		})
+		if err := secured.HandshakeContext(ctx); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("TLS with the proxy: %w", err)
+		}
+		conn = secured
 	}
 	if err := connect(ctx, conn, route, login, addr); err != nil {
 		_ = conn.Close()

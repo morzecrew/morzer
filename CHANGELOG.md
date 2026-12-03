@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manager would refuse the whole document.
 - `fleet.interval` publishes the fleet row every so often, rather than on the
   `fleet.schedule` calendar; a machine runs one or the other.
+- A proxy may be `https://`: morzer opens TLS to the proxy itself and sends
+  the CONNECT and the proxy's login inside it, so neither crosses the network
+  readable. It is verified against the system's roots, and one whose TLS
+  fails is passed over for the next proxy.
 
 ## [0.21.0] - 2026-12-02
 

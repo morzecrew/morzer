@@ -24,6 +24,8 @@ import (
 const (
 	proxyOne = "socks5h://127.0.0.1:1080"
 	proxyTwo = "http://127.0.0.1:8080"
+	// proxyTLS is reached over TLS, its login inside it (RFC 0072).
+	proxyTLS = "https://proxy.example.org:443"
 )
 
 // proxiedHarness is a harness whose targets answer s3:// as the fake does.
@@ -47,21 +49,22 @@ func TestATargetIsAddedWithItsProxies(t *testing.T) {
 	require.NoError(t, h.Deps.Secrets.Set(ctx, "proxy_login", domain.NewSecret("relay:pw")))
 
 	_, err := ops.TargetAdd(ctx, h.Deps, ops.TargetAddOptions{
-		URL: "s3://fleet/backups", Proxies: []string{proxyOne, proxyTwo}, ProxyCredentials: []string{"", "proxy_login"},
+		URL: "s3://fleet/backups", Proxies: []string{proxyOne, proxyTwo, proxyTLS}, ProxyCredentials: []string{"", "proxy_login", "proxy_login"},
 	})
 	require.NoError(t, err)
 
 	saved, err := h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
 	require.Len(t, saved.Backup.Targets, 1)
-	assert.Equal(t, []string{proxyOne, proxyTwo}, saved.Backup.Targets[0].Proxies)
-	assert.Equal(t, []string{"", "proxy_login"}, saved.Backup.Targets[0].ProxyCredentials)
-	assert.Equal(t, []ports.ProxyRoute{{URL: proxyOne}, {URL: proxyTwo, Username: "relay", Password: "pw"}}, fake.Routes,
-		"the probe did not go through the proxies it was added with")
+	assert.Equal(t, []string{proxyOne, proxyTwo, proxyTLS}, saved.Backup.Targets[0].Proxies)
+	assert.Equal(t, []string{"", "proxy_login", "proxy_login"}, saved.Backup.Targets[0].ProxyCredentials)
+	assert.Equal(t, []ports.ProxyRoute{
+		{URL: proxyOne}, {URL: proxyTwo, Username: "relay", Password: "pw"}, {URL: proxyTLS, Username: "relay", Password: "pw"},
+	}, fake.Routes, "the probe did not go through the proxies it was added with")
 
 	statuses, err := ops.TargetList(ctx, h.Deps)
 	require.NoError(t, err)
-	assert.Equal(t, []string{proxyOne, proxyTwo}, statuses[0].Proxies)
+	assert.Equal(t, []string{proxyOne, proxyTwo, proxyTLS}, statuses[0].Proxies)
 }
 
 // A proxy is refused where it can't apply, and a target named on the command
@@ -74,7 +77,7 @@ func TestAProxyIsRefusedWhereItCannotApply(t *testing.T) {
 		want string
 	}{
 		"a file target":      {ops.TargetAddOptions{URL: "file:///srv/b", Proxies: []string{proxyOne}}, "only for s3://"},
-		"an https proxy":     {ops.TargetAddOptions{URL: "s3://fleet/a", Proxies: []string{"https://p.lan:443"}}, "scheme"},
+		"a socks4 proxy":     {ops.TargetAddOptions{URL: "s3://fleet/a", Proxies: []string{"socks4://p.lan:1080"}}, "scheme"},
 		"a login in the URL": {ops.TargetAddOptions{URL: "s3://fleet/b", Proxies: []string{"socks5h://u:p@127.0.0.1:1"}}, "login"},
 		"two logins for one": {ops.TargetAddOptions{URL: "s3://fleet/c", Proxies: []string{proxyOne}, ProxyCredentials: []string{"a", "b"}}, "2 proxy logins for 1 proxies"},
 		"a login not set":    {ops.TargetAddOptions{URL: "s3://fleet/d", Proxies: []string{proxyOne}, ProxyCredentials: []string{"absent"}}, "not set"},
