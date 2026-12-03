@@ -53,12 +53,8 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 	console.press(t, "j")
 	console.press(t, "\r")
 	console.waitFor(t, sandboxID)
-	console.press(t, "q")
 
-	assert.Equal(t, 0, console.exit(t))
-	out := console.output()
-	assert.Contains(t, out, "\x1b[?1049l", "the alternate screen was left")
-	assert.NotContains(t, out, consoleCanary)
+	assert.NotContains(t, console.quit(t), consoleCanary)
 	assert.Equal(t, before, treeOf(t, r.Root), "opening the console changed an installation's files")
 }
 
@@ -78,9 +74,7 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 
 	console := openConsole(t, r.Root, "--config", r.Path("etc", "demo", "installation.yaml"))
 	console.waitFor(t, demoID)
-	console.press(t, "q")
-	assert.Equal(t, 0, console.exit(t))
-	assert.NotContains(t, console.output(), "sandbox")
+	assert.NotContains(t, console.quit(t), "sandbox")
 }
 
 // TestABackupsPanelWithNoReleaseSaysSo is decision 7: a backup list that could
@@ -97,8 +91,7 @@ func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	installRelease(t, r)
 	console.press(t, "r")
 	console.waitFor(t, "no backups")
-	console.press(t, "q")
-	assert.Equal(t, 0, console.exit(t))
+	console.quit(t)
 }
 
 // installRelease puts the bundle in demo's release store and records it as
@@ -188,6 +181,17 @@ func (c *consoleRun) press(t *testing.T, key string) {
 	_, err := c.master.Write([]byte(key))
 	require.NoError(t, err)
 	time.Sleep(100 * time.Millisecond)
+}
+
+// quit presses q and waits until the terminal is handed back and read, so
+// what is asserted of the output is all of it: the command can end before the
+// last of its screen has been read off the terminal.
+func (c *consoleRun) quit(t *testing.T) string {
+	t.Helper()
+	c.press(t, "q")
+	assert.Equal(t, 0, c.exit(t))
+	c.waitFor(t, "\x1b[?1049l")
+	return c.output()
 }
 
 func (c *consoleRun) exit(t *testing.T) int {
