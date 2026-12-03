@@ -137,27 +137,41 @@ func TestADocumentsIntervalsAreRefusedWhereTheMachineDoesNotAllowThem(t *testing
 	assert.True(t, r.syncOK(t).NoChange, "refused intervals alone ran an operation")
 }
 
-// Turning the switch off hands the timers back at once, in a journalled
-// operation that says so (decision 12).
-func TestTurningTheSwitchOffDropsTheIntervalsInAJournalledChange(t *testing.T) {
-	r, unitDir := intervalsRig(t)
-	r.publish(t, 1, "sync:\n  interval: 2m\n")
-	r.syncOK(t)
+// Turning the switch off, changing the authority or the target, or turning
+// sync off hands the timers back at once, in a journalled operation that says
+// so (decision 12).
+func TestTheIntervalsAreDroppedWithTheSwitchTheAuthorityTheTargetOrSync(t *testing.T) {
+	for name, set := range map[string]map[string]string{
+		"the switch":    {"sync.allow_intervals": "off"},
+		"the authority": {"sync.authority": authorityKey2},
+		"the target":    {"sync.target": "file://" + filepath.Join(t.TempDir(), "elsewhere")},
+		"sync":          {"sync.enabled": "false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, unitDir := intervalsRig(t)
+			r.publish(t, 1, "sync:\n  interval: 2m\n")
+			r.syncOK(t)
+			require.Contains(t, timer(t, unitDir, "demo-sync.timer"), "OnUnitActiveSec=120\n")
 
-	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.allow_intervals": "off"}))
+			require.NoError(t, setSettings(t, r.h, set))
 
-	assert.Nil(t, installation(t, r.h).Sync.Intervals)
-	assert.Contains(t, timer(t, unitDir, "demo-sync.timer"), "OnUnitActiveSec=900\n")
-	// The harness's clock is fixed, so the journal's order says nothing
-	// about which came last: the settings operation is the one that records
-	// settings.
-	var dropped string
-	for _, rec := range configRecords(t, r.h) {
-		if slices.Contains(stepIDs(rec), "record-settings") {
-			dropped = rec.Flags["sync.intervals"]
-		}
+			state := installation(t, r.h)
+			assert.Nil(t, state.Sync.Intervals)
+			if state.Sync.Enabled {
+				assert.Contains(t, timer(t, unitDir, "demo-sync.timer"), "OnUnitActiveSec=900\n")
+			}
+			// The harness's clock is fixed, so the journal's order says
+			// nothing about which came last: the settings operation is
+			// the one that records settings.
+			var dropped string
+			for _, rec := range configRecords(t, r.h) {
+				if slices.Contains(stepIDs(rec), "record-settings") {
+					dropped = rec.Flags["sync.intervals"]
+				}
+			}
+			assert.Equal(t, "dropped", dropped)
+		})
 	}
-	assert.Equal(t, "dropped", dropped)
 }
 
 // The applied document's intervals lapse at its expiry, at the first cycle

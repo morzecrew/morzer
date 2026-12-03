@@ -409,6 +409,19 @@ func TestDoctorChecksAGitSyncTarget(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "network.sync_repository").Status)
 
+	// Three minutes on: inside two hourly periods, and past two of a
+	// one-minute fleet.interval, which the timer runs on in its place (RFC
+	// 0070 decision 10).
+	clockLater(r.h, 3*time.Minute)
+	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "network.sync_repository").Status)
+	inst := installation(t, r.h)
+	inst.Policy.FleetInterval = "1m0s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
+		"doctor measured the row's age against the calendar the timer does not run on")
+	inst.Policy.FleetInterval = ""
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+
 	// Three hours on, with no publish since: past two hourly periods.
 	clockLater(r.h, 3*time.Hour)
 	stale := doctorCheck(t, r.h, "network.sync_repository")
