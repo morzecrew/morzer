@@ -151,6 +151,27 @@ type ObjectStore interface {
 	// error: a prune that stopped part way is run again, and meets the
 	// objects it removed the first time.
 	DeleteObject(ctx context.Context, target TargetRef, key string) error
+
+	// PutObjects writes and deletes keys as one change where the store can
+	// (a git repository: one commit and one push), and otherwise in the
+	// order given, as callers write them one by one (RFC 0069 decision 4).
+	// A nil Data deletes the key. On a git repository every key must be
+	// under one ref.
+	PutObjects(ctx context.Context, target TargetRef, changes []ObjectChange) error
+}
+
+// ObjectChange is one key PutObjects writes, or deletes when Data is nil.
+type ObjectChange struct {
+	Key  string
+	Data []byte
+}
+
+// RefTips is the half of an object store whose keys live under refs that
+// say when anything under them changed: a git repository (RFC 0069 §5.4).
+type RefTips interface {
+	// PrefixTip names the commit everything under prefix is at, asking for
+	// that one ref and reading nothing else; empty when nothing is there.
+	PrefixTip(ctx context.Context, target TargetRef, prefix string) (string, error)
 }
 
 // MaxObjectBytes bounds a single object read back off a target.
@@ -341,6 +362,12 @@ type TargetCredentials struct {
 	// deployment's recipients can still hurt someone.
 	KnownHosts string `yaml:"known_hosts" json:"known_hosts,omitempty"`
 
+	// Username and Token log in to a git+https:// repository (RFC 0069
+	// decision 10). Username defaults to "git"; a host that issues tokens
+	// takes any name with one.
+	Username string `yaml:"username" json:"username,omitempty"`
+	Token    string `yaml:"token" json:"token,omitempty"`
+
 	// ProxyUsername and ProxyPassword log in to every --proxy named beside
 	// a --credentials-file, on a machine with no secret store to hold a
 	// proxy's login (RFC 0066 decision 11).
@@ -384,6 +411,8 @@ func (c TargetCredentials) String() string {
 		{"private_key", c.PrivateKey},
 		{"passphrase", c.Passphrase},
 		{"known_hosts", c.KnownHosts},
+		{"username", c.Username},
+		{"token", c.Token},
 		{"proxy_username", c.ProxyUsername},
 		{"proxy_password", c.ProxyPassword},
 	} {
@@ -465,6 +494,8 @@ func (c TargetCredentials) MarshalJSON() ([]byte, error) {
 		PrivateKey      string `json:"private_key,omitempty"`
 		Passphrase      string `json:"passphrase,omitempty"`
 		KnownHosts      string `json:"known_hosts,omitempty"`
+		Username        string `json:"username,omitempty"`
+		Token           string `json:"token,omitempty"`
 	}
 	const hidden = "[redacted]"
 	set := func(v string) string {
@@ -487,13 +518,16 @@ func (c TargetCredentials) MarshalJSON() ([]byte, error) {
 		// authenticates anybody to anything -- but it is credential
 		// material an operator configured, and its shape is enough.
 		KnownHosts: set(c.KnownHosts),
+		// A git host's login name is no secret; its token is.
+		Username: c.Username,
+		Token:    set(c.Token),
 	})
 }
 
 // Redactions lists the values a log must never print.
 func (c TargetCredentials) Redactions() []string {
 	var out []string
-	for _, v := range []string{c.SecretAccessKey, c.SessionToken, c.PrivateKey, c.Passphrase, c.ProxyPassword} {
+	for _, v := range []string{c.SecretAccessKey, c.SessionToken, c.PrivateKey, c.Passphrase, c.Token, c.ProxyPassword} {
 		if strings.TrimSpace(v) != "" {
 			out = append(out, v)
 		}
@@ -519,6 +553,22 @@ type RemoteRef struct {
 // afterwards, by whoever could read them.
 func TargetURL(raw string) (TargetRef, error) {
 	u, err := domain.ParseBackupTarget(raw)
+	if err != nil {
+		return TargetRef{}, err
+	}
+	return TargetRef{
+		Scheme: u.Scheme,
+		Host:   u.Host,
+		Path:   u.Path,
+		User:   u.User,
+		URL:    u.Raw,
+	}, nil
+}
+
+// SyncTargetURL parses what sync, the fleet and the authority's commands
+// reach, a git repository among them (RFC 0069 decision 1).
+func SyncTargetURL(raw string) (TargetRef, error) {
+	u, err := domain.ParseSyncTarget(raw)
 	if err != nil {
 		return TargetRef{}, err
 	}

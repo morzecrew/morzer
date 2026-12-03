@@ -139,7 +139,9 @@ import (
 // rewrote would list the target on every tick of the hint interval. 26 also
 // carries `sync.hint_resolver` (#484), and `sync.allow_release` and
 // `sync.release` (RFC 0068); one release's fields share its bump.
-const InstallationSchemaVersion = 26
+// Bumped to 27 for `sync.ref_seen` (RFC 0069 decision 6). An older manager
+// would drop it on its next write, and refuses a git sync.target anyway.
+const InstallationSchemaVersion = 27
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -1285,8 +1287,16 @@ func (i Installation) Validate() error {
 		v.add("sync.enabled", "needs sync.target and sync.authority, or there is nothing to follow")
 	}
 	if i.Sync.Interval != "" {
-		if d, err := time.ParseDuration(i.Sync.Interval); err != nil || d < MinSyncInterval {
-			v.add("sync.interval", "is not a duration of at least %s", MinSyncInterval)
+		if d, err := time.ParseDuration(i.Sync.Interval); err != nil || d < i.Sync.MinInterval() {
+			v.add("sync.interval", "is not a duration of at least %s", i.Sync.MinInterval())
+		}
+	}
+	// A git target's tick asks the repository whether its ref moved, which
+	// is what a hint is for: one that silently did nothing would be worse
+	// than a refusal (RFC 0069 decision 7).
+	if i.Sync.Git() {
+		for _, key := range i.Sync.HintsSet() {
+			v.add(key, "is not used with a git sync.target, whose timer checks the repository's ref itself")
 		}
 	}
 	if i.Sync.Hint != "" && ValidateSyncHint(i.Sync.Hint) != nil {
@@ -1401,7 +1411,7 @@ func (i Installation) Validate() error {
 	}
 	if i.Sync.Target != "" || len(i.Sync.Proxy) > 0 || len(i.Sync.ProxyCredentials) > 0 {
 		scheme := ""
-		if parsed, err := ParseBackupTarget(i.Sync.Target); err == nil {
+		if parsed, err := ParseSyncTarget(i.Sync.Target); err == nil {
 			scheme = parsed.Scheme
 		}
 		checkProxies(&v, "sync", "proxy", scheme, i.Sync.Proxy, i.Sync.ProxyCredentials)

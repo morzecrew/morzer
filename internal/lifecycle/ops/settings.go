@@ -462,23 +462,27 @@ var settings = map[string]setting{
 	// sync.enabled has an authority and a target to follow is asked of the
 	// whole command's result, by checkSyncPolicy.
 	"sync.target": {
-		Description: "where this installation's desired-state documents are, as a backup target URL",
+		Description: "where this installation's desired-state documents are: a backup target URL, or a git+https:// or git+ssh:// repository",
 		Read:        func(i domain.Installation) string { return i.Sync.Target },
 		Apply: func(_ context.Context, d *Deps, i *domain.Installation, raw string) error {
-			ref, err := ports.TargetURL(strings.TrimSpace(raw))
+			ref, err := ports.SyncTargetURL(strings.TrimSpace(raw))
 			if err != nil {
 				return err
 			}
 			// The registry's answer, as `backup target add` gets it: which
 			// transports a build has is not this layer's to list.
-			if d.Targets != nil && !slices.Contains(d.Targets.Schemes(), ref.Scheme) {
+			if schemes := d.objectSchemes(); schemes != nil && !slices.Contains(schemes, ref.Scheme) {
 				return domain.Usage("%s is not a transport this build has", ref.Scheme).
-					WithHint("this build supports: %s", strings.Join(d.Targets.Schemes(), ", "))
+					WithHint("this build supports: %s", strings.Join(schemes, ", "))
+			}
+			if ref.String() != i.Sync.Target {
+				// A tip is another repository's once the target moves.
+				i.Sync.RefSeen = nil
 			}
 			i.Sync.Target = ref.String()
 			return nil
 		},
-		Clear: func(i *domain.Installation) { i.Sync.Target = "" },
+		Clear: func(i *domain.Installation) { i.Sync.Target, i.Sync.RefSeen = "", nil },
 	},
 	"sync.credentials": {
 		Description: "the secret holding sync.target's credential document, as `backup target add --credentials` names one",
@@ -539,14 +543,16 @@ var settings = map[string]setting{
 				return err
 			}
 			if raw != i.Sync.Authority {
-				i.Sync.Applied, i.Sync.Refused = nil, nil
+				// The ref's tip too: a read under the old key refused what
+				// the new key may accept (RFC 0069 decision 6).
+				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen = nil, nil, nil
 			}
 			i.Sync.Authority = raw
 			return nil
 		},
 		Clear: func(i *domain.Installation) {
 			if i.Sync.Authority != "" {
-				i.Sync.Applied, i.Sync.Refused = nil, nil
+				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen = nil, nil, nil
 			}
 			i.Sync.Authority = ""
 		},
@@ -570,13 +576,17 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.Recipient, i.Sync.Facts = "", nil },
 	},
 	"sync.interval": {
-		Description: "how often the sync timer fetches, a duration of at least 1m; 15m when unset",
+		Description: "how often the sync timer fetches, a duration of at least 1m, or 10s with a git sync.target; 15m when unset",
 		Read:        func(i domain.Installation) string { return i.Sync.SyncInterval().String() },
 		Stored:      func(i domain.Installation) string { return i.Sync.Interval },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			// The floor for the target is checkSyncPolicy's, asked of the
+			// whole command: sync.interval sorts before sync.target, which
+			// may be moving to a git repository in the same command.
 			interval, err := time.ParseDuration(strings.TrimSpace(raw))
-			if err != nil || interval < domain.MinSyncInterval {
-				return domain.Usage("%q is not a duration of at least %s", raw, domain.MinSyncInterval)
+			if err != nil || interval < domain.MinSyncIntervalGit {
+				return domain.Usage("%q is not a duration of at least %s", raw, domain.MinSyncIntervalGit).
+					WithHint("only a git sync.target takes under %s", domain.MinSyncInterval)
 			}
 			// Whole seconds, which is what a timer ticks in.
 			i.Sync.Interval = interval.Round(time.Second).String()
@@ -704,6 +714,9 @@ func checkSyncPolicy(before, after domain.Installation) error {
 	if err := checkReleasePolicy(before, after); err != nil {
 		return err
 	}
+	if err := checkSyncTargetKind(after); err != nil {
+		return err
+	}
 	if !after.Sync.Enabled {
 		return nil
 	}
@@ -714,6 +727,26 @@ func checkSyncPolicy(before, after domain.Installation) error {
 	case after.Sync.Target == "":
 		return domain.Usage("sync.enabled needs sync.target, where the documents are").
 			WithHint("set it with `morzer config set sync.target=<url> sync.credentials=<secret>`")
+	}
+	return nil
+}
+
+// checkSyncTargetKind holds the interval to its target's floor, and refuses
+// a hint beside a git target, whose tick asks the repository whether its ref
+// moved (RFC 0069 decision 7).
+func checkSyncTargetKind(after domain.Installation) error {
+	if after.Sync.Interval != "" {
+		if d, err := time.ParseDuration(after.Sync.Interval); err == nil && d < after.Sync.MinInterval() {
+			return domain.Usage("sync.interval %s is shorter than %s, the floor for %s", d, after.Sync.MinInterval(), after.Sync.Target).
+				WithHint("only a git+https:// or git+ssh:// sync.target ticks more often than every %s", domain.MinSyncInterval)
+		}
+	}
+	if !after.Sync.Git() {
+		return nil
+	}
+	if set := after.Sync.HintsSet(); len(set) > 0 {
+		return domain.Usage("%s is not used with a git sync.target", set[0]).
+			WithHint("a git target's timer asks the repository whether its ref moved; unset %s", strings.Join(set, ", "))
 	}
 	return nil
 }
@@ -1441,7 +1474,9 @@ func (d *Deps) unitParams(ctx context.Context, inst domain.Installation) ports.U
 		// and reveals nothing to anybody who could not already read that
 		// target. The phone-home question that made update checking
 		// opt-in does not arise.
-		FleetTimer:    inst.Backup.HasTargets(),
+		// Or a git sync.target, where the row goes in place of the
+		// backup targets (RFC 0069 decision 8).
+		FleetTimer:    inst.Backup.HasTargets() || inst.Sync.Git(),
 		FleetSchedule: inst.Policy.FleetSchedule,
 
 		// While sync is on, and only then (RFC 0057 §5.8): a timer

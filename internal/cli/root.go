@@ -37,6 +37,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/source/oci"
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/adapters/target"
+	"github.com/morzecrew/morzer/internal/adapters/target/gitrepo"
 	"github.com/morzecrew/morzer/internal/adapters/target/localdir"
 	"github.com/morzecrew/morzer/internal/adapters/target/s3"
 	"github.com/morzecrew/morzer/internal/adapters/target/sftp"
@@ -1120,6 +1121,12 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	if err != nil {
 		return err
 	}
+	// And a git repository, which holds sync documents and fleet rows and
+	// never backups, so only the object half reaches it (RFC 0069).
+	objects, err := target.NewObjects(targets, gitrepo.New())
+	if err != nil {
+		return err
+	}
 
 	deps = &ops.Deps{
 		Paths:         paths,
@@ -1142,10 +1149,10 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		Source:    sources,
 		Targets:   targets,
 		// The same registry again, seen through the half of it that
-		// holds things which are not backups. One object, two fields,
-		// because a build that pushes backups and not attestations is a
-		// decision somebody could want to make.
-		Objects: targets,
+		// holds things which are not backups, with the stores that hold
+		// nothing else. Two fields, because a build that pushes backups
+		// and not attestations is a decision somebody could want to make.
+		Objects: objects,
 		// Both, always. The checksum verifier answers "is this the
 		// artifact I was told to expect"; minisign answers "did a key
 		// this machine trusts publish it". A build with only the first

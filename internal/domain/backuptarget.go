@@ -52,13 +52,26 @@ func (u BackupTargetURL) Canonical() string {
 	return out + u.Host + u.Path
 }
 
+// GitSchemes reach a git repository, which carries sync documents and fleet
+// rows and never backups (RFC 0069 decision 1).
+var GitSchemes = []string{"git+https", "git+ssh"}
+
+// IsGitScheme reports whether scheme reaches a git repository.
+func IsGitScheme(scheme string) bool { return slices.Contains(GitSchemes, scheme) }
+
 // ParseBackupTarget parses a backup target URL.
 //
 // Scheme support is deliberately not checked here. Which transports a build has
 // is the registry's business, and its refusal can name them ("this build
 // supports: file, s3, ssh"), which a fixed list in the domain layer could not.
 // What is checked is everything that would be wrong in any build.
-func ParseBackupTarget(raw string) (BackupTargetURL, error) {
+func ParseBackupTarget(raw string) (BackupTargetURL, error) { return parseTarget(raw, false) }
+
+// ParseSyncTarget parses what sync, the fleet and the authority's commands
+// reach: every backup target, and a git repository (RFC 0069 decision 1).
+func ParseSyncTarget(raw string) (BackupTargetURL, error) { return parseTarget(raw, true) }
+
+func parseTarget(raw string, sync bool) (BackupTargetURL, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return BackupTargetURL{}, Usage("the backup target URL is empty").
@@ -146,6 +159,33 @@ func ParseBackupTarget(raw string) (BackupTargetURL, error) {
 		out.Path = strings.TrimSuffix("/"+u.Host+out.Path, "/")
 		out.Host = ""
 
+	case "git+https", "git+ssh":
+		if !sync {
+			// The scheme alone: the URL may carry a token as its login.
+			return BackupTargetURL{}, Usage(
+				"a %s:// URL is a git repository, which carries sync documents and fleet rows, never backups", u.Scheme).
+				WithHint("name it as sync.target; back up to a file://, ssh:// or s3:// target")
+		}
+		// A token written as the login, as some hosts accept one, would be
+		// stored and printed with the URL: an HTTPS login comes only from
+		// the credential document. git+ssh:// keeps its git@ login.
+		if u.Scheme == "git+https" && u.User != nil {
+			return BackupTargetURL{}, Usage("the git+https:// target carries a login, which is never read from the URL").
+				WithHint("put username and token in the credential document, named with sync.credentials or given with --credentials-file")
+		}
+		if u.Host == "" || u.Hostname() == "" {
+			return BackupTargetURL{}, Usage("the %s:// target names no host", u.Scheme).
+				WithHint("write git+https://github.com/owner/repo.git or git+ssh://git@github.com/owner/repo.git")
+		}
+		if out.Path == "/" {
+			return BackupTargetURL{}, Usage("the %s:// target names no repository", u.Scheme).
+				WithHint("write git+https://github.com/owner/repo.git or git+ssh://git@github.com/owner/repo.git")
+		}
+		if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#") {
+			return BackupTargetURL{}, Usage("the %s:// target carries a query or fragment", u.Scheme).
+				WithHint("name the repository alone, as git clone would take it")
+		}
+
 	case "http", "https":
 		return BackupTargetURL{}, Usage(
 			"%q is a release source, not a backup target", raw).
@@ -232,10 +272,10 @@ func checkProxies(v *validationErrors, field, key, scheme string, proxies, creds
 		}
 		return
 	}
-	if scheme != "s3" {
-		// ssh:// needs a SOCKS dialer of its own, and file:// is local
-		// (RFC 0066 decision 5).
-		v.add(field+"."+key, "are only for s3:// targets")
+	if scheme != "s3" && scheme != "git+https" {
+		// ssh:// and git+ssh:// need a SOCKS dialer of their own, and
+		// file:// is local (RFC 0066 decision 5, RFC 0069 decision 12).
+		v.add(field+"."+key, "are only for s3:// and git+https:// targets")
 	}
 	for n, p := range proxies {
 		if _, err := ParseProxy(p); err != nil {

@@ -87,6 +87,52 @@ type SyncConfig struct {
 	// Release is what the applied document said of the release and what
 	// became of it (decision 18), nil when it said nothing.
 	Release *SyncRelease `yaml:"release,omitempty" json:"release,omitempty"`
+
+	// RefSeen is a git target's state ref as the last read that concluded
+	// found it (RFC 0069 decision 6). A tick whose ref is still at Tip reads
+	// nothing.
+	RefSeen *SyncRef `yaml:"ref_seen,omitempty" json:"ref_seen,omitempty"`
+}
+
+// SyncRef is a git state ref's tip, and when a read that concluded saw it.
+type SyncRef struct {
+	Tip string `yaml:"tip" json:"tip"`
+	At  Time   `yaml:"at" json:"at"`
+}
+
+// Git reports whether Target is a git repository (RFC 0069). The scheme is
+// compared as the URL parser reads it, whatever case it was written in.
+func (c SyncConfig) Git() bool {
+	scheme, _, ok := strings.Cut(strings.TrimSpace(c.Target), "://")
+	return ok && IsGitScheme(strings.ToLower(scheme))
+}
+
+// HintsSet names the hint settings this configuration sets, which a git
+// target refuses (RFC 0069 decision 7): one list for every place that asks.
+func (c SyncConfig) HintsSet() []string {
+	var out []string
+	for _, h := range []struct {
+		key string
+		set bool
+	}{
+		{"sync.hint", c.Hint != ""}, {"sync.hint_interval", c.HintInterval != ""},
+		{"sync.hint_spread", c.HintSpread != ""}, {"sync.hint_resolver", c.HintResolver != ""},
+	} {
+		if h.set {
+			out = append(out, h.key)
+		}
+	}
+	return out
+}
+
+// MinInterval is the shortest sync.interval this target allows: a git
+// target's tick asks for one ref and reads nothing more while it has not
+// moved, so it may tick every 10s (RFC 0069 decision 7).
+func (c SyncConfig) MinInterval() time.Duration {
+	if c.Git() {
+		return MinSyncIntervalGit
+	}
+	return MinSyncInterval
 }
 
 // sync.allow_release's values.
@@ -327,12 +373,13 @@ type SyncFacts struct {
 const (
 	DefaultSyncInterval = 15 * time.Minute
 	MinSyncInterval     = time.Minute
+	MinSyncIntervalGit  = 10 * time.Second
 )
 
 // SyncInterval is the configured interval, or the default for one that is not
-// a duration of at least MinSyncInterval, which Validate refuses anyway.
+// a duration of at least MinInterval, which Validate refuses anyway.
 func (c SyncConfig) SyncInterval() time.Duration {
-	if d, err := time.ParseDuration(c.Interval); err == nil && d >= MinSyncInterval {
+	if d, err := time.ParseDuration(c.Interval); err == nil && d >= c.MinInterval() {
 		return d
 	}
 	return DefaultSyncInterval

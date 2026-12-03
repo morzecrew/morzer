@@ -140,7 +140,7 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		return Result{}, err
 	}
 
-	targets, err := d.targetsFor(ctx, opts.TargetOptions)
+	targets, err := d.fleetTargets(ctx, opts.TargetOptions)
 	if err != nil {
 		return Result{}, err
 	}
@@ -192,6 +192,21 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 			report.Targets = append(report.Targets, status)
 			continue
 		}
+		if domain.IsGitScheme(target.Scheme) {
+			// One commit, so the facts and the row land together or
+			// not at all, and only after the prior row was read: a git
+			// credential reads, so a failed read is a failure here,
+			// never a credential that cannot (RFC 0069 decision 21).
+			if verdict.unchecked != "" && !opts.Force {
+				status.Error = "the row already there could not be read, so it is not replaced: " + verdict.unchecked
+			} else if err := d.putFleetCommit(ctx, target, inst, key, body, sig, facts, factsSig, haveFacts); err != nil {
+				status.Error = domain.AsError(err).Message
+			} else {
+				status.Published, status.Unchecked = true, verdict.unchecked
+			}
+			report.Targets = append(report.Targets, status)
+			continue
+		}
 		status.Unchecked = verdict.unchecked
 
 		// The facts before the row that names their digest, so a row
@@ -213,6 +228,37 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	}
 
 	return Result{Summary: fleetPublishSummary(report, false), Data: report}, nil
+}
+
+// fleetTargets is where the row goes: with a git sync.target and no target
+// named on the command, there alone, in place of the backup targets (RFC
+// 0069 decision 8), which targetsFor decides for every reader of rows;
+// otherwise the targets named or configured, as before.
+func (d *Deps) fleetTargets(ctx context.Context, opts TargetOptions) ([]ports.TargetRef, error) {
+	opts.Sync = true
+	return d.targetsFor(ctx, opts)
+}
+
+// putFleetCommit writes the facts pair, the row and its signature to a git
+// repository as one commit (RFC 0069 decision 4), in the order an object
+// store is written.
+func (d *Deps) putFleetCommit(
+	ctx context.Context, target ports.TargetRef, inst domain.Installation, key string,
+	body, sig, facts, factsSig []byte, haveFacts bool,
+) error {
+	var changes []ports.ObjectChange
+	if haveFacts {
+		doc, sigKey, err := domain.FactsKeys(inst.Product, inst.ID)
+		if err != nil {
+			return err
+		}
+		changes = append(changes, ports.ObjectChange{Key: doc, Data: facts}, ports.ObjectChange{Key: sigKey, Data: factsSig})
+	}
+	changes = append(changes, ports.ObjectChange{Key: key, Data: body})
+	if len(sig) > 0 {
+		changes = append(changes, ports.ObjectChange{Key: key + fleetSigExt, Data: sig})
+	}
+	return d.Objects.PutObjects(ctx, target, changes)
 }
 
 // putFacts writes the facts pair beside the row: the ciphertext, then its

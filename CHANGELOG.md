@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `sync.target` can name a private git repository, `git+https://` or
+  `git+ssh://`. It carries the authority's documents and the machine's row and
+  facts, one ref each, and a tick reads only a ref that moved, so
+  `sync.interval` may be `10s`. A git target never holds backups.
+
 ## [0.21.0] - 2026-12-02
 
 An authority's desired-state document can name the release a machine

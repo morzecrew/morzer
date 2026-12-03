@@ -53,8 +53,9 @@ func newFleetPublishCommand(app *App) *cobra.Command {
 		Short: "Write this installation's row to the targets it already uses",
 		Long: "Publishes one small document saying what is deployed here, whether it\n" +
 			"is running, whether its configuration has drifted and what it last\n" +
-			"did — to the same targets this installation keeps its backups on, at\n" +
-			"a key derived from the product and the installation id.\n\n" +
+			"did — to the same targets this installation keeps its backups on, or to\n" +
+			"its git sync.target in their place, at a key derived from the product\n" +
+			"and the installation id.\n\n" +
 			"What it never carries: parameter values, hostnames, container logs,\n" +
 			"configuration content. Drift is published as a *count* of targets\n" +
 			"that differ, because the number is the signal and the files are on\n" +
@@ -113,7 +114,7 @@ func newFleetPublishCommand(app *App) *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVar(&targetURL, "target", "",
-		"target URL to publish to; the installation's targets when omitted")
+		"target URL to publish to, a git repository among them; when omitted, a git sync.target, or else the installation's backup targets")
 	f.StringVar(&credentialsFile, "credentials-file", "",
 		"YAML file holding the target's credentials")
 	proxy.bindWithSecrets(f, "reach --target")

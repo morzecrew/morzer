@@ -30,6 +30,10 @@ is a password in your support tickets. Credentials go in a secret.
 `https://` is refused with a specific message: it is a release *source* scheme.
 There is no standard way to push over HTTPS; use `s3://` for an object store.
 
+`git+https://` and `git+ssh://` are refused too: a git repository carries sync
+documents and fleet rows, never backups, which would stay in its history
+forever. Name it as [`sync.target`](desired-state.md#in-a-git-repository).
+
 ## The credential document
 
 One secret per target, holding a small YAML document. One document rather than
@@ -48,9 +52,11 @@ morzer backup target add s3://acme-backups/demo --credentials backup_s3
 | `session_token` | `s3` | for temporary credentials |
 | `region` | `s3` | defaults to `us-east-1` |
 | `endpoint` | `s3` | host, or a full `https://` URL; defaults to AWS |
-| `private_key` | `ssh` | an OpenSSH private key, in PEM form |
-| `passphrase` | `ssh` | when `private_key` is encrypted |
-| `known_hosts` | `ssh` | the pinned host key, required |
+| `private_key` | `ssh`, `git+ssh` | an OpenSSH private key, in PEM form |
+| `passphrase` | `ssh`, `git+ssh` | when `private_key` is encrypted |
+| `known_hosts` | `ssh`, `git+ssh` | the pinned host key, required |
+| `token` | `git+https` | a token the git host issues, sent as HTTP basic authentication |
+| `username` | `git+https` | the name sent with `token`; defaults to `git`, which hosts that issue tokens accept |
 
 Supplying an access key with no secret — or the reverse — is refused. Supplying
 neither is fine: that is an instance role.

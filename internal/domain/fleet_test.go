@@ -327,4 +327,10 @@ func TestARowSaysHowOftenItsMachinePublishesAndFetches(t *testing.T) {
 	inst.Backup.Targets = nil
 	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
 	assert.Empty(t, row.FleetSchedule, "a machine with no fleet timer claimed a schedule")
+
+	// A git sync.target runs the fleet timer with no backup target, and the
+	// row says so (RFC 0069 decision 8).
+	inst.Sync.Target = "git+https://git.example.invalid/acme/fleet.git"
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
+	assert.NotEmpty(t, row.FleetSchedule, "a machine whose git sync.target runs the fleet timer claimed no schedule")
 }

@@ -195,7 +195,7 @@ is recovered with.
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, or a run that did not start |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
-| `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while no backup target is configured, since no fleet timer runs then and the row is published only by hand: see [publishing on a schedule](#publishing-on-a-schedule) |
+| `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git `sync.target` is configured, since no fleet timer runs then and the row is published only by hand: see [publishing on a schedule](#publishing-on-a-schedule) |
 | `published_at` | when this row was written |
 
 Rows are schema 6, which added the `sync` block's `last_hint`,
@@ -387,9 +387,10 @@ says so under every table.
 
 ## Publishing on a schedule
 
-An installation with a backup target gets a systemd timer that publishes its
-row. It arrives when the first target is added and goes when the last one is
-removed — `morzer init` runs before any target exists, so this is not a unit you
+An installation with a backup target, or a git
+[`sync.target`](desired-state.md#in-a-git-repository), which then takes its row
+in place of the backup targets, gets a systemd timer that publishes its row. It
+arrives when the first target is added and goes when the last one is removed — `morzer init` runs before any target exists, so this is not a unit you
 get at install time, and a timer with nowhere to publish would fail on every
 tick. A unit that fails on every tick is one an operator learns to ignore.
 
