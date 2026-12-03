@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0070** has work anybody can pick up: it is ruled, and one PR builds it.
-**0069** is built (#506) and waits only for the RFC to record its build. 0027 and 0031 have each shipped
+only **0072** has work anybody can pick up: it is ruled, and one PR builds it.
+0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
 stalls, and 0027's own text says that if the condition never arrives, never
@@ -45,12 +45,6 @@ phase shipped, and a reader deciding what to work on needs the other half.
   installation still names them. What remains is gated on demand: an opt-out
   when an operator asks to keep them, and the Quadlet implementation with
   0023 P3.
-- **[0069 — A git repository a machine syncs and publishes through](0069-a-git-repository-a-machine-syncs-and-publishes-through.md).**
-  📝 Proposed 2026-12-03 from #491 and ruled the same day, decisions 7, 8, 9,
-  11 and 19 as recommended. One PR builds it, for 0.22.0.
-- **[0070 — A desired-state document sets how often a machine syncs and reports](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md).**
-  📝 Proposed 2026-12-03 from #508 and ruled the same day, decisions 16 to 21
-  as recommended. One PR builds it.
 - **[0071 — A release can start a new container beside the running one before stopping it](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md).**
   📝 Proposed 2026-12-03 and ruled the same day, decisions 2, 4, 7, 12 and 18
   as leaned. Not scheduled: built once a release is ready to declare the
@@ -168,8 +162,8 @@ number in the filename in sync.
 | [0066](0066-reaching-a-backup-target-through-a-proxy.md) | Reaching a backup target through a proxy | ✅ Complete | Letting a backup target and `sync.target` name a proxy every request to them goes through, so an object store never sees a machine's address, and never falls back to a direct connection. |
 | [0067](0067-env-secret-delivery-checked-against-the-runtime.md) | Env-secret delivery checked against the runtime | ✅ Complete | Checking, before a service starts, that each variable an `env` secret delivers resolves in the runtime's own configuration to the secret, compared by fingerprint. |
 | [0068](0068-a-desired-state-document-names-the-release-a-machine-installs.md) | A desired-state document names the release a machine installs | ✅ Complete | Letting an authority's document name the release a machine installs from its own channel, or hold it, on machines that allow it, so a fleet can update in waves without a login per machine. |
-| [0069](0069-a-git-repository-a-machine-syncs-and-publishes-through.md) | A git repository a machine syncs and publishes through | 📝 Draft | Letting a machine fetch its desired-state documents from, and publish its fleet row and facts to, a private git repository, one ref per writer, for a fast sync loop without per-request costs. |
-| [0070](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md) | A desired-state document sets how often a machine syncs and reports, within bounds the machine sets | 📝 Draft | Let an authority's document set how often a machine fetches, reads its hint and publishes its row, held within bounds the machine's operator sets. |
+| [0069](0069-a-git-repository-a-machine-syncs-and-publishes-through.md) | A git repository a machine syncs and publishes through | ✅ Complete | Letting a machine fetch its desired-state documents from, and publish its fleet row and facts to, a private git repository, one ref per writer, for a fast sync loop without per-request costs. |
+| [0070](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md) | A desired-state document sets how often a machine syncs and reports, within bounds the machine sets | ✅ Complete | Let an authority's document set how often a machine fetches, reads its hint and publishes its row, held within bounds the machine's operator sets. |
 | [0071](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md) | A release can start a new container beside the running one before stopping it | 📝 Draft | Starting a marked service's new container beside the running one and stopping the old only once the new is healthy, so an update leaves no gap behind a proxy that stays up. |
 | [0072](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md) | A proxy reached over TLS, so its login never crosses in the clear | 📝 Draft | An `https://` proxy scheme: TLS to the proxy itself, with the CONNECT and its login inside, before TLS to the target, so a proxy's login and the target it names never cross the network readable. |
 
