@@ -18,7 +18,7 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0072** has work anybody can pick up: it is ruled, and one PR builds it.
+only **0072** and **0073** have work anybody can pick up: 0072 is ruled and one PR builds it, and 0073's P0 and P1 are adopted and one PR builds them.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -52,6 +52,10 @@ phase shipped, and a reader deciding what to work on needs the other half.
 - **[0072 — A proxy reached over TLS, so its login never crosses in the clear](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md).**
   📝 Proposed 2026-12-03 from #512 and ruled the same day, decisions 3 to 6
   and 14 as recommended. One PR builds it.
+- **[0073 — An interactive operator console](0073-an-interactive-operator-console.md).**
+  📝 Proposed and adopted 2026-12-03, decisions 1–11 and 13–18 as
+  recommended. One PR builds P0 and P1; decision 12, P3's delegation, is
+  ruled on its own.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -83,7 +87,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0073**. Before creating an RFC, glance at the table
+The next free number is **0074**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -166,6 +170,7 @@ number in the filename in sync.
 | [0070](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md) | A desired-state document sets how often a machine syncs and reports, within bounds the machine sets | ✅ Complete | Let an authority's document set how often a machine fetches, reads its hint and publishes its row, held within bounds the machine's operator sets. |
 | [0071](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md) | A release can start a new container beside the running one before stopping it | 📝 Draft | Starting a marked service's new container beside the running one and stopping the old only once the new is healthy, so an update leaves no gap behind a proxy that stays up. |
 | [0072](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md) | A proxy reached over TLS, so its login never crosses in the clear | 📝 Draft | An `https://` proxy scheme: TLS to the proxy itself, with the CONNECT and its login inside, before TLS to the target, so a proxy's login and the target it names never cross the network readable. |
+| [0073](0073-an-interactive-operator-console.md) | An interactive operator console | 📝 Draft | A `morzer tui` that observes a machine's installations, their status, releases, backups and history, through the reports the CLI already draws, with any action handed to a command ruled separately. |
 
 ## Status legend
 
