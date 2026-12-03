@@ -26,6 +26,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/target/gitrepo"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/proxylab"
 )
 
 // A git repository a machine syncs and publishes through (RFC 0069), served
@@ -571,6 +572,22 @@ func TestAGitTargetIsReachedThroughItsProxyAlone(t *testing.T) {
 	_, err = g.adapter().PrefixTip(ctx, ref, "fleet/demo/inst_01GITTARGET")
 	require.Error(t, err)
 	assert.Empty(t, g.reset(), "a request reached the repository directly")
+}
+
+// An https:// proxy carries a git target's requests with its login inside
+// TLS to the proxy, verified against the roots the repository is (RFC 0072).
+func TestAGitTargetIsReachedThroughAnHTTPSProxy(t *testing.T) {
+	g := newGitServer(t)
+	p := proxylab.Start(t, proxylab.HTTPS, "relay", "pw", nil)
+	ctx := context.Background()
+	ref := g.ref()
+	ref.Proxies = []ports.ProxyRoute{{URL: p.URL(), Username: "relay", Password: "pw"}}
+
+	require.NoError(t, g.adapter().PutObject(ctx, ref, gitFleetKey, []byte("through TLS to the proxy")))
+	got, err := g.adapter().GetObject(ctx, ref, gitFleetKey)
+	require.NoError(t, err)
+	assert.Equal(t, "through TLS to the proxy", string(got))
+	assert.NotEmpty(t, p.Targets(), "no request went through the proxy")
 }
 
 // Files git packs as deltas of each other are read whole: the pack's

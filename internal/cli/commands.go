@@ -1143,7 +1143,7 @@ func (r *remoteRead) bind(f *pflag.FlagSet, verb string) {
 // bindProxies registers --proxy and --proxy-credentials (RFC 0066).
 func bindProxies(f *pflag.FlagSet, proxies, logins *[]string, what string) {
 	f.StringArrayVar(proxies, "proxy", nil,
-		what+" through this proxy (socks5h://, socks5:// or http://); repeat for "+
+		what+" through this proxy (socks5h://, socks5://, http:// or https://); repeat for "+
 			"fallbacks, tried in order, never connecting directly")
 	f.StringArrayVar(logins, "proxy-credentials", nil,
 		"name of a secret holding user:password for the --proxy at the same position; "+

@@ -3,14 +3,20 @@ package proxydial
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/proxylab"
 )
 
 // connectAnswered runs connect against a proxy that answers status.
@@ -38,4 +44,48 @@ func TestATunnelOpensOnAny2xx(t *testing.T) {
 	for _, status := range []string{"302 Found", "407 Proxy Authentication Required", "502 Bad Gateway"} {
 		assert.Error(t, connectAnswered(t, status), status)
 	}
+}
+
+// An https:// proxy is reached over TLS, verified for its own name, and the
+// CONNECT with its login goes inside that session (RFC 0072). One that can't
+// be verified, or doesn't speak TLS, fails before any login is sent, and the
+// next proxy carries the connection (decisions 4, 9 and 12).
+func TestAnHTTPSProxyIsReachedOverTLS(t *testing.T) {
+	far := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(far.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(far.Certificate()) // httptest's certificate, the proxy's too
+	base := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
+	addr := far.Listener.Addr().String()
+
+	good := proxylab.Start(t, proxylab.HTTPS, "relay", "pw", nil)
+	conn, err := Dial(context.Background(), []ports.ProxyRoute{{URL: good.URL(), Username: "relay", Password: "pw"}}, base, addr)
+	require.NoError(t, err)
+	_ = conn.Close()
+	assert.Equal(t, []string{addr}, good.Targets(), "the proxy did not open the tunnel over TLS with its login")
+
+	// Its certificate names 127.0.0.1 and example.com, not localhost.
+	misnamed := proxylab.Start(t, proxylab.HTTPS, "relay", "pw", nil)
+	misnamedURL := "https://localhost:" + strings.TrimPrefix(misnamed.URL(), "https://127.0.0.1:")
+	plain := proxylab.Start(t, proxylab.HTTP, "relay", "pw", nil)
+	plainURL := "https://" + strings.TrimPrefix(plain.URL(), "http://")
+	routes := []ports.ProxyRoute{
+		{URL: misnamedURL, Username: "relay", Password: "pw"},
+		{URL: plainURL, Username: "relay", Password: "pw"},
+		{URL: good.URL(), Username: "relay", Password: "pw"},
+	}
+	conn, err = Dial(context.Background(), routes, base, addr)
+	require.NoError(t, err)
+	_ = conn.Close()
+	assert.Equal(t, 3, conn.(*Conn).Position, "the proxies that failed TLS were not passed over")
+	assert.Empty(t, misnamed.Targets(), "a proxy that could not be verified got the CONNECT")
+	assert.Empty(t, plain.Targets(), "a proxy that does not speak TLS got the CONNECT")
+
+	_, err = Dial(context.Background(), routes[:2], base, addr)
+	var failed *Failed
+	require.ErrorAs(t, err, &failed)
+	require.Len(t, failed.Failed, 2)
+	assert.Contains(t, failed.Failed[0], misnamedURL+": TLS with the proxy: ")
+	assert.Contains(t, failed.Failed[0], "localhost")
+	assert.Contains(t, failed.Failed[1], plainURL+": TLS with the proxy: ")
 }

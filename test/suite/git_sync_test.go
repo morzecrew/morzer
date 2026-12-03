@@ -19,6 +19,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/proxylab"
 )
 
 // A machine following its authority through a git repository (RFC 0069): the
@@ -483,4 +484,22 @@ func TestAnUnreadableInstallationLeavesNoGitTargetReadDirect(t *testing.T) {
 	require.Error(t, err, "a git target was read with its proxies unknown")
 	assert.Contains(t, domain.AsError(err).Hint, "--proxy")
 	assert.Empty(t, g.reset(), "the repository was reached")
+}
+
+// sync.proxy may name an https:// proxy: the git fetch goes through it, its
+// login read from a secret and sent inside TLS, and the row says it carried
+// the fetch (RFC 0072).
+func TestAGitSyncGoesThroughAnHTTPSProxy(t *testing.T) {
+	r, _ := newGitSyncRig(t)
+	ctx := context.Background()
+	p := proxylab.Start(t, proxylab.HTTPS, "relay", "pw", nil)
+	require.NoError(t, r.h.Deps.Secrets.Set(ctx, "proxy_login", domain.NewSecret("relay:pw")))
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.proxy": p.URL(), "sync.proxy_credentials": "proxy_login"}))
+	assert.Equal(t, []string{p.URL()}, installation(t, r.h).Sync.Proxy)
+
+	r.publish(t, 1, "parameters:\n  log_level: debug\n")
+	r.syncOK(t)
+	require.NotNil(t, r.state(t).LastFetch)
+	assert.Equal(t, 1, r.state(t).LastFetch.Proxy, "the row does not say the proxy carried the fetch")
+	assert.NotEmpty(t, p.Targets(), "the fetch did not go through the proxy")
 }
