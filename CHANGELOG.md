@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so
   `sync.interval` may be `10s`. A git target never holds backups.
+- A proxy may be `https://`: morzer opens TLS to the proxy itself and sends
+  the CONNECT and the proxy's login inside it, so neither crosses the network
+  readable. It is verified against the system's roots, and one whose TLS
+  fails is passed over for the next proxy.
 
 ## [0.21.0] - 2026-12-02
 
