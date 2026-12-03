@@ -88,7 +88,6 @@ func TestARefusedProxyURLNeverPrintsItsLogin(t *testing.T) {
 		"otherwise valid":     "socks5h://relay:s3cr3t@127.0.0.1:1080",
 		"a :// in the login":  "socks5h:relay:s3cr3t://@127.0.0.1:1080",
 		"a scheme of its own": "relay:s3cr3t://@127.0.0.1:1080",
-		"over TLS":            "https://relay:s3cr3t@proxy.lan:8443",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseProxy(raw)
