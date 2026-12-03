@@ -170,6 +170,13 @@ func (c *capped) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// opTimeout bounds one listing, fetch or push, as the HTTPS client's own
+// timeout does: go-git reads an SSH session through the context it is
+// given and closes the session when that ends, and a tick's context has no
+// deadline of its own, so without this a host that stalls mid-answer would
+// hold the tick.
+const opTimeout = 5 * time.Minute
+
 // unreachable is the error a read or write that did not get through gives,
 // scrubbed of the target's secrets.
 func unreachable(ref ports.TargetRef, err error, format string, args ...any) error {
@@ -201,6 +208,8 @@ func (r *remote) advertised(ctx context.Context, ref ports.TargetRef) (transport
 
 // listRefs names every ref under prefix, from the upload-pack advertisement.
 func (t *Target) listRefs(ctx context.Context, ref ports.TargetRef, prefix string) ([]plumbing.ReferenceName, error) {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
 	r, err := t.remoteFor(ref)
 	if err != nil {
 		return nil, err
@@ -293,6 +302,8 @@ func inBatches(
 // bounds, and returns each ref's files. A ref the repository does not have is
 // a snapshot with no tip and no files: no document, or a first publish.
 func (t *Target) fetchRefs(ctx context.Context, ref ports.TargetRef, names []plumbing.ReferenceName) (map[plumbing.ReferenceName]*snapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
 	r, err := t.remoteFor(ref)
 	if err != nil {
 		return nil, err
@@ -365,6 +376,8 @@ func (t *Target) push(
 	ctx context.Context, ref ports.TargetRef, name plumbing.ReferenceName, old plumbing.Hash,
 	files map[string][]byte, installation string,
 ) (plumbing.Hash, error) {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
 	r, err := t.remoteFor(ref)
 	if err != nil {
 		return plumbing.ZeroHash, err

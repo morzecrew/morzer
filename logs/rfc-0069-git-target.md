@@ -327,3 +327,15 @@ evidence: internal/lifecycle/ops/sync.go:267
 action: departed
 proposal: ASSUMED — an unchanged ref is read once after the applied document expires
 ```
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T11:05:00Z
+attempt: 3
+claim: Attempts 1 and 2 bounded a git+ssh session's setup. go-git then reads the advertisement and the pack through the command's context, closing the session when it ends, and a tick's context has no deadline, so a host that stalled mid-answer could hold the tick where HTTPS's client times out after five minutes. Built: every listing, fetch and push runs under a five-minute deadline of its own, over either transport.
+evidence: internal/adapters/target/gitrepo/remote.go:178
+action: decided
+proposal: UNLISTED — a git+ssh session's setup is bounded by the command and two minutes, and each listing, fetch and push by five; its advertisement is as large as the pinned host sends
+```
