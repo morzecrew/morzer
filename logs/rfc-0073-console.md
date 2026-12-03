@@ -539,3 +539,106 @@ The survivor:
   depth on a path the console does not reach.
 
 **Drift count: 0.**
+
+## P4 plan, 2026-12-04
+
+On branch `rfc-0073-p4` from `rfc-0073-p3` at `cd8ab06e`, executing §12's P4:
+verified fleet observation, on demand (decision 15). Exit: T16, and no remote
+control. §12 calls P4 independent of P3, and its behaviour is. Its diff is
+not: both change the console's panels and keys, `tui`'s command, the console
+page, the changelog and this log. So it is built on P3, and its pull request
+is based on P3's branch.
+
+| File | Change | Rows |
+|---|---|---|
+| `internal/ui/views/fleet.go` | `FleetOf`, the mapping from `ops.FleetReport` to the fleet view, moved here from `internal/cli`; `ops.FleetReport` gets a registered view that draws through it. | 20, 29 |
+| `internal/cli/fleet.go` | `fleet ls` renders `views.FleetOf(report)`. Its output and its `--json` do not change. | 20 |
+| `internal/ui/tty/console.go` | Panel 0, Fleet: read only on `r`, bounded at two minutes, like doctor. | 15, 7 |
+| `internal/cli/tui.go` | `--expect` on `tui`; the fleet read is `ops.FleetList` through the selected installation's captured scope, with the roster. | 5, 15, §10 |
+| Tests | T16 in the model: a missing, stale, unsigned, forged or unreadable row is never drawn healthy, and with no roster the panel says it can verify nothing; in-process PTY: rows published to a target, verified against a roster that also names an installation that never published, and a row corrupted on the target. | §6 |
+| Docs | `the-console.md`, the `tui` entry, the changelog. | §7 |
+
+What the questions asked before building found:
+
+- **`fleet ls` with no target reads the installation's own targets and its
+  sync repository, each with its own stored credentials**
+  (`internal/lifecycle/ops/targets.go:768`). The console's scope for an
+  installation is wired for that installation (decision 5), so a fleet read
+  through it reads that installation's targets with that installation's
+  credentials. The one credential lookup that follows whichever installation
+  the `App` holds is the release source's (`internal/cli/root.go:1113`), and a
+  fleet read never reaches the source.
+- **Verification is RFC 0026's and needs a roster.** A row is verified only
+  against the key the roster binds to its installation. Without a roster the
+  reader can authenticate nothing, and says so on every run. A roster comes
+  from a file today, and only from one: `fleet ls --expect`.
+- **The fleet table is drawn from a view the console cannot reach.**
+  `fleetView` lives in `internal/cli`, which the console may not import; the
+  console draws a report through its registered view (decisions 20 and 29). The
+  mapping moves into the views, and `fleet ls` calls it there.
+
+### Unsettled, decided
+
+Two are load-bearing, the first and the second. Readiness gate: clear.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:54:25Z
+attempt: 1
+claim: §5.9 reuses RFC 0026's roster and does not say where the console gets one. The roster is `morzer tui --expect <file>`, read once before the screen is taken, as `fleet ls --expect` reads it, and a roster that will not read is refused there with the same error. Without one, the panel shows the reader's limitation, that no row can be authenticated, and no row is verified.
+evidence: rfcs/0073-an-interactive-operator-console.md:518
+action: decided
+proposal: ASSUMED — the fleet panel's roster is `tui --expect`, read as `fleet ls --expect` reads it
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:54:25Z
+attempt: 1
+claim: §10 leaves binding credentials to a product for the panel that first needs them, and decision 24 keeps P1 and P2's reads off backup targets for that reason. The fleet panel reads targets. It reads them through the selected installation's captured scope: its configured targets and its sync repository, each with the credentials stored for it, as `fleet ls` with no target reads them for that installation. It never reaches the release source, whose lookup follows the `App`, so `init`'s hold is not involved.
+evidence: internal/lifecycle/ops/targets.go:768
+action: decided
+proposal: ASSUMED — the fleet panel reads the selected installation's targets with that installation's stored credentials, through its captured scope
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:54:25Z
+attempt: 1
+claim: Decision 15 makes fleet observation demand-gated and does not name the demand. Opening the panel reads nothing; `r` on it reads, as on the logs and doctor panels, bounded at two minutes like doctor, since it reads every row on every target.
+evidence: rfcs/0073-an-interactive-operator-console.md:637
+action: decided
+proposal: ASSUMED — the fleet panel is read only on r, bounded at two minutes
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:54:25Z
+attempt: 1
+claim: §12 says verified and does not define it. Verified is RFC 0026's verdict unchanged: a row signed by the key the roster binds to its installation, found at that installation's key, readable, and fresh within the default 24 hours. Every other row is drawn as `fleet ls` draws it, with its problem or its staleness, and an expected installation with no row is a row saying it is absent. The panel is `fleet ls`'s own view.
+evidence: rfcs/0073-an-interactive-operator-console.md:563
+action: decided
+proposal: ASSUMED — verified is RFC 0026's verdict, drawn by fleet ls's view
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:54:25Z
+attempt: 1
+claim: The console's panels are keyed 1 to 9. The fleet panel is the tenth, on 0.
+evidence: rfcs/0073-an-interactive-operator-console.md:516
+action: decided
+proposal: ASSUMED — the fleet panel is on 0
+```
+
+**Drift count: 0.**
