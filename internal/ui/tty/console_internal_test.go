@@ -536,3 +536,13 @@ func TestAFailedListingIsSaidWhateverTheListHolds(t *testing.T) {
 	listed(m, nil, errors.New("permission denied"))
 	assert.Contains(t, shown(m), "stale: permission denied")
 }
+
+// An error is drawn on its row: a line break or a tab in it would split the
+// pane across the other pane's rows.
+func TestAnErrorOverSeveralLinesStaysOnItsRow(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, nil, errors.New("first line\nsecond line"))
+	assertFits(t, m)
+	assert.Contains(t, shown(m), "first line second line")
+}

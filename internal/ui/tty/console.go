@@ -627,13 +627,17 @@ func (m *consoleModel) helpLines() []string {
 	}
 }
 
+var rowBreaks = strings.NewReplacer("\n", " ", "\t", " ")
+
 // fit cuts lines to exactly height rows of exactly width cells.
 func fit(lines []string, width, height int) []string {
 	out := make([]string, height)
 	for i := range out {
 		var line string
 		if i < len(lines) {
-			line = ansi.Truncate(lines[i], width, "…")
+			// One row each: a line break or a tab kept from an error
+			// or a report would split the pane across the other's.
+			line = ansi.Truncate(rowBreaks.Replace(lines[i]), width, "…")
 		}
 		out[i] = line + strings.Repeat(" ", max(0, width-ui.Width(line)))
 	}
