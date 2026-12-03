@@ -1,9 +1,16 @@
 # RFC 0073 — An interactive operator console
 
-- **Status:** 📝 Draft — proposed by the author 2026-12-03 and adopted the
-  same day: decisions 1–11 and 13–18 as recommended. Decision 12, whether a
+- **Status:** 🚧 In progress — **P1 shipped 2026-12-04** in #518, observing
+  only, with P0's measurements in its log. Decisions 25–30 record what its
+  build added and where it departed, from
+  [logs/rfc-0073-console.md](../logs/rfc-0073-console.md), accepted by the
+  author 2026-12-04. Decision 12 was ruled by the author 2026-12-04, as
+  decision 31: P3 is to be built, handing the terminal to an existing command
+  for a small allowlist. P2 to P4 are being built; P2 still observes only.
+  ~~📝 Draft —~~ Proposed by the author 2026-12-03 and adopted the
+  same day: decisions 1–11 and 13–18 as recommended. ~~Decision 12, whether a
   later phase may hand the terminal to a command, stays `OPEN` and is ruled on
-  its own, so P1 and P2 observe only. P1 is built first. Decisions 22–24
+  its own, so P1 and P2 observe only.~~ ~~P1 is built first.~~ Decisions 22–24
   were added in review the same day.
 - **Scope:** Adds `morzer tui`, an optional, persistent terminal view for
   observing the installations on a machine, built on the terminal stack the
@@ -602,6 +609,7 @@ control plane.
 - **What each read costs, and whether reading writes anything.** Settled by
   P0 before P1 is built, and recorded in the build's log.
 - **Decision 12.** Ruled by the author after P1 ships, or never.
+  *(2026-12-04: ruled by the author, as decision 31. P3 is to be built.)*
 - **Binding the release source's credentials to a product.** Needed only by a
   console read that fetches, and none does (decision 24). A panel that ever
   fetches must first look credentials up in its own installation without
@@ -636,6 +644,13 @@ control plane.
 | 22 | `ASSUMED` | **The backups read attaches the backup engine on every read**, as `backup list` does, on a copy of the product's dependencies; an attach error is that panel's error. An engine attached once would keep "no release is installed" after the first release lands. Added in review, 2026-12-03. |
 | 23 | `ASSUMED` | **A read gives back its place among the four ten seconds past its deadline**, and keeps its panel's in-flight mark until it returns. Four reads that ignore cancellation cannot stop the console; a panel is still never asked twice. Added in review, 2026-12-03. |
 | 24 | `ASSUMED` | **No console read in P1 or P2 fetches** through the release source, or calls a backup target, the manager feed or a notifier. The source's credential lookup follows whichever installation the `App` holds (`root.go:1104-1110`), so a read that fetched could use another installation's credentials; binding it to a product is left to the panel that first needs it (§10). Added in review, 2026-12-03. |
+| 25 | `ASSUMED` | **A product the console reads is a named installation.** Its scope is built for a product the inventory listed, so the refusal that asks for `--product` on a machine with several installations does not apply to it; that refusal is for an operator who named none. Added by execution, see logs/rfc-0073-console.md (unlisted, 2026-12-03T19:05:04Z, a rewired scope and `--product`); accepted by the author 2026-12-04. |
+| 26 | `ASSUMED` | **The status read keeps §5.4's ten-second bound.** A status's health probes are bounded at 15 seconds together, so the read's bound may cut them short; the status still returns, with health unknown, never healthy, and is not a failed read. Added by execution, see logs/rfc-0073-console.md (unlisted, 2026-12-03T19:05:04Z, the status read's bound and its probes); accepted by the author 2026-12-04. |
+| 27 | `ASSUMED` | **A removed installation is reported by the overview and the inventory.** `InstalledReleases` and `ListHistory` do not check that an installation exists, so for one removed under an open console those panels show an empty list until the next inventory read drops its row, at most ten seconds later; the overview says it is missing at its next read. Both reads stay as their commands have them. Added by execution, see logs/rfc-0073-console.md (unlisted, 2026-12-03T19:05:04Z, a removed installation); accepted by the author 2026-12-04. |
+| 28 | `ASSUMED` | **A registered view's hints name its command's flags.** Under decision 20 no view is copied, so the history panel keeps its view's "--limit 0 lists them all" when the list is cut, though the console has no `--limit`; the hint is true of `morzer history`. Added by execution, see logs/rfc-0073-console.md (unlisted, 2026-12-03T19:05:04Z, the history view's hint); accepted by the author 2026-12-04. |
+| 29 | `ASSUMED` | **The overview is drawn through `ui.Render`, like the other panels.** It reaches the registered `ops.Status` view, and so `views.StatusDoc` on a fixed screen of the pane's width: the same bytes, one drawing path for the four panels, and no import of the views in the console. Supersedes decision 20's overview clause, under which the overview called `views.StatusDoc` itself. Departed from decision 20 in execution, see logs/rfc-0073-console.md (decision 20, 2026-12-03T19:39:21Z); accepted by the author 2026-12-04. |
+| 30 | `ASSUMED` | **A product is wired again when its status names another installation or current release.** The status read compares the installation ID and the current release's digest with those the scope was wired from, a state unreadable at wiring counting as empty. A scope wired once, before the first release or while its state would not load, kept the backup engine unattached for good, so the overview said "last backup none" beside a backups panel listing one. Amends decision 5 and §5.3's rewire on a changed installation ID. Departed from decision 5 in execution, see logs/rfc-0073-console.md (decision 5, 2026-12-03T20:33:09Z); accepted by the author 2026-12-04. |
+| 31 | `LOCKED` | **Rules decision 12: P3 is to be built, and the console may hand the terminal to an existing command for a small allowlist**, per §5.8 and decisions 13 and 14. Decision 4 still holds P1 and P2 to observing only. P1 shipped against decision 12 as `OPEN`, so that row stays as written. Ruled by the author 2026-12-04. |
 
 ## 12. Phasing
 

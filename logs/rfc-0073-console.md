@@ -290,7 +290,7 @@ class: spec-gap
 at: 2026-12-03T22:38:00Z
 attempt: 1
 claim: §5.4 runs doctor and logs "only on request" and does not say what a request is. It is `r` with the panel shown. Opening the panel, a tick and a selection never run it, and its result keeps the time it was read, unrefreshed.
-evidence: rfcs/0073-an-interactive-operator-console.md:360
+evidence: rfcs/0073-an-interactive-operator-console.md:367
 action: decided
 proposal: ASSUMED — an on-request panel runs when the operator presses r with it shown, and at no other time
 ```
