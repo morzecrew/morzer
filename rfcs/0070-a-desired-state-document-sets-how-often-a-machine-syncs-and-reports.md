@@ -65,11 +65,13 @@ fleet:
 The machine acts on it only if its operator set `sync.allow_intervals=bounded`,
 and holds each value between two bounds its operator sets,
 `sync.interval_min` and `sync.interval_max` and so on, on top of the floors
-morzer already keeps. So a document can't make the machine fetch less often
-than every `sync.interval_max` or publish less often than every
-`fleet.interval_max`, and a compromised authority can neither cut a machine
-off nor turn a fleet against its bucket past what the operator allowed. A document without a section hands
-those timers back to the machine's own settings. The row reports the intervals
+morzer already keeps. So a document can't give the machine's fetch a period
+longer than `sync.interval_max`, or its publish one longer than
+`fleet.interval_max`; each tick may come up to a third of its period later,
+the random delay the timer already spreads a fleet with. A compromised
+authority can neither cut a machine off nor turn a fleet against its bucket
+past what the operator allowed. A document without a section hands those
+timers back to the machine's own settings. The row reports the intervals
 in force and any value it clamped, so the authority sees whether its document
 took.
 
@@ -353,8 +355,8 @@ What a compromised authority key could do, against what it can do today:
 
 | | Today | With this RFC, on a machine with `sync.allow_intervals=bounded` |
 |---|---|---|
-| Cut a machine off from its authority | No | No: a document can't slow its fetch past `sync.interval_max`, 1h by default |
-| Hide a machine from the authority | No | No: a document can't slow its publish past `fleet.interval_max`, 1h by default |
+| Cut a machine off from its authority | No | No: a document can't make the fetch's period longer than `sync.interval_max`, 1h by default, so a fetch comes within 1h20m with the random delay |
+| Hide a machine from the authority | No | No: a document can't make the publish's period longer than `fleet.interval_max`, 1h by default, so a row comes within 1h20m with the random delay |
 | Make a fleet hammer its bucket or repository | No | Up to every `sync.interval_min` and `fleet.interval_min`, 1m by default, and DNS reads every `sync.hint_interval_min`, 10s |
 | Run a release's facts task more often | No | Up to every `fleet.interval_min`, only where the release declares `refresh: publish` |
 | Hand systemd a calendar | No | No: durations only (decision 3) |
@@ -459,7 +461,7 @@ ruled by the author 2026-12-03 as recommended: 16 as (b), 19 as (a).
 | # | Grade | Decision |
 | --- | --- | --- |
 | 1 | `LOCKED` | **Amends RFC 0057 decision 5 (`LOCKED`) and §5.6**, as RFC 0068 decision 1 did for `release`. A document gains `sync` (`interval`, `hint_interval`) and `fleet` (`interval`) sections, governed by the machine's local `sync.allow_intervals` rather than a release's `managed` list. Every `sync.*` and `fleet.*` setting stays forbidden in `settings`; desired-state.md's "What a document can never change" is restated to match. Reversing this withdraws document-set cadence from every machine relying on it. |
-| 2 | `LOCKED` | **Held within the machine's bounds and floors.** A document's value is held between the operator's `_min` and `_max` for that field, and never below morzer's floor. A document can't slow a fetch past `sync.interval_max` or a publish past `fleet.interval_max`, nor speed either past its `_min`. The security argument (§5.8) rests on this. |
+| 2 | `LOCKED` | **Held within the machine's bounds and floors.** A document's value is held between the operator's `_min` and `_max` for that field, and never below morzer's floor. A document can't make the period of a fetch longer than `sync.interval_max` or of a publish longer than `fleet.interval_max`, nor shorter than its `_min`; the bounds are on the period, and the timer's random delay of up to a third of it comes on top. The security argument (§5.8) rests on this. |
 | 3 | `ASSUMED` | **Durations only.** A document never carries `fleet.schedule` or any calendar. |
 | 4 | `ASSUMED` | **`fleet.interval` is a local setting, at least 1m.** With it set, the fleet timer is monotonic: `OnBootSec=2min`, `OnUnitActiveSec` at the interval, a random delay of a third of it; `StartInterval` on launchd. |
 | 5 | `ASSUMED` | **Off by default, local, two values.** `sync.allow_intervals` is `off` or `bounded`, a machine setting no document changes; no `unbounded`. |
