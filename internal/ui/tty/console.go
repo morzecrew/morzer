@@ -468,7 +468,7 @@ func (m *consoleModel) View() string {
 
 func (m *consoleModel) listLines() []string {
 	t := m.theme
-	lines := []string{t.Bold("INSTALLATIONS")}
+	lines := []string{m.heading("INSTALLATIONS", !m.panelFoc)}
 	switch {
 	case m.inventory.value == nil && m.inventory.err != nil:
 		return append(lines, t.Fail(t.Symbols.Fail+" cannot list"))
@@ -521,11 +521,20 @@ func (m *consoleModel) panelLines(width int) []string {
 		}
 		tabs[i] = label
 	}
-	lines := []string{t.Bold(clean(m.selected)), strings.Join(tabs, "  ")}
+	lines := []string{m.heading(clean(m.selected), m.panelFoc), strings.Join(tabs, "  ")}
 
 	lines = append(lines, m.freshness(m.peek(panelKey{m.selected, m.panel})), "")
 	body := m.panelBody(width)
 	return append(lines, body[min(m.scroll, max(0, len(body)-1)):]...)
+}
+
+// heading names a pane, marked when it is the one the keys move, and not by
+// colour alone (RFC 0073 §5.6).
+func (m *consoleModel) heading(name string, focused bool) string {
+	if focused {
+		return m.theme.Highlight(m.theme.Symbols.Active + " " + name)
+	}
+	return m.theme.Bold("  " + name)
 }
 
 // panelBody is the selected panel's report, drawn by its registered view at

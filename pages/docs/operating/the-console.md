@@ -56,7 +56,7 @@ that has never been read says `reading…`, never an empty table.
 | Key | Does |
 | --- | --- |
 | `↑` `↓`, `j` `k` | Move in the list, or scroll the panel |
-| `Tab` | Move focus between the list and the panel |
+| `Tab` | Move focus between the list and the panel; the focused one's heading is marked `▸` |
 | `Enter` | Show the installation under the cursor |
 | `1`–`4` | Overview, releases, backups, history |
 | `r` | Read what is on screen again |

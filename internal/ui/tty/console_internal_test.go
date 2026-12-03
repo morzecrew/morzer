@@ -423,3 +423,15 @@ func TestAReadForTheReplacedInstallationIsDiscarded(t *testing.T) {
 		value: ops.History{Total: 1, Operations: []domain.OperationRecord{{ID: "op_late"}}}, at: consoleClock})
 	assert.NotContains(t, shown(m), "op_late")
 }
+
+// The pane j and k move is marked, and not by colour alone (§5.6).
+func TestTheFocusedPaneIsMarked(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	headings := func() string { return strings.Split(shown(m), "\n")[1] }
+	assert.Contains(t, headings(), "▸ INSTALLATIONS")
+	assert.NotContains(t, headings(), "▸ demo")
+	m.key("tab")
+	assert.NotContains(t, headings(), "▸ INSTALLATIONS")
+	assert.Contains(t, headings(), "▸ demo")
+}
