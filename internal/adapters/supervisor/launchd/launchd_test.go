@@ -622,3 +622,22 @@ func TestAnUndoReloadsTheSchedulesItHadReloaded(t *testing.T) {
 		f.runner.CommandLines())
 	assert.Equal(t, string(units[1].Contents), func() string { b, _ := os.ReadFile(backup); return string(b) }())
 }
+
+// The fleet job runs every interval in place of its calendar when it has one
+// (RFC 0070 decision 4), as the sync job does.
+func TestTheFleetJobRunsOnAnIntervalInPlaceOfItsCalendar(t *testing.T) {
+	f := newFixture(t)
+	p := every(t)
+	p.FleetSchedule, p.FleetInterval = "hourly", 15*time.Minute
+	units, err := f.s.Units(p)
+	require.NoError(t, err)
+	var fleet string
+	for _, u := range units {
+		if u.Name == launchd.FleetLabel("demo") {
+			fleet = string(u.Contents)
+		}
+	}
+	require.NotEmpty(t, fleet, "no fleet job")
+	assert.Contains(t, fleet, "<key>StartInterval</key>\n\t<integer>900</integer>")
+	assert.NotContains(t, fleet, "StartCalendarInterval", "the job keeps its calendar beside the interval")
+}

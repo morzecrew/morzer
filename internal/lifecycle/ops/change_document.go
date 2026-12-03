@@ -55,11 +55,13 @@ func ParseConfigChange(data []byte) (ConfigChange, error) {
 
 // ParseDesiredStateBody reads what an authority publishes for one
 // installation: a change document's body, which may also name the release
-// (RFC 0068 §5.1), with no envelope, since `state publish` writes that.
-func ParseDesiredStateBody(data []byte) (*DesiredRelease, ConfigChange, error) {
+// (RFC 0068 §5.1) and set the intervals (RFC 0070 §5.1), with no envelope,
+// since `state publish` writes that. The envelope returned carries only the
+// sections.
+func ParseDesiredStateBody(data []byte) (DesiredStateEnvelope, ConfigChange, error) {
 	var env DesiredStateEnvelope
 	change, _, err := parseChangeDocument(data, &env, false)
-	return env.Release, change, err
+	return env, change, err
 }
 
 // DesiredRelease is a document's `release` section: a version its machine
@@ -83,6 +85,19 @@ type DesiredStateEnvelope struct {
 
 	// Release is the document's `release` section, nil when it has none.
 	Release *DesiredRelease
+
+	// Intervals is the document's `sync` and `fleet` sections, nil when it
+	// has neither (RFC 0070 §5.1).
+	Intervals *DesiredIntervals
+}
+
+// DesiredIntervals is what a document's `sync` and `fleet` sections ask of
+// the machine's timers (RFC 0070 §5.1): each a positive duration in whole
+// seconds, or zero for a key the document leaves out.
+type DesiredIntervals struct {
+	Interval      time.Duration
+	HintInterval  time.Duration
+	FleetInterval time.Duration
 }
 
 // ParseDesiredState reads a decrypted desired-state document: the envelope,
@@ -168,6 +183,16 @@ func parseChangeDocument(data []byte, env *DesiredStateEnvelope, envelope bool) 
 						"on a machine whose operator set sync.allow_release")
 			}
 			env.Release, err = readRelease(entry.Value)
+		case "sync", "fleet":
+			if env == nil {
+				return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
+					WithHint("a machine's intervals are set by the authority's desired-state document, "+
+						"on a machine whose operator set sync.allow_intervals; locally, `morzer config set %s.interval=...`", key)
+			}
+			if env.Intervals == nil {
+				env.Intervals = &DesiredIntervals{}
+			}
+			err = readIntervals(env.Intervals, key, entry.Value)
 		default:
 			if envelope && isEnvelopeKey(key) {
 				err = readEnvelope(env, key, entry.Value)
@@ -175,7 +200,7 @@ func parseChangeDocument(data []byte, env *DesiredStateEnvelope, envelope bool) 
 			}
 			hint := "the sections are settings, parameters, secrets and unset"
 			if env != nil {
-				hint = "the sections are settings, parameters, secrets, unset and release"
+				hint = "the sections are settings, parameters, secrets, unset, release, sync and fleet"
 			}
 			return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
 				WithHint("%s", hint)
@@ -241,6 +266,52 @@ func readRelease(node ast.Node) (*DesiredRelease, error) {
 		return nil, lineError(node, "release holds exactly one of version or hold")
 	}
 	return rel, nil
+}
+
+// readIntervals reads a `sync` section, which takes interval and
+// hint_interval, or a `fleet` section, which takes interval. Each value is a
+// Go duration, positive and in whole seconds. An empty section is invalid: a
+// document without the section is what hands its timers back.
+func readIntervals(out *DesiredIntervals, section string, node ast.Node) error {
+	m, err := mappingOf(node, section)
+	if err != nil {
+		return err
+	}
+	if m == nil || len(m.Values) == 0 {
+		return lineError(node, "%s holds no interval", section).
+			WithHint("a document without %s leaves those timers to the machine's own settings", section)
+	}
+	keys := map[string]*time.Duration{"interval": &out.Interval, "hint_interval": &out.HintInterval}
+	if section == "fleet" {
+		keys = map[string]*time.Duration{"interval": &out.FleetInterval}
+	}
+	// A key written twice is refused by the parser, before this.
+	for _, entry := range m.Values {
+		key, err := keyOf(entry)
+		if err != nil {
+			return err
+		}
+		field, ok := keys[key]
+		if !ok {
+			takes := "interval and hint_interval"
+			if section == "fleet" {
+				takes = "interval"
+			}
+			return lineError(entry.Key, "%s.%s is not a key %s takes", section, key, section).
+				WithHint("%s takes %s", section, takes)
+		}
+		text, ok := scalarText(entry.Value)
+		if !ok {
+			return lineError(entry.Value, "%s.%s is not a single value", section, key)
+		}
+		d, err := time.ParseDuration(text)
+		if err != nil || d <= 0 || d%time.Second != 0 {
+			return lineError(entry.Value, "%s.%s %q is not a positive duration in whole seconds", section, key, text).
+				WithHint("a Go duration such as 90s, 2m or 1h")
+		}
+		*field = d
+	}
+	return nil
 }
 
 func isEnvelopeKey(key string) bool {

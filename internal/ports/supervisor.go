@@ -195,6 +195,10 @@ type UnitParams struct {
 	// the two drifted apart.
 	FleetSchedule string
 
+	// FleetInterval runs the fleet timer every interval instead of on
+	// FleetSchedule, when it is above zero (RFC 0070 decision 4).
+	FleetInterval time.Duration
+
 	// FleetTimer asks for the fleet pair at all. False on a machine that
 	// configures no target, for the reason UpdateTimer is: a timer with
 	// nowhere to publish would fail on every tick, and a unit that fails

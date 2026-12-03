@@ -68,6 +68,38 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 	assert.NotContains(t, out.String(), "release")
 }
 
+// Each interval a timer reads is printed with where it came from once a
+// document may set it, and as before on a machine where none may (RFC 0070
+// decision 10, logs/rfc-0070-intervals.md U6).
+func TestSyncStatusPrintsTheIntervalsInForceAndTheirSource(t *testing.T) {
+	var out strings.Builder
+	printSyncStatus(&out, ops.SyncStatusReport{
+		Interval: "2m0s", AllowIntervals: domain.AllowIntervalsBounded, UnitsPending: true,
+		InForce: []ops.IntervalStatus{
+			{Name: "sync.interval", Value: "2m0s", Source: "document", Serial: 12},
+			{Name: "sync.hint_interval", Value: "10s", Source: "document", Serial: 12, Bound: "min"},
+			{Name: "fleet.interval", Value: "1h0m0s", Source: "local"},
+		},
+	})
+	for _, want := range []string{
+		"interval:    2m0s (document 12)\n",
+		"hint every:  10s (document 12, held to sync.hint_interval_min)\n",
+		"fleet every: 1h0m0s (local)\n",
+		"units:       not yet rewritten",
+	} {
+		assert.Contains(t, out.String(), want)
+	}
+
+	out.Reset()
+	printSyncStatus(&out, ops.SyncStatusReport{
+		Interval: "15m0s", AllowIntervals: domain.AllowIntervalsOff,
+		InForce:   []ops.IntervalStatus{{Name: "sync.interval", Value: "15m0s", Source: "local"}},
+		Intervals: &domain.FleetSyncIntervals{State: domain.IntervalsRefused, Class: domain.IntervalsNotAllowed},
+	})
+	assert.Equal(t, "sync:        off\ninterval:    15m0s\nintervals:   the document's refused (not-allowed)\n", out.String(),
+		"a machine where no document may set them prints its interval as before")
+}
+
 // The timer's `sync now --unattended` is the tick that reads the hint: the
 // flag must reach the cycle, or the hint is never consulted (#483).
 func TestTheTimersTickReadsTheHint(t *testing.T) {
@@ -99,4 +131,30 @@ func TestTheTimersTickReadsTheHint(t *testing.T) {
 	cmd.SetContext(ctx)
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, 1, hints.Reads(), "the timer's tick did not read the hint")
+}
+
+// On a Mac only root rewrites launchd's jobs, so the line naming the command
+// that rewrites them names it with sudo, as doctor does.
+func TestSyncStatusNamesTheMacsRewriteWithSudo(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	st := state.New(paths)
+	require.NoError(t, st.SaveInstallation(ctx, domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+		Sync: domain.SyncConfig{UnitsPending: true},
+	}))
+	for _, tc := range []struct{ name, platform, want string }{
+		{name: "darwin names sudo", platform: "darwin", want: "`sudo morzer sync now` from a shell rewrites them"},
+		{name: "linux names no sudo", platform: "linux", want: "; `morzer sync now` from a shell rewrites them"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			app := &App{Stream: ui.Streams{Out: &out, Err: io.Discard}, Deps: &ops.Deps{Paths: paths, State: st, Platform: tc.platform}}
+			cmd := newSyncStatusCommand(app)
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			cmd.SetContext(ctx)
+			require.NoError(t, cmd.Execute())
+			assert.Contains(t, out.String(), tc.want)
+		})
+	}
 }

@@ -224,6 +224,33 @@ var settings = map[string]setting{
 		// target does.
 		Clear: func(i *domain.Installation) { i.Policy.FleetSchedule = "" },
 	},
+	// The fleet timer on an interval rather than a calendar (RFC 0070
+	// decision 4): one of the two, which checkIntervalSettings asks of the
+	// whole command (decision 20).
+	"fleet.interval": {
+		Description: "how often the fleet row is published and its facts refreshed, a duration of at least 1m, " +
+			"in place of fleet.schedule",
+		Read: func(i domain.Installation) string {
+			if d := i.Policy.LocalFleetInterval(); d > 0 {
+				return d.String()
+			}
+			return ""
+		},
+		Stored: func(i domain.Installation) string { return i.Policy.FleetInterval },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			interval, err := time.ParseDuration(strings.TrimSpace(raw))
+			if err != nil || interval < domain.MinFleetInterval {
+				return domain.Usage("%q is not a duration of at least %s", raw, domain.MinFleetInterval)
+			}
+			i.Policy.FleetInterval = interval.Round(time.Second).String()
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Policy.FleetInterval = "" },
+	},
+	"fleet.interval_min": intervalBoundSetting("fleet.interval", "min", domain.DefaultFleetIntervalMin,
+		func(i *domain.Installation) *string { return &i.Policy.FleetIntervalMin }),
+	"fleet.interval_max": intervalBoundSetting("fleet.interval", "max", domain.DefaultFleetIntervalMax,
+		func(i *domain.Installation) *string { return &i.Policy.FleetIntervalMax }),
 	"metrics.textfile": {
 		Description: "the node exporter's textfile directory, which a timer writes this installation's metrics into",
 		Read:        func(i domain.Installation) string { return i.Policy.MetricsTextfile },
@@ -476,13 +503,15 @@ var settings = map[string]setting{
 					WithHint("this build supports: %s", strings.Join(schemes, ", "))
 			}
 			if ref.String() != i.Sync.Target {
-				// A tip is another repository's once the target moves.
-				i.Sync.RefSeen = nil
+				// A tip is another repository's once the target moves,
+				// and a document's intervals were set through the old
+				// one (RFC 0070 decision 12).
+				i.Sync.RefSeen, i.Sync.Intervals = nil, nil
 			}
 			i.Sync.Target = ref.String()
 			return nil
 		},
-		Clear: func(i *domain.Installation) { i.Sync.Target, i.Sync.RefSeen = "", nil },
+		Clear: func(i *domain.Installation) { i.Sync.Target, i.Sync.RefSeen, i.Sync.Intervals = "", nil, nil },
 	},
 	"sync.credentials": {
 		Description: "the secret holding sync.target's credential document, as `backup target add --credentials` names one",
@@ -544,15 +573,16 @@ var settings = map[string]setting{
 			}
 			if raw != i.Sync.Authority {
 				// The ref's tip too: a read under the old key refused what
-				// the new key may accept (RFC 0069 decision 6).
-				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen = nil, nil, nil
+				// the new key may accept (RFC 0069 decision 6). And the
+				// intervals the old key set (RFC 0070 decision 12).
+				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen, i.Sync.Intervals = nil, nil, nil, nil
 			}
 			i.Sync.Authority = raw
 			return nil
 		},
 		Clear: func(i *domain.Installation) {
 			if i.Sync.Authority != "" {
-				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen = nil, nil, nil
+				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen, i.Sync.Intervals = nil, nil, nil, nil
 			}
 			i.Sync.Authority = ""
 		},
@@ -577,8 +607,10 @@ var settings = map[string]setting{
 	},
 	"sync.interval": {
 		Description: "how often the sync timer fetches, a duration of at least 1m, or 10s with a git sync.target; 15m when unset",
-		Read:        func(i domain.Installation) string { return i.Sync.SyncInterval().String() },
-		Stored:      func(i domain.Installation) string { return i.Sync.Interval },
+		// The machine's own: a document's interval stands in for it while
+		// in force, and `sync status` shows that (RFC 0070 decision 10).
+		Read:   func(i domain.Installation) string { return i.Sync.LocalSyncInterval().String() },
+		Stored: func(i domain.Installation) string { return i.Sync.Interval },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
 			// The floor for the target is checkSyncPolicy's, asked of the
 			// whole command: sync.interval sorts before sync.target, which
@@ -612,7 +644,7 @@ var settings = map[string]setting{
 	},
 	"sync.hint_interval": {
 		Description: "how often the sync timer reads sync.hint, a duration of at least 10s; 1m when unset",
-		Read:        func(i domain.Installation) string { return i.Sync.SyncHintInterval().String() },
+		Read:        func(i domain.Installation) string { return i.Sync.LocalSyncHintInterval().String() },
 		Stored:      func(i domain.Installation) string { return i.Sync.HintInterval },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
 			interval, err := time.ParseDuration(strings.TrimSpace(raw))
@@ -669,9 +701,13 @@ var settings = map[string]setting{
 				return domain.Usage("%q is not a boolean (true or false)", raw)
 			}
 			i.Sync.Enabled = v
+			if !v {
+				// Sync off hands the timers back (RFC 0070 decision 12).
+				i.Sync.Intervals = nil
+			}
 			return nil
 		},
-		Clear: func(i *domain.Installation) { i.Sync.Enabled = false },
+		Clear: func(i *domain.Installation) { i.Sync.Enabled, i.Sync.Intervals = false, nil },
 	},
 	// Whether the authority's document may name this machine's release
 	// (RFC 0068 decision 4). Local, as every sync.* setting is; what it
@@ -701,6 +737,76 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Sync.AllowRelease = "" },
 	},
+	// Whether the authority's document may set the sync and fleet intervals
+	// (RFC 0070 §5.3), within the bounds below; local, as every sync.*
+	// setting is. Turned off, the machine's own intervals are back at once
+	// (decision 12).
+	"sync.allow_intervals": {
+		Description: "let the authority's document set sync.interval, sync.hint_interval and fleet.interval, " +
+			"each held within its _min and _max: off or bounded",
+		Read: func(i domain.Installation) string {
+			if i.Sync.AllowIntervals == "" {
+				return domain.AllowIntervalsOff
+			}
+			return i.Sync.AllowIntervals
+		},
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			switch v := strings.TrimSpace(raw); v {
+			case domain.AllowIntervalsOff:
+				if i.Sync.AllowIntervals != "" {
+					i.Sync.AllowIntervals, i.Sync.Intervals = "", nil
+				}
+			case domain.AllowIntervalsBounded:
+				i.Sync.AllowIntervals = v
+			default:
+				return domain.Usage("%q is not off or bounded", raw).
+					WithHint("bounded holds each value within the machine's sync.interval_min and _max, and so on")
+			}
+			return nil
+		},
+		Clear: func(i *domain.Installation) {
+			if i.Sync.AllowIntervals != "" {
+				i.Sync.AllowIntervals, i.Sync.Intervals = "", nil
+			}
+		},
+	},
+	"sync.interval_min": intervalBoundSetting("sync.interval", "min", domain.DefaultSyncIntervalMin,
+		func(i *domain.Installation) *string { return &i.Sync.IntervalMin }),
+	"sync.interval_max": intervalBoundSetting("sync.interval", "max", domain.DefaultSyncIntervalMax,
+		func(i *domain.Installation) *string { return &i.Sync.IntervalMax }),
+	"sync.hint_interval_min": intervalBoundSetting("sync.hint_interval", "min", domain.DefaultSyncHintIntervalMin,
+		func(i *domain.Installation) *string { return &i.Sync.HintIntervalMin }),
+	"sync.hint_interval_max": intervalBoundSetting("sync.hint_interval", "max", domain.DefaultSyncHintIntervalMax,
+		func(i *domain.Installation) *string { return &i.Sync.HintIntervalMax }),
+}
+
+// intervalBoundSetting is one bound a document's interval for field is held
+// within (RFC 0070 §5.4). Its floor for the target kind, and its order
+// against the other bound, are checkIntervalSettings', asked of the whole
+// command: a bound and a target may move together.
+func intervalBoundSetting(field, which string, def time.Duration, at func(*domain.Installation) *string) setting {
+	word := map[string]string{"min": "shortest", "max": "longest"}[which]
+	return setting{
+		Description: fmt.Sprintf("the %s %s the authority's document may set, a duration; %s when unset",
+			word, field, def),
+		Read: func(i domain.Installation) string {
+			if raw := *at(&i); raw != "" {
+				return raw
+			}
+			return def.String()
+		},
+		Stored: func(i domain.Installation) string { return *at(&i) },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			d, err := time.ParseDuration(strings.TrimSpace(raw))
+			if err != nil || d < time.Second {
+				return domain.Usage("%q is not a duration of at least 1s", raw)
+			}
+			// Whole seconds, which is what a timer ticks in.
+			*at(i) = d.Round(time.Second).String()
+			return nil
+		},
+		Clear: func(i *domain.Installation) { *at(i) = "" },
+	}
 }
 
 // checkSyncPolicy refuses following documents with no key to check them
@@ -715,6 +821,9 @@ func checkSyncPolicy(before, after domain.Installation) error {
 		return err
 	}
 	if err := checkSyncTargetKind(after); err != nil {
+		return err
+	}
+	if err := checkIntervalSettings(after); err != nil {
 		return err
 	}
 	if !after.Sync.Enabled {
@@ -749,6 +858,28 @@ func checkSyncTargetKind(after domain.Installation) error {
 			WithHint("a git target's timer asks the repository whether its ref moved; unset %s", strings.Join(set, ", "))
 	}
 	return nil
+}
+
+// checkIntervalSettings refuses a fleet timer told to run on both a calendar
+// and an interval (RFC 0070 decision 20), and a bound below its floor for the
+// target kind or above the other bound, a target moved off git under a low
+// sync.interval_min included (decision 6).
+func checkIntervalSettings(after domain.Installation) error {
+	if p := after.Policy; p.FleetInterval != "" && p.FleetSchedule != "" {
+		return domain.Usage("fleet.interval and fleet.schedule are both set; the fleet timer runs on one").
+			WithHint("unset one first, or in the same `morzer config apply` change")
+	}
+	problems := domain.ValidateIntervalBounds(after)
+	if len(problems) == 0 {
+		return nil
+	}
+	// The first by name, so two runs refuse with the same one.
+	name := slices.Sorted(maps.Keys(problems))[0]
+	err := domain.Usage("%s %s", name, problems[name])
+	if name == "sync.interval_min" && !after.Sync.Git() {
+		err = err.WithHint("only a git+https:// or git+ssh:// sync.target takes a bound under %s", domain.MinSyncInterval)
+	}
+	return err
 }
 
 // checkReleasePolicy is checkSyncPolicy's half for sync.allow_release: a
@@ -1190,7 +1321,13 @@ func SetSettings(ctx context.Context, d *Deps, opts SetSettingsOptions) (Result,
 func journalled(before, after domain.Installation) bool {
 	return !slices.Equal(before.Domains, after.Domains) || !sameProfiles(before.Profiles, after.Profiles) ||
 		signatureDropped(before, after) || unencryptedDiskAllowed(before, after) ||
-		before.Sync.Authority != after.Sync.Authority
+		before.Sync.Authority != after.Sync.Authority || intervalsDropped(before, after)
+}
+
+// intervalsDropped is a change that hands the timers back from the
+// authority's document to the machine (RFC 0070 decision 12).
+func intervalsDropped(before, after domain.Installation) bool {
+	return before.Sync.IntervalsInForce() && after.Sync.Intervals == nil
 }
 
 func unencryptedDiskAllowed(before, after domain.Installation) bool {
@@ -1214,6 +1351,9 @@ func settingsFlags(before, after domain.Installation) map[string]string {
 	}
 	if before.Sync.Authority != after.Sync.Authority {
 		flags["sync.authority"] = after.Sync.Authority
+	}
+	if intervalsDropped(before, after) {
+		flags["sync.intervals"] = "dropped"
 	}
 	if len(flags) == 0 {
 		return nil
@@ -1476,8 +1616,11 @@ func (d *Deps) unitParams(ctx context.Context, inst domain.Installation) ports.U
 		// opt-in does not arise.
 		// Or a git sync.target, where the row goes in place of the
 		// backup targets (RFC 0069 decision 8).
-		FleetTimer:    inst.Backup.HasTargets() || inst.Sync.Git(),
+		FleetTimer:    inst.FleetTimerExists(),
 		FleetSchedule: inst.Policy.FleetSchedule,
+		// In place of the schedule when set, a document's included
+		// (RFC 0070 §5.2).
+		FleetInterval: inst.FleetIntervalInForce().Value,
 
 		// While sync is on, and only then (RFC 0057 §5.8): a timer
 		// with no authority to follow would fetch nothing it could use.
@@ -1547,6 +1690,26 @@ func (d *Deps) reconcileUnitsAfterConverge(ctx context.Context) {
 }
 
 func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error {
+	// A Mac's sync tick leaves a document's timer change to the next
+	// command run outside it, marked pending meanwhile
+	// (logs/rfc-0070-intervals.md, U4).
+	if d.unitsDeferred(ctx, inst) {
+		return nil
+	}
+	// Only root reaches a Mac's jobs, so a command run without sudo writes
+	// none and leaves the rewrite marked for one that can. On Linux a
+	// systemd that cannot be reached is not in use, as doctor's
+	// system.units says, and has no timers to wait for.
+	if d.platform() == "darwin" && d.Supervisor != nil && !d.Supervisor.Available(ctx) {
+		return nil
+	}
+	if err := d.writeUnits(ctx, inst); err != nil {
+		return err
+	}
+	return d.unitsWritten(ctx)
+}
+
+func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 	if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 		return nil
 	}

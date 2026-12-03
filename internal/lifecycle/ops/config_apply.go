@@ -258,8 +258,16 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 				return err
 			}
 		}
+		// A document's intervals change what is in force without changing
+		// a value, and run the operation all the same, with the record
+		// step alone (logs/rfc-0070-intervals.md, U1). A timer they move
+		// marks the units pending until they are rewritten (U2).
+		intervals := intervalChanges(inst, planned.after)
+		if timersChanged(inst, planned.after) {
+			planned.after.Sync.UnitsPending = true
+		}
 		run.before, run.after, run.rel, run.names = inst, planned.after, rel, planned.names
-		if planned.names.empty() {
+		if planned.names.empty() && len(intervals) == 0 {
 			run.noChange = true
 			// Nothing to apply, and still a document to record: its
 			// serial, so the next tick does not fetch it again.
@@ -273,21 +281,31 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 		}
 		// "set", as `config set` has always described itself in the
 		// journal, whichever command ran it.
-		op.Description = "set " + strings.Join(planned.names.list(), ", ")
+		op.Description = "set " + strings.Join(append(planned.names.list(), intervals...), ", ")
 		op.Flags = planned.names.flags()
+		maps.Copy(op.Flags, intervalFlags(intervals, planned.after))
 		maps.Copy(op.Flags, settingsFlags(inst, planned.after))
 		if result, err = d.Engine.Run(ctx, op, d.engineOptions(opts, inst.ID, nil)); err != nil {
 			return err
 		}
-		if opts.DryRun || len(planned.names.settingNames()) == 0 {
+		settings := len(planned.names.settingNames()) > 0
+		if opts.DryRun || (!settings && !planned.after.Sync.UnitsPending) {
 			return nil
 		}
 		// After the state, as `SetSettings` does: the units are derived
 		// from it (RFC 0056 decision 12).
 		if err := d.refreshUnits(ctx, planned.after); err != nil {
-			return err
+			if settings {
+				return err
+			}
+			// The document's intervals are in force and the units stay
+			// marked, so the next cycle writes them (U2).
+			d.warnf("the timers were not rewritten: %s; the next sync tick tries again", domain.AsError(err).Message)
+			return nil
 		}
-		d.retireMetricsFiles(ctx, inst, planned.after)
+		if settings {
+			d.retireMetricsFiles(ctx, inst, planned.after)
+		}
 		return nil
 	})
 	if run.noChange && runErr == nil {

@@ -39,8 +39,9 @@ const (
 	// (RFC 0066), the position of the proxy that carried the last fetch,
 	// and `fleet_schedule` and `sync.interval` (#470); one release's
 	// fields share its bump. 6 added `sync.last_hint` and `sync.hint_state`
-	// (#482), and `sync.release` (RFC 0068).
-	FleetSchemaVersion = 6
+	// (#482), and `sync.release` (RFC 0068). 7 added `fleet_interval`,
+	// `sync.hint_interval` and `sync.intervals` (RFC 0070 decision 21).
+	FleetSchemaVersion = 7
 
 	// FleetPrefix is the key namespace rows live under on a target.
 	//
@@ -138,6 +139,11 @@ type FleetRow struct {
 	// facts are refreshed (#470). Schema 5.
 	FleetSchedule string `json:"fleet_schedule,omitempty"`
 
+	// FleetInterval is the fleet timer's period when it runs on one, in
+	// place of FleetSchedule: never both (RFC 0070 decision 21). The one in
+	// force, a document's included. Schema 7.
+	FleetInterval string `json:"fleet_interval,omitempty"`
+
 	// PublishedAt is when this row was written, and it is what stops an
 	// older row from silently becoming current.
 	//
@@ -178,6 +184,58 @@ type FleetSync struct {
 	// or of its hold (RFC 0068 decision 18). Never a refusal's text nor a
 	// release's notes. Schema 6.
 	Release *FleetSyncRelease `json:"release,omitempty"`
+
+	// HintInterval is how often the hint is read, the interval in force,
+	// while a hint is set. Schema 7.
+	HintInterval string `json:"hint_interval,omitempty"`
+
+	// Intervals is what became of the applied document's `sync` and
+	// `fleet` sections (RFC 0070 §5.7), absent when it had neither or once
+	// they lapsed. Never a value the authority sent: only Interval,
+	// HintInterval and the row's FleetInterval, which are in force.
+	// Schema 7.
+	Intervals *FleetSyncIntervals `json:"intervals,omitempty"`
+}
+
+// FleetSyncIntervals is a document's intervals as the row reports them:
+// applied or refused, why, which fields it set, and which it held to a
+// bound, by name.
+type FleetSyncIntervals struct {
+	State   string          `json:"state"`
+	Class   string          `json:"class,omitempty"`
+	Names   []string        `json:"names,omitempty"`
+	Clamped []IntervalClamp `json:"clamped,omitempty"`
+	At      Time            `json:"at"`
+}
+
+// IntervalClamp is one field a document's value was held to a bound of.
+type IntervalClamp struct {
+	Name  string `json:"name"`
+	Bound string `json:"bound"`
+}
+
+// IntervalsVerdict is the applied document's intervals as the row, `sync
+// status` and `sync now` report them, built field by field from the record
+// and the bounds as they stand, nil when the record is empty.
+func (i Installation) IntervalsVerdict() *FleetSyncIntervals {
+	r := i.Sync.Intervals
+	if r == nil {
+		return nil
+	}
+	out := &FleetSyncIntervals{State: r.State, Class: r.Class, At: r.At}
+	for _, f := range []struct{ name, asked string }{
+		{syncIntervalName, r.Interval}, {syncHintIntervalName, r.HintInterval}, {fleetIntervalName, r.FleetInterval},
+	} {
+		if f.asked != "" {
+			out.Names = append(out.Names, f.name)
+		}
+	}
+	for _, in := range i.IntervalsInForce() {
+		if in.Document && in.Bound != "" {
+			out.Clamped = append(out.Clamped, IntervalClamp{Name: in.Name, Bound: in.Bound})
+		}
+	}
+	return out
 }
 
 // FleetSyncRelease is a named release as the row reports it.
@@ -204,9 +262,13 @@ type FleetSyncDocument struct {
 // the authority's, and the row is read in a terminal.
 const maxFleetSyncNames = 32
 
+// maxIntervalNames is how many fields a document's intervals name at most.
+const maxIntervalNames = 3
+
 // fleetSync is the block built field by field from what state records, so a
 // field added there reaches the row only by being named here.
-func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
+func fleetSync(inst Installation) *FleetSync {
+	c, pending := inst.Sync, inst.Pending
 	if c.Target == "" && c.Authority == "" {
 		return nil
 	}
@@ -228,6 +290,7 @@ func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
 	}
 	if c.Hint != "" {
 		out.HintState = ""
+		out.HintInterval = c.SyncHintInterval().Truncate(time.Second).String()
 		if c.HintSeen != nil {
 			out.LastHint, out.HintState = c.HintSeen.Changed, c.HintSeen.State
 		}
@@ -244,6 +307,7 @@ func fleetSync(c SyncConfig, pending *PendingValues) *FleetSync {
 			Version: r.Version, Hold: r.Hold, State: r.State, Class: r.Class, Cause: r.Cause, At: r.At,
 		}
 	}
+	out.Intervals = inst.IntervalsVerdict()
 	return out.bounded()
 }
 
@@ -257,6 +321,18 @@ func (s *FleetSync) bounded() *FleetSync {
 	out.AuthorityKeyID = boundedText(out.AuthorityKeyID)
 	out.Interval = boundedText(out.Interval)
 	out.HintState = boundedText(out.HintState)
+	out.HintInterval = boundedText(out.HintInterval)
+	if v := out.Intervals; v != nil {
+		b := FleetSyncIntervals{State: boundedText(v.State), Class: boundedText(v.Class), At: v.At}
+		// Three fields at most, and a row read from elsewhere may say more.
+		for _, name := range v.Names[:min(len(v.Names), maxIntervalNames)] {
+			b.Names = append(b.Names, boundedText(name))
+		}
+		for _, c := range v.Clamped[:min(len(v.Clamped), maxIntervalNames)] {
+			b.Clamped = append(b.Clamped, IntervalClamp{Name: boundedText(c.Name), Bound: boundedText(c.Bound)})
+		}
+		out.Intervals = &b
+	}
 	if r := out.Release; r != nil {
 		b := *r
 		b.Version, b.State = boundedText(b.Version), boundedText(b.State)
@@ -423,7 +499,7 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		// and the id, and Validate only checks fields are non-empty.
 		SigningKey:   boundedText(in.Installation.Signing.PublicKey),
 		AgeRecipient: boundedText(in.AgeRecipient),
-		Sync:         fleetSync(in.Installation.Sync, in.Installation.Pending),
+		Sync:         fleetSync(in.Installation),
 		FactsDigest:  boundedText(in.FactsDigest),
 		PublishedAt:  in.PublishedAt,
 	}
@@ -431,8 +507,14 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 	// or a git sync.target (RFC 0069 decision 8), decides: a row published by
 	// hand claims no cadence (#473). Bounded: it comes from
 	// installation.yaml, which an operator can hand-edit.
-	if in.Installation.Backup.HasTargets() || in.Installation.Sync.Git() {
-		row.FleetSchedule = boundedText(in.Installation.Policy.EffectiveFleetSchedule())
+	// The one the timer runs on, never both (RFC 0070 decision 21): an
+	// interval in force, a document's included, or the calendar.
+	if in.Installation.FleetTimerExists() {
+		if every := in.Installation.FleetIntervalInForce().Value; every > 0 {
+			row.FleetInterval = every.String()
+		} else {
+			row.FleetSchedule = boundedText(in.Installation.Policy.EffectiveFleetSchedule())
+		}
 	}
 	if f := in.Installation.Sync.Facts; f != nil {
 		row.FactsProblem = boundedText(f.Problem)
@@ -674,6 +756,7 @@ func (r FleetRow) Bounded() FleetRow {
 	r.FactsDigest = boundedText(r.FactsDigest)
 	r.FactsProblem = boundedText(r.FactsProblem)
 	r.FleetSchedule = boundedText(r.FleetSchedule)
+	r.FleetInterval = boundedText(r.FleetInterval)
 	r.Sync = r.Sync.bounded()
 	r.Health.Problem = boundedText(r.Health.Problem)
 	r.Drift.Problem = boundedText(r.Drift.Problem)

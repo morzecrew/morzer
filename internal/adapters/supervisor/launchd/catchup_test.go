@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -529,3 +530,31 @@ func TestACatchUpEndsWhenItsContextDoes(t *testing.T) {
 }
 
 var _ ports.CatchUp = (*launchd.Supervisor)(nil)
+
+// A fleet job on an interval is caught up at boot once its last run is an
+// interval or more ago, as systemd's OnBootSec publishes after a boot, and not
+// before (logs/rfc-0070-intervals.md, the catch-up entry).
+func TestAFleetJobOnAnIntervalIsCaughtUpOnceAnIntervalHasPassed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		last time.Duration
+		want bool
+	}{
+		"an interval ago": {last: 15 * time.Minute, want: true},
+		"a minute ago":    {last: time.Minute, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCatchUpFixture(t, fixedClock)
+			for _, label := range launchd.Labels("demo") {
+				f.written(t, label, catchUpNow)
+			}
+			f.stamped(domain.StampFleet, catchUpNow.Add(-tc.last))
+			params := every(t)
+			params.FleetInterval = 15 * time.Minute
+
+			ran, err := f.s.CatchUp(bounded(t), params)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, slices.Contains(ran, launchd.FleetLabel("demo")), "%v", ran)
+		})
+	}
+}

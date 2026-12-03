@@ -3,6 +3,7 @@ package suite
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -366,4 +367,32 @@ func TestARowTheRosterDoesNotListIsRefusedUntilItDoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.SyncOK, report.Result, report.Summary())
 	assert.Equal(t, "debug", installation(t, other.h).Parameters["log_level"])
+}
+
+// A row below schema 7 is a manager that refuses a document carrying the sync
+// or fleet section whole, so the authority does not send it one (RFC 0070
+// decision 13). A document without them still goes.
+func TestTheIntervalsAreNotSentToAManagerThatCannotReadThem(t *testing.T) {
+	ctx := context.Background()
+	a := newAuthorityRig(t)
+	key, err := domain.FleetKey(a.inst.Product, a.inst.ID)
+	require.NoError(t, err)
+	path := filepath.Join(a.offsite, filepath.FromSlash(key))
+	body, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var row map[string]any
+	require.NoError(t, json.Unmarshal(body, &row))
+	row["schema"] = 6
+	body, err = json.Marshal(row)
+	require.NoError(t, err)
+	sig, err := a.h.Deps.Signer.Sign(ctx, body, "morzer fleet "+a.inst.Product+" "+a.inst.ID)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, body, 0o644))
+	require.NoError(t, os.WriteFile(path+".minisig", sig.Encoded, 0o644))
+
+	_, err = a.statePublish(t, a.publishOpts("sync:\n  interval: 2m\n"))
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "schema 6")
+	_, err = a.statePublish(t, a.publishOpts("parameters:\n  log_level: debug\n"))
+	require.NoError(t, err)
 }

@@ -140,7 +140,10 @@ import (
 // carries `sync.hint_resolver` (#484), and `sync.allow_release` and
 // `sync.release` (RFC 0068); one release's fields share its bump.
 // Bumped to 27 for `sync.ref_seen` (RFC 0069 decision 6). An older manager
-// would drop it on its next write, and refuses a git sync.target anyway.
+// would drop it on its next write, and refuses a git sync.target anyway. 27
+// also carries `policy.fleet_interval` and its bounds, `sync.allow_intervals`
+// and its bounds, `sync.intervals` and `sync.units_pending` (RFC 0070
+// decision 21); one release's fields share its bump.
 const InstallationSchemaVersion = 27
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -924,6 +927,16 @@ type Policy struct {
 	// as DoctorSchedule is, and bounded the same way.
 	FleetSchedule string `yaml:"fleet_schedule" json:"fleet_schedule,omitempty"`
 
+	// FleetInterval is the fleet timer's period, as a Go duration of at
+	// least MinFleetInterval, in place of FleetSchedule: never both (RFC
+	// 0070 decision 20). Empty means the timer runs on the calendar.
+	FleetInterval string `yaml:"fleet_interval" json:"fleet_interval,omitempty"`
+
+	// FleetIntervalMin and FleetIntervalMax hold a document's fleet.interval
+	// (§5.4); empty is the default. They never bound FleetInterval.
+	FleetIntervalMin string `yaml:"fleet_interval_min" json:"fleet_interval_min,omitempty"`
+	FleetIntervalMax string `yaml:"fleet_interval_max" json:"fleet_interval_max,omitempty"`
+
 	// MetricsTextfile is the node exporter's textfile directory, which the
 	// metrics timer and the scheduled `doctor` write into (RFC 0047). Empty
 	// means no export. It is written into a unit's ExecStart= line, so
@@ -1001,6 +1014,91 @@ func (p Policy) EffectiveFleetSchedule() string {
 		return s
 	}
 	return DefaultFleetSchedule
+}
+
+// LocalFleetInterval is the machine's own fleet.interval, zero when the timer
+// runs on the calendar or the value is not one Validate takes.
+func (p Policy) LocalFleetInterval() time.Duration {
+	if d, err := time.ParseDuration(p.FleetInterval); err == nil && d >= MinFleetInterval {
+		return d
+	}
+	return 0
+}
+
+// FleetIntervalBounds are a document's fleet.interval's bounds.
+func (p Policy) FleetIntervalBounds() (lo, hi time.Duration) {
+	lo = max(intervalBound(p.FleetIntervalMin, DefaultFleetIntervalMin, MinFleetInterval), MinFleetInterval)
+	return lo, intervalBound(p.FleetIntervalMax, DefaultFleetIntervalMax, MinFleetInterval)
+}
+
+// FleetIntervalInForce is the fleet timer's period as it holds now: the
+// applied document's, held to its bounds, in place of whichever the machine
+// sets (RFC 0070 §5.2), and the machine's own fleet.interval otherwise. Zero
+// is the calendar.
+func (i Installation) FleetIntervalInForce() IntervalInForce {
+	lo, hi := i.Policy.FleetIntervalBounds()
+	if d, bound, ok := i.Sync.documentInterval(i.Sync.recorded().FleetInterval, lo, hi); ok {
+		return IntervalInForce{Name: fleetIntervalName, Value: d, Document: true, Bound: bound}
+	}
+	return IntervalInForce{Name: fleetIntervalName, Value: i.Policy.LocalFleetInterval()}
+}
+
+// IntervalsInForce are the three intervals a document may set, as they hold
+// now, in the order the row names them.
+func (i Installation) IntervalsInForce() []IntervalInForce {
+	return []IntervalInForce{i.Sync.SyncIntervalInForce(), i.Sync.SyncHintIntervalInForce(), i.FleetIntervalInForce()}
+}
+
+// FleetTimerExists is whether the fleet timer is installed: while a backup
+// target, or a git sync.target, gives the row somewhere to go (RFC 0069
+// decision 8).
+func (i Installation) FleetTimerExists() bool { return i.Backup.HasTargets() || i.Sync.Git() }
+
+// ValidateIntervalBounds checks each bound a document's intervals are held
+// within, as `config set` and Validate both ask it of a whole installation:
+// a duration, a minimum no lower than its floor for the target kind
+// (decision 6), and no higher than its maximum. One problem per field.
+func ValidateIntervalBounds(i Installation) map[string]string {
+	problems := map[string]string{}
+	for _, b := range []struct {
+		min, max, minName, maxName string
+		floor                      time.Duration
+		defMin, defMax             time.Duration
+		floorFor                   string
+	}{
+		{i.Sync.IntervalMin, i.Sync.IntervalMax, "sync.interval_min", "sync.interval_max", i.Sync.MinInterval(),
+			DefaultSyncIntervalMin, DefaultSyncIntervalMax, "the floor for this sync.target"},
+		{i.Sync.HintIntervalMin, i.Sync.HintIntervalMax, "sync.hint_interval_min", "sync.hint_interval_max",
+			MinSyncHintInterval, DefaultSyncHintIntervalMin, DefaultSyncHintIntervalMax, "sync.hint_interval's floor"},
+		{i.Policy.FleetIntervalMin, i.Policy.FleetIntervalMax, "fleet.interval_min", "fleet.interval_max",
+			MinFleetInterval, DefaultFleetIntervalMin, DefaultFleetIntervalMax, "fleet.interval's floor"},
+	} {
+		lo, hi := b.defMin, b.defMax
+		if b.min != "" {
+			d, err := time.ParseDuration(b.min)
+			switch {
+			case err != nil:
+				problems[b.minName] = "is not a duration"
+				continue
+			case d < b.floor:
+				problems[b.minName] = fmt.Sprintf("is shorter than %s, %s", b.floor, b.floorFor)
+				continue
+			}
+			lo = d
+		}
+		if b.max != "" {
+			d, err := time.ParseDuration(b.max)
+			if err != nil {
+				problems[b.maxName] = "is not a duration"
+				continue
+			}
+			hi = d
+		}
+		if lo > hi {
+			problems[b.minName] = fmt.Sprintf("%s is longer than %s %s", lo, b.maxName, hi)
+		}
+	}
+	return problems
 }
 
 // ValidateUpdateRandomizedDelay refuses a spread the timer cannot render. It
@@ -1262,6 +1360,20 @@ func (i Installation) Validate() error {
 	if err := ValidateFleetSchedule(i.Policy.FleetSchedule); err != nil {
 		v.add("policy.fleet_schedule", "%s", AsError(err).Message)
 	}
+	// The fleet timer runs on one of the two (RFC 0070 decision 20).
+	if i.Policy.FleetInterval != "" {
+		if d, err := time.ParseDuration(i.Policy.FleetInterval); err != nil || d < MinFleetInterval {
+			v.add("policy.fleet_interval", "is not a duration of at least %s", MinFleetInterval)
+		}
+		if i.Policy.FleetSchedule != "" {
+			v.add("policy.fleet_interval", "is set beside policy.fleet_schedule; the fleet timer runs on one")
+		}
+	}
+	bounds := ValidateIntervalBounds(i)
+	for _, field := range sortedStringKeys(bounds) {
+		// The state's own path: fleet.interval_min is policy.fleet_interval_min.
+		v.add(strings.Replace(field, "fleet.", "policy.fleet_", 1), "%s", bounds[field])
+	}
 	if err := ValidateMetricsTextfile(i.Policy.MetricsTextfile); err != nil {
 		v.add("policy.metrics_textfile", "%s", AsError(err).Message)
 	}
@@ -1330,6 +1442,11 @@ func (i Installation) Validate() error {
 		}
 	default:
 		v.add("sync.allow_release", "is not off, gated or ungated")
+	}
+	switch i.Sync.AllowIntervals {
+	case "", AllowIntervalsOff, AllowIntervalsBounded:
+	default:
+		v.add("sync.allow_intervals", "is not off or bounded")
 	}
 
 	if i.Update.AutoApply && !i.Policy.RequireSignature {
