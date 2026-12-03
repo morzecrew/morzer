@@ -124,7 +124,25 @@ func printSyncStatus(w io.Writer, r ops.SyncStatusReport) {
 	if r.AuthorityKeyID != "" {
 		line("authority", "key "+r.AuthorityKeyID)
 	}
-	line("interval", r.Interval)
+	// Each interval a timer reads, and where it came from once a document
+	// may set it (RFC 0070 decision 10).
+	if len(r.InForce) == 0 {
+		line("interval", r.Interval)
+	}
+	labels := map[string]string{"sync.interval": "interval", "sync.hint_interval": "hint every", "fleet.interval": "fleet every"}
+	for _, in := range r.InForce {
+		value := in.Value
+		if r.AllowIntervals == domain.AllowIntervalsBounded || in.Source == "document" {
+			value = in.Describe()
+		}
+		line(labels[in.Name], value)
+	}
+	if v := r.Intervals; v != nil && v.State == domain.IntervalsRefused {
+		line("intervals", "the document's refused ("+v.Class+")")
+	}
+	if r.UnitsPending {
+		line("units", "not yet rewritten for the intervals in force; `morzer sync now` from a shell rewrites them")
+	}
 	if a := r.Applied; a != nil {
 		value := fmt.Sprintf("document %d at %s", a.Serial, at(a.At))
 		if !a.ExpiresAt.IsZero() {

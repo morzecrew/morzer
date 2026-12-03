@@ -436,8 +436,11 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// absent lists the target on every tick, as before.
 			i.SchemaVersion = 26
 		case 26:
-			// 26 -> 27 added `sync.ref_seen` (RFC 0069). Nothing to
-			// convert: absent reads a git target's ref on the next tick.
+			// 26 -> 27 added `sync.ref_seen` (RFC 0069), and the
+			// intervals a document may set with their bounds and
+			// record (RFC 0070). Nothing to convert: absent reads a
+			// git target's ref on the next tick, and lets no document
+			// set an interval.
 			i.SchemaVersion = 27
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.

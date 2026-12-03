@@ -413,7 +413,7 @@ func TestDoctorChecksAGitSyncTarget(t *testing.T) {
 	clockLater(r.h, 3*time.Hour)
 	stale := doctorCheck(t, r.h, "network.sync_repository")
 	assert.Equal(t, events.CheckWarn, stale.Status, "doctor passed a row three periods old")
-	assert.Contains(t, stale.Message, "two fleet.schedule periods")
+	assert.Contains(t, stale.Message, "two fleet periods")
 
 	// A row at this machine's key that is not a row, or is another
 	// installation's, says nothing of this machine's.

@@ -486,6 +486,9 @@ func policyEqual(a, b domain.Policy) bool {
 		a.DoctorSchedule == b.DoctorSchedule &&
 		a.SkipScheduledDoctor == b.SkipScheduledDoctor &&
 		a.FleetSchedule == b.FleetSchedule &&
+		a.FleetInterval == b.FleetInterval &&
+		a.FleetIntervalMin == b.FleetIntervalMin &&
+		a.FleetIntervalMax == b.FleetIntervalMax &&
 		a.MetricsTextfile == b.MetricsTextfile &&
 		strings.Join(a.SigningKeys, ",") == strings.Join(b.SigningKeys, ",")
 }
@@ -1397,7 +1400,7 @@ func (d *Deps) checkRequiredSecrets(rel domain.Release) preflight.Check {
 // checkSyncRepository asks a git sync.target for the machine's state ref, as
 // a tick does, and reads the row this machine last pushed there (RFC 0069
 // decision 19). A push the host refuses is otherwise silent between
-// publishes, so a row older than two fleet.schedule periods is warned of.
+// publishes, so a row older than two fleet periods is warned of.
 func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
 	return preflight.Check{
 		ID:          "network.sync_repository",
@@ -1435,13 +1438,18 @@ func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
 			if row.Product != inst.Product || row.InstallationID != inst.ID {
 				return preflight.Warn("run `morzer fleet publish`", "the repository holds another installation's row at this machine's key")
 			}
-			period := d.schedulePeriod(ctx, inst.Policy.FleetSchedule)
+			// The interval the timer runs on, a document's included,
+			// or the calendar's shortest gap (RFC 0070 decision 4).
+			period := inst.FleetIntervalInForce().Value
+			if period <= 0 {
+				period = d.schedulePeriod(ctx, inst.Policy.FleetSchedule)
+			}
 			if period <= 0 {
 				period = time.Hour
 			}
 			if age := d.now().Sub(row.PublishedAt.Time); age/2 > period {
 				return preflight.Warn("run `morzer fleet publish`, which says what the host answers",
-					"the row on the repository was published at %s, more than two fleet.schedule periods ago",
+					"the row on the repository was published at %s, more than two fleet periods ago",
 					row.PublishedAt.Time.UTC().Format(time.RFC3339))
 			}
 			return preflight.OK("the repository answers, and holds the row published at %s",
@@ -2025,6 +2033,17 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 						"); `sudo morzer apply` releases it once that is put right")
 				}
 			}
+			// A document's intervals moved a timer and the units were
+			// not rewritten since: on a Mac the sync job leaves them to
+			// the next command (logs/rfc-0070-intervals.md, U2 and U4).
+			rewrite := "`morzer sync now`"
+			if mac {
+				rewrite = "`sudo morzer sync now`"
+			}
+			if inst.Sync.UnitsPending {
+				problems = append(problems, "the timers are not yet rewritten for the intervals in force; "+
+					rewrite+" rewrites them")
+			}
 
 			// The unit, not a boolean. Whether a unit should be enabled
 			// is the supervisor's decision and it varies within one
@@ -2173,6 +2192,9 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 					remedy = "run `morzer init --repair --install-units` to put it " +
 						"back, or `morzer config set backup.scheduled=false` " +
 						"if this machine's backups are handled elsewhere"
+				}
+				if inst.Sync.UnitsPending && len(problems) == 1 {
+					remedy = "run " + rewrite
 				}
 				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
 			}

@@ -92,6 +92,175 @@ type SyncConfig struct {
 	// found it (RFC 0069 decision 6). A tick whose ref is still at Tip reads
 	// nothing.
 	RefSeen *SyncRef `yaml:"ref_seen,omitempty" json:"ref_seen,omitempty"`
+
+	// AllowIntervals is whether a document may set this machine's sync and
+	// fleet intervals (RFC 0070 §5.3): off or bounded. Empty is off.
+	AllowIntervals string `yaml:"allow_intervals,omitempty" json:"allow_intervals,omitempty"`
+
+	// IntervalMin, IntervalMax, HintIntervalMin and HintIntervalMax hold a
+	// document's sync.interval and sync.hint_interval (§5.4), as Go
+	// durations; empty is the default. They never bound the operator's own.
+	IntervalMin     string `yaml:"interval_min,omitempty" json:"interval_min,omitempty"`
+	IntervalMax     string `yaml:"interval_max,omitempty" json:"interval_max,omitempty"`
+	HintIntervalMin string `yaml:"hint_interval_min,omitempty" json:"hint_interval_min,omitempty"`
+	HintIntervalMax string `yaml:"hint_interval_max,omitempty" json:"hint_interval_max,omitempty"`
+
+	// Intervals is what the applied document asked of the timers, and
+	// whether it was taken (decision 9), nil when it said nothing. What is
+	// in force is computed from it and the bounds wherever it is read, so a
+	// bound changed later re-clamps at once (decision 23).
+	Intervals *SyncIntervals `yaml:"intervals,omitempty" json:"intervals,omitempty"`
+
+	// UnitsPending is set when a document's intervals changed a timer and
+	// cleared once the units are rewritten (logs/rfc-0070-intervals.md,
+	// U2): every cycle rewrites them while it is set, and doctor says so.
+	UnitsPending bool `yaml:"units_pending,omitempty" json:"units_pending,omitempty"`
+}
+
+// SyncIntervals is a document's `sync` and `fleet` sections as state records
+// them (RFC 0070 §5.5): what it asked, never clamped, and its verdict.
+type SyncIntervals struct {
+	// Serial and AuthorityKeyID are the document that set them.
+	Serial         int64  `yaml:"serial" json:"serial"`
+	AuthorityKeyID string `yaml:"authority_key_id" json:"authority_key_id"`
+
+	// Interval, HintInterval and FleetInterval are what it asked, as Go
+	// durations; empty for a key it left out. Local only: the row reports
+	// the intervals in force, never a value the authority sent.
+	Interval      string `yaml:"interval,omitempty" json:"interval,omitempty"`
+	HintInterval  string `yaml:"hint_interval,omitempty" json:"hint_interval,omitempty"`
+	FleetInterval string `yaml:"fleet_interval,omitempty" json:"fleet_interval,omitempty"`
+
+	// State is applied or refused, and Class why a refused one was.
+	State string `yaml:"state" json:"state"`
+	Class string `yaml:"class,omitempty" json:"class,omitempty"`
+	At    Time   `yaml:"at" json:"at"`
+}
+
+// A document's intervals' states, and why they are refused.
+const (
+	IntervalsApplied    = "applied"
+	IntervalsRefused    = "refused"
+	IntervalsNotAllowed = "not-allowed"
+)
+
+// sync.allow_intervals's values.
+const (
+	AllowIntervalsOff     = "off"
+	AllowIntervalsBounded = "bounded"
+)
+
+// The bounds a document's intervals are held within when the operator sets
+// none (RFC 0070 decision 6), and fleet.interval's floor (decision 4).
+const (
+	DefaultSyncIntervalMin     = time.Minute
+	DefaultSyncIntervalMax     = time.Hour
+	DefaultSyncHintIntervalMin = 10 * time.Second
+	DefaultSyncHintIntervalMax = 10 * time.Minute
+	DefaultFleetIntervalMin    = time.Minute
+	DefaultFleetIntervalMax    = time.Hour
+	MinFleetInterval           = time.Minute
+	syncIntervalName           = "sync.interval"
+	syncHintIntervalName       = "sync.hint_interval"
+	fleetIntervalName          = "fleet.interval"
+	intervalBoundMin           = "min"
+	intervalBoundMax           = "max"
+)
+
+// AllowsIntervals reports whether a document may set this machine's intervals.
+func (c SyncConfig) AllowsIntervals() bool { return c.AllowIntervals == AllowIntervalsBounded }
+
+// IntervalsInForce reports whether the applied document's intervals hold now:
+// taken, on a machine that allows them, and carried by the document applied
+// (decision 9). Fails safe, as ReleaseInForce does. Their expiry is a state
+// write at the first tick past it (decision 19), so no reader needs a clock.
+func (c SyncConfig) IntervalsInForce() bool {
+	r, a := c.Intervals, c.Applied
+	return r != nil && r.State == IntervalsApplied && c.AllowsIntervals() &&
+		a != nil && a.Serial == r.Serial && a.AuthorityKeyID == r.AuthorityKeyID
+}
+
+// intervalBound reads a bound, or its default for one that is not a duration
+// of at least floor, which Validate refuses anyway.
+func intervalBound(raw string, def, floor time.Duration) time.Duration {
+	if d, err := time.ParseDuration(raw); err == nil && d >= floor {
+		return d
+	}
+	return def
+}
+
+// SyncIntervalBounds are a document's sync.interval's bounds: never below the
+// target's floor, beneath them (decision 2).
+func (c SyncConfig) SyncIntervalBounds() (lo, hi time.Duration) {
+	lo = max(intervalBound(c.IntervalMin, DefaultSyncIntervalMin, MinSyncIntervalGit), c.MinInterval())
+	return lo, intervalBound(c.IntervalMax, DefaultSyncIntervalMax, MinSyncIntervalGit)
+}
+
+// SyncHintIntervalBounds are a document's sync.hint_interval's bounds.
+func (c SyncConfig) SyncHintIntervalBounds() (lo, hi time.Duration) {
+	lo = max(intervalBound(c.HintIntervalMin, DefaultSyncHintIntervalMin, MinSyncHintInterval), MinSyncHintInterval)
+	return lo, intervalBound(c.HintIntervalMax, DefaultSyncHintIntervalMax, MinSyncHintInterval)
+}
+
+// clampInterval holds d within lo and hi, the floor winning where the two
+// cross, which only a hand edit Validate refuses can make. bound names the
+// one d was held to, empty when it was within them.
+func clampInterval(d, lo, hi time.Duration) (time.Duration, string) {
+	switch {
+	case d < lo:
+		return lo, intervalBoundMin
+	case d > hi:
+		return max(hi, lo), intervalBoundMax
+	}
+	return d, ""
+}
+
+// documentInterval is the applied document's value for one field, held to
+// its bounds, and whether the document sets it and is in force.
+func (c SyncConfig) documentInterval(raw string, lo, hi time.Duration) (time.Duration, string, bool) {
+	if !c.IntervalsInForce() {
+		return 0, "", false
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, "", false
+	}
+	d, bound := clampInterval(d, lo, hi)
+	return d, bound, true
+}
+
+// IntervalInForce is one interval as it holds now, where it came from, and
+// the bound a document's value was held to.
+type IntervalInForce struct {
+	Name     string
+	Value    time.Duration
+	Document bool
+	Bound    string
+}
+
+// SyncIntervalInForce is sync.interval as it holds now.
+func (c SyncConfig) SyncIntervalInForce() IntervalInForce {
+	lo, hi := c.SyncIntervalBounds()
+	if d, bound, ok := c.documentInterval(c.recorded().Interval, lo, hi); ok {
+		return IntervalInForce{Name: syncIntervalName, Value: d, Document: true, Bound: bound}
+	}
+	return IntervalInForce{Name: syncIntervalName, Value: c.LocalSyncInterval()}
+}
+
+// SyncHintIntervalInForce is sync.hint_interval as it holds now.
+func (c SyncConfig) SyncHintIntervalInForce() IntervalInForce {
+	lo, hi := c.SyncHintIntervalBounds()
+	if d, bound, ok := c.documentInterval(c.recorded().HintInterval, lo, hi); ok {
+		return IntervalInForce{Name: syncHintIntervalName, Value: d, Document: true, Bound: bound}
+	}
+	return IntervalInForce{Name: syncHintIntervalName, Value: c.LocalSyncHintInterval()}
+}
+
+func (c SyncConfig) recorded() SyncIntervals {
+	if c.Intervals == nil {
+		return SyncIntervals{}
+	}
+	return *c.Intervals
 }
 
 // SyncRef is a git state ref's tip, and when a read that concluded saw it.
@@ -263,8 +432,14 @@ const (
 	DefaultSyncHintSpread   = 30 * time.Second
 )
 
-// SyncHintInterval is how often the hint is read, or the default.
-func (c SyncConfig) SyncHintInterval() time.Duration {
+// SyncHintInterval is how often the hint is read: the applied document's,
+// held to its bounds, while it is in force, and the machine's own otherwise
+// (RFC 0070 decision 10).
+func (c SyncConfig) SyncHintInterval() time.Duration { return c.SyncHintIntervalInForce().Value }
+
+// LocalSyncHintInterval is the machine's own sync.hint_interval, or the
+// default, which `config get` reads: a document never changes it.
+func (c SyncConfig) LocalSyncHintInterval() time.Duration {
 	if d, err := time.ParseDuration(c.HintInterval); err == nil && d >= MinSyncHintInterval {
 		return d
 	}
@@ -376,9 +551,15 @@ const (
 	MinSyncIntervalGit  = 10 * time.Second
 )
 
-// SyncInterval is the configured interval, or the default for one that is not
-// a duration of at least MinInterval, which Validate refuses anyway.
-func (c SyncConfig) SyncInterval() time.Duration {
+// SyncInterval is how often the machine lists its target whatever its hint
+// says: the applied document's, held to its bounds, while it is in force, and
+// the machine's own otherwise (RFC 0070 decision 10).
+func (c SyncConfig) SyncInterval() time.Duration { return c.SyncIntervalInForce().Value }
+
+// LocalSyncInterval is the configured interval, or the default for one that
+// is not a duration of at least MinInterval, which Validate refuses anyway.
+// `config get` reads it: a document never changes it.
+func (c SyncConfig) LocalSyncInterval() time.Duration {
 	if d, err := time.ParseDuration(c.Interval); err == nil && d >= c.MinInterval() {
 		return d
 	}
