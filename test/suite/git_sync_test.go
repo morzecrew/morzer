@@ -284,6 +284,11 @@ func TestAnAuthorityPublishesThroughGitAndTheMachineApplies(t *testing.T) {
 	a := &authorityRig{syncRig: r, target: g.url(), roster: domain.FleetRoster{Schema: 1,
 		Installations: []domain.FleetRosterEntry{{Product: inst.Product, ID: inst.ID, PublicKey: inst.Signing.PublicKey}}}}
 
+	// A lone object above every serial, as no publish through git leaves:
+	// the ref is replaced whole, so the prune takes it.
+	docKey, _ := domain.DesiredStateKeys(inst.Product, inst.ID, 900)
+	r.write(t, docKey, []byte("planted"))
+
 	opts := a.publishOpts("parameters:\n  log_level: debug\n")
 	var last ops.StatePublishReport
 	for serial := int64(1); serial <= 5; serial++ {
@@ -293,6 +298,8 @@ func TestAnAuthorityPublishesThroughGitAndTheMachineApplies(t *testing.T) {
 	}
 	assert.Equal(t, []int64{2}, last.Pruned)
 	ref := gitStateRefOf(r)
+	assert.NotContains(t, gitRun(t, g.dir, "ls-tree", "-r", "--name-only", ref), "900.age",
+		"a lone object survived a publish through git")
 	assert.Equal(t, "1", gitRun(t, g.dir, "rev-list", "--count", ref), "the state ref keeps history")
 	var names []string
 	for _, path := range strings.Split(gitRun(t, g.dir, "ls-tree", "-r", "--name-only", ref), "\n") {

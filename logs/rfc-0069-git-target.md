@@ -277,3 +277,15 @@ evidence: internal/lifecycle/ops/targets.go:891
 action: departed
 proposal: ASSUMED — every reader of rows and documents finds a git sync.target as fleet publish does, with its credential and route
 ```
+
+```divergence
+decision: 13
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T08:50:00Z
+attempt: 1
+claim: Decision 13 keeps the newest three pairs, and the prune it reuses keeps a lone object above the serial just published, since on an object store it may be another publish in flight. A git ref is replaced whole under a lease, so no publish is ever half there, and the exception only let a stray object outlive every publish. Built: the git path prunes lone objects at any serial.
+evidence: internal/lifecycle/ops/state.go:432
+action: departed
+proposal: ASSUMED — a publish through git prunes every pair past the newest three and every lone object, the ref being written whole
+```

@@ -225,7 +225,7 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		// pushed with a lease on the ref as it was read: a moved ref is
 		// refused, never merged (RFC 0069 decisions 4 and 13).
 		remove, err := d.prunePlan(ctx, target, opts.Product, opts.InstallationID, serial,
-			append([]int64{serial}, signed...), others)
+			append([]int64{serial}, signed...), others, true)
 		if err != nil {
 			return report, err
 		}
@@ -377,7 +377,7 @@ func (d *Deps) pruneDesiredState(
 	if err != nil {
 		return nil, domain.AsError(err).Message
 	}
-	remove, err := d.prunePlan(ctx, target, product, id, published, signed, others)
+	remove, err := d.prunePlan(ctx, target, product, id, published, signed, others, false)
 	if err != nil {
 		return nil, domain.AsError(err).Message
 	}
@@ -396,9 +396,13 @@ func (d *Deps) pruneDesiredState(
 }
 
 // prunePlan is which pairs pruneDesiredState removes, given the pairs the
-// authority signed, newest first, and the rest.
+// authority signed, newest first, and the rest. A lone object above the
+// serial just published is kept, since it may be another publish in flight,
+// unless the write is atomic: a git ref is replaced whole under a lease, so
+// no publish is ever half there (RFC 0069 decision 13).
 func (d *Deps) prunePlan(
 	ctx context.Context, target ports.TargetRef, product, id string, published int64, signed, others []int64,
+	atomic bool,
 ) ([]int64, error) {
 	prefix := domain.DesiredStatePrefix(product, id)
 	listed, err := d.Objects.ObjectKeys(ctx, target, strings.TrimSuffix(prefix, "/"))
@@ -425,7 +429,7 @@ func (d *Deps) prunePlan(
 		remove = append(remove, signed[desiredStateKept:]...)
 	}
 	for _, serial := range others {
-		if serial != published && (complete[serial] || serial < published) {
+		if serial != published && (complete[serial] || serial < published || atomic) {
 			remove = append(remove, serial)
 		}
 	}
