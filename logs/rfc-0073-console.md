@@ -181,3 +181,23 @@ Two survive, and why:
   from the installation at wiring, which only a re-created installation on
   another runtime would show; no fixture here varies the runtime cheaply.
   Kept, as §5.3 asks.
+
+## Self-audit, 2026-12-03
+
+```divergence
+decision: 20
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T19:39:21Z
+attempt: 1
+claim: Decision 20 has the overview call views.StatusDoc with a fixed screen, as statusWatch does. The overview is drawn like every other panel, through ui.Render into the pane-sized writer, which reaches the registered ops.Status view and so StatusDoc on a fixed screen of the pane's width. The bytes are the same; the console package needs no import of the views, and the four panels have one drawing path.
+evidence: internal/ui/views/status.go:15-18
+action: departed
+proposal: ASSUMED — supersedes the overview clause of decision 20: the overview is drawn through ui.Render like the other panels, reaching views.StatusDoc on the pane's fixed screen
+```
+
+Read against the RFC once more: the docs say what the build does (refresh
+intervals, the 60 by 16 floor, the refusals and their exit code, `NO_COLOR`);
+the RFC's file list names `console_test.go` where the tests are in
+`console_internal_test.go`, since they drive the model's fields. No other
+difference.
