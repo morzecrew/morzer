@@ -1,7 +1,9 @@
 # RFC 0071 — A release can start a new container beside the running one before stopping it
 
-- **Status:** 📝 Draft — proposed 2026-12-03. Decisions 2, 4, 7, 12 and 18
-  are `OPEN` for the author.
+- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed
+  2026-12-03 and ruled by the author the same day: decisions 2, 4, 7 and 12
+  as (a) and 18 as (b), each its lean. Built once a release is ready to
+  declare the mark (decision 18).
 - **Scope:** Lets a release mark a Compose service to be replaced
   start-first: on `apply`, `update` and `rollback`, morzer starts the
   service's new container beside the running one, waits for it to be
@@ -10,9 +12,8 @@
   mark, which services may carry it, the swap on the Compose runtime, its
   order among the rest of the start, what a failure leaves, and what the
   plan and step lines say. Contract changes: none to installation state, the
-  journal schema, the fleet row or the manifest schema under the
-  recommended reading of decision 2, which reads Compose's own
-  `deploy.update_config.order`. The plan's JSON gains one field per service.
+  journal schema, the fleet row or the manifest schema, since decision 2,
+  as ruled, reads Compose's own `deploy.update_config.order`. The plan's JSON gains one field per service.
   Out of scope: a service that publishes a host port, which is every edge
   proxy; Quadlet, which keeps replacing in place and says so; traffic
   shifting, weights or canaries; a second copy of the whole project;
@@ -201,7 +202,7 @@ services:
 morzer reads it from the merged configuration (`Rendered.Config`), so an
 override file or a profile can set or clear it like any other property.
 `stop-first`, or no `update_config`, means today's behaviour. Decision 2
-weighs this against a manifest field.
+weighed this against a manifest field.
 
 ### 5.2 Which services can be swapped
 
@@ -265,7 +266,7 @@ The swaps run first. Then the existing `up` runs over the whole project as
 today and finds each swapped service converged. Running the `up` first
 would recreate a marked service in place, since an `up` that starts a
 dependant recreates a changed dependency unless told `--no-deps`. Decision 7
-weighs the other order.
+weighed the other order.
 
 A marked service is replaced in place, as today, when the same operation
 recreates something it can't outlive:
@@ -431,28 +432,29 @@ mark removed shows the gap, so the test proves it measures something.
 | # | Grade | Decision |
 | --- | --- | --- |
 | 1 | `LOCKED` | **Stop-first stays the default.** Only a service a release marks is started first, and a manager that predates this ignores the mark and replaces in place. Changing the default would change every release's update behaviour at once, including the ones whose services can't run twice. |
-| 2 | `OPEN` | **Where the mark lives.** (a) Compose's own `deploy.update_config.order: start-first`, read from the merged configuration: no manifest schema change, no `min_manager_version` floor, ignored by Compose outside Swarm (§3, measured), and set or cleared by an override or profile like any other property. (b) A manifest field, such as `runtime.start_first: [app]`: one place for every runtime, but strict decoding (`manifest.go:53`) makes it fatal to older managers, so every release using it needs a floor, and it names services from outside the files that define them. **Lean: (a).** |
+| 2 | `ASSUMED` | **Where the mark lives.** (a) Compose's own `deploy.update_config.order: start-first`, read from the merged configuration: no manifest schema change, no `min_manager_version` floor, ignored by Compose outside Swarm (§3, measured), and set or cleared by an override or profile like any other property. (b) A manifest field, such as `runtime.start_first: [app]`: one place for every runtime, but strict decoding (`manifest.go:53`) makes it fatal to older managers, so every release using it needs a floor, and it names services from outside the files that define them. **Lean: (a).** Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 3 | `ASSUMED` | **Eligibility is §5.2's table, on the merged configuration**, evaluated in `validate-runtime`. Read-write mounts are refused outright rather than allowed where backups say `hot`, because `hot` claims a live copy is consistent, not that two writers are safe. |
-| 4 | `OPEN` | **What an ineligible marked service does.** (a) `release verify` refuses what the release's own base files make ineligible. At apply time, what the operator's profiles or parameters make ineligible is replaced in place, and the plan and step line say why. (b) Refuse the operation. **Lean: (a).** A refusal at apply time blocks an update over a property the operator may not control. Replacing in place is today's behaviour, so the fallback is the safe one. |
+| 4 | `ASSUMED` | **What an ineligible marked service does.** (a) `release verify` refuses what the release's own base files make ineligible. At apply time, what the operator's profiles or parameters make ineligible is replaced in place, and the plan and step line say why. (b) Refuse the operation. **Lean: (a).** A refusal at apply time blocks an update over a property the operator may not control. Replacing in place is today's behaviour, so the fallback is the safe one. Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 5 | `ASSUMED` | **The swap is scale-to-two without recreating, wait, stop and remove the old one** (§5.3), by container ID throughout. Measured on Compose 5.5.1 (§3). |
 | 6 | `ASSUMED` | **The new copy is waited on alone, by ID**, not with Compose's `--wait`, which also waits on the old copy (§3). An old copy already unhealthy would fail a swap that replaces it, as #351 failed a re-create that didn't touch the unhealthy service. |
-| 7 | `OPEN` | **Swaps before the project `up`, or after.** (a) Swaps first, in dependency order, then the `up`, which finds them converged. (b) The `up` first, over the unmarked services by name, then the swaps. In (b), an `up` that starts a dependant recreates a changed marked dependency in place unless `--no-deps`, which would drop the dependency handling the `up` exists for. **Lean: (a).** |
+| 7 | `ASSUMED` | **Swaps before the project `up`, or after.** (a) Swaps first, in dependency order, then the `up`, which finds them converged. (b) The `up` first, over the unmarked services by name, then the swaps. In (b), an `up` that starts a dependant recreates a changed marked dependency in place unless `--no-deps`, which would drop the dependency handling the `up` exists for. **Lean: (a).** Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 8 | `ASSUMED` | **A marked service is replaced in place when the same operation recreates a service it depends on or a network it is on** (§5.4), read from the `--dry-run` `recreating` runs. Its dependency's restart, or the network's, is an outage for it anyway. |
 | 9 | `ASSUMED` | **It applies wherever `start-services` replaces containers**: `apply`, `update` and `rollback`. Not `restart`, which means restart. Not the update's compensation, which puts back a known state in place. Not a migration's one-shot. |
 | 10 | `ASSUMED` | **A new copy that fails is removed, and the old one is never touched** (§5.5). The compensation's `up` then finds the old copy at the old hash and restarts nothing. |
 | 11 | `ASSUMED` | **A failure to stop or remove the old copy fails the step.** A failed stop leaves both copies running; a failed removal leaves the old copy stopped and the new one serving. The compensation's `up` at scale one removes the surplus; which copy it keeps is §10's question, a spike before this is built. |
-| 12 | `OPEN` | **Quadlet.** (a) Replaces in place, with one line saying so per operation. (b) Refuses a release with a marked service under Quadlet. (c) Implements a second unit per marked service. **Lean: (a).** (b) blocks a release that works today over a speed-up, and (c) is a design of its own. |
+| 12 | `ASSUMED` | **Quadlet.** (a) Replaces in place, with one line saying so per operation. (b) Refuses a release with a marked service under Quadlet. (c) Implements a second unit per marked service. **Lean: (a).** (b) blocks a release that works today over a speed-up, and (c) is a design of its own. Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 13 | `ASSUMED` | **No drain setting.** The service's `stop_grace_period` is the drain, as it is for every stop today. |
 | 14 | `ASSUMED` | **No schema gate.** Migrations already run before any container is replaced, while the old release serves (`apply.go:282-283`). The overlap adds seconds of the same condition, not a new one. |
 | 15 | `ASSUMED` | **The plan names each marked service's replacement and the reason for a fallback**, with `replacement` in its JSON (§5.7). The step carries one line per swap. Nothing new in the journal or the fleet row. |
 | 16 | `ASSUMED` | **No manifest `api_version` change and no `min_manager_version` floor**, which follows from decision 2 (a). Under (b) a floor is needed. |
 | 17 | `ASSUMED` | **The swaps share one 10-minute wait deadline**, the budget `up --wait` has today, and each new copy waits for what is left of it. The swaps and the project `up`'s own 10 minutes then fit the step's existing 20-minute timeout (`apply.go:1177`, `:1191`), which separate 10-minute waits per swap would overrun with two marked services. |
-| 18 | `OPEN` | **When to build it.** (a) Now. (b) When a release is ready to declare it, so the acceptance test is written against a real shape rather than a fixture. No release in hand would use it (§2). **Lean: (b)**, the way 0027 gates its P2. If the author has such a release, (a). |
+| 18 | `ASSUMED` | **When to build it.** (a) Now. (b) When a release is ready to declare it, so the acceptance test is written against a real shape rather than a fixture. No release in hand would use it (§2). **Lean: (b)**, the way 0027 gates its P2. If the author has such a release, (a). Was `OPEN`; ruled by the author 2026-12-03: (b), the lean. |
 | 19 | `ASSUMED` | **A service found with more than one container before its swap isn't swapped.** An earlier swap was interrupted; the project `up` reconciles it in place and, at the new configuration, keeps the new copy (§3, measured). Telling the copies apart by configuration hash fails under `--force-recreate`, where both carry the same one, and an in-place fallback is today's behaviour. |
 
 ## 12. Phasing
 
-One PR, Compose only, when decision 18 says so. It starts with §10's spike,
+One PR, Compose only, once a release is ready to declare the mark
+(decision 18, ruled (b)). It starts with §10's spike,
 recorded in the task log, then the eligibility check and the plan, then the
 swap, then the acceptance test. Quadlet comes later, if ever, in an RFC of
 its own (decision 12 (c)).

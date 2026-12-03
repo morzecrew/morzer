@@ -52,9 +52,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-03 from #508 and ruled the same day, decisions 16 to 21
   as recommended. One PR builds it.
 - **[0071 — A release can start a new container beside the running one before stopping it](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md).**
-  📝 Proposed 2026-12-03, with decisions 2, 4, 7, 12 and 18 `OPEN` for the
-  author. Decision 18 asks whether to build it now or when a release is ready
-  to declare it.
+  📝 Proposed 2026-12-03 and ruled the same day, decisions 2, 4, 7, 12 and 18
+  as leaned. Not scheduled: built once a release is ready to declare the
+  mark.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
