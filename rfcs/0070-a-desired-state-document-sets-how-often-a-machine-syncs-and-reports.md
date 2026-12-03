@@ -1,7 +1,8 @@
 # RFC 0070 — A desired-state document sets how often a machine syncs and reports, within bounds the machine sets
 
-- **Status:** 📝 Draft. Proposed 2026-12-03 from #508; decisions 16 to 21
-  are `OPEN`, each with a recommendation, for the author to rule.
+- **Status:** 📝 Draft — proposed 2026-12-03 from #508, and ruled by the
+  author the same day: decisions 16 to 21 as recommended, 16 as (b) and 19
+  as (a). One PR builds it.
 - **Scope:** Lets an authority's desired-state document
   ([RFC 0057](0057-desired-state-an-installation-pulls-and-applies-to-itself.md))
   carry two sections of durations: `sync`, with `interval` and
@@ -445,8 +446,8 @@ machine whose operator turned the switch on.
 
 ## 10. Unresolved questions
 
-Decisions 16 to 21, below, each with a recommendation. Every other row is
-`LOCKED` or `ASSUMED`.
+None. Decisions 16 to 21 were `OPEN`, each with a recommendation, and were
+ruled by the author 2026-12-03 as recommended: 16 as (b), 19 as (a).
 
 ## 11. Decisions
 
@@ -467,16 +468,16 @@ Decisions 16 to 21, below, each with a recommendation. Every other row is
 | 13 | `ASSUMED` | **An older manager** refuses a document carrying either section whole, as `invalid`, by its strict parser; no negotiation. The authority sends them only to machines whose row shows a manager that reads them. |
 | 14 | `ASSUMED` | **`sync now --dry-run`** reports the intervals it would put in force and what it would clamp, and changes nothing. |
 | 15 | `ASSUMED` | **Phasing.** One PR after the rulings, with docs and changelog. |
-| 16 | `OPEN` | **A document carrying `sync` or `fleet` on a machine with `sync.allow_intervals=off`.** #508 says it is refused whole "as `release` is", but `release` is refused as a section, `not-allowed`, with the rest applied (RFC 0068 §5.2, decision 14). (a) Refuse the whole document. (b) Refuse the sections as `not-allowed` and apply the rest. Recommended: (b). dotdash sends one shape per kind, and under (a) a machine whose operator didn't opt in would refuse every document, parameters and secrets included, losing its authority altogether. |
-| 17 | `OPEN` | **One switch for both timers, or a `fleet.allow_intervals` apart?** Recommended: one, `sync.allow_intervals`: it says what a synced document may set, as `sync.allow_release` does, and the bounds already separate the timers. |
-| 18 | `OPEN` | **A value outside its bounds: clamp or refuse?** Recommended: clamp to the nearer bound, and name it and the bound in the row. An authority sends one value per kind; refusing would fail every machine whose operator chose a narrower range, and the bounds, not the refusal, are what protect the machine. |
-| 19 | `OPEN` | **At the document's expiry.** (a) The intervals lapse to the local settings at the first tick past it, as a named release does (RFC 0068 decision 28). (b) They hold until a newer document or a local change. Recommended: (a). An authority gone quiet hands the machine back whole, and a speed-up set for an incident can't outlive the document that carried it. |
-| 20 | `OPEN` | **`fleet.interval` beside `fleet.schedule`, locally.** Recommended: one at a time; setting either while the other is set is refused, unless the same command unsets the other, so a calendar is never dropped silently. A document's `fleet.interval` stands in for whichever is set. |
-| 21 | `OPEN` | **The row's fields and the schemas.** Recommended: `fleet_interval` or `fleet_schedule`, whichever the timer runs on; `sync.hint_interval` in force while a hint is set; `sync.intervals` with `state`, `class` (refused), `names`, `clamped` (`name`, `bound`) and `at`; never a value the authority sent. Fleet row schema 7; installation schema 27, shared with RFC 0069. |
+| 16 | `ASSUMED` | **A document carrying `sync` or `fleet` on a machine with `sync.allow_intervals=off`.** #508 says it is refused whole "as `release` is", but `release` is refused as a section, `not-allowed`, with the rest applied (RFC 0068 §5.2, decision 14). (a) Refuse the whole document. (b) Refuse the sections as `not-allowed` and apply the rest. Recommended: (b). dotdash sends one shape per kind, and under (a) a machine whose operator didn't opt in would refuse every document, parameters and secrets included, losing its authority altogether. Was `OPEN`; ruled by the author 2026-12-03: (b), as recommended. |
+| 17 | `ASSUMED` | **One switch for both timers, or a `fleet.allow_intervals` apart?** Recommended: one, `sync.allow_intervals`: it says what a synced document may set, as `sync.allow_release` does, and the bounds already separate the timers. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
+| 18 | `ASSUMED` | **A value outside its bounds: clamp or refuse?** Recommended: clamp to the nearer bound, and name it and the bound in the row. An authority sends one value per kind; refusing would fail every machine whose operator chose a narrower range, and the bounds, not the refusal, are what protect the machine. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
+| 19 | `ASSUMED` | **At the document's expiry.** (a) The intervals lapse to the local settings at the first tick past it, as a named release does (RFC 0068 decision 28). (b) They hold until a newer document or a local change. Recommended: (a). An authority gone quiet hands the machine back whole, and a speed-up set for an incident can't outlive the document that carried it. Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended. |
+| 20 | `ASSUMED` | **`fleet.interval` beside `fleet.schedule`, locally.** Recommended: one at a time; setting either while the other is set is refused, unless the same command unsets the other, so a calendar is never dropped silently. A document's `fleet.interval` stands in for whichever is set. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
+| 21 | `ASSUMED` | **The row's fields and the schemas.** Recommended: `fleet_interval` or `fleet_schedule`, whichever the timer runs on; `sync.hint_interval` in force while a hint is set; `sync.intervals` with `state`, `class` (refused), `names`, `clamped` (`name`, `bound`) and `at`; never a value the authority sent. Fleet row schema 7; installation schema 27, shared with RFC 0069. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
 | 22 | `ASSUMED` | **Never the hint itself.** `sync.hint`, `sync.hint_resolver` and `sync.hint_spread` stay local: the name decides what a machine listens to, the resolver where it asks. #508 asked; this answers it no. |
 
 ## 12. Phasing
 
-One phase, one PR, once decisions 16 to 21 are ruled: the sections, the
+One phase, one PR, now that decisions 16 to 21 are ruled: the sections, the
 settings, the cycle's verdict and the units, the state and row fields, the
 docs.
