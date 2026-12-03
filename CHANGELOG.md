@@ -31,6 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   readable. It is verified against the system's roots, and one whose TLS
   fails is passed over for the next proxy.
 
+### Fixed
+
+- The help and docs for `morzer shell` now say that under `sudo` it is root's
+  shell: `sudo` sets `SHELL` and `HOME` from root's account, so the shell
+  reads root's rc files and none of yours. `sudo --preserve-env=HOME,SHELL
+  morzer shell <product>` starts your own where your sudo policy allows it,
+  at a cost the docs spell out: root then runs your rc files and uses your
+  `PATH` and Docker configuration. The command itself is unchanged.
+
 ## [0.21.0] - 2026-12-02
 
 An authority's desired-state document can name the release a machine

@@ -89,6 +89,19 @@ is written to disk.
   the shell's own status, or `128` plus the signal when the shell was killed
   by one.
 - `--json` is refused: the shell owns stdout until it exits.
+- Under `sudo`, the shell is root's. `sudo` sets `SHELL` and `HOME` from root's
+  account, so `$SHELL` is root's login shell and it reads root's rc files,
+  whatever your own shell is.
+- The shell is started as `$SHELL` alone, with no arguments, in the
+  environment `morzer` was given plus `MORZER_PRODUCT`. `morzer` never sets
+  `PS1` or `PROMPT`; [Several installations](../operating/several-installations.md#a-shell-pinned-to-one-installation)
+  shows how to put the pin in your prompt.
+- `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts your own shell
+  with your rc files, if your sudo policy allows it. Root then runs your rc
+  files, which can put directories you can write ahead of sudo's `secure_path`;
+  reads your `~/.docker/config.json`; leaves files it writes in your home owned
+  by root; and in zsh loses the completions `compaudit` will not trust. The
+  same page explains each.
 
 ## Exporting and importing an identity
 
