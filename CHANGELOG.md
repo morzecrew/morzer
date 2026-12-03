@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so
   `sync.interval` may be `10s`. A git target never holds backups.
+- An authority's desired-state document can set how often its machine lists
+  the sync target, reads its hint and publishes its fleet row, with `sync` and
+  `fleet` sections, where the machine's operator set
+  `sync.allow_intervals=bounded`. Each value is held within bounds the operator
+  sets, `sync.interval_min` and `_max` and their like, and the machine's own
+  intervals are back once the document expires or the operator turns the
+  switch off. `sync status` prints each interval in force and where it came
+  from, and fleet rows move to schema 7 for `fleet_interval`, the `sync`
+  block's `hint_interval` and `intervals`.
+- `fleet.interval` publishes the fleet row every so often, rather than on the
+  `fleet.schedule` calendar; a machine runs one or the other.
 
 ## [0.21.0] - 2026-12-02
 
