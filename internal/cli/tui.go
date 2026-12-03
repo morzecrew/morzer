@@ -62,11 +62,16 @@ func (a *App) console(ctx context.Context) error {
 	a.plain.Mute()
 	defer a.plain.Unmute()
 
+	scopes := newConsoleScopes(a)
+	// Bubble Tea returns without waiting for the reads still out, and the
+	// command then reads a.Deps on its way out (closeSources): no read may
+	// swap it from here on.
+	defer scopes.close()
 	return tty.Console(ctx, tty.ConsoleOptions{
 		Output: a.Stream.Err,
 		Input:  a.terminalInput(),
 		Theme:  a.theme(),
-		Reads:  newConsoleScopes(a).reads(),
+		Reads:  scopes.reads(),
 		Select: selected,
 	})
 }
@@ -88,6 +93,16 @@ type consoleScopes struct {
 
 	mu     sync.Mutex
 	scopes map[string]*consoleScope
+	closed bool
+}
+
+// close waits for a build in progress and refuses every later one, so nothing
+// swaps a.Deps once the console has returned. A build is local reads, so the
+// wait is short.
+func (c *consoleScopes) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
 }
 
 // consoleScope is one installation's wiring, and the installation and current
@@ -186,6 +201,9 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 func (c *consoleScopes) backupEngine(ctx context.Context, s *consoleScope) (ports.BackupEngine, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return nil, context.Canceled
+	}
 	a := c.app
 	saved := a.Deps
 	defer func() { a.Deps = saved }()
@@ -204,6 +222,9 @@ func (c *consoleScopes) scope(ctx context.Context, product string, rebuild bool)
 	defer c.mu.Unlock()
 	if s, ok := c.scopes[product]; ok && !rebuild {
 		return s, nil
+	}
+	if c.closed {
+		return nil, context.Canceled
 	}
 
 	// wireAt replaces a.Deps, and the command's own wiring is put back
