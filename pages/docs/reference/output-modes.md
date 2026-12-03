@@ -79,6 +79,12 @@ What this guarantees, per report:
   under `--json` its list is `[]`, never `null` — whether the list is `data`
   itself, as for `backup list`, or a field inside it, as `entries` is for
   `attest log`.
+- **Every envelope names the manager that wrote it.** `manager_version` is
+  its version, and `supported_api_versions` lists the manifest `api_version`
+  values it reads, oldest first, such as `["selfhost/v1alpha1"]`. Both are
+  there on every envelope, a refused invocation's included, so a consumer can
+  tell it is talking to a manager it does not understand without running
+  `morzer version` first.
 - **A proxy is named by its position.** When a request to a target went
   through a proxy, the envelope carries `proxy`, the position, counted from 1,
   of the proxy that carried the command's last request; never its address.

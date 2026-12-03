@@ -31,6 +31,24 @@ func TestVersionReportsWhatItCanRead(t *testing.T) {
 	}
 }
 
+// Every envelope names the manager and the api_version values it reads, a
+// refused invocation's too, so a consumer need not run `version` first. The
+// refusal is the case worth pinning: its envelope is built on a path of its
+// own, before the flags parse.
+func TestEveryEnvelopeNamesWhatTheManagerReads(t *testing.T) {
+	r := clitest.New(t)
+	for _, args := range [][]string{{"--json", "version"}, {"--json", "status", "--nonsense"}} {
+		out := r.Run(args...)
+		versions, ok := out.Field("supported_api_versions").([]any)
+		if !ok || len(versions) == 0 || versions[0] != string(domain.APIVersionV1Alpha1) {
+			t.Errorf("`morzer %s`: supported_api_versions = %v", strings.Join(args, " "), versions)
+		}
+		if v, _ := out.Field("manager_version").(string); v == "" {
+			t.Errorf("`morzer %s` names no manager_version", strings.Join(args, " "))
+		}
+	}
+}
+
 func TestInitCreatesAnInstallationAndRefusesASecond(t *testing.T) {
 	r := clitest.New(t)
 
