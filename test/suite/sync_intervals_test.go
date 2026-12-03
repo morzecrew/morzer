@@ -341,3 +341,34 @@ func TestACycleThatWaitedAppliesNothingOnceSyncIsOffOrTheTargetMoved(t *testing.
 		})
 	}
 }
+
+// unavailableSupervisor is a supervisor this command cannot reach, as a Mac's
+// launchd is to a command run without root.
+type unavailableSupervisor struct{ ports.Supervisor }
+
+func (unavailableSupervisor) Available(context.Context) bool { return false }
+
+// A command on a Mac run without root cannot reach launchd's jobs: it writes
+// none, and the rewrite stays marked for one that can. On Linux a supervisor
+// that cannot be reached is systemd not in use, with no timers to wait for.
+func TestAMacCommandWithoutRootLeavesTheUnitsMarked(t *testing.T) {
+	r, unitDir := intervalsRig(t)
+	r.h.Deps.Platform = "darwin"
+	sup := r.h.Deps.Supervisor
+	r.h.Deps.Supervisor = unavailableSupervisor{sup}
+	r.publish(t, 1, "sync:\n  interval: 2m\n")
+	r.syncOK(t)
+	assert.True(t, installation(t, r.h).Sync.UnitsPending, "a rewrite that wrote nothing was marked done")
+	assert.Contains(t, timer(t, unitDir, "demo-sync.timer"), "OnUnitActiveSec=900\n")
+
+	r.h.Deps.Supervisor = sup
+	r.syncOK(t)
+	assert.False(t, installation(t, r.h).Sync.UnitsPending)
+	assert.Contains(t, timer(t, unitDir, "demo-sync.timer"), "OnUnitActiveSec=120\n")
+
+	r, _ = intervalsRig(t)
+	r.h.Deps.Supervisor = unavailableSupervisor{r.h.Deps.Supervisor}
+	r.publish(t, 1, "sync:\n  interval: 2m\n")
+	r.syncOK(t)
+	assert.False(t, installation(t, r.h).Sync.UnitsPending, "a Linux host without systemd kept a rewrite waiting")
+}

@@ -1696,6 +1696,13 @@ func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error
 	if d.unitsDeferred(ctx, inst) {
 		return nil
 	}
+	// Only root reaches a Mac's jobs, so a command run without sudo writes
+	// none and leaves the rewrite marked for one that can. On Linux a
+	// systemd that cannot be reached is not in use, as doctor's
+	// system.units says, and has no timers to wait for.
+	if d.platform() == "darwin" && d.Supervisor != nil && !d.Supervisor.Available(ctx) {
+		return nil
+	}
 	if err := d.writeUnits(ctx, inst); err != nil {
 		return err
 	}

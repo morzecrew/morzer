@@ -340,3 +340,19 @@ proposal: UNLISTED — supersedes the U4 row: on launchd a sync tick rewrites no
 ```
 
 **Drift count: 0.**
+
+## Review of #511, 2026-12-03
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T17:02:15Z
+attempt: 1
+claim: Found in review. U2 clears the pending mark after a rewrite that succeeds, but a rewrite on a supervisor this command cannot reach returns success having written nothing. On a Mac that is any command run without root, since only root reaches launchd's jobs, so the mark was cleared and the timers kept the old intervals with nothing left to retry. On a Mac the mark now stays while launchd cannot be reached. On Linux an unreachable systemd is one not in use, as doctor's system.units already says, with no timers to wait for, and the mark clears as before.
+evidence: internal/lifecycle/ops/settings.go:1699-1705
+action: decided
+proposal: UNLISTED — refines U2's row: the mark clears after a rewrite that reached the supervisor; on a Mac a command run without root leaves it set
+```
+
+**Drift count: 0.**
