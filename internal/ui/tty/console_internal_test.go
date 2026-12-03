@@ -249,6 +249,30 @@ func TestAReadThatNeverReturnsIsGivenUpOnByTheClock(t *testing.T) {
 	})
 }
 
+// A timeout is a failed read (§5.4), even when the report comes back: status
+// records an unreachable runtime as one of its problems and returns no error.
+// What was last read stays, marked stale.
+func TestAReportThatCameBackAfterItsDeadlineIsAFailedRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newTestConsole(t, 120, 30, nil)
+		listed(m, entries("demo"), nil)
+		answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_good"}, nil)
+		m.reads.Status = func(ctx context.Context, product string) (ops.Status, error) {
+			<-ctx.Done()
+			return ops.Status{Product: product, InstallationID: "inst_late", Problems: []string{ctx.Err().Error()}}, nil
+		}
+
+		batch, ok := m.readPanel(panelOverview)().(tea.BatchMsg)
+		require.True(t, ok)
+		msg, ok := batch[0]().(panelMsg)
+		require.True(t, ok)
+		assert.ErrorIs(t, msg.err, context.DeadlineExceeded)
+		m.Update(msg)
+		assert.Contains(t, shown(m), "inst_good")
+		assert.Contains(t, shown(m), "stale: context deadline exceeded")
+	})
+}
+
 func TestAPanelShowsWhatTheCommandShows(t *testing.T) {
 	th := theme.New(false, true)
 	m := newTestConsole(t, 120, 40, th)

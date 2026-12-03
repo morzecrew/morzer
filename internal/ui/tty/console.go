@@ -251,6 +251,12 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 		case panelHistory:
 			v, err = reads.History(c, k.product)
 		}
+		if err == nil {
+			// A timeout is a failed read (§5.4), even when a report
+			// came back: status records an unreachable runtime as
+			// one of its problems.
+			err = c.Err()
+		}
 		return panelMsg{slot: slot, key: k, gen: gen, value: v, err: err, at: time.Now()}
 	})
 }
