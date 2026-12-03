@@ -51,10 +51,11 @@ type WatchOptions[T any] struct {
 
 // Watch runs a live view until the operator quits.
 //
-// The only alt-screen view in the program, and the reason is the inverse of why
-// operations do not use one: a watch has no output worth keeping. It replaces
-// its own frame every few seconds, so leaving fifty copies of the same table in
-// the scrollback would bury whatever the operator was looking at before.
+// One of the program's two alt-screen views, with Console, and the reason is
+// the inverse of why operations do not use one: a watch has no output worth
+// keeping. It replaces its own frame every few seconds, so leaving fifty copies
+// of the same table in the scrollback would bury whatever the operator was
+// looking at before.
 // Restoring the screen on exit is the correct behaviour precisely because there
 // is nothing to preserve.
 //

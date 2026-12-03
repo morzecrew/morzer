@@ -55,6 +55,7 @@ here. The reference column points at the section that documents it; the
 | `morzer sync status` | Show what sync last applied, refused and fetched | [desired-state](desired-state.md#sync-status) |
 | `morzer doctor` | Run read-only diagnostics | [commands](commands.md#doctor) |
 | `morzer history` | List the operations this installation ran, newest first | [commands](commands.md#history) |
+| `morzer tui` | Observe this machine's installations in an interactive console | [commands](commands.md#tui) |
 | `morzer logs` | Read the deployment's logs | [commands](commands.md#logs) |
 | `morzer ps` | List the deployment's containers | [commands](commands.md#ps) |
 | `morzer stats` | Show CPU, memory and I/O per container | [commands](commands.md#stats) |

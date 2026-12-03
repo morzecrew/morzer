@@ -70,3 +70,18 @@ func TestAScreenNobodyHasSizedYetIsNotATinyScreen(t *testing.T) {
 
 	require.Equal(t, ui.Screen{Width: 60, Known: true}, ui.FixedScreen(60))
 }
+
+// sizedWriter is a pane inside a screen: it states its own width.
+type sizedWriter struct {
+	bytes.Buffer
+	width int
+}
+
+func (w *sizedWriter) ScreenWidth() int { return w.width }
+
+// TestScreenForAPaneIsThePanesWidth is RFC 0073 decision 20: a view drawn into
+// one of the console's panes is drawn for the pane, whatever COLUMNS says.
+func TestScreenForAPaneIsThePanesWidth(t *testing.T) {
+	t.Setenv("COLUMNS", "200")
+	require.Equal(t, ui.Screen{Width: 64, Known: true}, ui.ScreenFor(&sizedWriter{width: 64}))
+}

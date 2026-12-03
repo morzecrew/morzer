@@ -685,6 +685,9 @@ func newRootCommand(app *App) *cobra.Command {
 		// Beside doctor: both are where an operator looks after
 		// something went wrong, one at the machine and one at the past.
 		grouped(groupOperate, installationScope(newHistoryCommand(app))),
+		// After history: the console shows status, releases, backups and
+		// history together, for every installation on the machine (RFC 0073).
+		grouped(groupOperate, machineScope(newTUICommand(app))),
 
 		// The four that reach into what is running, after the ones that
 		// change it: an operator meets `update` and `doctor` first, and
