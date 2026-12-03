@@ -2,6 +2,7 @@ package gitrepo
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -116,5 +117,21 @@ func TestAListingSplitsAroundAnOversizedRefAndStopsAtItsLimit(t *testing.T) {
 	}
 	if s := got[names[3]]; s == nil || !errors.Is(s.err, ErrTooLarge) {
 		t.Errorf("a ref past the listing's limit did not read as too large: %+v", s)
+	}
+}
+
+// A write is held to every bound a reader enforces, so what one pushes the
+// next can fetch: past the tree entries a walk takes, it is refused.
+func TestAWriteIsHeldToWhatAReaderWalks(t *testing.T) {
+	files := map[string][]byte{}
+	for n := range maxTreeEntries {
+		files["state/demo/inst_01/"+strconv.Itoa(n)+".age"] = []byte{byte(n)}
+	}
+	if err := fitsAReader(files); err == nil {
+		t.Fatal("a write past the tree entries a reader walks was let through")
+	}
+	small := map[string][]byte{"state/demo/inst_01/1.age": []byte("doc")}
+	if err := fitsAReader(small); err != nil {
+		t.Fatalf("a small write was refused: %v", err)
 	}
 }

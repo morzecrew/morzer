@@ -585,7 +585,8 @@ var settings = map[string]setting{
 			// may be moving to a git repository in the same command.
 			interval, err := time.ParseDuration(strings.TrimSpace(raw))
 			if err != nil || interval < domain.MinSyncIntervalGit {
-				return domain.Usage("%q is not a duration of at least %s", raw, i.Sync.MinInterval())
+				return domain.Usage("%q is not a duration of at least %s", raw, domain.MinSyncIntervalGit).
+					WithHint("only a git sync.target takes under %s", domain.MinSyncInterval)
 			}
 			// Whole seconds, which is what a timer ticks in.
 			i.Sync.Interval = interval.Round(time.Second).String()

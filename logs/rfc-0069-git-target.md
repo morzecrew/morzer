@@ -289,3 +289,41 @@ evidence: internal/lifecycle/ops/state.go:432
 action: departed
 proposal: ASSUMED — a publish through git prunes every pair past the newest three and every lone object, the ref being written whole
 ```
+
+## Review, second round, 2026-12-03
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T10:15:00Z
+attempt: 2
+claim: Correcting attempt 1's evidence, which pointed at the push's status handling once later edits moved the file: the bounded session setup is openSession. The decision stands as attempt 1 states it.
+evidence: internal/adapters/target/gitrepo/remote.go:430
+action: decided
+proposal: UNLISTED — a git+ssh session's setup is bounded by the command and two minutes; its advertisement is as large as the pinned host sends
+```
+
+```divergence
+decision: 14
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T10:15:00Z
+attempt: 2
+claim: Attempt 1 held a write to the bytes a reader fetches. A reader also refuses a pack past 8192 objects and a walk past 8192 tree entries, and a ref grown past either by ordinary publishes could be neither read nor rewritten. Built: a write is held to all three before it leaves (fitsAReader).
+evidence: internal/adapters/target/gitrepo/gitrepo.go:352
+action: departed
+proposal: ASSUMED — a git write is held to every bound a fetch enforces: bytes, tree entries and objects
+```
+
+```divergence
+decision: 6
+grade: ASSUMED
+class: spec-gap
+at: 2026-12-03T10:30:00Z
+attempt: 2
+claim: Attempt 1 read an unchanged ref again until a cycle recorded the expiry. A newer document refused after the expiry is current, never expired, so the ref was read every tick. Built: one cycle after the expiry is enough, whatever it found.
+evidence: internal/lifecycle/ops/sync.go:267
+action: departed
+proposal: ASSUMED — an unchanged ref is read once after the applied document expires
+```

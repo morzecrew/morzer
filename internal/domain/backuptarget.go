@@ -161,8 +161,9 @@ func parseTarget(raw string, sync bool) (BackupTargetURL, error) {
 
 	case "git+https", "git+ssh":
 		if !sync {
+			// The scheme alone: the URL may carry a token as its login.
 			return BackupTargetURL{}, Usage(
-				"%q is a git repository, which carries sync documents and fleet rows, never backups", raw).
+				"a %s:// URL is a git repository, which carries sync documents and fleet rows, never backups", u.Scheme).
 				WithHint("name it as sync.target; back up to a file://, ssh:// or s3:// target")
 		}
 		// A token written as the login, as some hosts accept one, would be

@@ -351,3 +351,12 @@ func TestAGitTargetIsReadAsTheParserReadsIt(t *testing.T) {
 	_, err := domain.ParseSyncTarget("git+ssh://git@git.example.invalid/acme/fleet.git")
 	assert.NoError(t, err, "git+ssh's git@ login was refused")
 }
+
+// Refusing a git URL as a backup target names its scheme, never the URL,
+// which may carry a token as its login.
+func TestARefusedGitBackupTargetIsNotQuoted(t *testing.T) {
+	_, err := domain.ParseBackupTarget("git+https://pw1a2b@git.example.invalid/acme/fleet.git")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "pw1a2b", "the refusal quoted a token")
+	assert.Contains(t, err.Error(), "never backups")
+}

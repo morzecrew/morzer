@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -329,13 +330,8 @@ func (t *Target) PutObjects(ctx context.Context, ref ports.TargetRef, changes []
 	// A ref a reader could not fetch back would stop every later read and
 	// write of it, so a write is held to the reader's bound, with room for
 	// the trees and the commit.
-	total := 0
-	for _, data := range files {
-		total += len(data)
-	}
-	if total > MaxInflatedBytes-1<<20 {
-		return domain.ValidationError(ports.ErrObjectTooLarge,
-			"%s on %s would hold %d bytes, more than a reader fetches", name, ref, total)
+	if err := fitsAReader(files); err != nil {
+		return domain.ValidationError(ports.ErrObjectTooLarge, "%s on %s %s", name, ref, err)
 	}
 	installation := strings.Split(strings.TrimPrefix(name.String(), "refs/heads/"), "/")[2]
 	tip, err := t.push(ctx, ref, name, s.tip, files, installation)
@@ -345,6 +341,30 @@ func (t *Target) PutObjects(ctx context.Context, ref ports.TargetRef, changes []
 		return err
 	}
 	t.remember(ref, name, &snapshot{tip: tip, files: files})
+	return nil
+}
+
+// fitsAReader holds a write to every bound a fetch enforces (decision 14):
+// the bytes it inflates to, with room for the trees and the commit, and the
+// objects in its pack, every blob, tree and the commit, which are two more
+// than the tree entries a walk visits, so that bound holds too. A ref past
+// either could not be read back, and nothing could read it to replace it.
+func fitsAReader(files map[string][]byte) error {
+	total := 0
+	dirs := map[string]bool{}
+	for name, data := range files {
+		total += len(data)
+		for dir := path.Dir(name); dir != "." && !dirs[dir]; dir = path.Dir(dir) {
+			dirs[dir] = true
+		}
+	}
+	objects := len(files) + len(dirs) + 2 // the root tree and the commit
+	switch {
+	case total > MaxInflatedBytes-1<<20:
+		return fmt.Errorf("would hold %d bytes, more than a reader fetches", total)
+	case objects > min(maxPackObjects, maxTreeEntries):
+		return fmt.Errorf("would hold %d objects, more than a reader takes", objects)
+	}
 	return nil
 }
 

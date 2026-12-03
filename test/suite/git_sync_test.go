@@ -1,6 +1,7 @@
 package suite
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
 	"github.com/morzecrew/morzer/internal/adapters/target"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -159,6 +161,23 @@ func TestAnExpiryUnderAnUnchangedGitRefIsRecorded(t *testing.T) {
 	clockLater(r.h, 8*24*time.Hour)
 	assert.Equal(t, domain.SyncExpired, r.tick(t).Result, "an expiry under an unchanged ref was skipped")
 	assert.Equal(t, "ref unchanged", r.tick(t).Skipped, "a recorded expiry was read again")
+}
+
+// A cycle after the expiry is enough, whatever it found: a newer document
+// refused then reports itself, not the expiry, and the ticks after it skip.
+func TestOneCycleAfterAnExpiryIsEnough(t *testing.T) {
+	r, _ := newGitSyncRig(t)
+	r.publish(t, 100, "parameters:\n  log_level: debug\n")
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+
+	clockLater(r.h, 8*24*time.Hour)
+	stranger := signer.New(filepath.Join(t.TempDir(), "stranger.key"), "stranger")
+	_, err := stranger.EnsureKey(context.Background())
+	require.NoError(t, err)
+	r.put(t, 200, r.seal(t, r.envelope(200)+"parameters:\n  log_level: warn\n", r.recipient), stranger,
+		domain.DesiredStateComment(r.inst.Product, r.inst.ID, 200))
+	assert.NotEqual(t, domain.SyncOK, r.tick(t).Result, "a document a stranger signed was applied")
+	assert.Equal(t, "ref unchanged", r.tick(t).Skipped, "an expiry a cycle had passed kept the ref read every tick")
 }
 
 // A ref that was there when the tick asked and gone when it read is not
@@ -326,13 +345,19 @@ func TestGitTargetSettings(t *testing.T) {
 	require.NoError(t, setSettings(t, h, map[string]string{"sync.interval": "10s"}))
 	assert.Equal(t, "10s", installation(t, h).Sync.Interval)
 	err = setSettings(t, h, map[string]string{"sync.interval": "5s"})
-	assert.Error(t, err, "an interval under 10s was accepted")
+	require.Error(t, err, "an interval under 10s was accepted")
+	assert.Contains(t, err.Error(), "at least 10s", "the refusal named another floor than it holds")
 
 	// Refused by the command, naming the floor, before validation could.
 	err = setSettings(t, h, map[string]string{"sync.target": "file:///srv/sync"})
 	require.Error(t, err, "moving to an object store kept a 10s interval")
 	assert.Contains(t, err.Error(), "the floor for")
 	require.NoError(t, setSettings(t, h, map[string]string{"sync.target": "file:///srv/sync", "sync.interval": "1m"}))
+	// From an object store, the floor named is the one held: 10s, which
+	// only a git target then takes.
+	err = setSettings(t, h, map[string]string{"sync.target": g.url(), "sync.interval": "5s"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "at least 10s", "the refusal named the current target's floor, not the one held")
 
 	require.NoError(t, setSettings(t, h, map[string]string{"sync.hint": "sync.example.com"}))
 	err = setSettings(t, h, map[string]string{"sync.target": g.url()})
@@ -389,6 +414,19 @@ func TestDoctorChecksAGitSyncTarget(t *testing.T) {
 	stale := doctorCheck(t, r.h, "network.sync_repository")
 	assert.Equal(t, events.CheckWarn, stale.Status, "doctor passed a row three periods old")
 	assert.Contains(t, stale.Message, "two fleet.schedule periods")
+
+	// A row at this machine's key that is not a row, or is another
+	// installation's, says nothing of this machine's.
+	key, err := domain.FleetKey(r.inst.Product, r.inst.ID)
+	require.NoError(t, err)
+	own, err := g.adapter().GetObject(context.Background(), g.ref(), key)
+	require.NoError(t, err)
+	r.write(t, key, []byte("{}"))
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	assert.Contains(t, doctorCheck(t, r.h, "network.sync_repository").Message, "not a fleet row")
+	r.write(t, key, bytes.Replace(own, []byte(r.inst.ID), []byte("inst_01SOMEBODYELSE"), 1))
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	assert.Contains(t, doctorCheck(t, r.h, "network.sync_repository").Message, "another installation's row")
 
 	g.set(func(g *gitServer) { g.failAll = true })
 	r.h.Deps.Objects = freshObjects(t, r, g)

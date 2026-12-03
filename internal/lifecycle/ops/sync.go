@@ -261,8 +261,10 @@ func mustReadAgain(cfg domain.SyncConfig, now domain.Time) bool {
 	if cfg.Release != nil && cfg.Release.State == domain.ReleasePending && cfg.ReleaseInForce(now.Time) {
 		return true
 	}
+	// One cycle after the expiry is enough, whatever it found: a newer
+	// document refused then is current, and never reports expired.
 	a := cfg.Applied
-	return a != nil && !a.ExpiresAt.IsZero() && !now.Before(a.ExpiresAt.Time) && cfg.LastFetch.Result != domain.SyncExpired
+	return a != nil && !a.ExpiresAt.IsZero() && !now.Before(a.ExpiresAt.Time) && cfg.LastFetch.At.Before(a.ExpiresAt.Time)
 }
 
 // recordReached keeps LastReached fresh across ticks that read nothing, at
