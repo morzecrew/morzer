@@ -77,7 +77,7 @@ func TestAProxyIsRefusedWhereItCannotApply(t *testing.T) {
 		want string
 	}{
 		"a file target":      {ops.TargetAddOptions{URL: "file:///srv/b", Proxies: []string{proxyOne}}, "only for s3://"},
-		"an https proxy":     {ops.TargetAddOptions{URL: "s3://fleet/a", Proxies: []string{"https://p.lan:443"}}, "scheme"},
+		"a socks4 proxy":     {ops.TargetAddOptions{URL: "s3://fleet/a", Proxies: []string{"socks4://p.lan:1080"}}, "scheme"},
 		"a login in the URL": {ops.TargetAddOptions{URL: "s3://fleet/b", Proxies: []string{"socks5h://u:p@127.0.0.1:1"}}, "login"},
 		"two logins for one": {ops.TargetAddOptions{URL: "s3://fleet/c", Proxies: []string{proxyOne}, ProxyCredentials: []string{"a", "b"}}, "2 proxy logins for 1 proxies"},
 		"a login not set":    {ops.TargetAddOptions{URL: "s3://fleet/d", Proxies: []string{proxyOne}, ProxyCredentials: []string{"absent"}}, "not set"},
