@@ -117,9 +117,10 @@ type consoleModel struct {
 	entries   []ops.InstallationEntry
 	cursor    int
 
-	// selected is the installation shown, and gen counts selections so a
-	// read for the previous one is discarded when it lands (decision 5's
-	// "no late result replaces another installation's").
+	// selected is the installation shown, and gen counts selections, and
+	// installations replaced under the selected name, so a read for the
+	// previous one is discarded when it lands (decision 5's "no late result
+	// replaces another installation's").
 	selected string
 	chosen   bool
 	gen      int
@@ -348,11 +349,19 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // answering to its name is a different one: removed and initialised again.
 func (m *consoleModel) sameInstallation(product, id string) {
 	if prev, seen := m.ids[product]; seen && prev != id {
-		for k := range m.panels {
-			if k.product == product {
+		for k, o := range m.panels {
+			switch {
+			case k.product != product:
+			case o.pending:
+				// A read still out keeps its place, so the panel is
+				// not asked twice; the new gen discards it on landing.
+				m.panels[k] = &observation{pending: true, slot: o.slot}
+			default:
 				delete(m.panels, k)
 			}
 		}
+		m.gen++
+		m.scroll = 0
 	}
 	m.ids[product] = id
 }

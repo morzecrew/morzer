@@ -392,3 +392,34 @@ func TestTheConsoleRunsAsAProgram(t *testing.T) {
 	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
+
+// A read started for an installation that is then removed and initialised
+// again under the same name belongs to the old one: when it lands it is
+// discarded, the panel is not asked a second time meanwhile, and the new
+// installation's report opens at its top.
+func TestAReadForTheReplacedInstallationIsDiscarded(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
+	m.key("4")
+	answer(m, panelHistory, ops.History{Total: 3, Operations: []domain.OperationRecord{
+		{ID: "op_1"}, {ID: "op_2"}, {ID: "op_3"},
+	}}, nil)
+	m.key("r")
+	history := m.observation(panelKey{"demo", panelHistory})
+	require.True(t, history.pending)
+	oldGen, oldSlot := m.gen, history.slot
+	m.key("tab")
+	m.key("j")
+	require.Equal(t, 1, m.scroll)
+
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	assert.Equal(t, 0, m.scroll, "the new installation's report opens at its top")
+	m.Update(consoleTickMsg(consoleClock))
+	assert.Equal(t, oldSlot, m.observation(panelKey{"demo", panelHistory}).slot,
+		"the history panel is asked again while the old read is out")
+
+	m.Update(panelMsg{slot: oldSlot, key: panelKey{"demo", panelHistory}, gen: oldGen,
+		value: ops.History{Total: 1, Operations: []domain.OperationRecord{{ID: "op_late"}}}, at: consoleClock})
+	assert.NotContains(t, shown(m), "op_late")
+}
