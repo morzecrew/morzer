@@ -55,6 +55,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-03 and ruled the same day, decisions 2, 4, 7, 12 and 18
   as leaned. Not scheduled: built once a release is ready to declare the
   mark.
+- **[0072 — A proxy reached over TLS, so its login never crosses in the clear](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md).**
+  📝 Proposed 2026-12-03 from #512 and ruled the same day, decisions 3 to 6
+  and 14 as recommended. One PR builds it.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -86,7 +89,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0072**. Before creating an RFC, glance at the table
+The next free number is **0073**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -168,6 +171,7 @@ number in the filename in sync.
 | [0069](0069-a-git-repository-a-machine-syncs-and-publishes-through.md) | A git repository a machine syncs and publishes through | 📝 Draft | Letting a machine fetch its desired-state documents from, and publish its fleet row and facts to, a private git repository, one ref per writer, for a fast sync loop without per-request costs. |
 | [0070](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md) | A desired-state document sets how often a machine syncs and reports, within bounds the machine sets | 📝 Draft | Let an authority's document set how often a machine fetches, reads its hint and publishes its row, held within bounds the machine's operator sets. |
 | [0071](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md) | A release can start a new container beside the running one before stopping it | 📝 Draft | Starting a marked service's new container beside the running one and stopping the old only once the new is healthy, so an update leaves no gap behind a proxy that stays up. |
+| [0072](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md) | A proxy reached over TLS, so its login never crosses in the clear | 📝 Draft | An `https://` proxy scheme: TLS to the proxy itself, with the CONNECT and its login inside, before TLS to the target, so a proxy's login and the target it names never cross the network readable. |
 
 ## Status legend
 
