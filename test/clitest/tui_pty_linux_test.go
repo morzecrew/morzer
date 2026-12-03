@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -19,9 +20,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 
+	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
 	"github.com/morzecrew/morzer/internal/cli"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/state"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/test/clitest"
@@ -80,7 +83,9 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 // TestABackupsPanelWithNoReleaseSaysSo is decision 7: a backup list that could
 // not be read is not an empty one. `backup list` refuses before the first
 // release, and the panel says what it says -- until a release lands, when the
-// next read attaches the engine again and lists (decision 22).
+// next read attaches the engine again and lists (decision 22), and the status
+// read, wired before there was a release to back up, is wired again and names
+// the last backup as `status` does.
 func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	r := withoutARelease(t)
 	console := openConsole(t, r.Root)
@@ -91,7 +96,41 @@ func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	installRelease(t, r)
 	console.press(t, "r")
 	console.waitFor(t, "no backups")
+	backupTaken(t, r, "console-backup")
+	console.press(t, "1")
+	console.waitFor(t, "console-backup (1h0m0s ago)")
 	console.quit(t)
+}
+
+// A state that would not load when the console first read it is wired again
+// once it does: the installation behind the name is not the one wired.
+func TestAStateThatWouldNotLoadIsWiredAgainWhenItDoes(t *testing.T) {
+	r := withoutARelease(t)
+	installRelease(t, r)
+	backupTaken(t, r, "console-backup")
+	file := domain.PathsUnder(r.Root, "demo").InstallationState()
+	require.NoError(t, os.Rename(file, file+".away"))
+
+	console := openConsole(t, r.Root)
+	console.waitFor(t, "could not read")
+	require.NoError(t, os.Rename(file+".away", file))
+	console.waitFor(t, "console-backup (1h0m0s ago)")
+	console.quit(t)
+}
+
+// backupTaken leaves a backup an hour old in demo's backup store, as `backup`
+// would, without running anything.
+func backupTaken(t *testing.T, r *clitest.Runner, id string) {
+	t.Helper()
+	dir := filepath.Join(domain.PathsUnder(r.Root, "demo").BackupsDir(), id)
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	data, err := json.Marshal(ports.BackupManifest{
+		SchemaVersion: hookbackup.BackupManifestSchemaVersion,
+		ID:            id,
+		CreatedAt:     domain.NewTime(time.Now().Add(-time.Hour)),
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ports.BackupManifestFileName), data, 0o600))
 }
 
 // installRelease puts the bundle in demo's release store and records it as

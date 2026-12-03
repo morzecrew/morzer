@@ -88,9 +88,12 @@ type consoleScopes struct {
 	scopes map[string]*consoleScope
 }
 
+// consoleScope is one installation's wiring, and the installation and current
+// release it was wired from: "" for one that could not be read then.
 type consoleScope struct {
-	deps *ops.Deps
-	id   string
+	deps    *ops.Deps
+	id      string
+	release string
 }
 
 func newConsoleScopes(a *App) *consoleScopes {
@@ -127,12 +130,13 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 				return ops.Status{}, err
 			}
 			status, err := ops.GetStatus(ctx, s.deps)
-			if err == nil && s.id != "" && status.InstallationID != s.id {
-				// Removed and initialised again under the same name.
-				// The state is read afresh, but the runtime and the
-				// notifiers were chosen from the old installation when
-				// the scope was wired, so it is wired again and asked
-				// once more.
+			if err == nil && (status.InstallationID != s.id || currentDigest(status) != s.release) {
+				// Not what the scope was wired from: removed and
+				// initialised again, unreadable then, or given another
+				// release. The state is read afresh, but the runtime,
+				// the notifiers and the backup engine status's last
+				// backup comes from were chosen when the scope was
+				// wired, so it is wired again and asked once more.
 				if s, err = c.scope(ctx, product, true); err != nil {
 					return ops.Status{}, err
 				}
@@ -215,6 +219,17 @@ func (c *consoleScopes) scope(ctx context.Context, product string, rebuild bool)
 	if inst, err := s.deps.State.LoadInstallation(ctx); err == nil {
 		s.id = inst.ID
 	}
+	if current, err := s.deps.State.CurrentRelease(ctx); err == nil {
+		s.release = current.Digest
+	}
 	c.scopes[product] = s
 	return s, nil
+}
+
+// currentDigest is the release status found current, "" for none.
+func currentDigest(s ops.Status) string {
+	if s.CurrentRelease == nil {
+		return ""
+	}
+	return s.CurrentRelease.Digest
 }

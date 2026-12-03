@@ -201,3 +201,37 @@ intervals, the 60 by 16 floor, the refusals and their exit code, `NO_COLOR`);
 the RFC's file list names `console_test.go` where the tests are in
 `console_internal_test.go`, since they drive the model's fields. No other
 difference.
+
+## Review of #518, 2026-12-03
+
+```divergence
+decision: 5
+grade: ASSUMED
+class: discovery
+at: 2026-12-03T20:33:09Z
+attempt: 1
+claim: Decision 5 wires each product once and §5.3 wires it again only when a status names another installation ID. A scope wired before the installation's first release, or while its state would not load, kept the backup engine status's last backup comes from unattached for good, so the overview said "last backup none" beside a backups panel listing one; and a scope wired with no ID never compared one. The status read now wires the product again whenever the installation ID or the current release's digest differs from what the scope was wired from, a state unreadable then counting as "".
+evidence: internal/cli/tui.go:133
+action: departed
+proposal: ASSUMED — amends decision 5: a product is wired again when a status names an installation or a current release other than the one it was wired from
+```
+
+The two PTY tests that show it, a release landing under an open console and
+a state that would not load at first, also reach the rewire the sweep's
+survivor note above could not: a change of installation ID, from none.
+
+The other fixes from the review follow the RFC, so none is a departure:
+
+- **§5.6.** On a wide terminal Tab moved j and k with nothing on screen
+  changing. The focused pane's heading carries the active marker, so focus is
+  shown by a symbol and not by colour alone.
+- **T03.** A read out when another installation appeared under the selected
+  name landed in the new one's panel, because only a selection moved the
+  generation. A replaced installation now moves it too, a read still out keeps
+  its in-flight mark (decision 23's "not asked twice"), and the scroll resets.
+- **T09.** A colour sequence could carry a carriage return, and a private
+  sequence ending in `m` passed as colour. Colour is digits, `;` and `:`; a
+  control inside a sequence ends it.
+
+Left as it is: the low-contrast reading of `Dim` is the theme's light-palette
+grey (`theme.go:97`), shared by every view; the console uses it as they do.
