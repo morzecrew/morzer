@@ -603,7 +603,7 @@ its own facts passes every check, and its age is how that shows.
 
 `state publish`, `state ls` and `state facts`, like `fleet ls`, take `--proxy`:
 the target is reached only through the proxies named, `socks5h://`,
-`socks5://` or `http://`, tried in order and never directly, as a machine's
+`socks5://`, `http://` or `https://`, tried in order and never directly, as a machine's
 `sync.proxy` is. An authority has no secret state to name a login in, so
 `--proxy-credentials-file` names a file holding `user:password` for the
 `--proxy` at the same position, read as `--credentials-file` is: a

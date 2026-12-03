@@ -204,11 +204,21 @@ morzer backup target add s3://backups.example/fleet/relay1 --credentials fleet-k
 morzer config set sync.proxy=socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
 ```
 
-- **Schemes.** `socks5h://`, `socks5://` and `http://` (CONNECT). With SOCKS,
-  the store's name is resolved by the proxy, so it is never looked up on the
-  machine; `socks5h` says so. A proxy URL carrying a login is refused, because
-  the URL is stored in plain text: name a secret holding `user:password` with
-  `--proxy-credentials`, once per `--proxy`, in the same order.
+- **Schemes.** `socks5h://`, `socks5://`, `http://` (CONNECT) and `https://`
+  (CONNECT over TLS to the proxy). With SOCKS, the store's name is resolved by
+  the proxy, so it is never looked up on the machine; `socks5h` says so. A
+  proxy URL carrying a login is refused, because the URL is stored in plain
+  text: name a secret holding `user:password` with `--proxy-credentials`, once
+  per `--proxy`, in the same order.
+- **A login the network can't read.** SOCKS and `http://` send the proxy's
+  login, and the name of the store, readable to anyone on the path. With
+  `https://proxy.example.org:443`, morzer opens TLS to the proxy first and
+  sends both inside it. The proxy's certificate must be valid for its name
+  against the system's roots, as the store's is; there is no switch to skip
+  that. A proxy whose TLS fails counts as one that refused, and the next is
+  tried. Write `https://` only for a proxy that serves TLS, and `http://`
+  only for one that doesn't: `http://` written for a TLS proxy sends the
+  login in the clear before the proxy hangs up.
 - **Several proxies.** Each new connection tries them in order and keeps the
   first that carries it. The next one is tried only before a request has gone
   out: when the proxy isn't there or refuses, when it can't reach the store,

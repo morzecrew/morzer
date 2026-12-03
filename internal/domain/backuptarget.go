@@ -224,9 +224,10 @@ func isPathSegment(s string) bool {
 }
 
 // ProxySchemes are the proxies a target can be reached through (RFC 0066
-// decision 3): CONNECT over HTTP, and SOCKS5, whose names are resolved by
-// the proxy either way.
-var ProxySchemes = []string{"http", "socks5", "socks5h"}
+// decision 3): CONNECT over HTTP, CONNECT inside TLS to the proxy, so its
+// login is never sent in the clear (RFC 0072), and SOCKS5, whose names are
+// resolved by the proxy either way.
+var ProxySchemes = []string{"http", "https", "socks5", "socks5h"}
 
 // ParseProxy reads a proxy URL: a scheme ProxySchemes names and a host with
 // its port, and nothing else. A login is refused because the URL is stored
@@ -236,7 +237,7 @@ func ParseProxy(raw string) (*url.URL, error) {
 	switch {
 	case err != nil || u.Host == "" || u.Hostname() == "" || u.Port() == "" || !validPort(u.Port()):
 		return nil, Usage("%q is not a proxy URL", proxyShown(raw)).
-			WithHint("write socks5h://127.0.0.1:1080 or http://127.0.0.1:8080")
+			WithHint("write socks5h://127.0.0.1:1080, http://127.0.0.1:8080 or https://proxy.example.org:443")
 	case !slices.Contains(ProxySchemes, u.Scheme):
 		return nil, Usage("a proxy's scheme must be one of %s, and %q is not",
 			strings.Join(ProxySchemes, ", "), u.Scheme)

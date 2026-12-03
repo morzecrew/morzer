@@ -24,7 +24,7 @@ type proxyFlags struct {
 // bind registers --proxy and --proxy-credentials-file.
 func (p *proxyFlags) bind(f *pflag.FlagSet, what string) {
 	f.StringArrayVar(&p.proxies, "proxy", nil,
-		what+" through this proxy (socks5h://, socks5:// or http://); repeat for "+
+		what+" through this proxy (socks5h://, socks5://, http:// or https://); repeat for "+
 			"fallbacks, tried in order, never connecting directly")
 	bindProxyLoginFiles(f, &p.loginFiles)
 }

@@ -10,14 +10,16 @@ import (
 // RFC 0066 decisions 3–5: a proxy is checked where it is recorded, so a typo
 // fails at `backup target add` rather than at the nightly backup.
 func TestAProxyIsCheckedWhereItIsRecorded(t *testing.T) {
-	for _, ok := range []string{"socks5h://127.0.0.1:1080", "socks5://[::1]:1080", "http://proxy.lan:8080"} {
+	for _, ok := range []string{"socks5h://127.0.0.1:1080", "socks5://[::1]:1080", "http://proxy.lan:8080", "https://proxy.lan:8443"} {
 		t.Run(ok, func(t *testing.T) {
 			_, err := ParseProxy(ok)
 			assert.NoError(t, err)
 		})
 	}
 	for raw, want := range map[string]string{
-		"https://proxy.lan:8443":        "scheme",
+		"https://proxy.lan":             "not a proxy URL",
+		"https://u:pw@proxy.lan:8443":   "login",
+		"https://proxy.lan:8443/p":      "path",
 		"socks4://127.0.0.1:1080":       "scheme",
 		"socks5h://127.0.0.1":           "not a proxy URL",
 		"socks5h://127.0.0.1:70000":     "not a proxy URL",
