@@ -175,6 +175,7 @@ require_tool() {
 step "checking prerequisites"
 require_tool docker
 require_tool sops
+require_tool python3
 docker compose version >/dev/null 2>&1 || fail "docker compose is required"
 [ -x "${MORZER}" ] || fail "no morzer binary at ${MORZER}; run \`just build\` first"
 info "$(docker --version)"
@@ -1623,6 +1624,65 @@ for op in init apply backup restore update; do
 		fail "no ${op} in the journal"
 done
 info "init, apply, backup, restore, update and rollback are all journaled"
+
+# ----------------------------------------------------------------------------
+# The console runs what it delegates as the command typed (RFC 0073 T15)
+#
+# Each action the console delegates is typed first, then chosen in the console
+# at a terminal, reviewed, confirmed and run. The journal must record the
+# delegated four as it recorded the typed four: the same operations, versions,
+# flags, steps and outcomes. 1.3.1 is 1.3.0 under another version, so the update
+# to it and the rollback from it move no schema.
+
+step "the console delegates an update, a rollback, a backup and a restart as typed"
+prepare_bundle testdata/bundle-1.3.0 "${WORK}/bundle-1.3.1"
+sed_in_place -e 's/^  version: 1\.3\.0$/  version: 1.3.1/' "${WORK}/bundle-1.3.1/manifest.yaml"
+printf '1.3.1\n' >"${WORK}/bundle-1.3.1/VERSION"
+grep -q '^  version: 1.3.1$' "${WORK}/bundle-1.3.1/manifest.yaml" ||
+	fail "1.3.1 was not written into its manifest"
+"${MORZER}" --root "${ROOT}" release fetch "${WORK}/bundle-1.3.1" >/dev/null
+
+journal="${ROOT}/var/lib/demo/manager/operations.jsonl"
+# Each operation journaled after line $1, once, as it ended, without what
+# differs from one run to the next.
+ended() {
+	tail -n +"$(($1 + 1))" "${journal}" | jq -s -c '
+		reduce .[] as $r ({order: [], last: {}};
+			(if .last[$r.id] then . else .order += [$r.id] end) | .last[$r.id] = $r)
+		| .order[] as $id | .last[$id]
+		| {type, status, from, to, flags, steps: [.steps[] | {id, status}]}'
+}
+delegate() {
+	python3 "${ROOT_DIR}/.github/scripts/console-drive.py" \
+		"wait=a act" key=a "pick=$1" "wait=y runs it, with the terminal" key=y \
+		"wait=Press Enter to return to the console." 'key=\r' "wait=finished" key=q \
+		-- "${MORZER}" --root "${ROOT}" --product demo tui >/dev/null ||
+		fail "the console did not delegate: $1"
+}
+
+typed_from=$(wc -l <"${journal}")
+"${MORZER}" --root "${ROOT}" update --to=1.3.1 >/dev/null
+"${MORZER}" --root "${ROOT}" rollback --to=1.3.0 >/dev/null
+"${MORZER}" --root "${ROOT}" backup >/dev/null
+"${MORZER}" --root "${ROOT}" restart -- app >/dev/null
+typed=$(ended "${typed_from}")
+
+delegated_from=$(wc -l <"${journal}")
+delegate "update to 1.3.1"
+delegate "rollback to 1.3.0"
+delegate "backup"
+delegate "restart app"
+delegated=$(ended "${delegated_from}")
+
+[ "$(printf '%s\n' "${typed}" | jq -r .type | tr '\n' ' ')" = "update rollback backup restart " ] ||
+	fail "the typed commands journaled $(printf '%s\n' "${typed}" | jq -r .type | tr '\n' ' ')"
+[ "${delegated}" = "${typed}" ] ||
+	fail "the console's commands were journaled differently from the typed ones:
+typed:
+${typed}
+delegated:
+${delegated}"
+info "each delegated operation is journaled as the same command typed"
 
 # ----------------------------------------------------------------------------
 # A bundle that carries its own images, installed with no registry at all
