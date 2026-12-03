@@ -232,17 +232,30 @@ func (t *Target) listRefs(ctx context.Context, ref ports.TargetRef, prefix strin
 // passes a bound in half; a single ref past one is a snapshot that reads as
 // too large, and the rest are fetched (decision 17).
 func (t *Target) fetchBatched(ctx context.Context, ref ports.TargetRef, names []plumbing.ReferenceName) (map[plumbing.ReferenceName]*snapshot, error) {
+	return inBatches(names, listBatch, maxListingBytes, func(batch []plumbing.ReferenceName) (map[plumbing.ReferenceName]*snapshot, error) {
+		return t.fetchRefs(ctx, ref, batch)
+	})
+}
+
+// inBatches is fetchBatched's walk, apart from the network: batches of size,
+// each split in half while it passes a bound, a single ref past one kept as
+// too large, and, once the files kept pass limit, every ref left read as too
+// large without being fetched.
+func inBatches(
+	names []plumbing.ReferenceName, size, limit int,
+	fetch func([]plumbing.ReferenceName) (map[plumbing.ReferenceName]*snapshot, error),
+) (map[plumbing.ReferenceName]*snapshot, error) {
 	out := map[plumbing.ReferenceName]*snapshot{}
 	kept := 0
-	var fetch func(batch []plumbing.ReferenceName) error
-	fetch = func(batch []plumbing.ReferenceName) error {
-		if kept > maxListingBytes {
+	var walk func(batch []plumbing.ReferenceName) error
+	walk = func(batch []plumbing.ReferenceName) error {
+		if kept > limit {
 			for _, n := range batch {
-				out[n] = &snapshot{err: fmt.Errorf("%w: the listing passed %d bytes", ErrTooLarge, maxListingBytes)}
+				out[n] = &snapshot{err: fmt.Errorf("%w: the listing passed %d bytes", ErrTooLarge, limit)}
 			}
 			return nil
 		}
-		got, err := t.fetchRefs(ctx, ref, batch)
+		got, err := fetch(batch)
 		switch {
 		case err == nil:
 			for n, s := range got {
@@ -255,17 +268,21 @@ func (t *Target) fetchBatched(ctx context.Context, ref ports.TargetRef, names []
 		case !errors.Is(err, ErrTooLarge):
 			return err
 		case len(batch) == 1:
-			out[batch[0]] = &snapshot{err: err}
+			s := &snapshot{err: err}
+			if g := got[batch[0]]; g != nil {
+				s.tip = g.tip
+			}
+			out[batch[0]] = s
 			return nil
 		}
 		half := len(batch) / 2
-		if err := fetch(batch[:half]); err != nil {
+		if err := walk(batch[:half]); err != nil {
 			return err
 		}
-		return fetch(batch[half:])
+		return walk(batch[half:])
 	}
-	for start := 0; start < len(names); start += listBatch {
-		if err := fetch(names[start:min(start+listBatch, len(names))]); err != nil {
+	for start := 0; start < len(names); start += size {
+		if err := walk(names[start:min(start+size, len(names))]); err != nil {
 			return nil, err
 		}
 	}

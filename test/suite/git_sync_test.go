@@ -415,3 +415,18 @@ func TestAGitPublishWhoseOrderingReadFailedIsNotMade(t *testing.T) {
 	assert.False(t, status.Published, "a row was published with no ordering check")
 	assert.Contains(t, status.Error, "could not be read")
 }
+
+// An installation that is there and cannot be read may name sync.proxy for a
+// git+https target, so a reader naming it without --proxy is refused rather
+// than sent direct (RFC 0066 decision 24, RFC 0069 decision 12).
+func TestAnUnreadableInstallationLeavesNoGitTargetReadDirect(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	require.NoError(t, os.WriteFile(r.h.Paths.InstallationState(), []byte("{not: [json"), 0o600))
+	g.reset()
+	_, err := ops.FleetList(context.Background(), r.h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: g.url()}, StaleAfter: -1,
+	})
+	require.Error(t, err, "a git target was read with its proxies unknown")
+	assert.Contains(t, domain.AsError(err).Hint, "--proxy")
+	assert.Empty(t, g.reset(), "the repository was reached")
+}

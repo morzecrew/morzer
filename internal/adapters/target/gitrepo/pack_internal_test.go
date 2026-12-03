@@ -70,3 +70,51 @@ func TestAnAnswerEndedByOtherThanAFlushIsRefused(t *testing.T) {
 		t.Errorf("an empty answer ended by a flush: %v, %v", tip, err)
 	}
 }
+
+// A listing splits a batch past a bound until the one ref past it stands
+// alone, reads the rest, and once what it keeps passes its limit reads every
+// ref left as too large without fetching it (decision 17).
+func TestAListingSplitsAroundAnOversizedRefAndStopsAtItsLimit(t *testing.T) {
+	var names []plumbing.ReferenceName
+	for _, id := range []string{"a", "b", "c", "d", "huge", "e", "f"} {
+		names = append(names, plumbing.ReferenceName("refs/heads/fleet/demo/"+id))
+	}
+	var fetched []string
+	fetch := func(batch []plumbing.ReferenceName) (map[plumbing.ReferenceName]*snapshot, error) {
+		out := map[plumbing.ReferenceName]*snapshot{}
+		for _, n := range batch {
+			if strings.HasSuffix(n.String(), "/huge") {
+				return nil, ErrTooLarge
+			}
+			out[n] = &snapshot{files: map[string][]byte{n.String(): make([]byte, 10)}}
+		}
+		for _, n := range batch {
+			fetched = append(fetched, n.String())
+		}
+		return out, nil
+	}
+
+	got, err := inBatches(names, 4, 1000, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		s := got[n]
+		huge := strings.HasSuffix(n.String(), "/huge")
+		if s == nil || (s.err != nil) != huge {
+			t.Errorf("%s: %+v", n, s)
+		}
+	}
+
+	fetched = nil
+	got, err = inBatches(names, 1, 15, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fetched) != 2 {
+		t.Errorf("past its limit the listing fetched %v, not the first two refs alone", fetched)
+	}
+	if s := got[names[3]]; s == nil || !errors.Is(s.err, ErrTooLarge) {
+		t.Errorf("a ref past the listing's limit did not read as too large: %+v", s)
+	}
+}
