@@ -342,3 +342,40 @@ evidence: internal/lifecycle/ops/inspect.go:104-108
 action: decided
 proposal: ASSUMED — the logs panel is the last 100 lines of each service, scrubbed, and nothing when they cannot be
 ```
+
+## P2 sabotage sweep, 2026-12-04
+
+44 mutants over the P2 code, run as a bash script against the committed
+branch, each built before it was believed: 41 killed, 3 survived. The first
+pass ran 43: 34 killed, 7 survived and 2 did not compile, which were rewritten
+to compile and run again. Four of the seven survivors asked for tests, added
+after it and folded into the feature commit, which was not pushed:
+
+- **Doctor's bound held by the clock.** A doctor read's context deadline, the
+  expiry that gives back its place, and the "no answer in" text each fell back
+  to the ten-second bound unnoticed: the model test checked only the field.
+  A test in a bubble now reads the deadline and waits for the expiry.
+- **The drift.** It was drawn below the settings, off a forty-row screen, so a
+  configuration panel without it passed. The drift is now first, being the
+  finding, the pseudo-terminal is 120 rows, and the test waits for the diff,
+  the parameters and the settings.
+- **The sync view.** A rich half that drew nothing passed, because the
+  comparison with the view's own output compared nothing with nothing. The
+  comparison now refuses an empty rendering, and the sync panel is checked for
+  a line as `sync status` prints it. The pseudo-terminal test waits for the
+  interval, which an empty report does not print.
+
+Three survive, and why:
+
+- **`runtime.file-sharing` left in.** The check exists only where the runtime
+  probes file sharing and the engine's user is known
+  (`internal/lifecycle/ops/doctor.go:261`): a Mac. Nothing on Linux builds it,
+  so no Linux test can see it run.
+- **The services read returning nothing.** The hermetic fixture runs no
+  container, and an empty service list draws as nothing running, which is what
+  the read gives there. The ops-level test calls `ListServices` through the
+  ports that refuse writes, and the dispatch to the read is killed.
+- **The logs read without its bound.** The adapter passes `logs`' own default,
+  `defaultLogTail` (`internal/cli/inspect.go:39`), and the fixture has no log
+  to tell 100 lines from all of them. `LogTail` passing the bound to the
+  runtime is killed at the ops level.
