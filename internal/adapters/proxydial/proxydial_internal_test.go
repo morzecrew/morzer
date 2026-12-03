@@ -77,7 +77,9 @@ func TestAnHTTPSProxyIsReachedOverTLS(t *testing.T) {
 	conn, err = Dial(context.Background(), routes, base, addr)
 	require.NoError(t, err)
 	_ = conn.Close()
-	assert.Equal(t, 3, conn.(*Conn).Position, "the proxies that failed TLS were not passed over")
+	carried, ok := conn.(*Conn)
+	require.True(t, ok)
+	assert.Equal(t, 3, carried.Position, "the proxies that failed TLS were not passed over")
 	assert.Empty(t, misnamed.Targets(), "a proxy that could not be verified got the CONNECT")
 	assert.Empty(t, plain.Targets(), "a proxy that does not speak TLS got the CONNECT")
 
