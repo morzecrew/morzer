@@ -387,8 +387,8 @@ without either section hands every interval back to it. An unknown key, a key
 twice, zero, a negative or a fraction of a second makes the document invalid,
 and so does an empty section; it is refused whole. A document never carries a
 calendar such as `fleet.schedule`. A manager whose rows are before schema 7
-refuses a document carrying either section whole as `invalid`, so send them
-only to machines whose row is schema 7 or later.
+refuses a document carrying either section whole as `invalid`, so `state
+publish` refuses to send one to a machine whose row is older.
 
 **The bounds.** A value is held to the nearer bound, never refused, and the row
 names each field held and the bound it met:

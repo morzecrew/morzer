@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   intervals are back once the document expires or the operator turns the
   switch off. `sync status` prints each interval in force and where it came
   from, and fleet rows move to schema 7 for `fleet_interval`, the `sync`
-  block's `hint_interval` and `intervals`.
+  block's `hint_interval` and `intervals`. `state publish` refuses to send
+  either section to a machine whose row is older than schema 7, since its
+  manager would refuse the whole document.
 - `fleet.interval` publishes the fleet row every so often, rather than on the
   `fleet.schedule` calendar; a machine runs one or the other.
 

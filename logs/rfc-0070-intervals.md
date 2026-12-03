@@ -356,3 +356,16 @@ proposal: UNLISTED — refines U2's row: the mark clears after a rewrite that re
 ```
 
 **Drift count: 0.**
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T17:03:02Z
+attempt: 1
+claim: Found in review. The plan read decision 13's second sentence, that the authority sends the sections only to machines whose row shows a manager that reads them, as the operator's to follow, and had `state publish` accept a body carrying them for any row. `state publish` holds the verified row when it encrypts, so it can keep the sentence itself: a body carrying either section is refused for a row below schema 7, the dry run included, and a body without them goes to any row as before. This builds decision 13 as written; it departs from the plan's row for state.go.
+evidence: internal/lifecycle/ops/state.go:203-210
+action: decided
+```
+
+**Drift count: 0.**

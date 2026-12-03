@@ -101,6 +101,10 @@ type StatePublishReport struct {
 	DryRun bool `json:"dry_run,omitempty"`
 }
 
+// fleetSchemaIntervals is the first fleet row schema whose manager reads a
+// document's sync and fleet sections (RFC 0070 decision 21).
+const fleetSchemaIntervals = 7
+
 // StatePublish encrypts a document to one installation and writes it, with its
 // signature, where that installation looks.
 func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (StatePublishReport, error) {
@@ -128,7 +132,8 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	// the intervals (RFC 0070): the machine judges them against
 	// sync.allow_release and sync.allow_intervals, and the authority cannot
 	// know those settings from here.
-	if _, _, err := ParseDesiredStateBody(opts.Document); err != nil {
+	body, _, err := ParseDesiredStateBody(opts.Document)
+	if err != nil {
 		return report, err
 	}
 	for _, r := range opts.Recipients {
@@ -194,6 +199,14 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	if row.AgeRecipient == "" || agecrypt.ValidateRecipient(row.AgeRecipient) != nil {
 		return report, domain.Usage("the row of %s %s carries no age recipient", opts.Product, opts.InstallationID).
 			WithHint("it was published by a manager older than desired state; upgrade that machine")
+	}
+	// A manager that publishes a row below schema 7 refuses a document
+	// carrying either section whole, as invalid: they go only to one
+	// whose row shows it reads them (RFC 0070 decision 13).
+	if body.Intervals != nil && row.Schema < fleetSchemaIntervals {
+		return report, domain.Usage("the row of %s %s is schema %d, from a manager that refuses the sync and fleet sections",
+			opts.Product, opts.InstallationID, row.Schema).
+			WithHint("upgrade that machine, or leave the sections out of this document")
 	}
 	report.Recipient = row.AgeRecipient
 
