@@ -141,7 +141,7 @@ func printSyncStatus(w io.Writer, r ops.SyncStatusReport) {
 		line("intervals", "the document's refused ("+v.Class+")")
 	}
 	if r.UnitsPending {
-		line("units", "not yet rewritten for the intervals in force; `morzer sync now` from a shell rewrites them")
+		line("units", "not yet rewritten for the intervals in force; "+r.Rewrite+" from a shell rewrites them")
 	}
 	if a := r.Applied; a != nil {
 		value := fmt.Sprintf("document %d at %s", a.Serial, at(a.At))

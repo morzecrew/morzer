@@ -2036,13 +2036,9 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			// A document's intervals moved a timer and the units were
 			// not rewritten since: on a Mac the sync job leaves them to
 			// the next command (logs/rfc-0070-intervals.md, U2 and U4).
-			rewrite := "`morzer sync now`"
-			if mac {
-				rewrite = "`sudo morzer sync now`"
-			}
 			if inst.Sync.UnitsPending {
 				problems = append(problems, "the timers are not yet rewritten for the intervals in force; "+
-					rewrite+" rewrites them")
+					d.syncNowCommand()+" rewrites them")
 			}
 
 			// The unit, not a boolean. Whether a unit should be enabled
@@ -2194,7 +2190,7 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 						"if this machine's backups are handled elsewhere"
 				}
 				if inst.Sync.UnitsPending && len(problems) == 1 {
-					remedy = "run " + rewrite
+					remedy = "run " + d.syncNowCommand()
 				}
 				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
 			}

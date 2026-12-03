@@ -934,6 +934,11 @@ type SyncStatusReport struct {
 	InForce        []IntervalStatus           `json:"intervals_in_force,omitempty"`
 	Intervals      *domain.FleetSyncIntervals `json:"intervals,omitempty"`
 	UnitsPending   bool                       `json:"units_pending,omitempty"`
+
+	// Rewrite is the command that rewrites the units while they wait, as
+	// doctor names it: with sudo on a Mac, where only root reaches
+	// launchd's jobs.
+	Rewrite string `json:"-"`
 }
 
 // SyncStatus reads what sync last did. It changes nothing.
@@ -949,7 +954,7 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		Applied:  s.Applied, Refused: s.Refused, LastFetch: s.LastFetch, LastReached: s.LastReached,
 		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,
 		AllowIntervals: settings["sync.allow_intervals"].Read(inst), InForce: intervalStatuses(inst),
-		Intervals: inst.IntervalsVerdict(), UnitsPending: s.UnitsPending,
+		Intervals: inst.IntervalsVerdict(), UnitsPending: s.UnitsPending, Rewrite: d.syncNowCommand(),
 	}, nil
 }
 

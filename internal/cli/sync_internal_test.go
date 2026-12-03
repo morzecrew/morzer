@@ -132,3 +132,27 @@ func TestTheTimersTickReadsTheHint(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, 1, hints.Reads(), "the timer's tick did not read the hint")
 }
+
+// On a Mac only root rewrites launchd's jobs, so the line naming the command
+// that rewrites them names it with sudo, as doctor does.
+func TestSyncStatusNamesTheMacsRewriteWithSudo(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	st := state.New(paths)
+	require.NoError(t, st.SaveInstallation(ctx, domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+		Sync: domain.SyncConfig{UnitsPending: true},
+	}))
+	for platform, want := range map[string]string{
+		"darwin": "`sudo morzer sync now` from a shell rewrites them",
+		"linux":  "; `morzer sync now` from a shell rewrites them",
+	} {
+		var out strings.Builder
+		app := &App{Stream: ui.Streams{Out: &out, Err: io.Discard}, Deps: &ops.Deps{Paths: paths, State: st, Platform: platform}}
+		cmd := newSyncStatusCommand(app)
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		cmd.SetContext(ctx)
+		require.NoError(t, cmd.Execute())
+		assert.Contains(t, out.String(), want, platform)
+	}
+}
