@@ -29,10 +29,10 @@ import (
 // sudo this is root's shell reading root's rc files, not the operator's, unless
 // the sudo policy keeps the two with env_keep. The shell their own SHELL names
 // takes `sudo --preserve-env=HOME,SHELL`, which the policy may refuse, and
-// which has root run their rc files: the shell starts on sudo's secure_path,
-// and takes whatever PATH those rc files then set. The environment is passed
-// on as it came, plus the one variable: no PS1 or PROMPT, which rc files
-// would overwrite anyway.
+// which has root run their rc files: the shell starts on the PATH sudo passes,
+// its secure_path where that applies, and takes whatever PATH those rc files
+// then set. The environment is passed on as it came, plus the one variable:
+// no PS1 or PROMPT, which rc files would overwrite anyway.
 func newShellCommand(app *App) *cobra.Command {
 	return machineScope(&cobra.Command{
 		Use:   "shell <product>",

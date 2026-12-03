@@ -101,7 +101,7 @@ is written to disk.
 - `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts the shell your
   `SHELL` names, normally your login shell, with your rc files, if your sudo
   policy allows it. Root then runs your rc files, which can put directories
-  you can write ahead of sudo's `secure_path`; reads your
+  you can write ahead of the `PATH` sudo passed; reads your
   `~/.docker/config.json`; leaves files it writes in your home owned by root;
   and in zsh loses the completions `compaudit` will not trust. The same page
   explains each.

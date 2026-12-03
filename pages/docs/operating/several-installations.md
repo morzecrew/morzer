@@ -230,9 +230,9 @@ Both lines should name your home and the shell you mean to start.
     shell:
 
     - **Your `PATH`.** rc files often put directories you can write, such as
-      `~/.local/bin`, ahead of the `secure_path` that `sudo` set. `morzer` finds
-      `docker` and `sops` through `PATH`, so a program there with either name
-      runs as root.
+      `~/.local/bin`, ahead of the `PATH` that `sudo` passed, its `secure_path`
+      where one is set. `morzer` finds `docker` and `sops` through `PATH`, so a
+      program there with either name runs as root.
     - **Your Docker configuration.** With your `HOME`, registry logins come from
       your `~/.docker/config.json`, for `morzer` and for the `docker compose` it
       runs, and so does the Docker context `docker compose` talks to. Outside
