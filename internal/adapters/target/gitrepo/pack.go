@@ -249,8 +249,9 @@ func buildCommit(files map[string][]byte, installation string, when time.Time) (
 			return plumbing.ZeroHash, err
 		}
 		h, err := store.SetEncodedObject(obj)
-		// Once each: two files with the same bytes are one blob, and a
-		// pack that lists an object twice is one a strict host refuses.
+		// Once each: two files with the same bytes are one blob, sent
+		// once. git itself accepts a pack listing it twice; a pack that
+		// does not is the one every host accepts.
 		if err == nil && !slices.Contains(hashes, h) {
 			hashes = append(hashes, h)
 		}

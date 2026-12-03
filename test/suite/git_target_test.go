@@ -64,6 +64,9 @@ func newGitServer(t *testing.T) *gitServer {
 	g := &gitServer{dir: filepath.Join(root, "fleet.git")}
 	gitRun(t, root, "init", "--quiet", "--bare", "-b", "main", g.dir)
 	gitRun(t, g.dir, "config", "http.receivepack", "true")
+	// Strict, as the hosts that serve repositories are: a pack git would
+	// not accept from its own client is refused here too.
+	gitRun(t, g.dir, "config", "receive.fsckObjects", "true")
 
 	handler := &cgi.Handler{
 		Path: backend,

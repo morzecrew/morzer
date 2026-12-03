@@ -192,6 +192,15 @@ func TestChangingTheAuthorityForgetsTheGitTip(t *testing.T) {
 	assert.NotNil(t, r.state(t).RefSeen, "setting the same authority forgot the tip")
 	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": authorityKey2}))
 	assert.Nil(t, r.state(t).RefSeen, "a new authority kept the tip the old one's read recorded")
+
+	// Moving the target forgets it too: a tip is one repository's.
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": r.key}))
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+	require.NotNil(t, r.state(t).RefSeen)
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.target": r.inst.Sync.Target}))
+	assert.NotNil(t, r.state(t).RefSeen, "setting the same target forgot the tip")
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.target": "git+https://git.example.invalid/acme/other.git"}))
+	assert.Nil(t, r.state(t).RefSeen, "another repository kept this one's tip")
 }
 
 // Without --target, a reader of rows reads a git sync.target, where they are,
