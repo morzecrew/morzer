@@ -427,8 +427,9 @@ forms it takes are in [schedules on a Mac](parameters.md#schedules-on-a-mac).
 
 To publish every so often rather than at set times, give `fleet.interval`
 instead: the timer then runs that long after the last publish, with a random
-delay of up to a third of it, and two minutes after boot. A machine runs one or
-the other, so setting either while the other is set is refused unless the same
+delay of up to a third of it, and two minutes after boot. On a Mac launchd
+runs it every interval with no random delay, and the start at boot publishes
+once an interval has passed since the last. A machine runs one or the other, so setting either while the other is set is refused unless the same
 [change](parameters.md#several-names-in-one-change) unsets it:
 
 ```sh
