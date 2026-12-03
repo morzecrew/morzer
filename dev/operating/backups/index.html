@@ -3148,6 +3148,11 @@ still holding stale state in memory is a combination that corrupts quietly.</p>
 <p>A backup with no <code>database</code>, <code>files</code> or <code>volumes</code> in it, such as one of a
 release that keeps no data, has nothing to put back. <code>restore</code> says so and
 exits 0 before anything is stopped.</p>
+<p>So exit 0 alone does not mean data came back. A script that checks a restore,
+such as a restore rehearsal, tells the two apart under <code>--json</code>: a restore that
+ran carries its journal record in <code>operation</code>, and one with nothing to put back
+has no <code>operation</code> at all. Without <code>--json</code>, the sentence saying so goes to
+stderr.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed restore needs a human</p>
 <p>Restore declares that it requires manual intervention on failure. A
