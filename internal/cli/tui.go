@@ -242,22 +242,30 @@ func (c *consoleScopes) scope(ctx context.Context, product string, rebuild bool)
 	a := c.app
 	saved := a.Deps
 	defer func() { a.Deps = saved }()
+
+	// What it is wired from, read before the wiring: an installation
+	// replaced in between then differs from it at the next status read,
+	// and is wired again, rather than its runtime being kept under the
+	// replacement's ID.
+	s := &consoleScope{}
+	st := a.stateFor(product)
+	if inst, err := st.LoadInstallation(ctx); err == nil {
+		s.id = inst.ID
+	}
+	if current, err := st.CurrentRelease(ctx); err == nil {
+		s.release = current.Digest
+	}
+
 	if err := a.rewireForProduct(ctx, product); err != nil {
 		return nil, err
 	}
-	s := &consoleScope{deps: a.Deps}
+	s.deps = a.Deps
 	// Named by the inventory, so the several-installations refusal --
 	// which is about an operator who named none -- does not apply.
 	s.deps.ProductNamed = true
 	// For status's last backup, as `status` attaches it, and tolerated as
 	// `status` tolerates it. The backups panel attaches its own per read.
 	_ = a.attachBackupEngine(ctx)
-	if inst, err := s.deps.State.LoadInstallation(ctx); err == nil {
-		s.id = inst.ID
-	}
-	if current, err := s.deps.State.CurrentRelease(ctx); err == nil {
-		s.release = current.Digest
-	}
 	c.scopes[product] = s
 	return s, nil
 }
