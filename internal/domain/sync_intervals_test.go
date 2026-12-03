@@ -135,6 +135,18 @@ func TestADocumentsIntervalsAreHeldWithinTheBounds(t *testing.T) {
 				{Name: "fleet.interval"},
 			},
 		},
+		{
+			// The same hand edit from above: a maximum under the floor
+			// still holds the value at the floor, never below it.
+			name:  "a maximum under the floor",
+			asked: domain.SyncIntervals{Interval: "2m"},
+			set:   func(i *domain.Installation) { i.Sync.IntervalMax = "30s" },
+			want: []domain.IntervalInForce{
+				{Name: "sync.interval", Value: time.Minute, Document: true, Bound: "max"},
+				{Name: "sync.hint_interval", Value: domain.DefaultSyncHintInterval},
+				{Name: "fleet.interval"},
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inst := intervalsInstallation(tc.asked)
