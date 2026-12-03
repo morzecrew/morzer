@@ -288,3 +288,55 @@ action: decided
 ```
 
 **Drift count: 0.**
+
+## Self-audit, 2026-12-03
+
+Whole branch, `75a169ca..HEAD`: seven commits and the audit's own, about
+2.3k lines across source, tests, docs, schemas and this log. The decision
+table was walked row by row against the diff first: every row is built as
+written, ruled in an entry above, or departed from above. A sabotage sweep of
+35 mutants ran over the new branches. 32 were killed on the first pass. One
+survived (a maximum under the floor, now tested). Two did not apply or did not
+build, and their rewritten mutants were then killed. Patch coverage of the
+added non-test lines, over the domain, ops, cli and supervisor packages with
+the suite, was 454 of 496 before the audit. The uncovered lines were the
+`config get` wiring, the unset paths that drop the intervals, a failed retry
+inside the cycle's first step, and two bound checks. Tests now reach each of
+them.
+
+Findings:
+
+1. **Fixed: a Mac tick deferred every unit rewrite.** As built, a Mac's sync
+   tick wrote no unit at all and marked the units pending. That included the
+   rewrite after an update the authority's document named (RFC 0068), and the
+   one after a document's setting. `doctor` would then warn on a Mac after
+   every authority-driven update, naming intervals that had not changed, and
+   so would the scheduled doctor's notifications. Only a change to the sync
+   job's own plist stops the tick, and only a document's timer change makes
+   one. So a tick now defers only while a timer change is pending. The entry
+   below proposes the narrower row in place of U4's.
+2. **Fixed:** a surviving mutant, the clamp's `max(hi, lo)` when a hand edit
+   puts a maximum under the floor, now has its test.
+3. **Not a decision:** the plan put the fleet interval in
+   `test/contract/supervisor.go`, but that suite covers only enablement, and
+   says unit contents are covered where they belong. The interval is tested
+   beside each adapter instead.
+
+Still to distrust: no Mac ran any of this. The Mac path is exercised with the
+systemd adapter under `Platform: darwin` and launchd's plists by its scripted
+runner. Whether a real launchd reload of the fleet job behaves as a reload of
+the sync job does is not observed.
+
+```divergence
+decision: UNLISTED
+grade: UNLISTED
+class: discovery
+at: 2026-12-03T15:38:11Z
+attempt: 2
+claim: Found by the self-audit. U4 as built deferred every unit rewrite from a Mac's sync tick, the reconciliation after an update the document named and the one after a document's setting included, and marked the units pending, so doctor warned after every authority-driven update on a Mac. Only a change to the sync job's own plist stops the tick, and only a document's timer change makes one: a Mac's tick now defers only while that change is pending, and otherwise writes the units as before.
+evidence: internal/lifecycle/ops/sync_intervals.go:27-36
+action: decided
+proposal: UNLISTED — supersedes the U4 row: on launchd a sync tick rewrites no unit while a document's timer change waits to be written; those wait, marked, for a command run outside the job, and a tick with none waiting writes the units as it always has
+```
+
+**Drift count: 0.**

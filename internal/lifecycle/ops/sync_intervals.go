@@ -27,10 +27,12 @@ func withinSyncJob(ctx context.Context) context.Context {
 // unitsDeferred says the units are not rewritten from here: on launchd,
 // reloading the sync job stops the tick that is reloading it, and a plist
 // written without the reload reads as unchanged to the next command, which
-// would then never reload it. So a Mac's tick writes none, and leaves them to
-// the next command run outside the job (logs/rfc-0070-intervals.md, U4).
-func (d *Deps) unitsDeferred(ctx context.Context) bool {
-	return d.platform() == "darwin" && ctx.Value(syncJobKey{}) != nil
+// would then never reload it. So while a document's timer change waits to be
+// written, a Mac's tick writes no unit and leaves them to the next command
+// run outside the job (logs/rfc-0070-intervals.md, U4). With none waiting,
+// the sync job's plist is unchanged and the tick writes as it always has.
+func (d *Deps) unitsDeferred(ctx context.Context, inst domain.Installation) bool {
+	return d.platform() == "darwin" && ctx.Value(syncJobKey{}) != nil && inst.Sync.UnitsPending
 }
 
 // intervalsRecord is what the record step writes of a document's `sync` and
@@ -128,8 +130,8 @@ func (d *Deps) settleIntervals(ctx context.Context, opts SyncOptions) {
 	if err != nil {
 		return
 	}
-	retry := func(s domain.SyncConfig) bool { return s.UnitsPending && !d.unitsDeferred(ctx) }
-	if !intervalsLapsing(inst.Sync, d.now()) && !retry(inst.Sync) {
+	retry := func(i domain.Installation) bool { return i.Sync.UnitsPending && !d.unitsDeferred(ctx, i) }
+	if !intervalsLapsing(inst.Sync, d.now()) && !retry(inst) {
 		return
 	}
 	err = d.withLock(ctx, d.newOpID(), domain.OpTypeConfig, opts.Options, func(ctx context.Context) error {
@@ -149,7 +151,7 @@ func (d *Deps) settleIntervals(ctx context.Context, opts SyncOptions) {
 			d.warnf("the intervals desired-state document %d set lapsed with it at %s; this machine's own are in force",
 				before.Sync.Intervals.Serial, before.Sync.Applied.ExpiresAt.Format(time.RFC3339))
 		}
-		if retry(inst.Sync) {
+		if retry(inst) {
 			if err := d.refreshUnits(ctx, inst); err != nil {
 				d.warnf("the timers were not rewritten: %s; the next sync tick tries again", domain.AsError(err).Message)
 			}
@@ -159,17 +161,6 @@ func (d *Deps) settleIntervals(ctx context.Context, opts SyncOptions) {
 	if err != nil && !errors.Is(err, domain.ErrLocked) {
 		d.warnf("cannot settle the intervals the authority set: %s", domain.AsError(err).Message)
 	}
-}
-
-// markUnitsPending records that the units were not rewritten after a
-// document's change, so the next cycle tries again. Under the lock.
-func (d *Deps) markUnitsPending(ctx context.Context) error {
-	inst, err := d.loadInstallation(ctx)
-	if err != nil || inst.Sync.UnitsPending {
-		return err
-	}
-	inst.Sync.UnitsPending = true
-	return d.saveInstallation(ctx, inst)
 }
 
 // unitsWritten clears the mark once the units are rewritten. Under the lock,

@@ -1690,10 +1690,11 @@ func (d *Deps) reconcileUnitsAfterConverge(ctx context.Context) {
 }
 
 func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error {
-	// A Mac's sync tick leaves the units to the next command run outside
-	// it, marked pending meanwhile (logs/rfc-0070-intervals.md, U4).
-	if d.unitsDeferred(ctx) {
-		return d.markUnitsPending(ctx)
+	// A Mac's sync tick leaves a document's timer change to the next
+	// command run outside it, marked pending meanwhile
+	// (logs/rfc-0070-intervals.md, U4).
+	if d.unitsDeferred(ctx, inst) {
+		return nil
 	}
 	if err := d.writeUnits(ctx, inst); err != nil {
 		return err

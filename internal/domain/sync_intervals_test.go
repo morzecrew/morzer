@@ -178,6 +178,10 @@ func TestTheIntervalBoundsAndTheFleetIntervalAreValidated(t *testing.T) {
 			"policy.fleet_interval_min: 2h0m0s is longer than fleet.interval_max 1h0m0s"},
 		{"a bound that is not a duration", func(i *domain.Installation) { i.Sync.HintIntervalMax = "soon" },
 			"sync.hint_interval_max: is not a duration"},
+		{"a minimum that is not a duration", func(i *domain.Installation) { i.Sync.HintIntervalMin = "soon" },
+			"sync.hint_interval_min: is not a duration"},
+		{"a minimum past a maximum set", func(i *domain.Installation) { i.Sync.IntervalMin, i.Sync.IntervalMax = "5m", "2m" },
+			"sync.interval_min: 5m0s is longer than sync.interval_max 2m0s"},
 		{"an unknown switch", func(i *domain.Installation) { i.Sync.AllowIntervals = "ungated" },
 			"sync.allow_intervals: is not off or bounded"},
 	} {

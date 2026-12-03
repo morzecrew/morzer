@@ -28,9 +28,9 @@ func intervalsRig(t *testing.T) (*syncRig, string) {
 	ctx := context.Background()
 	r := newSyncRig(t)
 	r.inst = installation(t, r.h)
-	r.inst.Sync.AllowIntervals = domain.AllowIntervalsBounded
 	r.inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "file://" + filepath.Join(t.TempDir(), "backups")}}
 	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, r.inst))
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.allow_intervals": "bounded"}))
 
 	unitDir := t.TempDir()
 	r.h.Deps.Supervisor = availableSupervisor{Supervisor: systemd.New(fakes.NewScripted(), systemd.WithUnitDir(unitDir))}
@@ -90,6 +90,14 @@ func TestADocumentSetsTheIntervalsWithinTheBounds(t *testing.T) {
 	assert.Equal(t, "sync.interval,fleet.interval", rec.Flags["intervals"])
 	assert.Equal(t, "fleet.interval", rec.Flags["clamped"])
 
+	for name, want := range map[string]string{
+		"sync.interval": "15m0s", "sync.interval_min": "1m0s", "sync.allow_intervals": "bounded", "fleet.interval": "",
+	} {
+		got, err := ops.GetSetting(context.Background(), r.h.Deps, name)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Value, "config get %s reads the machine's own, never the document's", name)
+	}
+
 	status, err := ops.SyncStatus(context.Background(), r.h.Deps)
 	require.NoError(t, err)
 	assert.Equal(t, []ops.IntervalStatus{
@@ -141,11 +149,14 @@ func TestADocumentsIntervalsAreRefusedWhereTheMachineDoesNotAllowThem(t *testing
 // sync off hands the timers back at once, in a journalled operation that says
 // so (decision 12).
 func TestTheIntervalsAreDroppedWithTheSwitchTheAuthorityTheTargetOrSync(t *testing.T) {
-	for name, set := range map[string]map[string]string{
-		"the switch":    {"sync.allow_intervals": "off"},
-		"the authority": {"sync.authority": authorityKey2},
-		"the target":    {"sync.target": "file://" + filepath.Join(t.TempDir(), "elsewhere")},
-		"sync":          {"sync.enabled": "false"},
+	for name, change := range map[string]ops.SetSettingsOptions{
+		"the switch":          {Set: map[string]string{"sync.allow_intervals": "off"}},
+		"the switch unset":    {Unset: []string{"sync.allow_intervals"}},
+		"the authority":       {Set: map[string]string{"sync.authority": authorityKey2}},
+		"the target":          {Set: map[string]string{"sync.target": "file://" + filepath.Join(t.TempDir(), "elsewhere")}},
+		"sync":                {Set: map[string]string{"sync.enabled": "false"}},
+		"sync unset":          {Unset: []string{"sync.enabled"}},
+		"the target and sync": {Unset: []string{"sync.enabled", "sync.target"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, unitDir := intervalsRig(t)
@@ -153,7 +164,8 @@ func TestTheIntervalsAreDroppedWithTheSwitchTheAuthorityTheTargetOrSync(t *testi
 			r.syncOK(t)
 			require.Contains(t, timer(t, unitDir, "demo-sync.timer"), "OnUnitActiveSec=120\n")
 
-			require.NoError(t, setSettings(t, r.h, set))
+			_, err := ops.SetSettings(context.Background(), r.h.Deps, change)
+			require.NoError(t, err)
 
 			state := installation(t, r.h)
 			assert.Nil(t, state.Sync.Intervals)
@@ -246,6 +258,11 @@ func TestAFailedRewriteIsRetriedByTheNextCycle(t *testing.T) {
 	assert.Contains(t, check.Message, "the timers are not yet rewritten for the intervals in force")
 	assert.Equal(t, "run `morzer sync now`", check.Remedy)
 
+	// The next cycle tries again first, and a failure again fails nothing.
+	again := r.syncOK(t)
+	assert.Equal(t, domain.SyncCurrent, again.Result)
+	assert.True(t, installation(t, r.h).Sync.UnitsPending)
+
 	delete(sup.Fail, "InstallUnits")
 	r.publish(t, 2, "sync:\n  interval: 2m\n")
 	r.syncOK(t)
@@ -273,6 +290,22 @@ func TestTheFleetTimerRunsOnAScheduleOrAnInterval(t *testing.T) {
 	err = setSettings(t, h, map[string]string{"fleet.interval": "30s"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is not a duration of at least 1m")
+
+	err = setSettings(t, h, map[string]string{"sync.allow_intervals": "unbounded"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"unbounded" is not off or bounded`)
+	err = setSettings(t, h, map[string]string{"fleet.interval_max": "soon"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"soon" is not a duration of at least 1s`)
+	require.NoError(t, setSettings(t, h, map[string]string{"fleet.interval_max": "2h"}))
+	got, err := ops.GetSetting(context.Background(), h.Deps, "fleet.interval_max")
+	require.NoError(t, err)
+	assert.Equal(t, "2h0m0s", got.Value)
+	_, err = ops.SetSettings(context.Background(), h.Deps, ops.SetSettingsOptions{Unset: []string{"fleet.interval_max"}})
+	require.NoError(t, err)
+	got, err = ops.GetSetting(context.Background(), h.Deps, "fleet.interval_max")
+	require.NoError(t, err)
+	assert.Equal(t, "1h0m0s", got.Value, "an unset bound reads as its default")
 
 	err = setSettings(t, h, map[string]string{"sync.interval_min": "10s"})
 	require.Error(t, err)

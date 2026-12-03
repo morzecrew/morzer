@@ -420,9 +420,10 @@ Intervals that leave what is in force unchanged run nothing.
 A rewrite that fails warns and fails nothing: the document's intervals are in
 force, `doctor`'s `system.units` warns, and every cycle that is not a dry run
 rewrites the timers until it succeeds. On a Mac, the sync job never rewrites
-its own units, since reloading the job stops the tick doing it: the timers are
-rewritten by the next command run outside the job, such as `sudo morzer sync
-now`, `config set`, `apply` or `update`, and `doctor` warns until then.
+its own units for a document's intervals, since reloading the job stops the
+tick doing it: the timers are rewritten by the next command run outside the
+job, such as `sudo morzer sync now`, `config set`, `apply` or `update`, and
+`doctor` warns until then.
 
 **Handing them back.** The machine's own intervals are back in force:
 
