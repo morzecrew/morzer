@@ -29,8 +29,9 @@ import (
 // sudo this is root's shell reading root's rc files, not the operator's, unless
 // the sudo policy keeps the two with env_keep. Their own takes
 // `sudo --preserve-env=HOME,SHELL`, which the sudo policy may refuse, and which
-// has root run their rc files and PATH. The environment is passed on as it
-// came, plus the one variable: no PS1 or PROMPT, which rc files would
+// has root run their rc files: the shell starts on sudo's secure_path, and
+// takes whatever PATH those rc files then set. The environment is passed on
+// as it came, plus the one variable: no PS1 or PROMPT, which rc files would
 // overwrite anyway.
 func newShellCommand(app *App) *cobra.Command {
 	return machineScope(&cobra.Command{
@@ -45,7 +46,7 @@ func newShellCommand(app *App) *cobra.Command {
 			"is root's shell reading root's rc files, unless your sudo policy keeps\n" +
 			"them. For your own shell and rc files, run\n" +
 			"`sudo --preserve-env=HOME,SHELL morzer shell <product>`, if your sudo\n" +
-			"policy allows it; root then runs your rc files and uses your PATH.\n" +
+			"policy allows it; root then runs your rc files, with any PATH they set.\n" +
 			"morzer never sets PS1 or PROMPT.\n\n" +
 			"The invocation exits with the shell's own status.",
 		Example:           "  sudo morzer shell demo",

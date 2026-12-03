@@ -43,8 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its policy keeps them, so the shell reads root's rc files and none of yours.
   `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts your own
   where your sudo policy allows it,
-  at a cost the docs spell out: root then runs your rc files and uses your
-  `PATH` and Docker configuration. The command itself is unchanged.
+  at a cost the docs spell out: root then runs your rc files, with any `PATH`
+  they set, and uses your Docker configuration. The command itself is
+  unchanged.
 
 ## [0.21.0] - 2026-12-02
 
