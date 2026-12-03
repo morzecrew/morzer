@@ -16,13 +16,15 @@ import (
 
 // newTUICommand is `morzer tui`, the operator console of RFC 0073.
 func newTUICommand(app *App) *cobra.Command {
-	return &cobra.Command{
+	var rosterFile string
+	cmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Observe this machine's installations in an interactive console",
 		Long: "Open a console that lists the installations on this machine and shows the one\n" +
 			"selected: its status, releases, backups, history, services, configuration and\n" +
 			"sync, each read again on its own and marked with when it was read. Its logs\n" +
-			"and doctor are read only when asked for, with r on their panel.\n\n" +
+			"and doctor are read only when asked for, with r on their panel, and so are\n" +
+			"the fleet's rows on its targets, verified against the roster --expect names.\n\n" +
 			"Its reads change nothing. With a it runs a backup, a restart, an update or a\n" +
 			"rollback for you: it shows the command's own --dry-run first, then hands the\n" +
 			"terminal to the command as you would type it, which takes the lock and\n" +
@@ -30,17 +32,25 @@ func newTUICommand(app *App) *cobra.Command {
 			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
 			"and TERM=dumb. --product or --config selects an installation first.",
 		Example: "  morzer tui\n" +
-			"  morzer --product example tui",
+			"  morzer --product example tui\n" +
+			"  morzer tui --expect ./roster.yaml",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return app.console(cmd.Context())
+			roster, err := readRosterFile(rosterFile)
+			if err != nil {
+				return err
+			}
+			return app.console(cmd.Context(), roster)
 		},
 	}
+	cmd.Flags().StringVar(&rosterFile, "expect", "",
+		"roster of the installations, and the key each signs its row with, for the fleet panel")
+	return cmd
 }
 
 // console runs the console, after refusing every run it cannot draw on, as
 // `status --watch` refuses them and for the same reasons (RFC 0073 decision 11).
-func (a *App) console(ctx context.Context) error {
+func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 	if a.Mode == ui.ModeJSON {
 		return domain.Usage("tui and --json cannot be combined").
 			WithHint("the console is for a person; `morzer ls --json` and `morzer status --json` are the machine-readable reads")
@@ -75,6 +85,7 @@ func (a *App) console(ctx context.Context) error {
 	defer func() { a.log = logger }()
 
 	scopes := newConsoleScopes(a)
+	scopes.roster = roster
 	// Bubble Tea returns without waiting for the reads still out, and the
 	// command then reads a.Deps on its way out (closeSources): no read may
 	// swap it from here on.
@@ -103,6 +114,9 @@ type consoleScopes struct {
 	// machine's listing may not find, and showing the machine instead would
 	// widen what the operator asked for (RFC 0073 §5.1).
 	only string
+	// roster is what the fleet panel verifies rows against; empty, it says
+	// it cannot authenticate any.
+	roster domain.FleetRoster
 
 	mu     sync.Mutex
 	scopes map[string]*consoleScope
@@ -247,6 +261,18 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 				return ops.SyncStatusReport{}, err
 			}
 			return ops.SyncStatus(ctx, s.deps)
+		},
+		// `fleet ls` with no target: the rows on this installation's own
+		// targets and sync repository, read with its own stored
+		// credentials through the scope wired for it, and verified
+		// against the roster (§5.9, §10). The release source, whose
+		// credential lookup follows the App, is never touched.
+		Fleet: func(ctx context.Context, product string) (ops.FleetReport, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.FleetReport{}, err
+			}
+			return ops.FleetList(ctx, s.deps, ops.FleetListOptions{Roster: c.roster})
 		},
 	}
 }

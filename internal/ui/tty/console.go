@@ -37,6 +37,9 @@ type ConsoleReads struct {
 	Doctor func(context.Context, string) (ops.DoctorReport, error)
 	Config func(context.Context, string) (ConsoleConfig, error)
 	Sync   func(context.Context, string) (ops.SyncStatusReport, error)
+	// Fleet reads the rows on the installation's own targets, verified
+	// against the roster the console was given (§5.9, decision 15).
+	Fleet func(context.Context, string) (ops.FleetReport, error)
 }
 
 // ConsoleConfig is the configuration panel: `config diff`, `config list` and
@@ -86,13 +89,16 @@ const (
 	panelDoctor
 	panelConfig
 	panelSync
+	panelFleet
 )
 
-var panelNames = [...]string{"Overview", "Releases", "Backups", "History", "Services", "Logs", "Doctor", "Config", "Sync"}
+var panelNames = [...]string{"Overview", "Releases", "Backups", "History", "Services", "Logs", "Doctor", "Config", "Sync", "Fleet"}
 
 // onRequest says a panel is read only when the operator asks, with r while it
 // is shown: never on opening it, a tick or a selection (§5.4).
-func onRequest(kind panelKind) bool { return kind == panelLogs || kind == panelDoctor }
+func onRequest(kind panelKind) bool {
+	return kind == panelLogs || kind == panelDoctor || kind == panelFleet
+}
 
 // Console runs the operator console until the operator quits.
 //
@@ -282,7 +288,7 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 	k := panelKey{m.selected, kind}
 	ctx, gen, reads := m.selCtx, m.gen, m.reads
 	bound := consoleTimeout
-	if kind == panelDoctor {
+	if kind == panelDoctor || kind == panelFleet {
 		bound = consoleDoctor
 	}
 	return m.start(m.observation(k), bound, func(slot int) tea.Msg {
@@ -311,6 +317,8 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 			v, err = reads.Config(c, k.product)
 		case panelSync:
 			v, err = reads.Sync(c, k.product)
+		case panelFleet:
+			v, err = reads.Fleet(c, k.product)
 		}
 		if err == nil {
 			// A timeout is a failed read (§5.4), even when a report
@@ -504,6 +512,9 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		m.panel, m.scroll = panelKind(k[0]-'1'), 0
 		return m.readVisible(false)
+	case "0":
+		m.panel, m.scroll = panelFleet, 0
+		return nil
 	case "up", "k", "down", "j":
 		step := 1
 		if k == "up" || k == "k" {
@@ -557,7 +568,7 @@ func (m *consoleModel) View() string {
 		mode = t.Warn("ACT ")
 	}
 	header += strings.Repeat(" ", max(1, m.width-ui.Width(header)-ui.Width(mode))) + mode
-	keys := " j/k move · Tab focus · Enter select · 1-9 panel · r refresh"
+	keys := " j/k move · Tab focus · Enter select · 0-9 panel · r refresh"
 	if m.act.Offer != nil {
 		keys += " · a act"
 	}
@@ -629,7 +640,7 @@ func (m *consoleModel) panelLines(width int) []string {
 	// The tabs, on as many rows as the pane needs, so none is cut off.
 	var row string
 	for i, name := range panelNames {
-		label := fmt.Sprintf("%d %s", i+1, name)
+		label := fmt.Sprintf("%d %s", (i+1)%10, name)
 		if row != "" && ui.Width(row)+2+ui.Width(label) > width {
 			lines, row = append(lines, row), ""
 		}
@@ -650,6 +661,7 @@ func (m *consoleModel) panelLines(width int) []string {
 		lines = append(lines, t.Dim(map[panelKind]string{
 			panelLogs:   "not read: r reads the end of each service's log",
 			panelDoctor: "not run: r runs doctor here",
+			panelFleet:  "not read: r reads the fleet's rows off this installation's targets",
 		}[m.panel]), "")
 	default:
 		lines = append(lines, m.freshness(o), "")
@@ -741,10 +753,10 @@ func (m *consoleModel) helpLines() []string {
 		"  ↑/↓, j/k        move in the list, or scroll the panel",
 		"  Tab, Shift+Tab  move focus between the list and the panel",
 		"  Enter           show the installation under the cursor",
-		"  1 to 9          overview, releases, backups, history, services,",
-		"                  logs, doctor, configuration, sync",
-		"  r               read what is shown again; on the logs and doctor",
-		"                  panels, the only thing that reads them",
+		"  1 to 9, 0       overview, releases, backups, history, services,",
+		"                  logs, doctor, configuration, sync, fleet",
+		"  r               read what is shown again; on the logs, doctor and",
+		"                  fleet panels, the only thing that reads them",
 		"  a               choose an update, rollback, backup or restart, review",
 		"                  its dry run, and run the command with the terminal",
 		"  Esc             close this help, or go back",

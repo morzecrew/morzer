@@ -1,7 +1,7 @@
 ---
 title: The console
 icon: lucide/monitor
-summary: morzer tui — every installation on the machine, and the selected one's status, releases, backups, history, services, logs, doctor, configuration and sync, on one screen; and an update, rollback, backup or restart run as typed
+summary: morzer tui — every installation on the machine, and the selected one's status, releases, backups, history, services, logs, doctor, configuration, sync and fleet rows, on one screen; and an update, rollback, backup or restart run as typed
 ---
 
 # Watching a machine from one screen
@@ -9,13 +9,14 @@ summary: morzer tui — every installation on the machine, and the selected one'
 `morzer tui` opens a console that lists the installations on this machine and
 shows the one selected: its status, the releases it holds, its local backups,
 its history, its services, its configuration and its sync, and, when you ask,
-its logs and `doctor`. It is the same reports the commands print, drawn side by
+its logs, `doctor` and the fleet's rows on its targets. It is the same reports the commands print, drawn side by
 side and read again on their own. From it you can also run a backup, a restart,
 an update or a rollback, which it hands to the command itself.
 
 ```sh
 morzer tui
 morzer --product wiki tui   # start on wiki
+morzer tui --expect ./roster.yaml   # verify the fleet panel's rows
 ```
 
 It needs an interactive terminal. Under `--json`, `--plain`, `CI` or
@@ -36,9 +37,9 @@ secret values as `morzer logs` scrubs them, and when those values cannot be
 read the panel shows no log at all and says so; `morzer logs` shows it with a
 warning.
 
-Nothing it reads reaches off the machine through the release source, a backup
-target or the manager feed. Its `doctor` therefore leaves out the checks that
-would, and names them at the top of the report: whether a newer release or
+Nothing it reads reaches off the machine through the release source or the
+manager feed, and only the fleet panel, when you press `r` on it, reads a backup
+target. Its `doctor` therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
 it leaves out the file-sharing probe too, which writes a file in the data
@@ -65,16 +66,37 @@ The panel on the right is the selected installation:
 | `7` | Doctor | `morzer doctor`, less what reaches off the machine, when you press `r` |
 | `8` | Config | `morzer config diff`, `config list` and `config settings` |
 | `9` | Sync | `morzer sync status` |
+| `0` | Fleet | `morzer fleet ls`, with `tui`'s `--expect`, when you press `r` |
 
 Every panel says when it was read. The status is read every two seconds; the
-list and the other panels every ten, and only the one on screen. The logs and
-`doctor` are read only when you press `r` with their panel on screen: opening
-the panel, the clock and choosing another installation never run them, and the
-panel keeps the time of the run you asked for. `doctor` is given two minutes,
-the other reads ten seconds. A read that
+list and the other panels every ten, and only the one on screen. The logs,
+`doctor` and the fleet are read only when you press `r` with their panel on
+screen: opening the panel, the clock and choosing another installation never
+run them, and the panel keeps the time of the run you asked for. `doctor` and
+the fleet are given two minutes, the other reads ten seconds. A read that
 fails leaves the previous one on screen, marked `stale` with the error, so a
 daemon that stops answering never looks like a deployment that is fine. A panel
 that has never been read says `reading…`, never an empty table.
+
+## The fleet panel
+
+The fleet panel is [`morzer fleet ls`](../reference/fleet.md#reading) with no
+target: the rows on the selected installation's own backup targets and its git
+sync repository, each read with the credentials stored for it. A row is
+`verified` only against the key a [roster](../reference/fleet.md#the-roster)
+binds to its installation, so give the console one with `--expect`, as you
+would give it to `fleet ls`:
+
+```sh
+morzer tui --expect ./roster.yaml
+```
+
+Without a roster the panel says on every read that it can authenticate no row
+and cannot show an installation that never published. With one, a row that is
+unsigned, signed by another key, unreadable or older than a day says so, and an
+installation the roster names that published nothing is a row saying it is
+absent. A row shows what its machine last published, never whether the machine
+answers now: an old row is marked stale, not offline.
 
 ## Running a command from it
 
@@ -105,8 +127,8 @@ runs, the console says what changed, and `a` reviews it again.
 | `↑` `↓`, `j` `k` | Move in the list, or scroll the panel |
 | `Tab` | Move focus between the list and the panel; the focused one's heading is marked `▸` |
 | `Enter` | Show the installation under the cursor |
-| `1`–`9` | Overview, releases, backups, history, services, logs, doctor, configuration, sync |
-| `r` | Read what is on screen again; on the logs and doctor panels, the one key that reads them |
+| `1`–`9`, `0` | Overview, releases, backups, history, services, logs, doctor, configuration, sync, fleet |
+| `r` | Read what is on screen again; on the logs, doctor and fleet panels, the one key that reads them |
 | `a` | Choose a command to run for the installation shown, review its dry run, and run it with `y` |
 | `?` | Help |
 | `Esc` | Close the help, or go back on a narrow terminal |
