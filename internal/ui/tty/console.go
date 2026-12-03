@@ -136,8 +136,9 @@ type consoleModel struct {
 	// slots are the reads counted against the four, by number. A read
 	// leaves when it returns, or when it outlives its deadline by
 	// consoleGrace (decision 23).
-	slots    map[int]bool
-	nextSlot int
+	slots       map[int]bool
+	nextSlot    int
+	expireAfter time.Duration
 }
 
 type consoleTickMsg time.Time
@@ -171,7 +172,9 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		now:    time.Now,
 		panels: map[panelKey]*observation{},
 		slots:  map[int]bool{},
-		ids:    map[string]string{},
+
+		expireAfter: consoleTimeout + consoleGrace,
+		ids:         map[string]string{},
 	}
 	if opts.Select != "" {
 		m.selected, m.chosen = opts.Select, true
@@ -203,7 +206,7 @@ func (m *consoleModel) start(o *observation, read func(slot int) tea.Msg) tea.Cm
 	o.pending, o.tried, o.slot = true, m.now(), slot
 	return tea.Batch(
 		func() tea.Msg { return read(slot) },
-		tea.Tick(consoleTimeout+consoleGrace, func(time.Time) tea.Msg { return slotExpiredMsg(slot) }),
+		tea.Tick(m.expireAfter, func(time.Time) tea.Msg { return slotExpiredMsg(slot) }),
 	)
 }
 

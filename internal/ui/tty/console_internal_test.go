@@ -174,11 +174,13 @@ func TestAnotherInstallationUnderTheSameNameDropsWhatWasRead(t *testing.T) {
 	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{{ID: "op_old"}}}, nil)
 	require.Contains(t, shown(m), "op_old")
 
-	m.key("1")
+	// The status is read on every tick whichever panel is shown.
 	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	assert.NotContains(t, shown(m), "op_old", "the journal read belonged to the installation that was removed")
+	_, kept := m.panels[panelKey{"demo", panelHistory}]
+	assert.False(t, kept, "drawing the screen stored nothing")
+	m.key("1")
 	assert.Contains(t, shown(m), "inst_new")
-	assert.Nil(t, m.observation(panelKey{"demo", panelHistory}).value,
-		"the journal read belonged to the installation that was removed")
 }
 
 func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
@@ -220,6 +222,33 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	assert.False(t, status.pending)
 }
 
+// TestAReadThatNeverReturnsIsGivenUpOnByTheClock is decision 23's timer: the
+// read is started with an expiry beside it, and the expiry arrives while the
+// read is still out.
+func TestAReadThatNeverReturnsIsGivenUpOnByTheClock(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	m.expireAfter = 10 * time.Millisecond
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	m.reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) {
+		<-never
+		return nil, nil
+	}
+
+	batch, ok := m.readInventory()().(tea.BatchMsg)
+	require.True(t, ok)
+	got := make(chan tea.Msg, len(batch))
+	for _, cmd := range batch {
+		go func() { got <- cmd() }()
+	}
+	select {
+	case msg := <-got:
+		assert.Equal(t, slotExpiredMsg(m.inventory.slot), msg)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read was never given up on")
+	}
+}
+
 func TestAPanelShowsWhatTheCommandShows(t *testing.T) {
 	th := theme.New(false, true)
 	m := newTestConsole(t, 120, 40, th)
@@ -242,6 +271,30 @@ func TestAPanelShowsWhatTheCommandShows(t *testing.T) {
 		}
 	}
 	assertFits(t, m)
+}
+
+// TestANarrowPaneIsDrawnForItsWidth is decision 20 where it shows: a report
+// wider than the pane is laid out for the pane, as the command lays it out on a
+// terminal that wide, rather than for a default width and cut off.
+func TestANarrowPaneIsDrawnForItsWidth(t *testing.T) {
+	th := theme.New(false, true)
+	m := newTestConsole(t, 64, 40, th)
+	listed(m, entries("demo"), nil)
+	m.key("enter")
+	status := ops.Status{Product: "demo", InstallationID: "inst_demo",
+		Problems: []string{strings.Repeat("the health check for web failed again ", 4)}}
+	answer(m, panelOverview, status, nil)
+
+	buf := &sizedBuffer{width: 64}
+	require.NoError(t, ui.Render(buf, ui.ModeRich, th, status))
+	s := shown(m)
+	for _, line := range strings.Split(ansi.Strip(buf.String()), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			assert.Contains(t, s, line)
+		}
+	}
+	rows := strings.Split(s, "\n")
+	assert.NotContains(t, strings.Join(rows[:len(rows)-1], "\n"), "…", "nothing in the panel was cut to fit")
 }
 
 func TestTheKeysMoveFocusAndPanelsAndTheLayoutFitsTheTerminal(t *testing.T) {

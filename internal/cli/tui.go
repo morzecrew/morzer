@@ -129,8 +129,10 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			status, err := ops.GetStatus(ctx, s.deps)
 			if err == nil && s.id != "" && status.InstallationID != s.id {
 				// Removed and initialised again under the same name.
-				// The backup engine holds the old installation, so
-				// the scope is built again and asked once more.
+				// The state is read afresh, but the runtime and the
+				// notifiers were chosen from the old installation when
+				// the scope was wired, so it is wired again and asked
+				// once more.
 				if s, err = c.scope(ctx, product, true); err != nil {
 					return ops.Status{}, err
 				}
