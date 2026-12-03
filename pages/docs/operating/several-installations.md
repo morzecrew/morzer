@@ -211,6 +211,10 @@ variables:
 sudo --preserve-env=HOME,SHELL morzer shell demo
 ```
 
+That starts the shell your `SHELL` names, which is normally your login shell.
+If you start zsh from a bash login, `SHELL` still names bash, and bash is what
+runs; `chsh` changes the login shell, and with it `SHELL` at your next login.
+
 Your sudo policy decides whether you may, and where it does not, `sudo`
 refuses the command. To see what it passes on your machine, before relying on
 it:
@@ -219,7 +223,7 @@ it:
 sudo --preserve-env=HOME,SHELL env | grep -E '^(HOME|SHELL)='
 ```
 
-Both lines should name your home and your shell.
+Both lines should name your home and the shell you mean to start.
 
 !!! warning "Root then runs your shell's configuration"
 

@@ -27,9 +27,9 @@ import (
 //
 // By default the same reset sets SHELL and HOME from root's account, so under
 // sudo this is root's shell reading root's rc files, not the operator's, unless
-// the sudo policy keeps the two with env_keep. Their own takes
-// `sudo --preserve-env=HOME,SHELL`, which the sudo policy may refuse, and which
-// has root run their rc files: the shell starts on sudo's secure_path, and
+// the sudo policy keeps the two with env_keep. The shell their own SHELL names
+// takes `sudo --preserve-env=HOME,SHELL`, which the policy may refuse, and
+// which has root run their rc files: the shell starts on sudo's secure_path, and
 // takes whatever PATH those rc files then set. The environment is passed on
 // as it came, plus the one variable: no PS1 or PROMPT, which rc files would
 // overwrite anyway.
@@ -44,7 +44,7 @@ func newShellCommand(app *App) *cobra.Command {
 			"for one command. Leaving the shell ends the selection; nothing is saved.\n\n" +
 			"By default sudo also sets SHELL and HOME from root's account, so this\n" +
 			"is root's shell reading root's rc files, unless your sudo policy keeps\n" +
-			"them. For your own shell and rc files, run\n" +
+			"them. For the shell your SHELL names, and your rc files, run\n" +
 			"`sudo --preserve-env=HOME,SHELL morzer shell <product>`, if your sudo\n" +
 			"policy allows it; root then runs your rc files, with any PATH they set.\n" +
 			"morzer never sets PS1 or PROMPT.\n\n" +

@@ -98,8 +98,9 @@ is written to disk.
   environment `morzer` was given plus `MORZER_PRODUCT`. `morzer` never sets
   `PS1` or `PROMPT`; [Several installations](../operating/several-installations.md#a-shell-pinned-to-one-installation)
   shows how to put the pin in your prompt.
-- `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts your own shell
-  with your rc files, if your sudo policy allows it. Root then runs your rc
+- `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts the shell your
+  `SHELL` names, normally your login shell, with your rc files, if your sudo
+  policy allows it. Root then runs your rc
   files, which can put directories you can write ahead of sudo's `secure_path`;
   reads your `~/.docker/config.json`; leaves files it writes in your home owned
   by root; and in zsh loses the completions `compaudit` will not trust. The
