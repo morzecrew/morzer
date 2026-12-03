@@ -409,6 +409,12 @@ A backup with no `database`, `files` or `volumes` in it, such as one of a
 release that keeps no data, has nothing to put back. `restore` says so and
 exits 0 before anything is stopped.
 
+So exit 0 alone does not mean data came back. A script that checks a restore,
+such as a restore rehearsal, tells the two apart under `--json`: a restore that
+ran carries its journal record in `operation`, and one with nothing to put back
+has no `operation` at all. Without `--json`, the sentence saying so goes to
+stderr.
+
 !!! warning "A failed restore needs a human"
 
     Restore declares that it requires manual intervention on failure. A

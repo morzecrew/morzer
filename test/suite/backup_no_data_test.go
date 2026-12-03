@@ -120,6 +120,9 @@ func TestRestoringABackupWithNoProductDataStopsNothing(t *testing.T) {
 		})
 		require.NoError(t, err, "a backup with nothing to restore failed the restore")
 		assert.Contains(t, result.Summary, "holds no product data")
+		// What a script reads under --json: no journal record, so no
+		// `operation` in the envelope (operating/backups.md).
+		assert.Empty(t, result.Record.ID, "a restore with nothing to put back carries an operation")
 	}
 	assert.False(t, engine.restored, "the engine was asked to restore a backup with nothing in it")
 	for _, call := range h.Runtime.Calls {
