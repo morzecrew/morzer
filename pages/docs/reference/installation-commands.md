@@ -100,11 +100,11 @@ is written to disk.
   shows how to put the pin in your prompt.
 - `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts the shell your
   `SHELL` names, normally your login shell, with your rc files, if your sudo
-  policy allows it. Root then runs your rc
-  files, which can put directories you can write ahead of sudo's `secure_path`;
-  reads your `~/.docker/config.json`; leaves files it writes in your home owned
-  by root; and in zsh loses the completions `compaudit` will not trust. The
-  same page explains each.
+  policy allows it. Root then runs your rc files, which can put directories
+  you can write ahead of sudo's `secure_path`; reads your
+  `~/.docker/config.json`; leaves files it writes in your home owned by root;
+  and in zsh loses the completions `compaudit` will not trust. The same page
+  explains each.
 
 ## Exporting and importing an identity
 
