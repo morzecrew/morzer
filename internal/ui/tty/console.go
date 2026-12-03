@@ -127,9 +127,10 @@ type consoleModel struct {
 	selCtx   context.Context
 	selStop  context.CancelFunc
 
-	panel    panelKind
+	panel panelKind
+	// panelFoc is which pane the keys move, and on a narrow terminal the
+	// one shown.
 	panelFoc bool
-	narrowOn bool
 	help     bool
 	scroll   int
 	panels   map[panelKey]*observation
@@ -391,8 +392,6 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		switch {
 		case m.help:
 			m.help = false
-		case !m.wide() && m.narrowOn:
-			m.narrowOn, m.panelFoc = false, false
 		case m.panelFoc:
 			m.panelFoc = false
 		}
@@ -401,9 +400,6 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return tea.Batch(m.readInventory(), m.readVisible(true))
 	case "tab", "shift+tab":
 		m.panelFoc = !m.panelFoc
-		if !m.wide() {
-			m.narrowOn = m.panelFoc
-		}
 		return nil
 	case "enter":
 		if len(m.entries) == 0 {
@@ -411,7 +407,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		}
 		cmd := m.selectProduct(m.entries[m.cursor].Product)
 		if !m.wide() {
-			m.panelFoc, m.narrowOn = true, true
+			m.panelFoc = true
 		}
 		return cmd
 	case "1", "2", "3", "4":
@@ -456,7 +452,7 @@ func (m *consoleModel) View() string {
 		for i := range body {
 			body[i] = left[i] + " " + t.Dim("│") + " " + right[i]
 		}
-	case m.narrowOn:
+	case m.panelFoc:
 		body = fit(m.panelLines(m.width), m.width, bodyH)
 	default:
 		body = fit(m.listLines(), m.width, bodyH)

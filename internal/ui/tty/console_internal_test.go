@@ -459,3 +459,18 @@ func TestTheFocusedPaneIsMarked(t *testing.T) {
 	assert.NotContains(t, headings(), "▸ INSTALLATIONS")
 	assert.Contains(t, headings(), "▸ demo")
 }
+
+// A narrow terminal shows the pane the keys move, whichever width focus was
+// given at.
+func TestAResizeShowsThePaneTheKeysMove(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo", "wiki"), nil)
+	m.key("tab")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	assert.Contains(t, strings.Split(shown(m), "\n")[1], "▸ demo")
+
+	m.key("esc")
+	assert.Contains(t, strings.Split(shown(m), "\n")[1], "▸ INSTALLATIONS")
+	m.key("j")
+	assert.Equal(t, 1, m.cursor)
+}
