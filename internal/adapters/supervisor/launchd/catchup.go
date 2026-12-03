@@ -50,8 +50,9 @@ func (s *Supervisor) CatchUp(ctx context.Context, p ports.UnitParams) ([]string,
 		return nil, err
 	}
 	calendars := make(map[string][]interval, len(jobs))
+	periods := make(map[string]time.Duration, len(jobs))
 	for _, j := range jobs {
-		calendars[j.label] = j.calendar
+		calendars[j.label], periods[j.label] = j.calendar, j.every
 	}
 
 	var (
@@ -71,7 +72,14 @@ func (s *Supervisor) CatchUp(ctx context.Context, p ports.UnitParams) ([]string,
 			problems = append(problems, domain.AsError(err).Message)
 			continue
 		}
-		if due := latest(times, now); installed && !due.IsZero() && due.After(since) {
+		due := latest(times, now)
+		// A fleet job on an interval is due one interval after its last
+		// run, as systemd's OnBootSec publishes soon after a boot (RFC
+		// 0070 decision 4).
+		if every := periods[c.label]; every > 0 && !since.Add(every).After(now) {
+			due = since.Add(every)
+		}
+		if installed && !due.IsZero() && due.After(since) {
 			overdue = append(overdue, overdueJob{c.label, c.stamp, due})
 		}
 	}

@@ -227,6 +227,31 @@ operator set `sync.allow_release=gated` installs only what its update timer's
 gate would pass; `ungated` lifts that gate. Whether it may is the operator's
 decision, made on the machine.
 
+## Watching a machine more closely for a while
+
+On machines whose operator set `sync.allow_intervals=bounded`, a document can
+[set how often](../reference/desired-state.md#setting-the-intervals) the
+machine lists the target, reads its hint, and publishes its row. Shorten them
+while you watch a rollout or an incident, then publish a document without the
+sections to hand the timers back:
+
+```yaml
+sync:
+  interval: 1m
+fleet:
+  interval: 5m
+```
+
+Each value is held within the bounds the operator set, `1m` to `1h` by default,
+and the row's `sync.intervals` names any field held to a bound. Read
+`fleet_interval` and `sync.interval` for what is in force. A machine whose
+operator did not allow it refuses the sections as `not-allowed` and applies the
+rest of the document. Send them only to machines whose row is schema 7 or
+later; an older manager refuses the whole document.
+
+The intervals last while the document carrying them is in force: past
+`expires_at` the machine's own are back at the next cycle.
+
 ## Keep the authority heard from
 
 `doctor` warns when the document in force expires within a day, and when the

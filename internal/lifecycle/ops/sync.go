@@ -82,6 +82,10 @@ type SyncReport struct {
 	// Release is what became of the release the document in force names,
 	// when it names one and the cycle judged it (RFC 0068).
 	Release *domain.SyncRelease `json:"release,omitempty"`
+
+	// Intervals is what became of the document's `sync` and `fleet`
+	// sections, when it had either (RFC 0070 §5.7).
+	Intervals *domain.FleetSyncIntervals `json:"intervals,omitempty"`
 }
 
 // errSyncStale stops a document a concurrent cycle has applied first.
@@ -107,16 +111,21 @@ type fetchedDocument struct {
 	expiresAt domain.Time
 	change    ConfigChange
 	release   *DesiredRelease
+	intervals *DesiredIntervals
 }
 
 // SyncNow runs one cycle, and publishes the fleet row when its outcome is news
 // (§5.8 step 5): a document applied or refused, or a result unlike the last
 // cycle's. One that found what the last one found writes nothing.
 func SyncNow(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error) {
+	if opts.Tick {
+		ctx = withinSyncJob(ctx)
+	}
 	var last domain.SyncOutcome
 	if inst, err := d.loadInstallation(ctx); err == nil && inst.Sync.LastFetch != nil {
 		last = inst.Sync.LastFetch.Result
 	}
+	d.settleIntervals(ctx, opts)
 	report, err := syncCycle(ctx, d, opts)
 	// A release the document in force left pending is tried on every tick,
 	// one the hint skipped included, unless this cycle judged one already.
@@ -389,9 +398,11 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		},
 		record: func(after *domain.Installation) error {
 			// Under the lock, from the installation as it stands: a
-			// cycle that waited may find the document applied, or the
-			// authority re-pinned, while it did.
-			if after.Sync.Authority != cfg.Authority {
+			// cycle that waited may find the document applied, the
+			// authority re-pinned, the target moved or sync turned off
+			// while it did, and what it fetched is no longer this
+			// machine's to apply (RFC 0070 decision 12).
+			if after.Sync.Authority != cfg.Authority || after.Sync.Target != cfg.Target || !after.Sync.Enabled {
 				return errSyncStale
 			}
 			if applied, _ := syncSerials(after.Sync, keyID); doc.serial <= applied {
@@ -416,6 +427,10 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 				recorded := v
 				after.Sync.Release = &recorded
 			}
+			// What it asks of the timers, judged against the machine's
+			// switch as it stands; one without either section hands
+			// them back (RFC 0070 decision 7).
+			after.Sync.Intervals = intervalsRecord(doc.intervals, doc.serial, keyID, now, after.Sync.AllowsIntervals())
 			return nil
 		},
 		desiredState: &domain.AttestedDesiredState{
@@ -464,6 +479,7 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	}
 	report.NoChange, report.DryRun = run.noChange, opts.DryRun
 	report.Release = verdict
+	report.Intervals = run.after.IntervalsVerdict()
 	installed, err := d.releaseCycle(ctx, opts, verdict)
 	if installed != nil && installed != verdict {
 		report.Release = installed
@@ -573,6 +589,7 @@ func (d *Deps) fetchDesiredState(
 		}
 	}
 	doc.change, doc.expiresAt, doc.release = change, domain.NewTime(env.ExpiresAt), env.Release
+	doc.intervals = env.Intervals
 	if !now.Before(env.ExpiresAt) {
 		return doc, "", &syncRefusal{
 			result: domain.SyncExpired, step: "check", class: string(domain.SyncExpired),
@@ -908,6 +925,20 @@ type SyncStatusReport struct {
 	// release, and what became of the one the applied document named.
 	AllowRelease string              `json:"allow_release"`
 	Release      *domain.SyncRelease `json:"release,omitempty"`
+
+	// AllowIntervals is whether a document may set the intervals, InForce
+	// each a timer reads and where it came from, Intervals what became of
+	// the applied document's, as the row reports it, and UnitsPending
+	// whether the units still wait to be rewritten for them (RFC 0070).
+	AllowIntervals string                     `json:"allow_intervals"`
+	InForce        []IntervalStatus           `json:"intervals_in_force,omitempty"`
+	Intervals      *domain.FleetSyncIntervals `json:"intervals,omitempty"`
+	UnitsPending   bool                       `json:"units_pending,omitempty"`
+
+	// Rewrite is the command that rewrites the units while they wait, as
+	// doctor names it: with sudo on a Mac, where only root reaches
+	// launchd's jobs.
+	Rewrite string `json:"-"`
 }
 
 // SyncStatus reads what sync last did. It changes nothing.
@@ -922,12 +953,17 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		Interval: s.SyncInterval().String(),
 		Applied:  s.Applied, Refused: s.Refused, LastFetch: s.LastFetch, LastReached: s.LastReached,
 		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,
+		AllowIntervals: settings["sync.allow_intervals"].Read(inst), InForce: intervalStatuses(inst),
+		Intervals: inst.IntervalsVerdict(), UnitsPending: s.UnitsPending, Rewrite: d.syncNowCommand(),
 	}, nil
 }
 
 // Summary is the cycle's outcome in one line, and the named release's.
 func (r SyncReport) Summary() string {
 	line := r.documentSummary()
+	if r.Step == "" && r.Skipped == "" {
+		line += intervalsSummary(r.Intervals, r.DryRun)
+	}
 	switch rel := r.Release; {
 	case rel == nil:
 	case rel.State == domain.ReleasePending && rel.Cause == "" && r.DryRun:

@@ -222,7 +222,12 @@ func (s *Supervisor) jobs(p ports.UnitParams) ([]job, error) {
 		jobs = append(jobs, job{label: UpdateLabel(p.Product),
 			args: command("update", "--unattended"), calendar: times})
 	}
-	if p.FleetTimer {
+	switch {
+	case p.FleetTimer && p.FleetInterval > 0:
+		// Every interval, as the sync job runs (RFC 0070 decision 4).
+		jobs = append(jobs, job{label: FleetLabel(p.Product),
+			args: command("fleet", "publish"), every: p.FleetInterval})
+	case p.FleetTimer:
 		times, err := schedule("fleet schedule", p.FleetSchedule, systemd.DefaultFleetSchedule)
 		if err != nil {
 			return nil, err

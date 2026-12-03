@@ -90,6 +90,12 @@ func sandboxClassification() map[string]sandboxVerdict {
 			"reports only to notify targets, which a sandbox does not keep"),
 		"Policy.FleetSchedule": keep("when the fleet row is published -- local behaviour, and a " +
 			"sandbox publishes only while it keeps a target"),
+		"Policy.FleetInterval": keep("how often the fleet row is published, in place of the schedule -- " +
+			"local behaviour, as FleetSchedule"),
+		"Policy.FleetIntervalMin": keep("a bound on a document's fleet.interval -- local, and a sandbox " +
+			"follows no document once sync is dropped"),
+		"Policy.FleetIntervalMax": keep("a bound on a document's fleet.interval -- local, and a sandbox " +
+			"follows no document once sync is dropped"),
 		"Policy.SkipScheduledDoctor": keep("whether the scheduled doctor runs at all -- local, " +
 			"and with no notify target left a sandbox has a doctor timer only while it exports metrics"),
 		"Policy.MetricsTextfile": keep("where this machine's metrics are written -- a local directory " +
@@ -142,6 +148,13 @@ func sandboxClassification() map[string]sandboxVerdict {
 		"Sync.HintResolver":     keep("cleared with sync.target by the same drop: nothing to follow"),
 		"Sync.AllowRelease":     keep("cleared with sync.target by the same drop: nothing to follow"),
 		"Sync.Release":          keep("cleared with sync.target by the same drop: production's record"),
+		"Sync.AllowIntervals":   keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.IntervalMin":      keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.IntervalMax":      keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.HintIntervalMin":  keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.HintIntervalMax":  keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.Intervals":        keep("cleared with sync.target by the same drop: production's record"),
+		"Sync.UnitsPending":     keep("cleared with sync.target by the same drop: production's record"),
 
 		"Sources": keep("how this machine fetches releases from its vendor; a read, " +
 			"reaching nothing production owns"),

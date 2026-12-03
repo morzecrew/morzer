@@ -112,6 +112,15 @@
         "doctor_schedule": {
           "type": "string"
         },
+        "fleet_interval": {
+          "type": "string"
+        },
+        "fleet_interval_max": {
+          "type": "string"
+        },
+        "fleet_interval_min": {
+          "type": "string"
+        },
         "fleet_schedule": {
           "type": "string"
         },

@@ -191,14 +191,16 @@ is recovered with.
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster) |
-| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, and `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text; absent when no sync target or authority is configured |
+| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, or a run that did not start |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
-| `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git `sync.target` is configured, since no fleet timer runs then and the row is published only by hand: see [publishing on a schedule](#publishing-on-a-schedule) |
+| `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git `sync.target` is configured, since no fleet timer runs then and the row is published only by hand, and while the timer runs on `fleet_interval`: see [publishing on a schedule](#publishing-on-a-schedule) |
+| `fleet_interval` | how often this row is published instead, as a duration such as `15m0s`, when the timer runs on an interval, a document's included; never beside `fleet_schedule` |
 | `published_at` | when this row was written |
 
-Rows are schema 6, which added the `sync` block's `last_hint`,
+Rows are schema 7, which added `fleet_interval` and the `sync` block's
+`hint_interval` and `intervals`. Schema 6 added the `sync` block's `last_hint`,
 `hint_state` and `release`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`
 and its last fetch's `proxy`. Schema 4 added `backup`. Schema 3
 added `staged` and the
@@ -423,9 +425,22 @@ On a Mac, launchd runs a schedule at fixed times only, so a repetition such as
 `*:0/15` is refused there; `*:15` publishes at a quarter past each hour. The
 forms it takes are in [schedules on a Mac](parameters.md#schedules-on-a-mac).
 
-The row carries the schedule as `fleet_schedule`, and how often the machine
-fetches documents as `sync.interval`. They are the machine's own settings,
-which an authority reads and never changes.
+To publish every so often rather than at set times, give `fleet.interval`
+instead: the timer then runs that long after the last publish, with a random
+delay of up to a third of it, and two minutes after boot. On a Mac launchd
+runs it every interval with no random delay, and the start at boot publishes
+once an interval has passed since the last. A machine runs one or the other, so setting either while the other is set is refused unless the same
+[change](parameters.md#several-names-in-one-change) unsets it:
+
+```sh
+printf 'settings:\n  fleet.interval: 15m\nunset:\n  settings: [fleet.schedule]\n' | morzer config apply
+```
+
+The row carries the schedule as `fleet_schedule`, or the interval as
+`fleet_interval`, and how often the machine fetches documents as
+`sync.interval`. An authority reads them, and changes them only where the
+machine's operator set `sync.allow_intervals`, within the bounds the operator
+set: see [setting the intervals](desired-state.md#setting-the-intervals).
 
 A tick that failed is not retried. A row that did not leave is a gap in a view
 whose subject is fine, and the next tick carries the current truth rather than

@@ -36,7 +36,9 @@ unset:
 
 Below the envelope it is a [change document](parameters.md#several-names-in-one-change),
 read by the same rules: `settings`, `parameters`, `secrets` and `unset`, each
-optional, names not mentioned untouched. Every envelope field is required:
+optional, names not mentioned untouched. It may also carry
+[`release`](#naming-the-release), and [`sync` and `fleet`](#setting-the-intervals),
+which a local change document never does. Every envelope field is required:
 
 | Field | What it is |
 | --- | --- |
@@ -360,6 +362,83 @@ as `held`, and otherwise that the release would be staged and installed. Since n
 staged, a value only an unstaged release lists plans as `unmanageable`, though
 the real cycle stages first and applies it.
 
+## Setting the intervals
+
+```yaml
+sync:
+  interval: 2m          # list the target every two minutes
+  hint_interval: 30s    # read sync.hint every thirty seconds
+fleet:
+  interval: 15m         # publish the fleet row every fifteen minutes
+```
+
+A document may set how often its machine syncs and reports, on a machine whose
+operator lets it with
+[`sync.allow_intervals`](parameters.md#installation-settings-are-not-parameters):
+
+| `sync.allow_intervals` | A document's `sync` and `fleet` |
+| --- | --- |
+| `off`, the default | refused as `not-allowed`; the rest of the document applies |
+| `bounded` | taken, each value held between the machine's bounds for it |
+
+Each value is a duration in whole seconds, such as `90s`, `2m` or `1h`. A key
+the document leaves out stays at the machine's own setting, and a document
+without either section hands every interval back to it. An unknown key, a key
+twice, zero, a negative or a fraction of a second makes the document invalid,
+and so does an empty section; it is refused whole. A document never carries a
+calendar such as `fleet.schedule`. A manager whose rows are before schema 7
+refuses a document carrying either section whole as `invalid`, so `state
+publish` refuses to send one to a machine whose row is older.
+
+**The bounds.** A value is held to the nearer bound, never refused, and the row
+names each field held and the bound it met:
+
+| Field | Bounds | Default bounds | Floor |
+| --- | --- | --- | --- |
+| `sync.interval` | `sync.interval_min`, `sync.interval_max` | `1m` to `1h` | `1m`, or `10s` with a git `sync.target` |
+| `sync.hint_interval` | `sync.hint_interval_min`, `sync.hint_interval_max` | `10s` to `10m` | `10s` |
+| `fleet.interval` | `fleet.interval_min`, `fleet.interval_max` | `1m` to `1h` | `1m` |
+
+On a git target `sync.interval_min` still defaults to `1m`, so a document asking
+for `10s` gets `1m` unless the operator lowers it, even on a machine whose own
+`sync.interval` is `10s`. The bounds hold only a document's values, never the
+operator's own settings. A bound changed later holds the document's value at
+once, and the timers are rewritten in the same change.
+
+A document's `fleet.interval` stands in for whichever of `fleet.schedule` and
+`fleet.interval` the machine sets. `hint_interval` without `sync.hint`, and
+`fleet.interval` on a machine with no fleet timer, are recorded and reported,
+and no timer reads them.
+
+**Applying them.** The values commit with the document's serial, and the timers
+are rewritten after the state when an interval in force changed. A document
+that changes only an interval in force runs a `config` operation with the record
+step alone; its journal names the intervals in `intervals` and those held to a
+bound in `clamped`, and its [statement](attestations.md) names the document.
+Intervals that leave what is in force unchanged run nothing.
+
+A rewrite that fails warns and fails nothing: the document's intervals are in
+force, `doctor`'s `system.units` warns, and every cycle that is not a dry run
+rewrites the timers until it succeeds. On a Mac, the sync job never rewrites
+its own units for a document's intervals, since reloading the job stops the
+tick doing it: the timers are rewritten by the next command run outside the
+job, such as `sudo morzer sync now`, `config set`, `apply` or `update`, and
+`doctor` warns until then.
+
+**Handing them back.** The machine's own intervals are back in force:
+
+- once the applied document expires, at the first cycle past it, with a warning
+  and no operation, even on a tick the hint skips or one whose target does not
+  answer;
+- in the same journalled change that turns `sync.allow_intervals` off, changes
+  `sync.authority` or `sync.target`, or turns `sync.enabled` off. Its journal
+  records `sync.intervals=dropped`.
+
+`config get sync.interval` reads the machine's own setting, and
+[`sync status`](#sync-status) prints the interval in force and where it came
+from. `sync now --dry-run` reports what it would put in force and what it would
+hold to a bound, and changes nothing.
+
 ## Outcomes
 
 | Result | What happened | Recorded as refused |
@@ -411,10 +490,15 @@ morzer sync status
 morzer sync status --json
 ```
 
-Prints the target, the authority's key id, the interval, the last document
+Prints the target, the authority's key id, each interval in force and, once
+`sync.allow_intervals` is on, where it came from: `(local)`, or `(document N)`
+with any bound it was held to. Then the last document
 applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
-applied document named, with a refusal's full text.
+applied document named, with a refusal's full text. Its JSON carries
+`intervals_in_force`, each with `name`, `value`, `source`, `serial` and `bound`,
+`intervals`, the row's block, and `units_pending` while the timers wait to be
+rewritten for them.
 
 ## The authority's commands
 
@@ -582,12 +666,12 @@ a fact, and a task that prints a credential sends it to the authority.
 
 | Where | What |
 | --- | --- |
-| [Fleet row](fleet.md#what-the-row-carries) | `age_recipient`, `facts_digest`, `facts_problem` and `staged`, the release the channel staged, and a `sync` block with the applied and refused serials, steps, classes and names, never a refusal's text, `pending`, the parameters kept for the staged release, by name, and `release`, what became of the release the applied document named. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last |
+| [Fleet row](fleet.md#what-the-row-carries) | `age_recipient`, `facts_digest`, `facts_problem` and `staged`, the release the channel staged, and a `sync` block with the applied and refused serials, steps, classes and names, never a refusal's text, `pending`, the parameters kept for the staged release, by name, `release`, what became of the release the applied document named, and `intervals`, what became of its `sync` and `fleet` sections. A cycle publishes the row to the installation's backup targets when its outcome is news: a document applied or refused, or a result unlike the last |
 | [Statement](attestations.md) | a `desired_state` block naming the document's serial, ciphertext digest and the authority's key id, on the configuration's statement and on the statement of an update the document named |
 | [Notifications](../operating/notifications.md#what-is-sent) | `sync.refused` once per refused document, `sync.expired` when a cycle first finds the document in force expired |
 | `config list`, `status --json` | the pending values, with the release they were checked against, and their names |
-| `doctor` | `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three; `sync.release` warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document |
-| Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` after the last tick, or every `sync.hint_interval` with a hint, with up to a third of it as spread |
+| `doctor` | `system.units` warns while the timers wait to be rewritten for a document's intervals; `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three; `sync.release` warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document |
+| Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` in force after the last tick, or every `sync.hint_interval` in force with a hint when it is shorter, with up to a third of it as spread |
 
 ## A local change to a managed name
 
@@ -605,7 +689,9 @@ only those the release also lists. A document can never change `sync.*`, which
 names whom the machine follows, nor `release.*`, `update.*`, policy, recipients,
 or backup and notify targets. Its `release` section is not a setting: it names
 a release only on a machine whose operator set `sync.allow_release`, and only
-one that machine's own channel offers. Changing `sync.authority` is a local act, and it
+one that machine's own channel offers. Its `sync` and `fleet` sections are not
+settings either: they set intervals only on a machine whose operator set
+`sync.allow_intervals`, and only within its bounds. Changing `sync.authority` is a local act, and it
 clears the serials the machine applied and refused, so a new authority starts a
 watermark of its own.
 
