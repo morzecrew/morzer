@@ -398,9 +398,11 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		},
 		record: func(after *domain.Installation) error {
 			// Under the lock, from the installation as it stands: a
-			// cycle that waited may find the document applied, or the
-			// authority re-pinned, while it did.
-			if after.Sync.Authority != cfg.Authority {
+			// cycle that waited may find the document applied, the
+			// authority re-pinned, the target moved or sync turned off
+			// while it did, and what it fetched is no longer this
+			// machine's to apply (RFC 0070 decision 12).
+			if after.Sync.Authority != cfg.Authority || after.Sync.Target != cfg.Target || !after.Sync.Enabled {
 				return errSyncStale
 			}
 			if applied, _ := syncSerials(after.Sync, keyID); doc.serial <= applied {

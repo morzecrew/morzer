@@ -312,3 +312,32 @@ func TestTheFleetTimerRunsOnAScheduleOrAnInterval(t *testing.T) {
 	assert.Contains(t, err.Error(), "sync.interval_min is shorter than 1m0s")
 	assert.Contains(t, domain.AsError(err).Hint, "git+https://")
 }
+
+// A cycle that waited for the lock while sync was turned off, or while the
+// target moved, applies nothing it fetched: the document's intervals are not
+// put back after the change that dropped them (RFC 0070 decision 12).
+func TestACycleThatWaitedAppliesNothingOnceSyncIsOffOrTheTargetMoved(t *testing.T) {
+	for name, change := range map[string]func(*domain.Installation){
+		"sync off":     func(i *domain.Installation) { i.Sync.Enabled, i.Sync.Intervals = false, nil },
+		"target moved": func(i *domain.Installation) { i.Sync.Target, i.Sync.Intervals = "file://"+t.TempDir(), nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, _ := intervalsRig(t)
+			r.publish(t, 1, "sync:\n  interval: 2m\n")
+			once := false
+			r.h.Locker.BeforeAcquire = func() {
+				if once {
+					return
+				}
+				once = true
+				inst := installation(t, r.h)
+				change(&inst)
+				require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+			}
+			assert.Equal(t, domain.SyncCurrent, r.syncOK(t).Result)
+			state := installation(t, r.h)
+			assert.Nil(t, state.Sync.Applied, "the document fetched before the change was applied")
+			assert.Nil(t, state.Sync.Intervals, "the document's intervals were put back")
+		})
+	}
+}
