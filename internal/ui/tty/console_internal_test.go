@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -224,29 +225,28 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 
 // TestAReadThatNeverReturnsIsGivenUpOnByTheClock is decision 23's timer: the
 // read is started with an expiry beside it, and the expiry arrives while the
-// read is still out.
+// read is still out. In a bubble, so the clock is the production one and no
+// test time passes.
 func TestAReadThatNeverReturnsIsGivenUpOnByTheClock(t *testing.T) {
-	m := newTestConsole(t, 120, 30, nil)
-	m.expireAfter = 10 * time.Millisecond
-	never := make(chan struct{})
-	t.Cleanup(func() { close(never) })
-	m.reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) {
-		<-never
-		return nil, nil
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := newTestConsole(t, 120, 30, nil)
+		never := make(chan struct{})
+		defer close(never)
+		m.reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) {
+			<-never
+			return nil, nil
+		}
 
-	batch, ok := m.readInventory()().(tea.BatchMsg)
-	require.True(t, ok)
-	got := make(chan tea.Msg, len(batch))
-	for _, cmd := range batch {
-		go func() { got <- cmd() }()
-	}
-	select {
-	case msg := <-got:
-		assert.Equal(t, slotExpiredMsg(m.inventory.slot), msg)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the read was never given up on")
-	}
+		start := time.Now()
+		batch, ok := m.readInventory()().(tea.BatchMsg)
+		require.True(t, ok)
+		got := make(chan tea.Msg, len(batch))
+		for _, cmd := range batch {
+			go func() { got <- cmd() }()
+		}
+		assert.Equal(t, slotExpiredMsg(m.inventory.slot), <-got)
+		assert.Equal(t, consoleTimeout+consoleGrace, time.Since(start))
+	})
 }
 
 func TestAPanelShowsWhatTheCommandShows(t *testing.T) {
