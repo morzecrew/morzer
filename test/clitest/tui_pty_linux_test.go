@@ -38,8 +38,8 @@ const consoleCanary = "tui-canary-6d1f20"
 func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 	r := withTwoInstallations(t)
 	r.RunWithInput(consoleCanary+"\n", "--product", "demo", "secret", "set", "smtp_password").ExitCode(0)
-	demoID := r.Run("--json", "--product", "demo", "status").Field("data.installation_id").(string)
-	sandboxID := r.Run("--json", "--product", "sandbox", "status").Field("data.installation_id").(string)
+	demoID := fmt.Sprint(r.Run("--json", "--product", "demo", "status").Field("data.installation_id"))
+	sandboxID := fmt.Sprint(r.Run("--json", "--product", "sandbox", "status").Field("data.installation_id"))
 	before := treeOf(t, r.Root)
 
 	console := openConsole(t, r.Root)
@@ -72,13 +72,26 @@ func TestTheConsoleRefusesAnInstallationThatIsNotThere(t *testing.T) {
 // the operator named by its configuration is never widened to the machine.
 func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 	r := withTwoInstallations(t)
-	demoID := r.Run("--json", "--product", "demo", "status").Field("data.installation_id").(string)
+	demoID := fmt.Sprint(r.Run("--json", "--product", "demo", "status").Field("data.installation_id"))
 
 	console := openConsole(t, r.Root, "--config", r.Path("etc", "demo", "installation.yaml"))
 	console.waitFor(t, demoID)
 	console.press(t, "q")
 	assert.Equal(t, 0, console.exit(t))
 	assert.NotContains(t, console.output(), "sandbox")
+}
+
+// TestABackupsPanelWithNoReleaseSaysSo is decision 7: a backup list that could
+// not be read is not an empty one. `backup list` refuses before the first
+// release, and the panel says what it says.
+func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
+	r := withoutARelease(t)
+	console := openConsole(t, r.Root)
+	console.waitFor(t, "1 Overview")
+	console.press(t, "3")
+	console.waitFor(t, "could not read: no release is installed")
+	console.press(t, "q")
+	assert.Equal(t, 0, console.exit(t))
 }
 
 type consoleRun struct {
