@@ -329,8 +329,12 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.inventory.err, m.inventory.ok, m.inventory.value = nil, msg.at, true
+		var under string
+		if m.cursor < len(m.entries) {
+			under = m.entries[m.cursor].Product
+		}
 		m.entries = msg.entries
-		m.cursor = m.indexOf(m.selected, m.cursor)
+		m.cursor = m.indexOf(under, m.cursor)
 		if !m.chosen && len(m.entries) > 0 {
 			return m, m.selectProduct(m.entries[0].Product)
 		}

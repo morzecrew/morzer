@@ -481,3 +481,18 @@ func TestAResizeShowsThePaneTheKeysMove(t *testing.T) {
 	m.key("j")
 	assert.Equal(t, 1, m.cursor)
 }
+
+// A refresh of the list keeps the cursor on its installation, not on the one
+// shown, and keeps it in the list when that installation is gone.
+func TestARefreshKeepsTheCursorWhereItWas(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("alpha", "beta", "gamma"), nil)
+	m.key("j")
+	listed(m, entries("alpha", "beta", "gamma"), nil)
+	assert.Equal(t, 1, m.cursor)
+	listed(m, entries("zeta", "alpha", "beta"), nil)
+	assert.Equal(t, 2, m.cursor)
+	listed(m, entries("alpha"), nil)
+	assert.Equal(t, 0, m.cursor)
+	assert.Equal(t, "alpha", m.selected)
+}
