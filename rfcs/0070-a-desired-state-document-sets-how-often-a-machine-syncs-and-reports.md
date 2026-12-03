@@ -361,8 +361,8 @@ What a compromised authority key could do, against what it can do today:
 
 | | Today | With this RFC, on a machine with `sync.allow_intervals=bounded` |
 |---|---|---|
-| Cut a machine off from its authority | No | No: a document can't make the fetch's period longer than `sync.interval_max`, 1h by default; the random delay adds up to a third of the period, so ticks come at most 1h20m apart, which bounds when a fetch is tried, not when one succeeds |
-| Hide a machine from the authority | No | No: a document can't make the publish's period longer than `fleet.interval_max`, 1h by default; ticks come at most 1h20m apart, as for the fetch, which bounds when a row is tried, not when one lands |
+| Cut a machine off from its authority | No | No: a document can't make the fetch's period longer than `sync.interval_max`, 1h by default; ticks are scheduled up to that period plus its random delay of a third, 1h20m, apart, which says when a fetch is tried, not when one succeeds |
+| Hide a machine from the authority | No | No: a document can't make the publish's period longer than `fleet.interval_max`, 1h by default; ticks are scheduled up to 1h20m apart, as for the fetch, which says when a row is tried, not when one lands |
 | Make a fleet hammer its bucket or repository | No | Up to every `sync.interval_min` and `fleet.interval_min`, 1m by default, and DNS reads every `sync.hint_interval_min`, 10s |
 | Run a release's facts task more often | No | Up to every `fleet.interval_min`, only where the release declares `refresh: publish` |
 | Hand systemd a calendar | No | No: durations only (decision 3) |
