@@ -275,7 +275,9 @@ parsed by the same strict rules:
    otherwise each value clamped into its bounds and floors (decision 18).
 2. **Recorded with the serial**, in `config apply`'s record step, as the
    outcome of a `release` is (RFC 0068 decision 35): installation state keeps
-   what the applied document set, and what was clamped.
+   what the applied document asked for. The interval in force, and whether it
+   was clamped, are computed from that and the bounds and floors wherever
+   they are read, so a bound changed later re-clamps at once (decision 23).
 3. **The units rewritten**, after the state, when the interval in force for
    either timer changed: `refreshUnits`, as `config set sync.interval` does.
    A failure to rewrite warns and changes nothing about the cycle's outcome;
@@ -298,6 +300,9 @@ The values in force are the applied document's while it is in force:
 
 - **A newer document** replaces them; one without the section hands that
   timer back to the local settings.
+- **A bound changed with `config set`**, or a target change that moves a
+  floor, re-clamps them in that change, and the units are rewritten as for any
+  timer setting (decision 23).
 - **Turning the switch off**, changing `sync.authority` or `sync.target`, or
   turning sync off drops them at once, in the same journalled change, with
   the applied watermark where RFC 0057 decision 27 already clears it
@@ -475,6 +480,7 @@ ruled by the author 2026-12-03 as recommended: 16 as (b), 19 as (a).
 | 20 | `ASSUMED` | **`fleet.interval` beside `fleet.schedule`, locally.** Recommended: one at a time; setting either while the other is set is refused, unless the same command unsets the other, so a calendar is never dropped silently. A document's `fleet.interval` stands in for whichever is set. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
 | 21 | `ASSUMED` | **The row's fields and the schemas.** Recommended: `fleet_interval` or `fleet_schedule`, whichever the timer runs on; `sync.hint_interval` in force while a hint is set; `sync.intervals` with `state`, `class` (refused), `names`, `clamped` (`name`, `bound`) and `at`; never a value the authority sent. Fleet row schema 7; installation schema 27, shared with RFC 0069. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
 | 22 | `ASSUMED` | **Never the hint itself.** `sync.hint`, `sync.hint_resolver` and `sync.hint_spread` stay local: the name decides what a machine listens to, the resolver where it asks. #508 asked; this answers it no. |
+| 23 | `ASSUMED` | **Bounds re-clamp at once.** State keeps what the applied document asked for; the interval in force and `clamped` are computed from it and the current bounds and floors wherever they are read. A bound changed with `config set`, or a target change that moves a floor, re-clamps in that change and rewrites the units, as a timer setting does. |
 
 ## 12. Phasing
 
