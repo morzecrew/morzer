@@ -680,11 +680,17 @@ func escapeLen(s string, b *strings.Builder) int {
 	switch s[1] {
 	case '[':
 		for j := 2; j < len(s); j++ {
-			if s[j] >= 0x40 && s[j] <= 0x7e {
-				if s[j] == 'm' {
+			switch c := s[j]; {
+			case c >= 0x40 && c <= 0x7e:
+				if c == 'm' && strings.Trim(s[2:j], "0123456789;:") == "" {
 					b.WriteString(s[:j+1])
 				}
 				return j + 1
+			case c < 0x20 || c > 0x7e:
+				// A control inside a sequence, which a terminal acts on
+				// where it stands: what came before is dropped, and the
+				// control is cleaned as the byte it is.
+				return j
 			}
 		}
 		return len(s)

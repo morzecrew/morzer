@@ -346,6 +346,11 @@ func TestTheKeysMoveFocusAndPanelsAndTheLayoutFitsTheTerminal(t *testing.T) {
 func TestAReportCannotDriveTheTerminal(t *testing.T) {
 	in := "ok \x1b[31mred\x1b[0m\x1b[2J\x1b]0;owned\x07\x1b[10;10H\x1bP+q\x1b\\\u009b2J\x07\x08\r done\n\tnext"
 	assert.Equal(t, "ok \x1b[31mred\x1b[0m done\n\tnext", clean(in))
+	// A colour sequence carrying a control is not colour, and nor is a
+	// private sequence that happens to end in m.
+	assert.Equal(t, "amb", clean("a\x1b[31\rmb"))
+	assert.Equal(t, "amb", clean("a\x1b[3\x1b[2Jmb"))
+	assert.Equal(t, "ab", clean("a\x1b[>4;2mb"))
 
 	m := newTestConsole(t, 120, 30, theme.New(true, true))
 	listed(m, entries("demo"), nil)
