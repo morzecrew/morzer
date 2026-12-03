@@ -267,10 +267,12 @@ One pair per field, local, never in a document's reach:
   it is for `sync.interval`.
 - With a hint set, a tick that finds it changed lists the target at once,
   whatever `sync.interval` says, as it does today
-  ([`sync.go:180`](../internal/lifecycle/ops/sync.go), #482). So listings a
-  hint triggers follow `sync.hint_interval`'s bounds, not `sync.interval`'s,
-  and only while whoever controls the hint's DNS name keeps changing it
-  (decision 24).
+  ([`sync.go:180`](../internal/lifecycle/ops/sync.go), #482). The hint is read
+  at every tick, and the timer ticks at the shorter of `sync.interval` and
+  `sync.hint_interval` in force (`TimerInterval`). So listings a hint
+  triggers come at that period while whoever controls the hint's DNS name
+  keeps changing it, and a document can't make it shorter than the smaller
+  of `sync.interval_min` and `sync.hint_interval_min` (decision 24).
 - Bounds constrain only what a document sets. The operator's own
   `sync.interval` may sit outside them, as their decision, made at the
   machine.
@@ -370,7 +372,7 @@ What a compromised authority key could do, against what it can do today:
 |---|---|---|
 | Cut a machine off from its authority | No | No: a document can't make the fetch's period longer than `sync.interval_max`, 1h by default; 1h20m is that period plus the largest random delay, a third of it. systemd's timer accuracy can add to it, and the fetch itself can be slow or fail, so it is the schedule, not when a fetch happens |
 | Hide a machine from the authority | No | No: a document can't make the publish's period longer than `fleet.interval_max`, 1h by default; 1h20m is that period plus the largest random delay, as for the fetch, the schedule rather than when a row lands |
-| Make a fleet hammer its bucket or repository | No | Up to every `sync.interval_min` and `fleet.interval_min`, 1m by default, and DNS reads every `sync.hint_interval_min`, 10s. Where a hint is set, a listing at each hint read that finds it changed, so up to every `sync.hint_interval_min` while the hint keeps changing, which takes its DNS name, not a document (decision 24) |
+| Make a fleet hammer its bucket or repository | No | Up to every `sync.interval_min` and `fleet.interval_min`, 1m by default, and DNS reads every `sync.hint_interval_min`, 10s. Where a hint is set, a listing at each tick that finds it changed, so up to every tick while the hint keeps changing, at a period a document can't make shorter than the smaller of `sync.interval_min` and `sync.hint_interval_min`; changing the hint takes its DNS name, not a document (decision 24) |
 | Run a release's facts task more often | No | Up to every `fleet.interval_min`, only where the release declares `refresh: publish` |
 | Hand systemd a calendar | No | No: durations only (decision 3) |
 | Change the switch, the bounds, the target, the authority, the hint | No | No: all local, by RFC 0057 decision 5, unchanged |
@@ -474,7 +476,7 @@ ruled by the author 2026-12-03 as recommended: 16 as (b), 19 as (a).
 | # | Grade | Decision |
 | --- | --- | --- |
 | 1 | `LOCKED` | **Amends RFC 0057 decision 5 (`LOCKED`) and §5.6**, as RFC 0068 decision 1 did for `release`. A document gains `sync` (`interval`, `hint_interval`) and `fleet` (`interval`) sections, governed by the machine's local `sync.allow_intervals` rather than a release's `managed` list. Every `sync.*` and `fleet.*` setting stays forbidden in `settings`; desired-state.md's "What a document can never change" is restated to match. Reversing this withdraws document-set cadence from every machine relying on it. |
-| 2 | `LOCKED` | **Held within the machine's bounds and floors.** A document's value is held between the operator's `_min` and `_max` for that field, and never below morzer's floor. A document can't make the period of a fetch longer than `sync.interval_max` or of a publish longer than `fleet.interval_max`, nor shorter than its `_min`; the bounds are on the period, and the timer's random delay of up to a third of it comes on top. Where a hint is set, the listings a changed hint triggers follow `sync.hint_interval`'s bounds instead (decision 24). The security argument (§5.8) rests on this. |
+| 2 | `LOCKED` | **Held within the machine's bounds and floors.** A document's value is held between the operator's `_min` and `_max` for that field, and never below morzer's floor. A document can't make the period of a fetch longer than `sync.interval_max` or of a publish longer than `fleet.interval_max`, nor shorter than its `_min`; the bounds are on the period, and the timer's random delay of up to a third of it comes on top. Where a hint is set, the listings a changed hint triggers come at the timer's period, the shorter of the two sync intervals, held to the smaller of their `_min`s (decision 24). The security argument (§5.8) rests on this. |
 | 3 | `ASSUMED` | **Durations only.** A document never carries `fleet.schedule` or any calendar. |
 | 4 | `ASSUMED` | **`fleet.interval` is a local setting, at least 1m.** With it set, the fleet timer is monotonic: `OnBootSec=2min`, `OnUnitActiveSec` at the interval, a random delay of a third of it; `StartInterval` on launchd. |
 | 5 | `ASSUMED` | **Off by default, local, two values.** `sync.allow_intervals` is `off` or `bounded`, a machine setting no document changes; no `unbounded`. |
@@ -496,7 +498,7 @@ ruled by the author 2026-12-03 as recommended: 16 as (b), 19 as (a).
 | 21 | `ASSUMED` | **The row's fields and the schemas.** Recommended: `fleet_interval` or `fleet_schedule`, whichever the timer runs on; `sync.hint_interval` in force while a hint is set; `sync.intervals` with `state`, `class` (refused), `names`, `clamped` (`name`, `bound`) and `at`; never a value the authority sent. Fleet row schema 7; installation schema 27, shared with RFC 0069. Was `OPEN`; ruled by the author 2026-12-03: as recommended. |
 | 22 | `ASSUMED` | **Never the hint itself.** `sync.hint`, `sync.hint_resolver` and `sync.hint_spread` stay local: the name decides what a machine listens to, the resolver where it asks. #508 asked; this answers it no. |
 | 23 | `ASSUMED` | **Bounds re-clamp at once.** State keeps what the applied document asked for; the interval in force and `clamped` are computed from it and the current bounds and floors wherever they are read. A bound changed with `config set`, or a target change that moves a floor, re-clamps in that change and rewrites the units, as a timer setting does. |
-| 24 | `ASSUMED` | **Listings a hint triggers follow the hint's bounds.** A tick that finds the hint changed lists the target, as today (#482), so with a hint set, listings can come every `sync.hint_interval` in force, at least `sync.hint_interval_min` (10s by default) plus the random delay, for as long as the hint keeps changing. Changing it takes its DNS name, which no document reaches. Not gated on `sync.interval_min`: that would hold every hint change back by up to the interval, which is what a hint exists to avoid. An operator who wants them slower raises `sync.hint_interval_min`. |
+| 24 | `ASSUMED` | **Listings a hint triggers come at the timer's period.** A tick that finds the hint changed lists the target, as today (#482), and the hint is read at every tick, at the shorter of `sync.interval` and `sync.hint_interval` in force. So with a hint set, listings can come every tick, plus the random delay, for as long as the hint keeps changing, and a document can't make that period shorter than the smaller of `sync.interval_min` and `sync.hint_interval_min`. Changing the hint takes its DNS name, which no document reaches. Not gated on `sync.interval_min`: that would hold every hint change back by up to the interval, which is what a hint exists to avoid. An operator who wants those listings slower raises both minimums; a field no document sets runs at the operator's own setting, as today. |
 
 ## 12. Phasing
 
