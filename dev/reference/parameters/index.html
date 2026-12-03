@@ -3178,11 +3178,11 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>sync.target</code></td>
-<td>Where this installation's desired-state documents are, as a backup target URL. Set locally; a document can never change it.</td>
+<td>Where this installation's desired-state documents are: a backup target URL, or a <code>git+https://</code> or <code>git+ssh://</code> repository, which then carries the row and facts too (see <a href="../desired-state/#in-a-git-repository">in a git repository</a>). Set locally; a document can never change it.</td>
 </tr>
 <tr>
 <td><code>sync.credentials</code></td>
-<td>The secret holding <code>sync.target</code>'s credential document, as <code>backup target add --credentials</code> names one. Read-only access, with listing, scoped to <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code>, is all it needs.</td>
+<td>The secret holding <code>sync.target</code>'s credential document, as <code>backup target add --credentials</code> names one. On an object store, read-only access, with listing, scoped to <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code>, is all it needs; a git repository's credential also pushes the machine's fleet ref.</td>
 </tr>
 <tr>
 <td><code>sync.proxy</code></td>
@@ -3202,11 +3202,11 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>sync.interval</code></td>
-<td>How often the sync timer fetches, a duration of at least <code>1m</code>. Absent takes <code>15m</code>. With <code>sync.hint</code>, the longest the target goes unlisted.</td>
+<td>How often the sync timer fetches, a duration of at least <code>1m</code>, or <code>10s</code> with a git <code>sync.target</code>, whose tick reads only a ref that moved. Absent takes <code>15m</code>. With <code>sync.hint</code>, the longest the target goes unlisted.</td>
 </tr>
 <tr>
 <td><code>sync.hint</code></td>
-<td>A DNS name whose TXT strings the publisher changes after each publish. With one, the timer reads it every <code>sync.hint_interval</code> and lists the target only when they changed, or once the last listing is older than <code>sync.interval</code>. See <a href="../desired-state/#a-hint">a hint</a>.</td>
+<td>A DNS name whose TXT strings the publisher changes after each publish. With one, the timer reads it every <code>sync.hint_interval</code> and lists the target only when they changed, or once the last listing is older than <code>sync.interval</code>. Refused with a git <code>sync.target</code>, as are its three settings below. See <a href="../desired-state/#a-hint">a hint</a>.</td>
 </tr>
 <tr>
 <td><code>sync.hint_interval</code></td>

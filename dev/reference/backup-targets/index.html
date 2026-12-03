@@ -2613,6 +2613,9 @@ printed by <code>morzer doctor</code>, and quoted in error messages — so a pas
 is a password in your support tickets. Credentials go in a secret.</p>
 <p><code>https://</code> is refused with a specific message: it is a release <em>source</em> scheme.
 There is no standard way to push over HTTPS; use <code>s3://</code> for an object store.</p>
+<p><code>git+https://</code> and <code>git+ssh://</code> are refused too: a git repository carries sync
+documents and fleet rows, never backups, which would stay in its history
+forever. Name it as <a href="../desired-state/#in-a-git-repository"><code>sync.target</code></a>.</p>
 <h2 id="the-credential-document">The credential document<a class="headerlink" href="#the-credential-document" title="Permanent link">&para;</a></h2>
 <p>One secret per target, holding a small <abbr title="YAML Ain't Markup Language">YAML</abbr> document. One document rather than
 one secret per field, because a target needs several values at once and three
@@ -2656,18 +2659,28 @@ morzer<span class="w"> </span>backup<span class="w"> </span>target<span class="w
 </tr>
 <tr>
 <td><code>private_key</code></td>
-<td><code>ssh</code></td>
+<td><code>ssh</code>, <code>git+ssh</code></td>
 <td>an OpenSSH private key, in PEM form</td>
 </tr>
 <tr>
 <td><code>passphrase</code></td>
-<td><code>ssh</code></td>
+<td><code>ssh</code>, <code>git+ssh</code></td>
 <td>when <code>private_key</code> is encrypted</td>
 </tr>
 <tr>
 <td><code>known_hosts</code></td>
-<td><code>ssh</code></td>
+<td><code>ssh</code>, <code>git+ssh</code></td>
 <td>the pinned host key, required</td>
+</tr>
+<tr>
+<td><code>token</code></td>
+<td><code>git+https</code></td>
+<td>a token the git host issues, sent as HTTP basic authentication</td>
+</tr>
+<tr>
+<td><code>username</code></td>
+<td><code>git+https</code></td>
+<td>the name sent with <code>token</code>; defaults to <code>git</code>, which hosts that issue tokens accept</td>
 </tr>
 </tbody>
 </table>

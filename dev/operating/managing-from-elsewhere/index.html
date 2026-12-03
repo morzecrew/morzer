@@ -1136,6 +1136,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Point the machine at it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#or-through-a-git-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Or through a git repository
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2423,6 +2440,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Point the machine at it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#or-through-a-git-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Or through a git repository
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2642,6 +2676,21 @@ it on.</p>
 hourly timer once the target is one of its backup targets, or with
 <code>morzer fleet publish</code>. The row carries the age recipient documents are
 encrypted to.</p>
+<h3 id="or-through-a-git-repository">Or through a git repository<a class="headerlink" href="#or-through-a-git-repository" title="Permanent link">&para;</a></h3>
+<p>A private repository on GitHub, GitLab, Gitea or any host that serves git
+does the same job with no charge per request, and lets the machine check for a
+new document every ten seconds:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>secret<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync_git<span class="w"> </span>&lt;<span class="w"> </span>sync-git-credential.yaml<span class="w">   </span><span class="c1"># token: ... , or private_key and known_hosts</span>
+morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.target<span class="o">=</span>git+https://github.com/acme/fleet.git<span class="w"> </span>sync.credentials<span class="o">=</span>sync_git
+morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.interval<span class="o">=</span>10s
+</code></pre></div>
+<p>The row and facts then go to the repository and to no backup target, on the
+fleet timer as before, and the authority names the same URL as <code>--target</code>. On
+GitHub, give each machine a deploy key with write access, or a fine-grained
+token for the one repository, and add a ruleset that lets only the
+authority's credential push <code>refs/heads/state/**</code>. The layout, what a machine's
+credential can reach and what each tick costs are in
+<a href="../../reference/desired-state/#in-a-git-repository">in a git repository</a>.</p>
 <h2 id="3-publish-a-document">3. Publish a document<a class="headerlink" href="#3-publish-a-document" title="Permanent link">&para;</a></h2>
 <p>Write the whole state you manage for this installation, not only what changed:</p>
 <div class="highlight"><span class="filename">demo.yaml</span><pre><span></span><code><span class="nt">parameters</span><span class="p">:</span>

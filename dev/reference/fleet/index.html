@@ -3055,7 +3055,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>fleet_schedule</code></td>
-<td>the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while no backup target is configured, since no fleet timer runs then and the row is published only by hand: see <a href="#publishing-on-a-schedule">publishing on a schedule</a></td>
+<td>the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git <code>sync.target</code> is configured, since no fleet timer runs then and the row is published only by hand: see <a href="#publishing-on-a-schedule">publishing on a schedule</a></td>
 </tr>
 <tr>
 <td><code>published_at</code></td>
@@ -3287,9 +3287,10 @@ A key transposed between two entries reads exactly like a machine overwriting
 its neighbour's row, and this reader does not pretend to tell them apart. It
 says so under every table.</p>
 <h2 id="publishing-on-a-schedule">Publishing on a schedule<a class="headerlink" href="#publishing-on-a-schedule" title="Permanent link">&para;</a></h2>
-<p>An installation with a backup target gets a systemd timer that publishes its
-row. It arrives when the first target is added and goes when the last one is
-removed — <code>morzer init</code> runs before any target exists, so this is not a unit you
+<p>An installation with a backup target, or a git
+<a href="../desired-state/#in-a-git-repository"><code>sync.target</code></a>, which then takes its row
+in place of the backup targets, gets a systemd timer that publishes its row. It
+arrives when the first target is added and goes when the last one is removed — <code>morzer init</code> runs before any target exists, so this is not a unit you
 get at install time, and a timer with nowhere to publish would fail on every
 tick. A unit that fails on every tick is one an operator learns to ignore.</p>
 <table>

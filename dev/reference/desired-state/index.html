@@ -2036,6 +2036,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#in-a-git-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In a git repository
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-cycle" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2526,6 +2537,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#in-a-git-repository" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In a git repository
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-cycle" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2940,6 +2962,102 @@ answer that is not a DNS message, over 64 KiB, truncated, not a success, or not
 read within 10 seconds is an unreadable hint, as is a proxy whose login cannot
 be read. Neither the resolver nor the hint's name is published in the fleet
 row.</p>
+<h2 id="in-a-git-repository">In a git repository<a class="headerlink" href="#in-a-git-repository" title="Permanent link">&para;</a></h2>
+<p><code>sync.target</code> may name a private git repository instead of an object store:
+<code>git+https://host/owner/repo.git</code> or <code>git+ssh://git@host/owner/repo.git</code>. It
+carries the same documents, and the machine's row and facts, at no cost per
+request on hosts that serve small repositories for free. A git repository
+never holds backups: <code>backup target add git+…</code> is refused.</p>
+<p>Each writer has a ref of its own:</p>
+<table>
+<thead>
+<tr>
+<th>Ref</th>
+<th>Written by</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>refs/heads/state/&lt;product&gt;/&lt;installation-id&gt;</code></td>
+<td>the authority, with <code>state publish</code></td>
+<td>the newest three pairs, at the keys <a href="#on-the-target">above</a></td>
+</tr>
+<tr>
+<td><code>refs/heads/fleet/&lt;product&gt;/&lt;installation-id&gt;</code></td>
+<td>the machine</td>
+<td>its row, <code>status.json</code> and <code>status.json.minisig</code>, and its facts beside it</td>
+</tr>
+</tbody>
+</table>
+<p>Every write replaces its ref with one commit that has no parent, holding the
+files an object store would hold. Neither ref keeps history, so no document
+outlives the three a bucket keeps. Each push names the commit it read, and the
+host refuses it if the ref moved since: two writers never overwrite each other
+blind. A host may still keep a replaced commit, fetchable by its id, until it
+collects it; what it keeps is ciphertext and signed rows. Commits are by
+<code>morzer</code>, with the installation id in place of an address, and carry nothing
+the files do not. Nothing in a commit is trusted: documents, rows and facts
+are checked exactly as they are on a bucket.</p>
+<p><strong>The tick.</strong> Each tick of the timer asks the host for the machine's state ref
+alone, with protocol v2's <code>ls-refs</code>, and stops there when the ref is where the
+last cycle that finished found it. Only a ref that moved is fetched, one commit
+deep. A cycle that could not reach the host records nothing, so the next tick
+reads again, and so does every tick while a <a href="#naming-the-release">named release</a>
+is pending. That makes <code>sync.interval</code> as short as <code>10s</code> cheap, and a git target
+allows it; an object store keeps the <code>1m</code> floor. A <a href="#a-hint">hint</a> has nothing
+to add, so <code>sync.hint</code> and its settings are refused beside a git target. A tick
+that reads nothing tells <code>doctor</code> the host answered at most once a minute.</p>
+<p>A host that speaks only protocol v0 cannot answer for one ref, and sends the
+name of every ref in the repository each tick: about 100 bytes a ref, two refs
+an installation. GitHub and GitLab speak v2. Every push downloads that list
+too, on every host, as any git client's push does. A listing such as <code>fleet ls</code>
+downloads each machine's facts with its row, since one commit carries both.</p>
+<p><strong>Credentials.</strong> <code>sync.credentials</code> names a secret holding the
+<a href="../backup-targets/#the-credential-document">credential document</a>: <code>token</code>, and
+optionally <code>username</code>, for <code>git+https://</code>; <code>private_key</code>, <code>passphrase</code> and a
+required <code>known_hosts</code> for <code>git+ssh://</code>, as an <code>ssh://</code> target reads them. A
+<code>git+https://</code> URL carrying a login is refused, since a token written there
+would be stored and printed with it. The token is sent as HTTP basic
+authentication and never reaches a command line, the journal or a message, and
+a redirect off the repository's HTTPS host is refused rather than followed with
+it. The server's certificate is checked against the system's roots, with no way
+to turn that off.</p>
+<p><strong>What the credential reaches.</strong> A git host scopes a credential to a
+repository, not to a ref. The machine's credential must write its fleet ref, so
+it can read every installation's documents, which are encrypted to their
+machines but whose ref names say which installations exist, and, unless the
+host restricts refs, push to any ref. It cannot forge anything: documents are
+signed by the authority and rows checked against the roster. It can delete or
+rewind another machine's refs, which reads as no document, a replay, a stale
+row or an absent one. Close what matters to you:</p>
+<ul>
+<li>On GitHub, a ruleset that lets only the authority's credential push
+  <code>refs/heads/state/**</code> keeps machines off the documents. Let both
+  <code>refs/heads/state/**</code> and <code>refs/heads/fleet/**</code> be replaced, since every
+  write replaces its ref.</li>
+<li>Where the list of installations is itself sensitive, give each installation
+  a repository of its own, which the authority's credential reaches.</li>
+</ul>
+<p><strong>The row.</strong> With a git <code>sync.target</code>, the row and facts go there and to no
+backup target, so the authority reads them where it writes documents, and
+<code>fleet ls</code>, <code>state ls</code> and <code>state facts</code> on the machine read it there when no
+<code>--target</code> is given. A <code>--target</code> naming the <code>sync.target</code> keeps its credential
+and proxies. The fleet
+timer runs once a git <code>sync.target</code> is set, backup target or not. <code>doctor</code>
+asks the host for the state ref and warns when the row it holds is older than
+two <code>fleet.schedule</code> periods, since a push the host refuses is otherwise
+silent between publishes.</p>
+<p><strong>Proxies.</strong> <code>sync.proxy</code> applies to <code>git+https://</code> as to <code>s3://</code>: every
+connection goes through the proxies in order, never directly. A <code>git+ssh://</code>
+target takes no proxy; its tick, fetch and push honour <code>ALL_PROXY</code> in the
+manager's environment, which its units do not set.</p>
+<p><strong>Bounds.</strong> A fetch is refused past 16 MiB on the wire, past 16 MiB of
+everything it inflates to, with any file over 1 MiB, or with a tree that names
+more than 8,192 entries. A write a reader could not fetch back is refused
+before it leaves. A listing fetches 64 refs at a time and splits around one
+past the bounds, which is reported as an unreadable row while the rest are
+listed, and keeps at most 256 MiB across its batches.</p>
 <h2 id="a-cycle">A cycle<a class="headerlink" href="#a-cycle" title="Permanent link">&para;</a></h2>
 <p>Each tick, or <code>morzer sync now</code>:</p>
 <ol>
