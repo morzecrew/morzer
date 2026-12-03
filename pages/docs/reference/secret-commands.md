@@ -141,6 +141,14 @@ What the editor leaves is saved, except for one thing: a value that had no
 newline at its end does not gain the one most editors add when they save.
 Emptying the file changes nothing; `morzer secret remove` removes a secret.
 
+**A named secret that is not set yet opens empty, when the installed release
+declares it.** That is the release `init` made current and the next `apply`
+installs, so a value it needs from the start, multi-line or not, can be written
+before the first `apply`. Saved with something in it, the secret is created,
+checked and restarted for as an edit is. Left empty, nothing is created. With
+several names it is an empty entry in the mapping, and one left empty is neither
+created nor removed.
+
 ### Where the plaintext lives, and for how long
 
 This is the one place in the manager where a decrypted secret is written to a
@@ -166,7 +174,11 @@ filesystem. What bounds it:
   an operator who has just lost an edit needs to know whether they also broke
   something.
 - **An empty value.** Almost always a half-finished edit. Delete the line to
-  remove a secret.
+  remove a secret. A secret that opened empty because it is not set yet is the
+  exception: left empty, it is not created.
+- **A name that is not set and that the installed release does not declare.**
+  It is most likely a typo. `morzer secret set <name>` creates it anyway, and
+  reads all of stdin when it is piped, so a multi-line value can be piped in.
 - **Removing a secret the release declares `required`**, without `--force`.
 
 `$VISUAL` is preferred over `$EDITOR`, the order `git`, `crontab` and `sudoedit`
