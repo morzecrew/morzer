@@ -284,17 +284,19 @@ Both are read from the `--dry-run` that `recreating` already runs
 
 ### 5.5 Failure
 
-- **The new copy isn't healthy in time, exits, or fails the check before
-  the stop.** morzer removes the new copy, and the old one is untouched and
-  still serving. The step fails, and the update's compensation runs as
+- **The new copy isn't healthy in time, exits while morzer waits for it,
+  or fails the check before the stop.** morzer removes the new copy, and
+  the old one is untouched and still serving. The step fails, and the update's compensation runs as
   today: the configuration is put back and the previous release's `up`
   finds the old copy at the old hash, so that service doesn't restart. A
   marked service swapped earlier in the same step is at the new
   configuration by then, and the compensation's `up` recreates it in place,
   as it recreates every replaced service today (decision 9).
-- **The new copy fails after the old one stopped.** This is a release that
-  fails after it starts, as today. The `health-checks` step that follows
-  catches it, and the update's compensation runs.
+- **The new copy fails after that check**, while the old one stops or
+  after it has. The check is a moment, not a lock: from then until the
+  `health-checks` step that follows catches it and the update's
+  compensation runs, the service may have no healthy copy. This is a
+  release that fails after it starts, as today.
 - **Stopping the old copy fails** after the new one is healthy. The step
   fails, naming the container. Two copies run, both healthy, so the service
   still answers.
@@ -333,15 +335,20 @@ start-first; Quadlet replaces it in place". Decision 12.
 
 morzer can't check any of these. The authoring page says them plainly:
 
-- **The proxy resolves the name per connection and retries a failed
-  connection.** During the overlap Docker DNS returns both copies, and
-  after it only the new one. A proxy that resolved once at start (nginx
-  without `resolver`) keeps sending to the address of a container that no
-  longer exists. Resolving per connection isn't enough on its own: DNS
-  returns the new copy's address from the moment it starts, health or not
-  (§5.3, step 1), so until it listens a connection to it fails. A proxy
-  that retries, on the name's other address or after a pause, rides
-  through that window. morzer doesn't route around it (§4).
+- **The proxy resolves the name per connection, retries a failed
+  connection on the name's other address, and sends requests only to a
+  copy that can serve them.** During the overlap Docker DNS returns both
+  copies, and after it only the new one. A proxy that resolved once at
+  start (nginx without `resolver`) keeps sending to the address of a
+  container that no longer exists. DNS returns the new copy's address from
+  the moment it starts, health or not (§5.3, step 1). Until the new copy
+  listens, a connection to it fails, and a retry on the other address
+  reaches the old copy, which serves until the new one is healthy. A retry
+  after a pause alone can pick the new address again. A copy that accepts
+  connections before it can serve answers with errors no connection retry
+  catches, so either the service opens its port only once it can serve, or
+  the proxy checks each address's readiness before sending to it. morzer
+  routes around none of this (§4).
 - **The service drains on SIGTERM.** In-flight requests finish within
   `stop_grace_period`. That is the drain; there is no separate knob
   (decision 13).
