@@ -143,16 +143,18 @@ func TestSyncStatusNamesTheMacsRewriteWithSudo(t *testing.T) {
 		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
 		Sync: domain.SyncConfig{UnitsPending: true},
 	}))
-	for platform, want := range map[string]string{
-		"darwin": "`sudo morzer sync now` from a shell rewrites them",
-		"linux":  "; `morzer sync now` from a shell rewrites them",
+	for _, tc := range []struct{ name, platform, want string }{
+		{name: "darwin names sudo", platform: "darwin", want: "`sudo morzer sync now` from a shell rewrites them"},
+		{name: "linux names no sudo", platform: "linux", want: "; `morzer sync now` from a shell rewrites them"},
 	} {
-		var out strings.Builder
-		app := &App{Stream: ui.Streams{Out: &out, Err: io.Discard}, Deps: &ops.Deps{Paths: paths, State: st, Platform: platform}}
-		cmd := newSyncStatusCommand(app)
-		cmd.SilenceUsage, cmd.SilenceErrors = true, true
-		cmd.SetContext(ctx)
-		require.NoError(t, cmd.Execute())
-		assert.Contains(t, out.String(), want, platform)
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			app := &App{Stream: ui.Streams{Out: &out, Err: io.Discard}, Deps: &ops.Deps{Paths: paths, State: st, Platform: tc.platform}}
+			cmd := newSyncStatusCommand(app)
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			cmd.SetContext(ctx)
+			require.NoError(t, cmd.Execute())
+			assert.Contains(t, out.String(), tc.want)
+		})
 	}
 }
