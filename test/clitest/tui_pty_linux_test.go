@@ -69,6 +69,16 @@ func TestTheConsoleRefusesAnInstallationThatIsNotThere(t *testing.T) {
 	assert.NotContains(t, console.output(), "\x1b[?1049h", "refused before the screen was taken")
 }
 
+// A terminal to draw on is not enough: with no keys to read, nothing could
+// move the console or end it with q.
+func TestTheConsoleRefusesARunWithNoKeysToRead(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	console := openConsoleReading(t, strings.NewReader(""), r.Root)
+	assert.Equal(t, domain.ExitUsage, console.exit(t))
+	console.waitFor(t, "tui needs a terminal")
+	assert.NotContains(t, console.output(), "\x1b[?1049h", "refused before the screen was taken")
+}
+
 // TestAConsoleOpenedOnAConfigShowsThatInstallationAlone is §5.1's rule: a scope
 // the operator named by its configuration is never widened to the machine.
 func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
@@ -161,7 +171,17 @@ type consoleRun struct {
 
 func openConsole(t *testing.T, root string, args ...string) *consoleRun {
 	t.Helper()
+	return openConsoleReading(t, nil, root, args...)
+}
+
+// openConsoleReading is openConsole with keys read from in, or from the
+// terminal when in is nil.
+func openConsoleReading(t *testing.T, in io.Reader, root string, args ...string) *consoleRun {
+	t.Helper()
 	master, slave := openPTY(t)
+	if in == nil {
+		in = slave
+	}
 	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 120}))
 
 	// A terminal an operator has: nothing here may say "do not draw".
@@ -187,7 +207,7 @@ func openConsole(t *testing.T, root string, args ...string) *consoleRun {
 	argv := append(append([]string{"--root", root}, args...), "tui")
 	go func() {
 		c.done <- cli.ExecuteWith(context.Background(), cli.BuildInfo{Version: "test"}, argv,
-			ui.Streams{Out: slave, Err: slave, In: slave})
+			ui.Streams{Out: slave, Err: slave, In: in})
 	}()
 	return c
 }

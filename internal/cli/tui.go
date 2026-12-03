@@ -41,7 +41,9 @@ func (a *App) console(ctx context.Context) error {
 		return domain.Usage("tui and --json cannot be combined").
 			WithHint("the console is for a person; `morzer ls --json` and `morzer status --json` are the machine-readable reads")
 	}
-	if !a.rich() {
+	// Keys as well as a screen: with input that is not a terminal, nothing
+	// could move the console or end it with q.
+	if !a.rich() || a.terminalInput() == nil {
 		return domain.Usage("tui needs a terminal").
 			WithHint("run `morzer ls` and `morzer status` for the same reports as plain text")
 	}
