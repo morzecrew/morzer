@@ -621,6 +621,10 @@ type UnitParams struct {
 	// FleetSchedule is an OnCalendar expression for the fleet timer.
 	FleetSchedule string
 
+	// FleetInterval renders the fleet timer monotonic, every interval, in
+	// place of FleetSchedule, when it is above zero.
+	FleetInterval time.Duration
+
 	// FleetTimer generates the fleet pair at all. False on a machine with
 	// no target to publish to, for the reason UpdateTimer is false on one
 	// with no channel: the unit would fail on every tick, and a unit that
@@ -869,6 +873,29 @@ FixedRandomDelay=yes
 [Install]
 WantedBy=timers.target
 `
+
+// fleetIntervalTimerTemplate schedules the fleet publish every interval after
+// the last, as the sync timer runs (RFC 0070 decision 4). OnBootSec publishes
+// after a boot, as Persistent does for the calendar timer; a timer rewritten
+// from the calendar fires at the daemon-reload that installs it, since its
+// OnBootSec has passed (logs/rfc-0070-intervals.md, U3).
+const fleetIntervalTimerTemplate = `[Unit]
+Description={{.Description}}
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{.FleetPeriodSeconds}}
+RandomizedDelaySec={{.FleetIntervalJitterSeconds}}
+
+[Install]
+WantedBy=timers.target
+`
+
+// FleetPeriodSeconds is the fleet timer's interval, in whole seconds.
+func (p UnitParams) FleetPeriodSeconds() int64 { return int64(p.FleetInterval.Seconds()) }
+
+// FleetIntervalJitterSeconds is a third of it.
+func (p UnitParams) FleetIntervalJitterSeconds() int64 { return p.FleetPeriodSeconds() / 3 }
 
 // syncServiceTemplate runs one sync cycle (RFC 0057 §5.8).
 //
@@ -1133,13 +1160,17 @@ func buildUnits(p UnitParams, scope unitData) ([]ports.Unit, error) {
 	}
 
 	if p.FleetTimer {
+		timer := fleetTimerTemplate
+		if p.FleetInterval > 0 {
+			timer = fleetIntervalTimerTemplate
+		}
 		specs = append(specs,
 			unitSpec{FleetServiceUnitName(p.Product), fleetServiceTemplate,
 				p.Product + " fleet row", false},
 			// The timer is enabled and the service is not, which is the
 			// third time this file says so and the third time it is
 			// load-bearing: enabling a oneshot runs it at every boot.
-			unitSpec{FleetTimerUnitName(p.Product), fleetTimerTemplate,
+			unitSpec{FleetTimerUnitName(p.Product), timer,
 				p.Product + " scheduled fleet publish", true},
 		)
 	}
@@ -1366,6 +1397,7 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 		SkipUpdateJitter: params.SkipUpdateJitter,
 		UpdateJitter:     params.UpdateJitter,
 		FleetSchedule:    params.FleetSchedule,
+		FleetInterval:    params.FleetInterval,
 		FleetTimer:       params.FleetTimer,
 		SyncTimer:        params.SyncTimer,
 		SyncInterval:     params.SyncInterval,

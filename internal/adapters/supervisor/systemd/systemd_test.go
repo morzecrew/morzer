@@ -1583,3 +1583,46 @@ func TestUnitsPassesEachTimersPeriodOn(t *testing.T) {
 		t.Errorf("rendered %d of the %d timers", matched, len(want))
 	}
 }
+
+// The fleet timer runs every interval in place of its calendar when it has one
+// (RFC 0070 decision 4): monotonic, as the sync timer runs, with a third of
+// the interval as its spread and a publish soon after boot, and never both.
+func TestTheFleetTimerRunsOnAnIntervalInPlaceOfItsCalendar(t *testing.T) {
+	timer := func(p systemd.UnitParams) string {
+		t.Helper()
+		units, err := systemd.BuildUnits(p)
+		if err != nil {
+			t.Fatalf("BuildUnits: %v", err)
+		}
+		for _, u := range units {
+			if u.Name == systemd.FleetTimerUnitName("demo") {
+				if !u.Enable {
+					t.Error("the fleet timer is not enabled")
+				}
+				return string(u.Contents)
+			}
+		}
+		t.Fatal("no fleet timer")
+		return ""
+	}
+	base := systemd.UnitParams{Product: "demo", ManagerPath: "/usr/local/bin/morzer", FleetTimer: true, FleetSchedule: "hourly"}
+
+	every := base
+	every.FleetInterval = 15 * time.Minute
+	got := timer(every)
+	for _, line := range []string{"OnBootSec=2min\n", "OnUnitActiveSec=900\n", "RandomizedDelaySec=300\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("the fleet timer on an interval has no %q:\n%s", line, got)
+		}
+	}
+	for _, line := range []string{"OnCalendar=", "Persistent="} {
+		if strings.Contains(got, line) {
+			t.Errorf("the fleet timer on an interval keeps its calendar's %q:\n%s", line, got)
+		}
+	}
+
+	got = timer(base)
+	if !strings.Contains(got, "OnCalendar=hourly\n") || strings.Contains(got, "OnUnitActiveSec=") {
+		t.Errorf("the fleet timer with no interval left its calendar:\n%s", got)
+	}
+}
