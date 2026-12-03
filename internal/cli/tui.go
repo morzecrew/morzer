@@ -121,9 +121,13 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 	return tty.ConsoleReads{
 		Inventory: func(ctx context.Context) ([]ops.InstallationEntry, error) {
 			entries, err := ops.ListInstallations(ctx, c.machine, ops.ListOptions{})
-			if err != nil || c.only == "" {
+			if c.only == "" {
 				return entries, err
 			}
+			// The listing only marks the named row, and it is the
+			// machine's: one that fails leaves the row unmarked, and
+			// the status read says what the installation's own state
+			// is.
 			return onlyScope(entries, c.only, c.machine.Paths.EtcDir), nil
 		},
 		Status: func(ctx context.Context, product string) (ops.Status, error) {
