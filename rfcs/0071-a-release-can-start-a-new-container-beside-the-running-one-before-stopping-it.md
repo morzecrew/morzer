@@ -63,9 +63,9 @@ nothing in an anonymous volume. A marked
 service that fails one of these is refused by `release verify` when the
 release's own files make it so. When the operator's profiles or parameters
 make it so, it is replaced in place, as today, and the plan says why.
-Quadlet replaces in place and says so. A failure before the old container
-stops leaves it running and untouched, so a failed update costs that
-service nothing.
+Quadlet replaces in place and says so. A failure found before morzer stops
+the old container leaves it running and untouched, so a failed update costs
+that service nothing.
 
 ## 2. Motivation
 
@@ -166,12 +166,13 @@ floor in every release that uses it.
 **Goals**
 
 - A marked, eligible service has a healthy container throughout its
-  replacement. A new copy that fails after passing its health check is
-  caught by the `health-checks` step, as a failing release is today.
+  replacement, unless the new copy fails after the check that precedes the
+  old one's stop. That failure is caught by the `health-checks` step, as a
+  failing release is today (§5.5).
 - A marked service that can't be swapped is replaced as today, and the plan
   says which and why. Nothing is silently different.
-- A failure before the old container stops leaves the service exactly as it
-  was.
+- A failure found before morzer stops the old container leaves the service
+  exactly as it was.
 - A release that marks a service works unchanged under a manager that
   predates this. It is replaced in place there, as today.
 
@@ -463,7 +464,7 @@ mark removed shows the gap, so the test proves it measures something.
 | 7 | `ASSUMED` | **Swaps before the project `up`, or after.** (a) Swaps first, in dependency order, then the `up`, which finds them converged. (b) The `up` first, over the unmarked services by name, then the swaps. In (b), an `up` that starts a dependant recreates a changed marked dependency in place unless `--no-deps`, which would drop the dependency handling the `up` exists for. **Lean: (a).** Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 8 | `ASSUMED` | **A marked service is replaced in place when the same operation recreates a service it depends on or a network it is on** (§5.4), read from the `--dry-run` `recreating` runs. Its dependency's restart, or the network's, is an outage for it anyway. |
 | 9 | `ASSUMED` | **It applies wherever `start-services` replaces containers**: `apply`, `update` and `rollback`. Not `restart`, which means restart. Not the update's compensation, which puts back a known state in place. Not a migration's one-shot. |
-| 10 | `ASSUMED` | **A new copy that fails is removed, and the old one is never touched** (§5.5). The compensation's `up` then finds that service's old copy at the old hash and doesn't restart it. A service swapped earlier in the same step is recreated in place, as the compensation recreates every replaced service today. |
+| 10 | `ASSUMED` | **A new copy that fails before the check that precedes the stop is removed, and the old one is never touched** (§5.5). One that fails after that check is caught by the `health-checks` step, and the service may have no healthy copy until then. The compensation's `up` then finds that service's old copy at the old hash and doesn't restart it. A service swapped earlier in the same step is recreated in place, as the compensation recreates every replaced service today. |
 | 11 | `ASSUMED` | **A failure to stop or remove the old copy fails the step.** A failed stop leaves both copies running; a failed removal leaves the old copy stopped and the new one serving. The compensation's `up` at scale one removes the surplus; which copy it keeps is §10's question, a spike before this is built. |
 | 12 | `ASSUMED` | **Quadlet.** (a) Replaces in place, with one line saying so per operation. (b) Refuses a release with a marked service under Quadlet. (c) Implements a second unit per marked service. **Lean: (a).** (b) blocks a release that works today over a speed-up, and (c) is a design of its own. Was `OPEN`; ruled by the author 2026-12-03: (a), the lean. |
 | 13 | `ASSUMED` | **No drain setting.** The service's `stop_grace_period` is the drain, as it is for every stop today. |
