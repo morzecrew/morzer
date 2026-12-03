@@ -922,6 +922,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../../operating/the-console/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  The console
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../operating/asking-for-help/" class="md-nav__link">
         
   
@@ -1736,6 +1765,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tui" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        tui
+      </span>
+    </span>
+  </a>
   
 </li>
       
@@ -2910,6 +2950,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tui" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        tui
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#doctor" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3459,6 +3510,10 @@ user's installation. See
 <tr>
 <td><a href="#status"><code>status</code></a></td>
 <td>Show what is deployed and whether it is working.</td>
+</tr>
+<tr>
+<td><a href="#tui"><code>tui</code></a></td>
+<td>Observe every installation on the machine in an interactive console.</td>
 </tr>
 <tr>
 <td><a href="#doctor"><code>doctor</code></a></td>
@@ -4027,9 +4082,10 @@ as failures, and <code>next</code> names <code>morzer start</code>. <code>--json
 and <code>doctor</code> until it is cleared explicitly. That is deliberate: the flag exists
 to stop an operator proceeding as though nothing happened.</p>
 <h3 id="watching">Watching<a class="headerlink" href="#watching" title="Permanent link">&para;</a></h3>
-<p><code>--watch</code> redraws the status on a timer until you press <code>q</code>. It is the only view
-that takes over the screen, and it restores what was there when it exits — there
-is nothing in a repeatedly-redrawn table worth keeping in the scrollback.</p>
+<p><code>--watch</code> redraws the status on a timer until you press <code>q</code>. It takes over the
+screen, as <a href="../../operating/the-console/"><code>morzer tui</code></a> does, and restores what was
+there when it exits — there is nothing in a repeatedly-redrawn table worth
+keeping in the scrollback.</p>
 <p>It observes and never acts. No key restarts a service or clears an
 intervention: those take the deployment lock and are journaled, which makes them
 commands rather than keystrokes.</p>
@@ -4042,6 +4098,15 @@ runtime that is already struggling.</p>
 in a loop — a <code>--watch</code> left in a unit file would otherwise fill a journal with
 thousands of copies of the same output. For scripts, poll <code>morzer status --json</code>
 instead.</p>
+<h2 id="tui">tui<a class="headerlink" href="#tui" title="Permanent link">&para;</a></h2>
+<p>Opens a console that lists every installation on the machine and shows the
+selected one's status, releases, backups and history, each read again on its own
+and marked with when it was read. It takes no flags of its own; <code>--product</code> or
+<code>--config</code> selects the installation shown first. See
+<a href="../../operating/the-console/">The console</a>.</p>
+<p>It observes and never acts, and takes no lock. It needs an interactive terminal:
+under <code>--json</code>, <code>--plain</code>, <code>CI</code> or <code>TERM=dumb</code> it exits 2 and names the commands
+that print the same reports.</p>
 <h2 id="doctor">doctor<a class="headerlink" href="#doctor" title="Permanent link">&para;</a></h2>
 <p>Read-only diagnostics, with a suggested remedy for every non-ok result. It
 checks tool versions against what the release requires, the installation layout,
