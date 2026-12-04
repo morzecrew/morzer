@@ -356,16 +356,20 @@ func TestTargetSetWithNoProxyDropsTheProxies(t *testing.T) {
 // A new route that does not answer is refused at the probe, and the old one is
 // still the one recorded.
 func TestTargetSetThatDoesNotAnswerWritesNothing(t *testing.T) {
-	ctx := context.Background()
-	h, fake := targetToReroute(t)
-	before := savedTargets(t, h)
-	fake.FailWith = errors.New("the proxy refused the tunnel")
+	for _, dryRun := range []bool{false, true} {
+		ctx := context.Background()
+		h, fake := targetToReroute(t)
+		before := savedTargets(t, h)
+		fake.FailWith = errors.New("the proxy refused the tunnel")
 
-	_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}})
-	require.Error(t, err)
-	assert.Contains(t, domain.AsError(err).Message, "does not answer", "it failed somewhere other than the probe")
-	assert.Contains(t, domain.AsError(err).Hint, "old proxy settings are still in force")
-	assert.Equal(t, before, savedTargets(t, h))
+		_, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{
+			Options: ops.Options{DryRun: dryRun}, URL: "s3://fleet/backups", Proxies: []string{proxyTwo},
+		})
+		require.Error(t, err, "dry run: %v", dryRun)
+		assert.Contains(t, domain.AsError(err).Message, "does not answer", "dry run: %v: it failed somewhere other than the probe", dryRun)
+		assert.Contains(t, domain.AsError(err).Hint, "old proxy settings are still in force", "dry run: %v", dryRun)
+		assert.Equal(t, before, savedTargets(t, h), "dry run: %v", dryRun)
+	}
 }
 
 // A dry run reaches the target through the new route and records nothing.
@@ -394,6 +398,7 @@ func TestTargetSetRefusesWhatAddRefuses(t *testing.T) {
 		want string
 	}{
 		"an unknown URL":            {ops.TargetSetOptions{URL: "s3://fleet/elsewhere", Proxies: []string{proxyTwo}}, "is not a backup target"},
+		"a URL that does not parse": {ops.TargetSetOptions{URL: "fleet/backups", Proxies: []string{proxyTwo}}, "is not a backup target URL"},
 		"a login in an https proxy": {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{"https://relay@proxy.example.org:443"}}, "carries a login"},
 		"a socks4 proxy":            {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{"socks4://p.lan:1080"}}, "scheme"},
 		"a login not set":           {ops.TargetSetOptions{URL: "s3://fleet/backups", Proxies: []string{proxyTwo}, ProxyCredentials: []string{"absent"}}, "not set"},
