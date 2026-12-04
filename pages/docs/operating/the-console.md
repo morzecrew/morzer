@@ -121,7 +121,11 @@ console, never the command's.
 Just before the hand-over the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
 staged release, the lock taken or released, or stopped or started) nothing
-runs, the console says what changed, and `a` reviews it again.
+runs, the console says what changed, and `a` reviews it again. `a` does the
+same after a review that could not be made: the installation could not be read
+again, the action is no longer offered, or the dry run did not start or finish.
+Anywhere else in an open action it does nothing, so a stray key never throws a
+review away.
 
 ## Keys
 

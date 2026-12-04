@@ -808,3 +808,33 @@ names without a key (`internal/lifecycle/ops/fleet_list.go:375`). Once the
 column is hidden, the table says so.
 
 **Drift count: 0.**
+
+## Review of #538: `a` in an open action, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T15:13:05Z
+attempt: 1
+claim: CodeAnt's nitpick on #538 holds. With an action open, `a` opened it again from its menu in every stage, so a stray key threw away a review that had passed, cancelled a dry run still out, or dropped the menu, while the footer no longer names `a`. RFC 0073 nowhere names `a`, inside an action or out. Ruled by the author: `a` acts only where the action's lines name it, after a review that failed (the dry run did not start, or the hand-over voided it), and opens the action again there as before; anywhere else it does nothing. The footer is unchanged. Decisions 4 and 31 are untouched: the change only narrows a key P3 already had.
+evidence: internal/ui/tty/console_act.go:207-212
+action: decided
+proposal: ASSUMED — inside an open action `a` reviews again only after a review that failed, where its lines say "a reviews again"; in the menu, while a dry run or the hand-over's check is out, and after a review that passed or refused, it does nothing
+```
+
+**Drift count: 0.**
+
+## Correction to the entry on `a`, 2026-12-04
+
+The entry above names two failed reviews after which `a` reviews again: a dry
+run that did not start, and a hand-over voided by the identity check. There are
+more. The console's review reads the installation again and checks the action
+is still offered before it runs the dry run, and returns either failure as the
+review's error (`internal/cli/tui_act.go:49-51`). A dry run that ran out of
+time is one too (`internal/cli/tui_act.go:230`). Every one of them shows "a
+reviews again", and `a` acts on all of them
+(`internal/ui/tty/console_act.go:210`). The ruling and the code are unchanged.
+Only the list was short, and so was the console's page, which now names them.
+
+**Drift count: 0.**
