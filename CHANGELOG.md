@@ -25,8 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   override flag (RFC 0073 P3).
 - The console shows the fleet's rows on the selected installation's targets
   when asked for, with `r` on panel `0`: `fleet ls`'s view, verified against
-  the roster `morzer tui --expect` names. No missing, stale, unsigned or
-  invalid row is shown healthy (RFC 0073 P4).
+  the roster `morzer tui --expect` names. A row that is missing, fails
+  verification or will not parse shows no health, a stale row is marked
+  stale beside the health it last reported, and without a roster the panel
+  says that no row is authenticated (RFC 0073 P4).
 - `sync.target` can name a private git repository, `git+https://` or
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so
