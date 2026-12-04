@@ -175,6 +175,34 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	assert.True(t, m.observation(panelKey{"demo", panelBackups}).pending)
 }
 
+// A read still out when the command was handed the terminal answers for before
+// the command: it is dropped when it lands, and read again.
+func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
+	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
+	m.panel = panelHistory
+	m.readVisible(true)
+	m.readInventory()
+	k := panelKey{"demo", panelHistory}
+	require.True(t, m.observation(k).pending)
+	require.True(t, m.inventory.pending)
+	before := panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: "before the command", at: consoleClock}
+	listedBefore := inventoryMsg{slot: m.inventory.slot, entries: entries("demo", "before"), at: consoleClock}
+
+	m.Update(handedBackMsg{label: backup.Label})
+	m.Update(before)
+	m.Update(listedBefore)
+	assert.Nil(t, m.observation(k).value, "what was read before the command is not shown after it")
+	assert.Len(t, m.entries, 1, "nor what was listed")
+
+	m.Update(consoleTickMsg(consoleClock))
+	assert.True(t, m.observation(k).pending, "the panel is read again")
+	assert.True(t, m.inventory.pending, "and the list")
+	answer(m, panelHistory, "after the command", nil)
+	listed(m, entries("demo", "after"), nil)
+	assert.Equal(t, "after the command", m.observation(k).value, "and what is read after it is shown")
+	assert.Len(t, m.entries, 2)
+}
+
 func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
 	killed := exec.Command("sh", "-c", "kill -9 $$").Run()
 	for _, c := range []struct {

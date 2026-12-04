@@ -243,9 +243,14 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 	case handedBackMsg:
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
 		// What the command changed is not what the panels show: each is
-		// read again, the on-request ones when next asked for.
+		// read again, the on-request ones when next asked for. A read
+		// still out answers for before the command: it keeps its
+		// in-flight mark, so nothing is asked twice, and is dropped when
+		// it lands, to be read again.
+		m.handovers++
+		m.inventory.tried = time.Time{}
 		for k, o := range m.panels {
-			if k.product == m.selected && !o.pending {
+			if k.product == m.selected {
 				o.tried = time.Time{}
 			}
 		}

@@ -875,3 +875,85 @@ func TestTheConfigurationPanelSaysWhatConfigDiffSays(t *testing.T) {
 		}
 	}
 }
+
+// A request cancelled by choosing another installation is not a read still
+// out: back on the first, doctor says it has not run, not `reading…`.
+func TestACancelledRequestLeavesThePanelUnread(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo", "wiki"), nil)
+	m.key("7")
+	m.key("r")
+	o := m.peek(panelKey{"demo", panelDoctor})
+	slot, gen := o.slot, m.gen
+	m.key("j")
+	m.key("enter")
+	m.Update(panelMsg{slot: slot, key: panelKey{"demo", panelDoctor}, gen: gen, err: context.Canceled, at: consoleClock})
+	m.key("k")
+	m.key("enter")
+	require.Equal(t, "demo", m.selected)
+	s := shown(m)
+	assert.Contains(t, s, "not run: r runs doctor here")
+	assert.NotContains(t, s, "reading…")
+}
+
+// A terminal too small for the console shows only the size it needs, so the
+// panel is not shown and r does not run doctor behind that message.
+func TestRRunsDoctorOnlyWhenTheTerminalFits(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.key("7")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: consoleMinH - 1})
+	m.key("r")
+	assert.False(t, m.peek(panelKey{"demo", panelDoctor}).pending, "r ran doctor behind the size message")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+}
+
+// A read still out when its installation is replaced keeps its in-flight mark,
+// so r cannot start another: the panel says a read is out, and then that it
+// was given up on, rather than that doctor has not run.
+func TestAReplacedInstallationsRequestShowsItsReadAndItsExpiry(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
+	m.key("7")
+	m.key("r")
+	slot := m.peek(panelKey{"demo", panelDoctor}).slot
+
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	assert.Contains(t, shown(m), "reading…")
+	assert.NotContains(t, shown(m), "not run: r runs doctor here")
+	m.Update(slotExpiredMsg(slot))
+	assert.Contains(t, shown(m), fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
+}
+
+// r on doctor is a request, so the refreshes it also asks for cannot take its
+// place among the four; and with every place taken by a read already out, the
+// panel says why nothing ran rather than staying silent.
+func TestARequestComesBeforeTheRefreshesRAsksFor(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.key("2")
+	m.key("3")
+	require.Len(t, m.slots, 3, "the overview, releases and backups are out")
+	m.key("7")
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending, "the inventory took doctor's place")
+
+	full := newTestConsole(t, 120, 30, nil)
+	listed(full, entries("demo"), nil)
+	full.key("2")
+	full.key("3")
+	full.readInventory()
+	require.Len(t, full.slots, consoleMaxRead)
+	full.key("7")
+	full.key("r")
+	assert.False(t, full.peek(panelKey{"demo", panelDoctor}).pending)
+	assert.Contains(t, shown(full), "4 reads are out; r again once one returns")
+
+	full.Update(inventoryMsg{slot: full.inventory.slot, entries: entries("demo"), at: consoleClock})
+	full.key("r")
+	assert.True(t, full.peek(panelKey{"demo", panelDoctor}).pending, "a place came free")
+	assert.NotContains(t, shown(full), "reads are out", "the refusal outlived the request that met it")
+}
