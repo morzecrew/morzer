@@ -642,3 +642,38 @@ proposal: ASSUMED — the fleet panel is on 0
 ```
 
 **Drift count: 0.**
+
+## P4 sabotage sweep, 2026-12-04
+
+14 mutants of `console.go`, `tui.go` and the fleet view, run as a bash script
+on the committed build against the model tests, the views' tests and the PTY
+tests. The first pass: 11 killed, 3 survived, none failed to build. After the
+tests the survivors asked for: 13 killed, 1 survived.
+
+- `machine-scope` survived the first pass. The fleet read went through the
+  console's machine-wide dependencies in place of the selected installation's
+  scope, and the PTY test opened the console on the same installation it read,
+  so both were wired alike. The test now opens the console on a second
+  installation that has no target, selects the first, and reads the first's
+  rows. The mutant is killed: the read is the selected installation's, which
+  is decision 2 of the plan.
+- `tab-label` survived: the tab drawn as `10 Fleet` contains `0 Fleet`, which
+  is all the test asked for. It now asks for the label as a word.
+
+The survivor:
+
+- `key0-reads`: choosing the fleet panel calls `readVisible` instead of
+  nothing. `readVisible` never reads an on-request panel
+  (`internal/ui/tty/console.go:341`), so the mutant reads the overview again
+  and not the fleet. It is equivalent for decision 15: opening the panel
+  still reads no target.
+
+Found while testing, and not a drift: at a 120-column terminal, the fleet table
+in the panel hides its signature column, and says so, as `fleet ls` does on a
+terminal that narrow (`internal/ui/component.go:329`). The verdict word needs a
+wider terminal. T16 does not depend on it: with a roster, a row that does not
+verify carries its problem and no row, and so no health
+(`internal/lifecycle/ops/fleet_list.go:661`). Every row drawn with a health is
+one that verified, at any width.
+
+**Drift count: 0.**
