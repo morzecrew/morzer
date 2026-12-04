@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/test/proxylab"
 )
 
@@ -79,4 +80,41 @@ func TestDoctorNamesTheProxyThatIsDown(t *testing.T) {
 	p.Close()
 	r.Run("doctor").
 		OutputContains("no proxy of the backup target s3://bucket/backups answered", p.URL())
+}
+
+// `backup target set` moves a target to another proxy once the store answers
+// through it, and a route that can't reach the store leaves the old one. The
+// store's name resolves only through a proxy, so going direct fails.
+func TestBackupTargetSetChangesTheProxy(t *testing.T) {
+	r := NewInstalled(t)
+	endpoint, first := proxiedStore(t)
+	r.SetSecret("fleet_s3", `{access_key_id: AKIAEXAMPLE, secret_access_key: s3kr3t, region: us-east-1, endpoint: "`+endpoint+`"}`)
+	r.Run("backup", "target", "add", "s3://bucket/backups", "--credentials", "fleet_s3", "--proxy", first.URL()).
+		ExitCode(0)
+
+	r.Run("backup", "target", "set", "s3://bucket/backups", "--no-proxy").
+		Failed().
+		StderrContains("does not answer", "old proxy settings are still in force")
+	r.Run("backup", "target", "list", "--json").
+		FieldEquals("data.0.proxies.0", first.URL())
+
+	// The second proxy takes a login, so its secret reaching the probe is
+	// what lets the store answer.
+	second := proxylab.Start(t, proxylab.SOCKS5, "relay", "relaypass", map[string]string{"store.test": "127.0.0.1"})
+	r.SetSecret("relay_login", "relay:relaypass")
+	r.Run("backup", "target", "set", "s3://bucket/backups", "--proxy", second.URL(), "--proxy-credentials", "relay_login").
+		ExitCode(0).
+		StderrContains("now reached through", second.URL())
+	if len(second.Targets()) == 0 {
+		t.Fatal("the new proxy was never dialled before it was recorded")
+	}
+	// Reachable through the second proxy with the credentials it was added
+	// with: their endpoint is the only way to the store.
+	r.Run("backup", "target", "list", "--json").
+		FieldLen("data.0.proxies", 1).
+		FieldEquals("data.0.proxies.0", second.URL()).
+		FieldEquals("data.0.reachable", true)
+
+	r.Run("backup", "target", "set", "s3://bucket/backups", "--no-proxy", "--proxy", first.URL()).
+		ExitCode(domain.ExitUsage)
 }
