@@ -380,6 +380,42 @@ Three survive, and why:
   to tell 100 lines from all of them. `LogTail` passing the bound to the
   runtime is killed at the ops level.
 
+## Review of #524, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:11:03Z
+attempt: 1
+claim: The P2 plan bounded doctor's read at two minutes because its probes are bounded at thirty seconds each, but a release's own preflight checks run one after another and may take five minutes together, so the bound failed a doctor the release is allowed. The read is bounded at those five minutes and two more for doctor's own probes (the registry 30 s, images 60 s, health 30 s), seven in all, and gives back its place ten seconds after that (decision 23).
+evidence: internal/domain/manifest.go:1243-1251
+action: decided
+proposal: ASSUMED — the doctor panel's read is bounded at the five minutes a release's checks may take together and two minutes more for doctor's own probes
+```
+
+**Drift count: 0.**
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:12:20Z
+attempt: 1
+claim: The P2 plan drew the configuration panel's drift by `config diff`'s view alone, but the command says on stderr, beneath that view, whether anything drifted, that a diff's lines were withheld because the secret values could not be loaded, and that the services were not compared; without it a clean comparison and a withheld one both drew as an empty section. The panel shows that summary beneath the diffs, as a terminal shows both.
+evidence: internal/cli/config.go:65-69
+action: decided
+proposal: ASSUMED — the configuration panel's drift is `config diff`'s view and the summary the command prints beneath it
+```
+
+**Drift count: 0.**
+
+The sweep's first survivor, `runtime.file-sharing` left in, is killed now.
+The ops-level test's runtime probes file sharing, refusing and recording the
+write, and the engine's user is set as on a Mac, so doctor builds the check on
+Linux. With the check put back into the console's doctor, the test fails on
+the probe's write.
+
 ## P3 plan, 2026-12-04
 
 On branch `rfc-0073-p3` from `rfc-0073-p2` at `2624228a` (#524, P2), executing
@@ -675,5 +711,18 @@ wider terminal. T16 does not depend on it: with a roster, a row that does not
 verify carries its problem and no row, and so no health
 (`internal/lifecycle/ops/fleet_list.go:661`). Every row drawn with a health is
 one that verified, at any width.
+
+**Drift count: 0.**
+
+## P2's review merged into P4, 2026-12-04
+
+#524's review gave doctor's read seven minutes: the five a release's own
+checks may take together, and two for doctor's probes. The P4 plan bounded the
+fleet's read at two minutes "like doctor", when doctor had two. The fleet keeps
+the two minutes the plan gave it, now a bound of its own
+(`internal/ui/tty/console.go:75`), since nothing it reads runs a release's
+checks. The tab of the panel shown is bracketed since the same review, and the
+test that every tab is on screen accepts the bracket. Nothing of P2's fixes is
+undone.
 
 **Drift count: 0.**

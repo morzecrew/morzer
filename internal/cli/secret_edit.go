@@ -51,6 +51,9 @@ func newSecretEditCommand(app *App) *cobra.Command {
 			"Named secrets only, or all of them when no name is given. One name opens\n" +
 			"that secret's value alone, as plain text, so a multi-line value is\n" +
 			"edited as it is stored.\n\n" +
+			"A named secret the installed release declares and that is not set yet\n" +
+			"opens empty: what you save creates it, and leaving it empty creates\n" +
+			"nothing. A name the release does not declare is refused.\n\n" +
 			"The editor never sees the encryption metadata — only a plain name/value\n" +
 			"mapping — so the envelope cannot be corrupted by editing it.",
 		Args: cobra.ArbitraryArgs,
@@ -89,11 +92,11 @@ func (a *App) editSecretsWith(ctx context.Context, names, editor []string) error
 	if err := a.Deps.RefuseUnencryptedDisk(ctx); err != nil {
 		return err
 	}
-	before, err := a.secretsToEdit(ctx, names)
+	before, unset, err := a.secretsToEdit(ctx, names)
 	if err != nil {
 		return err
 	}
-	if len(before) == 0 {
+	if len(before)+len(unset) == 0 {
 		return domain.Usage("there are no secrets to edit").
 			WithHint("run `morzer secret set <name>` to create one")
 	}
@@ -124,16 +127,25 @@ func (a *App) editSecretsWith(ctx context.Context, names, editor []string) error
 		if err := runEditor(ctx, editor, path, secretsUnchanged); err != nil {
 			return err
 		}
-		value, err := readEditedValue(path, name, before[name])
+		value, err := readEditedValue(path, name, before[name], len(unset) == 1)
 		if err != nil {
 			return err
 		}
-		after := map[string]string{name: value}
+		after := map[string]string{}
+		if value != "" {
+			after[name] = value
+		}
 		a.registerSecretValues(after)
 		return a.applySecretEdits(ctx, before, after)
 	}
 
-	if err := writeEditFile(path, before); err != nil {
+	// A secret not set yet is shown empty and kept out of before, so leaving
+	// it empty is no change rather than a removal.
+	shown := maps.Clone(before)
+	for _, name := range unset {
+		shown[name] = ""
+	}
+	if err := writeEditFile(path, shown); err != nil {
 		return err
 	}
 
@@ -141,7 +153,7 @@ func (a *App) editSecretsWith(ctx context.Context, names, editor []string) error
 		return err
 	}
 
-	after, err := readEditFile(path)
+	after, err := readEditFile(path, unset)
 	if err != nil {
 		return err
 	}
@@ -150,33 +162,49 @@ func (a *App) editSecretsWith(ctx context.Context, names, editor []string) error
 	return a.applySecretEdits(ctx, before, after)
 }
 
-// secretsToEdit loads the values the session will show.
-func (a *App) secretsToEdit(ctx context.Context, names []string) (map[string]string, error) {
+// secretsToEdit loads the values the session will show, and the named secrets
+// that are not set yet. Those are the ones the installed release declares: it
+// is the release `init` made current and the next `apply` installs, so a
+// secret it needs can be written before the first `apply`. Any other name is
+// refused, which is what catches a typo.
+func (a *App) secretsToEdit(ctx context.Context, names []string) (values map[string]string, unset []string, err error) {
 	set, err := a.Deps.Secrets.Load(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	out := map[string]string{}
+	values = map[string]string{}
 	if len(names) == 0 {
 		for _, name := range set.Names() {
 			value, _ := set.Get(name)
-			out[name] = value.Reveal()
+			values[name] = value.Reveal()
 		}
-		return out, nil
+		return values, nil, nil
 	}
 
+	var schema *domain.SecretSchema
 	for _, name := range names {
-		value, ok := set.Get(name)
-		if !ok {
-			return nil, domain.SecretsError(domain.ErrSecretNotFound,
-				"secret %q does not exist", name).
-				WithHint("run `morzer secret list` to see what is defined, "+
-					"or `morzer secret set %s` to create it", name)
+		if value, ok := set.Get(name); ok {
+			values[name] = value.Reveal()
+			continue
 		}
-		out[name] = value.Reveal()
+		if schema == nil {
+			s, _, err := a.installedSecretSchema(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			schema = &s
+		}
+		if _, declared := schema.Declaration(name); !declared {
+			return nil, nil, domain.SecretsError(domain.ErrSecretNotFound,
+				"secret %q does not exist, and no installed release declares it", name).
+				WithHint("run `morzer secret list` to see what is defined. To create it anyway, "+
+					"`morzer secret set %s` reads the value from stdin when it is piped, "+
+					"all of it, so a multi-line value can be piped in", name)
+		}
+		unset = append(unset, name)
 	}
-	return out, nil
+	return values, unset, nil
 }
 
 func (a *App) registerSecretValues(values map[string]string) {
@@ -234,11 +262,12 @@ func writeEditFile(path string, values map[string]string) error {
 	return atomicfs.WriteFile(path, append([]byte(editFilePrelude), body...), 0o600)
 }
 
-// readEditFile parses what the editor left behind.
 // readEditedValue is the value an editor left for one secret. A newline at the
 // end is taken back off a value that had none, since most editors add one on
-// save, and a password that gained it would no longer be the password.
-func readEditedValue(path, name, before string) (string, error) {
+// save, and a password that gained it would no longer be the password. unset
+// says the secret had no value, so an empty one is no change rather than a
+// refusal.
+func readEditedValue(path, name, before string, unset bool) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", domain.SecretsError(err,
@@ -250,7 +279,7 @@ func readEditedValue(path, name, before string) (string, error) {
 	if !strings.HasSuffix(before, "\n") {
 		value = strings.TrimSuffix(value, "\n")
 	}
-	if value == "" {
+	if value == "" && !unset {
 		return "", domain.SecretsError(nil,
 			"secret %q was left empty, so nothing was changed", name).
 			WithHint("`morzer secret remove %s` removes it; an empty value is not a value", name)
@@ -258,7 +287,11 @@ func readEditedValue(path, name, before string) (string, error) {
 	return value, nil
 }
 
-func readEditFile(path string) (map[string]string, error) {
+// readEditFile parses what the editor left behind.
+//
+// unset are the names shown empty because they are not set yet. One left
+// empty is dropped, so it creates nothing; any other empty value is refused.
+func readEditFile(path string, unset []string) (map[string]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, domain.SecretsError(err,
@@ -284,6 +317,10 @@ func readEditFile(path string) (map[string]string, error) {
 	for name, value := range out {
 		if strings.TrimSpace(name) == "" {
 			return nil, domain.SecretsError(nil, "a secret with an empty name was added")
+		}
+		if value == "" && slices.Contains(unset, name) {
+			delete(out, name)
+			continue
 		}
 		if value == "" {
 			return nil, domain.SecretsError(nil,

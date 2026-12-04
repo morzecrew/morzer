@@ -679,9 +679,10 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 		assert.Equal(t, asked, o().tried)
 	}
 
-	// Doctor's probes are bounded at thirty seconds each, and the fleet reads
-	// every row on every target, so each is given longer than a local read.
-	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelFleet: consoleDoctor, panelLogs: consoleTimeout} {
+	// A bundle's own checks may take minutes, so doctor's read is given
+	// longer than a local read is, and the fleet, which reads every row on
+	// every target, is given two minutes.
+	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelFleet: consoleFleet, panelLogs: consoleTimeout} {
 		b := newTestConsole(t, 120, 40, nil)
 		listed(b, entries("demo"), nil)
 		b.key(fmt.Sprint((int(kind) + 1) % 10))
@@ -697,7 +698,7 @@ func TestEveryTabIsOnScreenAtTheNarrowestWidth(t *testing.T) {
 	m.key("enter")
 	s := shown(m)
 	for i, name := range panelNames {
-		assert.Regexp(t, fmt.Sprintf(`(?m)(^|\s)%d %s`, (i+1)%10, name), s)
+		assert.Regexp(t, fmt.Sprintf(`(?m)(^|[\s[])%d %s`, (i+1)%10, name), s)
 	}
 	assertFits(t, m)
 }
@@ -749,7 +750,7 @@ func TestEachP2PanelIsReadThroughItsOwnRead(t *testing.T) {
 
 // Doctor's read is given its own bound, by the clock as well as on the
 // observation: its context's deadline, and the expiry that gives back its
-// place, both come two minutes after it starts (and ten seconds after that).
+// place, both come consoleDoctor after it starts (and ten seconds after that).
 func TestDoctorsReadRunsAgainstItsOwnBound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newTestConsole(t, 120, 30, nil)
@@ -776,6 +777,101 @@ func TestDoctorsReadRunsAgainstItsOwnBound(t *testing.T) {
 		assert.Equal(t, consoleDoctor+consoleGrace, time.Since(start))
 		m.panel = panelDoctor
 		m.Update(expired)
-		assert.Contains(t, shown(m), "no answer in 2m10s")
+		assert.Contains(t, shown(m), fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
 	})
+}
+
+// The panel shown is marked among the tabs, and not by colour alone (§5.6):
+// with colour off, a highlighted tab reads as every other.
+func TestTheTabShownIsMarkedWithoutColour(t *testing.T) {
+	m := newTestConsole(t, 120, 30, theme.New(false, false))
+	listed(m, entries("demo"), nil)
+	m.key("7")
+	s := m.View()
+	assert.Contains(t, s, "[7 Doctor]")
+	assert.NotContains(t, s, "[1 Overview]")
+}
+
+// A bundle's own checks may take five minutes together, on top of the probes
+// doctor makes itself; a doctor that takes that long is not a failed read.
+func TestDoctorIsGivenTheTimeABundlesChecksMayTake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newTestConsole(t, 120, 30, nil)
+		listed(m, entries("demo"), nil)
+		m.reads.Doctor = func(ctx context.Context, _ string) (ops.DoctorReport, error) {
+			select {
+			case <-time.After(domain.MaxPreflightTotal + time.Minute):
+				return ops.DoctorReport{Worst: events.CheckOK}, nil
+			case <-ctx.Done():
+				return ops.DoctorReport{}, ctx.Err()
+			}
+		}
+		batch, ok := m.readPanel(panelDoctor)().(tea.BatchMsg)
+		require.True(t, ok)
+		msg, ok := batch[0]().(panelMsg)
+		require.True(t, ok)
+		assert.NoError(t, msg.err)
+	})
+}
+
+// On request means r with the panel shown (§5.4): not with the list in its
+// place on a narrow terminal, nor under the help.
+func TestRRunsDoctorOnlyWithItsPanelShown(t *testing.T) {
+	doctor := func(m *consoleModel) *observation { return m.peek(panelKey{"demo", panelDoctor}) }
+
+	narrow := newTestConsole(t, 80, 24, nil)
+	listed(narrow, entries("demo"), nil)
+	narrow.key("enter")
+	narrow.key("7")
+	narrow.key("esc")
+	require.NotContains(t, shown(narrow), "not run: r runs doctor here")
+	narrow.key("r")
+	assert.False(t, doctor(narrow).pending, "r ran doctor with the list shown")
+
+	wide := newTestConsole(t, 120, 30, nil)
+	listed(wide, entries("demo"), nil)
+	wide.key("7")
+	wide.key("?")
+	wide.key("r")
+	assert.False(t, doctor(wide).pending, "r ran doctor under the help")
+	wide.key("?")
+	wide.key("r")
+	assert.True(t, doctor(wide).pending, "r with the panel shown runs it")
+}
+
+// A read still out when its installation is replaced keeps the bound it was
+// given, so giving up on it says how long it had.
+func TestAReplacedInstallationsReadKeepsItsBound(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
+	m.key("7")
+	m.key("r")
+	slot := m.peek(panelKey{"demo", panelDoctor}).slot
+
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	m.Update(slotExpiredMsg(slot))
+	o := m.peek(panelKey{"demo", panelDoctor})
+	require.True(t, o.pending)
+	assert.EqualError(t, o.err, fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
+}
+
+// `config diff` says beneath its diffs, on stderr, whether anything drifted and
+// why a diff's lines are not shown; the panel says it too, or a clean
+// comparison and a withheld one would both read as an empty section.
+func TestTheConfigurationPanelSaysWhatConfigDiffSays(t *testing.T) {
+	m := newTestConsole(t, 160, 60, nil)
+	listed(m, entries("demo"), nil)
+	m.key("8")
+	for _, drift := range []ops.ConfigDiffReport{
+		{Release: "2.4.0", Targets: 2, Redacted: true, ServicesCompared: true},
+		{Release: "2.4.0", Targets: 1, ServicesCompared: true,
+			Drift: []ops.TargetDiff{{Target: "/etc/demo/application.yaml"}}},
+	} {
+		answer(m, panelConfig, ConsoleConfig{Drift: drift}, nil)
+		s := shown(m)
+		for _, line := range strings.Split(drift.Summary(), "\n") {
+			assert.Contains(t, s, line)
+		}
+	}
 }
