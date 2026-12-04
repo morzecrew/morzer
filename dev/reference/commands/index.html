@@ -4107,7 +4107,11 @@ reach the release source, a backup target or the manager feed, and names them.
 It takes no flags of its own; <code>--product</code> or
 <code>--config</code> selects the installation shown first. See
 <a href="../../operating/the-console/">The console</a>.</p>
-<p>It observes and never acts, and takes no lock. It needs an interactive terminal:
+<p>Its reads take no lock and write nothing. <code>a</code> runs a backup, a restart, an
+update to a release the installation holds or a rollback to one it kept, after
+showing the command's own <code>--dry-run</code>: the command as typed, with the console's
+<code>--root</code> and <code>--config</code> or <code>--product</code> and no override flag. The console's exit
+is its own, not the command's. It needs an interactive terminal:
 under <code>--json</code>, <code>--plain</code>, <code>CI</code> or <code>TERM=dumb</code> it exits 2 and names the commands
 that print the same reports.</p>
 <h2 id="doctor">doctor<a class="headerlink" href="#doctor" title="Permanent link">&para;</a></h2>
