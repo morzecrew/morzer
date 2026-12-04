@@ -164,7 +164,22 @@ func fleetDoc(d *ui.Doc, v Fleet) *ui.Doc {
 		rows = append(rows, cells)
 	}
 
-	d.Table(2, ui.Table{Columns: columns, Rows: rows, Empty: "no rows have been published here"})
+	// The stale mark is the published column's, and a narrow terminal hides
+	// that column. A stale row's health is the last one it reported, so once
+	// the column is hidden the mark moves into the health cell, or the row
+	// reads as current (RFC 0073 §5.5). Ahead of the health, because a screen
+	// too narrow even for that cell cuts its end. Only once the column is
+	// hidden, so a wide table is drawn as it always was; published is the
+	// last column hidden, so a longer health cell cannot bring it back.
+	tbl := ui.Table{Columns: columns, Rows: rows, Empty: "no rows have been published here"}
+	if d.Hides(2, tbl, 3) {
+		for i, r := range v.Rows {
+			if r.Stale {
+				rows[i][2] = "(stale) " + rows[i][2]
+			}
+		}
+	}
+	d.Table(2, tbl)
 
 	// The diagnostics, in full, below the table. They are messages rather
 	// than cells: a row that will not parse says why in a sentence, and a
