@@ -648,13 +648,14 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 	listed(m, entries("demo", "wiki"), nil)
 
 	for _, tc := range []struct {
-		key  string
-		kind panelKind
-		says string
+		key   string
+		kind  panelKind
+		says  string
+		value any
 	}{
-		{"7", panelDoctor, "not run: r runs doctor here"},
-		{"6", panelLogs, "not read: r reads the end of each service's log"},
-		{"0", panelFleet, "not read: r reads the fleet's rows off this installation's targets"},
+		{"7", panelDoctor, "not run: r runs doctor here", ops.DoctorReport{}},
+		{"6", panelLogs, "not read: r reads the end of each service's log", "app | ready"},
+		{"0", panelFleet, "not read: r reads the fleet's rows off this installation's targets", ops.FleetReport{}},
 	} {
 		m.key(tc.key)
 		o := func() *observation { return m.peek(panelKey{m.selected, tc.kind}) }
@@ -670,7 +671,7 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 
 		m.key("r")
 		require.True(t, o().pending, "r with the panel shown runs it")
-		answer(m, tc.kind, ops.DoctorReport{}, nil)
+		answer(m, tc.kind, tc.value, nil)
 		asked := o().tried
 		for range 3 {
 			m.Update(consoleTickMsg(consoleClock.Add(time.Hour)))
