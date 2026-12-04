@@ -3,6 +3,7 @@ package clitest
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -26,6 +27,47 @@ func TestShellStartsAShellPinnedToTheInstallation(t *testing.T) {
 
 	r.Run("shell", "demo").ExitCode(0).
 		OutputContains("pinned:demo", "demo: a shell pinned to this installation")
+}
+
+// What `sudo --preserve-env=HOME,SHELL` relies on to bring the operator's own
+// shell: $SHELL is started alone, with no arguments, in the environment morzer
+// was given plus the pin. HOME is theirs or root's as sudo left it, and no
+// prompt or rc location of morzer's own overrides what their rc files set.
+func TestShellStartsShellAloneInTheEnvironmentItWasGiven(t *testing.T) {
+	// The environment the shell was started with, from /proc rather than
+	// `env`: bash, /bin/sh on some distributions, unsets PS1 when it is not
+	// interactive, so `env` would hide one of the variables checked.
+	if runtime.GOOS != "linux" {
+		t.Skip("reads the shell's starting environment from /proc")
+	}
+	r := NewInstalled(t)
+	path := filepath.Join(t.TempDir(), "sh")
+	script := "#!/bin/sh\n" +
+		"printf 'argc:%s\\n' \"$#\"\n" +
+		"printf 'home:%s\\n' \"$HOME\"\n" +
+		"printf 'pinned:%s\\n' \"$MORZER_PRODUCT\"\n" +
+		"environ=$(tr '\\000' '\\n' < /proc/$$/environ) || exit 9\n" +
+		"printf '%s\\n' \"$environ\" | grep -E '^(PS1|PROMPT|ZDOTDIR)=' | sed 's/^/added:/'\n" +
+		"exit 0\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", path)
+	t.Setenv("MORZER_PRODUCT", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	// Unset, not empty: whoever runs the suite may export any of them, and
+	// the assertion is that morzer adds none.
+	for _, name := range []string{"PS1", "PROMPT", "ZDOTDIR"} {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r.Run("shell", "demo").ExitCode(0).
+		OutputContains("argc:0\n", "home:"+home+"\n", "pinned:demo\n").
+		NoOutputContains("added:")
 }
 
 // The shell's status is the invocation's, as `exec`'s command's is: the last

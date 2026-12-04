@@ -177,6 +177,14 @@ morzer --product demo status        # demo, just this once
     operator who exports `MORZER_PRODUCT` globally has not redirected their
     backup or update timers, and should not expect to have.
 
+There is deliberately no `morzer use <product>` that writes a selection to disk.
+That is kubectl's context, and its failure mode is why people wrap kubectl in
+scripts that print the context in the prompt: a mutable global that decides which
+deployment a destructive command hits. A variable dies with the shell that set
+it.
+
+### A shell pinned to one installation
+
 Most commands need root, and `sudo` resets the environment, so an exported
 `MORZER_PRODUCT` does not reach `sudo morzer status`. `morzer shell` sets it
 after `sudo` instead:
@@ -187,19 +195,76 @@ morzer status                       # demo
 exit                                # the pin ends with the shell
 ```
 
-A shell's rc files overwrite a prompt set from outside, so to see the pin in
-the prompt, add a line to your own rc file:
+By default the shell is root's, not yours. The same reset sets `SHELL` and
+`HOME` from root's account, and `morzer shell` starts `$SHELL` in the
+environment it was given, so you get root's login shell reading root's rc
+files. A sudo policy that keeps either variable with `env_keep` changes that;
+`sudo env` shows what yours passes. If root's shell is bash and yours is zsh,
+you get bash with root's prompt, and none of your plugins. `morzer` adds
+`MORZER_PRODUCT` and nothing else; it never sets `PS1` or `PROMPT`.
+
+To start your own shell with your own rc files, ask `sudo` to keep those two
+variables:
+
+```sh
+sudo --preserve-env=HOME,SHELL morzer shell demo
+```
+
+That starts the shell your `SHELL` names, which is normally your login shell.
+If you start zsh from a bash login, `SHELL` still names bash, and bash is what
+runs; `chsh` changes the login shell, and with it `SHELL` at your next login.
+
+Your sudo policy decides whether you may, and where it does not, `sudo`
+refuses the command. To see what it passes on your machine, before relying on
+it:
+
+```sh
+sudo --preserve-env=HOME,SHELL env | grep -E '^(HOME|SHELL)='
+```
+
+Both lines should name your home and the shell you mean to start.
+
+!!! warning "Root then runs your shell's configuration"
+
+    Everything your rc files do, they now do as root, for every command in that
+    shell:
+
+    - **Your `PATH`.** rc files often put directories you can write, such as
+      `~/.local/bin`, ahead of the `PATH` that `sudo` passed, its `secure_path`
+      where one is set. `morzer` finds `docker` and `sops` through `PATH`, so a
+      program there with either name runs as root.
+    - **Your Docker configuration.** With your `HOME`, registry logins come from
+      your `~/.docker/config.json`, for `morzer` and for the `docker compose` it
+      runs, and so does the Docker context `docker compose` talks to. Outside
+      the shell, `sudo morzer` reads root's.
+    - **Root-owned files in your home.** Shell history, completion dumps and
+      prompt caches written as root, which your own shell then cannot update.
+    - **Fewer completions in zsh.** zsh's `compaudit` treats completion
+      directories owned by another user as insecure, so as root it skips the
+      ones in your home, and oh-my-zsh warns about them at every start.
+    - **Code you can write, run as root.** Whatever can change your rc files or
+      the plugins they load gets root the next time you start this shell,
+      without your sudo password.
+
+A shell's rc files overwrite a prompt set from outside, which is why `morzer`
+sets none. To see the pin in the prompt, add a line to the rc file of the
+shell that runs: root's under plain `sudo`, yours with `--preserve-env`:
 
 ```sh
 PS1='${MORZER_PRODUCT:+[$MORZER_PRODUCT] }'"$PS1"                     # bash
 setopt PROMPT_SUBST; PROMPT='${MORZER_PRODUCT:+[$MORZER_PRODUCT] }'$PROMPT  # zsh
 ```
 
-There is deliberately no `morzer use <product>` that writes a selection to disk.
-That is kubectl's context, and its failure mode is why people wrap kubectl in
-scripts that print the context in the prompt: a mutable global that decides which
-deployment a destructive command hits. A variable dies with the shell that set
-it.
+powerlevel10k rebuilds `PROMPT` before every prompt, so the zsh line does not
+survive it. A custom segment does. For example, in `~/.p10k.zsh`:
+
+```zsh
+# Example: show the pin as a powerlevel10k segment.
+function prompt_morzer() {
+  [[ -n $MORZER_PRODUCT ]] && p10k segment -f 208 -t "$MORZER_PRODUCT"
+}
+typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(morzer $POWERLEVEL9K_LEFT_PROMPT_ELEMENTS)
+```
 
 ### The commands that answer anyway
 

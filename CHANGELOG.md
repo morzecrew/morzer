@@ -41,6 +41,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   readable. It is verified against the system's roots, and one whose TLS
   fails is passed over for the next proxy.
 
+### Changed
+
+- **`secret edit <name>` can create a secret the release declares.** A named
+  secret that is not set yet opens empty where it was refused, so a
+  multi-line value a release needs from the start can be written before the
+  first `apply`. Left empty, nothing is created. A name the release does not
+  declare is still refused, and the hint says `secret set` takes a piped
+  multi-line value.
+  
+### Fixed
+
+- The help and docs for `morzer shell` now say that under `sudo` it is root's
+  shell by default: `sudo` sets `SHELL` and `HOME` from root's account unless
+  its policy keeps them, so the shell reads root's rc files and none of yours.
+  `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts the shell
+  your `SHELL` names where your sudo policy allows it, at a cost the docs
+  spell out: root then runs your rc files, with any `PATH` they set, and uses
+  your Docker configuration. The command itself is unchanged.
+
 ## [0.21.0] - 2026-12-02
 
 An authority's desired-state document can name the release a machine

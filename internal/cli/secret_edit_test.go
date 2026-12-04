@@ -225,6 +225,80 @@ func TestSecretEditRefusesAnUnknownName(t *testing.T) {
 	assert.Contains(t, err.Error(), "does not exist")
 }
 
+// A secret the release declares and nobody has set opens empty, so a multi-line
+// value a release needs from the start can be written before the first apply.
+// restartApp's release declares session_key and smtp_password, neither set.
+func TestSecretEditOfOneCreatesADeclaredSecret(t *testing.T) {
+	app, _ := restartApp(t)
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	seen := filepath.Join(t.TempDir(), "seen")
+
+	err := app.editSecretsWith(context.Background(), []string{"session_key"},
+		scriptedEditor(`cp "$0" `+seen+` && printf 'first line\nsecond line\n' > "$0"`))
+
+	require.NoError(t, err)
+	shown, err := os.ReadFile(seen)
+	require.NoError(t, err)
+	assert.Empty(t, shown, "a secret not set yet opened with something in it")
+	assert.Equal(t, map[string]string{
+		"db_password": "a-stored-password", "session_key": "first line\nsecond line",
+	}, loaded(t, store))
+}
+
+func TestSecretEditOfOneLeftEmptyCreatesNothing(t *testing.T) {
+	app, _ := restartApp(t)
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+
+	// The newline an editor adds on save is all there is.
+	err := app.editSecretsWith(context.Background(), []string{"session_key"},
+		scriptedEditor(`printf '\n' > "$0"`))
+
+	require.NoError(t, err, "leaving a new secret empty is no change, not a refusal")
+	assert.Equal(t, map[string]string{"db_password": "a-stored-password"}, loaded(t, store))
+}
+
+// A name the release does not declare is a typo until shown otherwise, and the
+// refusal names the route that takes a multi-line value anyway.
+func TestSecretEditRefusesAnUndeclaredName(t *testing.T) {
+	app, _ := restartApp(t)
+
+	err := app.editSecretsWith(context.Background(), []string{"sesion_key"}, scriptedEditor(`true`))
+
+	require.Error(t, err)
+	de := domain.AsError(err)
+	assert.Contains(t, de.Message, "no installed release declares it")
+	assert.Contains(t, de.Hint, "morzer secret set sesion_key")
+	assert.Contains(t, de.Hint, "piped")
+}
+
+// In the mapping a declared secret not set yet is an empty entry. Left empty it
+// creates nothing, and it was never stored, so it is not a removal either.
+func TestSecretEditOfSeveralShowsADeclaredSecretEmpty(t *testing.T) {
+	app, _ := restartApp(t)
+	store, ok := app.Deps.Secrets.(*fakes.SecretStore)
+	require.True(t, ok)
+	captured := filepath.Join(t.TempDir(), "captured.yaml")
+
+	err := app.editSecretsWith(context.Background(), []string{"db_password", "smtp_password"},
+		scriptedEditor(`cp "$0" `+captured))
+
+	require.NoError(t, err)
+	data, err := os.ReadFile(captured)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `smtp_password: ""`)
+	assert.Equal(t, map[string]string{"db_password": "a-stored-password"}, loaded(t, store))
+
+	err = app.editSecretsWith(context.Background(), []string{"db_password", "smtp_password"},
+		scriptedEditor(`sed -i.orig 's/^smtp_password: ""$/smtp_password: relay-value/' "$0" && rm -f "$0.orig"`))
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"db_password": "a-stored-password", "smtp_password": "relay-value",
+	}, loaded(t, store))
+}
+
 func TestEditorCommandPrefersVisual(t *testing.T) {
 	t.Setenv("VISUAL", "code --wait")
 	t.Setenv("EDITOR", "vi")
