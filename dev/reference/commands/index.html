@@ -4100,8 +4100,11 @@ thousands of copies of the same output. For scripts, poll <code>morzer status --
 instead.</p>
 <h2 id="tui">tui<a class="headerlink" href="#tui" title="Permanent link">&para;</a></h2>
 <p>Opens a console that lists every installation on the machine and shows the
-selected one's status, releases, backups and history, each read again on its own
-and marked with when it was read. It takes no flags of its own; <code>--product</code> or
+selected one's status, releases, backups, history, services, configuration and
+sync, each read again on its own and marked with when it was read, and its logs
+and <code>doctor</code> when asked for with <code>r</code>. Its <code>doctor</code> leaves out the checks that
+reach the release source, a backup target or the manager feed, and names them.
+It takes no flags of its own; <code>--product</code> or
 <code>--config</code> selects the installation shown first. See
 <a href="../../operating/the-console/">The console</a>.</p>
 <p>It observes and never acts, and takes no lock. It needs an interactive terminal:

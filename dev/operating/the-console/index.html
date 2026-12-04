@@ -2428,21 +2428,32 @@
 
 <h1 id="watching-a-machine-from-one-screen">Watching a machine from one screen<a class="headerlink" href="#watching-a-machine-from-one-screen" title="Permanent link">&para;</a></h1>
 <p><code>morzer tui</code> opens a console that lists the installations on this machine and
-shows the one selected: its status, the releases it holds, its local backups and
-its history. It is the same reports <code>status</code>, <code>release list</code>, <code>backup list</code> and
-<code>history</code> print, drawn side by side and read again on their own.</p>
+shows the one selected: its status, the releases it holds, its local backups,
+its history, its services, its configuration and its sync, and, when you ask,
+its logs and <code>doctor</code>. It is the same reports the commands print, drawn side by
+side and read again on their own.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>tui
 morzer<span class="w"> </span>--product<span class="w"> </span>wiki<span class="w"> </span>tui<span class="w">   </span><span class="c1"># start on wiki</span>
 </code></pre></div>
 <p>It needs an interactive terminal. Under <code>--json</code>, <code>--plain</code>, <code>CI</code> or
-<code>TERM=dumb</code> it is refused, and the four commands above are the text it would
-have shown. <code>NO_COLOR</code> turns colour off and nothing else.</p>
+<code>TERM=dumb</code> it is refused, and the commands in the table below are the text it
+would have shown. <code>NO_COLOR</code> turns colour off and nothing else.</p>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h2>
 <p>It observes. No key updates, rolls back, backs up or restarts anything: those
 are commands, they take the deployment lock and they are journaled, and the
 console takes no lock and writes nothing. Leave it open while an update runs in
 another terminal; it shows the lock holder and the operation as they happen.</p>
-<p>No secret is shown, in any panel.</p>
+<p>No secret is shown, in any panel. The logs are scrubbed of the installation's
+secret values as <code>morzer logs</code> scrubs them, and when those values cannot be
+read the panel shows no log at all and says so; <code>morzer logs</code> shows it with a
+warning.</p>
+<p>Nothing it reads reaches off the machine through the release source, a backup
+target or the manager feed. Its <code>doctor</code> therefore leaves out the checks that
+would, and names them at the top of the report: whether a newer release or
+manager is published, whether the backup targets answer and hold recent copies
+and their attestations, and whether the git sync repository answers. On a Mac
+it leaves out the file-sharing probe too, which writes a file in the data
+directory. <code>morzer doctor</code> runs all of them.</p>
 <h2 id="reading-the-screen">Reading the screen<a class="headerlink" href="#reading-the-screen" title="Permanent link">&para;</a></h2>
 <p>The list on the left is every installation the machine holds, read from their
 state files alone, so it answers while Docker is down. An installation whose
@@ -2479,10 +2490,39 @@ installation alone.</p>
 <td>History</td>
 <td><code>morzer history</code></td>
 </tr>
+<tr>
+<td><code>5</code></td>
+<td>Services</td>
+<td><code>morzer ps</code></td>
+</tr>
+<tr>
+<td><code>6</code></td>
+<td>Logs</td>
+<td><code>morzer logs --tail 100</code>, when you press <code>r</code></td>
+</tr>
+<tr>
+<td><code>7</code></td>
+<td>Doctor</td>
+<td><code>morzer doctor</code>, less what reaches off the machine, when you press <code>r</code></td>
+</tr>
+<tr>
+<td><code>8</code></td>
+<td>Config</td>
+<td><code>morzer config diff</code>, <code>config list</code> and <code>config settings</code></td>
+</tr>
+<tr>
+<td><code>9</code></td>
+<td>Sync</td>
+<td><code>morzer sync status</code></td>
+</tr>
 </tbody>
 </table>
 <p>Every panel says when it was read. The status is read every two seconds; the
-list and the other panels every ten, and only the one on screen. A read that
+list and the other panels every ten, and only the one on screen. The logs and
+<code>doctor</code> are read only when you press <code>r</code> with their panel on screen: opening
+the panel, the clock and choosing another installation never run them, and the
+panel keeps the time of the run you asked for. <code>doctor</code> is given seven minutes,
+since a release's own checks may take five, and the other reads ten seconds. A read that
 fails leaves the previous one on screen, marked <code>stale</code> with the error, so a
 daemon that stops answering never looks like a deployment that is fine. A panel
 that has never been read says <code>reading…</code>, never an empty table.</p>
@@ -2508,12 +2548,12 @@ that has never been read says <code>reading…</code>, never an empty table.</p>
 <td>Show the installation under the cursor</td>
 </tr>
 <tr>
-<td><code>1</code>–<code>4</code></td>
-<td>Overview, releases, backups, history</td>
+<td><code>1</code>–<code>9</code></td>
+<td>Overview, releases, backups, history, services, logs, doctor, configuration, sync</td>
 </tr>
 <tr>
 <td><code>r</code></td>
-<td>Read what is on screen again</td>
+<td>Read what is on screen again; on the logs and doctor panels, the one key that reads them</td>
 </tr>
 <tr>
 <td><code>?</code></td>
