@@ -469,13 +469,21 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		}
 		return nil
 	case "r":
-		cmd := tea.Batch(m.readInventory(), m.readVisible(true))
-		if onRequest(m.panel) && m.panelShown() {
+		var request tea.Cmd
+		if onRequest(m.panel) && m.panelShown() && m.selected != "" {
 			// The request: doctor, or the logs, for the installation
-			// shown.
-			cmd = tea.Batch(cmd, m.readPanel(m.panel))
+			// shown. Started first, so the refreshes r also asks for
+			// cannot take its place among the four; with every place
+			// held by a read already out, the panel says why nothing ran.
+			request = m.readPanel(m.panel)
+			switch o := m.observation(panelKey{m.selected, m.panel}); {
+			case request != nil:
+				o.err = nil // what the last request met is not this one's
+			case !o.pending:
+				o.err = fmt.Errorf("%d reads are out; r again once one returns", consoleMaxRead)
+			}
 		}
-		return cmd
+		return tea.Batch(request, m.readInventory(), m.readVisible(true))
 	case "tab", "shift+tab":
 		m.panelFoc = !m.panelFoc
 		return nil
