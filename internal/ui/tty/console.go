@@ -393,7 +393,11 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != m.gen {
 			// Read for an installation no longer selected. Its answer
 			// may be stale by the time it is looked at again, and it
-			// was asked under a cancelled context.
+			// was asked under a cancelled context. A panel it left
+			// with nothing read is unread again, not `reading…`.
+			if o.value == nil && o.err == nil {
+				o.tried = time.Time{}
+			}
 			return m, nil
 		}
 		if msg.err != nil {

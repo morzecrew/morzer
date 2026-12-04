@@ -872,3 +872,23 @@ func TestTheConfigurationPanelSaysWhatConfigDiffSays(t *testing.T) {
 		}
 	}
 }
+
+// A request cancelled by choosing another installation is not a read still
+// out: back on the first, doctor says it has not run, not `reading…`.
+func TestACancelledRequestLeavesThePanelUnread(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo", "wiki"), nil)
+	m.key("7")
+	m.key("r")
+	o := m.peek(panelKey{"demo", panelDoctor})
+	slot, gen := o.slot, m.gen
+	m.key("j")
+	m.key("enter")
+	m.Update(panelMsg{slot: slot, key: panelKey{"demo", panelDoctor}, gen: gen, err: context.Canceled, at: consoleClock})
+	m.key("k")
+	m.key("enter")
+	require.Equal(t, "demo", m.selected)
+	s := shown(m)
+	assert.Contains(t, s, "not run: r runs doctor here")
+	assert.NotContains(t, s, "reading…")
+}
