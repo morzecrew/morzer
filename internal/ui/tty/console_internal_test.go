@@ -892,3 +892,17 @@ func TestACancelledRequestLeavesThePanelUnread(t *testing.T) {
 	assert.Contains(t, s, "not run: r runs doctor here")
 	assert.NotContains(t, s, "reading…")
 }
+
+// A terminal too small for the console shows only the size it needs, so the
+// panel is not shown and r does not run doctor behind that message.
+func TestRRunsDoctorOnlyWhenTheTerminalFits(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.key("7")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: consoleMinH - 1})
+	m.key("r")
+	assert.False(t, m.peek(panelKey{"demo", panelDoctor}).pending, "r ran doctor behind the size message")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+}

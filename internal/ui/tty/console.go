@@ -447,8 +447,11 @@ func (m *consoleModel) indexOf(product string, fallback int) int {
 func (m *consoleModel) wide() bool { return m.width >= consoleWide }
 
 // panelShown says the panel is on screen: beside the list, or in its place on
-// a narrow terminal, and not under the help.
-func (m *consoleModel) panelShown() bool { return !m.help && (m.wide() || m.panelFoc) }
+// a narrow terminal, and not under the help or a terminal too small to draw it.
+func (m *consoleModel) panelShown() bool {
+	fits := m.width >= consoleMinW && m.height >= consoleMinH
+	return fits && !m.help && (m.wide() || m.panelFoc)
+}
 
 func (m *consoleModel) key(k string) tea.Cmd {
 	switch k {
