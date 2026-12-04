@@ -197,6 +197,10 @@ func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	m.Update(consoleTickMsg(consoleClock))
 	assert.True(t, m.observation(k).pending, "the panel is read again")
 	assert.True(t, m.inventory.pending, "and the list")
+	answer(m, panelHistory, "after the command", nil)
+	listed(m, entries("demo", "after"), nil)
+	assert.Equal(t, "after the command", m.observation(k).value, "and what is read after it is shown")
+	assert.Len(t, m.entries, 2)
 }
 
 func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
