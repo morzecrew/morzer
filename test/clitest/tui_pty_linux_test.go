@@ -215,11 +215,17 @@ func openConsole(t *testing.T, root string, args ...string) *consoleRun {
 // terminal when in is nil.
 func openConsoleReading(t *testing.T, in io.Reader, root string, args ...string) *consoleRun {
 	t.Helper()
+	return openConsoleSized(t, in, 120, root, args...)
+}
+
+// openConsoleSized is openConsoleReading on a terminal cols wide.
+func openConsoleSized(t *testing.T, in io.Reader, cols uint16, root string, args ...string) *consoleRun {
+	t.Helper()
 	master, slave := openPTY(t)
 	if in == nil {
 		in = slave
 	}
-	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 120, Col: 120}))
+	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 120, Col: cols}))
 
 	// A terminal an operator has: nothing here may say "do not draw".
 	t.Setenv("TERM", "xterm-256color")

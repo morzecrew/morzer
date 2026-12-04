@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
@@ -72,6 +73,49 @@ func init() {
 		Rich:  func(w io.Writer, t *theme.Theme, v Fleet) { emit(w, fleetDoc(doc(w, t), v)) },
 		Plain: func(w io.Writer, v Fleet) { emit(w, fleetDoc(plainDoc(w), v)) },
 	})
+}
+
+// The report itself draws as its view, for the console's fleet panel, which
+// holds the report and no view (RFC 0073 decisions 20 and 29).
+func init() {
+	ui.Register(ui.View[ops.FleetReport]{
+		Rich:  func(w io.Writer, t *theme.Theme, r ops.FleetReport) { emit(w, fleetDoc(doc(w, t), FleetOf(r))) },
+		Plain: func(w io.Writer, r ops.FleetReport) { emit(w, fleetDoc(plainDoc(w), FleetOf(r))) },
+	})
+}
+
+// FleetOf maps the operation's report onto the view that draws it.
+//
+// A mapping rather than the same struct twice, the same seam as
+// verificationView and for the same reason: the report is what the operation
+// computed, the view is the published `--json` shape, and they agree today.
+// Keeping the seam means the table can change without moving a monitoring
+// contract.
+func FleetOf(r ops.FleetReport) Fleet {
+	out := Fleet{
+		Targets:     r.Targets,
+		Expected:    r.Expected,
+		StaleAfter:  r.StaleAfter,
+		Limitations: r.Limitations,
+		Rows:        make([]FleetRow, 0, len(r.Rows)),
+	}
+	for _, row := range r.Rows {
+		out.Rows = append(out.Rows, FleetRow{
+			Target:         row.Target,
+			Key:            row.Key,
+			Product:        row.Product,
+			InstallationID: row.InstallationID,
+			Row:            row.Row,
+			Signature:      string(row.Signature),
+			Expected:       row.Expected,
+			Absent:         row.Absent,
+			Age:            row.Age,
+			Stale:          row.Stale,
+			BackupAge:      row.BackupAge,
+			Problem:        row.Problem,
+		})
+	}
+	return out
 }
 
 func fleetDoc(d *ui.Doc, v Fleet) *ui.Doc {

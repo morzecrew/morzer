@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installation holds or a rollback to one it kept: `a` shows the command's own
   dry run, and `y` hands the terminal to the command, run as typed, with no
   override flag (RFC 0073 P3).
+- The console shows the fleet's rows on the selected installation's targets
+  when asked for, with `r` on panel `0`: `fleet ls`'s view, verified against
+  the roster `morzer tui --expect` names. No missing, stale, unsigned or
+  invalid row is shown healthy (RFC 0073 P4).
 - `sync.target` can name a private git repository, `git+https://` or
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so
