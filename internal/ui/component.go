@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/ui/theme"
@@ -267,32 +268,7 @@ func (d *Doc) Table(indent int, tbl Table) {
 		return
 	}
 
-	// Seeded from the headers only when they are drawn. A suppressed
-	// header still setting the column width is how `ok` ended up padded to
-	// the six columns of a RESULT nobody could see.
-	// No single column may be wider than the measure. A table may exceed
-	// the measure in total -- one carrying a digest and a path legitimately
-	// needs 130 columns -- but one cell that does is not a wide table, it is
-	// a paragraph in a column: an unreachable target's error is a sentence,
-	// and left whole it makes one row as long as the report.
-	cap := d.width
-	widths := make([]int, len(tbl.Columns))
-	if !tbl.NoHeader {
-		for i, c := range tbl.Columns {
-			widths[i] = Width(c.Header)
-		}
-	}
-	for _, row := range tbl.Rows {
-		for i, cell := range row {
-			if i >= len(widths) {
-				continue
-			}
-			if n := Width(cell); n > widths[i] {
-				widths[i] = min(n, cap)
-			}
-		}
-	}
-
+	widths := d.widths(tbl)
 	shown, dropped := d.fit(tbl.Columns, widths, indent)
 	d.shrink(shown, widths, indent)
 
@@ -328,6 +304,44 @@ func (d *Doc) Table(indent int, tbl Table) {
 		d.Text(indent, "%s", d.t.Dim(fmt.Sprintf(
 			"(%s hidden: the terminal is too narrow)", strings.Join(names, ", "))))
 	}
+}
+
+// Hides says whether Table, drawing tbl at this indent, would hide the column
+// at index column. For a view whose column carries a mark that must move
+// elsewhere when that column is hidden.
+func (d *Doc) Hides(indent int, tbl Table, column int) bool {
+	_, dropped := d.fit(tbl.Columns, d.widths(tbl), indent)
+	return slices.Contains(dropped, column)
+}
+
+// widths measures each column of tbl.
+//
+// Seeded from the headers only when they are drawn. A suppressed header still
+// setting the column width is how `ok` ended up padded to the six columns of a
+// RESULT nobody could see.
+// No single column may be wider than the measure. A table may exceed the
+// measure in total -- one carrying a digest and a path legitimately needs 130
+// columns -- but one cell that does is not a wide table, it is a paragraph in a
+// column: an unreachable target's error is a sentence, and left whole it makes
+// one row as long as the report.
+func (d *Doc) widths(tbl Table) []int {
+	widths := make([]int, len(tbl.Columns))
+	if !tbl.NoHeader {
+		for i, c := range tbl.Columns {
+			widths[i] = Width(c.Header)
+		}
+	}
+	for _, row := range tbl.Rows {
+		for i, cell := range row {
+			if i >= len(widths) {
+				continue
+			}
+			if n := Width(cell); n > widths[i] {
+				widths[i] = min(n, d.width)
+			}
+		}
+	}
+	return widths
 }
 
 // fit decides which columns are drawn at this width.

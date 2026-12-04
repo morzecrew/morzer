@@ -344,6 +344,27 @@ func TestASandboxAndAWrongClockAreVisible(t *testing.T) {
 	assert.Contains(t, out, "need attention")
 }
 
+// A stale row says so once, at every width.
+//
+// The stale mark lives in the published column, and a narrow terminal hides
+// it. The health a stale row shows is the last one it reported, so without the
+// mark it reads as current (RFC 0073 §5.5, T16), and the footer's threshold
+// does not say which row crossed it. Down to widths that cut the health cell.
+func TestAStaleRowSaysSoAtEveryWidth(t *testing.T) {
+	hidden := false
+	for width := 21; width <= 160; width++ {
+		out := render(t, width, fleetMixed())
+		hidden = hidden || strings.Contains(out, "published hidden")
+
+		assert.Equalf(t, 1, strings.Count(fleetLine(t, out, "gamma"), "(stale)"),
+			"the stale row's mark at %d columns:\n%s", width, out)
+		for _, fresh := range []string{"acme", "beta", "sandbox", "delta"} {
+			assert.NotContainsf(t, fleetLine(t, out, fresh), "stale", "%s at %d", fresh, width)
+		}
+	}
+	require.True(t, hidden, "no width hid the published column, so this tests nothing")
+}
+
 // An empty target says so rather than printing a bare table.
 func TestAnEmptyFleetSaysSo(t *testing.T) {
 	out := render(t, 100, views.Fleet{
