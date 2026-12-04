@@ -27,9 +27,10 @@ const inspectNetworkContainers = `{{.Name}}{{range .Containers}}	{{.Name}}{{end}
 // Compose re-creates a network whose declared definition differs from the
 // live one, and the daemon refuses to remove a network a container of another
 // project is on, after Compose may have re-created others. Which networks
-// differ is Compose's own comparison, so Compose is asked: a dry run of the
-// same up names each network it would remove, and touches nothing. Measured
-// with Docker 29.7.2 and Compose 5.5.1 (logs/network-change.md, step 0).
+// differ is Compose's own comparison, so Compose is asked: a dry run names
+// each network it would remove, and touches nothing. Measured with Docker
+// 29.7.2 and Compose 5.5.1 (logs/network-change.md, step 0), and Compose 5.7.1
+// (logs/network-shared.md).
 func (r *Runtime) NetworkAttachments(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]ports.NetworkAttachment, error) {
@@ -117,12 +118,19 @@ func (r *Runtime) NetworkAttachments(
 }
 
 // recreating is the services an up of services brings up and the networks it
-// re-creates. Compose stops only the services an up names before removing a
-// network whose definition differs, so another service on it keeps it in use
-// and the removal fails every time (#476, logs/network-shared.md, step 0):
-// while the dry run of the up re-creates a network another service declares,
-// that service is added and the dry run asked again. Named none, the up is of
-// the whole project and needs no widening.
+// re-creates. Compose up to 5.6 stops only the services an up names before
+// removing a network whose definition differs, so another service on it keeps
+// it in use and the removal fails every time (#476, logs/network-shared.md,
+// step 0). Compose 5.7 leaves such a network as it is, with a warning, and the
+// up succeeds without the change. Either way, every service on a network the
+// up re-creates is added, until none is. Named none, the up is of the whole
+// project and needs no widening.
+//
+// So the dry run names every service on a network, and those named: Compose
+// 5.7's dry run of the named ones alone does not name a network another
+// service is on. Which of its networks are the up's is what `compose config`
+// resolves for the services: those named, what they depend on, and one behind
+// a profile, which naming it activates.
 func (r *Runtime) recreating(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]string, []string, error) {
@@ -131,43 +139,71 @@ func (r *Runtime) recreating(
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var declared map[string][]string
+	all := services
+	if len(services) > 0 {
+		var err error
+		if declared, err = r.configNetworks(ctx, cfg); err != nil {
+			return services, nil, err
+		}
+		all = slices.Sorted(maps.Keys(declared))
+		for _, s := range services {
+			if !slices.Contains(all, s) {
+				all = append(all, s)
+			}
+		}
+	}
+	cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), all...)...)
+	cmd.OnLine = nil
+	// Read from 2.36; an older Compose prints plain lines, which are read too.
+	cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
+	res, err := r.runner.Run(ctx, cmd)
+	if err != nil {
+		return services, nil, wrapExit(err, "cannot tell which networks the start would re-create", "")
+	}
+	networks := removedNetworks(res.Stderr)
+	if len(networks) == 0 || len(services) == 0 {
+		return services, networks, nil
+	}
 	for {
-		cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), services...)...)
-		cmd.OnLine = nil
-		// Read from 2.36; an older Compose prints plain lines, which are read too.
-		cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
-		res, err := r.runner.Run(ctx, cmd)
+		selected, err := r.configNetworks(ctx, cfg, services...)
 		if err != nil {
-			return services, nil, wrapExit(err, "cannot tell which networks the start would re-create", "")
+			return services, nil, err
 		}
-		networks := removedNetworks(res.Stderr)
-		if len(networks) == 0 || len(services) == 0 {
-			return services, networks, nil
+		var on []string
+		for _, ns := range selected {
+			on = append(on, ns...)
 		}
-		if declared == nil {
-			cmd := r.command(cfg, time.Minute, r.args(cfg, "config", "--format", "json")...)
-			cmd.OnLine = nil
-			res, err := r.runner.Run(ctx, cmd)
-			if err != nil {
-				return services, nil, wrapExit(err, "cannot read which services share a network the start would re-create", "")
-			}
-			if declared = declaredNetworks(res.Stdout); declared == nil {
-				return services, nil, domain.RuntimeError(nil,
-					"cannot read which services share a network the start would re-create: `compose config` printed no configuration")
-			}
-		}
+		ours := slices.DeleteFunc(slices.Clone(networks), func(n string) bool { return !slices.Contains(on, n) })
 		added := false
 		for _, service := range slices.Sorted(maps.Keys(declared)) {
-			on := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(networks, n) })
-			if on && !slices.Contains(services, service) {
+			shares := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(ours, n) })
+			if shares && !slices.Contains(services, service) {
 				services = append(services, service)
 				added = true
 			}
 		}
 		if !added {
-			return services, networks, nil
+			return services, ours, nil
 		}
 	}
+}
+
+// configNetworks is each service's networks as `compose config` resolves them:
+// of the services named and what they depend on or, named none, of every
+// service the project starts.
+func (r *Runtime) configNetworks(ctx context.Context, cfg ports.RuntimeConfig, services ...string) (map[string][]string, error) {
+	cmd := r.command(cfg, time.Minute, append(r.args(cfg, "config", "--format", "json"), services...)...)
+	cmd.OnLine = nil
+	res, err := r.runner.Run(ctx, cmd)
+	if err != nil {
+		return nil, wrapExit(err, "cannot read which services share a network the start would re-create", "")
+	}
+	declared := declaredNetworks(res.Stdout)
+	if declared == nil {
+		return nil, domain.RuntimeError(nil,
+			"cannot read which services share a network the start would re-create: `compose config` printed no configuration")
+	}
+	return declared, nil
 }
 
 // removedNetworks reads the networks a dry run's progress says it removes, in

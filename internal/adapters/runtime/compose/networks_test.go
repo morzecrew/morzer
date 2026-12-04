@@ -16,6 +16,7 @@ import (
 // networks change their MTU while a container of no project is on one of them
 // (logs/network-change.md, step 0): the dry run's progress on stderr, one line
 // per network from `network inspect`, and the project's own containers.
+// Compose 5.7.1 prints a network's progress the same way.
 const dryRunTwoNetworks = `{"id":"Container demo-edge-1","status":"Working","text":"Stopping"}
 {"id":"Network demo_edge","status":"Working","text":"Removing"}
 {"id":"Network demo_edge","status":"Done","text":"Removed"}
@@ -39,8 +40,10 @@ func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 	if len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("attachments = %+v, want only the guest on demo_edge", got)
 	}
-	// The same up, dry: the services named, and nothing started.
-	if !runner.Ran("--project-name demo") || !runner.Ran("--dry-run up --detach gate edge") {
+	// The same up, dry, naming every service on a network: Compose 5.7's dry
+	// run of gate and edge alone names no network another service is on. And
+	// nothing started.
+	if !runner.Ran("--project-name demo") || !runner.Ran("--dry-run up --detach edge gate plain") {
 		t.Errorf("the dry run was not of this up:\n%s", runner.CommandLines())
 	}
 	if !runner.Ran("network inspect --format") || !runner.Ran("demo_edge demo_egress") {
@@ -218,6 +221,9 @@ const (
 		"plain\tFalse\t/demo-plain-1\n"
 )
 
+// What `compose config gate` prints for the same project: gate alone.
+const gateConfig = `{"services":{"gate":{"networks":{"egress":null}}},"networks":{"egress":{"name":"demo_egress"}}}`
+
 func scriptReconnect(networks string) (*compose.Runtime, *fakes.Scripted) {
 	r, runner := newRuntime()
 	runner.OnOutput("ps --all --quiet", "aaa\nbbb\nccc\nddd\neee\n")
@@ -337,7 +343,7 @@ func TestUpWithoutReconnectConnectsNothing(t *testing.T) {
 // re-creates (#476).
 func TestUpWidensToEveryServiceOnANetworkItReCreates(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach gate", exec.Result{Stderr: `{"id":"Network demo_egress","text":"Removed"}` + "\n"})
+	runner.On("--dry-run up --detach", exec.Result{Stderr: `{"id":"Network demo_egress","text":"Removed"}` + "\n"})
 	runner.OnOutput("config --format json", reconnectConfig)
 
 	err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true, Wait: true})
@@ -356,8 +362,11 @@ func TestUpWidensToEveryServiceOnANetworkItReCreates(t *testing.T) {
 // with services of its own.
 func TestUpWidensUntilNoServiceIsAdded(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach gate edge", exec.Result{Stderr: " Network demo_egress Removed \n Network demo_edge Removed \n"})
-	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.On("--dry-run up --detach", exec.Result{Stderr: " Network demo_egress Removed \n Network demo_edge Removed \n"})
+	runner.OnOutput("config --format json gate edge", `{"services":{"gate":{"networks":{"egress":null}},`+
+		`"edge":{"networks":{"edge":null,"egress":null}}},`+
+		`"networks":{"egress":{"name":"demo_egress"},"edge":{"name":"demo_edge"}}}`)
+	runner.OnOutput("config --format json gate", gateConfig)
 	runner.OnOutput("config --format json", `{"services":{"gate":{"networks":{"egress":null}},`+
 		`"edge":{"networks":{"edge":null,"egress":null}},"side":{"networks":{"edge":null}}},`+
 		`"networks":{"egress":{"name":"demo_egress"},"edge":{"name":"demo_edge"}}}`)
@@ -367,6 +376,57 @@ func TestUpWidensUntilNoServiceIsAdded(t *testing.T) {
 	}
 	if !runner.Ran("up --detach --force-recreate gate edge side") {
 		t.Errorf("the up left out a service on a network it re-creates:\n%s", runner.CommandLines())
+	}
+}
+
+// The dry run names every service, so it names networks the services named
+// are not on: those bring in nothing, and are not the up's to re-create.
+func TestUpLeavesOutANetworkNoServiceNamedIsOn(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach edge gate plain", exec.Result{Stderr: " Network demo_edge Removed \n"})
+	runner.OnOutput("config --format json gate", gateConfig)
+	runner.OnOutput("config --format json", reconnectConfig)
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate") || runner.Ran("--force-recreate gate edge") {
+		t.Errorf("want the up of gate alone:\n%s", runner.CommandLines())
+	}
+	got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"})
+	if err != nil || len(got) != 0 || runner.Ran("network inspect") {
+		t.Errorf("attachments = %+v, %v; want none and no network inspected:\n%s", got, err, runner.CommandLines())
+	}
+}
+
+// An up brings up what the services named depend on, and one behind a profile
+// when it is named: `compose config` of the services says which networks are
+// theirs. The dry run names the one behind the profile, which the whole
+// project's leaves out (logs/network-shared.md, Compose 5.7).
+func TestUpWidensForWhatTheServicesNamedDependOn(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach db gate other job", exec.Result{Stderr: " Network demo_data Removed \n Network demo_jobs Removed \n"})
+	runner.OnOutput("config --format json gate job", `{"services":{"gate":{"networks":{"egress":null}},`+
+		`"db":{"networks":{"data":null}},"job":{"networks":{"jobs":null}}},`+
+		`"networks":{"egress":{"name":"demo_egress"},"data":{"name":"demo_data"},"jobs":{"name":"demo_jobs"}}}`)
+	runner.OnOutput("config --format json", `{"services":{"gate":{"networks":{"egress":null}},`+
+		`"db":{"networks":{"data":null}},"other":{"networks":{"data":null}}},`+
+		`"networks":{"egress":{"name":"demo_egress"},"data":{"name":"demo_data"}}}`)
+	runner.OnOutput("network inspect", "demo_data\tdemo-db-1\tdemo-other-1\ndemo_jobs\tguest\n")
+	runner.OnOutput("ps --all", "demo-db-1\ndemo-other-1\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate", "job"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate job db other") {
+		t.Errorf("the up left out a service on the network of what gate depends on:\n%s", runner.CommandLines())
+	}
+	got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate", "job"})
+	if err != nil || len(got) != 1 || got[0] != (ports.NetworkAttachment{Network: "demo_jobs", Container: "guest"}) {
+		t.Errorf("attachments = %+v, %v; want the guest on demo_jobs:\n%s", got, err, runner.CommandLines())
+	}
+	if !runner.Ran("demo_data demo_jobs") {
+		t.Errorf("the networks of what the up brings up were not inspected:\n%s", runner.CommandLines())
 	}
 }
 
@@ -388,7 +448,7 @@ func TestUpWithAFailedDryRunStartsWhatItWasNamed(t *testing.T) {
 // network, so it is not taken for one that adds none.
 func TestAnUnreadableConfigurationIsNoAnswer(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.On("--dry-run up --detach", exec.Result{Stderr: " Network demo_egress Removed \n"})
 	runner.OnExit("config --format json", 1, "yaml: line 3: did not find expected key")
 
 	if _, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err == nil {
@@ -419,8 +479,9 @@ func TestUpOfTheWholeProjectRunsNoDryRun(t *testing.T) {
 // service brought in uses, with another project's container on it.
 func TestNetworkAttachmentsSeesWhatTheWidenedUpReCreates(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach gate edge", exec.Result{Stderr: " Network demo_egress Removed \n Network demo_edge Removed \n"})
-	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.On("--dry-run up --detach", exec.Result{Stderr: " Network demo_egress Removed \n Network demo_edge Removed \n"})
+	runner.OnOutput("config --format json gate edge", reconnectConfig)
+	runner.OnOutput("config --format json gate", gateConfig)
 	runner.OnOutput("config --format json", reconnectConfig)
 	runner.OnOutput("network inspect", "demo_egress\tdemo-edge-1\tdemo-gate-1\ndemo_edge\tguest\tdemo-edge-1\n")
 	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\n")
@@ -441,7 +502,7 @@ func TestNetworkAttachmentsSeesWhatTheWidenedUpReCreates(t *testing.T) {
 // change may have left off the network as well.
 func TestUpReconnectsTheServicesItBringsIn(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.On("--dry-run up --detach", exec.Result{Stderr: " Network demo_egress Removed \n"})
 	runner.OnOutput("ps --all --quiet", "aaa\nbbb\n")
 	runner.OnOutput("container inspect", "gate\tFalse\t/demo-gate-1\tdemo_egress\nedge\tFalse\t/demo-edge-1\tdemo_edge\n")
 	runner.OnOutput("config --format json", reconnectConfig)
