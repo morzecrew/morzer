@@ -135,8 +135,10 @@ type observation struct {
 	tried   time.Time
 	pending bool
 	slot    int
-	// bound is how long the read in flight was given.
+	// bound is how long the read in flight was given, and asked how many
+	// commands had been handed the terminal when it was asked for.
 	bound time.Duration
+	asked int
 }
 
 type panelKey struct {
@@ -165,8 +167,11 @@ type consoleModel struct {
 	selected string
 	chosen   bool
 	gen      int
-	selCtx   context.Context
-	selStop  context.CancelFunc
+	// handovers counts commands handed the terminal: a read asked for
+	// before one is dropped when it lands, and read again.
+	handovers int
+	selCtx    context.Context
+	selStop   context.CancelFunc
 
 	panel panelKind
 	// panelFoc is which pane the keys move, and on a narrow terminal the
@@ -251,7 +256,7 @@ func (m *consoleModel) start(o *observation, bound time.Duration, read func(slot
 	m.nextSlot++
 	slot := m.nextSlot
 	m.slots[slot] = true
-	o.pending, o.tried, o.slot, o.bound = true, m.now(), slot, bound
+	o.pending, o.tried, o.slot, o.bound, o.asked = true, m.now(), slot, bound, m.handovers
 	return tea.Batch(
 		func() tea.Msg { return read(slot) },
 		tea.Tick(bound+consoleGrace, func(time.Time) tea.Msg { return slotExpiredMsg(slot) }),
@@ -392,6 +397,10 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case inventoryMsg:
 		delete(m.slots, msg.slot)
 		m.inventory.pending = false
+		if m.inventory.asked != m.handovers {
+			// Asked before a command the console handed over.
+			return m, nil
+		}
 		if msg.err != nil {
 			m.inventory.err = msg.err
 			return m, nil
@@ -412,11 +421,12 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		delete(m.slots, msg.slot)
 		o := m.observation(msg.key)
 		o.pending = false
-		if msg.gen != m.gen {
-			// Read for an installation no longer selected. Its answer
-			// may be stale by the time it is looked at again, and it
-			// was asked under a cancelled context. A panel it left
-			// with nothing read is unread again, not `reading…`.
+		if msg.gen != m.gen || o.asked != m.handovers {
+			// Read for an installation no longer selected, under a
+			// cancelled context, or before a command the console
+			// handed over: either answer may be stale by the time it is
+			// looked at. A panel it left with nothing read is unread
+			// again, not `reading…`.
 			if o.value == nil && o.err == nil {
 				o.tried = time.Time{}
 			}
