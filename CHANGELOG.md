@@ -92,6 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed, where the action's lines name it, and reviews again. Anywhere else
   it does nothing; before, it opened the action again from its menu, so a
   stray key threw away a review that had passed (RFC 0073 P3).
+- A table written to a pipe or a file carries every cell whole. A cell longer
+  than 100 characters, such as the problem `fleet ls` reports for a row, was
+  cut there to its first 97 and `...`, so a script reading the table got part
+  of the error. On a terminal a long cell is still cut to fit.
 
 ## [0.21.0] - 2026-12-02
 

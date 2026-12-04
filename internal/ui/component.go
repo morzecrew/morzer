@@ -319,11 +319,15 @@ func (d *Doc) Hides(indent int, tbl Table, column int) bool {
 // Seeded from the headers only when they are drawn. A suppressed header still
 // setting the column width is how `ok` ended up padded to the six columns of a
 // RESULT nobody could see.
-// No single column may be wider than the measure. A table may exceed the
-// measure in total -- one carrying a digest and a path legitimately needs 130
-// columns -- but one cell that does is not a wide table, it is a paragraph in a
-// column: an unreachable target's error is a sentence, and left whole it makes
-// one row as long as the report.
+//
+// On a screen, no single column may be wider than the measure. A table may
+// exceed the measure in total -- one carrying a digest and a path legitimately
+// needs 130 columns -- but one cell that does is not a wide table, it is a
+// paragraph in a column: an unreachable target's error is a sentence, and
+// counted whole it hides the columns that would fit beside it once it is cut.
+// A pipe has no screen to fit, and nothing there drops or shrinks a column
+// either, so it is the one place where nothing is truncated: a script reading
+// the table gets the whole sentence, not its first hundred characters.
 func (d *Doc) widths(tbl Table) []int {
 	widths := make([]int, len(tbl.Columns))
 	if !tbl.NoHeader {
@@ -337,7 +341,10 @@ func (d *Doc) widths(tbl Table) []int {
 				continue
 			}
 			if n := Width(cell); n > widths[i] {
-				widths[i] = min(n, d.width)
+				if d.screen.Known {
+					n = min(n, d.width)
+				}
+				widths[i] = n
 			}
 		}
 	}

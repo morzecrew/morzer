@@ -194,8 +194,9 @@ func TerminalWidth() int { return CurrentScreen().Width }
 // fallbackWidth is what a view assumes when nothing reported a width.
 //
 // Only the measure uses it. Nothing may *degrade* against it -- see Screen.Known
-// -- because a guessed width that drops a table column loses information in a
-// pipe, which is the one place where nothing was ever going to be truncated.
+// -- because a guessed width that drops a table column or cuts a cell loses
+// information in a pipe, which is the one place where nothing was ever going to
+// be truncated.
 const fallbackWidth = 100
 
 // atoiSafe parses a width, answering 0 for anything that is not a plain
