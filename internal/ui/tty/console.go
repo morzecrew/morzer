@@ -587,6 +587,11 @@ func (m *consoleModel) panelLines(width int) []string {
 	var row string
 	for i, name := range panelNames {
 		label := fmt.Sprintf("%d %s", i+1, name)
+		if panelKind(i) == m.panel {
+			// Bracketed as well as highlighted: with colour off, the
+			// brackets are what says which panel this is (§5.6).
+			label = "[" + label + "]"
+		}
 		if row != "" && ui.Width(row)+2+ui.Width(label) > width {
 			lines, row = append(lines, row), ""
 		}

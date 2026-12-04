@@ -777,3 +777,14 @@ func TestDoctorsReadRunsAgainstItsOwnBound(t *testing.T) {
 		assert.Contains(t, shown(m), "no answer in 2m10s")
 	})
 }
+
+// The panel shown is marked among the tabs, and not by colour alone (§5.6):
+// with colour off, a highlighted tab reads as every other.
+func TestTheTabShownIsMarkedWithoutColour(t *testing.T) {
+	m := newTestConsole(t, 120, 30, theme.New(false, false))
+	listed(m, entries("demo"), nil)
+	m.key("7")
+	s := m.View()
+	assert.Contains(t, s, "[7 Doctor]")
+	assert.NotContains(t, s, "[1 Overview]")
+}
