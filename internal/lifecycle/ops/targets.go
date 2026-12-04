@@ -672,10 +672,10 @@ func TargetSet(ctx context.Context, d *Deps, opts TargetSetOptions) (Result, err
 	switch {
 	case opts.NoProxy && (len(opts.Proxies) > 0 || len(opts.ProxyCredentials) > 0):
 		return Result{}, domain.Usage("--no-proxy is refused beside --proxy and --proxy-credentials").
-			WithHint("give --no-proxy alone to reach the target directly, or --proxy once per proxy")
+			WithHint("give --no-proxy alone to drop the target's proxies, or --proxy once per proxy")
 	case !opts.NoProxy && len(opts.Proxies) == 0 && len(opts.ProxyCredentials) == 0:
 		return Result{}, domain.Usage("nothing to change").
-			WithHint("name the new proxies with --proxy, or reach the target directly with --no-proxy")
+			WithHint("name the new proxies with --proxy, or drop them with --no-proxy")
 	}
 
 	inst, err := d.loadInstallation(ctx)

@@ -406,6 +406,9 @@ func TestTargetSetRefusesWhatAddRefuses(t *testing.T) {
 		_, err := ops.TargetSet(ctx, h.Deps, c.opts)
 		require.Error(t, err, name)
 		assert.Contains(t, domain.AsError(err).Message, c.want, name)
+		// --no-proxy leaves the target to HTTPS_PROXY where it is set (RFC
+		// 0072 decision 11), so no remedy may call that route direct.
+		assert.NotContains(t, domain.AsError(err).Hint, "directly", name)
 		assert.Equal(t, before, savedTargets(t, h), name)
 	}
 
