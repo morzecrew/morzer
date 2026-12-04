@@ -255,3 +255,51 @@ proposal: ASSUMED — refines step 0's widening: one dry run names every service
   it, and a mutant that took it for no networks stayed green before.
 
 **Drift count: 0.**
+
+## F4, the dry run of the linked services, 2026-12-04
+
+Ruled on 2026-12-04: build the follow-up from round 2 of the review of #527.
+Docker client 29.9.3, daemon 29.7.2, Compose 5.7.1 and 5.1.3. A throwaway
+project: `gate` on `egress`, `edge` on `edge` and `egress`, `backup` on
+`side` with an external volume that does not exist; `gate` and `edge` up at
+MTU 1400, then 1450.
+
+- **`compose config` reads the project** on both: it does not look for the
+  volume.
+- **The dry run naming all three fails** on both, `external volume "…" not
+  found`; 5.1.3 has already named `edge` and `egress` removed by then.
+- **The dry run of `gate` alone** names `egress` removed on 5.1.3, and on
+  5.7.1 only warns that `edge` still uses it: the fallback from the review
+  of #527 leaves the change unapplied there.
+- **The dry run of `edge gate`** names `edge` and `egress` removed on both.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T11:43:51Z
+attempt: 1
+claim: a dry run naming every service fails on a service the start does not touch and cannot start, and on Compose 5.7 the fallback to the dry run of the services named does not name a network another service shares; the services that matter are only those linked to the ones named
+evidence: test/suite/network_change_docker_test.go:259-272
+action: decided
+proposal: ASSUMED — refines the Compose 5.7 entry: the dry run names the services linked to those named, being what `compose config` resolves for the linked services so far and every service declaring one of their networks, until none is added; the dry run of the services named stays the fallback for a linked service that fails it
+```
+
+## Built, F4
+
+- `recreating` finds the linked services with the same loop that widens the
+  up, given every network rather than only those the dry run re-creates;
+  one helper, `widen`, runs both.
+- Red first: `TestAChangeNamingOneServiceGetsPastAServiceItIsNotLinkedTo`
+  failed against Compose 5.7.1 (`egress` 1400 for 1450) and
+  `TestADryRunNamesOnlyTheServicesLinkedToThoseNamed` failed. Every network
+  test in `test/suite` passes against 5.7.1 and 5.1.3; the new docker test
+  passed against 5.1.3 before, through the fallback.
+- Nine sabotage runs, each compiling and each red: no linking, every service
+  named again, no fallback, the fallback naming the linked services, every
+  network kept or returned, the keep filter ignored, a single round, and the
+  cut ignored. The fallback naming the linked services in another order first
+  stayed green, since the fake took it for the dry run of `gate`; the test
+  now refuses a dry run naming `edge` after the failed one.
+
+**Drift count: 0.**
