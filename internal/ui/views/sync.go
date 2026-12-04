@@ -8,6 +8,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/release"
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
@@ -27,7 +28,13 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 	if r.Enabled {
 		state = "enabled"
 	}
-	line := func(label, value string) { fmt.Fprintf(w, "%-12s %s\n", label+":", value) }
+	// Every value is written here. A refusal's text comes from outside -- a
+	// document's value, a remote's or git's error -- so what a terminal acts
+	// on rather than prints is dropped, as the console's clean drops it.
+	put := func(label, value string) {
+		fmt.Fprintf(w, "%-12s %s\n", label, release.StripTerminalControls(value))
+	}
+	line := func(label, value string) { put(label+":", value) }
 	line("sync", state)
 	if r.Target != "" {
 		line("target", r.Target)
@@ -68,7 +75,7 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 		}
 		line("refused", value)
 		if f.Message != "" {
-			fmt.Fprintf(w, "%-12s %s\n", "", f.Message)
+			put("", f.Message)
 		}
 	}
 	if f := r.LastFetch; f != nil {
@@ -83,7 +90,7 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 	if rel := r.Release; rel != nil {
 		line("release", fmt.Sprintf("document %d at %s: %s", rel.Serial, at(rel.At), rel.Describe()))
 		if rel.Message != "" {
-			fmt.Fprintf(w, "%-12s %s\n", "", rel.Message)
+			put("", rel.Message)
 		}
 	}
 }
