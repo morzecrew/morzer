@@ -51,10 +51,8 @@ func TestAConfigScopeKeepsItsRowWhenTheMachineCannotBeListed(t *testing.T) {
 func TestNoReadSwapsTheDependenciesOnceTheConsoleIsClosed(t *testing.T) {
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	paths, err := app.resolvePaths(t.Context())
-	require.NoError(t, err)
 	logger, redactor := logging.New(logging.Options{})
-	require.NoError(t, app.wireAt(t.Context(), paths, events.NewBus(), redactor, logger))
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
 	c := newConsoleScopes(app)
 
 	done := make(chan struct{})
@@ -69,7 +67,7 @@ func TestNoReadSwapsTheDependenciesOnceTheConsoleIsClosed(t *testing.T) {
 	<-done
 	assert.Same(t, deps, app.Deps)
 
-	_, err = c.scope(t.Context(), "demo", true)
+	_, err := c.scope(t.Context(), "demo", true)
 	assert.ErrorIs(t, err, context.Canceled)
 	_, err = c.backupEngine(t.Context(), &consoleScope{deps: deps})
 	assert.ErrorIs(t, err, context.Canceled)
