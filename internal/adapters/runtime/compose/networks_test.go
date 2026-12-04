@@ -507,6 +507,19 @@ func TestAnUnreadableConfigurationIsNoAnswer(t *testing.T) {
 	}
 }
 
+// The configuration of the services as widened so far is read too, and one
+// it cannot read is no answer either.
+func TestAnUnreadableConfigurationOfTheServicesIsNoAnswer(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.OnExit("config --format json gate", 1, "service \"gate\" has neither an image nor a build context")
+	runner.OnOutput("config --format json", reconnectConfig)
+
+	if _, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err == nil {
+		t.Fatalf("the check answered without the services' configuration:\n%s", runner.CommandLines())
+	}
+}
+
 // The whole project already names every service.
 func TestUpOfTheWholeProjectRunsNoDryRun(t *testing.T) {
 	r, runner := newRuntime()
