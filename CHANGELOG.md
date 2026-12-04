@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `morzer tui` opens a console that lists every installation on the machine
+  and shows the selected one's status, releases, backups and history, each
+  read again on its own and marked with when it was read. It observes and
+  never acts: it takes no lock, writes nothing and shows no secret. It needs
+  an interactive terminal (RFC 0073).
 - `sync.target` can name a private git repository, `git+https://` or
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so
@@ -39,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first `apply`. Left empty, nothing is created. A name the release does not
   declare is still refused, and the hint says `secret set` takes a piped
   multi-line value.
+  
+### Fixed
+
+- The help and docs for `morzer shell` now say that under `sudo` it is root's
+  shell by default: `sudo` sets `SHELL` and `HOME` from root's account unless
+  its policy keeps them, so the shell reads root's rc files and none of yours.
+  `sudo --preserve-env=HOME,SHELL morzer shell <product>` starts the shell
+  your `SHELL` names where your sudo policy allows it, at a cost the docs
+  spell out: root then runs your rc files, with any `PATH` they set, and uses
+  your Docker configuration. The command itself is unchanged.
 
 ## [0.21.0] - 2026-12-02
 

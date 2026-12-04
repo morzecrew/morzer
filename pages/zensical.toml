@@ -52,6 +52,7 @@ nav = [
         "operating/notifications.md",
         "operating/monitoring-with-prometheus.md",
         "operating/looking-inside.md",
+        "operating/the-console.md",
         "operating/asking-for-help.md",
         "operating/several-installations.md",
         "operating/running-as-your-own-user.md",

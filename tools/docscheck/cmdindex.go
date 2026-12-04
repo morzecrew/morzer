@@ -55,6 +55,7 @@ var referencePage = map[string]string{
 	"init":         "reference/commands.md",
 	"apply":        "reference/commands.md",
 	"status":       "reference/commands.md",
+	"tui":          "reference/commands.md",
 	"update":       "reference/commands.md",
 	"rollback":     "reference/commands.md",
 	"stop":         "reference/commands.md",
