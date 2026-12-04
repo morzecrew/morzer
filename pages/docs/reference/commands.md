@@ -485,12 +485,19 @@ instead.
 ## tui
 
 Opens a console that lists every installation on the machine and shows the
-selected one's status, releases, backups and history, each read again on its own
-and marked with when it was read. It takes no flags of its own; `--product` or
+selected one's status, releases, backups, history, services, configuration and
+sync, each read again on its own and marked with when it was read, and its logs
+and `doctor` when asked for with `r`. Its `doctor` leaves out the checks that
+reach the release source, a backup target or the manager feed, and names them.
+It takes no flags of its own; `--product` or
 `--config` selects the installation shown first. See
 [The console](../operating/the-console.md).
 
-It observes and never acts, and takes no lock. It needs an interactive terminal:
+Its reads take no lock and write nothing. `a` runs a backup, a restart, an
+update to a release the installation holds or a rollback to one it kept, after
+showing the command's own `--dry-run`: the command as typed, with the console's
+`--root` and `--config` or `--product` and no override flag. The console's exit
+is its own, not the command's. It needs an interactive terminal:
 under `--json`, `--plain`, `CI` or `TERM=dumb` it exits 2 and names the commands
 that print the same reports.
 

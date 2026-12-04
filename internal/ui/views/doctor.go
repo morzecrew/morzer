@@ -57,6 +57,14 @@ func DoctorDoc(d *ui.Doc, report ops.DoctorReport) *ui.Doc {
 func doctorDoc(d *ui.Doc, report ops.DoctorReport, verbose bool) *ui.Doc {
 	t := d.Theme()
 
+	// Only from the console's doctor, which leaves out what reaches off the
+	// machine, and first: a check it did not run must not read as one that
+	// passed, nor be found only by scrolling past those that did.
+	if len(report.NotRun) > 0 {
+		d.Text(2, "%s", t.Dim("not run here: "+strings.Join(report.NotRun, ", ")+"; `morzer doctor` runs them"))
+		d.Blank()
+	}
+
 	groups := ui.GroupChecks(report.Results)
 	label := 0
 	for _, g := range groups {

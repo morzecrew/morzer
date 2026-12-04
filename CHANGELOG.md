@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read again on its own and marked with when it was read. It observes and
   never acts: it takes no lock, writes nothing and shows no secret. It needs
   an interactive terminal (RFC 0073).
+- The console also shows the selected installation's services, configuration
+  and sync, and its logs and `doctor` when asked for, with `r` on their panel.
+  Its `doctor` leaves out the checks that reach the release source, a backup
+  target, the object store or the manager feed, and names them; its logs are
+  scrubbed, and not shown when they cannot be (RFC 0073 P2).
+- The console can run a backup, a restart, an update to a release the
+  installation holds or a rollback to one it kept: `a` shows the command's own
+  dry run, and `y` hands the terminal to the command, run as typed, with no
+  override flag (RFC 0073 P3).
 - `sync.target` can name a private git repository, `git+https://` or
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so

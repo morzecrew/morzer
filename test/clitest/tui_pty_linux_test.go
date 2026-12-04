@@ -53,6 +53,22 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 		console.press(t, key)
 	}
 	console.waitFor(t, "newest first")
+	// P2's: services, configuration and sync on sight, then the logs and
+	// doctor, each asked for (T11).
+	for key, want := range map[string]string{"5": "nothing is running", "8": "@@ ", "9": "interval:    15m0s"} {
+		console.press(t, key)
+		console.waitFor(t, want)
+	}
+	// Tall enough for the whole configuration panel: the drift, the
+	// parameters and the settings.
+	console.waitFor(t, "log_level", "SETTING")
+	console.press(t, "6")
+	console.press(t, "r")
+	console.waitFor(t, "no lines in the log")
+	console.press(t, "7")
+	console.press(t, "r")
+	console.await(t, time.Minute, "not run here: release.update-available")
+	console.press(t, "1")
 	console.press(t, "j")
 	console.press(t, "\r")
 	console.waitFor(t, sandboxID)
@@ -184,6 +200,10 @@ type consoleRun struct {
 	mu     sync.Mutex
 	out    bytes.Buffer
 	done   chan int
+	// pid is the console's process, when it runs in one of its own.
+	pid int
+	// pressed is how much had been read when a key was last pressed.
+	pressed int
 }
 
 func openConsole(t *testing.T, root string, args ...string) *consoleRun {
@@ -199,7 +219,7 @@ func openConsoleReading(t *testing.T, in io.Reader, root string, args ...string)
 	if in == nil {
 		in = slave
 	}
-	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 120}))
+	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 120, Col: 120}))
 
 	// A terminal an operator has: nothing here may say "do not draw".
 	t.Setenv("TERM", "xterm-256color")
@@ -237,7 +257,35 @@ func (c *consoleRun) output() string {
 
 func (c *consoleRun) waitFor(t *testing.T, want ...string) {
 	t.Helper()
+	c.await(t, 10*time.Second, want...)
+}
+
+// waitForNew is waitFor in what was drawn since the last key, for a screen
+// that shows the same words twice.
+func (c *consoleRun) waitForNew(t *testing.T, want ...string) {
+	t.Helper()
+	c.mu.Lock()
+	from := c.pressed
+	c.mu.Unlock()
 	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		out := c.output()[from:]
+		found := true
+		for _, w := range want {
+			found = found && strings.Contains(out, w)
+		}
+		if found {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("after the last key the console never showed %q; it showed:\n%s", want, c.output()[from:])
+}
+
+// await is waitFor for a read given longer than ten seconds: doctor's.
+func (c *consoleRun) await(t *testing.T, within time.Duration, want ...string) {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
 		out := c.output()
 		found := true
@@ -254,6 +302,9 @@ func (c *consoleRun) waitFor(t *testing.T, want ...string) {
 
 func (c *consoleRun) press(t *testing.T, key string) {
 	t.Helper()
+	c.mu.Lock()
+	c.pressed = c.out.Len()
+	c.mu.Unlock()
 	_, err := c.master.Write([]byte(key))
 	require.NoError(t, err)
 	time.Sleep(100 * time.Millisecond)

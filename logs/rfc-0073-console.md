@@ -235,3 +235,343 @@ The other fixes from the review follow the RFC, so none is a departure:
 
 Left as it is: the low-contrast reading of `Dim` is the theme's light-palette
 grey (`theme.go:97`), shared by every view; the console uses it as they do.
+
+## P2 plan, 2026-12-04
+
+On branch `rfc-0073-p2` from `main` at `f2cbb6fe` (#518, P1), executing §12's
+P2: services and logs, `doctor` on request, configuration and sync, still with
+no write path (decision 4). Exit: T05, T06, T09–T11.
+
+| File | Change | Rows |
+|---|---|---|
+| `internal/lifecycle/ops/doctor.go` | `LocalDoctor`: `doctor` without the checks that reach the release source, a backup target, the object store or the manager feed, or write a probe; `DoctorReport.NotRun` names them, and the CLI never sets it. | 4, 24, §5.5 |
+| `internal/lifecycle/ops/inspect.go` | `LogTail`: the last lines of each service, scrubbed and not followed; refused when the scrubber is not armed. | 10, §5.4 |
+| `internal/ui/views/doctor.go` | One line naming what was not run, and `morzer doctor`, only when set. | 20 |
+| `internal/ui/views/sync.go`, `internal/cli/sync.go` | `sync status`'s printer becomes the registered view of its report; the command renders through it, byte for byte as before. | 20 |
+| `internal/ui/tty/console.go` | Panels 5–9: services, logs, doctor, configuration, sync. Logs and doctor run only on `r` with the panel shown; doctor's read is bounded at two minutes; a panel may stack several reports; the tabs wrap. | 4, 7, 20, 23 |
+| `internal/cli/tui.go` | The five reads, through each product's captured scope. | 5, 24 |
+| Tests | Model tests for T06 on each new panel, T11 and the layout; the ops-level T05 with every P2 read against ports that refuse writes, and a release source, target, object store, feed and notifier that panic if called; the scrubbed log tail and its refusal (T09); the PTY test opens all nine panels, runs doctor and the logs, and compares the tree (T05, T09). | 17, §6 |
+| Docs | `the-console.md`, the `tui` entry, the changelog. | §7 |
+
+What the questions asked before building found:
+
+- **`doctor` reaches four of decision 24's ports**: the release source
+  (`release.update-available`, through `CheckForUpdate`), the manager feed
+  (`manager.version`), backup targets (`backup.target-reachable`,
+  `backup.target-freshness`) and the object store
+  (`backup.attestations-pushed`, `network.sync_repository`). It calls no
+  notifier: only the scheduled run sends the outbox and notifies.
+  `runtime.file-sharing`, on a Mac, writes and removes a file in the data
+  directory through a container.
+- **The sync panel reaches none.** `SyncStatus` reads the installation and
+  nothing else (`internal/lifecycle/ops/sync.go:944-959`).
+- **On request** means the operator pressed `r` with that panel shown.
+
+### Unsettled, decided
+
+One is load-bearing, the first. Readiness gate: clear.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.5 has the doctor panel run "existing checks", and decision 24 has no P2 read reach the release source, a backup target, the manager feed or a notifier. Seven of doctor's checks reach one of those ports, or the object store backup targets and the sync target are read through, or write a probe (decision 4). The console's doctor runs every other check, the registry probe and the vendor's checks included, and names the seven it left out with `morzer doctor`, so none reads as passed.
+evidence: internal/lifecycle/ops/doctor.go:317-336
+action: decided
+proposal: ASSUMED — the console's doctor is every check `doctor` runs except those that reach the release source, a backup target, the object store or the manager feed, or write a probe; the panel names them and the command that runs them
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.4 runs doctor and logs "only on request" and does not say what a request is. It is `r` with the panel shown. Opening the panel, a tick and a selection never run it, and its result keeps the time it was read, unrefreshed.
+evidence: rfcs/0073-an-interactive-operator-console.md:367
+action: decided
+proposal: ASSUMED — an on-request panel runs when the operator presses r with it shown, and at no other time
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.4 bounds "the local reads" at ten seconds. Doctor's probes are bounded at thirty seconds each, so ten would fail it whenever one is slow. Its read is bounded at two minutes, and gives back its place among the four ten seconds after that (decision 23).
+evidence: internal/lifecycle/ops/doctor.go:1533
+action: decided
+proposal: ASSUMED — the doctor panel's read is bounded at two minutes
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: Decision 20 draws panels with the registered views, and `sync status`'s report has none: the command prints it from internal/cli, which the console cannot import. The printer moves into the views as that report's view, unchanged, and the command renders through it.
+evidence: `git grep -n 'printSyncStatus(app' f2cbb6fe -- internal/cli/sync.go` — f2cbb6fe:internal/cli/sync.go:107: printSyncStatus(app.Stream.Out, report)
+action: decided
+proposal: ASSUMED — the sync panel is drawn by a registered view of SyncStatusReport, moved from the command's printer
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.5's configuration row says "redacted settings and drift" without naming reports. The panel stacks `config list`, `config settings` and `config diff`, each by its view: settings name secrets and never hold them, and the diff withholds its lines when the secret values cannot be loaded to scrub them. A read that fails fails the panel.
+evidence: internal/lifecycle/ops/config_diff.go:57
+action: decided
+proposal: ASSUMED — the configuration panel is config list, config settings and config diff, each drawn by its view
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.5 does not say how much of a log the panel shows. It shows `logs`' default, the last 100 lines of each service, not followed and scrubbed. A stream whose scrubber could not be armed is refused rather than shown, since the console shows only redacted reports (decision 10, LOCKED); `morzer logs` shows it with its warning.
+evidence: internal/lifecycle/ops/inspect.go:104-108
+action: decided
+proposal: ASSUMED — the logs panel is the last 100 lines of each service, scrubbed, and nothing when they cannot be
+```
+
+## P2 sabotage sweep, 2026-12-04
+
+44 mutants over the P2 code, run as a bash script against the committed
+branch, each built before it was believed: 41 killed, 3 survived. The first
+pass ran 43: 34 killed, 7 survived and 2 did not compile, which were rewritten
+to compile and run again. Four of the seven survivors asked for tests, added
+after it and folded into the feature commit, which was not pushed:
+
+- **Doctor's bound held by the clock.** A doctor read's context deadline, the
+  expiry that gives back its place, and the "no answer in" text each fell back
+  to the ten-second bound unnoticed: the model test checked only the field.
+  A test in a bubble now reads the deadline and waits for the expiry.
+- **The drift.** It was drawn below the settings, off a forty-row screen, so a
+  configuration panel without it passed. The drift is now first, being the
+  finding, the pseudo-terminal is 120 rows, and the test waits for the diff,
+  the parameters and the settings.
+- **The sync view.** A rich half that drew nothing passed, because the
+  comparison with the view's own output compared nothing with nothing. The
+  comparison now refuses an empty rendering, and the sync panel is checked for
+  a line as `sync status` prints it. The pseudo-terminal test waits for the
+  interval, which an empty report does not print.
+
+Three survive, and why:
+
+- **`runtime.file-sharing` left in.** The check exists only where the runtime
+  probes file sharing and the engine's user is known
+  (`internal/lifecycle/ops/doctor.go:261`): a Mac. Nothing on Linux builds it,
+  so no Linux test can see it run.
+- **The services read returning nothing.** The hermetic fixture runs no
+  container, and an empty service list draws as nothing running, which is what
+  the read gives there. The ops-level test calls `ListServices` through the
+  ports that refuse writes, and the dispatch to the read is killed.
+- **The logs read without its bound.** The adapter passes `logs`' own default,
+  `defaultLogTail` (`internal/cli/inspect.go:39`), and the fixture has no log
+  to tell 100 lines from all of them. `LogTail` passing the bound to the
+  runtime is killed at the ops level.
+
+## Review of #524, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:11:03Z
+attempt: 1
+claim: The P2 plan bounded doctor's read at two minutes because its probes are bounded at thirty seconds each, but a release's own preflight checks run one after another and may take five minutes together, so the bound failed a doctor the release is allowed. The read is bounded at those five minutes and two more for doctor's own probes (the registry 30 s, images 60 s, health 30 s), seven in all, and gives back its place ten seconds after that (decision 23).
+evidence: internal/domain/manifest.go:1243-1251
+action: decided
+proposal: ASSUMED — the doctor panel's read is bounded at the five minutes a release's checks may take together and two minutes more for doctor's own probes
+```
+
+**Drift count: 0.**
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:12:20Z
+attempt: 1
+claim: The P2 plan drew the configuration panel's drift by `config diff`'s view alone, but the command says on stderr, beneath that view, whether anything drifted, that a diff's lines were withheld because the secret values could not be loaded, and that the services were not compared; without it a clean comparison and a withheld one both drew as an empty section. The panel shows that summary beneath the diffs, as a terminal shows both.
+evidence: internal/cli/config.go:65-69
+action: decided
+proposal: ASSUMED — the configuration panel's drift is `config diff`'s view and the summary the command prints beneath it
+```
+
+**Drift count: 0.**
+
+The sweep's first survivor, `runtime.file-sharing` left in, is killed now.
+The ops-level test's runtime probes file sharing, refusing and recording the
+write, and the engine's user is set as on a Mac, so doctor builds the check on
+Linux. With the check put back into the console's doctor, the test fails on
+the probe's write.
+
+## P3 plan, 2026-12-04
+
+On branch `rfc-0073-p3` from `rfc-0073-p2` at `2624228a` (#524, P2), executing
+§12's P3: delegation for a small allowlist. Decision 12, ruled by the author
+2026-12-04, is recorded as decision 31 (`LOCKED`): P3 is to be built, the
+console handing the terminal to an existing command per §5.8 and decisions 13
+and 14. Exit: T12–T15 and a PTY proof.
+
+| File | Change | Rows |
+|---|---|---|
+| `internal/ui/tty/console_act.go` | `ConsoleAct`: three functions the CLI supplies (offer, review, hand over). The action menu on `a`, the review, the confirmation, the hand-over through `tea.Exec`, and every panel read again after it. No engine, adapter or write port. | 13, 14, 31, §5.10 |
+| `internal/ui/tty/console.go` | The program and its reads run on a context cut from the root's cancellation; the footer, header and help. | 31, 8 |
+| `internal/cli/tui_act.go` | The controller: the allowlist, the argv, the captured dry run, the identity read again before the hand-over, and the command run by the executable's own path. | 13, 14, 31 |
+| `internal/cli/tui.go` | Passes the controller to the console. | 31 |
+| Tests | T12 on the argv and the allowlist; model tests for the menu, the review, a voided review and the hand-back; in-process PTY tests for the whole flow, a lock taken after the review, and one the command itself refuses (T13); a console in a session of its own, whose controlling terminal is the PTY, for Ctrl+C and a lost terminal (T14); the acceptance run delegates each action and compares the journal with the same command typed (T15). | §6 |
+| Docs | `the-console.md`, the `tui` entry, the changelog. | §7 |
+
+What the questions asked before building found:
+
+- **A dry run takes no lock and journals nothing**
+  (`internal/lifecycle/ops/ops.go:807-809`,
+  `internal/lifecycle/engine/engine.go:126-130`), so a review never waits on a
+  running operation and writes nothing. A lock held when the review was made is
+  refused only by the real run.
+- **All four candidates have a dry run, and none prompts.** No member of the
+  allowlist lacks a preview.
+- **`update --to` installs a release already in the store** and fetches
+  nothing. The command is its own invocation with `--product`, so its
+  credentials are its own installation's; §10's binding question does not
+  arise in P3.
+- **Ctrl+C reaches the console and the command alike.** Bubble Tea's exec runs
+  the command in the console's process group. With the program tied to the
+  root context, which `main` cancels on SIGINT, a Ctrl+C meant for the command
+  killed the console under it ("program was killed: context canceled", in a
+  spike under a PTY). Cut from that cancellation, the command took the signal
+  and exited 130, and the console came back and showed it. Closing the terminal
+  mid-hand-over left no process behind.
+
+### Unsettled, decided
+
+Two are load-bearing, the first and the second. Readiness gate: clear.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 has the command own cancellation, and the root context is cancelled by the SIGINT an operator's Ctrl+C sends to the console's whole process group, the command's process included. A console tied to that context ends under its own command. The console's program and reads run on a context cut from the root's cancellation; Bubble Tea ignores signals while the command has the terminal, and outside a hand-over ends the program on SIGINT and SIGTERM itself, as the root context did.
+evidence: cmd/morzer/main.go:32
+action: decided
+proposal: ASSUMED — the console runs on a context cut from the root's cancellation, and Bubble Tea's own signal handling ends it outside a hand-over
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 has a CLI dry run as the review, and does not say how the console shows it or what follows a dry run that refuses. The review is the command's own `--dry-run`, run with nothing on its standard input and its output captured, up to 64 KiB, and shown in the console. A dry run that exits non-zero offers nothing to run: its refusal is the command's gate, shown as the command printed it.
+evidence: internal/lifecycle/ops/ops.go:807-809
+action: decided
+proposal: ASSUMED — the review is the command's captured --dry-run; a dry run that does not pass offers nothing to run
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: Decision 8 keeps operations on the normal screen, and the console returns to the alternate screen when its command ends, over what the command printed. After the command, its outcome is printed beneath its output and the console waits for Enter before it comes back.
+evidence: rfcs/0073-an-interactive-operator-console.md:630
+action: decided
+proposal: ASSUMED — a delegated command's output and outcome stay on the normal screen until the operator presses Enter
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 names the candidates, not their argv or which targets are offered. `backup`; `restart -- <service>` for each service the services read lists; `update --to=<v>` for each retained release newer than the current one; `rollback --to=<v>` for each one older. Every argv starts with the console's own scope (`--root`, then `--config` or `--product`) and carries no `--yes`, `--force`, `--skip-backup` or `--wait`. A target is after `--` or in `--flag=value`, so one starting with a dash stays a value. An action is reviewed and run only while the allowlist, read again, still names it.
+evidence: rfcs/0073-an-interactive-operator-console.md:471
+action: decided
+proposal: ASSUMED — the allowlist is backup, restart of a listed service, update to a newer retained release and rollback to an older one, each after the console's scope and with no override flag
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 checks "scope, release and lock" again before the hand-over without saying what each is. The identity read for the review and again before the hand-over is the installation ID, the current release's version and digest, the staged release, who holds the lock, and whether the installation is stopped, from `status`. Any difference voids the review and names what changed.
+evidence: rfcs/0073-an-interactive-operator-console.md:502
+action: decided
+proposal: ASSUMED — a review is voided when the installation ID, the current or staged release, the lock holder or the stop differs at the hand-over
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: T13 has a command with no dry run say so rather than show a preview. Every command on the allowlist has a dry run, so that path has no member, and is not built; T13's last clause has nothing to test until a command without one is added.
+evidence: rfcs/0073-an-interactive-operator-console.md:560
+action: decided
+proposal: ASSUMED — no allowlisted command lacks a dry run, so the no-preview path is left until one does
+```
+
+**Drift count: 0.**
+
+## P3 sabotage sweep, 2026-12-04
+
+39 mutants of `console.go`, `console_act.go` and `tui_act.go`, run as a bash
+script on the committed build against the model tests, the controller's tests
+and the PTY tests. The first pass: 33 killed, 4 survived, 2 did not build. The
+two that did not build were rewritten to build, and both are killed. After the
+tests the survivors asked for: 38 killed, 1 survived.
+
+The sweep found a defect, and a claim in the plan that holds only in part.
+
+- **The dry run's output was never capped.** `capped` embedded a
+  `bytes.Buffer`, and `os/exec` copies a command's output through the
+  destination's `ReadFrom` when it has one. The embedded buffer's `ReadFrom`
+  bypassed the cap. The buffer is now a field, and a 70,000-byte dry run is cut
+  at 64 KiB in `TestTheReviewIsTheCommandsOwnDryRun`.
+- **Ctrl+C at the terminal does not reach the console during a hand-over of
+  these four commands.** Each draws its progress with a terminal program of its
+  own (`internal/ui/tty/run.go:119`) in raw mode, so the terminal sends Ctrl+C
+  to the command as a key and signals nobody. The command ends as interrupted
+  (exit 130), and the console never sees the key. The plan's first entry says
+  the operator's Ctrl+C reaches both processes. That holds for a command that
+  has not taken raw mode, or one still starting: then the terminal sends SIGINT
+  to the whole group. A Ctrl+C test survived the uncut context, because it
+  never signalled the console. `TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole`
+  sends SIGINT to the group during a hand-over, as such a terminal does. It
+  fails with the console tied to the root context and passes cut from it.
+
+Tests added for the first pass's survivors: the interrupt to the group (the
+uncut context), a review that could not be made offers nothing to run
+(`review-error-passes`), and a dry run that finds the operator's keys on its
+standard input. That last mutant passed the first pass only because the test
+process's standard input is empty.
+
+The survivor:
+
+- `review-skips-offered`: the review dry-runs an action without first checking
+  the allowlist again. The console reviews only an action from the list it was
+  offered (`internal/ui/tty/console_act.go:158`), and the hand-over checks the
+  allowlist again before anything runs (`internal/cli/tui_act.go:60`), so no
+  input the console can send tells the two apart. The check is defence in
+  depth on a path the console does not reach.
+
+**Drift count: 0.**

@@ -45,6 +45,10 @@ type DoctorReport struct {
 	// not appended to every error hint: that would be a vendor URL in
 	// every log line.
 	SupportURL string `json:"support_url,omitempty"`
+
+	// NotRun names the checks LocalDoctor left out. `doctor` runs them all
+	// and never sets it.
+	NotRun []string `json:"not_run,omitempty"`
 }
 
 // ExitCode maps the worst result onto the process exit status.
@@ -66,19 +70,51 @@ func (r DoctorReport) ExitCode() int {
 // any other command to load it. Every check that cannot run reports itself as
 // a failed check rather than aborting the run.
 func Doctor(ctx context.Context, d *Deps) (DoctorReport, error) {
+	return doctor(ctx, d, nil)
+}
+
+// offMachine are the checks that reach off this machine through a port the
+// operator console never calls -- the release source, a backup target, the
+// object store backup targets and the sync target are read through, the
+// manager feed -- or that write a probe (RFC 0073 decisions 4 and 24).
+var offMachine = map[string]bool{
+	"release.update-available":   true, // the release source
+	"manager.version":            true, // the manager feed
+	"backup.target-reachable":    true, // a backup target
+	"backup.target-freshness":    true,
+	"backup.attestations-pushed": true, // the object store
+	"network.sync_repository":    true,
+	"runtime.file-sharing":       true, // writes in the data directory
+}
+
+// LocalDoctor is Doctor without the checks that reach the release source, a
+// backup target, the object store or the manager feed, or that write a probe,
+// for the console's doctor panel. The report names the ones it left out, so
+// none of them reads as passed.
+func LocalDoctor(ctx context.Context, d *Deps) (DoctorReport, error) {
+	return doctor(ctx, d, offMachine)
+}
+
+func doctor(ctx context.Context, d *Deps, skip map[string]bool) (DoctorReport, error) {
 	// Deliberately not wired to the event bus. For `apply` the checks are
 	// progress and streaming them is useful; for `doctor` they *are* the
 	// result, and the command renders them grouped by category. Publishing
 	// as well would print every check twice.
 	runner := preflight.NewRunner(nil)
-	checks := d.doctorChecks(ctx)
+	var notRun []string
+	checks := slices.DeleteFunc(d.doctorChecks(ctx), func(c preflight.Check) bool {
+		if skip[c.ID] {
+			notRun = append(notRun, c.ID)
+		}
+		return skip[c.ID]
+	})
 
 	report := runner.Run(ctx, checks)
 	if err := interrupted(ctx); err != nil {
 		return DoctorReport{}, err
 	}
 
-	out := DoctorReport{Results: report.Results, Worst: report.Worst}
+	out := DoctorReport{Results: report.Results, Worst: report.Worst, NotRun: notRun}
 	if report.Worst == events.CheckFail {
 		out.SupportURL = d.supportURL(ctx)
 	}

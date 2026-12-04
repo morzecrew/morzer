@@ -20,10 +20,13 @@ func newTUICommand(app *App) *cobra.Command {
 		Use:   "tui",
 		Short: "Observe this machine's installations in an interactive console",
 		Long: "Open a console that lists the installations on this machine and shows the one\n" +
-			"selected: its status, its releases, its backups and its history, each read\n" +
-			"again on its own and marked with when it was read.\n\n" +
-			"The console observes and never acts. Every change is still a command --\n" +
-			"`update`, `rollback`, `backup` -- which takes the lock and journals.\n\n" +
+			"selected: its status, releases, backups, history, services, configuration and\n" +
+			"sync, each read again on its own and marked with when it was read. Its logs\n" +
+			"and doctor are read only when asked for, with r on their panel.\n\n" +
+			"Its reads change nothing. With a it runs a backup, a restart, an update or a\n" +
+			"rollback for you: it shows the command's own --dry-run first, then hands the\n" +
+			"terminal to the command as you would type it, which takes the lock and\n" +
+			"journals.\n\n" +
 			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
 			"and TERM=dumb. --product or --config selects an installation first.",
 		Example: "  morzer tui\n" +
@@ -81,6 +84,7 @@ func (a *App) console(ctx context.Context) error {
 		Input:  a.terminalInput(),
 		Theme:  a.theme(),
 		Reads:  scopes.reads(),
+		Act:    scopes.act(),
 		Select: selected,
 	})
 }
@@ -198,6 +202,51 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 				return ops.History{}, err
 			}
 			return ops.ListHistory(ctx, s.deps, defaultHistoryLimit)
+		},
+		Services: func(ctx context.Context, product string) ([]ports.ServiceState, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return nil, err
+			}
+			return ops.ListServices(ctx, s.deps)
+		},
+		Logs: func(ctx context.Context, product string) (string, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return "", err
+			}
+			return ops.LogTail(ctx, s.deps, defaultLogTail)
+		},
+		Doctor: func(ctx context.Context, product string) (ops.DoctorReport, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.DoctorReport{}, err
+			}
+			// With the backup engine the scope was wired with, which
+			// is wired again once a release lands (status's rewire).
+			return ops.LocalDoctor(ctx, s.deps)
+		},
+		Config: func(ctx context.Context, product string) (tty.ConsoleConfig, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return tty.ConsoleConfig{}, err
+			}
+			var out tty.ConsoleConfig
+			if out.Drift, err = ops.ConfigDiff(ctx, s.deps); err != nil {
+				return out, err
+			}
+			if out.Parameters, err = ops.ConfigList(ctx, s.deps); err != nil {
+				return out, err
+			}
+			out.Settings, err = ops.ListSettings(ctx, s.deps)
+			return out, err
+		},
+		Sync: func(ctx context.Context, product string) (ops.SyncStatusReport, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.SyncStatusReport{}, err
+			}
+			return ops.SyncStatus(ctx, s.deps)
 		},
 	}
 }

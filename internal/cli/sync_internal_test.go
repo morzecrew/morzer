@@ -22,7 +22,7 @@ import (
 func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 	at := domain.NewTime(time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC))
 	var out strings.Builder
-	printSyncStatus(&out, ops.SyncStatusReport{
+	renderSyncStatus(t, &out, ops.SyncStatusReport{
 		Enabled: true, Target: "s3://acme-state/demo", AuthorityKeyID: "F5FF50D699EF8CBE", Interval: "15m0s",
 		Applied: &domain.SyncDocument{Serial: 100, At: at, ExpiresAt: domain.NewTime(at.Add(7 * 24 * time.Hour))},
 		Refused: &domain.SyncDocument{
@@ -44,12 +44,12 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 	}
 
 	out.Reset()
-	printSyncStatus(&out, ops.SyncStatusReport{Interval: "15m0s"})
+	renderSyncStatus(t, &out, ops.SyncStatusReport{Interval: "15m0s"})
 	assert.Equal(t, "sync:        off\ninterval:    15m0s\n", out.String())
 
 	// The release the applied document named, with its refusal's text.
 	out.Reset()
-	printSyncStatus(&out, ops.SyncStatusReport{
+	renderSyncStatus(t, &out, ops.SyncStatusReport{
 		Interval: "15m0s", AllowRelease: domain.AllowReleaseGated,
 		Release: &domain.SyncRelease{
 			Serial: 100, At: at, Version: "1.3.0", State: domain.ReleaseRefused, Class: domain.ReleaseGate,
@@ -64,7 +64,7 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 		assert.Contains(t, out.String(), want)
 	}
 	out.Reset()
-	printSyncStatus(&out, ops.SyncStatusReport{Interval: "15m0s", AllowRelease: domain.AllowReleaseOff})
+	renderSyncStatus(t, &out, ops.SyncStatusReport{Interval: "15m0s", AllowRelease: domain.AllowReleaseOff})
 	assert.NotContains(t, out.String(), "release")
 }
 
@@ -73,7 +73,7 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 // decision 10, logs/rfc-0070-intervals.md U6).
 func TestSyncStatusPrintsTheIntervalsInForceAndTheirSource(t *testing.T) {
 	var out strings.Builder
-	printSyncStatus(&out, ops.SyncStatusReport{
+	renderSyncStatus(t, &out, ops.SyncStatusReport{
 		Interval: "2m0s", AllowIntervals: domain.AllowIntervalsBounded, UnitsPending: true,
 		InForce: []ops.IntervalStatus{
 			{Name: "sync.interval", Value: "2m0s", Source: "document", Serial: 12},
@@ -91,7 +91,7 @@ func TestSyncStatusPrintsTheIntervalsInForceAndTheirSource(t *testing.T) {
 	}
 
 	out.Reset()
-	printSyncStatus(&out, ops.SyncStatusReport{
+	renderSyncStatus(t, &out, ops.SyncStatusReport{
 		Interval: "15m0s", AllowIntervals: domain.AllowIntervalsOff,
 		InForce:   []ops.IntervalStatus{{Name: "sync.interval", Value: "15m0s", Source: "local"}},
 		Intervals: &domain.FleetSyncIntervals{State: domain.IntervalsRefused, Class: domain.IntervalsNotAllowed},
@@ -157,4 +157,10 @@ func TestSyncStatusNamesTheMacsRewriteWithSudo(t *testing.T) {
 			assert.Contains(t, out.String(), tc.want)
 		})
 	}
+}
+
+// renderSyncStatus draws a report as `sync status` prints it.
+func renderSyncStatus(t *testing.T, w io.Writer, r ops.SyncStatusReport) {
+	t.Helper()
+	require.NoError(t, ui.Render(w, ui.ModePlain, nil, r))
 }
