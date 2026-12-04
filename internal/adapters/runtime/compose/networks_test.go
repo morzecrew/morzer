@@ -430,6 +430,30 @@ func TestUpWidensForWhatTheServicesNamedDependOn(t *testing.T) {
 	}
 }
 
+// A service the up does not name can fail a dry run that names it, here on an
+// external volume that does not exist, where the dry run of the services named
+// gets through: that one is asked instead, as before Compose 5.7.
+func TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnExit("--dry-run up --detach edge gate plain", 1, `external volume "demo_vault" not found`)
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.OnOutput("config --format json gate edge", reconnectConfig)
+	runner.OnOutput("config --format json gate", gateConfig)
+	runner.OnOutput("config --format json", reconnectConfig)
+	runner.OnOutput("network inspect", "demo_egress\tdemo-edge-1\tdemo-gate-1\n")
+	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\n")
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate edge") {
+		t.Errorf("the up was not widened from the dry run of gate:\n%s", runner.CommandLines())
+	}
+	if got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err != nil || len(got) != 0 {
+		t.Errorf("attachments = %+v, %v; want none and no error:\n%s", got, err, runner.CommandLines())
+	}
+}
+
 // A Compose that cannot dry-run starts what it was named, as before.
 func TestUpWithAFailedDryRunStartsWhatItWasNamed(t *testing.T) {
 	r, runner := newRuntime()

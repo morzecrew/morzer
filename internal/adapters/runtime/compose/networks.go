@@ -152,11 +152,20 @@ func (r *Runtime) recreating(
 			}
 		}
 	}
-	cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), all...)...)
-	cmd.OnLine = nil
-	// Read from 2.36; an older Compose prints plain lines, which are read too.
-	cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
-	res, err := r.runner.Run(ctx, cmd)
+	dryRun := func(names []string) (exec.Result, error) {
+		cmd := r.command(cfg, 2*time.Minute, append(r.args(cfg, "--dry-run", "up", "--detach"), names...)...)
+		cmd.OnLine = nil
+		// Read from 2.36; an older Compose prints plain lines, which are read too.
+		cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
+		return r.runner.Run(ctx, cmd)
+	}
+	res, err := dryRun(all)
+	// A service the up does not name can fail a dry run naming it, on an
+	// external volume that does not exist, say. The dry run of the services
+	// named is then the answer Compose gave before 5.7.
+	if err != nil && len(all) > len(services) {
+		res, err = dryRun(services)
+	}
 	if err != nil {
 		return services, nil, wrapExit(err, "cannot tell which networks the start would re-create", "")
 	}
