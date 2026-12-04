@@ -92,6 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed, where the action's lines name it, and reviews again. Anywhere else
   it does nothing; before, it opened the action again from its menu, so a
   stray key threw away a review that had passed (RFC 0073 P3).
+- `sync now` drops terminal control sequences from the line it prints when it
+  is done, as `sync status` does. A refusal names what the document named, so
+  before, an escape sequence in a name could retitle the terminal, clear the
+  screen or overwrite the line. `--json` is unchanged.
 
 ## [0.21.0] - 2026-12-02
 

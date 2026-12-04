@@ -303,6 +303,25 @@ func TestADocumentReachingPastManagedIsRefusedWhole(t *testing.T) {
 	assert.Equal(t, "debug", installation(t, r.h).Parameters["log_level"])
 }
 
+// `sync now` prints its summary to the terminal, and the names in it are the
+// document's own: what a terminal acts on rather than prints is dropped, as
+// `sync status` drops it. The report `--json` prints keeps them as written.
+func TestASyncSummaryDropsTerminalControlsFromTheDocumentsNames(t *testing.T) {
+	r := newSyncRig(t)
+	// YAML's escapes: an OSC 0 title, BEL, CSI 2J, SGR red and a bare CR.
+	r.publish(t, 20, "parameters:\n  "+`"\e]0;owned\aloud\e[2J\e[31mly\rhidden": "x"`+"\n")
+
+	report := r.syncOK(t)
+	require.Equal(t, domain.SyncUnmanageable, report.Result, "the document was not refused at validate")
+	assert.Equal(t, []string{"\x1b]0;owned\x07loud\x1b[2J\x1b[31mly\rhidden"}, report.Names,
+		"the report --json prints changed")
+	summary := report.Summary()
+	assert.Contains(t, summary, "document 20 was refused at validate: unmanageable (loudlyhidden)")
+	for _, c := range []string{"\x1b", "\x07", "\r"} {
+		assert.NotContains(t, summary, c)
+	}
+}
+
 // An older document the authority signed is a replay once a newer one applied.
 func TestAnOlderDocumentIsAReplay(t *testing.T) {
 	r := newSyncRig(t)
