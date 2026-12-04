@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -65,7 +66,9 @@ const (
 	consoleTick    = 2 * time.Second  // the selected installation's status, as Watch
 	consoleSlow    = 10 * time.Second // the inventory, and a visible list panel
 	consoleTimeout = 10 * time.Second // one read
-	consoleDoctor  = 2 * time.Minute  // doctor's read: its probes are bounded at 30 s each
+	// doctor's read: a bundle's own checks may take five minutes together, and
+	// doctor's probes up to two more (the registry 30 s, images 60 s, health 30 s)
+	consoleDoctor  = domain.MaxPreflightTotal + 2*time.Minute
 	consoleGrace   = 10 * time.Second // past its deadline, a read gives back its place
 	consoleMaxRead = 4                // at most this many reads at once
 	consoleList    = 26               // the installation list's width
@@ -439,7 +442,7 @@ func (m *consoleModel) sameInstallation(product, id string) {
 			case o.pending:
 				// A read still out keeps its place, so the panel is
 				// not asked twice; the new gen discards it on landing.
-				m.panels[k] = &observation{pending: true, slot: o.slot}
+				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound}
 			default:
 				delete(m.panels, k)
 			}
@@ -460,6 +463,10 @@ func (m *consoleModel) indexOf(product string, fallback int) int {
 }
 
 func (m *consoleModel) wide() bool { return m.width >= consoleWide }
+
+// panelShown says the panel is on screen: beside the list, or in its place on
+// a narrow terminal, and not under the help.
+func (m *consoleModel) panelShown() bool { return !m.help && (m.wide() || m.panelFoc) }
 
 func (m *consoleModel) key(k string) tea.Cmd {
 	if m.acting != nil {
@@ -483,7 +490,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return nil
 	case "r":
 		cmd := tea.Batch(m.readInventory(), m.readVisible(true))
-		if onRequest(m.panel) {
+		if onRequest(m.panel) && m.panelShown() {
 			// The request: doctor, or the logs, for the installation
 			// shown.
 			cmd = tea.Batch(cmd, m.readPanel(m.panel))
@@ -630,6 +637,11 @@ func (m *consoleModel) panelLines(width int) []string {
 	var row string
 	for i, name := range panelNames {
 		label := fmt.Sprintf("%d %s", i+1, name)
+		if panelKind(i) == m.panel {
+			// Bracketed as well as highlighted: with colour off, the
+			// brackets are what says which panel this is (§5.6).
+			label = "[" + label + "]"
+		}
 		if row != "" && ui.Width(row)+2+ui.Width(label) > width {
 			lines, row = append(lines, row), ""
 		}
@@ -691,6 +703,12 @@ func (m *consoleModel) panelBody(width int) []string {
 				return []string{m.theme.Fail(err.Error())}
 			}
 			text = buf.String()
+			if d, ok := report.(ops.ConfigDiffReport); ok {
+				// And what `config diff` says beneath its diffs, on
+				// stderr: whether anything drifted, and why lines
+				// are withheld.
+				text = strings.TrimPrefix(strings.TrimRight(text, "\n")+"\n"+d.Summary(), "\n")
+			}
 		} else if text == "" {
 			text = m.theme.Dim("no lines in the log")
 		}

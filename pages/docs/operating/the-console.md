@@ -70,8 +70,8 @@ Every panel says when it was read. The status is read every two seconds; the
 list and the other panels every ten, and only the one on screen. The logs and
 `doctor` are read only when you press `r` with their panel on screen: opening
 the panel, the clock and choosing another installation never run them, and the
-panel keeps the time of the run you asked for. `doctor` is given two minutes,
-the other reads ten seconds. A read that
+panel keeps the time of the run you asked for. `doctor` is given seven minutes,
+since a release's own checks may take five, and the other reads ten seconds. A read that
 fails leaves the previous one on screen, marked `stale` with the error, so a
 daemon that stops answering never looks like a deployment that is fine. A panel
 that has never been read says `reading…`, never an empty table.

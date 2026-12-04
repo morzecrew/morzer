@@ -117,6 +117,12 @@ func (r readOnlyRuntime) ExecInteractive(context.Context, ports.RuntimeConfig, s
 	return 0, r.w.refuse("Runtime.ExecInteractive")
 }
 
+// ProbeFileSharing writes and removes a file in each directory through a
+// container, which doctor's runtime.file-sharing does where the runtime can.
+func (r readOnlyRuntime) ProbeFileSharing(context.Context, []string, []string) error {
+	return r.w.refuse("Runtime.ProbeFileSharing")
+}
+
 type readOnlyBackup struct {
 	w *writes
 	ports.BackupEngine
@@ -145,6 +151,9 @@ func (m *host) readOnlyFor(product string, w *writes) *ops.Deps {
 	d.StateFor = func(p domain.Paths) ports.StateStore { return readOnlyState{w, state.New(p)} }
 	d.Locker = readOnlyLocker{w, fakes.NewLocker()}
 	d.Runtime = readOnlyRuntime{w, m.Runtime}
+	// Who the engine reads files as, as on a Mac: with it, doctor builds
+	// runtime.file-sharing, the check that writes a probe.
+	d.EngineUser = func() (int, int, error) { return 501, 20, nil }
 	d.Backup = readOnlyBackup{w, fakes.NewBackup()}
 	d.Health = fakes.NewHealth()
 	d.Redactor = logging.NewRedactor()
@@ -212,6 +221,8 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 		check := func(err error) {
 			if installed {
 				require.NoError(t, err, product)
+			} else {
+				require.Error(t, err, "a read of an installation with no release passed")
 			}
 		}
 		_, err = ops.ListServices(ctx, d)
@@ -233,6 +244,7 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 				"release.update-available", "manager.version",
 				"backup.target-reachable", "backup.target-freshness",
 				"backup.attestations-pushed", "network.sync_repository",
+				"runtime.file-sharing",
 			})
 		}
 	}
