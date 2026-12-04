@@ -59,6 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your `SHELL` names where your sudo policy allows it, at a cost the docs
   spell out: root then runs your rc files, with any `PATH` they set, and uses
   your Docker configuration. The command itself is unchanged.
+- A change to a Compose network's options re-creates every service on it on
+  Compose 5.7 too. Compose 5.7 leaves a network as it was while a service the
+  start does not name is still on it, so before, the change reported success
+  and the network kept its old options.
 
 ## [0.21.0] - 2026-12-02
 
