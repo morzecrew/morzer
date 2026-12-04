@@ -742,3 +742,35 @@ proposal: ASSUMED — the fleet panel reads the selected installation's backup t
 ```
 
 **Drift count: 0.**
+
+## Correction to the P4 sweep, 2026-12-04
+
+The P4 sweep's last paragraph ends "Every row drawn with a health is one that
+verified, at any width." That is wrong. The code follows RFC 0026's model and
+is right; the sentence overstated what verification takes away.
+
+- **A row nothing checked keeps its health.** With a roster, a row the roster
+  does not name, or names without a key, has no key to be checked against
+  (`internal/lifecycle/ops/fleet_list.go:743-748`), so it stays `signed` or
+  `unsigned` (`internal/lifecycle/ops/fleet_list.go:66-69`) and is drawn with
+  its health. One the roster does not name also gets the note "the roster
+  does not name this installation" (`internal/ui/views/fleet.go:194-196`);
+  for one it names without a key, the report's limitations say so
+  (`internal/lifecycle/ops/fleet_list.go:375`). Without a roster nothing is
+  verified, and every well-formed row is drawn with its health.
+- **A stale row keeps the health it last reported**, and its published
+  column says stale (`internal/lifecycle/ops/fleet_list.go:708-710`,
+  `internal/ui/views/fleet.go:304-305`).
+- **Verification takes the health away only from a row the roster names
+  with a key and whose signature fails**: that row carries its problem and no
+  health (`internal/lifecycle/ops/fleet_list.go:661-665`). A row that cannot
+  be read, or is not a well-formed row for its key, has none either, with a
+  roster or without (`internal/lifecycle/ops/fleet_list.go:643-647`,
+  `internal/lifecycle/ops/fleet_list.go:669-701`).
+
+"At any width" does not hold either. The published and signature columns are
+not essential (`internal/ui/views/fleet.go:141-144`), so a pane narrow enough
+drops them, and the stale mark and the verdict with them, and the table says
+which it dropped (`internal/ui/component.go:329`).
+
+**Drift count: 0.**
