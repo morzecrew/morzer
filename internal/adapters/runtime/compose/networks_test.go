@@ -455,6 +455,9 @@ func TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed(t *testing.T) {
 	if !runner.Ran("up --detach --force-recreate gate edge") {
 		t.Errorf("the up was not widened from the dry run of gate:\n%s", runner.CommandLines())
 	}
+	if runner.Ran("--dry-run up --detach gate edge") {
+		t.Errorf("the dry run after the failed one named edge again:\n%s", runner.CommandLines())
+	}
 	if got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err != nil || len(got) != 0 {
 		t.Errorf("attachments = %+v, %v; want none and no error:\n%s", got, err, runner.CommandLines())
 	}
