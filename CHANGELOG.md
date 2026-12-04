@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   network as it was while a service the start does not name is still on it,
   so before, the change reported success and the network kept its old
   options.
+- `sync status` drops terminal control sequences from what it prints, as the
+  console already did. A refusal's text quotes a document's value or a
+  remote's or git's error, so before, an escape sequence in it could retitle
+  the terminal, clear the screen or overwrite the line. `--json` is unchanged.
 - In the console, `a` inside an open action acts only after a review that
   failed, where the action's lines name it, and reviews again. Anywhere else
   it does nothing; before, it opened the action again from its menu, so a

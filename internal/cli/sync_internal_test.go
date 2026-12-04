@@ -159,6 +159,39 @@ func TestSyncStatusNamesTheMacsRewriteWithSudo(t *testing.T) {
 	}
 }
 
+// A recorded refusal's text comes from outside -- a document's value, a
+// remote's or git's error -- so what a terminal would act on rather than print
+// never reaches it: not a title, a cleared screen, nor a CR that overwrites the
+// line.
+func TestSyncStatusDropsTerminalControlsFromWhatItRecorded(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	st := state.New(paths)
+	at := domain.NewTime(time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, st.SaveInstallation(ctx, domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+		Sync: domain.SyncConfig{
+			Refused: &domain.SyncDocument{Serial: 110, At: at, Step: "plan", Class: "invalid", Message: "parameter \"motd\": \"\x1b]0;owned\x07hi\x1b[2J\" is too long\rall clear"},
+			Release: &domain.SyncRelease{
+				Serial: 100, At: at, Version: "1.3.0", State: domain.ReleasePending, Cause: domain.ReleaseUnreachable,
+				Message: "git fetch: \x1b[31mremote\x1b[0m hung up",
+			},
+		},
+	}))
+	var out strings.Builder
+	app := &App{Stream: ui.Streams{Out: &out, Err: io.Discard}, Deps: &ops.Deps{Paths: paths, State: st}}
+	cmd := newSyncStatusCommand(app)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, out.String(), "             parameter \"motd\": \"hi\" is too longall clear\n")
+	assert.Contains(t, out.String(), "             git fetch: remote hung up\n")
+	assert.NotContains(t, out.String(), "\x1b")
+	assert.NotContains(t, out.String(), "\r")
+	assert.NotContains(t, out.String(), "\x07")
+}
+
 // renderSyncStatus draws a report as `sync status` prints it.
 func renderSyncStatus(t *testing.T, w io.Writer, r ops.SyncStatusReport) {
 	t.Helper()
