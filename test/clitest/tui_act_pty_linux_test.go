@@ -226,6 +226,7 @@ func startConsoleProcess(t *testing.T, root string, args ...string) *consoleRun 
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("CI", "")
 	t.Setenv("COLUMNS", "")
+	t.Setenv("INVOCATION_ID", "") // restored when the test ends
 	require.NoError(t, os.Unsetenv("INVOCATION_ID"))
 	t.Setenv(asMorzer, "1")
 
