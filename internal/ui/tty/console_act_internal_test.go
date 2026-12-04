@@ -136,6 +136,20 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 	assert.Empty(t, f.handed)
 }
 
+// While an action is open the footer names only the keys that act there: the
+// panel keys, refresh and help do nothing until Esc closes it.
+func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
+	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
+	press(m, "a")
+	footer := lineOf(t, shown(m), "q quit")
+	for _, inert := range []string{"0-9 panel", "r refresh", "Tab focus", "? help"} {
+		assert.NotContains(t, footer, inert)
+	}
+	assert.Contains(t, footer, "Esc close")
+	press(m, "esc")
+	assert.Contains(t, lineOf(t, shown(m), "q quit"), "0-9 panel")
+}
+
 // An answer for an action that was closed, or replaced, is not shown.
 func TestALateAnswerForAClosedActionIsDropped(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}}

@@ -608,7 +608,12 @@ func (m *consoleModel) View() string {
 	if m.act.Offer != nil {
 		keys += " · a act"
 	}
-	footer := t.Dim(keys + " · ? help · q quit")
+	keys += " · ? help"
+	if m.acting != nil {
+		// An open action takes only its own keys, which it names itself.
+		keys = " j/k move · Esc close"
+	}
+	footer := t.Dim(keys + " · q quit")
 	return header + "\n" + strings.Join(body, "\n") + "\n" + fit([]string{footer}, m.width, 1)[0]
 }
 
