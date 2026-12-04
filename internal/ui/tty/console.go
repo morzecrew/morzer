@@ -420,7 +420,7 @@ func (m *consoleModel) sameInstallation(product, id string) {
 			case o.pending:
 				// A read still out keeps its place, so the panel is
 				// not asked twice; the new gen discards it on landing.
-				m.panels[k] = &observation{pending: true, slot: o.slot}
+				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound}
 			default:
 				delete(m.panels, k)
 			}

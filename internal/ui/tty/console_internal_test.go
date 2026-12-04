@@ -835,3 +835,20 @@ func TestRRunsDoctorOnlyWithItsPanelShown(t *testing.T) {
 	wide.key("r")
 	assert.True(t, doctor(wide).pending, "r with the panel shown runs it")
 }
+
+// A read still out when its installation is replaced keeps the bound it was
+// given, so giving up on it says how long it had.
+func TestAReplacedInstallationsReadKeepsItsBound(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
+	m.key("7")
+	m.key("r")
+	slot := m.peek(panelKey{"demo", panelDoctor}).slot
+
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	m.Update(slotExpiredMsg(slot))
+	o := m.peek(panelKey{"demo", panelDoctor})
+	require.True(t, o.pending)
+	assert.EqualError(t, o.err, fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
+}
