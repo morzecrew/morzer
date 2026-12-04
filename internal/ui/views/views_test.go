@@ -35,6 +35,7 @@ func TestEveryReportTypeHasAView(t *testing.T) {
 		views.Verbose{},
 		ops.ConfigReport{},
 		ops.SettingsReport{},
+		ops.SyncStatusReport{},
 		views.Version{},
 		views.KeyPair{},
 		views.Value{},

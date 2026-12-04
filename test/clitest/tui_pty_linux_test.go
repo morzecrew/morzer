@@ -53,6 +53,22 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 		console.press(t, key)
 	}
 	console.waitFor(t, "newest first")
+	// P2's: services, configuration and sync on sight, then the logs and
+	// doctor, each asked for (T11).
+	for key, want := range map[string]string{"5": "nothing is running", "8": "@@ ", "9": "interval:    15m0s"} {
+		console.press(t, key)
+		console.waitFor(t, want)
+	}
+	// Tall enough for the whole configuration panel: the drift, the
+	// parameters and the settings.
+	console.waitFor(t, "log_level", "SETTING")
+	console.press(t, "6")
+	console.press(t, "r")
+	console.waitFor(t, "no lines in the log")
+	console.press(t, "7")
+	console.press(t, "r")
+	console.await(t, time.Minute, "not run here: release.update-available")
+	console.press(t, "1")
 	console.press(t, "j")
 	console.press(t, "\r")
 	console.waitFor(t, sandboxID)
@@ -199,7 +215,7 @@ func openConsoleReading(t *testing.T, in io.Reader, root string, args ...string)
 	if in == nil {
 		in = slave
 	}
-	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 120}))
+	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 120, Col: 120}))
 
 	// A terminal an operator has: nothing here may say "do not draw".
 	t.Setenv("TERM", "xterm-256color")
@@ -237,7 +253,13 @@ func (c *consoleRun) output() string {
 
 func (c *consoleRun) waitFor(t *testing.T, want ...string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	c.await(t, 10*time.Second, want...)
+}
+
+// await is waitFor for a read given longer than ten seconds: doctor's.
+func (c *consoleRun) await(t *testing.T, within time.Duration, want ...string) {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
 		out := c.output()
 		found := true

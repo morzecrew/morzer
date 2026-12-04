@@ -235,3 +235,183 @@ The other fixes from the review follow the RFC, so none is a departure:
 
 Left as it is: the low-contrast reading of `Dim` is the theme's light-palette
 grey (`theme.go:97`), shared by every view; the console uses it as they do.
+
+## P2 plan, 2026-12-04
+
+On branch `rfc-0073-p2` from `main` at `f2cbb6fe` (#518, P1), executing §12's
+P2: services and logs, `doctor` on request, configuration and sync, still with
+no write path (decision 4). Exit: T05, T06, T09–T11.
+
+| File | Change | Rows |
+|---|---|---|
+| `internal/lifecycle/ops/doctor.go` | `LocalDoctor`: `doctor` without the checks that reach the release source, a backup target, the object store or the manager feed, or write a probe; `DoctorReport.NotRun` names them, and the CLI never sets it. | 4, 24, §5.5 |
+| `internal/lifecycle/ops/inspect.go` | `LogTail`: the last lines of each service, scrubbed and not followed; refused when the scrubber is not armed. | 10, §5.4 |
+| `internal/ui/views/doctor.go` | One line naming what was not run, and `morzer doctor`, only when set. | 20 |
+| `internal/ui/views/sync.go`, `internal/cli/sync.go` | `sync status`'s printer becomes the registered view of its report; the command renders through it, byte for byte as before. | 20 |
+| `internal/ui/tty/console.go` | Panels 5–9: services, logs, doctor, configuration, sync. Logs and doctor run only on `r` with the panel shown; doctor's read is bounded at two minutes; a panel may stack several reports; the tabs wrap. | 4, 7, 20, 23 |
+| `internal/cli/tui.go` | The five reads, through each product's captured scope. | 5, 24 |
+| Tests | Model tests for T06 on each new panel, T11 and the layout; the ops-level T05 with every P2 read against ports that refuse writes, and a release source, target, object store, feed and notifier that panic if called; the scrubbed log tail and its refusal (T09); the PTY test opens all nine panels, runs doctor and the logs, and compares the tree (T05, T09). | 17, §6 |
+| Docs | `the-console.md`, the `tui` entry, the changelog. | §7 |
+
+What the questions asked before building found:
+
+- **`doctor` reaches four of decision 24's ports**: the release source
+  (`release.update-available`, through `CheckForUpdate`), the manager feed
+  (`manager.version`), backup targets (`backup.target-reachable`,
+  `backup.target-freshness`) and the object store
+  (`backup.attestations-pushed`, `network.sync_repository`). It calls no
+  notifier: only the scheduled run sends the outbox and notifies.
+  `runtime.file-sharing`, on a Mac, writes and removes a file in the data
+  directory through a container.
+- **The sync panel reaches none.** `SyncStatus` reads the installation and
+  nothing else (`internal/lifecycle/ops/sync.go:944-959`).
+- **On request** means the operator pressed `r` with that panel shown.
+
+### Unsettled, decided
+
+One is load-bearing, the first. Readiness gate: clear.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.5 has the doctor panel run "existing checks", and decision 24 has no P2 read reach the release source, a backup target, the manager feed or a notifier. Seven of doctor's checks reach one of those ports, or the object store backup targets and the sync target are read through, or write a probe (decision 4). The console's doctor runs every other check, the registry probe and the vendor's checks included, and names the seven it left out with `morzer doctor`, so none reads as passed.
+evidence: internal/lifecycle/ops/doctor.go:317-336
+action: decided
+proposal: ASSUMED — the console's doctor is every check `doctor` runs except those that reach the release source, a backup target, the object store or the manager feed, or write a probe; the panel names them and the command that runs them
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.4 runs doctor and logs "only on request" and does not say what a request is. It is `r` with the panel shown. Opening the panel, a tick and a selection never run it, and its result keeps the time it was read, unrefreshed.
+evidence: rfcs/0073-an-interactive-operator-console.md:367
+action: decided
+proposal: ASSUMED — an on-request panel runs when the operator presses r with it shown, and at no other time
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.4 bounds "the local reads" at ten seconds. Doctor's probes are bounded at thirty seconds each, so ten would fail it whenever one is slow. Its read is bounded at two minutes, and gives back its place among the four ten seconds after that (decision 23).
+evidence: internal/lifecycle/ops/doctor.go:1533
+action: decided
+proposal: ASSUMED — the doctor panel's read is bounded at two minutes
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: Decision 20 draws panels with the registered views, and `sync status`'s report has none: the command prints it from internal/cli, which the console cannot import. The printer moves into the views as that report's view, unchanged, and the command renders through it.
+evidence: `git grep -n 'printSyncStatus(app' f2cbb6fe -- internal/cli/sync.go` — f2cbb6fe:internal/cli/sync.go:107: printSyncStatus(app.Stream.Out, report)
+action: decided
+proposal: ASSUMED — the sync panel is drawn by a registered view of SyncStatusReport, moved from the command's printer
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.5's configuration row says "redacted settings and drift" without naming reports. The panel stacks `config list`, `config settings` and `config diff`, each by its view: settings name secrets and never hold them, and the diff withholds its lines when the secret values cannot be loaded to scrub them. A read that fails fails the panel.
+evidence: internal/lifecycle/ops/config_diff.go:57
+action: decided
+proposal: ASSUMED — the configuration panel is config list, config settings and config diff, each drawn by its view
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T22:38:00Z
+attempt: 1
+claim: §5.5 does not say how much of a log the panel shows. It shows `logs`' default, the last 100 lines of each service, not followed and scrubbed. A stream whose scrubber could not be armed is refused rather than shown, since the console shows only redacted reports (decision 10, LOCKED); `morzer logs` shows it with its warning.
+evidence: internal/lifecycle/ops/inspect.go:104-108
+action: decided
+proposal: ASSUMED — the logs panel is the last 100 lines of each service, scrubbed, and nothing when they cannot be
+```
+
+## P2 sabotage sweep, 2026-12-04
+
+44 mutants over the P2 code, run as a bash script against the committed
+branch, each built before it was believed: 41 killed, 3 survived. The first
+pass ran 43: 34 killed, 7 survived and 2 did not compile, which were rewritten
+to compile and run again. Four of the seven survivors asked for tests, added
+after it and folded into the feature commit, which was not pushed:
+
+- **Doctor's bound held by the clock.** A doctor read's context deadline, the
+  expiry that gives back its place, and the "no answer in" text each fell back
+  to the ten-second bound unnoticed: the model test checked only the field.
+  A test in a bubble now reads the deadline and waits for the expiry.
+- **The drift.** It was drawn below the settings, off a forty-row screen, so a
+  configuration panel without it passed. The drift is now first, being the
+  finding, the pseudo-terminal is 120 rows, and the test waits for the diff,
+  the parameters and the settings.
+- **The sync view.** A rich half that drew nothing passed, because the
+  comparison with the view's own output compared nothing with nothing. The
+  comparison now refuses an empty rendering, and the sync panel is checked for
+  a line as `sync status` prints it. The pseudo-terminal test waits for the
+  interval, which an empty report does not print.
+
+Three survive, and why:
+
+- **`runtime.file-sharing` left in.** The check exists only where the runtime
+  probes file sharing and the engine's user is known
+  (`internal/lifecycle/ops/doctor.go:261`): a Mac. Nothing on Linux builds it,
+  so no Linux test can see it run.
+- **The services read returning nothing.** The hermetic fixture runs no
+  container, and an empty service list draws as nothing running, which is what
+  the read gives there. The ops-level test calls `ListServices` through the
+  ports that refuse writes, and the dispatch to the read is killed.
+- **The logs read without its bound.** The adapter passes `logs`' own default,
+  `defaultLogTail` (`internal/cli/inspect.go:39`), and the fixture has no log
+  to tell 100 lines from all of them. `LogTail` passing the bound to the
+  runtime is killed at the ops level.
+
+## Review of #524, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:11:03Z
+attempt: 1
+claim: The P2 plan bounded doctor's read at two minutes because its probes are bounded at thirty seconds each, but a release's own preflight checks run one after another and may take five minutes together, so the bound failed a doctor the release is allowed. The read is bounded at those five minutes and two more for doctor's own probes (the registry 30 s, images 60 s, health 30 s), seven in all, and gives back its place ten seconds after that (decision 23).
+evidence: internal/domain/manifest.go:1243-1251
+action: decided
+proposal: ASSUMED — the doctor panel's read is bounded at the five minutes a release's checks may take together and two minutes more for doctor's own probes
+```
+
+**Drift count: 0.**
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:12:20Z
+attempt: 1
+claim: The P2 plan drew the configuration panel's drift by `config diff`'s view alone, but the command says on stderr, beneath that view, whether anything drifted, that a diff's lines were withheld because the secret values could not be loaded, and that the services were not compared; without it a clean comparison and a withheld one both drew as an empty section. The panel shows that summary beneath the diffs, as a terminal shows both.
+evidence: internal/cli/config.go:65-69
+action: decided
+proposal: ASSUMED — the configuration panel's drift is `config diff`'s view and the summary the command prints beneath it
+```
+
+**Drift count: 0.**
+
+The sweep's first survivor, `runtime.file-sharing` left in, is killed now.
+The ops-level test's runtime probes file sharing, refusing and recording the
+write, and the engine's user is set as on a Mac, so doctor builds the check on
+Linux. With the check put back into the console's doctor, the test fails on
+the probe's write.
