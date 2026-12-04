@@ -18,7 +18,7 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0073** has work anybody can pick up: it has shipped P1 and is building P2 to P4.
+none has work anybody can pick up: 0071 waits for a release ready to declare its mark, and 0074 is a 📝 Draft.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -49,11 +49,6 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-03 and ruled the same day, decisions 2, 4, 7, 12 and 18
   as leaned. Not scheduled: built once a release is ready to declare the
   mark.
-- **[0073 — An interactive operator console](0073-an-interactive-operator-console.md).**
-  🚧 P0 and P1 have shipped: the installation list and, for the one
-  selected, its overview, releases, backups and history, observing only.
-  Decision 12 is ruled, so P3 may hand the terminal to an existing command
-  for a small allowlist; P2 to P4 are being built.
 - **[0074 — A native service runtime: launchd on macOS and SCM on Windows](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md).**
   📝 Proposed 2026-12-04, with decisions 1–6 agreed by the author the same
   day on #529 and the rest `OPEN`. Not startable yet: P1 (#532) waits on
@@ -173,7 +168,7 @@ number in the filename in sync.
 | [0070](0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports.md) | A desired-state document sets how often a machine syncs and reports, within bounds the machine sets | ✅ Complete | Let an authority's document set how often a machine fetches, reads its hint and publishes its row, held within bounds the machine's operator sets. |
 | [0071](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md) | A release can start a new container beside the running one before stopping it | 📝 Draft | Starting a marked service's new container beside the running one and stopping the old only once the new is healthy, so an update leaves no gap behind a proxy that stays up. |
 | [0072](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md) | A proxy reached over TLS, so its login never crosses in the clear | ✅ Complete | An `https://` proxy scheme: TLS to the proxy itself, with the CONNECT and its login inside, before TLS to the target, so a proxy's login and the target it names never cross the network readable. |
-| [0073](0073-an-interactive-operator-console.md) | An interactive operator console | 🚧 In progress | A `morzer tui` that observes a machine's installations, their status, releases, backups and history, through the reports the CLI already draws, with any action handed to a command ruled separately. |
+| [0073](0073-an-interactive-operator-console.md) | An interactive operator console | ✅ Complete | A `morzer tui` that observes a machine's installations, their status, releases, backups and history, through the reports the CLI already draws, with any action handed to a command ruled separately. |
 | [0074](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md) | A native service runtime: launchd on macOS and SCM on Windows | 📝 Draft | Running a release's services natively under the host's service manager, launchd on macOS and SCM on Windows, from verified native payloads in an image index, over one shared runtime layer. |
 
 ## Status legend
