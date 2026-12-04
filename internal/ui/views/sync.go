@@ -30,9 +30,11 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 	}
 	// Every value is written here. A refusal's text comes from outside -- a
 	// document's value, a remote's or git's error -- so what a terminal acts
-	// on rather than prints is dropped, as the console's clean drops it.
+	// on rather than prints is dropped, as the console's clean drops it, and
+	// each value stays on its line: a newline in one would print a line that
+	// reads as this command's.
 	put := func(label, value string) {
-		fmt.Fprintf(w, "%-12s %s\n", label, release.StripTerminalControls(value))
+		fmt.Fprintf(w, "%-12s %s\n", label, release.OneLine(value))
 	}
 	line := func(label, value string) { put(label+":", value) }
 	line("sync", state)

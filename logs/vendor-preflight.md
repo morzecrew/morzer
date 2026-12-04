@@ -145,7 +145,7 @@ class: spec-gap
 at: 2026-11-02T13:40:00Z
 attempt: 1
 claim: a check's fd 3 message and the stderr or stdout a failure quotes reach the terminal with whatever escape sequences the check wrote
-evidence: internal/lifecycle/ops/vendor_preflight.go:86-92
+evidence: `git show a019a2cb:internal/lifecycle/ops/vendor_preflight.go | sed -n '86,92p'` — shownOutput strips a check's output of escape sequences and control characters and joins it onto one line; it is release.OneLine now, shared with `sync now` and `sync status`
 action: decided
 proposal: ASSUMED — what a check says is stripped of escape sequences and control characters, as release notes are, and joined onto one line. Its description and remedy are printable characters only, so a bidi override is refused at load.
 ```
@@ -160,7 +160,7 @@ class: discovery
 at: 2026-11-02T13:40:00Z
 attempt: 1
 claim: a check cut off by the operator's cancellation was reported as a failed check, exit 3, instead of an interruption
-evidence: internal/lifecycle/ops/vendor_preflight.go:94-101
+evidence: `git show a019a2cb:internal/lifecycle/ops/vendor_preflight.go | sed -n '94,101p'` — interrupted reports the operator's cancellation as an interruption, not as the check's own failure
 action: decided
 proposal: ASSUMED — a preflight step or a `doctor` run the operator cancels ends as an interruption, exit 130, whatever its checks reported when they were cut off.
 ```

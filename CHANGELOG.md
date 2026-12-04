@@ -85,9 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mark lived in that column alone, so a stale row lost it with the column and
   read as current. Wide output is unchanged, and so is output to a pipe.
 - `sync status` drops terminal control sequences from what it prints, as the
-  console already did. A refusal's text quotes a document's value or a
-  remote's or git's error, so before, an escape sequence in it could retitle
-  the terminal, clear the screen or overwrite the line. `--json` is unchanged.
+  console already did, and keeps each value on its line. A refusal's text
+  quotes a document's value or a remote's or git's error, so before, an escape
+  sequence in it could retitle the terminal, clear the screen or overwrite the
+  line, and a newline could print a line that read as the command's. A message
+  of several lines now prints as one. `--json` is unchanged.
 - In the console, `a` inside an open action acts only after a review that
   failed, where the action's lines name it, and reviews again. Anywhere else
   it does nothing; before, it opened the action again from its menu, so a
@@ -101,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cut there to its first 97 and `...`, so a script reading the table got part
   of the error. On a terminal, or with `COLUMNS` set, a long cell is still cut
   to fit.
+  is done, as `sync status` does, and keeps it to one line. A refusal names
+  what the document named, so before, an escape sequence in a name could
+  retitle the terminal, clear the screen or overwrite the line, and a newline
+  could print a line of its own beneath it. `--json` is unchanged.
 
 ## [0.21.0] - 2026-12-02
 

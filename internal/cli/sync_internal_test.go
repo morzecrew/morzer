@@ -192,6 +192,44 @@ func TestSyncStatusDropsTerminalControlsFromWhatItRecorded(t *testing.T) {
 	assert.NotContains(t, out.String(), "\x07")
 }
 
+// Each value stays on its own line. A refused name is the document's, and a
+// message quotes a value or a remote's error, so a newline in either would
+// print a line of their own that reads as the command's.
+func TestSyncStatusKeepsEachValueToOneLine(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	st := state.New(paths)
+	at := domain.NewTime(time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, st.SaveInstallation(ctx, domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
+		Sync: domain.SyncConfig{
+			Refused: &domain.SyncDocument{
+				Serial: 110, At: at, Step: "validate", Class: "unmanageable",
+				Names:   []string{"motd\napplied:     document 111"},
+				Message: "the release does not let 1 name(s) be managed\nsync:        off",
+			},
+			Release: &domain.SyncRelease{
+				Serial: 100, At: at, Version: "1.3.0", State: domain.ReleasePending, Cause: domain.ReleaseUnreachable,
+				Message: "git fetch: fatal: remote hung up\nhint:\ttry again",
+			},
+		},
+	}))
+	var out strings.Builder
+	app := &App{Stream: ui.Streams{Out: &out, Err: io.Discard}, Deps: &ops.Deps{Paths: paths, State: st}}
+	cmd := newSyncStatusCommand(app)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, out.String(),
+		"refused:     document 110 at 2026-11-10T12:00:00Z, at validate: unmanageable (motd applied: document 111)\n")
+	assert.Contains(t, out.String(), "             the release does not let 1 name(s) be managed sync: off\n")
+	assert.Contains(t, out.String(), "             git fetch: fatal: remote hung up hint: try again\n")
+	for _, forged := range []string{"\napplied:", "\nsync:", "\nhint:"} {
+		assert.NotContains(t, out.String(), forged)
+	}
+}
+
 // renderSyncStatus draws a report as `sync status` prints it.
 func renderSyncStatus(t *testing.T, w io.Writer, r ops.SyncStatusReport) {
 	t.Helper()
