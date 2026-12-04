@@ -141,30 +141,14 @@ func (r *Runtime) recreating(
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var declared map[string][]string
-	linked := slices.Clone(services)
+	linked := services
 	if len(services) > 0 {
 		var err error
 		if declared, err = r.configNetworks(ctx, cfg); err != nil {
 			return services, nil, err
 		}
-		for grown := true; grown; {
-			selected, err := r.configNetworks(ctx, cfg, linked...)
-			if err != nil {
-				return services, nil, err
-			}
-			var on []string
-			for _, ns := range selected {
-				on = append(on, ns...)
-			}
-			grown = false
-			for _, service := range slices.Concat(slices.Sorted(maps.Keys(selected)), slices.Sorted(maps.Keys(declared))) {
-				_, own := selected[service]
-				shares := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(on, n) })
-				if (own || shares) && !slices.Contains(linked, service) {
-					linked = append(linked, service)
-					grown = true
-				}
-			}
+		if linked, _, err = r.widen(ctx, cfg, slices.Clone(services), declared, func(string) bool { return true }); err != nil {
+			return services, nil, err
 		}
 	}
 	dryRun := func(names []string) (exec.Result, error) {
@@ -192,6 +176,19 @@ func (r *Runtime) recreating(
 	if len(networks) == 0 || len(services) == 0 {
 		return services, networks, nil
 	}
+	services, on, err := r.widen(ctx, cfg, services, declared, func(n string) bool { return slices.Contains(networks, n) })
+	if err != nil {
+		return services, nil, err
+	}
+	return services, slices.DeleteFunc(networks, func(n string) bool { return !slices.Contains(on, n) }), nil
+}
+
+// widen adds to services every service declared on a network keep accepts
+// that `compose config` of the services puts one of them on, until none is
+// added, and returns them with those networks.
+func (r *Runtime) widen(
+	ctx context.Context, cfg ports.RuntimeConfig, services []string, declared map[string][]string, keep func(string) bool,
+) ([]string, []string, error) {
 	for {
 		selected, err := r.configNetworks(ctx, cfg, services...)
 		if err != nil {
@@ -199,19 +196,18 @@ func (r *Runtime) recreating(
 		}
 		var on []string
 		for _, ns := range selected {
-			on = append(on, ns...)
+			on = append(on, slices.DeleteFunc(ns, func(n string) bool { return !keep(n) })...)
 		}
-		ours := slices.DeleteFunc(slices.Clone(networks), func(n string) bool { return !slices.Contains(on, n) })
 		added := false
 		for _, service := range slices.Sorted(maps.Keys(declared)) {
-			shares := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(ours, n) })
+			shares := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(on, n) })
 			if shares && !slices.Contains(services, service) {
 				services = append(services, service)
 				added = true
 			}
 		}
 		if !added {
-			return services, ours, nil
+			return services, on, nil
 		}
 	}
 }
