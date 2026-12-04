@@ -790,3 +790,17 @@ proposal: ASSUMED — inside an open action `a` reviews again only after a revie
 ```
 
 **Drift count: 0.**
+
+## Correction to the entry on `a`, 2026-12-04
+
+The entry above names two failed reviews after which `a` reviews again: a dry
+run that did not start, and a hand-over voided by the identity check. There are
+more. The console's review reads the installation again and checks the action
+is still offered before it runs the dry run, and returns either failure as the
+review's error (`internal/cli/tui_act.go:49-51`). A dry run that ran out of
+time is one too (`internal/cli/tui_act.go:230`). Every one of them shows "a
+reviews again", and `a` acts on all of them
+(`internal/ui/tty/console_act.go:210`). The ruling and the code are unchanged.
+Only the list was short, and so was the console's page, which now names them.
+
+**Drift count: 0.**
