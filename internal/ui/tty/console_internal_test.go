@@ -644,9 +644,6 @@ func TestEveryP2PanelShowsWhatItsCommandShows(t *testing.T) {
 // fleet: opening the panel, the ticks and a selection never run them; r with
 // the panel shown does, once.
 func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
-	m := newTestConsole(t, 120, 40, nil)
-	listed(m, entries("demo", "wiki"), nil)
-
 	for _, tc := range []struct {
 		key   string
 		kind  panelKind
@@ -657,38 +654,44 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 		{"6", panelLogs, "not read: r reads the end of each service's log", "app | ready"},
 		{"0", panelFleet, "not read: r reads the fleet's rows off this installation's targets", ops.FleetReport{}},
 	} {
-		m.key(tc.key)
-		o := func() *observation { return m.peek(panelKey{m.selected, tc.kind}) }
-		for range 3 {
-			m.Update(consoleTickMsg(consoleClock))
-		}
-		m.key("j")
-		m.key("enter")
-		m.key("k")
-		m.key("enter")
-		assert.True(t, o().tried.IsZero(), "%s ran before it was asked for", panelNames[tc.kind])
-		assert.Contains(t, shown(m), tc.says)
+		t.Run(panelNames[tc.kind], func(t *testing.T) {
+			m := newTestConsole(t, 120, 40, nil)
+			listed(m, entries("demo", "wiki"), nil)
+			m.key(tc.key)
+			o := func() *observation { return m.peek(panelKey{m.selected, tc.kind}) }
+			for range 3 {
+				m.Update(consoleTickMsg(consoleClock))
+			}
+			m.key("j")
+			m.key("enter")
+			m.key("k")
+			m.key("enter")
+			assert.True(t, o().tried.IsZero(), "it ran before it was asked for")
+			assert.Contains(t, shown(m), tc.says)
 
-		m.key("r")
-		require.True(t, o().pending, "r with the panel shown runs it")
-		answer(m, tc.kind, tc.value, nil)
-		asked := o().tried
-		for range 3 {
-			m.Update(consoleTickMsg(consoleClock.Add(time.Hour)))
-		}
-		assert.False(t, o().pending, "a tick ran %s again", panelNames[tc.kind])
-		assert.Equal(t, asked, o().tried)
+			m.key("r")
+			require.True(t, o().pending, "r with the panel shown runs it")
+			answer(m, tc.kind, tc.value, nil)
+			asked := o().tried
+			for range 3 {
+				m.Update(consoleTickMsg(consoleClock.Add(time.Hour)))
+			}
+			assert.False(t, o().pending, "a tick ran it again")
+			assert.Equal(t, asked, o().tried)
+		})
 	}
 
 	// A bundle's own checks may take minutes, so doctor's read is given
 	// longer than a local read is, and the fleet, which reads every row on
 	// every target, is given two minutes.
 	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelFleet: consoleFleet, panelLogs: consoleTimeout} {
-		b := newTestConsole(t, 120, 40, nil)
-		listed(b, entries("demo"), nil)
-		b.key(fmt.Sprint((int(kind) + 1) % 10))
-		b.key("r")
-		assert.Equal(t, bound, b.peek(panelKey{"demo", kind}).bound, panelNames[kind])
+		t.Run(panelNames[kind]+" bound", func(t *testing.T) {
+			b := newTestConsole(t, 120, 40, nil)
+			listed(b, entries("demo"), nil)
+			b.key(fmt.Sprint((int(kind) + 1) % 10))
+			b.key("r")
+			assert.Equal(t, bound, b.peek(panelKey{"demo", kind}).bound)
+		})
 	}
 }
 
