@@ -415,3 +415,163 @@ The ops-level test's runtime probes file sharing, refusing and recording the
 write, and the engine's user is set as on a Mac, so doctor builds the check on
 Linux. With the check put back into the console's doctor, the test fails on
 the probe's write.
+
+## P3 plan, 2026-12-04
+
+On branch `rfc-0073-p3` from `rfc-0073-p2` at `2624228a` (#524, P2), executing
+§12's P3: delegation for a small allowlist. Decision 12, ruled by the author
+2026-12-04, is recorded as decision 31 (`LOCKED`): P3 is to be built, the
+console handing the terminal to an existing command per §5.8 and decisions 13
+and 14. Exit: T12–T15 and a PTY proof.
+
+| File | Change | Rows |
+|---|---|---|
+| `internal/ui/tty/console_act.go` | `ConsoleAct`: three functions the CLI supplies (offer, review, hand over). The action menu on `a`, the review, the confirmation, the hand-over through `tea.Exec`, and every panel read again after it. No engine, adapter or write port. | 13, 14, 31, §5.10 |
+| `internal/ui/tty/console.go` | The program and its reads run on a context cut from the root's cancellation; the footer, header and help. | 31, 8 |
+| `internal/cli/tui_act.go` | The controller: the allowlist, the argv, the captured dry run, the identity read again before the hand-over, and the command run by the executable's own path. | 13, 14, 31 |
+| `internal/cli/tui.go` | Passes the controller to the console. | 31 |
+| Tests | T12 on the argv and the allowlist; model tests for the menu, the review, a voided review and the hand-back; in-process PTY tests for the whole flow, a lock taken after the review, and one the command itself refuses (T13); a console in a session of its own, whose controlling terminal is the PTY, for Ctrl+C and a lost terminal (T14); the acceptance run delegates each action and compares the journal with the same command typed (T15). | §6 |
+| Docs | `the-console.md`, the `tui` entry, the changelog. | §7 |
+
+What the questions asked before building found:
+
+- **A dry run takes no lock and journals nothing**
+  (`internal/lifecycle/ops/ops.go:807-809`,
+  `internal/lifecycle/engine/engine.go:126-130`), so a review never waits on a
+  running operation and writes nothing. A lock held when the review was made is
+  refused only by the real run.
+- **All four candidates have a dry run, and none prompts.** No member of the
+  allowlist lacks a preview.
+- **`update --to` installs a release already in the store** and fetches
+  nothing. The command is its own invocation with `--product`, so its
+  credentials are its own installation's; §10's binding question does not
+  arise in P3.
+- **Ctrl+C reaches the console and the command alike.** Bubble Tea's exec runs
+  the command in the console's process group. With the program tied to the
+  root context, which `main` cancels on SIGINT, a Ctrl+C meant for the command
+  killed the console under it ("program was killed: context canceled", in a
+  spike under a PTY). Cut from that cancellation, the command took the signal
+  and exited 130, and the console came back and showed it. Closing the terminal
+  mid-hand-over left no process behind.
+
+### Unsettled, decided
+
+Two are load-bearing, the first and the second. Readiness gate: clear.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 has the command own cancellation, and the root context is cancelled by the SIGINT an operator's Ctrl+C sends to the console's whole process group, the command's process included. A console tied to that context ends under its own command. The console's program and reads run on a context cut from the root's cancellation; Bubble Tea ignores signals while the command has the terminal, and outside a hand-over ends the program on SIGINT and SIGTERM itself, as the root context did.
+evidence: cmd/morzer/main.go:32
+action: decided
+proposal: ASSUMED — the console runs on a context cut from the root's cancellation, and Bubble Tea's own signal handling ends it outside a hand-over
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 has a CLI dry run as the review, and does not say how the console shows it or what follows a dry run that refuses. The review is the command's own `--dry-run`, run with nothing on its standard input and its output captured, up to 64 KiB, and shown in the console. A dry run that exits non-zero offers nothing to run: its refusal is the command's gate, shown as the command printed it.
+evidence: internal/lifecycle/ops/ops.go:807-809
+action: decided
+proposal: ASSUMED — the review is the command's captured --dry-run; a dry run that does not pass offers nothing to run
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: Decision 8 keeps operations on the normal screen, and the console returns to the alternate screen when its command ends, over what the command printed. After the command, its outcome is printed beneath its output and the console waits for Enter before it comes back.
+evidence: rfcs/0073-an-interactive-operator-console.md:630
+action: decided
+proposal: ASSUMED — a delegated command's output and outcome stay on the normal screen until the operator presses Enter
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 names the candidates, not their argv or which targets are offered. `backup`; `restart -- <service>` for each service the services read lists; `update --to=<v>` for each retained release newer than the current one; `rollback --to=<v>` for each one older. Every argv starts with the console's own scope (`--root`, then `--config` or `--product`) and carries no `--yes`, `--force`, `--skip-backup` or `--wait`. A target is after `--` or in `--flag=value`, so one starting with a dash stays a value. An action is reviewed and run only while the allowlist, read again, still names it.
+evidence: rfcs/0073-an-interactive-operator-console.md:471
+action: decided
+proposal: ASSUMED — the allowlist is backup, restart of a listed service, update to a newer retained release and rollback to an older one, each after the console's scope and with no override flag
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: §5.8 checks "scope, release and lock" again before the hand-over without saying what each is. The identity read for the review and again before the hand-over is the installation ID, the current release's version and digest, the staged release, who holds the lock, and whether the installation is stopped, from `status`. Any difference voids the review and names what changed.
+evidence: rfcs/0073-an-interactive-operator-console.md:502
+action: decided
+proposal: ASSUMED — a review is voided when the installation ID, the current or staged release, the lock holder or the stop differs at the hand-over
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-03T23:28:30Z
+attempt: 1
+claim: T13 has a command with no dry run say so rather than show a preview. Every command on the allowlist has a dry run, so that path has no member, and is not built; T13's last clause has nothing to test until a command without one is added.
+evidence: rfcs/0073-an-interactive-operator-console.md:560
+action: decided
+proposal: ASSUMED — no allowlisted command lacks a dry run, so the no-preview path is left until one does
+```
+
+**Drift count: 0.**
+
+## P3 sabotage sweep, 2026-12-04
+
+39 mutants of `console.go`, `console_act.go` and `tui_act.go`, run as a bash
+script on the committed build against the model tests, the controller's tests
+and the PTY tests. The first pass: 33 killed, 4 survived, 2 did not build. The
+two that did not build were rewritten to build, and both are killed. After the
+tests the survivors asked for: 38 killed, 1 survived.
+
+The sweep found a defect, and a claim in the plan that holds only in part.
+
+- **The dry run's output was never capped.** `capped` embedded a
+  `bytes.Buffer`, and `os/exec` copies a command's output through the
+  destination's `ReadFrom` when it has one. The embedded buffer's `ReadFrom`
+  bypassed the cap. The buffer is now a field, and a 70,000-byte dry run is cut
+  at 64 KiB in `TestTheReviewIsTheCommandsOwnDryRun`.
+- **Ctrl+C at the terminal does not reach the console during a hand-over of
+  these four commands.** Each draws its progress with a terminal program of its
+  own (`internal/ui/tty/run.go:119`) in raw mode, so the terminal sends Ctrl+C
+  to the command as a key and signals nobody. The command ends as interrupted
+  (exit 130), and the console never sees the key. The plan's first entry says
+  the operator's Ctrl+C reaches both processes. That holds for a command that
+  has not taken raw mode, or one still starting: then the terminal sends SIGINT
+  to the whole group. A Ctrl+C test survived the uncut context, because it
+  never signalled the console. `TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole`
+  sends SIGINT to the group during a hand-over, as such a terminal does. It
+  fails with the console tied to the root context and passes cut from it.
+
+Tests added for the first pass's survivors: the interrupt to the group (the
+uncut context), a review that could not be made offers nothing to run
+(`review-error-passes`), and a dry run that finds the operator's keys on its
+standard input. That last mutant passed the first pass only because the test
+process's standard input is empty.
+
+The survivor:
+
+- `review-skips-offered`: the review dry-runs an action without first checking
+  the allowlist again. The console reviews only an action from the list it was
+  offered (`internal/ui/tty/console_act.go:158`), and the hand-over checks the
+  allowlist again before anything runs (`internal/cli/tui_act.go:60`), so no
+  input the console can send tells the two apart. The check is defence in
+  depth on a path the console does not reach.
+
+**Drift count: 0.**

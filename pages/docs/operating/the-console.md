@@ -1,7 +1,7 @@
 ---
 title: The console
 icon: lucide/monitor
-summary: morzer tui — every installation on the machine, and the selected one's status, releases, backups, history, services, logs, doctor, configuration and sync, on one screen
+summary: morzer tui — every installation on the machine, and the selected one's status, releases, backups, history, services, logs, doctor, configuration and sync, on one screen; and an update, rollback, backup or restart run as typed
 ---
 
 # Watching a machine from one screen
@@ -10,7 +10,8 @@ summary: morzer tui — every installation on the machine, and the selected one'
 shows the one selected: its status, the releases it holds, its local backups,
 its history, its services, its configuration and its sync, and, when you ask,
 its logs and `doctor`. It is the same reports the commands print, drawn side by
-side and read again on their own.
+side and read again on their own. From it you can also run a backup, a restart,
+an update or a rollback, which it hands to the command itself.
 
 ```sh
 morzer tui
@@ -23,10 +24,12 @@ would have shown. `NO_COLOR` turns colour off and nothing else.
 
 ## What it does not do
 
-It observes. No key updates, rolls back, backs up or restarts anything: those
-are commands, they take the deployment lock and they are journaled, and the
-console takes no lock and writes nothing. Leave it open while an update runs in
-another terminal; it shows the lock holder and the operation as they happen.
+It changes nothing itself: its reads take no lock and write nothing. The one
+way it changes an installation is by running a command for you, with `a`
+([below](#running-a-command-from-it)), and the command takes the deployment
+lock and is journaled as it is when typed. Leave the console open while an
+update runs in another terminal; it shows the lock holder and the operation as
+they happen.
 
 No secret is shown, in any panel. The logs are scrubbed of the installation's
 secret values as `morzer logs` scrubs them, and when those values cannot be
@@ -73,6 +76,28 @@ fails leaves the previous one on screen, marked `stale` with the error, so a
 daemon that stops answering never looks like a deployment that is fine. A panel
 that has never been read says `reading…`, never an empty table.
 
+## Running a command from it
+
+`a` lists what the console can run for the installation shown: a backup, a
+restart of one of its services, an update to a newer release it already holds,
+and a rollback to an older one it kept. Restore, removal, secrets, self-update
+and sync are not on the list; type those.
+
+Choosing one runs the command's own `--dry-run` and shows its plan. If the dry
+run refuses, there is nothing to run. Otherwise `y` hands the terminal to the
+command as you would type it: the same `morzer`, with the console's `--root`
+and `--config` or `--product`, and no `--yes`, `--force`, `--skip-backup` or
+`--wait`. It takes the lock, journals, prompts and refuses as it does typed, and
+`Ctrl+C` reaches it, not the console. When it ends, its output stays on the
+normal screen until you press `Enter`; the console then comes back, says how the
+command ended, and reads its panels again. The console's own exit is about the
+console, never the command's.
+
+Just before the hand-over the console reads the installation again. If it is
+not the one reviewed (another installation under the name, another current or
+staged release, the lock taken or released, or stopped or started) nothing
+runs, the console says what changed, and `a` reviews it again.
+
 ## Keys
 
 | Key | Does |
@@ -82,6 +107,7 @@ that has never been read says `reading…`, never an empty table.
 | `Enter` | Show the installation under the cursor |
 | `1`–`9` | Overview, releases, backups, history, services, logs, doctor, configuration, sync |
 | `r` | Read what is on screen again; on the logs and doctor panels, the one key that reads them |
+| `a` | Choose a command to run for the installation shown, review its dry run, and run it with `y` |
 | `?` | Help |
 | `Esc` | Close the help, or go back on a narrow terminal |
 | `q`, `Ctrl+C` | Quit |

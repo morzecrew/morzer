@@ -20,5 +20,5 @@ func TestTheConsoleRefusesARunItCannotDrawOn(t *testing.T) {
 		SaysAll("tui and --json cannot be combined")
 	r.Run("tui", "--help").
 		ExitCode(0).
-		StdoutContains("observes and never acts")
+		StdoutContains("Its reads change nothing")
 }

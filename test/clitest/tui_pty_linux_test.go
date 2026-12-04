@@ -200,6 +200,10 @@ type consoleRun struct {
 	mu     sync.Mutex
 	out    bytes.Buffer
 	done   chan int
+	// pid is the console's process, when it runs in one of its own.
+	pid int
+	// pressed is how much had been read when a key was last pressed.
+	pressed int
 }
 
 func openConsole(t *testing.T, root string, args ...string) *consoleRun {
@@ -256,6 +260,28 @@ func (c *consoleRun) waitFor(t *testing.T, want ...string) {
 	c.await(t, 10*time.Second, want...)
 }
 
+// waitForNew is waitFor in what was drawn since the last key, for a screen
+// that shows the same words twice.
+func (c *consoleRun) waitForNew(t *testing.T, want ...string) {
+	t.Helper()
+	c.mu.Lock()
+	from := c.pressed
+	c.mu.Unlock()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		out := c.output()[from:]
+		found := true
+		for _, w := range want {
+			found = found && strings.Contains(out, w)
+		}
+		if found {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("after the last key the console never showed %q; it showed:\n%s", want, c.output()[from:])
+}
+
 // await is waitFor for a read given longer than ten seconds: doctor's.
 func (c *consoleRun) await(t *testing.T, within time.Duration, want ...string) {
 	t.Helper()
@@ -276,6 +302,9 @@ func (c *consoleRun) await(t *testing.T, within time.Duration, want ...string) {
 
 func (c *consoleRun) press(t *testing.T, key string) {
 	t.Helper()
+	c.mu.Lock()
+	c.pressed = c.out.Len()
+	c.mu.Unlock()
 	_, err := c.master.Write([]byte(key))
 	require.NoError(t, err)
 	time.Sleep(100 * time.Millisecond)
