@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   network as it was while a service the start does not name is still on it,
   so before, the change reported success and the network kept its old
   options.
+- On a terminal too narrow for the `published` column, `fleet ls` and the
+  console's fleet panel put `(stale)` at the head of a stale row's health. The
+  mark lived in that column alone, so a stale row lost it with the column and
+  read as current. Wide output is unchanged, and so is output to a pipe.
 - `sync status` drops terminal control sequences from what it prints, as the
   console already did. A refusal's text quotes a document's value or a
   remote's or git's error, so before, an escape sequence in it could retitle

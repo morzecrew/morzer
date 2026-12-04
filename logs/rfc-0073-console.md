@@ -775,6 +775,40 @@ which it dropped (`internal/ui/component.go:329`).
 
 **Drift count: 0.**
 
+## The stale mark at a narrow width, 2026-12-04
+
+The follow-up to the correction above.
+
+```divergence
+decision: 20
+grade: ASSUMED
+kind: resolved
+at: 2026-12-04T15:05:40Z
+attempt: 1
+claim: a stale row says so at every width. When the pane hides the published column, which carries the mark, the mark leads the row's health cell instead, ahead so a cell cut to fit still carries it; a table wide enough for the column is drawn as before, and so is a pipe, where nothing is hidden
+evidence: internal/ui/views/fleet.go:175-180
+action: decided
+```
+
+The view asks the table whether it would hide the column
+(`internal/ui/component.go:312`). The test sweeps every width from 21 to 160
+and asks for the mark exactly once on the stale row and nowhere else
+(`internal/ui/views/fleet_test.go:353`). T16 now also reads the panel at 100
+columns, where it hides the column
+(`internal/ui/tty/console_fleet_internal_test.go:78`).
+The PTY test is not extended: at 120 columns the panel still shows the
+published column, so an assertion there would pass without the fix.
+
+The signature column needs no such move. A row whose signature fails carries
+its problem and no health (`internal/lifecycle/ops/fleet_list.go:661-665`). A
+row nothing checked is named by a sentence the table does not hide: without a
+roster, for every row; with one, the note on a row it does not name
+(`internal/ui/views/fleet.go:209-211`), and the limitation for an entry it
+names without a key (`internal/lifecycle/ops/fleet_list.go:375`). Once the
+column is hidden, the table says so.
+
+**Drift count: 0.**
+
 ## Review of #538: `a` in an open action, 2026-12-04
 
 ```divergence

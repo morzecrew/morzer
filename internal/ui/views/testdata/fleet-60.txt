@@ -2,7 +2,7 @@
   PRODUCT          VERSION  HEALTH
   acme             1.4.0    2/2 up
   beta             1.4.0    0/3 up
-  gamma            1.4.0    not checked
+  gamma            1.4.0    (stale) not checked
   sandbox (dev)    1.4.0    2/2 up, 1 need attention
   delta            1.4.0    2/2 up
   epsilon/inst_09  —        —

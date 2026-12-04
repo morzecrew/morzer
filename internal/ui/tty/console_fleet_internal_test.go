@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -68,6 +69,13 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	}
 	assert.Contains(t, view, "signed by a key the roster does not bind to this installation")
 	assert.Contains(t, view, "the row will not parse")
+
+	// A panel narrow enough to hide the published column, and the stale mark
+	// with it: the mark moves beside the health.
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 60})
+	view = shown(m)
+	require.Contains(t, view, "published hidden", "100 columns no longer hides the published column")
+	assert.Contains(t, lineOf(t, view, "wiki"), "(stale) 2/2 up", "a narrow panel dropped the stale mark")
 }
 
 // Without a roster the panel says it can authenticate nothing, on every read.
