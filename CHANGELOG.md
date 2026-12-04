@@ -99,7 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A table written to a pipe or a file carries every cell whole. A cell longer
   than 100 characters, such as the problem `fleet ls` reports for a row, was
   cut there to its first 97 and `...`, so a script reading the table got part
-  of the error. On a terminal a long cell is still cut to fit.
+  of the error. On a terminal, or with `COLUMNS` set, a long cell is still cut
+  to fit.
 
 ## [0.21.0] - 2026-12-02
 

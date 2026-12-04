@@ -83,12 +83,16 @@ func TestTheMeasureHasAFloor(t *testing.T) {
 // it is cut there. On a screen at most the measure wide the screen cuts it
 // anyway, so the cap is the only bound where it is wider: the sentence counted
 // whole would hide the columns that fit once it is cut -- its own among them.
-// A pipe has no screen to fit, so it carries the cell whole: a script reading
-// the table gets the error, not its first hundred characters.
+// A pipe nothing stated a width for has no screen to fit, so it carries the
+// cell whole: a script reading the table gets the error, not its first hundred
+// characters.
 func TestOnlyAScreenCutsAColumnAtTheMeasure(t *testing.T) {
 	sentence := "Get https://backup-eu.example.net/v1/health: dial tcp 203.0.113.7:443: " +
 		"connect: connection timed out after 30s, and both retries before it timed out too"
 	cut := sentence[:ui.MaxContentWidth-len("...")] + "..."
+	// A pipe that COLUMNS gives a width is a screen of that width.
+	t.Setenv("COLUMNS", "130")
+	wide := ui.ScreenFor(&bytes.Buffer{})
 	t.Setenv("COLUMNS", "")
 
 	for name, tc := range map[string]struct {
@@ -98,7 +102,7 @@ func TestOnlyAScreenCutsAColumnAtTheMeasure(t *testing.T) {
 		// The screen a report written to a pipe is drawn onto. The column
 		// after the error proves the row is aligned to the whole cell.
 		"pipe": {ui.ScreenFor(&bytes.Buffer{}), sentence + "  12:04"},
-		"wide": {ui.Screen{Width: 130, Known: true}, cut},
+		"wide": {wide, cut},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := ui.NewPlainDoc(tc.screen)

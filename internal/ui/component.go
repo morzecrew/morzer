@@ -325,9 +325,10 @@ func (d *Doc) Hides(indent int, tbl Table, column int) bool {
 // needs 130 columns -- but one cell that does is not a wide table, it is a
 // paragraph in a column: an unreachable target's error is a sentence, and
 // counted whole it hides the columns that would fit beside it once it is cut.
-// A pipe has no screen to fit, and nothing there drops or shrinks a column
-// either, so it is the one place where nothing is truncated: a script reading
-// the table gets the whole sentence, not its first hundred characters.
+// A pipe nothing stated a width for has no screen to fit, and nothing there
+// drops or shrinks a column either, so it is the one place where nothing is
+// truncated: a script reading the table gets the whole sentence, not its first
+// hundred characters. An exported COLUMNS states one, and is obeyed there too.
 func (d *Doc) widths(tbl Table) []int {
 	widths := make([]int, len(tbl.Columns))
 	if !tbl.NoHeader {

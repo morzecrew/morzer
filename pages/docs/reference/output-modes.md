@@ -161,11 +161,12 @@ diagnostic table used to do.
 Narrow terminals **drop columns rather than wrapping cells**, in a declared
 order, and say which they dropped. A wrapped cell destroys the alignment that is
 the only reason to draw a table. Columns are dropped, and a cell is cut short,
-only when the terminal's width is actually known: in a pipe, where nothing was
-going to be truncated, every column is printed with every cell whole.
+only when the width is actually known, from the terminal or from `COLUMNS`. In
+a pipe with no `COLUMNS`, where nothing was going to be truncated, every column
+is printed with every cell whole.
 
-`COLUMNS` is honoured when set, which is also how the rendering tests pin every
-width without a terminal.
+`COLUMNS` is honoured when set, a pipe included, which is also how the rendering
+tests pin every width without a terminal.
 
 ## Degradation
 
