@@ -2985,6 +2985,22 @@ is written to disk.</p>
   the shell's own status, or <code>128</code> plus the signal when the shell was killed
   by one.</li>
 <li><code>--json</code> is refused: the shell owns stdout until it exits.</li>
+<li>Under <code>sudo</code>, the shell is root's by default. <code>sudo</code>'s default <code>env_reset</code>
+  sets <code>SHELL</code> and <code>HOME</code> from root's account, so <code>$SHELL</code> is root's login
+  shell and it reads root's rc files, whatever your own shell is. A sudo policy
+  that keeps either with <code>env_keep</code> changes that; <code>sudo env</code> shows what yours
+  passes.</li>
+<li>The shell is started as <code>$SHELL</code> alone, with no arguments, in the
+  environment <code>morzer</code> was given plus <code>MORZER_PRODUCT</code>. <code>morzer</code> never sets
+  <code>PS1</code> or <code>PROMPT</code>; <a href="../../operating/several-installations/#a-shell-pinned-to-one-installation">Several installations</a>
+  shows how to put the pin in your prompt.</li>
+<li><code>sudo --preserve-env=HOME,SHELL morzer shell &lt;product&gt;</code> starts the shell your
+  <code>SHELL</code> names, normally your login shell, with your rc files, if your sudo
+  policy allows it. Root then runs your rc files, which can put directories
+  you can write ahead of the <code>PATH</code> sudo passed; reads your
+  <code>~/.docker/config.json</code>; leaves files it writes in your home owned by root;
+  and in zsh loses the completions <code>compaudit</code> will not trust. The same page
+  explains each.</li>
 </ul>
 <h2 id="exporting-and-importing-an-identity">Exporting and importing an identity<a class="headerlink" href="#exporting-and-importing-an-identity" title="Permanent link">&para;</a></h2>
 <p>An <strong>installation export</strong> carries the identity of a deployment and its

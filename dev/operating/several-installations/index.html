@@ -1099,6 +1099,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-shell-pinned-to-one-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A shell pinned to one installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-commands-that-answer-anyway" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2452,6 +2463,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-shell-pinned-to-one-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A shell pinned to one installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-commands-that-answer-anyway" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2758,6 +2780,12 @@ morzer<span class="w"> </span>--product<span class="w"> </span>demo<span class="
 operator who exports <code>MORZER_PRODUCT</code> globally has not redirected their
 backup or update timers, and should not expect to have.</p>
 </div>
+<p>There is deliberately no <code>morzer use &lt;product&gt;</code> that writes a selection to disk.
+That is kubectl's context, and its failure mode is why people wrap kubectl in
+scripts that print the context in the prompt: a mutable global that decides which
+deployment a destructive command hits. A variable dies with the shell that set
+it.</p>
+<h3 id="a-shell-pinned-to-one-installation">A shell pinned to one installation<a class="headerlink" href="#a-shell-pinned-to-one-installation" title="Permanent link">&para;</a></h3>
 <p>Most commands need root, and <code>sudo</code> resets the environment, so an exported
 <code>MORZER_PRODUCT</code> does not reach <code>sudo morzer status</code>. <code>morzer shell</code> sets it
 after <code>sudo</code> instead:</p>
@@ -2765,16 +2793,63 @@ after <code>sudo</code> instead:</p>
 morzer<span class="w"> </span>status<span class="w">                       </span><span class="c1"># demo</span>
 <span class="nb">exit</span><span class="w">                                </span><span class="c1"># the pin ends with the shell</span>
 </code></pre></div>
-<p>A shell's rc files overwrite a prompt set from outside, so to see the pin in
-the prompt, add a line to your own rc file:</p>
+<p>By default the shell is root's, not yours. The same reset sets <code>SHELL</code> and
+<code>HOME</code> from root's account, and <code>morzer shell</code> starts <code>$SHELL</code> in the
+environment it was given, so you get root's login shell reading root's rc
+files. A sudo policy that keeps either variable with <code>env_keep</code> changes that;
+<code>sudo env</code> shows what yours passes. If root's shell is bash and yours is zsh,
+you get bash with root's prompt, and none of your plugins. <code>morzer</code> adds
+<code>MORZER_PRODUCT</code> and nothing else; it never sets <code>PS1</code> or <code>PROMPT</code>.</p>
+<p>To start your own shell with your own rc files, ask <code>sudo</code> to keep those two
+variables:</p>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>--preserve-env<span class="o">=</span>HOME,SHELL<span class="w"> </span>morzer<span class="w"> </span>shell<span class="w"> </span>demo
+</code></pre></div>
+<p>That starts the shell your <code>SHELL</code> names, which is normally your login shell.
+If you start zsh from a bash login, <code>SHELL</code> still names bash, and bash is what
+runs; <code>chsh</code> changes the login shell, and with it <code>SHELL</code> at your next login.</p>
+<p>Your sudo policy decides whether you may, and where it does not, <code>sudo</code>
+refuses the command. To see what it passes on your machine, before relying on
+it:</p>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>--preserve-env<span class="o">=</span>HOME,SHELL<span class="w"> </span>env<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">'^(HOME|SHELL)='</span>
+</code></pre></div>
+<p>Both lines should name your home and the shell you mean to start.</p>
+<div class="admonition warning">
+<p class="admonition-title">Root then runs your shell's configuration</p>
+<p>Everything your rc files do, they now do as root, for every command in that
+shell:</p>
+<ul>
+<li><strong>Your <code>PATH</code>.</strong> rc files often put directories you can write, such as
+  <code>~/.local/bin</code>, ahead of the <code>PATH</code> that <code>sudo</code> passed, its <code>secure_path</code>
+  where one is set. <code>morzer</code> finds <code>docker</code> and <code>sops</code> through <code>PATH</code>, so a
+  program there with either name runs as root.</li>
+<li><strong>Your Docker configuration.</strong> With your <code>HOME</code>, registry logins come from
+  your <code>~/.docker/config.json</code>, for <code>morzer</code> and for the <code>docker compose</code> it
+  runs, and so does the Docker context <code>docker compose</code> talks to. Outside
+  the shell, <code>sudo morzer</code> reads root's.</li>
+<li><strong>Root-owned files in your home.</strong> Shell history, completion dumps and
+  prompt caches written as root, which your own shell then cannot update.</li>
+<li><strong>Fewer completions in zsh.</strong> zsh's <code>compaudit</code> treats completion
+  directories owned by another user as insecure, so as root it skips the
+  ones in your home, and oh-my-zsh warns about them at every start.</li>
+<li><strong>Code you can write, run as root.</strong> Whatever can change your rc files or
+  the plugins they load gets root the next time you start this shell,
+  without your sudo password.</li>
+</ul>
+</div>
+<p>A shell's rc files overwrite a prompt set from outside, which is why <code>morzer</code>
+sets none. To see the pin in the prompt, add a line to the rc file of the
+shell that runs: root's under plain <code>sudo</code>, yours with <code>--preserve-env</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">PS1</span><span class="o">=</span><span class="s1">'${MORZER_PRODUCT:+[$MORZER_PRODUCT] }'</span><span class="s2">"</span><span class="nv">$PS1</span><span class="s2">"</span><span class="w">                     </span><span class="c1"># bash</span>
 setopt<span class="w"> </span>PROMPT_SUBST<span class="p">;</span><span class="w"> </span><span class="nv">PROMPT</span><span class="o">=</span><span class="s1">'${MORZER_PRODUCT:+[$MORZER_PRODUCT] }'</span><span class="nv">$PROMPT</span><span class="w">  </span><span class="c1"># zsh</span>
 </code></pre></div>
-<p>There is deliberately no <code>morzer use &lt;product&gt;</code> that writes a selection to disk.
-That is kubectl's context, and its failure mode is why people wrap kubectl in
-scripts that print the context in the prompt: a mutable global that decides which
-deployment a destructive command hits. A variable dies with the shell that set
-it.</p>
+<p>powerlevel10k rebuilds <code>PROMPT</code> before every prompt, so the zsh line does not
+survive it. A custom segment does. For example, in <code>~/.p10k.zsh</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Example: show the pin as a powerlevel10k segment.</span>
+<span class="k">function</span><span class="w"> </span>prompt_morzer<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+<span class="w">  </span><span class="o">[[</span><span class="w"> </span>-n<span class="w"> </span><span class="nv">$MORZER_PRODUCT</span><span class="w"> </span><span class="o">]]</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>p10k<span class="w"> </span>segment<span class="w"> </span>-f<span class="w"> </span><span class="m">208</span><span class="w"> </span>-t<span class="w"> </span><span class="s2">"</span><span class="nv">$MORZER_PRODUCT</span><span class="s2">"</span>
+<span class="o">}</span>
+<span class="nb">typeset</span><span class="w"> </span>-g<span class="w"> </span><span class="nv">POWERLEVEL9K_LEFT_PROMPT_ELEMENTS</span><span class="o">=(</span>morzer<span class="w"> </span><span class="nv">$POWERLEVEL9K_LEFT_PROMPT_ELEMENTS</span><span class="o">)</span>
+</code></pre></div>
 <h3 id="the-commands-that-answer-anyway">The commands that answer anyway<a class="headerlink" href="#the-commands-that-answer-anyway" title="Permanent link">&para;</a></h3>
 <p>Not everything needs an installation. These run on a machine with three of them
 and no selection, because they are about the host, a file, or an installation
