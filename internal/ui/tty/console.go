@@ -660,6 +660,12 @@ func (m *consoleModel) panelBody(width int) []string {
 				return []string{m.theme.Fail(err.Error())}
 			}
 			text = buf.String()
+			if d, ok := report.(ops.ConfigDiffReport); ok {
+				// And what `config diff` says beneath its diffs, on
+				// stderr: whether anything drifted, and why lines
+				// are withheld.
+				text = strings.TrimPrefix(strings.TrimRight(text, "\n")+"\n"+d.Summary(), "\n")
+			}
 		} else if text == "" {
 			text = m.theme.Dim("no lines in the log")
 		}

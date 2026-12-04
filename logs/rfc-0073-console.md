@@ -395,3 +395,17 @@ proposal: ASSUMED — the doctor panel's read is bounded at the five minutes a r
 ```
 
 **Drift count: 0.**
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:12:20Z
+attempt: 1
+claim: The P2 plan drew the configuration panel's drift by `config diff`'s view alone, but the command says on stderr, beneath that view, whether anything drifted, that a diff's lines were withheld because the secret values could not be loaded, and that the services were not compared; without it a clean comparison and a withheld one both drew as an empty section. The panel shows that summary beneath the diffs, as a terminal shows both.
+evidence: internal/cli/config.go:65-69
+action: decided
+proposal: ASSUMED — the configuration panel's drift is `config diff`'s view and the summary the command prints beneath it
+```
+
+**Drift count: 0.**

@@ -852,3 +852,23 @@ func TestAReplacedInstallationsReadKeepsItsBound(t *testing.T) {
 	require.True(t, o.pending)
 	assert.EqualError(t, o.err, fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
 }
+
+// `config diff` says beneath its diffs, on stderr, whether anything drifted and
+// why a diff's lines are not shown; the panel says it too, or a clean
+// comparison and a withheld one would both read as an empty section.
+func TestTheConfigurationPanelSaysWhatConfigDiffSays(t *testing.T) {
+	m := newTestConsole(t, 160, 60, nil)
+	listed(m, entries("demo"), nil)
+	m.key("8")
+	for _, drift := range []ops.ConfigDiffReport{
+		{Release: "2.4.0", Targets: 2, Redacted: true, ServicesCompared: true},
+		{Release: "2.4.0", Targets: 1, ServicesCompared: true,
+			Drift: []ops.TargetDiff{{Target: "/etc/demo/application.yaml"}}},
+	} {
+		answer(m, panelConfig, ConsoleConfig{Drift: drift}, nil)
+		s := shown(m)
+		for _, line := range strings.Split(drift.Summary(), "\n") {
+			assert.Contains(t, s, line)
+		}
+	}
+}
