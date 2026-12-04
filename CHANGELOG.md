@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   network as it was while a service the start does not name is still on it,
   so before, the change reported success and the network kept its old
   options.
+- In the console, `a` inside an open action acts only after a review that
+  failed, where the action's lines name it, and reviews again. Anywhere else
+  it does nothing; before, it opened the action again from its menu, so a
+  stray key threw away a review that had passed (RFC 0073 P3).
 
 ## [0.21.0] - 2026-12-02
 

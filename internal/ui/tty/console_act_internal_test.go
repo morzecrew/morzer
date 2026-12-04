@@ -14,6 +14,7 @@ import (
 // fakeAct records what the console asked of the controller and answers as told.
 type fakeAct struct {
 	actions  []ConsoleAction
+	offerErr error
 	review   ConsoleReview
 	voided   error
 	reviewed []ConsoleAction
@@ -22,7 +23,7 @@ type fakeAct struct {
 
 func (f *fakeAct) act() ConsoleAct {
 	return ConsoleAct{
-		Offer: func(context.Context, string) ([]ConsoleAction, error) { return f.actions, nil },
+		Offer: func(context.Context, string) ([]ConsoleAction, error) { return f.actions, f.offerErr },
 		Review: func(_ context.Context, _ string, a ConsoleAction) (ConsoleReview, error) {
 			f.reviewed = append(f.reviewed, a)
 			r := f.review
@@ -134,6 +135,9 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 	assert.Contains(t, shown(m), "the dry run did not start")
 	assert.Nil(t, press(m, "y"))
 	assert.Empty(t, f.handed)
+
+	press(m, "a")
+	assert.Contains(t, shown(m), "1  backup", "a reviews again from the menu")
 }
 
 // While an action is open the footer names only the keys that act there: the
@@ -148,6 +152,44 @@ func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	assert.Contains(t, footer, "Esc close")
 	press(m, "esc")
 	assert.Contains(t, lineOf(t, shown(m), "q quit"), "0-9 panel")
+}
+
+// While an action is open, a acts only where its lines name it: after a review
+// that failed, it reviews again. Anywhere else it does nothing, so a stray key
+// cannot throw away a review, a dry run still out, or the menu.
+func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
+	passed := ConsoleReview{Plan: "would run 3 steps", Passed: true, Identity: "id"}
+	for _, tc := range []struct {
+		stage    string
+		offerErr error
+		review   ConsoleReview
+		landed   []string // pressed, each answer landed
+		pending  string   // pressed last, its answer still out
+	}{
+		{stage: "the menu"},
+		{stage: "a menu that could not be read", offerErr: errors.New("no state")},
+		{stage: "a review in progress", pending: "1"},
+		{stage: "a passed review", review: passed, landed: []string{"1"}},
+		{stage: "a refused review", review: ConsoleReview{Plan: "error: the lock is held"}, landed: []string{"1"}},
+		{stage: "a check before the hand-over", review: passed, landed: []string{"1"}, pending: "y"},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			f := &fakeAct{actions: []ConsoleAction{backup}, offerErr: tc.offerErr, review: tc.review}
+			m := actingConsole(t, f)
+			for _, k := range append([]string{"a"}, tc.landed...) {
+				press(m, k)
+			}
+			if tc.pending != "" {
+				require.NotNil(t, m.key(tc.pending))
+			}
+			kept, stage, review, view := m.acting, m.acting.stage, m.acting.review, shown(m)
+			assert.Nil(t, m.key("a"), "a starts nothing: no offer, no dry run")
+			require.Same(t, kept, m.acting, "the action is not opened again")
+			assert.Equal(t, stage, m.acting.stage)
+			assert.Equal(t, review, m.acting.review)
+			assert.Equal(t, view, shown(m))
+		})
+	}
 }
 
 // An answer for an action that was closed, or replaced, is not shown.

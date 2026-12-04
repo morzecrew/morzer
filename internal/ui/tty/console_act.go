@@ -205,7 +205,11 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	case "y":
 		return m.confirm()
 	case "a":
-		return m.openAct()
+		// Only where the lines name it, after a review that failed: anywhere
+		// else a stray a would throw away the review or the menu.
+		if a.stage == actReview && a.err != nil {
+			return m.openAct()
+		}
 	}
 	return nil
 }

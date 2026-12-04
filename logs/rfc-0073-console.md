@@ -774,3 +774,19 @@ drops them, and the stale mark and the verdict with them, and the table says
 which it dropped (`internal/ui/component.go:329`).
 
 **Drift count: 0.**
+
+## Review of #538: `a` in an open action, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T15:13:05Z
+attempt: 1
+claim: CodeAnt's nitpick on #538 holds. With an action open, `a` opened it again from its menu in every stage, so a stray key threw away a review that had passed, cancelled a dry run still out, or dropped the menu, while the footer no longer names `a`. RFC 0073 nowhere names `a`, inside an action or out. Ruled by the author: `a` acts only where the action's lines name it, after a review that failed (the dry run did not start, or the hand-over voided it), and opens the action again there as before; anywhere else it does nothing. The footer is unchanged. Decisions 4 and 31 are untouched: the change only narrows a key P3 already had.
+evidence: internal/ui/tty/console_act.go:207-212
+action: decided
+proposal: ASSUMED — inside an open action `a` reviews again only after a review that failed, where its lines say "a reviews again"; in the menu, while a dry run or the hand-over's check is out, and after a review that passed or refused, it does nothing
+```
+
+**Drift count: 0.**
