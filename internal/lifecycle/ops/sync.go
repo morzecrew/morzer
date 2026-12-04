@@ -962,7 +962,8 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 //
 // `sync now` prints it to the terminal, and a refusal's names are the
 // document's own, so what a terminal acts on rather than prints is dropped, as
-// `sync status` drops it. The report `--json` prints keeps them as written.
+// `sync status` drops it, and a newline in one cannot print a second line. The
+// report `--json` prints keeps them as written.
 func (r SyncReport) Summary() string {
 	line := r.documentSummary()
 	if r.Step == "" && r.Skipped == "" {
@@ -975,7 +976,7 @@ func (r SyncReport) Summary() string {
 	default:
 		line += "; " + rel.Describe()
 	}
-	return release.StripTerminalControls(line)
+	return shownOutput(line)
 }
 
 func (r SyncReport) documentSummary() string {

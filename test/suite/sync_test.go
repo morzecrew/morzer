@@ -305,19 +305,21 @@ func TestADocumentReachingPastManagedIsRefusedWhole(t *testing.T) {
 
 // `sync now` prints its summary to the terminal, and the names in it are the
 // document's own: what a terminal acts on rather than prints is dropped, as
-// `sync status` drops it. The report `--json` prints keeps them as written.
+// `sync status` drops it, and a newline cannot print a second line beneath it.
+// The report `--json` prints keeps them as written.
 func TestASyncSummaryDropsTerminalControlsFromTheDocumentsNames(t *testing.T) {
 	r := newSyncRig(t)
-	// YAML's escapes: an OSC 0 title, BEL, CSI 2J, SGR red and a bare CR.
-	r.publish(t, 20, "parameters:\n  "+`"\e]0;owned\aloud\e[2J\e[31mly\rhidden": "x"`+"\n")
+	// YAML's escapes: an OSC 0 title, BEL, CSI 2J, SGR red, a bare CR and a
+	// newline.
+	r.publish(t, 20, "parameters:\n  "+`"\e]0;owned\aloud\e[2J\e[31mly\rhidden\napplied": "x"`+"\n")
 
 	report := r.syncOK(t)
 	require.Equal(t, domain.SyncUnmanageable, report.Result, "the document was not refused at validate")
-	assert.Equal(t, []string{"\x1b]0;owned\x07loud\x1b[2J\x1b[31mly\rhidden"}, report.Names,
+	assert.Equal(t, []string{"\x1b]0;owned\x07loud\x1b[2J\x1b[31mly\rhidden\napplied"}, report.Names,
 		"the report --json prints changed")
 	summary := report.Summary()
-	assert.Contains(t, summary, "document 20 was refused at validate: unmanageable (loudlyhidden)")
-	for _, c := range []string{"\x1b", "\x07", "\r"} {
+	assert.Contains(t, summary, "document 20 was refused at validate: unmanageable (loudlyhidden applied)")
+	for _, c := range []string{"\x1b", "\x07", "\r", "\n"} {
 		assert.NotContains(t, summary, c)
 	}
 }
