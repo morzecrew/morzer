@@ -28,6 +28,7 @@ const dryRunTwoNetworks = `{"id":"Container demo-edge-1","status":"Working","tex
 func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 	r, runner := newRuntime()
 	runner.On("--dry-run up", exec.Result{Stderr: dryRunTwoNetworks})
+	runner.OnOutput("config --format json gate edge", gateEdgeConfig)
 	runner.OnOutput("config --format json", reconnectConfig)
 	runner.OnOutput("network inspect", "demo_edge\tguest\tdemo-edge-1\ndemo_egress\tdemo-edge-1\tdemo-gate-1\n")
 	runner.OnOutput("ps --all", "demo-edge-1\ndemo-gate-1\n")
@@ -40,10 +41,9 @@ func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 	if len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("attachments = %+v, want only the guest on demo_edge", got)
 	}
-	// The same up, dry, naming every service on a network: Compose 5.7's dry
-	// run of gate and edge alone names no network another service is on. And
-	// nothing started.
-	if !runner.Ran("--project-name demo") || !runner.Ran("--dry-run up --detach edge gate plain") {
+	// The same up, dry, naming every service linked to gate and edge, and no
+	// other: no service but them is on egress or edge. And nothing started.
+	if !runner.Ran("--project-name demo") || !runner.Ran("--dry-run up --detach edge gate") || runner.Ran("plain") {
 		t.Errorf("the dry run was not of this up:\n%s", runner.CommandLines())
 	}
 	if !runner.Ran("network inspect --format") || !runner.Ran("demo_edge demo_egress") {
@@ -224,6 +224,10 @@ const (
 // What `compose config gate` prints for the same project: gate alone.
 const gateConfig = `{"services":{"gate":{"networks":{"egress":null}}},"networks":{"egress":{"name":"demo_egress"}}}`
 
+// And `compose config gate edge`: the two of them.
+const gateEdgeConfig = `{"services":{"gate":{"networks":{"egress":null}},"edge":{"networks":{"edge":null,"egress":null}}},` +
+	`"networks":{"egress":{"name":"demo_egress"},"edge":{"name":"demo_edge"}}}`
+
 func scriptReconnect(networks string) (*compose.Runtime, *fakes.Scripted) {
 	r, runner := newRuntime()
 	runner.OnOutput("ps --all --quiet", "aaa\nbbb\nccc\nddd\neee\n")
@@ -379,11 +383,12 @@ func TestUpWidensUntilNoServiceIsAdded(t *testing.T) {
 	}
 }
 
-// The dry run names every service, so it names networks the services named
-// are not on: those bring in nothing, and are not the up's to re-create.
+// The dry run names the services linked to those named, so it names networks
+// the services named are not on: those bring in nothing, and are not the up's
+// to re-create.
 func TestUpLeavesOutANetworkNoServiceNamedIsOn(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach edge gate plain", exec.Result{Stderr: " Network demo_edge Removed \n"})
+	runner.On("--dry-run up --detach edge gate", exec.Result{Stderr: " Network demo_edge Removed \n"})
 	runner.OnOutput("config --format json gate", gateConfig)
 	runner.OnOutput("config --format json", reconnectConfig)
 
@@ -405,7 +410,7 @@ func TestUpLeavesOutANetworkNoServiceNamedIsOn(t *testing.T) {
 // project's leaves out (logs/network-shared.md, Compose 5.7).
 func TestUpWidensForWhatTheServicesNamedDependOn(t *testing.T) {
 	r, runner := newRuntime()
-	runner.On("--dry-run up --detach db gate other job", exec.Result{Stderr: " Network demo_data Removed \n Network demo_jobs Removed \n"})
+	runner.On("--dry-run up --detach db gate job other", exec.Result{Stderr: " Network demo_data Removed \n Network demo_jobs Removed \n"})
 	runner.OnOutput("config --format json gate job", `{"services":{"gate":{"networks":{"egress":null}},`+
 		`"db":{"networks":{"data":null}},"job":{"networks":{"jobs":null}}},`+
 		`"networks":{"egress":{"name":"demo_egress"},"data":{"name":"demo_data"},"jobs":{"name":"demo_jobs"}}}`)
@@ -430,14 +435,15 @@ func TestUpWidensForWhatTheServicesNamedDependOn(t *testing.T) {
 	}
 }
 
-// A service the up does not name can fail a dry run that names it, here on an
-// external volume that does not exist, where the dry run of the services named
-// gets through: that one is asked instead, as before Compose 5.7.
+// A service linked to those named can still fail a dry run that names it,
+// here edge on an external volume that does not exist, where the dry run of
+// the services named gets through: that one is asked instead, as before
+// Compose 5.7.
 func TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed(t *testing.T) {
 	r, runner := newRuntime()
-	runner.OnExit("--dry-run up --detach edge gate plain", 1, `external volume "demo_vault" not found`)
+	runner.OnExit("--dry-run up --detach edge gate", 1, `external volume "demo_vault" not found`)
 	runner.On("--dry-run up --detach gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
-	runner.OnOutput("config --format json gate edge", reconnectConfig)
+	runner.OnOutput("config --format json gate edge", gateEdgeConfig)
 	runner.OnOutput("config --format json gate", gateConfig)
 	runner.OnOutput("config --format json", reconnectConfig)
 	runner.OnOutput("network inspect", "demo_egress\tdemo-edge-1\tdemo-gate-1\n")
@@ -448,6 +454,9 @@ func TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed(t *testing.T) {
 	}
 	if !runner.Ran("up --detach --force-recreate gate edge") {
 		t.Errorf("the up was not widened from the dry run of gate:\n%s", runner.CommandLines())
+	}
+	if runner.Ran("--dry-run up --detach gate edge") {
+		t.Errorf("the dry run after the failed one named edge again:\n%s", runner.CommandLines())
 	}
 	if got, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"}); err != nil || len(got) != 0 {
 		t.Errorf("attachments = %+v, %v; want none and no error:\n%s", got, err, runner.CommandLines())
@@ -471,6 +480,30 @@ func TestADryRunCutShortIsNoAnswer(t *testing.T) {
 	}
 	if !runner.Ran("up --detach --force-recreate gate") || runner.Ran("--force-recreate gate edge") {
 		t.Errorf("want the up of gate alone:\n%s", runner.CommandLines())
+	}
+}
+
+// The dry run names the services named and those linked to them through a
+// network or a dependency, so a service on a network of its own whose start
+// fails, plain here, cannot fail it. Compose 5.7's dry run of gate alone would
+// name no network edge shares (logs/network-shared.md, F4).
+func TestADryRunNamesOnlyTheServicesLinkedToThoseNamed(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnExit("--dry-run up --detach edge gate plain", 1, `external volume "demo_vault" not found`)
+	runner.On("--dry-run up --detach edge gate", exec.Result{Stderr: " Network demo_egress Removed \n"})
+	runner.On("--dry-run up --detach gate", exec.Result{Stderr: `{"level":"warning","msg":"network \"demo_egress\" config has changed but it is still used by edge, outside the current service selection: not recreated"}` + "\n"})
+	runner.OnOutput("config --format json gate edge", gateEdgeConfig)
+	runner.OnOutput("config --format json gate", gateConfig)
+	runner.OnOutput("config --format json", reconnectConfig)
+
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate edge") {
+		t.Errorf("the up was not widened to edge:\n%s", runner.CommandLines())
+	}
+	if runner.Ran("plain") {
+		t.Errorf("the dry run named a service not linked to gate:\n%s", runner.CommandLines())
 	}
 }
 

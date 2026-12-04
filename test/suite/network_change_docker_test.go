@@ -219,6 +219,67 @@ func TestAChangeNamingOneServiceReCreatesTheOthersOnItsNetwork(t *testing.T) {
 	assertRunningWithItsVolume(t, ctx, rt, changed, project)
 }
 
+// absentVolume is an external volume nothing creates.
+const absentVolume = "morzer-test-volume-that-is-never-created"
+
+// The same two services and a third on a network of its own, whose external
+// volume does not exist, so no start that names it gets through.
+const networkChangeBrokenNeighbourYAML = `
+services:
+  gate:
+    image: ` + dockerlab.ImageBusybox + `
+    init: true
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    networks: [egress]
+  edge:
+    image: ` + dockerlab.ImageBusybox + `
+    init: true
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    networks: [edge, egress]
+  backup:
+    image: ` + dockerlab.ImageBusybox + `
+    init: true
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    networks: [side]
+    volumes: ["vault:/vault"]
+networks:
+  egress:
+    driver_opts:
+      com.docker.network.driver.mtu: "${MZ_MTU}"
+  edge:
+    driver_opts:
+      com.docker.network.driver.mtu: "${MZ_MTU}"
+  side: {}
+volumes:
+  vault:
+    external: true
+    name: ` + absentVolume + `
+`
+
+// A service gate shares no network with cannot fail the change naming gate:
+// the dry run names only the services linked to gate, so on Compose 5.7 it
+// still names egress, which edge shares (logs/network-shared.md, F4).
+func TestAChangeNamingOneServiceGetsPastAServiceItIsNotLinkedTo(t *testing.T) {
+	dockerlab.Require(t)
+	dockerlab.Pull(t, dockerlab.ImageBusybox)
+	// Present, it lets a dry run naming backup through, and the test passes
+	// whichever services the dry run names.
+	if osexec.Command("docker", "volume", "inspect", absentVolume).Run() == nil {
+		t.Fatalf("volume %s exists; this test needs it absent", absentVolume)
+	}
+	cfg := dockerlab.Project(t, networkChangeBrokenNeighbourYAML)
+	cfg.Env = map[string]string{"MZ_MTU": "1400"}
+	rt := compose.New(infraexec.New())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Services: []string{"gate", "edge"}, Wait: true}))
+
+	require.NoError(t, rt.Up(ctx, withMTU(cfg, "1450"), ports.UpOptions{
+		Services: []string{"gate"}, Wait: true, ForceRecreate: true,
+	}))
+	assert.Equal(t, "1450", mtu(t, cfg.Options["project"]+"_egress"))
+}
+
 func writeAnonymous(t *testing.T, ctx context.Context, project string) {
 	t.Helper()
 	docker(t, "exec", project+"-gate-1", "sh", "-c", "echo kept > /data/f")

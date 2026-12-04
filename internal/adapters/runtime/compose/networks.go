@@ -126,11 +126,13 @@ func (r *Runtime) NetworkAttachments(
 // up re-creates is added, until none is. Named none, the up is of the whole
 // project and needs no widening.
 //
-// So the dry run names every service on a network, and those named: Compose
+// So the dry run names the services linked to those named as well: Compose
 // 5.7's dry run of the named ones alone does not name a network another
-// service is on. Which of its networks are the up's is what `compose config`
-// resolves for the services: those named, what they depend on, and one behind
-// a profile, which naming it activates.
+// service is on. Which services are the up's is what `compose config` resolves
+// for them: those named, what they depend on, and one behind a profile, which
+// naming it activates. Linked are those and every service on a network one of
+// them is on, until none is added; a service linked to none of them cannot
+// fail the dry run (logs/network-shared.md, F4).
 func (r *Runtime) recreating(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]string, []string, error) {
@@ -139,17 +141,14 @@ func (r *Runtime) recreating(
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var declared map[string][]string
-	all := services
+	linked := services
 	if len(services) > 0 {
 		var err error
 		if declared, err = r.configNetworks(ctx, cfg); err != nil {
 			return services, nil, err
 		}
-		all = slices.Sorted(maps.Keys(declared))
-		for _, s := range services {
-			if !slices.Contains(all, s) {
-				all = append(all, s)
-			}
+		if linked, _, err = r.widen(ctx, cfg, slices.Clone(services), declared, func(string) bool { return true }); err != nil {
+			return services, nil, err
 		}
 	}
 	dryRun := func(names []string) (exec.Result, error) {
@@ -159,11 +158,11 @@ func (r *Runtime) recreating(
 		cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=json")
 		return r.runner.Run(ctx, cmd)
 	}
-	res, err := dryRun(all)
-	// A service the up does not name can fail a dry run naming it, on an
-	// external volume that does not exist, say. The dry run of the services
-	// named is then the answer Compose gave before 5.7.
-	if err != nil && len(all) > len(services) {
+	res, err := dryRun(slices.Sorted(slices.Values(linked)))
+	// A linked service can still fail a dry run naming it, on an external
+	// volume that does not exist, say. The dry run of the services named is
+	// then the answer Compose gave before 5.7.
+	if err != nil && len(linked) > len(services) {
 		res, err = dryRun(services)
 	}
 	if err != nil {
@@ -177,6 +176,19 @@ func (r *Runtime) recreating(
 	if len(networks) == 0 || len(services) == 0 {
 		return services, networks, nil
 	}
+	services, on, err := r.widen(ctx, cfg, services, declared, func(n string) bool { return slices.Contains(networks, n) })
+	if err != nil {
+		return services, nil, err
+	}
+	return services, slices.DeleteFunc(networks, func(n string) bool { return !slices.Contains(on, n) }), nil
+}
+
+// widen adds to services every service declared on a network keep accepts
+// that `compose config` of the services puts one of them on, until none is
+// added, and returns them with those networks.
+func (r *Runtime) widen(
+	ctx context.Context, cfg ports.RuntimeConfig, services []string, declared map[string][]string, keep func(string) bool,
+) ([]string, []string, error) {
 	for {
 		selected, err := r.configNetworks(ctx, cfg, services...)
 		if err != nil {
@@ -184,19 +196,18 @@ func (r *Runtime) recreating(
 		}
 		var on []string
 		for _, ns := range selected {
-			on = append(on, ns...)
+			on = append(on, slices.DeleteFunc(ns, func(n string) bool { return !keep(n) })...)
 		}
-		ours := slices.DeleteFunc(slices.Clone(networks), func(n string) bool { return !slices.Contains(on, n) })
 		added := false
 		for _, service := range slices.Sorted(maps.Keys(declared)) {
-			shares := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(ours, n) })
+			shares := slices.ContainsFunc(declared[service], func(n string) bool { return slices.Contains(on, n) })
 			if shares && !slices.Contains(services, service) {
 				services = append(services, service)
 				added = true
 			}
 		}
 		if !added {
-			return services, ours, nil
+			return services, on, nil
 		}
 	}
 }
