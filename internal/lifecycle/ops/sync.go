@@ -976,7 +976,7 @@ func (r SyncReport) Summary() string {
 	default:
 		line += "; " + rel.Describe()
 	}
-	return shownOutput(line)
+	return release.OneLine(line)
 }
 
 func (r SyncReport) documentSummary() string {

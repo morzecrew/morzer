@@ -113,6 +113,14 @@ func StripTerminalControls(s string) string {
 	}, ansi.Strip(s))
 }
 
+// OneLine is s as one line with nothing a terminal acts on: StripTerminalControls,
+// with every run of whitespace, newlines and tabs among it, folded to a single
+// space. For text printed beside a label or as a line of its own, where a
+// newline would start a line that reads as the command's.
+func OneLine(s string) string {
+	return strings.Join(strings.Fields(StripTerminalControls(s)), " ")
+}
+
 // maxSummaryRunes bounds the one-liner.
 //
 // The file is already bounded, but a bound of 256 KiB is no bound at all for the
