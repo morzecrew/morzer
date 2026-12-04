@@ -206,18 +206,21 @@ func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
 	killed := exec.Command("sh", "-c", "kill -9 $$").Run()
 	for _, c := range []struct {
+		name string
 		err  error
 		want string
 		ok   bool
 	}{
-		{nil, "backup finished", true},
-		{exec.Command("sh", "-c", "exit 4").Run(), "backup exited with status 4", false},
-		{killed, "backup was ended by a signal", false},
-		{errors.New("no such file"), "backup did not run: no such file", false},
+		{"finished", nil, "backup finished", true},
+		{"exited", exec.Command("sh", "-c", "exit 4").Run(), "backup exited with status 4", false},
+		{"killed", killed, "backup was ended by a signal", false},
+		{"not started", errors.New("no such file"), "backup did not run: no such file", false},
 	} {
-		got, ok := HandOverOutcome("backup", c.err)
-		assert.Equal(t, c.want, got)
-		assert.Equal(t, c.ok, ok)
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := HandOverOutcome("backup", c.err)
+			assert.Equal(t, c.want, got)
+			assert.Equal(t, c.ok, ok)
+		})
 	}
 }
 

@@ -68,9 +68,19 @@ func TestTheDelegatedCommandIsThisExecutableWithNoShell(t *testing.T) {
 func TestAnActionTheAllowlistDoesNotNameIsRefused(t *testing.T) {
 	offered := []tty.ConsoleAction{{Args: []string{"backup"}}}
 	assert.NoError(t, offeredAction(offered, "demo", tty.ConsoleAction{Args: []string{"backup"}}))
-	for _, args := range [][]string{{"remove", "--force"}, {"backup", "--skip-backup"}, {"restore", "b1"}, nil} {
-		err := offeredAction(offered, "demo", tty.ConsoleAction{Args: args})
-		assert.ErrorContains(t, err, "is not an action the console offers for demo now", args)
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"never offered", []string{"remove", "--force"}},
+		{"an offered command with a flag", []string{"backup", "--skip-backup"}},
+		{"out of the allowlist", []string{"restore", "b1"}},
+		{"no command", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := offeredAction(offered, "demo", tty.ConsoleAction{Args: tc.args})
+			assert.ErrorContains(t, err, "is not an action the console offers for demo now")
+		})
 	}
 }
 
