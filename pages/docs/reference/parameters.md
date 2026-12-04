@@ -541,7 +541,8 @@ A parameter can change a Compose network's options, such as its MTU, and Compose
 re-creates the network to apply them. Every service on that network is
 re-created with it, not only the ones the parameter names: Compose stops only
 the services it is asked to bring up before removing a network, and another
-service still on it would keep the removal failing. The summary names the
+service still on it would keep the removal failing or, from Compose 5.7, leave
+the network as it was. The summary names the
 parameter's services; Compose's own output shows the others. The daemon refuses
 to remove a network that a container of another project, or one started with
 `docker run`, is attached to, and by then Compose may have re-created another

@@ -154,3 +154,104 @@ proposal: ASSUMED — refines the ruling: the widening repeats the dry run with 
   and a profile change converges first (`internal/lifecycle/ops/config_apply.go:557`).
 
 **Drift count: 0.**
+
+## Compose 5.7, 2026-12-04
+
+Docker client 29.9.3, daemon 29.7.2, Compose 5.7.1.
+`TestAChangeNamingOneServiceReCreatesTheOthersOnItsNetwork` fails on `main`:
+`egress` keeps MTU 1400 where 1450 is expected
+(`test/suite/network_change_docker_test.go:218`). Compose 5.7 (docker/compose
+`79cd9f0f`, #14291) no longer re-creates a network for an up of named
+services while a service outside them is still on it.
+
+- **The up leaves the network as it was, and succeeds.** `up -d
+  --force-recreate gate` at `egress` 1450 exits 0 with `egress` at 1400.
+- **The dry run of the one service names no network.**
+  `COMPOSE_PROGRESS=json docker compose --dry-run up -d gate` writes only
+  `{"level":"warning","msg":"network \"…_egress\" config has changed but it is
+  still used by edge, outside the current service selection: not recreated. …"}`,
+  so step 0's widening never starts.
+- **A dry run naming every service names it**, in the same
+  `{"id":"Network …","status":"Done","text":"Removed"}` lines as 5.5.1. So
+  does the whole project's, but that leaves out a service behind a profile
+  that only naming activates.
+- **A dependency's network is the up's.** With `gate` depending on `db`,
+  and `db` sharing `data` with `other`, 5.7's dry run of `gate` warns
+  that `data` is still used by `other`; Compose 5.1.3's names
+  `data` removed. `compose config --format json gate` prints `gate` and
+  `db`, and `compose config` of a service behind an inactive profile
+  prints it, on both.
+- **Compose 5.1.3 prints the same shapes** for each of these dry runs, and
+  its dry run of the named service names the network, as 5.5.1's did.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-04T04:29:57Z
+attempt: 1
+claim: on Compose 5.7 the dry run of the named services names no network another service is on, so the widening that repeats it never adds a service and the change is not applied; the assumed shape relied on the dry run of the widened services
+evidence: test/suite/network_change_docker_test.go:214-218
+action: decided
+proposal: ASSUMED — refines step 0's widening: one dry run names every service the project declares a network for and the services named; `compose config` of the services, repeated as they are widened, says which of its networks are the up's (the services named, what they depend on, one behind a profile); every service declaring one of those is added until none is, and only those networks are checked
+```
+
+**Drift count: 0.**
+
+## Built, 2026-12-04
+
+- `recreating` reads `compose config` first, then dry-runs an up naming
+  every service it declares a network for and the services named. Each round
+  reads `compose config` of the services as widened so far, keeps the
+  networks the dry run names that those services are on, and adds every
+  service declaring one, until none is added; `NetworkAttachments` inspects
+  only those networks.
+- Red first: the docker test failed on `main` against Compose 5.7.1 (1400
+  for 1450) and passes against 5.7.1 and 5.1.3.
+  `TestUpLeavesOutANetworkNoServiceNamedIsOn` and
+  `TestUpWidensForWhatTheServicesNamedDependOn` are new; the unit fakes
+  answer `compose config` of the services with what Compose prints for them.
+- Seven sabotage runs, each compiling and each red: the dry run of the named
+  services alone (the docker test too), of the whole project with no names,
+  without the services named, the up's networks read from the whole
+  project's `compose config`, those networks unfiltered, every network
+  returned, and a single round. A first form of the single-round mutant did
+  not compile, and is not counted.
+
+**Drift count: 0.**
+
+## Review of #527, 2026-12-04
+
+- A service the up does not name can fail the dry run that names every
+  service where the dry run of the services named gets through: an external
+  volume that does not exist fails it on Compose 5.1.3 and 5.7.1 alike,
+  measured. The dry run of the services named is then asked instead, which
+  answers as before Compose 5.7. `TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed`
+  failed before.
+- Progress cut short at the capture bound is no answer: naming every service
+  makes it longer, and a network removed after the cut would read as one the
+  up does not re-create. `TestADryRunCutShortIsNoAnswer` failed before.
+- A service behind the same inactive profile as one named is not added: the
+  up would start a service of a profile the installation does not run.
+  Compose 5.7.1 re-creates their network when that service has no container,
+  measured, and it has none outside a one-off run (above, review of #478).
+- Three sabotage runs, each compiling and each red: no fallback, the fallback
+  naming every service again, and the cut ignored.
+
+**Drift count: 0.**
+
+## Review of #527, round 2, 2026-12-04
+
+- Left as is: an installation where a service the start does not name fails
+  the dry run naming every service, and the change is to a network another
+  service shares. On Compose 5.7 the dry run of the services named then
+  warns instead of naming the network, so the start succeeds without the
+  change, as before this fix. Such an installation fails a whole-project
+  start, so `apply` and `update` fail the same way. Narrowing the first dry
+  run to the services connected to those named by networks and dependencies
+  would cover it.
+- `TestAnUnreadableConfigurationOfTheServicesIsNoAnswer` pins the error from
+  reading `compose config` of the services; coverage showed nothing reached
+  it, and a mutant that took it for no networks stayed green before.
+
+**Drift count: 0.**
