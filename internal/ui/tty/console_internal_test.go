@@ -810,3 +810,28 @@ func TestDoctorIsGivenTheTimeABundlesChecksMayTake(t *testing.T) {
 		assert.NoError(t, msg.err)
 	})
 }
+
+// On request means r with the panel shown (§5.4): not with the list in its
+// place on a narrow terminal, nor under the help.
+func TestRRunsDoctorOnlyWithItsPanelShown(t *testing.T) {
+	doctor := func(m *consoleModel) *observation { return m.peek(panelKey{"demo", panelDoctor}) }
+
+	narrow := newTestConsole(t, 80, 24, nil)
+	listed(narrow, entries("demo"), nil)
+	narrow.key("enter")
+	narrow.key("7")
+	narrow.key("esc")
+	require.NotContains(t, shown(narrow), "not run: r runs doctor here")
+	narrow.key("r")
+	assert.False(t, doctor(narrow).pending, "r ran doctor with the list shown")
+
+	wide := newTestConsole(t, 120, 30, nil)
+	listed(wide, entries("demo"), nil)
+	wide.key("7")
+	wide.key("?")
+	wide.key("r")
+	assert.False(t, doctor(wide).pending, "r ran doctor under the help")
+	wide.key("?")
+	wide.key("r")
+	assert.True(t, doctor(wide).pending, "r with the panel shown runs it")
+}

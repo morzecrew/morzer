@@ -442,6 +442,10 @@ func (m *consoleModel) indexOf(product string, fallback int) int {
 
 func (m *consoleModel) wide() bool { return m.width >= consoleWide }
 
+// panelShown says the panel is on screen: beside the list, or in its place on
+// a narrow terminal, and not under the help.
+func (m *consoleModel) panelShown() bool { return !m.help && (m.wide() || m.panelFoc) }
+
 func (m *consoleModel) key(k string) tea.Cmd {
 	switch k {
 	case "q", "ctrl+c":
@@ -459,7 +463,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return nil
 	case "r":
 		cmd := tea.Batch(m.readInventory(), m.readVisible(true))
-		if onRequest(m.panel) {
+		if onRequest(m.panel) && m.panelShown() {
 			// The request: doctor, or the logs, for the installation
 			// shown.
 			cmd = tea.Batch(cmd, m.readPanel(m.panel))
