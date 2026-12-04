@@ -3,7 +3,6 @@ package ops
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -55,7 +54,7 @@ func (d *Deps) runVendorCheck(
 	outcome, err := d.Hooks.Run(ctx, rel, spec.Command, env, timeout)
 	// Everything quoted here is the check's own output, which `doctor` and
 	// the step print to the operator's terminal.
-	message := shownOutput(outcome.Result.Message)
+	message := release.OneLine(outcome.Result.Message)
 	switch {
 	case err == nil && outcome.Skipped:
 		if message == "" {
@@ -71,10 +70,10 @@ func (d *Deps) runVendorCheck(
 		return preflight.Fail(spec.Remedy, "did not finish within %s", timeout)
 	case outcome.ExitCode > 0 && outcome.ExitCode != ports.HookExitSkipped:
 		if message == "" {
-			message = shownOutput(domain.LastLines(outcome.Stderr, 3))
+			message = release.OneLine(domain.LastLines(outcome.Stderr, 3))
 		}
 		if message == "" {
-			message = shownOutput(domain.LastLines(outcome.Stdout, 3))
+			message = release.OneLine(domain.LastLines(outcome.Stdout, 3))
 		}
 		if message == "" {
 			return preflight.Fail(spec.Remedy, "exited with code %d", outcome.ExitCode)
@@ -83,12 +82,6 @@ func (d *Deps) runVendorCheck(
 	default:
 		return preflight.Fail(spec.Remedy, "%s", domain.AsError(err).Message)
 	}
-}
-
-// shownOutput is a check's output as one line with nothing a terminal acts on:
-// escape sequences and control characters go, as they do from release notes.
-func shownOutput(s string) string {
-	return strings.Join(strings.Fields(release.StripTerminalControls(s)), " ")
 }
 
 // interrupted is the operator's cancellation, which a check that was cut off
