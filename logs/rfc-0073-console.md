@@ -409,3 +409,9 @@ proposal: ASSUMED — the configuration panel's drift is `config diff`'s view an
 ```
 
 **Drift count: 0.**
+
+The sweep's first survivor, `runtime.file-sharing` left in, is killed now.
+The ops-level test's runtime probes file sharing, refusing and recording the
+write, and the engine's user is set as on a Mac, so doctor builds the check on
+Linux. With the check put back into the console's doctor, the test fails on
+the probe's write.
