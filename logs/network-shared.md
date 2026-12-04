@@ -239,3 +239,19 @@ proposal: ASSUMED — refines step 0's widening: one dry run names every service
   naming every service again, and the cut ignored.
 
 **Drift count: 0.**
+
+## Review of #527, round 2, 2026-12-04
+
+- Left as is: an installation where a service the start does not name fails
+  the dry run naming every service, and the change is to a network another
+  service shares. On Compose 5.7 the dry run of the services named then
+  warns instead of naming the network, so the start succeeds without the
+  change, as before this fix. Such an installation fails a whole-project
+  start, so `apply` and `update` fail the same way. Narrowing the first dry
+  run to the services connected to those named by networks and dependencies
+  would cover it.
+- `TestAnUnreadableConfigurationOfTheServicesIsNoAnswer` pins the error from
+  reading `compose config` of the services; coverage showed nothing reached
+  it, and a mutant that took it for no networks stayed green before.
+
+**Drift count: 0.**
