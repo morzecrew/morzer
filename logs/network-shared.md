@@ -219,3 +219,23 @@ proposal: ASSUMED — refines step 0's widening: one dry run names every service
   not compile, and is not counted.
 
 **Drift count: 0.**
+
+## Review of #527, 2026-12-04
+
+- A service the up does not name can fail the dry run that names every
+  service where the dry run of the services named gets through: an external
+  volume that does not exist fails it on Compose 5.1.3 and 5.7.1 alike,
+  measured. The dry run of the services named is then asked instead, which
+  answers as before Compose 5.7. `TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed`
+  failed before.
+- Progress cut short at the capture bound is no answer: naming every service
+  makes it longer, and a network removed after the cut would read as one the
+  up does not re-create. `TestADryRunCutShortIsNoAnswer` failed before.
+- A service behind the same inactive profile as one named is not added: the
+  up would start a service of a profile the installation does not run.
+  Compose 5.7.1 re-creates their network when that service has no container,
+  measured, and it has none outside a one-off run (above, review of #478).
+- Three sabotage runs, each compiling and each red: no fallback, the fallback
+  naming every service again, and the cut ignored.
+
+**Drift count: 0.**
