@@ -263,10 +263,10 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			return ops.SyncStatus(ctx, s.deps)
 		},
 		// `fleet ls` with no target: the rows on this installation's own
-		// targets and sync repository, read with its own stored
-		// credentials through the scope wired for it, and verified
-		// against the roster (§5.9, §10). The release source, whose
-		// credential lookup follows the App, is never touched.
+		// targets, or its git sync repository when it has one, read with
+		// its own stored credentials through the scope wired for it, and
+		// verified against the roster (§5.9, §10). The release source,
+		// whose credential lookup follows the App, is never touched.
 		Fleet: func(ctx context.Context, product string) (ops.FleetReport, error) {
 			s, err := c.scope(ctx, product, false)
 			if err != nil {

@@ -726,3 +726,19 @@ test that every tab is on screen accepts the bracket. Nothing of P2's fixes is
 undone.
 
 **Drift count: 0.**
+
+## Review of #526, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T04:29:03Z
+attempt: 2
+claim: The P4 plan and the entry at 2026-12-03T23:54:25Z said the fleet panel reads the selected installation's configured targets and its sync repository. It reads one or the other: with a git sync.target, `fleet ls` with no target reads that repository in place of the backup targets, where the rows go (RFC 0069 decision 8), so the console's page promised rows from both. The page and the comment beside the read say so now; the read is unchanged.
+evidence: internal/lifecycle/ops/targets.go:888-895
+action: decided
+proposal: ASSUMED — the fleet panel reads the selected installation's backup targets, or its git sync.target in their place, with that installation's stored credentials, through its captured scope
+```
+
+**Drift count: 0.**

@@ -39,7 +39,7 @@ warning.
 
 Nothing it reads reaches off the machine through the release source or the
 manager feed, and only the fleet panel, when you press `r` on it, reads a backup
-target. Its `doctor` therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
+target or the git sync repository. Its `doctor` therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
 it leaves out the file-sharing probe too, which writes a file in the data
@@ -82,8 +82,10 @@ that has never been read says `reading…`, never an empty table.
 ## The fleet panel
 
 The fleet panel is [`morzer fleet ls`](../reference/fleet.md#reading) with no
-target: the rows on the selected installation's own backup targets and its git
-sync repository, each read with the credentials stored for it. A row is
+target: the rows on the selected installation's own backup targets, each read
+with the credentials stored for it, or, when it has a git
+[`sync.target`](../reference/desired-state.md#in-a-git-repository), which takes
+the rows in place of the backup targets, the rows in that repository. A row is
 `verified` only against the key a [roster](../reference/fleet.md#the-roster)
 binds to its installation, so give the console one with `--expect`, as you
 would give it to `fleet ls`:
