@@ -33,6 +33,11 @@ steps, argv = sys.argv[1:sep], sys.argv[sep + 1:]
 
 pid, fd = pty.fork()
 if pid == 0:
+    # A terminal an operator has: nothing here may say "do not draw", as CI
+    # does where this runs.
+    for name in ("CI", "COLUMNS", "INVOCATION_ID"):
+        os.environ.pop(name, None)
+    os.environ["TERM"] = "xterm-256color"
     os.execvp(argv[0], argv)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 140, 0, 0))
 
