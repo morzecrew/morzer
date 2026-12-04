@@ -37,10 +37,11 @@ type Screen struct {
 
 	// Known is false when nothing reported a width: stdout is a pipe, a
 	// file, or a CI log capture. It matters for exactly one decision --
-	// whether a table may drop a column to fit -- and the answer there is
-	// no. There is no screen to be too narrow, the fallback width is a
-	// guess, and degrading on a guess loses a column the operator asked
-	// for in a context where nothing was ever going to be truncated.
+	// whether a table may cut anything to fit: drop a column, shrink one,
+	// or cap a cell at the measure -- and the answer there is no. There is
+	// no screen to be too narrow, the fallback width is a guess, and
+	// degrading on a guess loses data the operator asked for in a context
+	// where nothing was ever going to be truncated.
 	Known bool
 }
 

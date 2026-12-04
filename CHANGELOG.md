@@ -95,6 +95,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it does nothing; before, it opened the action again from its menu, so a
   stray key threw away a review that had passed (RFC 0073 P3).
 - `sync now` drops terminal control sequences from the line it prints when it
+  is done, as `sync status` does. A refusal names what the document named, so
+  before, an escape sequence in a name could retitle the terminal, clear the
+  screen or overwrite the line. `--json` is unchanged.
+- A table written to a pipe or a file carries every cell whole. A cell longer
+  than 100 characters, such as the problem `fleet ls` reports for a row, was
+  cut there to its first 97 and `...`, so a script reading the table got part
+  of the error. On a terminal, or with `COLUMNS` set, a long cell is still cut
+  to fit.
   is done, as `sync status` does, and keeps it to one line. A refusal names
   what the document named, so before, an escape sequence in a name could
   retitle the terminal, clear the screen or overwrite the line, and a newline
