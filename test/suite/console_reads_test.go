@@ -212,6 +212,8 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 		check := func(err error) {
 			if installed {
 				require.NoError(t, err, product)
+			} else {
+				require.Error(t, err, "a read of an installation with no release passed")
 			}
 		}
 		_, err = ops.ListServices(ctx, d)
