@@ -640,19 +640,22 @@ func TestEveryP2PanelShowsWhatItsCommandShows(t *testing.T) {
 	assert.Contains(t, shown(m), "no lines in the log", "an empty log is not an unread one")
 }
 
-// TestDoctorAndTheLogsRunOnlyWhenAskedFor is T11: opening the panel, the
-// ticks and a selection never run them; r with the panel shown does, once.
+// TestDoctorAndTheLogsRunOnlyWhenAskedFor is T11, and decision 15 for the
+// fleet: opening the panel, the ticks and a selection never run them; r with
+// the panel shown does, once.
 func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 	m := newTestConsole(t, 120, 40, nil)
 	listed(m, entries("demo", "wiki"), nil)
 
 	for _, tc := range []struct {
-		key  string
-		kind panelKind
-		says string
+		key   string
+		kind  panelKind
+		says  string
+		value any
 	}{
-		{"7", panelDoctor, "not run: r runs doctor here"},
-		{"6", panelLogs, "not read: r reads the end of each service's log"},
+		{"7", panelDoctor, "not run: r runs doctor here", ops.DoctorReport{}},
+		{"6", panelLogs, "not read: r reads the end of each service's log", "app | ready"},
+		{"0", panelFleet, "not read: r reads the fleet's rows off this installation's targets", ops.FleetReport{}},
 	} {
 		m.key(tc.key)
 		o := func() *observation { return m.peek(panelKey{m.selected, tc.kind}) }
@@ -668,7 +671,7 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 
 		m.key("r")
 		require.True(t, o().pending, "r with the panel shown runs it")
-		answer(m, tc.kind, ops.DoctorReport{}, nil)
+		answer(m, tc.kind, tc.value, nil)
 		asked := o().tried
 		for range 3 {
 			m.Update(consoleTickMsg(consoleClock.Add(time.Hour)))
@@ -678,24 +681,25 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 	}
 
 	// A bundle's own checks may take minutes, so doctor's read is given
-	// longer than a local read is.
-	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelLogs: consoleTimeout} {
+	// longer than a local read is, and the fleet, which reads every row on
+	// every target, is given two minutes.
+	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelFleet: consoleFleet, panelLogs: consoleTimeout} {
 		b := newTestConsole(t, 120, 40, nil)
 		listed(b, entries("demo"), nil)
-		b.key(fmt.Sprint(int(kind) + 1))
+		b.key(fmt.Sprint((int(kind) + 1) % 10))
 		b.key("r")
 		assert.Equal(t, bound, b.peek(panelKey{"demo", kind}).bound, panelNames[kind])
 	}
 }
 
-// Nine tabs do not fit a narrow pane on one row; none is cut off.
+// Ten tabs do not fit a narrow pane on one row; none is cut off.
 func TestEveryTabIsOnScreenAtTheNarrowestWidth(t *testing.T) {
 	m := newTestConsole(t, consoleMinW, consoleMinH, nil)
 	listed(m, entries("demo"), nil)
 	m.key("enter")
 	s := shown(m)
 	for i, name := range panelNames {
-		assert.Contains(t, s, fmt.Sprintf("%d %s", i+1, name))
+		assert.Regexp(t, fmt.Sprintf(`(?m)(^|[\s[])%d %s`, (i+1)%10, name), s)
 	}
 	assertFits(t, m)
 }

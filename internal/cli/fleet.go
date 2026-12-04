@@ -190,7 +190,7 @@ func newFleetListCommand(app *App) *cobra.Command {
 				return err
 			}
 
-			if err := app.render(fleetView(report)); err != nil {
+			if err := app.render(views.FleetOf(report)); err != nil {
 				return err
 			}
 
@@ -242,38 +242,4 @@ func readRosterFile(path string) (domain.FleetRoster, error) {
 			WithHint("%s", domain.AsError(err).Hint)
 	}
 	return roster, nil
-}
-
-// fleetView maps the operation's report onto the view that draws it.
-//
-// A mapping rather than the same struct twice, the same seam as
-// verificationView and for the same reason: the report is what the operation
-// computed, the view is the published `--json` shape, and they agree today.
-// Keeping the seam means the table can change without moving a monitoring
-// contract.
-func fleetView(r ops.FleetReport) views.Fleet {
-	out := views.Fleet{
-		Targets:     r.Targets,
-		Expected:    r.Expected,
-		StaleAfter:  r.StaleAfter,
-		Limitations: r.Limitations,
-		Rows:        make([]views.FleetRow, 0, len(r.Rows)),
-	}
-	for _, row := range r.Rows {
-		out.Rows = append(out.Rows, views.FleetRow{
-			Target:         row.Target,
-			Key:            row.Key,
-			Product:        row.Product,
-			InstallationID: row.InstallationID,
-			Row:            row.Row,
-			Signature:      string(row.Signature),
-			Expected:       row.Expected,
-			Absent:         row.Absent,
-			Age:            row.Age,
-			Stale:          row.Stale,
-			BackupAge:      row.BackupAge,
-			Problem:        row.Problem,
-		})
-	}
-	return out
 }
