@@ -16,7 +16,7 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
-// newShellCommand starts the operator's shell with MORZER_PRODUCT set.
+// newShellCommand starts $SHELL with MORZER_PRODUCT set.
 //
 // The variable already exists for a session pinned to one installation (RFC
 // 0020), but `sudo` resets the environment and most commands need root, so an
@@ -24,6 +24,15 @@ import (
 // process sudo started, it survives. Nothing is written to disk: the selection
 // lives in this process tree and ends with it, which keeps RFC 0020 decision 6
 // (no `morzer use`).
+//
+// By default the same reset sets SHELL and HOME from root's account, so under
+// sudo this is root's shell reading root's rc files, not the operator's, unless
+// the sudo policy keeps the two with env_keep. The shell their own SHELL names
+// takes `sudo --preserve-env=HOME,SHELL`, which the policy may refuse, and
+// which has root run their rc files: the shell starts on the PATH sudo passes,
+// its secure_path where that applies, and takes whatever PATH those rc files
+// then set. The environment is passed on as it came, plus the one variable:
+// no PS1 or PROMPT, which rc files would overwrite anyway.
 func newShellCommand(app *App) *cobra.Command {
 	return machineScope(&cobra.Command{
 		Use:   "shell <product>",
@@ -33,6 +42,12 @@ func newShellCommand(app *App) *cobra.Command {
 			"as `sudo morzer shell <product>`: sudo drops an exported MORZER_PRODUCT,\n" +
 			"and this sets it after sudo. --product and --config still override it\n" +
 			"for one command. Leaving the shell ends the selection; nothing is saved.\n\n" +
+			"By default sudo also sets SHELL and HOME from root's account, so this\n" +
+			"is root's shell reading root's rc files, unless your sudo policy keeps\n" +
+			"them. For the shell your SHELL names, and your rc files, run\n" +
+			"`sudo --preserve-env=HOME,SHELL morzer shell <product>`, if your sudo\n" +
+			"policy allows it; root then runs your rc files, with any PATH they set.\n" +
+			"morzer never sets PS1 or PROMPT.\n\n" +
 			"The invocation exits with the shell's own status.",
 		Example:           "  sudo morzer shell demo",
 		Args:              cobra.ExactArgs(1),
@@ -85,7 +100,7 @@ func newShellCommand(app *App) *cobra.Command {
 			if shell == "" {
 				shell = "/bin/sh"
 			}
-			child := exec.Command(shell) //nolint:gosec // the operator's own shell, by design
+			child := exec.Command(shell) //nolint:gosec // $SHELL by design: root's under sudo unless preserved
 			// The App's streams, which are the process's own files in
 			// production: exec hands an *os.File over as the descriptor
 			// itself, so the shell gets the terminal, not a copy of it.

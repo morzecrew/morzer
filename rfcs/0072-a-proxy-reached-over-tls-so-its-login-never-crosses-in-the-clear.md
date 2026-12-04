@@ -1,8 +1,10 @@
 # RFC 0072 — A proxy reached over TLS, so its login never crosses in the clear
 
-- **Status:** 📝 Draft — proposed 2026-12-03 from #512, and ruled by the
-  author the same day: decisions 3 to 6 and 14 as recommended. One PR
-  builds it.
+- **Status:** ✅ Complete — shipped 2026-12-03 in #517, for 0.22.0. Proposed
+  2026-12-03 from #512, and ruled by the author the same day: decisions 3 to
+  6 and 14 as recommended. Decisions 15 and 16 record what execution added,
+  from [logs/rfc-0072-https-proxy.md](../logs/rfc-0072-https-proxy.md),
+  accepted by the author 2026-12-04.
 - **Scope:** Adds an `https://` proxy scheme beside `http://`, `socks5://`
   and `socks5h://`. morzer opens TLS to the proxy itself, sends the HTTP
   CONNECT and its `Proxy-Authorization` inside that session, then opens TLS
@@ -322,6 +324,8 @@ without a publicly trusted certificate appear.
 | 12 | `ASSUMED` | **A failed TLS handshake with the proxy reads `TLS with the proxy: …`** in `Failed`'s list, so it can't be mistaken for a TLS failure with the target through a working proxy, which keeps today's bare error. |
 | 13 | `ASSUMED` | **Phasing.** One PR: the scheme, the dial, proxylab's `HTTPS` kind, the tests of §6, and the docs of §7 with a changelog entry. |
 | 14 | `ASSUMED` | **A login sent to a cleartext proxy.** (a) No warning: the docs say what `https://` protects and what `http://` written for a TLS proxy leaks (§3, S4). (b) `doctor` warns about a login on an `http://` or SOCKS proxy that isn't on loopback. That would warn forever on a private network where cleartext is the operator's informed choice, and a warning that never clears is one operators learn to ignore. Recommended: (a). Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended. |
+| 15 | `ASSUMED` | **`dialThrough` dials SOCKS5 only for `socks5` and `socks5h`.** `http` and `https` both send a CONNECT, `https` after TLS to the proxy. Every scheme but `http` went to SOCKS5 before, so an `https` route would have been dialled as SOCKS and never worked; §5.2's sketch adds the `https` case without saying the SOCKS branch must stop matching it. Added by execution, see logs/rfc-0072-https-proxy.md (unlisted, 2026-12-03T18:24:00Z, the SOCKS branch); accepted by the author 2026-12-04. |
+| 16 | `ASSUMED` | **proxylab's `HTTPS` kind takes its certificate from an unstarted httptest server's TLS configuration**, since httptest exports none a raw listener can use. A test that trusts any httptest server then trusts the proxy, and the proxy's URL under a name the certificate lacks (`localhost`) is the unverifiable proxy. Added by execution, see logs/rfc-0072-https-proxy.md (unlisted, 2026-12-03T18:24:30Z, proxylab's certificate); accepted by the author 2026-12-04. |
 
 ## 12. Phasing
 
