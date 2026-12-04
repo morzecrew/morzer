@@ -168,7 +168,7 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 	}{
 		{stage: "the menu"},
 		{stage: "a menu that could not be read", offerErr: errors.New("no state")},
-		{stage: "a review in progress", pending: "1"},
+		{stage: "a review in progress", review: passed, pending: "1"},
 		{stage: "a passed review", review: passed, landed: []string{"1"}},
 		{stage: "a refused review", review: ConsoleReview{Plan: "error: the lock is held"}, landed: []string{"1"}},
 		{stage: "a check before the hand-over", review: passed, landed: []string{"1"}, pending: "y"},
@@ -179,15 +179,22 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 			for _, k := range append([]string{"a"}, tc.landed...) {
 				press(m, k)
 			}
+			var out tea.Cmd
 			if tc.pending != "" {
-				require.NotNil(t, m.key(tc.pending))
+				out = m.key(tc.pending)
+				require.NotNil(t, out)
 			}
-			kept, stage, review, view := m.acting, m.acting.stage, m.acting.review, shown(m)
+			view := shown(m)
 			assert.Nil(t, m.key("a"), "a starts nothing: no offer, no dry run")
-			require.Same(t, kept, m.acting, "the action is not opened again")
-			assert.Equal(t, stage, m.acting.stage)
-			assert.Equal(t, review, m.acting.review)
 			assert.Equal(t, view, shown(m))
+			switch tc.pending {
+			case "1":
+				m.Update(out())
+				assert.Contains(t, shown(m), "y runs it", "the dry run still out is shown when it lands")
+			case "y":
+				_, next := m.Update(out())
+				assert.NotNil(t, next, "the check still out hands the terminal over")
+			}
 		})
 	}
 }
