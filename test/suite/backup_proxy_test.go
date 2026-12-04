@@ -331,16 +331,19 @@ func TestTargetSetReplacesTheProxiesAndKeepsTheRest(t *testing.T) {
 }
 
 // --no-proxy forgets the proxies and their logins, and the target is reached
-// directly before that is recorded.
-func TestTargetSetWithNoProxyReachesTheTargetDirectly(t *testing.T) {
+// without them before that is recorded. Not "directly": a target with no
+// proxies of its own follows HTTPS_PROXY (RFC 0072 decision 11), so the
+// summary says no more than that.
+func TestTargetSetWithNoProxyDropsTheProxies(t *testing.T) {
 	ctx := context.Background()
 	h, fake := targetToReroute(t)
 	before := savedTargets(t, h)
 
 	result, err := ops.TargetSet(ctx, h.Deps, ops.TargetSetOptions{URL: "s3://fleet/backups", NoProxy: true})
 	require.NoError(t, err)
-	assert.Contains(t, result.Summary, "now reached directly")
-	assert.Empty(t, fake.Routes, "the direct route was not the one probed")
+	assert.Contains(t, result.Summary, "now reached without a proxy of its own")
+	assert.NotContains(t, result.Summary, "directly", "the summary promises a route HTTPS_PROXY can override")
+	assert.Empty(t, fake.Routes, "the target was probed through a proxy it no longer names")
 
 	after := savedTargets(t, h)
 	assert.Empty(t, after[0].Proxies)

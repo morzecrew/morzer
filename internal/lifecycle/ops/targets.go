@@ -650,7 +650,7 @@ type TargetSetOptions struct {
 
 	// Proxies and ProxyCredentials replace the target's own, in order (RFC
 	// 0066 decisions 13 and 16). NoProxy clears both instead, so the target
-	// is reached directly.
+	// is reached as one added without a proxy.
 	Proxies          []string
 	ProxyCredentials []string
 	NoProxy          bool
@@ -750,10 +750,12 @@ func (d *Deps) rerouted(
 	return n, cfg, resolved, err
 }
 
-// route says how a target is reached, for a summary.
+// route says how a target is reached, for a summary. Not "directly" without
+// proxies: a target with none of its own follows HTTPS_PROXY where it is set
+// (RFC 0072 decision 11).
 func route(cfg domain.BackupTargetConfig) string {
 	if len(cfg.Proxies) == 0 {
-		return "directly"
+		return "without a proxy of its own"
 	}
 	return "through " + strings.Join(cfg.Proxies, ", then ")
 }

@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails is passed over for the next proxy.
 - `backup target set <url>` changes the proxies of a backup target you already
   have, with `--proxy` and `--proxy-credentials` as `add` takes them, or
-  `--no-proxy` to reach it directly. The target answers through the new route
+  `--no-proxy` to drop them. The target answers through the new route
   before it is recorded, keeps its credentials and `--prefix-only`, and is
   never removed in between, so no scheduled backup or publish misses it.
 

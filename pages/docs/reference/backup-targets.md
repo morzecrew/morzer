@@ -255,7 +255,9 @@ directly.
 ### Changing a target's proxies
 
 `backup target set` replaces the proxies of a target you already have, with
-their logins, and `--no-proxy` takes them away:
+their logins, and `--no-proxy` takes them away. The target is then reached as
+one added without `--proxy` is: directly, or through `HTTPS_PROXY` where the
+environment sets one.
 
 ```sh
 morzer backup target set s3://backups.example/fleet/relay1 \

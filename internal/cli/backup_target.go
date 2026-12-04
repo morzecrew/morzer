@@ -115,7 +115,8 @@ func newBackupTargetSetCommand(app *App) *cobra.Command {
 			"misses it.\n\n" +
 			"--proxy replaces every proxy, tried in order as with `add`, and\n" +
 			"--proxy-credentials replaces their logins: one not named again is dropped.\n" +
-			"--no-proxy forgets both and reaches the target directly.\n\n" +
+			"--no-proxy forgets both. The target is then reached as one added without\n" +
+			"--proxy is: directly, or through HTTPS_PROXY where the environment sets one.\n\n" +
 			"sync.proxy, the route of the desired-state fetch, is set apart with\n" +
 			"`morzer config set`, even when sync.target is the same store.",
 		Example: "  morzer backup target set s3://bucket/backups --proxy socks5h://127.0.0.1:1080\n" +
@@ -140,7 +141,8 @@ func newBackupTargetSetCommand(app *App) *cobra.Command {
 
 	bindProxies(cmd.Flags(), &proxies, &logins, "reach the target")
 	cmd.Flags().BoolVar(&noProxy, "no-proxy", false,
-		"reach the target directly, forgetting its proxies and their logins")
+		"forget the target's proxies and their logins, so it is reached as one added "+
+			"without --proxy, which follows HTTPS_PROXY")
 	return cmd
 }
 
