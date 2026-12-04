@@ -169,6 +169,10 @@ func (r *Runtime) recreating(
 	if err != nil {
 		return services, nil, wrapExit(err, "cannot tell which networks the start would re-create", "")
 	}
+	// Progress cut short can leave out a network removed later.
+	if res.Truncated {
+		return services, nil, domain.RuntimeError(nil, "cannot tell which networks the start would re-create: the output was cut short")
+	}
 	networks := removedNetworks(res.Stderr)
 	if len(networks) == 0 || len(services) == 0 {
 		return services, networks, nil

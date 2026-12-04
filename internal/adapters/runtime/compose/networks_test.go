@@ -454,6 +454,26 @@ func TestADryRunAnotherServiceFailsFallsBackToTheServicesNamed(t *testing.T) {
 	}
 }
 
+// Progress cut short can leave out a network it removes later, so it is no
+// answer rather than one that re-creates less: the check says so, and the up
+// starts what it was named.
+func TestADryRunCutShortIsNoAnswer(t *testing.T) {
+	r, runner := newRuntime()
+	runner.On("--dry-run up --detach", exec.Result{Stderr: " Network demo_egress Removed \n", Truncated: true})
+	runner.OnOutput("config --format json", reconnectConfig)
+
+	_, err := r.NetworkAttachments(context.Background(), cfg(), []string{"gate"})
+	if err == nil || !strings.Contains(domain.AsError(err).Message, "cut short") {
+		t.Fatalf("err = %v, want the progress cut short:\n%s", err, runner.CommandLines())
+	}
+	if err := r.Up(context.Background(), cfg(), ports.UpOptions{Services: []string{"gate"}, ForceRecreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.Ran("up --detach --force-recreate gate") || runner.Ran("--force-recreate gate edge") {
+		t.Errorf("want the up of gate alone:\n%s", runner.CommandLines())
+	}
+}
+
 // A Compose that cannot dry-run starts what it was named, as before.
 func TestUpWithAFailedDryRunStartsWhatItWasNamed(t *testing.T) {
 	r, runner := newRuntime()
