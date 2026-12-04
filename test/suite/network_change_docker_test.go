@@ -219,6 +219,9 @@ func TestAChangeNamingOneServiceReCreatesTheOthersOnItsNetwork(t *testing.T) {
 	assertRunningWithItsVolume(t, ctx, rt, changed, project)
 }
 
+// absentVolume is an external volume nothing creates.
+const absentVolume = "morzer-test-volume-that-is-never-created"
+
 // The same two services and a third on a network of its own, whose external
 // volume does not exist, so no start that names it gets through.
 const networkChangeBrokenNeighbourYAML = `
@@ -250,7 +253,7 @@ networks:
 volumes:
   vault:
     external: true
-    name: morzer-test-volume-that-is-never-created
+    name: ` + absentVolume + `
 `
 
 // A service gate shares no network with cannot fail the change naming gate:
@@ -259,6 +262,11 @@ volumes:
 func TestAChangeNamingOneServiceGetsPastAServiceItIsNotLinkedTo(t *testing.T) {
 	dockerlab.Require(t)
 	dockerlab.Pull(t, dockerlab.ImageBusybox)
+	// Present, it lets a dry run naming backup through, and the test passes
+	// whichever services the dry run names.
+	if osexec.Command("docker", "volume", "inspect", absentVolume).Run() == nil {
+		t.Fatalf("volume %s exists; this test needs it absent", absentVolume)
+	}
 	cfg := dockerlab.Project(t, networkChangeBrokenNeighbourYAML)
 	cfg.Env = map[string]string{"MZ_MTU": "1400"}
 	rt := compose.New(infraexec.New())
