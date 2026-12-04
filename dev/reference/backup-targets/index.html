@@ -1722,6 +1722,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Reaching a target through a proxy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-a-targets-proxies" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Changing a target's proxies
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2507,6 +2524,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Reaching a target through a proxy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-a-targets-proxies" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Changing a target's proxies
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2894,6 +2928,22 @@ installation is there and can't be read, since its proxies are then unknown.
 A machine with no installation reads it as given.
 Only <code>s3://</code> targets go through a proxy; <code>ssh://</code> and <code>file://</code> are reached
 directly.</p>
+<h3 id="changing-a-targets-proxies">Changing a target's proxies<a class="headerlink" href="#changing-a-targets-proxies" title="Permanent link">&para;</a></h3>
+<p><code>backup target set</code> replaces the proxies of a target you already have, with
+their logins, and <code>--no-proxy</code> takes them away. The target is then reached as
+one added without <code>--proxy</code> is: directly, or through <code>HTTPS_PROXY</code> where the
+environment sets one.</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>target<span class="w"> </span><span class="nb">set</span><span class="w"> </span>s3://backups.example/fleet/relay1<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--proxy<span class="w"> </span>socks5h://127.0.0.1:1082<span class="w"> </span>--proxy-credentials<span class="w"> </span>relay-login
+morzer<span class="w"> </span>backup<span class="w"> </span>target<span class="w"> </span><span class="nb">set</span><span class="w"> </span>s3://backups.example/fleet/relay1<span class="w"> </span>--no-proxy
+</code></pre></div>
+<p>The target keeps its credentials and <code>--prefix-only</code>. It is read through the
+new route first, as <code>backup target add</code> reads a new target, and the route is
+recorded only when the target answers; otherwise the old one stays in force.
+The target is never removed in between, so no scheduled backup or publish
+misses it. <code>--proxy</code> and <code>--proxy-credentials</code> take the forms they take with
+<code>add</code>, and a login not named again is dropped. <code>sync.proxy</code> is changed apart,
+with <code>config set</code>, even when <code>sync.target</code> is the same store.</p>
 <h2 id="recovering-an-identity-without-downloading-the-backup">Recovering an identity without downloading the backup<a class="headerlink" href="#recovering-an-identity-without-downloading-the-backup" title="Permanent link">&para;</a></h2>
 <p>Every backup carries the deployment's identity, and reading it does not require
 fetching the archive around it:</p>

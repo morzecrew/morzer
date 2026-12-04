@@ -4653,6 +4653,8 @@ manifest, and verifies the checksums by re-reading what was written.</p>
 <p>Manages where backups are kept besides this machine. See
 <a href="../backup-targets/">backup target URLs</a>.</p>
 <p><code>morzer backup target add &lt;url&gt;</code> records a target, checking it answers first.
+<code>morzer backup target set &lt;url&gt;</code> changes the proxies of one and keeps the rest
+it was added with, checking it answers through them first.
 <code>morzer backup target list</code> shows them and whether each is reachable.
 <code>morzer backup target remove &lt;url&gt;</code> stops using one and deletes nothing that is
 already there.</p>
@@ -4679,6 +4681,10 @@ already there.</p>
 <tr>
 <td><code>--proxy-credentials</code></td>
 <td>The secret holding <code>user:password</code> for the <code>--proxy</code> at the same position. Repeat once per <code>--proxy</code>, empty for none.</td>
+</tr>
+<tr>
+<td><code>--no-proxy</code></td>
+<td><code>set</code> only: forget the target's proxies and their logins. It is then reached as a target added without <code>--proxy</code> is, which follows <code>HTTPS_PROXY</code> and <code>NO_PROXY</code>. Not beside <code>--proxy</code>. See <a href="../backup-targets/#changing-a-targets-proxies">changing a target's proxies</a>.</td>
 </tr>
 </tbody>
 </table>
