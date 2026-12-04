@@ -928,32 +928,56 @@ func TestAReplacedInstallationsRequestShowsItsReadAndItsExpiry(t *testing.T) {
 	assert.Contains(t, shown(m), fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
 }
 
+// run carries out a command and every command it batches, as Bubble Tea
+// would. In a synctest bubble the ticks among them return at once.
+func run(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	if batch, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range batch {
+			run(c)
+		}
+	}
+}
+
 // r on doctor is a request, so the refreshes it also asks for cannot take its
 // place among the four; and with every place taken by a read already out, the
 // panel says why nothing ran rather than staying silent.
 func TestARequestComesBeforeTheRefreshesRAsksFor(t *testing.T) {
-	m := newTestConsole(t, 120, 30, nil)
-	listed(m, entries("demo"), nil)
-	m.key("2")
-	m.key("3")
-	require.Len(t, m.slots, 3, "the overview, releases and backups are out")
-	m.key("7")
-	m.key("r")
-	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending, "the inventory took doctor's place")
+	synctest.Test(t, func(t *testing.T) {
+		var asked []string
+		doctor := func(_ context.Context, p string) (ops.DoctorReport, error) {
+			asked = append(asked, p)
+			return ops.DoctorReport{}, nil
+		}
 
-	full := newTestConsole(t, 120, 30, nil)
-	listed(full, entries("demo"), nil)
-	full.key("2")
-	full.key("3")
-	full.readInventory()
-	require.Len(t, full.slots, consoleMaxRead)
-	full.key("7")
-	full.key("r")
-	assert.False(t, full.peek(panelKey{"demo", panelDoctor}).pending)
-	assert.Contains(t, shown(full), "4 reads are out; r again once one returns")
+		m := newTestConsole(t, 120, 30, nil)
+		m.reads.Doctor = doctor
+		listed(m, entries("demo"), nil)
+		m.key("2")
+		m.key("3")
+		require.Len(t, m.slots, 3, "the overview, releases and backups are out")
+		m.key("7")
+		run(m.key("r"))
+		assert.Equal(t, []string{"demo"}, asked, "the inventory took doctor's place")
 
-	full.Update(inventoryMsg{slot: full.inventory.slot, entries: entries("demo"), at: consoleClock})
-	full.key("r")
-	assert.True(t, full.peek(panelKey{"demo", panelDoctor}).pending, "a place came free")
-	assert.NotContains(t, shown(full), "reads are out", "the refusal outlived the request that met it")
+		asked = nil
+		full := newTestConsole(t, 120, 30, nil)
+		full.reads.Doctor = doctor
+		listed(full, entries("demo"), nil)
+		full.key("2")
+		full.key("3")
+		full.readInventory()
+		require.Len(t, full.slots, consoleMaxRead)
+		full.key("7")
+		run(full.key("r"))
+		assert.Empty(t, asked)
+		assert.Contains(t, shown(full), "4 reads are out; r again once one returns")
+
+		full.Update(inventoryMsg{slot: full.inventory.slot, entries: entries("demo"), at: consoleClock})
+		run(full.key("r"))
+		assert.Equal(t, []string{"demo"}, asked, "a place came free")
+		assert.NotContains(t, shown(full), "reads are out", "the refusal outlived the request that met it")
+	})
 }

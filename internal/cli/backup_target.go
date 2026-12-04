@@ -30,6 +30,7 @@ func newBackupTargetCommand(app *App) *cobra.Command {
 	}
 	cmd.AddCommand(
 		newBackupTargetAddCommand(app),
+		newBackupTargetSetCommand(app),
 		newBackupTargetRemoveCommand(app),
 		newBackupTargetListCommand(app),
 	)
@@ -65,7 +66,8 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 			"and there is no flag to skip verifying it.\n\n" +
 			"--proxy sends every request to an s3:// target through a proxy, tried in\n" +
 			"order when given more than once, and never directly: the store sees the\n" +
-			"proxy's address, not the machine's. Its endpoint must then use TLS.",
+			"proxy's address, not the machine's. Its endpoint must then use TLS.\n" +
+			"`morzer backup target set` changes the proxies of a target already added.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			result, err := ops.TargetAdd(cmd.Context(), app.Deps, ops.TargetAddOptions{
@@ -91,6 +93,56 @@ func newBackupTargetAddCommand(app *App) *cobra.Command {
 		"never read the target's root, only this installation's prefix: for a credential "+
 			"limited to it, at the cost of the backups an older manager left at the root")
 	bindProxies(cmd.Flags(), &proxies, &logins, "reach the target")
+	return cmd
+}
+
+func newBackupTargetSetCommand(app *App) *cobra.Command {
+	var (
+		proxies []string
+		logins  []string
+		noProxy bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "set <url>",
+		Short: "Change the proxies a backup target is reached through",
+		Long: "Changes the proxies a target is reached through, and nothing else: its\n" +
+			"credentials, --prefix-only and the rest stay as they were.\n\n" +
+			"The target is reached through the new route before anything is recorded,\n" +
+			"as `add` checks a new one, and the old route is replaced in the same save.\n" +
+			"A route that does not answer is refused and the old one stays in force.\n" +
+			"The target is never removed in between, so no scheduled backup or publish\n" +
+			"misses it.\n\n" +
+			"--proxy replaces every proxy, tried in order as with `add`, and\n" +
+			"--proxy-credentials replaces their logins: one not named again is dropped.\n" +
+			"--no-proxy forgets both. The target is then reached as one added without\n" +
+			"--proxy is: directly, or through HTTPS_PROXY where the environment sets one.\n\n" +
+			"sync.proxy, the route of the desired-state fetch, is set apart with\n" +
+			"`morzer config set`, even when sync.target is the same store.",
+		Example: "  morzer backup target set s3://bucket/backups --proxy socks5h://127.0.0.1:1080\n" +
+			"  morzer backup target set s3://bucket/backups --no-proxy",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			result, err := ops.TargetSet(cmd.Context(), app.Deps, ops.TargetSetOptions{
+				Options: app.operationOptions(),
+				URL:     args[0],
+
+				Proxies:          proxies,
+				ProxyCredentials: logins,
+				NoProxy:          noProxy,
+			})
+			if err != nil {
+				return err
+			}
+			app.finish(result)
+			return nil
+		},
+	}
+
+	bindProxies(cmd.Flags(), &proxies, &logins, "reach the target")
+	cmd.Flags().BoolVar(&noProxy, "no-proxy", false,
+		"forget the target's proxies and their logins, so it is reached as one added "+
+			"without --proxy, which follows HTTPS_PROXY")
 	return cmd
 }
 

@@ -400,7 +400,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	if alreadyATarget(inst, ref) {
+	if targetIndex(inst, ref) >= 0 {
 		return Result{}, domain.Usage("%s is already a backup target", ref).
 			WithHint("run `morzer backup target list` to see them all")
 	}
@@ -413,10 +413,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	probe := opts.Timeout
-	if probe <= 0 {
-		probe = targetProbeTimeout
-	}
+	const unchanged = "it was not added"
 
 	// The reachability check runs either way -- it reads and mutates nothing
 	// -- so a dry run still tells an operator whether the target they are
@@ -424,7 +421,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 	// before adding one. Without the lock here; the real add probes again
 	// inside it.
 	if opts.DryRun {
-		if err := d.probeTarget(ctx, probe, inst, resolved, cfg); err != nil {
+		if err := d.probeTarget(ctx, opts.Timeout, inst, resolved, cfg, unchanged); err != nil {
 			return Result{}, err
 		}
 		return Result{
@@ -456,7 +453,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 			// backup.targets[2].url: is listed twice", which describes
 			// a corrupt configuration and names an array index, for
 			// what is simply a target they already have.
-			if alreadyATarget(current, ref) {
+			if targetIndex(current, ref) >= 0 {
 				return domain.Usage("%s is already a backup target", ref).
 					WithHint("run `morzer backup target list` to see them all")
 			}
@@ -464,7 +461,7 @@ func TargetAdd(ctx context.Context, d *Deps, opts TargetAddOptions) (Result, err
 			// target is added to: the prefix probed is the one it
 			// will be read under, which with --prefix-only is the
 			// whole probe.
-			if err := d.probeTarget(ctx, probe, current, resolved, cfg); err != nil {
+			if err := d.probeTarget(ctx, opts.Timeout, current, resolved, cfg, unchanged); err != nil {
 				return err
 			}
 			current.Backup.Targets = append(current.Backup.Targets, cfg)
@@ -515,13 +512,17 @@ const targetProbeTimeout = 30 * time.Second
 // probeTarget reads a target the way it will be read: this installation's
 // prefix, and the root unless it is prefix-only (RFC 0062 §5.3).
 //
-// Bounded, because the real add runs it holding the deployment lock: a target
-// that accepted a connection and then stopped answering would otherwise block
-// every backup for as long as it stayed silent.
+// Bounded, by --timeout or targetProbeTimeout, because the real add runs it
+// holding the deployment lock: a target that accepted a connection and then
+// stopped answering would otherwise block every backup for as long as it
+// stayed silent. unchanged opens the hint, saying what a refusal left as it was.
 func (d *Deps) probeTarget(
 	ctx context.Context, bound time.Duration,
-	inst domain.Installation, resolved ports.TargetRef, cfg domain.BackupTargetConfig,
+	inst domain.Installation, resolved ports.TargetRef, cfg domain.BackupTargetConfig, unchanged string,
 ) error {
+	if bound <= 0 {
+		bound = targetProbeTimeout
+	}
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	if _, err := d.readBackups(ctx, resolved, ownerOf(inst), cfg.PrefixOnly); err != nil {
@@ -532,24 +533,31 @@ func (d *Deps) probeTarget(
 			hint = inner
 		}
 		return domain.BackupError(err, "the backup target %s does not answer", resolved).
-			WithHint("it was not added; %s", hint)
+			WithHint("%s; %s", unchanged, hint)
 	}
 	return nil
 }
 
-// alreadyATarget reports whether this installation already keeps backups there.
+// targetIndex is where this installation keeps backups at ref among its
+// targets, or -1 when it does not.
 //
 // By canonical form, not by the string an operator typed: `file:///mnt/a`,
 // `file://localhost/mnt/a` and `file:///mnt/a/` are one directory, and letting
 // all three in meant pushing to it three times.
-func alreadyATarget(inst domain.Installation, ref ports.TargetRef) bool {
-	for _, existing := range inst.Backup.Targets {
+func targetIndex(inst domain.Installation, ref ports.TargetRef) int {
+	for n, existing := range inst.Backup.Targets {
 		if parsed, err := ports.TargetURL(existing.URL); err == nil &&
 			parsed.Canonical() == ref.Canonical() {
-			return true
+			return n
 		}
 	}
-	return false
+	return -1
+}
+
+// notATarget refuses a URL this installation keeps no backups at.
+func notATarget(ref ports.TargetRef) error {
+	return domain.Usage("%s is not a backup target of this installation", ref).
+		WithHint("run `morzer backup target list` to see them")
 }
 
 // TargetRemove stops keeping backups at a target.
@@ -579,8 +587,7 @@ func TargetRemove(ctx context.Context, d *Deps, opts Options, url string) (Resul
 		kept = append(kept, cfg)
 	}
 	if !found {
-		return Result{}, domain.Usage("%s is not a backup target of this installation", ref).
-			WithHint("run `morzer backup target list` to see them")
+		return Result{}, notATarget(ref)
 	}
 
 	summary := fmt.Sprintf("backup target %s removed; what is already there was left alone", ref)
@@ -633,6 +640,124 @@ func TargetRemove(ctx context.Context, d *Deps, opts Options, url string) (Resul
 	}
 
 	return Result{Summary: summary}, nil
+}
+
+// TargetSetOptions configures changing how a target is reached.
+type TargetSetOptions struct {
+	Options
+
+	URL string
+
+	// Proxies and ProxyCredentials replace the target's own, in order (RFC
+	// 0066 decisions 13 and 16). NoProxy clears both instead, so the target
+	// is reached as one added without a proxy.
+	Proxies          []string
+	ProxyCredentials []string
+	NoProxy          bool
+}
+
+// TargetSet changes the proxies a target is reached through and keeps
+// everything else it was added with.
+//
+// Remove-then-add was the only way before, and each half was a hazard: a new
+// proxy that failed add's check left no target at all, and removing the last
+// target took the publish timer with it until the add brought it back. Here
+// the target is reached through the new route first and the old route
+// replaced in the same save, so a refusal leaves it exactly as it was.
+//
+// Units are not reconciled. The unit set reads whether there is a target
+// (FleetTimerExists), never how one is reached, and this never adds or
+// removes one.
+func TargetSet(ctx context.Context, d *Deps, opts TargetSetOptions) (Result, error) {
+	switch {
+	case opts.NoProxy && (len(opts.Proxies) > 0 || len(opts.ProxyCredentials) > 0):
+		return Result{}, domain.Usage("--no-proxy is refused beside --proxy and --proxy-credentials").
+			WithHint("give --no-proxy alone to drop the target's proxies, or --proxy once per proxy")
+	case !opts.NoProxy && len(opts.Proxies) == 0 && len(opts.ProxyCredentials) == 0:
+		return Result{}, domain.Usage("nothing to change").
+			WithHint("name the new proxies with --proxy, or drop them with --no-proxy")
+	}
+
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if d.Targets == nil {
+		return Result{}, domain.Internal(nil, "no backup target registry was wired")
+	}
+	ref, err := ports.TargetURL(opts.URL)
+	if err != nil {
+		return Result{}, err
+	}
+	// Resolved before the lock, so a scheme, proxy or login add would
+	// refuse is refused here before anything waits on the lock.
+	_, cfg, resolved, err := d.rerouted(ctx, inst, ref, opts)
+	if err != nil {
+		return Result{}, err
+	}
+	const unchanged = "it was not changed, and its old proxy settings are still in force"
+
+	if opts.DryRun {
+		if err := d.probeTarget(ctx, opts.Timeout, inst, resolved, cfg, unchanged); err != nil {
+			return Result{}, err
+		}
+		return Result{
+			Summary: fmt.Sprintf("backup target %s would be reached %s, and answers that way", ref, route(cfg)),
+			Data:    cfg,
+		}, nil
+	}
+
+	// Found and rebuilt again from a fresh read inside the lock, as TargetAdd
+	// does: the target may have been removed since the read above, and
+	// writing back that copy would undo whatever was recorded in between.
+	if err := d.withLock(ctx, d.newOpID(), domain.OpTypeConfig, opts.Options,
+		func(ctx context.Context) error {
+			current, err := d.loadInstallation(ctx)
+			if err != nil {
+				return err
+			}
+			var n int
+			if n, cfg, resolved, err = d.rerouted(ctx, current, ref, opts); err != nil {
+				return err
+			}
+			if err := d.probeTarget(ctx, opts.Timeout, current, resolved, cfg, unchanged); err != nil {
+				return err
+			}
+			current.Backup.Targets[n] = cfg
+			return d.saveInstallation(ctx, current)
+		}); err != nil {
+		return Result{}, err
+	}
+
+	return Result{
+		Summary: fmt.Sprintf("backup target %s is now reached %s", ref, route(cfg)),
+		Data:    cfg,
+	}, nil
+}
+
+// rerouted is the target at ref in inst with opts' proxies in place of its
+// own, resolved as add resolves one, and its position.
+func (d *Deps) rerouted(
+	ctx context.Context, inst domain.Installation, ref ports.TargetRef, opts TargetSetOptions,
+) (int, domain.BackupTargetConfig, ports.TargetRef, error) {
+	n := targetIndex(inst, ref)
+	if n < 0 {
+		return 0, domain.BackupTargetConfig{}, ports.TargetRef{}, notATarget(ref)
+	}
+	cfg := inst.Backup.Targets[n]
+	cfg.Proxies, cfg.ProxyCredentials = opts.Proxies, opts.ProxyCredentials
+	resolved, err := d.resolveTarget(ctx, cfg)
+	return n, cfg, resolved, err
+}
+
+// route says how a target is reached, for a summary. Not "directly" without
+// proxies: a target with none of its own follows HTTPS_PROXY where it is set
+// (RFC 0072 decision 11).
+func route(cfg domain.BackupTargetConfig) string {
+	if len(cfg.Proxies) == 0 {
+		return "without a proxy of its own"
+	}
+	return "through " + strings.Join(cfg.Proxies, ", then ")
 }
 
 // TargetList reports every configured target and whether it answers.
