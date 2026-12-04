@@ -379,3 +379,19 @@ Three survive, and why:
   `defaultLogTail` (`internal/cli/inspect.go:39`), and the fixture has no log
   to tell 100 lines from all of them. `LogTail` passing the bound to the
   runtime is killed at the ops level.
+
+## Review of #524, 2026-12-04
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-04T00:11:03Z
+attempt: 1
+claim: The P2 plan bounded doctor's read at two minutes because its probes are bounded at thirty seconds each, but a release's own preflight checks run one after another and may take five minutes together, so the bound failed a doctor the release is allowed. The read is bounded at those five minutes and two more for doctor's own probes (the registry 30 s, images 60 s, health 30 s), seven in all, and gives back its place ten seconds after that (decision 23).
+evidence: internal/domain/manifest.go:1243-1251
+action: decided
+proposal: ASSUMED — the doctor panel's read is bounded at the five minutes a release's checks may take together and two minutes more for doctor's own probes
+```
+
+**Drift count: 0.**

@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -63,7 +64,9 @@ const (
 	consoleTick    = 2 * time.Second  // the selected installation's status, as Watch
 	consoleSlow    = 10 * time.Second // the inventory, and a visible list panel
 	consoleTimeout = 10 * time.Second // one read
-	consoleDoctor  = 2 * time.Minute  // doctor's read: its probes are bounded at 30 s each
+	// doctor's read: a bundle's own checks may take five minutes together, and
+	// doctor's probes up to two more (the registry 30 s, images 60 s, health 30 s)
+	consoleDoctor  = domain.MaxPreflightTotal + 2*time.Minute
 	consoleGrace   = 10 * time.Second // past its deadline, a read gives back its place
 	consoleMaxRead = 4                // at most this many reads at once
 	consoleList    = 26               // the installation list's width

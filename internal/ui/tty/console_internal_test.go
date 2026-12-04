@@ -677,8 +677,8 @@ func TestDoctorAndTheLogsRunOnlyWhenAskedFor(t *testing.T) {
 		assert.Equal(t, asked, o().tried)
 	}
 
-	// Doctor's probes are bounded at thirty seconds each, so its read is
-	// given longer than a local read is.
+	// A bundle's own checks may take minutes, so doctor's read is given
+	// longer than a local read is.
 	for kind, bound := range map[panelKind]time.Duration{panelDoctor: consoleDoctor, panelLogs: consoleTimeout} {
 		b := newTestConsole(t, 120, 40, nil)
 		listed(b, entries("demo"), nil)
@@ -747,7 +747,7 @@ func TestEachP2PanelIsReadThroughItsOwnRead(t *testing.T) {
 
 // Doctor's read is given its own bound, by the clock as well as on the
 // observation: its context's deadline, and the expiry that gives back its
-// place, both come two minutes after it starts (and ten seconds after that).
+// place, both come consoleDoctor after it starts (and ten seconds after that).
 func TestDoctorsReadRunsAgainstItsOwnBound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newTestConsole(t, 120, 30, nil)
@@ -774,7 +774,7 @@ func TestDoctorsReadRunsAgainstItsOwnBound(t *testing.T) {
 		assert.Equal(t, consoleDoctor+consoleGrace, time.Since(start))
 		m.panel = panelDoctor
 		m.Update(expired)
-		assert.Contains(t, shown(m), "no answer in 2m10s")
+		assert.Contains(t, shown(m), fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
 	})
 }
 
@@ -787,4 +787,26 @@ func TestTheTabShownIsMarkedWithoutColour(t *testing.T) {
 	s := m.View()
 	assert.Contains(t, s, "[7 Doctor]")
 	assert.NotContains(t, s, "[1 Overview]")
+}
+
+// A bundle's own checks may take five minutes together, on top of the probes
+// doctor makes itself; a doctor that takes that long is not a failed read.
+func TestDoctorIsGivenTheTimeABundlesChecksMayTake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newTestConsole(t, 120, 30, nil)
+		listed(m, entries("demo"), nil)
+		m.reads.Doctor = func(ctx context.Context, _ string) (ops.DoctorReport, error) {
+			select {
+			case <-time.After(domain.MaxPreflightTotal + time.Minute):
+				return ops.DoctorReport{Worst: events.CheckOK}, nil
+			case <-ctx.Done():
+				return ops.DoctorReport{}, ctx.Err()
+			}
+		}
+		batch, ok := m.readPanel(panelDoctor)().(tea.BatchMsg)
+		require.True(t, ok)
+		msg, ok := batch[0]().(panelMsg)
+		require.True(t, ok)
+		assert.NoError(t, msg.err)
+	})
 }
