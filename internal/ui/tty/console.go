@@ -622,7 +622,10 @@ func (m *consoleModel) panelLines(width int) []string {
 
 	o := m.peek(panelKey{m.selected, m.panel})
 	switch {
-	case onRequest(m.panel) && o.tried.IsZero():
+	case onRequest(m.panel) && o.tried.IsZero() && !o.pending && o.err == nil:
+		// Never asked for. A read kept from a replaced installation
+		// still shows, and then its expiry: r starts no other while
+		// it is out.
 		lines = append(lines, t.Dim(map[panelKind]string{
 			panelLogs:   "not read: r reads the end of each service's log",
 			panelDoctor: "not run: r runs doctor here",

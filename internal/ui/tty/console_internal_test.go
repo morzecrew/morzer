@@ -906,3 +906,21 @@ func TestRRunsDoctorOnlyWhenTheTerminalFits(t *testing.T) {
 	m.key("r")
 	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
 }
+
+// A read still out when its installation is replaced keeps its in-flight mark,
+// so r cannot start another: the panel says a read is out, and then that it
+// was given up on, rather than that doctor has not run.
+func TestAReplacedInstallationsRequestShowsItsReadAndItsExpiry(t *testing.T) {
+	m := newTestConsole(t, 120, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
+	m.key("7")
+	m.key("r")
+	slot := m.peek(panelKey{"demo", panelDoctor}).slot
+
+	answer(m, panelOverview, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
+	assert.Contains(t, shown(m), "reading…")
+	assert.NotContains(t, shown(m), "not run: r runs doctor here")
+	m.Update(slotExpiredMsg(slot))
+	assert.Contains(t, shown(m), fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
+}
