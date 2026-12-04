@@ -2,10 +2,11 @@
 
 - **Status:** ✅ Complete — **P2, P3 and P4 shipped 2026-12-04** in #524,
   #525 and #531: P2 still observing only, P3 handing the terminal to an
-  existing command for a small allowlist, and P4 showing the fleet's verified
-  rows on request. Decisions 32–51 record what their builds and reviews
-  added, from [logs/rfc-0073-console.md](../logs/rfc-0073-console.md),
-  accepted by the author 2026-12-04.
+  existing command for a small allowlist, and P4 showing the fleet's rows on
+  request, verifying each one a roster binds a key to. Decisions 32–51
+  record what their builds and reviews added, from
+  [logs/rfc-0073-console.md](../logs/rfc-0073-console.md), accepted by the
+  author 2026-12-04.
   ~~🚧 In progress —~~ **P1 shipped 2026-12-04** in #518, observing
   only, with P0's measurements in its log. Decisions 25–30 record what its
   build added and where it departed, from
