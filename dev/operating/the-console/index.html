@@ -1012,6 +1012,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-fleet-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The fleet panel
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#running-a-command-from-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2356,6 +2367,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-fleet-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The fleet panel
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#running-a-command-from-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2452,11 +2474,12 @@
 <p><code>morzer tui</code> opens a console that lists the installations on this machine and
 shows the one selected: its status, the releases it holds, its local backups,
 its history, its services, its configuration and its sync, and, when you ask,
-its logs and <code>doctor</code>. It is the same reports the commands print, drawn side by
+its logs, <code>doctor</code> and the fleet's rows on its targets. It is the same reports the commands print, drawn side by
 side and read again on their own. From it you can also run a backup, a restart,
 an update or a rollback, which it hands to the command itself.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>tui
 morzer<span class="w"> </span>--product<span class="w"> </span>wiki<span class="w"> </span>tui<span class="w">   </span><span class="c1"># start on wiki</span>
+morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w">   </span><span class="c1"># verify the fleet panel's rows</span>
 </code></pre></div>
 <p>It needs an interactive terminal. Under <code>--json</code>, <code>--plain</code>, <code>CI</code> or
 <code>TERM=dumb</code> it is refused, and the commands in the table below are the text it
@@ -2472,9 +2495,9 @@ they happen.</p>
 secret values as <code>morzer logs</code> scrubs them, and when those values cannot be
 read the panel shows no log at all and says so; <code>morzer logs</code> shows it with a
 warning.</p>
-<p>Nothing it reads reaches off the machine through the release source, a backup
-target or the manager feed. Its <code>doctor</code> therefore leaves out the checks that
-would, and names them at the top of the report: whether a newer release or
+<p>Nothing it reads reaches off the machine through the release source or the
+manager feed, and only the fleet panel, when you press <code>r</code> on it, reads a backup
+target or the git sync repository. Its <code>doctor</code> therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
 it leaves out the file-sharing probe too, which writes a file in the data
@@ -2540,17 +2563,40 @@ installation alone.</p>
 <td>Sync</td>
 <td><code>morzer sync status</code></td>
 </tr>
+<tr>
+<td><code>0</code></td>
+<td>Fleet</td>
+<td><code>morzer fleet ls</code>, with <code>tui</code>'s <code>--expect</code>, when you press <code>r</code></td>
+</tr>
 </tbody>
 </table>
 <p>Every panel says when it was read. The status is read every two seconds; the
-list and the other panels every ten, and only the one on screen. The logs and
-<code>doctor</code> are read only when you press <code>r</code> with their panel on screen: opening
-the panel, the clock and choosing another installation never run them, and the
-panel keeps the time of the run you asked for. <code>doctor</code> is given seven minutes,
-since a release's own checks may take five, and the other reads ten seconds. A read that
+list and the other panels every ten, and only the one on screen. The logs,
+<code>doctor</code> and the fleet are read only when you press <code>r</code> with their panel on
+screen: opening the panel, the clock and choosing another installation never
+run them, and the panel keeps the time of the run you asked for. <code>doctor</code> is
+given seven minutes, since a release's own checks may take five, the fleet two,
+and the other reads ten seconds. A read that
 fails leaves the previous one on screen, marked <code>stale</code> with the error, so a
 daemon that stops answering never looks like a deployment that is fine. A panel
 that has never been read says <code>reading…</code>, never an empty table.</p>
+<h2 id="the-fleet-panel">The fleet panel<a class="headerlink" href="#the-fleet-panel" title="Permanent link">&para;</a></h2>
+<p>The fleet panel is <a href="../../reference/fleet/#reading"><code>morzer fleet ls</code></a> with no
+target: the rows on the selected installation's own backup targets, each read
+with the credentials stored for it, or, when it has a git
+<a href="../../reference/desired-state/#in-a-git-repository"><code>sync.target</code></a>, which takes
+the rows in place of the backup targets, the rows in that repository. A row is
+<code>verified</code> only against the key a <a href="../../reference/fleet/#the-roster">roster</a>
+binds to its installation, so give the console one with <code>--expect</code>, as you
+would give it to <code>fleet ls</code>:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml
+</code></pre></div>
+<p>Without a roster the panel says on every read that it can authenticate no row
+and cannot show an installation that never published. With one, a row that is
+unsigned, signed by another key, unreadable or older than a day says so, and an
+installation the roster names that published nothing is a row saying it is
+absent. A row shows what its machine last published, never whether the machine
+answers now: an old row is marked stale, not offline.</p>
 <h2 id="running-a-command-from-it">Running a command from it<a class="headerlink" href="#running-a-command-from-it" title="Permanent link">&para;</a></h2>
 <p><code>a</code> lists what the console can run for the installation shown: a backup, a
 restart of one of its services, an update to a newer release it already holds,
@@ -2591,12 +2637,12 @@ runs, the console says what changed, and <code>a</code> reviews it again.</p>
 <td>Show the installation under the cursor</td>
 </tr>
 <tr>
-<td><code>1</code>–<code>9</code></td>
-<td>Overview, releases, backups, history, services, logs, doctor, configuration, sync</td>
+<td><code>1</code>–<code>9</code>, <code>0</code></td>
+<td>Overview, releases, backups, history, services, logs, doctor, configuration, sync, fleet</td>
 </tr>
 <tr>
 <td><code>r</code></td>
-<td>Read what is on screen again; on the logs and doctor panels, the one key that reads them</td>
+<td>Read what is on screen again; on the logs, doctor and fleet panels, the one key that reads them</td>
 </tr>
 <tr>
 <td><code>a</code></td>
