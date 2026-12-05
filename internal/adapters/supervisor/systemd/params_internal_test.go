@@ -259,6 +259,9 @@ func TestRunsAsBackupUnitReadsTheUnitsControlGroup(t *testing.T) {
 		{"the product's update unit", "0::/system.slice/demo-update.service\n", false},
 		{"another product ending in the name", "0::/system.slice/x-demo-backup.service\n", false},
 		{"a container's root", "0::/\n", false},
+		// systemd puts the run in the unit's own group; a group below it
+		// is a delegation this unit never asks for, so not placed.
+		{"a group below the unit's", "0::/system.slice/demo-backup.service/payload\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "cgroup")
