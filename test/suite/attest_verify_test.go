@@ -466,6 +466,12 @@ func TestASignatureThatCannotBeReadIsNeitherUnsignedNorReadWhole(t *testing.T) {
 			}
 			require.NoError(t, os.Symlink("/proc/kallsyms", path))
 		}, "past the 65536"},
+		"a file this user may not read": {func(t *testing.T, path string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root reads a file whatever its mode")
+			}
+			require.NoError(t, os.WriteFile(path, []byte("x"), 0o000))
+		}, "permission denied"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := verifyHarness(t)
