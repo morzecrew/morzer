@@ -63,8 +63,8 @@ func TestARowThatNeedsANewerSchemaKeepsItAndSaysWhy(t *testing.T) {
 	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 7, Needs: []domain.FleetSchemaNeed{
 		{Field: "fleet_interval", Schema: 7}, {Field: "sync.intervals", Schema: 7},
 	}}, schema)
-	assert.Equal(t, "schema 7, newer than the 6 the authority reads: schema 7 is needed for fleet_interval; "+
-		"schema 7 is needed for sync.intervals, so the authority must update", schema.Describe())
+	assert.Equal(t, "schema 7; the authority reads 6 and must update: schema 7 is needed for fleet_interval; "+
+		"schema 7 is needed for sync.intervals", schema.Describe())
 
 	inst.Policy.FleetInterval = ""
 	schema = inst.FleetRowSchema()

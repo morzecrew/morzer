@@ -140,7 +140,7 @@ func TestARowThatNeedsANewerSchemaSaysWhy(t *testing.T) {
 	}}, sync.FleetRow)
 	check := a.doctorCheck(t)
 	assert.Equal(t, "warn", check.Status)
-	assert.Contains(t, check.Message, "schema 7 is needed for fleet_interval, so the authority must update")
+	assert.Contains(t, check.Message, "the authority reads 6 and must update: schema 7 is needed for fleet_interval")
 	assert.Contains(t, check.Remedy, "update the manager the authority publishes with")
 
 	interval("")

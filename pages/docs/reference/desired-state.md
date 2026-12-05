@@ -499,11 +499,12 @@ applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
 applied document named, with a refusal's full text. Once the applied document
 stated `fleet_schema`, a `fleet row:` line says which schema the row is written
-in and, when that is newer than the authority reads, which fields need it. Its
-JSON carries `intervals_in_force`, each with `name`, `value`, `source`, `serial`
-and `bound`, `intervals`, the row's block, `units_pending` while the timers
-wait to be rewritten for them, and `fleet_row`, with `authority`, `written`
-and `needs`, each a `field` and its `schema`.
+in and, when that is newer than the authority reads, a line under it names each
+field that needs it. Its JSON carries `intervals_in_force`, each with `name`,
+`value`, `source`, `serial` and `bound`, `intervals`, the row's block,
+`units_pending` while the timers wait to be rewritten for them, and
+`fleet_row`, with `authority`, `written` and `needs`, each a `field` and its
+`schema`.
 
 ## The authority's commands
 

@@ -661,22 +661,31 @@ func (i Installation) FleetRowSchema() FleetRowSchema {
 
 // Describe is the schema written, and why when the authority does not read it.
 func (s FleetRowSchema) Describe() string {
+	lines := s.Lines()
+	if len(lines) == 1 {
+		return lines[0]
+	}
+	return lines[0] + ": " + strings.Join(lines[1:], "; ")
+}
+
+// Lines is Describe a reason to a line, each short enough for the console's
+// narrowest panel, which cuts what does not fit.
+func (s FleetRowSchema) Lines() []string {
 	switch {
 	case s.Authority == 0:
-		return fmt.Sprintf("schema %d; no document says which schema the authority reads", s.Written)
+		return []string{fmt.Sprintf("schema %d; no document says which schema the authority reads", s.Written)}
 	case len(s.Needs) == 0:
-		return fmt.Sprintf("schema %d, which the authority reads", s.Written)
+		return []string{fmt.Sprintf("schema %d, which the authority reads", s.Written)}
 	}
-	why := make([]string, 0, len(s.Needs))
+	lines := []string{fmt.Sprintf("schema %d; the authority reads %d and must update", s.Written, s.Authority)}
 	for _, n := range s.Needs {
 		if n.Field == "" {
-			why = append(why, fmt.Sprintf("this manager writes no schema older than %d", n.Schema))
+			lines = append(lines, fmt.Sprintf("this manager writes no schema older than %d", n.Schema))
 		} else {
-			why = append(why, fmt.Sprintf("schema %d is needed for %s", n.Schema, n.Field))
+			lines = append(lines, fmt.Sprintf("schema %d is needed for %s", n.Schema, n.Field))
 		}
 	}
-	return fmt.Sprintf("schema %d, newer than the %d the authority reads: %s, so the authority must update",
-		s.Written, s.Authority, strings.Join(why, "; "))
+	return lines
 }
 
 // copied detaches the block from the one it was built from and bounds its one

@@ -248,6 +248,22 @@ func TestSyncStatusSaysWhichSchemaTheRowIsWrittenIn(t *testing.T) {
 	renderSyncStatus(t, &out, ops.SyncStatusReport{Enabled: true, Interval: "15m0s", FleetRow: &domain.FleetRowSchema{
 		Authority: 6, Written: 7, Needs: []domain.FleetSchemaNeed{{Field: "fleet_interval", Schema: 7}},
 	}})
-	assert.Contains(t, out.String(), "fleet row:   schema 7, newer than the 6 the authority reads: "+
-		"schema 7 is needed for fleet_interval, so the authority must update\n")
+	assert.Contains(t, out.String(), "fleet row:   schema 7; the authority reads 6 and must update\n"+
+		"             schema 7 is needed for fleet_interval\n")
+
+	// The console's panel is 60 cells wide at its narrowest and cuts what
+	// does not fit, so each reason gets a line of its own.
+	out.Reset()
+	renderSyncStatus(t, &out, ops.SyncStatusReport{FleetRow: &domain.FleetRowSchema{
+		Authority: 5, Written: 7, Needs: []domain.FleetSchemaNeed{
+			{Field: "fleet_interval", Schema: 7}, {Field: "sync.intervals", Schema: 7}, {Schema: 6},
+		},
+	}})
+	_, block, _ := strings.Cut(out.String(), "fleet row:")
+	for _, l := range strings.Split(strings.TrimSuffix("fleet row:"+block, "\n"), "\n") {
+		assert.LessOrEqual(t, ui.Width(l), 60, "%q", l)
+	}
+	for _, why := range []string{"needed for fleet_interval", "needed for sync.intervals", "no schema older than 6"} {
+		assert.Contains(t, out.String(), why)
+	}
 }
