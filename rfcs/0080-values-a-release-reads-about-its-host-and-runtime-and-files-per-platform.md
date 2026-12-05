@@ -2,7 +2,8 @@
 
 - **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed
   2026-12-05 for #528 and ruled by the author the same day: decisions 1–7,
-  each its lean. Nothing is built. RFC 0074's P2 waits for this RFC's P1.
+  each its lean. Rows from 14 on were proposed by review of #553 and ruled
+  as leaned. Nothing is built. RFC 0074's P2 waits for this RFC's P1.
 - **Scope:** Gives a release three values it cannot read today, and a way to
   leave a file out on a platform. Templates get `.Host.Platform`,
   `.Host.Architecture` and `.Installation.Runtime`. Compose interpolation
@@ -333,7 +334,9 @@ configuration:
   failure names the pair. Once RFC 0074's capability says which platforms an
   adapter runs on, pairs it cannot run are skipped: `quadlet` on `darwin`,
   `launchd` on `linux`. Until then every pair renders, and a branch for a
-  pair that never runs costs only time.
+  pair that never runs costs only time. A `configuration[]` entry that names
+  its platforms has its template rendered for those platforms alone
+  (decision 14).
 - **The floor for Compose files** (decision 7): a runtime file that reads
   `<PRODUCT>_PLATFORM` or `<PRODUCT>_ARCHITECTURE` under a manifest declaring
   an older manager is refused, from the variables `checkRuntimeFiles` already
@@ -416,7 +419,7 @@ schema, and its test holds the two together.
   are refused when they overlap.
 - **`--render-check`:** a template that fails only on `darwin` fails the
   check, naming the pair, and a template that fails only under `launchd` does
-  too.
+  too. A template whose entry names `[linux]` is not rendered for `darwin`.
 - **The floor:** each trigger in §5.5, under a manifest declaring 0.22.0, is
   refused with the floor in the message, and passes when the floor is
   declared. A release using none loads as before.
@@ -485,7 +488,7 @@ a measurement on a host: every value is already known to the binary.
 | 3 | `ASSUMED` | **The runtime outside templates.** #528 gives hooks the platform and architecture only. **Lean:** hooks also get `<PRODUCT>_RUNTIME`, and Compose files do not. A hook runs under every runtime, and RFC 0074 puts one release under Compose and under launchd on the same Mac, where a hook may need to act differently. A Compose file is read only by the Compose runtime, so the value would always be `compose`. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 4 | `ASSUMED` | **The shape of a per-platform file** (#528). **Lean:** an entry of the existing list, `{file: …, platforms: […]}` beside plain paths, rather than a sibling `platform_files` map. One list keeps Compose's layering order without a rule for where a platform's files go, and keeps one `files` key per runtime block (RFC 0023 decision 10, `LOCKED`). The cost is a string-or-mapping type and a hand-written schema override, both of which `images` already has (`image.go:231`, `schema.go:170-175`). Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 5 | `ASSUMED` | **Which lists take the form.** #528 names a base Compose file. **Lean:** every `files` list, base and profile, of every runtime, since one type serves them all and refusing it in some would be extra code. On a profile's file, `platforms` must be within the profile's when `runtimes.<r>.platforms` narrows it. A launchd file needs none, since launchd runs on darwin alone, and may still carry it. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
-| 6 | `ASSUMED` | **What `release verify` renders** (#528: "once per platform the release declares"). **Lean:** under `--render-check`, once per pair of a declared runtime and a platform the release runs on, and per declared architecture (both when none is declared), less `darwin/amd64`, which no manager is built for (RFC 0055 decision 12), each failure naming its pair. A plain `verify` renders nothing today, because rendering invented values is a smoke test (`release.go:302-306`). Its always-on reference check learns the new fields. Pairs an adapter cannot run are skipped once RFC 0074's capability names an adapter's platforms. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 6 | `ASSUMED` | **What `release verify` renders** (#528: "once per platform the release declares"). **Lean:** under `--render-check`, once per pair of a declared runtime and a platform the release runs on, and per declared architecture (both when none is declared), less `darwin/amd64`, which no manager is built for (RFC 0055 decision 12), each failure naming its pair. A plain `verify` renders nothing today, because rendering invented values is a smoke test (`release.go:302-306`). Its always-on reference check learns the new fields. Pairs an adapter cannot run are skipped once RFC 0074's capability names an adapter's platforms. Was `OPEN`; ruled by the author 2026-12-05: as leaned. *(An entry's `platforms` narrows what its template renders for: decision 14.)* |
 | 7 | `ASSUMED` | **The floor.** **Lean:** one constant, `PlatformValuesMinManagerVersion`, the minor that ships P1, required at load for a `platforms` key on a `files` or `configuration[]` entry (as `declaresPlatforms`, `manifest.go:925-936`) and for a template referencing `.Host` or `.Installation.Runtime` (as `checkDerivedValuesFloor`, `load.go:310-357`, walking field chains), and by every command that blesses a bundle (`checkBundleIntegrity`: `verify`, `build`, `pack`, `push`, `archive`) for a runtime file reading either Compose variable. A hook cannot be checked; its docs give the floor and a fallback. One floor because the pieces ship together and a vendor using one usually uses another. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 8 | `ASSUMED` | **`.Host` is the platform and the architecture, and nothing else.** No hostname, serial or OS version: the view keeps machine identity out (`gotemplate/render.go:187-189`), and a template that branched on a hostname would render differently on every machine of a fleet. |
 | 9 | `ASSUMED` | **A container does not get them.** `ServiceEnvVars` drops `PLATFORM`, `ARCHITECTURE` and `RUNTIME`, as it drops host paths (`ports/hooks.go:193-201`). On a Mac a container is a Linux process in Docker Desktop's VM, so the host's platform would be the wrong answer there. |
@@ -493,6 +496,7 @@ a measurement on a host: every value is already known to the binary.
 | 11 | `ASSUMED` | **One filter for configuration entries.** A domain method returns the entries for a platform, and every loop that renders, compares for drift, claims ownership of (RFC 0048), bundles or attests them uses it (§3's list). An entry the installed release left out on this host owns no target here. Load and `release verify` read every entry. Two entries may name one target when no platform is in both. Load refuses an overlap when either entry carries `platforms`, so a release using none of this loads as before; the render-time check (`apply.go:640-646`) is unchanged, since it sees one host's entries. |
 | 12 | `ASSUMED` | **The checks on `platforms`.** Non-empty, known values, no duplicates (`checkPlatforms`, `manifest.go:2495-2509`), each one the release runs on (`RunsOn`), and on a profile's file, each one that profile runs on. A value the release does not declare is a load error, as #528 asks. |
 | 13 | `ASSUMED` | **No new manifest key for the values.** They are read, never declared. A release that reads them declares the floor and nothing else. |
+| 14 | `ASSUMED` | **`--render-check` and an entry's `platforms`.** Decision 6 renders every template once per runtime, platform and architecture, and a `configuration[]` entry may name its platforms (§5.3, P2), so a template for `[linux]` alone would be rendered with darwin values, and could fail the check for a host that never renders it. **Lean:** an entry's template is rendered only for the platforms that entry names, or for every platform the release runs on when it names none, still per runtime and architecture. Parsing and the reference check read every template, whatever its platforms (decision 11). Built with P2, since P1 has no `platforms` on an entry. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
@@ -504,8 +508,9 @@ Each phase is one PR.
   and Compose files, and the docs for each. **RFC 0074's P2 waits for this.**
 - **P2 — files per platform.** The `files` entry type and its schema
   override, `platforms` on `configuration[]`, the checks, `filesFor` and the
-  configuration filter, the floor for both keys, and the manifest and
-  authoring docs. Independent of RFC 0074.
+  configuration filter, the floor for both keys, `--render-check` rendering
+  an entry's template for its platforms alone (decision 14), and the
+  manifest and authoring docs. Independent of RFC 0074.
 - **Downstream:** dotdash moves its `killswitch` to a `[linux]` file and drops
   its docs paragraph once a release carries P2, and writes its config
   template's darwin branch once it carries P1.
