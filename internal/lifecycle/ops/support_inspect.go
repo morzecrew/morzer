@@ -387,9 +387,20 @@ func readBoundedFile(path string, limit int64) ([]byte, error) {
 			path, info.Size(), limit)
 	}
 
-	body, err := os.ReadFile(path) //nolint:gosec // stat-checked immediately above
+	// Read through the limit as well as checked against it: the stat is only
+	// what the file said a moment ago. It may have grown or been replaced
+	// since, and a procfs file reports a size of zero for megabytes.
+	f, err := os.Open(path) //nolint:gosec // stat-checked immediately above
 	if err != nil {
 		return nil, domain.Usage("cannot read %s: %s", path, domain.AsError(err).Message)
+	}
+	defer func() { _ = f.Close() }()
+	body, err := io.ReadAll(io.LimitReader(f, limit+1))
+	switch {
+	case err != nil:
+		return nil, domain.Usage("cannot read %s: %s", path, domain.AsError(err).Message)
+	case int64(len(body)) > limit:
+		return nil, domain.Usage("%s is larger than its size says, past the %d this will read", path, limit)
 	}
 	return body, nil
 }
