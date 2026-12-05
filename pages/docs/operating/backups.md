@@ -400,7 +400,10 @@ Destructive, and it asks for two things:
 
 What it does, in order: verify the backup, **stop the services** so nothing is
 writing, put back the volumes, run the release's restore hook, re-apply the
-release over the restored data, and run the smoke test.
+release over the restored data, its migrations and then its services, and run
+the smoke test. The migrations bring a backup taken at an older schema forward
+to the installed release's, which is why a backup from an older release is
+restored with a warning rather than refused.
 
 Stopping first is the part that matters. Restored data underneath containers
 still holding stale state in memory is a combination that corrupts quietly.
@@ -449,8 +452,9 @@ path is never written down.
 
 What runs again depends on where the restore stopped:
 
-- **After the data went back**, the resume brings the release up and runs the
-  smoke test. Nothing is restored twice, and the backup is not read again.
+- **After the data went back**, the resume runs the release's migrations,
+  brings it up and runs the smoke test. Nothing is restored twice, and the
+  backup is not read again.
 - **While the volumes were being written**, it writes them again from the
   start. Each volume is wiped and extracted, so a half-written one is
   replaced. A killed manager can leave its helper container still writing a

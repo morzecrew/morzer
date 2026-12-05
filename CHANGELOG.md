@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   take the release's prefix as every other variable does: an installation
   `init --product` named otherwise got them under its own name.
 
+- `morzer restore` runs the release's migrations once the data is back and
+  before it starts the services, as `apply` does. A backup taken on an older
+  release was restored with a warning that migrations would run after the
+  restore, and none did: the services started over a database at the
+  backup's schema. A restore of a stopped product still leaves it down, and
+  `morzer start` runs them.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine

@@ -1223,20 +1223,32 @@ func restorePart(inst domain.Installation, opts RestoreOptions, part ports.Resto
 	}
 }
 
-// stepReapply reconverges the release over the restored data.
+// stepReapply reconverges the release over the restored data: its migrations,
+// then its services, in the order apply runs them.
+//
+// The migrations are what make an older backup a recovery the compatibility
+// check lets through: a database restored at the schema of the release that
+// took it is brought forward to this one's before anything runs against it.
+// It used to start the services alone, under a warning that migrations would
+// run. Every migrate step is safe to repeat, since every apply runs it, so a
+// backup already at this schema costs a step with nothing to do.
 func stepReapply(d *Deps, inst domain.Installation, rel domain.Release) engine.Step {
+	migrate := stepMigrate(d, inst, rel, Options{})
 	return engine.Step{
 		ID:          "reapply-release",
 		Description: "re-apply the release",
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,
-		Timeout:     30 * time.Minute,
+		Timeout:     30*time.Minute + migrate.Timeout,
 		Execute: func(ctx context.Context, st *engine.State) error {
 			cfg, err := engine.GetTyped[ports.RuntimeConfig](st, engine.KeyRuntimeConfig)
 			if err != nil {
 				if cfg, err = d.runtimeConfig(rel, inst, nil); err != nil {
 					return err
 				}
+			}
+			if err := migrate.Execute(ctx, st); err != nil {
+				return err
 			}
 			return d.up(ctx, cfg, ports.UpOptions{
 				Wait:          true,

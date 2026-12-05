@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -257,4 +258,49 @@ func TestTheEngineRunsTheRestoreHookOnlyForTheDatabaseAndFiles(t *testing.T) {
 		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
 	}))
 	assert.Equal(t, 2, hook.ran, "the restore hook did not run for the database")
+}
+
+// A backup taken on an older release, at an older schema, restored under this
+// one. The compatibility check warned that "migrations will run after the
+// restore" and none did: the re-apply only started the services, over a
+// database at the backup's schema. It runs the release's migrations first, as
+// apply does.
+func TestARestoreRunsTheMigrationsItWarnsOfBeforeTheServicesStart(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, nil)
+	schema := filepath.Join(h.Paths.DataDir(), ".schema")
+	require.NoError(t, os.WriteFile(schema, []byte("7\n"), 0o600))
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	takenOn(t, refs[0].Path, "1.1.0")
+	require.NoError(t, os.WriteFile(schema, []byte("12\n"), 0o600))
+
+	var atStart string
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			raw, _ := os.ReadFile(schema)
+			atStart = strings.TrimSpace(string(raw))
+		}
+	}
+	_, err = restoreAll(h, inst)
+	require.NoError(t, err)
+
+	require.Contains(t, messagesOf(h), "migrations will run after the restore")
+	require.Equal(t, "12", atStart, "the services started over the backup's schema: the migrations it warned of did not run first")
+}
+
+// takenOn rewrites the release a backup records it was taken on.
+func takenOn(t *testing.T, dir, version string) {
+	t.Helper()
+	path := filepath.Join(dir, ports.BackupManifestFileName)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var manifest map[string]any
+	require.NoError(t, json.Unmarshal(raw, &manifest))
+	manifest["release_version"] = version
+	edited, err := json.Marshal(manifest)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, edited, 0o600))
 }
