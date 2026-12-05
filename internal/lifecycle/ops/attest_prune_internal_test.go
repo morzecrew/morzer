@@ -211,6 +211,16 @@ func TestThePruneReadsAgainWhatTheIndexCannotVouchFor(t *testing.T) {
 			damage(t, path, false, 0)
 			require.NoError(t, os.WriteFile(d.Paths.AttestationOrderFile(), []byte("{"), 0o640))
 		},
+		// The other entries decode around one of the wrong type, and are
+		// not trusted either.
+		"index entry of the wrong type": func(t *testing.T, d *Deps, path string) {
+			damage(t, path, false, 0)
+			index, err := os.ReadFile(d.Paths.AttestationOrderFile())
+			require.NoError(t, err)
+			require.Contains(t, string(index), `"read":true`)
+			require.NoError(t, os.WriteFile(d.Paths.AttestationOrderFile(),
+				[]byte(strings.Replace(string(index), `"read":true`, `"read":"yes"`, 1)), 0o640))
+		},
 		"index past its bound": func(t *testing.T, d *Deps, path string) {
 			damage(t, path, false, 0)
 			index, err := os.ReadFile(d.Paths.AttestationOrderFile())

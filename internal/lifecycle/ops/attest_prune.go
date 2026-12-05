@@ -92,7 +92,6 @@ type filedStatement struct {
 func oldestFirst(local []string, index string) []filedStatement {
 	known := readOrderIndex(index, len(local))
 	next := make(map[string]orderEntry, len(local))
-	changed := len(known) != len(local)
 	out := make([]filedStatement, 0, len(local))
 	for _, file := range local {
 		info, err := os.Stat(file)
@@ -107,16 +106,15 @@ func oldestFirst(local []string, index string) []filedStatement {
 			e = orderEntry{Size: info.Size(), ModTime: info.ModTime().UnixNano(), Read: s.read,
 				ID: s.stmt.Predicate.Operation.ID, Started: s.stmt.Predicate.Operation.Started,
 				Outcome: s.stmt.Predicate.Operation.Outcome}
-			changed = true
 		}
 		next[name] = e
 		s := filedStatement{file: file, read: e.Read}
 		s.stmt.Predicate.Operation = domain.AttestedOperation{ID: e.ID, Started: e.Started, Outcome: e.Outcome}
 		out = append(out, s)
 	}
-	if changed {
-		writeOrderIndex(index, next)
-	}
+	// Every prune reads at least the statement just filed, so it always
+	// writes, and an entry for a statement gone goes with it.
+	writeOrderIndex(index, next)
 	slices.SortStableFunc(out, func(a, b filedStatement) int {
 		switch {
 		case a.read != b.read:
