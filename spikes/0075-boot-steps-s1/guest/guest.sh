@@ -99,8 +99,11 @@ EOF
 }
 
 clear_units() {
+	# §5.8's order: stop first, so the undo still finds its environment file
+	# (with the file gone, systemd spawns no undo at all).
 	for f in "$units/$inst".*.service "$units/$inst.service"; do
 		[ -e "$f" ] || continue
+		systemctl stop "${f##*/}" 2>/dev/null || true
 		systemctl --no-reload disable "${f##*/}" 2>/dev/null || true
 		rm -f "$f"
 	done

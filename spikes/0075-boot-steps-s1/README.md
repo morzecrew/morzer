@@ -411,6 +411,17 @@ evidence and a proposal. In short:
   `S1_UNDO_SLEEP` or `S1_IGNORE_TERM` yet, so they measured a plain failure and
   a plain timeout. `run.sh` now reinstalls the probe at every preparation boot,
   and run 3 repeats both scenarios.
+- **Runs 1 to 3 deleted a step's environment file before stopping it.** The
+  harness's `clear_units` removed the files of steps still active, where
+  §5.8 stops first. In three boots the next scenario did not render the prep
+  step again, so that shutdown stopped it without its undo: run 2's
+  `p2-boot-03-shape` and `p2-boot-07-shutdown` on Ubuntu and
+  `p2-boot-03-shutdown` on Fedora. That is the `Failed to spawn 'stop-post'`
+  that `results/live.txt:69` provokes on purpose, and the table above counts
+  only shutdowns that found the file. Where the next scenario rendered a step
+  again, its undo read the new file. Only one differed: Fedora's
+  `p2-boot-03-shutdown` read the kill switch's, whose `S1_NFT` acts after the
+  undo has printed. `clear_units` now stops each step first.
 - **The preparation boots after provisioning run without the seed.** Without
   it, cloud-init stays off for that boot, so sshd does not wait for a seed that
   the previous scenario's kill switch might block. That boot is not measured.
