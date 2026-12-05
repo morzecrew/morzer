@@ -302,6 +302,10 @@ configuration:
   included: the selection is still checked against no platform there, as
   today, but the file set is the host's, since a file left out on this
   platform never made a service here to stop or remove (decision 10).
+  The set is never empty: load refuses a base list that keeps no file on a
+  platform the release runs on, and a profile's list that keeps none on a
+  platform that profile runs on, so Compose never runs without `--file`
+  and finds a left-out `compose.yaml` itself (decision 17).
 - **Configuration entries** are filtered by one domain method, used by every
   loop that renders, compares, claims or attests them (§3's list less load
   and verify). Load and `release verify` read every entry, whatever its
@@ -417,7 +421,9 @@ schema, and its test holds the two together.
   both, and refuses an unknown key in the mapping. `filesFor` on `darwin`
   leaves the `[linux]` entry out and keeps the order of the rest. Load refuses
   an empty `platforms`, an unknown value, one the release does not run on,
-  and one outside a narrowed profile's platforms.
+  and one outside a narrowed profile's platforms. Load refuses a base list
+  whose only file is `[linux]` in a release that runs on `darwin`, naming
+  the platform.
 - **Configuration per platform:** an entry for the other platform is not
   rendered, not compared for drift, and not attested, and is still checked at
   load. An operator's file at a target the installed release declared only
@@ -503,11 +509,12 @@ a measurement on a host: every value is already known to the binary.
 | 9 | `ASSUMED` | **A container does not get them.** `ServiceEnvVars` drops `PLATFORM`, `ARCHITECTURE` and `RUNTIME`, as it drops host paths (`ports/hooks.go:193-201`). On a Mac a container is a Linux process in Docker Desktop's VM, so the host's platform would be the wrong answer there. |
 | 10 | `ASSUMED` | **The file set is the host's.** `filesFor` takes the host's platform, from every caller. `runtimeConfig` keeps checking the selection against no platform (`ops.go:1649-1658`), but layers this host's files: a file left out on this platform never made a service here, so stopping and removing need nothing from it. The comment at `manifest.go:503-505` is rewritten to say so. |
 | 11 | `ASSUMED` | **One filter for configuration entries.** A domain method returns the entries for a platform, and every loop that renders, compares for drift, claims ownership of (RFC 0048), bundles or attests them uses it (§3's list). An entry the installed release left out on this host owns no target here. Load and `release verify` read every entry. Two entries may name one target when no platform is in both. Load refuses an overlap when either entry carries `platforms`, so a release using none of this loads as before; the render-time check (`apply.go:640-646`) is unchanged, since it sees one host's entries. |
-| 12 | `ASSUMED` | **The checks on `platforms`.** Non-empty, known values, no duplicates (`checkPlatforms`, `manifest.go:2495-2509`), each one the release runs on (`RunsOn`), and on a profile's file, each one that profile runs on. A value the release does not declare is a load error, as #528 asks. |
+| 12 | `ASSUMED` | **The checks on `platforms`.** Non-empty, known values, no duplicates (`checkPlatforms`, `manifest.go:2495-2509`), each one the release runs on (`RunsOn`), and on a profile's file, each one that profile runs on. A value the release does not declare is a load error, as #528 asks. *(A list left with no file on a platform: decision 17.)* |
 | 13 | `ASSUMED` | **No new manifest key for the values.** They are read, never declared. A release that reads them declares the floor and nothing else. |
 | 14 | `ASSUMED` | **`--render-check` and an entry's `platforms`.** Decision 6 renders every template once per runtime, platform and architecture, and a `configuration[]` entry may name its platforms (§5.3, P2), so a template for `[linux]` alone would be rendered with darwin values, and could fail the check for a host that never renders it. **Lean:** an entry's template is rendered only for the platforms that entry names, or for every platform the release runs on when it names none, still per runtime and architecture. Parsing and the reference check read every template, whatever its platforms (decision 11). Built with P2, since P1 has no `platforms` on an entry. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 | 15 | `ASSUMED` | **The Compose floor and files `release verify` cannot read.** Decision 7's check reads the variables the Compose reader collects, and that reader does not follow an `include` that is interpolated, remote, absolute or outside the bundle ([`compose/bundle.go:293-329`](../internal/adapters/runtime/compose/bundle.go)), nor an `extends` whose `file:` is interpolated, absolute or outside it (`bundle.go:179`). It marks the first `ServicesPartial` and the second `ExtendsUnread`. A file behind either may read `<PRODUCT>_PLATFORM` unseen. **Lean:** the check judges only what was read, and says so. When either mark is set, each command that blesses the bundle warns that the files it could not follow were not checked against the floor, and does not refuse: such a file may read neither variable, and refusing would refuse a correct bundle, which is why `ServicesPartial` already skips the services check (`release.go:639-641`). The docs give the fallback form and the floor, as for a hook (§5.5). A file read only because a service extends it has its variables collected too, which the reader does not do today (`bundle.go:144-166`). Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 | 16 | `ASSUMED` | **A floor per phase.** Decision 7 names one constant, the minor that ships P1, and requires it for P2's `platforms` keys too, because the pieces ship together. They are two PRs (§12), and P2 may land in a later minor. A P2 bundle would then declare P1's minor, which a P1 manager accepts, and that manager fails the strict decode on a `files` mapping or `configuration[].platforms` (`load.go:203-208`) instead of refusing by the floor in its lenient preamble (§5.5). **Lean:** P2's keys need `PlatformFilesMinManagerVersion`, the minor that ships P2. `PlatformValuesMinManagerVersion` stays P1's, for the template fields and the Compose variables. When both phases ship in one minor, the two constants name the same version. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
+| 17 | `ASSUMED` | **A platform never empties a file set.** Load requires a runtime's base `files`, and each profile's list, to name at least one file (`manifest.go:1795-1804`), but counts entries whatever their platforms. A base list whose only file is `{file: compose.yaml, platforms: [linux]}` loads, and `filesFor` leaves it empty on `darwin`. The Compose adapter passes each file as `--file`, and none for an empty list (`compose.go:88-103`), so Compose would look for a file of its own in the project directory and could load the very `compose.yaml` left out. **Lean:** that rule is read per platform. Load refuses a base list that keeps no file on a platform the release runs on, and a profile's list that keeps none on a platform that profile runs on, naming the platform: a profile that adds nothing on a host would deploy the base topology quietly, which `filesFor` already refuses to do for an unknown profile (`manifest.go:495-497`). Load runs in every manager that reads the key, during `apply` too, and an older one refuses by the floor (decision 16), so no host meets an empty set. Built with P2. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
@@ -519,7 +526,8 @@ Each phase is one PR.
   and Compose files, and the docs for each. **RFC 0074's P2 waits for this.**
 - **P2 — files per platform.** The `files` entry type and its schema
   override, `platforms` on `configuration[]`, the checks, `filesFor` and the
-  configuration filter, the floor for both keys, `--render-check` rendering
+  configuration filter, a file set no platform leaves empty (decision 17),
+  the floor for both keys, `--render-check` rendering
   an entry's template for its platforms alone (decision 14), and the
   manifest and authoring docs. Independent of RFC 0074.
 - **Downstream:** dotdash moves its `killswitch` to a `[linux]` file and drops
