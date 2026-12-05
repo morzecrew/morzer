@@ -1,9 +1,9 @@
 # RFC 0078 — Post-quantum signatures beside minisign for releases, updates and attestations
 
-- **Status:** 📝 Draft — proposed 2026-12-05. Nothing is built. Rows 1–4 are
-  `LOCKED`; the provider, the wire format, the manager root's custody, the
-  bootstrap and the SLH-DSA library are `OPEN` rows with a lean, as the source
-  proposal asks.
+- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed 2026-12-05
+  and ruled by the author the same day: rows 5–8, 10 and 12–16, each its lean,
+  row 7 resting on a library review and a signing tool not yet confirmed
+  (§10). Nothing is built. Rows 1–4 are `LOCKED`.
 - **Scope:** Adds ML-DSA signatures **beside** every minisign signature morzer
   makes or checks, without replacing minisign, `SHA256SUMS`, the verifier
   chain, the update engine, the channel index or the machine's key lifecycle:
@@ -583,7 +583,8 @@ and is named here, not built.
 - **circl's ML-DSA instead of Go's**, keeping the 1.26 floor. circl is already
   in the module graph, so no download; but it would become a direct
   dependency of the trust path while the standard library has the same
-  algorithm. Kept as the fallback if raising the floor is refused (row 5).
+  algorithm. Row 5 raises the floor instead; this stays the fallback if that
+  is ever reversed.
 - **One chain member per signature.** `verify.Chain` stays checksum plus
   signatures; a member per untrusted signature would let the artifact decide
   how many checks run. One set verifier enforces the policy over all of them.
@@ -645,7 +646,7 @@ purpose, whether a post-quantum signature is required yet.
   exists, the new root was learned through a forgeable channel. That is why
   P2 is early and depends on nothing but P1.
 - **Raising the `go` floor** drops anyone building from source on 1.26.
-  Accepted if row 5 rules so; circl is the fallback.
+  Accepted by row 5; circl is the fallback.
 - **Vendors never adopt `release sign`.** Then `release` stays minisign-only
   for their bundles, honestly reported as such; morzer cannot raise a
   vendor's floor for it.
@@ -661,7 +662,8 @@ purpose, whether a post-quantum signature is required yet.
   known for the OCI channel index (skipped) and `fleet list` (reported as a
   broken row); attestations, facts, support archives and desired state are
   measured in P1 against the oldest supported release.
-- Which channels publish the manager root's fingerprint (row 12).
+- ~~Which channels publish the manager root's fingerprint (row 12).~~ Ruled
+  on 2026-12-05: row 12's three.
 - Whether OpenSSL 3.5 (or another tool) can make the offline SLH-DSA
   signatures P5 needs; not checked for this RFC.
 
@@ -673,18 +675,18 @@ purpose, whether a post-quantum signature is required yet.
 | 2 | `LOCKED` | **Under `required`, both suites must verify; a missing or invalid post-quantum signature is a refusal, never a minisign-only acceptance** (§5.4). An either-or rule gives classical assurance; 0076 row 3 forbids the fallback, and every strict test in §6 is written to this. |
 | 3 | `LOCKED` | **No ML-DSA or SLH-DSA implementation of morzer's own**: Go's standard library, or a reviewed library named by row 7, only. |
 | 4 | `LOCKED` | **The manager's post-quantum root is provisioned in a release, out of band of the mirror, while the minisign root is still trusted, and before any manager release requires it** (P2). Requiring it first would strand every machine; provisioning it later through a forgeable channel would make it worthless. 0076 row 4 for this purpose. |
-| 5 | `OPEN` | **Raise the `go` directive to 1.27 for `crypto/mldsa`.** **Lean:** yes, in P1's release, moving CI's floor job from 1.26.0 to 1.27.0: the standard library has the algorithm, and the floor exists to be raised deliberately (`ci.yml:207-210`). If refused, circl's `sign/mldsa`, already in the module graph, as a direct dependency. |
-| 6 | `OPEN` | **Parameter sets.** **Lean:** ML-DSA-65 for vendor, machine and authority keys; ML-DSA-87 for the manager root, where signatures are rare and the key is compiled in. Measured sizes (§3.8) fit every bound in §5.2. |
-| 7 | `OPEN` | **The SLH-DSA provider and the second root's custody** (shared model §7, third decision). **Lean:** P5 only; verify with circl's `sign/slhdsa` (FIPS 205, in the module graph) once its review is accepted; sign offline with a tool chosen then; until a provider and a second custodian exist, the diverse profile is reported as unavailable, not approximated. |
-| 8 | `OPEN` | **The wire format and file names.** **Lean:** a versioned JSON list of standard detached signatures over the signed file's exact bytes, purpose as the ML-DSA context (§5.2), over COSE or JWS (§5.8); named `<file>.sigs` beside an artifact, and `PQSUMS` with `PQSUMS.sigs` inside a bundle. |
+| 5 | `ASSUMED` | **Raise the `go` directive to 1.27 for `crypto/mldsa`.** **Lean:** yes, in P1's release, moving CI's floor job from 1.26.0 to 1.27.0: the standard library has the algorithm, and the floor exists to be raised deliberately (`ci.yml:207-210`). If refused, circl's `sign/mldsa`, already in the module graph, as a direct dependency. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 6 | `ASSUMED` | **Parameter sets.** **Lean:** ML-DSA-65 for vendor, machine and authority keys; ML-DSA-87 for the manager root, where signatures are rare and the key is compiled in. Measured sizes (§3.8) fit every bound in §5.2. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 7 | `ASSUMED` | **The SLH-DSA provider and the second root's custody** (shared model §7, third decision). **Lean:** P5 only; verify with circl's `sign/slhdsa` (FIPS 205, in the module graph) once its review is accepted; sign offline with a tool chosen then; until a provider and a second custodian exist, the diverse profile is reported as unavailable, not approximated. Was `OPEN`; ruled by the author 2026-12-05: as leaned. It rests on two things unconfirmed on 2026-12-05: circl's `sign/slhdsa` passing that review, and an offline tool able to make the signatures (§10). |
+| 8 | `ASSUMED` | **The wire format and file names.** **Lean:** a versioned JSON list of standard detached signatures over the signed file's exact bytes, purpose as the ML-DSA context (§5.2), over COSE or JWS (§5.8); named `<file>.sigs` beside an artifact, and `PQSUMS` with `PQSUMS.sigs` inside a bundle. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 9 | `ASSUMED` | **A `release sign` command writes `PQSUMS` and `PQSUMS.sigs`, re-lists `SHA256SUMS`, and signs it with minisign too when given that key** (P3). There is no ML-DSA equivalent of the minisign CLI for vendors to run by hand, the order of the three writes is easy to get wrong by hand, and `release index` already signs in process. |
-| 10 | `OPEN` | **Where the vendor's `release` policy comes from.** **Lean:** an operator setting, `release.require_pq`, plus an optional `policy_epoch` and required suites in the signed channel index that can raise it and never lower it. Optional fields in schema 1, not a schema 2: today's parser ignores unknown fields but refuses any other schema (`domain/channel_index.go:86-94`), and a refused index leaves an older manager on its previous one until it expires and unattended updates are held. A machine installing from a path has only the operator's setting, as it has only the installed floor today (RFC 0037). |
+| 10 | `ASSUMED` | **Where the vendor's `release` policy comes from.** **Lean:** an operator setting, `release.require_pq`, plus an optional `policy_epoch` and required suites in the signed channel index that can raise it and never lower it. Optional fields in schema 1, not a schema 2: today's parser ignores unknown fields but refuses any other schema (`domain/channel_index.go:86-94`), and a refused index leaves an older manager on its previous one until it expires and unattended updates are held. A machine installing from a path has only the operator's setting, as it has only the installed floor today (RFC 0037). Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 11 | `ASSUMED` | **Inside a bundle, a second manifest in `SHA256SUMS`'s own format, required to agree with it on every file but the two `PQSUMS` files it adds; no new digest** (§5.2, §5.8). The completeness rule forces a second listed file; SHA-256 is not the weak link, and one format lets the existing parser read both and compare them. |
-| 12 | `OPEN` | **How the manager root's fingerprint is published out of band.** **Lean:** the release notes of the P2 release, the documentation site, and a signed git tag, each independent of the release mirror; docs show how to compare them, and `morzer version --json` prints the compiled-in fingerprint. |
-| 13 | `OPEN` | **Strict bootstrap for a new machine** (`install.sh`). **Lean:** `install.sh` stays minisign and is labelled compatible; a new machine's post-quantum assurance starts with the manager it installs, whose release can be checked by digest against the out-of-band channels of row 12, and every `self-update` after is verified post-quantum. `curl | sh` is not presented as independent trust. |
-| 14 | `OPEN` | **Release signing custody** (shared model §7, third and fifth decisions, in part). **Lean:** the ML-DSA manager root never enters CI. Releases are already drafts published by hand (`.goreleaser.yaml:132`, `:140`), so a maintainer signs `SHA256SUMS` offline and attaches `SHA256SUMS.sigs` before publishing; and the minisign job moves behind a GitHub environment with required reviewers, which it lacks today (§3.4). Repository settings are the maintainers'. |
-| 15 | `OPEN` | **Signed keyset or key-transition statements.** **Lean:** not built until a vendor or the manager root needs to rotate without a release in between; rotation stays `trust add`/`remove` for vendors and a manager release for the root. |
-| 16 | `OPEN` | **Backup manifest authenticity** (the source's M-S6). **Lean:** a separate RFC: `backup.json` is unauthenticated with Ed25519 too, and signing it means deciding which key a rebuilt machine checks it against before restoring, which is a recovery question, not a post-quantum one. |
+| 12 | `ASSUMED` | **How the manager root's fingerprint is published out of band.** **Lean:** the release notes of the P2 release, the documentation site, and a signed git tag, each independent of the release mirror; docs show how to compare them, and `morzer version --json` prints the compiled-in fingerprint. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 13 | `ASSUMED` | **Strict bootstrap for a new machine** (`install.sh`). **Lean:** `install.sh` stays minisign and is labelled compatible; a new machine's post-quantum assurance starts with the manager it installs, whose release can be checked by digest against the out-of-band channels of row 12, and every `self-update` after is verified post-quantum. `curl | sh` is not presented as independent trust. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 14 | `ASSUMED` | **Release signing custody** (shared model §7, third and fifth decisions, in part). **Lean:** the ML-DSA manager root never enters CI. Releases are already drafts published by hand (`.goreleaser.yaml:132`, `:140`), so a maintainer signs `SHA256SUMS` offline and attaches `SHA256SUMS.sigs` before publishing; and the minisign job moves behind a GitHub environment with required reviewers, which it lacks today (§3.4). Repository settings are the maintainers'. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 15 | `ASSUMED` | **Signed keyset or key-transition statements.** **Lean:** not built until a vendor or the manager root needs to rotate without a release in between; rotation stays `trust add`/`remove` for vendors and a manager release for the root. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 16 | `ASSUMED` | **Backup manifest authenticity** (the source's M-S6). **Lean:** a separate RFC: `backup.json` is unauthenticated with Ed25519 too, and signing it means deciding which key a rebuilt machine checks it against before restoring, which is a recovery question, not a post-quantum one. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 17 | `ASSUMED` | **Typed keys parse as `<suite>:<base64>`, with a bare line meaning minisign**, and replace every 42-byte check (§3.7, §5.1). Every existing setting, roster and flag keeps parsing. |
 | 18 | `ASSUMED` | **The machine's two keys rotate together, through the existing stage–record–activate steps**, and the installation's signing record, attestation v5 and roster schema 2 carry them (§5.6). One rotation operation with one undo is what `rotate.go` already is; two would double the states a crash can leave. |
 | 19 | `ASSUMED` | **Signed metadata moves into the signed bytes**: desired state and facts are checked from the body under ML-DSA, and the trusted-comment check stays for minisign (§5.2). A free-form comment is not a structured, typed field. |

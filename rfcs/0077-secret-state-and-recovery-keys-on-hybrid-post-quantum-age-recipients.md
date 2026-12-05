@@ -1,9 +1,9 @@
 # RFC 0077 — Secret state and recovery keys on hybrid post-quantum age recipients
 
-- **Status:** 📝 Draft — proposed 2026-12-05. Nothing is built. Rows 1–3 are
-  `LOCKED`; the maintainer decisions the source proposal names (the default
-  change, staged files against a journal, old-backup retention, the sops
-  floor) are `OPEN` rows with a lean.
+- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed 2026-12-05
+  and ruled by the author the same day: rows 4, 6, 7, 8, 12 and 14, each its
+  lean, row 6 resting on a measurement of sops that P1 makes first (§10).
+  Nothing is built. Rows 1–3 are `LOCKED`.
 - **Scope:** Moves every age recipient morzer generates or accepts from
   X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,
   identity `AGE-SECRET-KEY-PQ-1…`), and moves an existing installation across
@@ -425,8 +425,8 @@ value or an identity:
    rename identity, state and sidecar into place, then write
    `crypto.secrets.mode: hybrid` (0076 §5.3; this is the write that carries
    the schema bump), then remove the intent. The previous identity and state
-   are kept beside them as `.previous`, 0400 and 0600, until row 8 says
-   otherwise.
+   are kept beside them as `.previous`, 0400 and 0600, until `secret
+   recipients migrate --finish` removes them after a verified backup (row 8).
 8. **after** — take a backup to the new set, and publish the fleet row with
    the new recipient.
 
@@ -501,7 +501,7 @@ ciphertext.
   installation state together, and every path that reads them (systemd and
   launchd units, the render, other tools) would have to go through a resolver
   that nothing enforces. The intent record over fixed paths needs no new
-  resolver. Row 4 leaves it open with that lean.
+  resolver. Rejected: row 4 rules staged files, as leaned.
 - **A dual ciphertext**, old and new documents side by side for a transition.
   The old one is still the weak one, and it would travel in exports and
   backups. Rejected.
@@ -583,8 +583,9 @@ ciphertext.
 
 - What sops 3.13.3 writes for an `age1pq1` key, and does with a mixed list
   (§3.8). Measured in P1 before any code depends on it.
-- The sops floor's value (row 6), settled by running the contract suite on
-  each candidate.
+- ~~The sops floor's value (row 6), settled by running the contract suite on
+  each candidate.~~ Ruled 3.13.3 on 2026-12-05; the measurement above is what
+  that rests on.
 - Whether `Recipients`' header parse needs to change at all, which the first
   question answers.
 
@@ -595,17 +596,17 @@ ciphertext.
 | 1 | `LOCKED` | **A recipient set is one suite; morzer refuses a mixed set in every write path, SOPS included** (§5.2). SOPS wraps its data key to each recipient, so a mixture is as weak as its classical key, and age refuses to back one up. The migration (§5.5) is designed around there being no path across one key at a time; allowing mixtures later would reopen it. |
 | 2 | `LOCKED` | **The whole set moves in one operation that commits the identity, state, sidecar and `crypto.secrets` together, resumably** (§5.5, §5.6). A crash leaves the old set or the new one. Every later step (strict mode, export, fleet row) assumes an installation is entirely one suite or entirely the other. |
 | 3 | `LOCKED` | **No new encryption format: age's hybrid recipient inside SOPS and age archives, at the age version already pinned.** ML-KEM-1024 or another construction would be a private format; the existing parser registry takes a future upstream suite as a new name. |
-| 4 | `OPEN` | **Staged files with an intent record, or generation directories with a pointer** (the source proposal's choice for maintainers). **Lean:** staged files and an intent record over the existing fixed paths (§5.9): one rename cannot cover four files and the state anyway, and the paths are baked into units and renders that a resolver would have to reach. |
+| 4 | `ASSUMED` | **Staged files with an intent record, or generation directories with a pointer** (the source proposal's choice for maintainers). **Lean:** staged files and an intent record over the existing fixed paths (§5.9): one rename cannot cover four files and the state anyway, and the paths are baked into units and renders that a resolver would have to reach. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 5 | `ASSUMED` | **Proof of each new recovery key is a challenge the operator decrypts offline**, required before anything is staged (§5.5, step 3). It is the cheapest proof that the private half exists where it should; it is what 0076 row 4 means for this purpose. A full restore drill is recommended, reported by `doctor`, and not gating. |
-| 6 | `OPEN` | **The sops floor.** **Lean:** 3.13.3, the version CI's real-sops contract suite already runs and the macOS guide already names, enforced by preflight and `doctor` from P1 (warning) and required for the migration. 3.12.0 is the first with hybrid identities; supporting it means running the suite on it, which nobody does today. The source's "≥ 3.12.2" has no age reason in the changelog. |
-| 7 | `OPEN` | **Command and flag names.** **Lean:** `secret recipients migrate --to hybrid` for the operation; `--suite hybrid` on `generate-recovery-key` and on `init`; suite names as in 0076 row 14 in JSON output. Existing commands keep their meaning. |
-| 8 | `OPEN` | **What happens to the old machine identity and state after commit, and old recovery keys** (the source's "old backup retention"). **Lean:** `.previous` files stay until the first backup to the new set has been verified, then are removed by an explicit `secret recipients migrate --finish` that `doctor` nags for; old recovery identities are the operator's, kept offline for as long as old backups are retained, and the `crypto.secrets` section records until when so `doctor` can say when they stop mattering. |
+| 6 | `ASSUMED` | **The sops floor.** **Lean:** 3.13.3, the version CI's real-sops contract suite already runs and the macOS guide already names, enforced by preflight and `doctor` from P1 (warning) and required for the migration. 3.12.0 is the first with hybrid identities; supporting it means running the suite on it, which nobody does today. The source's "≥ 3.12.2" has no age reason in the changelog. Was `OPEN`; ruled by the author 2026-12-05: as leaned. It rests on what sops 3.13.3 writes for an `age1pq1` key and does with a mixed list, unmeasured on 2026-12-05 (§10); P1 measures it before any code depends on it. |
+| 7 | `ASSUMED` | **Command and flag names.** **Lean:** `secret recipients migrate --to hybrid` for the operation; `--suite hybrid` on `generate-recovery-key` and on `init`; suite names as in 0076 row 14 in JSON output. Existing commands keep their meaning. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 8 | `ASSUMED` | **What happens to the old machine identity and state after commit, and old recovery keys** (the source's "old backup retention"). **Lean:** `.previous` files stay until the first backup to the new set has been verified, then are removed by an explicit `secret recipients migrate --finish` that `doctor` nags for; old recovery identities are the operator's, kept offline for as long as old backups are retained, and the `crypto.secrets` section records until when so `doctor` can say when they stop mattering. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 9 | `ASSUMED` | **The `age-key` generator keeps producing X25519; hybrid is a new generator, `age-hybrid-key`, behind `min_manager_version`** (§5.4). An application reads that value, and changing its meaning under it is a breaking change to a contract this RFC does not own. |
 | 10 | `ASSUMED` | **One parser, in `agecrypt`, used by `sopsage`; the domain imports no `age` type** (§5.1). The two parsers agree today by convention (`agecrypt.go:133-136` says why that matters); with two suites they would drift. |
 | 11 | `ASSUMED` | **Readers first, including authorities and vendors** (0076 row 2). P1 ships parsing, set validation, the probe and the fixed hint; no machine writes a hybrid recipient into its row, and no vendor should declare a hybrid support recipient, until the release after. |
-| 12 | `OPEN` | **The default for new installations** (0076 row 9). **Lean:** `init` offers hybrid from P2 and defaults to it in a later minor, once the sops floor has been enforced for a release; existing installations are never migrated by an update. |
+| 12 | `ASSUMED` | **The default for new installations** (0076 row 9). **Lean:** `init` offers hybrid from P2 and defaults to it in a later minor, once the sops floor has been enforced for a release; existing installations are never migrated by an update. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 13 | `ASSUMED` | **Archives encrypted to someone else follow that recipient's suite** (§5.7): support to the vendor's, desired state to the row's, facts to the authority's. This installation's `crypto.secrets` mode governs its own set, not theirs, but a mixture is refused everywhere. |
-| 14 | `OPEN` | **Whether a role mismatch between the sidecar and the export blocks anything.** The recovery kind is the one fact taken from the sidecar alone (§3.3). **Lean:** the migration takes the new recovery keys from the command, not the sidecar, and `doctor` reports a recovery key whose kind is missing; no further change in this RFC. |
+| 14 | `ASSUMED` | **Whether a role mismatch between the sidecar and the export blocks anything.** The recovery kind is the one fact taken from the sidecar alone (§3.3). **Lean:** the migration takes the new recovery keys from the command, not the sidecar, and `doctor` reports a recovery key whose kind is missing; no further change in this RFC. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 15 | `ASSUMED` | **The fleet row's `AgeRecipient` is bounded by suite, not by the 300 characters of `boundedText`, and a row carrying a hybrid recipient is the next fleet schema** (§5.7). The bound exists so no amount of text changes what a row is; a key has an exact length per suite, which is a tighter bound than 300 for X25519 and the only workable one for hybrid. The schema bump makes a pre-P1 authority refuse by version rather than truncate and misreport. |
 | 16 | `ASSUMED` | **`installation import` accepts a hybrid recovery identity from P1** (§3.1). Until it does, a hybrid recovery key generated anywhere is a key nothing can recover with; P2's generator is held for it. |
 

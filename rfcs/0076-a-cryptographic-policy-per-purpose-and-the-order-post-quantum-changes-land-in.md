@@ -1,9 +1,9 @@
 # RFC 0076 — A cryptographic policy per purpose, and the order post-quantum changes land in
 
-- **Status:** 📝 Draft — proposed 2026-12-05. Nothing is built. Rows 1–4 are
-  `LOCKED` because RFCs 0077 and 0078 are written on top of them; every
-  question the source proposals leave to maintainers is an `OPEN` row with a
-  lean.
+- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed 2026-12-05
+  and ruled by the author the same day: rows 6, 8, 9, 11, 12 and 14, each its
+  lean. Nothing is built. Rows 1–4 are `LOCKED` because RFCs 0077 and 0078 are
+  written on top of them.
 - **Scope:** What RFCs [0077](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   (encryption) and [0078](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)
   (signatures) share, so that neither decides it alone and the two do not
@@ -395,7 +395,8 @@ strict mode exists.
 
 ## 10. Unresolved questions
 
-- The rows marked `OPEN` below, each with a lean.
+- ~~The rows marked `OPEN` below, each with a lean.~~ None: each was ruled
+  on 2026-12-05 as leaned, and is an `ASSUMED` row the build may depart from.
 - Go 1.26's default TLS groups, which this RFC did not read (§3.4): settled
   by reading `crypto/tls/defaults.go` at 1.26.0, if row 13 goes beyond
   "Go's default".
@@ -409,15 +410,15 @@ strict mode exists.
 | 3 | `LOCKED` | **No weaker retry, no silent downgrade, unknown is not plaintext or pass** (§5.1, 3 and 5). A failed decryption or verification is never retried under a weaker suite; a strict mode refuses unknown evidence. The codebase already refuses each fallback it could take (§5.1); new code inherits the rule rather than re-arguing it. |
 | 4 | `LOCKED` | **No strict mode without a recovery proof on that installation.** Entering a strict secrets mode needs proof, recorded, that the operator holds each new offline recovery identity (0077 row 5); entering a strict trust mode needs a root provisioned out of band (0078). RFC 0003's contract is that the offline key rebuilds a machine, and a cutover that strands it breaks that contract for good. |
 | 5 | `ASSUMED` | **One `crypto` section in `installation.yaml`, added with a schema bump by its first writer** (§5.3). The bump is what makes an older manager refuse; a separate file would need its own refusal. |
-| 6 | `OPEN` | **Mode names, and whether profiles exist at all.** **Lean:** per-purpose modes with plain names (`compatible`, `hybrid`, `required`, `dual`), and the shared model's profiles only as a docs table mapping each to modes. A profile setting would need a precedence rule against per-purpose modes, and morzer has four purposes, not forty. |
+| 6 | `ASSUMED` | **Mode names, and whether profiles exist at all.** **Lean:** per-purpose modes with plain names (`compatible`, `hybrid`, `required`, `dual`), and the shared model's profiles only as a docs table mapping each to modes. A profile setting would need a precedence rule against per-purpose modes, and morzer has four purposes, not forty. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 7 | `ASSUMED` | **Floors are raised only by a named, journaled, dry-runnable operation, and lowered only by break-glass** (§5.3). Matches the engine's plan, journal and verify steps; a floor changed as a side effect of `update` could not be planned. |
-| 8 | `OPEN` | **Import of an export whose floor is lower than the installation it replaces.** **Lean:** refused unless the operator names the lowering on the command, which journals and attests it. On a fresh machine there is nothing local to compare with, so import writes the export's floor as found, and the fleet row makes a lowered floor visible to an authority. An independent anchor for a fresh machine (the newest backup's manifest on the target) is a later refinement, not v1. |
-| 9 | `OPEN` | **The default change** (shared model §7, first decision). **Lean:** readers in release N; hybrid opt-in for new installations in N+1; the default for new installations flips in a later minor, once the sops floor (0077) has been enforced for a release; strict modes stay opt-in per installation and are never flipped by an update. Each step is a deliberate release decision recorded in the CHANGELOG. |
+| 8 | `ASSUMED` | **Import of an export whose floor is lower than the installation it replaces.** **Lean:** refused unless the operator names the lowering on the command, which journals and attests it. On a fresh machine there is nothing local to compare with, so import writes the export's floor as found, and the fleet row makes a lowered floor visible to an authority. An independent anchor for a fresh machine (the newest backup's manifest on the target) is a later refinement, not v1. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 9 | `ASSUMED` | **The default change** (shared model §7, first decision). **Lean:** readers in release N; hybrid opt-in for new installations in N+1; the default for new installations flips in a later minor, once the sops floor (0077) has been enforced for a release; strict modes stay opt-in per installation and are never flipped by an update. Each step is a deliberate release decision recorded in the CHANGELOG. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 10 | `ASSUMED` | **The fleet row reports mode and found suites per purpose**, in a fleet schema bump under the readers-first rule. An authority managing a fleet needs the migration's progress without a login per machine (RFC 0026's reason for rows). |
-| 11 | `OPEN` | **Retention and regulatory requirements, and FIPS** (shared model §7, second). **Lean:** per deployment and outside morzer; morzer records only which legacy keys an installation still holds for old backups and until when, and docs state that implementing a FIPS algorithm is not a validated-module claim. |
-| 12 | `OPEN` | **Who owns cutover, exception expiry and break-glass** (shared model §7, fifth). **Lean:** the operator owns `secrets` and `machine`, the vendor `release` (through signed policy), the morzer maintainers `manager`. An exception carries an expiry date in the `crypto` section, and `doctor` warns once it passes. Break-glass is a command, journaled and attested, never an environment variable. |
+| 11 | `ASSUMED` | **Retention and regulatory requirements, and FIPS** (shared model §7, second). **Lean:** per deployment and outside morzer; morzer records only which legacy keys an installation still holds for old backups and until when, and docs state that implementing a FIPS algorithm is not a validated-module claim. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 12 | `ASSUMED` | **Who owns cutover, exception expiry and break-glass** (shared model §7, fifth). **Lean:** the operator owns `secrets` and `machine`, the vendor `release` (through signed policy), the morzer maintainers `manager`. An exception carries an expiry date in the `crypto` section, and `doctor` warns once it passes. Break-glass is a command, journaled and attested, never an environment variable. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 13 | `ASSUMED` | **TLS stays Go's default** (§3.4, §8). morzer sets no curve preferences and adds none; a hybrid group is offered wherever the toolchain's default includes one. |
-| 14 | `OPEN` | **Cross-repository sharing and private formats** (shared model §7, fourth). **Lean:** share suite names only (`age-x25519`, `age-mlkem768x25519`, `minisign-ed25519`, `mldsa65`, `mldsa87`, `slhdsa-sha2-256s`), and an evidence schema version if platform-images or Forze asks for one. No private encryption format (age and SOPS stay); a signature bundle only as thin as 0078 needs, and the morzer binary is its reference reader unless a vendor needs another language. |
+| 14 | `ASSUMED` | **Cross-repository sharing and private formats** (shared model §7, fourth). **Lean:** share suite names only (`age-x25519`, `age-mlkem768x25519`, `minisign-ed25519`, `mldsa65`, `mldsa87`, `slhdsa-sha2-256s`), and an evidence schema version if platform-images or Forze asks for one. No private encryption format (age and SOPS stay); a signature bundle only as thin as 0078 needs, and the morzer binary is its reference reader unless a vendor needs another language. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 15 | `ASSUMED` | **Encryption moves first.** Recording today is the threat to secrets; forgery needs a quantum computer at the time of the attack. 0077 P1 and 0078 P1 can ship in one release, but 0077's migration is not held for 0078's trust bootstrap. |
 
 ## 12. Phasing

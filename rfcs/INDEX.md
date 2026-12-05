@@ -18,7 +18,9 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-none has work anybody can pick up: 0071 waits for a release ready to declare its mark, and 0074, 0075 and 0076–0078 are 📝 Drafts.
+only **0076–0078** have work anybody can pick up: they are ruled, though not
+scheduled for a release. 0071 waits for a release ready to declare its mark,
+and 0074 and 0075 are 📝 Drafts.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -61,9 +63,10 @@ phase shipped, and a reader deciding what to work on needs the other half.
 - **[0076 — A cryptographic policy per purpose, and the order post-quantum changes land in](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md),
   [0077 — Secret state and recovery keys on hybrid post-quantum age recipients](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
-  📝 Proposed together 2026-12-05. The maintainer decisions are `OPEN` rows,
-  each with a lean. Not startable until they are ruled; then 0076's P1, a
-  read-only `doctor` report, needs nothing else and can ship first.
+  📝 Proposed together 2026-12-05 and ruled the same day, every `OPEN` row as
+  leaned. Not scheduled. The first work is 0076's P1, a read-only `doctor`
+  report, and the reader phases 0077 P1 and 0078 P1, which can share a
+  release.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
