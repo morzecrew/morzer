@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The contract for a native payload, for image publishers.** A manifest in
+  an image index is a program to run without a container only when it carries
+  `dev.morzer.payload: native`, on the manifest and on its entry in the index.
+  Its layers are gzip tar holding regular files and directories alone: no
+  links, whiteouts or device nodes, and no path two layers both write as a
+  file. The authoring guide's Native payloads page says how to set both marks
+  with buildx. No released manager pulls a native payload yet: the manager
+  reads the marker once the launchd runtime lands (RFC 0074, #532).
+
 ### Changed
 
 - **A machine writes its fleet row in the schema its authority reads.** `state
