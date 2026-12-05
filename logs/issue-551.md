@@ -312,3 +312,18 @@ another lane held it during the sweep and a suite test failed at the ports
 preflight instead: `if readsFleetSchema(...)` forced true is killed by
 `TestAMachineWhoseAuthorityStatesNothingWritesItsNewest`, and `Validate`
 reading one schema further by `TestARowFromANewerManagerIsRefusedWhole`.
+
+## Review, 2026-12-05
+
+Two findings on the PR changed what U2 and U8 decided, both inside the
+decisions as written:
+
+- U2's key is bounded. The envelope parsed `fleet_schema` as an int64 and
+  converted it to int unbounded. Every build is 64-bit, as `GOARCH=386 go
+  vet ./internal/lifecycle/ops/` failing at internal/domain/secret.go:404
+  shows, so nothing was cut. A value past math.MaxInt32 is now refused,
+  as past any schema (57b12972).
+- U8's `fleet row:` line keeps the schema, and each field that needs a
+  newer one moves to a line under it. The console's panel is 60 cells at
+  its narrowest (internal/ui/tty/console.go:80) and cut the reason off
+  (0004dfdd). `doctor` keeps the one-line form.
