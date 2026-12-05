@@ -597,16 +597,23 @@ Prints an installation's [facts](#facts), as its task printed them, once three
 checks pass, and prints nothing otherwise:
 
 1. its fleet row verifies against the key the roster lists;
-2. the facts' signature verifies against that key, and its trusted comment
-   names the installation;
-3. the facts are the ones that row names in `facts_digest`.
+2. the facts are the ones that row names in `facts_digest`;
+3. the facts' signature verifies against that key, and its trusted comment
+   names the installation.
 
-An older pair put back by a bucket writer fails the third check. Facts somebody
-else encrypted to the authority's recipient fail the second. Then the facts are
-decrypted with `--identity`, the authority's age identity. `--json` carries
-them in `data.facts`, with the row's `row_published_at`. A row older than a day
-is said to be stale on stderr: a bucket writer who puts back an older row with
-its own facts passes every check, and its age is how that shows.
+An older pair put back by a bucket writer fails the second check, and so do
+facts somebody else encrypted to the authority's recipient. The machine writes
+its facts and then its row as separate objects, so a read that lands while it
+publishes can find them out of step. When the second or third check fails, the
+row and the facts are read again, up to three reads in all with at most 300
+milliseconds of waiting between them. A reread that finds the row itself not
+verifying reads again too, since the publish writes the row and its signature
+separately as well. A refusal is reported only when every read is refused, as
+the last one found it. Then the facts are decrypted with `--identity`, the
+authority's age identity. `--json` carries them in `data.facts`, with the row's
+`row_published_at`. A row older than a day is said to be stale on stderr: a
+bucket writer who puts back an older row with its own facts passes every check,
+and its age is how that shows.
 
 ### Through a proxy
 

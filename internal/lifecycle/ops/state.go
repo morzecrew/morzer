@@ -596,12 +596,25 @@ type StateFactsReport struct {
 	Stale          bool        `json:"stale,omitempty"`
 }
 
+// factsReads is how many times `state facts` reads a row and the facts pair
+// beside it before it believes they disagree, and factsBackoff the wait before
+// the second read, doubled before each after it. An authority reads every
+// machine on a round, so a pair that is really wrong costs it 300ms, no more.
+const (
+	factsReads   = 3
+	factsBackoff = 100 * time.Millisecond
+)
+
 // StateFacts reads an installation's facts (RFC 0057 §5.11). They are used
-// only when their signature verifies against the key the roster lists, their
-// trusted comment names the installation, and their digest is the one the
-// newest verified row names (decision 28): an older pair a bucket writer put
-// back, and facts somebody encrypted to the authority's recipient, are both
-// refused before anything is decrypted, and nothing is printed.
+// only when their digest is the one the newest verified row names, their
+// signature verifies against the key the roster lists, and its trusted
+// comment names the installation (decision 28): an older pair a bucket writer
+// put back, and facts somebody encrypted to the authority's recipient, are
+// both refused before anything is decrypted, and nothing is printed.
+//
+// The machine writes the pair and then its row as separate objects, so a read
+// that lands part way through a publish sees them torn, and read again they
+// are whole (#561). A refusal is reported only when it holds on every read.
 func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFactsReport, error) {
 	report := StateFactsReport{Product: opts.Product, InstallationID: opts.InstallationID}
 	checker, ok := d.Checker.(ports.CommentChecker)
@@ -631,48 +644,26 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 	target := targets[0]
 	report.Target = target.String()
 
-	row, err := d.verifiedRow(ctx, target, opts.Roster, opts.Product, opts.InstallationID)
+	var (
+		row    domain.FleetRow
+		sealed []byte
+		torn   bool
+	)
+	for read, wait := 1, factsBackoff; ; read, wait = read+1, wait*2 {
+		row, sealed, torn, err = d.readFacts(ctx, target, checker, entry.PublicKey, opts, torn)
+		if !torn || read == factsReads {
+			break
+		}
+		if err := d.sleep(ctx, wait); err != nil {
+			return report, err
+		}
+	}
 	if err != nil {
 		return report, err
 	}
 	report.RowPublishedAt = row.PublishedAt
 	report.Stale = row.Stale(d.now(), DefaultFleetStaleAfter)
-	if row.FactsDigest == "" {
-		hint := "its machine sets no sync.recipient, or its release publishes no facts"
-		if row.FactsProblem != "" {
-			hint = "its latest facts run: " + row.FactsProblem
-		}
-		return report, domain.Usage("the row of %s %s names no facts", opts.Product, opts.InstallationID).WithHint("%s", hint)
-	}
-
-	docKey, sigKey, err := domain.FactsKeys(opts.Product, opts.InstallationID)
-	if err != nil {
-		return report, err
-	}
-	sig, err := d.Objects.GetObject(ctx, target, sigKey)
-	var sealed []byte
-	if err == nil {
-		sealed, err = d.Objects.GetObject(ctx, target, docKey)
-	}
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return report, domain.Usage("no facts are published beside the row of %s %s", opts.Product, opts.InstallationID)
-	case err != nil:
-		return report, err
-	}
-	comment, verified := checker.CheckComment(sealed, sig, entry.PublicKey)
-	if !verified || comment != domain.FactsComment(opts.Product, opts.InstallationID) {
-		return report, domain.Usage("the facts beside the row of %s %s are not signed by the key the roster lists for it",
-			opts.Product, opts.InstallationID).
-			WithHint("anyone who knows the authority's recipient can encrypt to it; only the machine's key vouches for facts")
-	}
-	sum := sha256.Sum256(sealed)
-	report.Digest = "sha256:" + hex.EncodeToString(sum[:])
-	if report.Digest != row.FactsDigest {
-		return report, domain.Usage("the facts beside the row of %s %s are not the ones its row names",
-			opts.Product, opts.InstallationID).
-			WithHint("an older pair was put back, or the row is newer than its facts; the next publish writes both")
-	}
+	report.Digest = row.FactsDigest
 
 	var plain bytes.Buffer
 	if err := agecrypt.Decrypt(&plain, bytes.NewReader(sealed), opts.Identity); err != nil {
@@ -680,4 +671,63 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 	}
 	report.Facts = plain.String()
 	return report, nil
+}
+
+// readFacts reads an installation's verified row and the facts pair beside
+// it, once. torn says the pair does not check out against the row, which is
+// also how a publish part way looks; any other error is final.
+//
+// publishing says the read before this one was torn, so a publish may be
+// under way. It writes the row and then the row's signature, so a row that
+// does not verify is then torn the same way.
+//
+// The digest is checked first. Ciphertext that is not the one the row names
+// is out of step with it, and its signature says nothing either way: the
+// signature read beside it may be the one before or after it. Only the
+// ciphertext the row names, failing its signature, is a signature problem.
+func (d *Deps) readFacts(
+	ctx context.Context, target ports.TargetRef, checker ports.CommentChecker, key string, opts StateFactsOptions,
+	publishing bool,
+) (row domain.FleetRow, sealed []byte, torn bool, err error) {
+	row, err = d.verifiedRow(ctx, target, opts.Roster, opts.Product, opts.InstallationID)
+	if err != nil {
+		return row, nil, publishing, err
+	}
+	if row.FactsDigest == "" {
+		hint := "its machine sets no sync.recipient, or its release publishes no facts"
+		if row.FactsProblem != "" {
+			hint = "its latest facts run: " + row.FactsProblem
+		}
+		return row, nil, false, domain.Usage("the row of %s %s names no facts", opts.Product, opts.InstallationID).
+			WithHint("%s", hint)
+	}
+
+	docKey, sigKey, err := domain.FactsKeys(opts.Product, opts.InstallationID)
+	if err != nil {
+		return row, nil, false, err
+	}
+	sig, err := d.Objects.GetObject(ctx, target, sigKey)
+	if err == nil {
+		sealed, err = d.Objects.GetObject(ctx, target, docKey)
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return row, nil, false, domain.Usage("no facts are published beside the row of %s %s",
+			opts.Product, opts.InstallationID)
+	case err != nil:
+		return row, nil, false, err
+	}
+	if sum := sha256.Sum256(sealed); "sha256:"+hex.EncodeToString(sum[:]) != row.FactsDigest {
+		return row, nil, true, domain.Usage("the facts beside the row of %s %s are not the ones its row names",
+			opts.Product, opts.InstallationID).
+			WithHint("an older pair was put back, or somebody other than the machine wrote them, " +
+				"as anyone who knows the authority's recipient can; the machine's next publish writes both")
+	}
+	comment, verified := checker.CheckComment(sealed, sig, key)
+	if !verified || comment != domain.FactsComment(opts.Product, opts.InstallationID) {
+		return row, nil, true, domain.Usage("the facts beside the row of %s %s are not signed by the key the roster lists for it",
+			opts.Product, opts.InstallationID).
+			WithHint("they are the ones its row names, and their signature is not the machine's for this installation")
+	}
+	return row, sealed, false, nil
 }
