@@ -153,6 +153,26 @@ func TestABootStepIsBoundedByItsTimeoutAtStartAndAtStop(t *testing.T) {
 	}
 }
 
+// A before-services step waits for the engine the runtime names, and for the
+// network alone under a runtime that names none, as the product's own unit
+// does.
+func TestABeforeServicesStepWaitsOnlyForTheEngineTheRuntimeNames(t *testing.T) {
+	p := bootParams()
+	p.EngineUnit = ""
+	units, err := systemd.New(nil).Units(p)
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	for name, after := range map[string]string{
+		"demo.boot-modules.service": "After=network-online.target\n",
+		"demo.boot-sysctl.service":  "After=network-online.target demo.boot-modules.service\n",
+	} {
+		if unit := string(stepUnits(units)[name].Contents); !strings.Contains(unit, "\n"+after) {
+			t.Errorf("%s does not carry %q:\n%s", name, after, unit)
+		}
+	}
+}
+
 // A before-network step is wanted, never required, by what follows it, so it
 // can never hold boot (decisions 17 and 39); several at one stage are chained
 // by After= alone, so one that fails does not skip the next (decision 6).
