@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,7 +186,8 @@ func TestStateFactsRefusesFactsTheRowDoesNotVouchFor(t *testing.T) {
 	assert.Contains(t, err.Error(), "not the ones its row names")
 
 	// Facts anybody could encrypt to the authority, signed with a key
-	// that is not the machine's.
+	// that is not the machine's: they are not the ones the row names,
+	// which is checked first (#561).
 	other := signer.New(filepath.Join(t.TempDir(), "other.key"), "other")
 	_, err = other.EnsureKey(context.Background())
 	require.NoError(t, err)
@@ -200,15 +202,25 @@ func TestStateFactsRefusesFactsTheRowDoesNotVouchFor(t *testing.T) {
 	require.NoError(t, os.WriteFile(sigPath, sig.Encoded, 0o644))
 	report, err := f.facts(t)
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not the ones its row names")
+	assert.Empty(t, report.Facts)
+
+	// The row's own facts, signed with a key that is not the machine's:
+	// the digest checks out, and the signature does not.
+	f.publishRow(t)
+	genuine, err := os.ReadFile(docPath)
+	require.NoError(t, err)
+	sig, err = other.Sign(context.Background(), genuine, domain.FactsComment(f.inst.Product, f.inst.ID))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(sigPath, sig.Encoded, 0o644))
+	report, err = f.facts(t)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not signed by the key the roster lists")
 	assert.Empty(t, report.Facts)
 
 	// The row's own facts, signed by the machine's key with a comment
 	// naming another installation: the digest and the key both check out,
 	// and only the comment says these are not this installation's.
-	f.publishRow(t)
-	genuine, err := os.ReadFile(docPath)
-	require.NoError(t, err)
 	elsewhere, err := f.h.Deps.Signer.Sign(context.Background(), genuine,
 		domain.FactsComment(f.inst.Product, "inst_01OTHERINSTALLATION"))
 	require.NoError(t, err)
@@ -216,6 +228,283 @@ func TestStateFactsRefusesFactsTheRowDoesNotVouchFor(t *testing.T) {
 	_, err = f.facts(t)
 	require.Error(t, err, "facts signed for another installation were read as this one's")
 	assert.Contains(t, err.Error(), "not signed by the key the roster lists")
+}
+
+// beforeGet is a target that runs hook before each object is read, so a test
+// can land a write between a reader's requests, or fail the read with the
+// error hook returns.
+type beforeGet struct {
+	ports.ObjectStore
+	hook func(key string) error
+}
+
+func (s beforeGet) GetObject(ctx context.Context, ref ports.TargetRef, key string) ([]byte, error) {
+	if err := s.hook(key); err != nil {
+		return nil, err
+	}
+	return s.ObjectStore.GetObject(ctx, ref, key)
+}
+
+// A machine that publishes while `state facts` reads tears the read: landing
+// between the row and the pair, the pair is newer than the row; between the
+// pair's two requests, the signature is older than the ciphertext. Neither is
+// a forgery, and read again the pair is whole (#561).
+func TestStateFactsReadsAPairTornByAPublishAsOne(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before string // the read the publish lands before
+		reads  []string
+	}{
+		"between the row and the pair": {
+			before: "facts.age.minisig",
+			reads:  []string{"publish", "facts.age.minisig", "facts.age"},
+		},
+		"between the pair's two requests": {
+			before: "facts.age",
+			reads:  []string{"facts.age.minisig", "publish", "facts.age"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFactsRig(t)
+			f.publishRow(t)
+			// A newer run's facts, kept on the machine and not yet
+			// published.
+			f.h.Runtime.OneShotResults["app"] = ports.ExitResult{Stdout: "public_key=NEWER\n"}
+			_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+			require.NoError(t, err)
+
+			var reads []string
+			f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) error {
+				name := filepath.Base(key)
+				if !strings.HasPrefix(name, "facts.age") {
+					return nil
+				}
+				if name == tc.before && !slices.Contains(reads, "publish") {
+					reads = append(reads, "publish")
+					_, err := ops.FleetPublish(ctx, f.h.Deps, ops.FleetPublishOptions{})
+					require.NoError(t, err)
+				}
+				reads = append(reads, name)
+				return nil
+			}}
+			report, err := f.facts(t)
+			require.GreaterOrEqual(t, len(reads), 3)
+			require.Equal(t, tc.reads, reads[:3], "the publish did not land where this case says")
+			require.NoError(t, err, "a pair torn by a publish was refused")
+			assert.Equal(t, "public_key=NEWER\n", report.Facts)
+		})
+	}
+}
+
+// heldPuts is a target that keeps what is written to it, for a test to land
+// each write where it chooses.
+type heldPuts struct {
+	ports.ObjectStore
+	held *[]ports.ObjectChange
+}
+
+func (s heldPuts) PutObject(_ context.Context, _ ports.TargetRef, key string, data []byte) error {
+	*s.held = append(*s.held, ports.ObjectChange{Key: key, Data: data})
+	return nil
+}
+
+// The publish a reread waits for writes its row and then the row's signature,
+// so the reread can find that row torn too: it is read again, not refused.
+func TestStateFactsRereadsARowTornByThePublishItWaitsFor(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	f.publishRow(t)
+	f.h.Runtime.OneShotResults["app"] = ports.ExitResult{Stdout: "public_key=NEWER\n"}
+	_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	objects := f.h.Deps.Objects
+	var held []ports.ObjectChange
+	f.h.Deps.Objects = heldPuts{ObjectStore: objects, held: &held}
+	_, err = ops.FleetPublish(ctx, f.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	var order []string
+	for _, w := range held {
+		order = append(order, filepath.Base(w.Key))
+	}
+	require.Equal(t, []string{"facts.age", "facts.age.minisig", domain.FleetFileName, domain.FleetFileName + ".minisig"}, order)
+	land := func(w ports.ObjectChange) {
+		require.NoError(t, os.WriteFile(filepath.Join(f.offsite, filepath.FromSlash(w.Key)), w.Data, 0o644))
+	}
+
+	// The facts land before the first read reaches them, the row before
+	// the second read's row, and its signature before the third's.
+	rowKey, err := domain.FleetKey(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	_, sigKey, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	rows, pairs := 0, 0
+	f.h.Deps.Objects = beforeGet{ObjectStore: objects, hook: func(key string) error {
+		switch key {
+		case sigKey:
+			if pairs++; pairs == 1 {
+				land(held[0])
+				land(held[1])
+			}
+		case rowKey:
+			if rows++; rows == 2 {
+				land(held[2])
+			} else if rows == 3 {
+				land(held[3])
+			}
+		}
+		return nil
+	}}
+	var waits []time.Duration
+	f.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+	report, err := f.facts(t)
+	require.GreaterOrEqual(t, rows, 2)
+	require.Equal(t, rows-1, pairs, "the second read went past its row, so the row was not torn")
+	require.NoError(t, err, "a row torn by the publish a reread waited for was refused")
+	assert.Equal(t, 3, rows)
+	assert.Equal(t, "public_key=NEWER\n", report.Facts)
+	assert.Equal(t, []time.Duration{100 * time.Millisecond, 200 * time.Millisecond}, waits)
+
+	// A row that does not verify on the first read is refused at once: no
+	// publish is known to be under way.
+	other := signer.New(filepath.Join(t.TempDir(), "other.key"), "other")
+	otherKey, err := other.EnsureKey(ctx)
+	require.NoError(t, err)
+	f.roster.Installations[0].PublicKey = otherKey.Line
+	rows, waits = 0, nil
+	_, err = f.facts(t)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "does not verify against the roster's key")
+	assert.Equal(t, 1, rows, "a row that never verified was read again")
+	assert.Empty(t, waits)
+}
+
+// A refusal that clears on the next read is not reported, and one that holds
+// is reported as the last read found it, after three reads and 300ms of
+// waiting (#561).
+func TestStateFactsReportsOnlyWhatHoldsAcrossItsReads(t *testing.T) {
+	const notTheOnes, notSigned = "not the ones its row names", "not signed by the key the roster lists"
+	for name, tc := range map[string]struct {
+		pairs []string // what each read finds; the last holds after it
+		want  string
+		reads int
+	}{
+		"a signature that fails once":           {[]string{"badSig", "genuine"}, "", 2},
+		"out of step, then a failing signature": {[]string{"older", "badSig"}, notSigned, 3},
+		"a failing signature, then out of step": {[]string{"badSig", "older"}, notTheOnes, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFactsRig(t)
+			f.publishRow(t)
+			docKey, sigKey, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
+			require.NoError(t, err)
+			docPath := filepath.Join(f.offsite, filepath.FromSlash(docKey))
+			sigPath := filepath.Join(f.offsite, filepath.FromSlash(sigKey))
+			pair := func() [2][]byte {
+				doc, err := os.ReadFile(docPath)
+				require.NoError(t, err)
+				sig, err := os.ReadFile(sigPath)
+				require.NoError(t, err)
+				return [2][]byte{doc, sig}
+			}
+			older := pair()
+			f.h.Runtime.OneShotResults["app"] = ports.ExitResult{Stdout: "public_key=NEWER\n"}
+			_, err = ops.Apply(ctx, f.h.Deps, ops.Options{})
+			require.NoError(t, err)
+			f.publishRow(t)
+			genuine := pair()
+			elsewhere, err := f.h.Deps.Signer.Sign(ctx, genuine[0],
+				domain.FactsComment(f.inst.Product, "inst_01OTHERINSTALLATION"))
+			require.NoError(t, err)
+			pairs := map[string][2][]byte{
+				"genuine": genuine, "older": older, "badSig": {genuine[0], elsewhere.Encoded},
+			}
+
+			reads := 0
+			f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) error {
+				if key != sigKey {
+					return nil
+				}
+				p := pairs[tc.pairs[min(reads, len(tc.pairs)-1)]]
+				require.NoError(t, os.WriteFile(docPath, p[0], 0o644))
+				require.NoError(t, os.WriteFile(sigPath, p[1], 0o644))
+				reads++
+				return nil
+			}}
+			var waits []time.Duration
+			f.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
+				waits = append(waits, d)
+				return nil
+			}
+			report, err := f.facts(t)
+			assert.Equal(t, tc.reads, reads)
+			assert.Equal(t, []time.Duration{100 * time.Millisecond, 200 * time.Millisecond}[:tc.reads-1], waits)
+			if tc.want == "" {
+				require.NoError(t, err)
+				assert.Equal(t, "public_key=NEWER\n", report.Facts)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, report.Facts)
+		})
+	}
+
+	// A wait the caller cancels ends the reads with its error.
+	f := newFactsRig(t)
+	f.publishRow(t)
+	docKey, _, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(f.offsite, filepath.FromSlash(docKey)), []byte("torn"), 0o644))
+	f.h.Deps.Sleep = func(context.Context, time.Duration) error { return context.Canceled }
+	_, err = f.facts(t)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+// A row that names no facts, and facts that are not there, are refused at
+// once: the publish writes the facts before the row that names them, so no
+// reread can change either. A target that fails to answer is reported as it
+// failed, not asked again: only a pair out of step with its row is.
+func TestStateFactsRefusesAtOnceWhatNoRereadChanges(t *testing.T) {
+	var waits []time.Duration
+	sleep := func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+
+	a := newAuthorityRig(t)
+	a.h.Deps.Sleep = sleep
+	_, err := ops.StateFacts(context.Background(), a.h.Deps, ops.StateFactsOptions{
+		TargetOptions: ops.TargetOptions{URL: a.target}, Roster: a.roster,
+		Product: a.inst.Product, InstallationID: a.inst.ID, Identity: "unused",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "names no facts")
+	assert.Contains(t, domain.AsError(err).Hint, "sets no sync.recipient")
+
+	f := newFactsRig(t)
+	f.h.Deps.Sleep = sleep
+	f.publishRow(t)
+	_, sigKey, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(f.offsite, filepath.FromSlash(sigKey))))
+	_, err = f.facts(t)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no facts are published beside the row")
+
+	f.publishRow(t)
+	f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) error {
+		if key == sigKey {
+			return assert.AnError
+		}
+		return nil
+	}}
+	_, err = f.facts(t)
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Empty(t, waits, "a refusal no reread can change was read again")
 }
 
 // No facts run follows an operation that failed: it changed nothing the facts
@@ -460,6 +749,7 @@ func TestHalfWrittenFactsAreRefusedUntilTheNextPublish(t *testing.T) {
 	require.NoError(t, err)
 	report, err := f.facts(t)
 	require.Error(t, err, "half-written facts were read")
+	assert.Contains(t, err.Error(), "not the ones its row names", "a publish cut off part way read as a forgery")
 	assert.Empty(t, report.Facts)
 
 	f.publishRow(t)

@@ -62,6 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `state facts` reads a machine's facts again when they and its row disagree,
+  up to three reads in all with at most 300 milliseconds of waiting, and
+  refuses them only when every read finds them wrong. The machine writes its
+  facts and then its row as separate objects, so a read that landed while it
+  published refused facts that were fine, and as not signed by the key the
+  roster lists, the message a forgery gets. The facts' digest is now checked
+  before their signature: facts that are not the ones the row names, an older
+  pair put back or somebody else's among them, are refused as that, and only
+  the row's own facts with a signature that fails are called not signed.
+
 - The scheduled backup is skipped while a product is stopped with
   `morzer stop` on a machine whose backup unit was written before 0.11.0.
   That unit runs `backup` without `--unattended`, nothing rewrites it, and the
@@ -71,9 +81,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a shell still runs while stopped.
 
 - `doctor`'s `backup.freshness` and `status` no longer call a stopped
-  product's newest backup old when it was taken at or after the stop: the
-  timer skips a stopped product, and nothing it captures has run since. A
-  backup from before the stop still goes stale, and the remedy now says to
+  product's newest backup old when it was taken at or after the stop and holds
+  the product's data: the timer skips a stopped product, and nothing it
+  captures has run since. A backup from before the stop, or one of
+  `--component config` alone, still goes stale, and the remedy now says to
   take one by hand rather than to check the timer.
 
 ## [0.22.0] - 2026-12-05

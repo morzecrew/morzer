@@ -2445,6 +2445,19 @@ func (d *Deps) checkBackupTargetFreshness(inst domain.Installation) preflight.Ch
 	}
 }
 
+// backupHoldsStop reports whether ref holds the product as the operator's stop
+// left it: taken since the stop, with the product's own data in it. A
+// `--component config` backup, or one whose manifest cannot be read, does not,
+// and ages as any backup does. So does every backup of a release that keeps no
+// data, which errs towards the warning.
+func (d *Deps) backupHoldsStop(ctx context.Context, inst domain.Installation, ref ports.BackupRef) bool {
+	if !inst.BackupSinceStop(ref.At) {
+		return false
+	}
+	m, err := d.Backup.Inspect(ctx, ref)
+	return err == nil && m.HoldsProductData()
+}
+
 func (d *Deps) checkLastBackup(inst domain.Installation) preflight.Check {
 	return preflight.Check{
 		ID:          "backup.freshness",
@@ -2484,7 +2497,7 @@ func (d *Deps) checkLastBackup(inst domain.Installation) preflight.Check {
 			age := d.now().Sub(latest.At.Time)
 			stale := inst.Policy.StaleBackupAfter.Or(domain.DefaultStaleBackupAfter)
 
-			if age > stale && inst.BackupSinceStop(latest.At) {
+			if age > stale && d.backupHoldsStop(ctx, inst, latest) {
 				return preflight.OK("%s, %s old, taken since the stop: the backup timer skips a "+
 					"stopped product until `morzer start`", latest.ID, age.Round(time.Hour))
 			}

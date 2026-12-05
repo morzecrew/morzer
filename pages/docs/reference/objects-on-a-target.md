@@ -130,7 +130,7 @@ backup it chooses it reads only `backup.json` and the `export` component.
 | `fleet ls` | `fleet/` | every `status.json` and its `.minisig` | nothing | nothing |
 | `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json` and its `.minisig` | nothing | nothing |
 | `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row and its `.minisig`; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
-| `state facts` | `fleet/<product>/<installation-id>/` | the row and its `.minisig`, then `facts.age.minisig` and `facts.age` | nothing | nothing |
+| `state facts` | `fleet/<product>/<installation-id>/` | the row and its `.minisig`, then `facts.age.minisig` and `facts.age`, up to three times while they disagree | nothing | nothing |
 
 ## What prefix-only changes
 
