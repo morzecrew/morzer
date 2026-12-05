@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   backup from before the stop still goes stale, and the remedy now says to
   take one by hand rather than to check the timer.
 
+- Backup and restore hooks are told `<PRODUCT>_COMPOSE_PROJECT`, as the hook
+  ABI promises every hook. The backup's own variables replaced the runtime's
+  rather than joining them, so neither hook ever saw it.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine

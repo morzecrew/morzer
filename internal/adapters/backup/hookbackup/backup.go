@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -337,12 +338,11 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	}
 
 	if hasHook {
-		env := e.hookEnv(ports.PhaseBackup, dir)
-		env.Extra = map[string]string{
+		env := e.hookEnv(ports.PhaseBackup, dir, map[string]string{
 			prefixed(e.installation.Product, "BACKUP_ID"):         id,
 			prefixed(e.installation.Product, "BACKUP_COMPONENTS"): joinComponents(components),
 			prefixed(e.installation.Product, "BACKUP_REASON"):     scope.Reason,
-		}
+		})
 
 		outcome, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(60*time.Minute))
 		if err != nil {
@@ -990,12 +990,11 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 		return nil
 	}
 
-	env := e.hookEnv(ports.PhaseRestore, staged)
-	env.Extra = map[string]string{
+	env := e.hookEnv(ports.PhaseRestore, staged, map[string]string{
 		prefixed(e.installation.Product, "BACKUP_ID"):              manifest.ID,
 		prefixed(e.installation.Product, "BACKUP_RELEASE_VERSION"): manifest.ReleaseVersion.String(),
 		prefixed(e.installation.Product, "BACKUP_COMPONENTS"):      joinComponents(opts.Components),
-	}
+	})
 
 	if _, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(120*time.Minute)); err != nil {
 		return domain.BackupError(err, "the restore hook failed").
@@ -1163,7 +1162,16 @@ func (e *Engine) resolve(ref ports.BackupRef) (string, error) {
 	return dir, nil
 }
 
-func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string) ports.HookEnv {
+// hookEnv is the environment of a backup or restore hook: the ABI's, the
+// runtime's variables, and the operation's own, which are added to the
+// runtime's rather than put in their place. Replacing them is how neither hook
+// was ever told `<PRODUCT>_COMPOSE_PROJECT`.
+func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, own map[string]string) ports.HookEnv {
+	extra := e.runtimeHookVars()
+	if extra == nil {
+		extra = make(map[string]string, len(own))
+	}
+	maps.Copy(extra, own)
 	return ports.HookEnv{
 		Product:        e.installation.Product,
 		Namespace:      e.release.Name(),
@@ -1177,7 +1185,7 @@ func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string) ports.HookEnv 
 		BackupDir:      backupDir,
 		SecretsDir:     e.paths.SecretsRenderDir(),
 		ConfigFile:     e.paths.ApplicationFile(),
-		Extra:          e.runtimeHookVars(),
+		Extra:          extra,
 	}
 }
 

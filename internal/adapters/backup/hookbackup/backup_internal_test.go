@@ -240,7 +240,7 @@ func TestBackupHooksGetTheRuntimesOwnVariables(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "myapp"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one")
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", nil)
 	if got := env.Extra["DEMO_COMPOSE_PROJECT"]; got != "myapp" {
 		t.Errorf("hook env carries %q, want the runtime's project namespaced for the product", got)
 	}
@@ -249,7 +249,7 @@ func TestBackupHooksGetTheRuntimesOwnVariables(t *testing.T) {
 		Paths:        domain.PathsUnder(t.TempDir(), "demo"),
 		Installation: domain.Installation{Product: "demo", ID: "inst_01"},
 	})
-	if len(quiet.hookEnv(ports.PhaseBackup, "/backups/one").Extra) != 0 {
+	if len(quiet.hookEnv(ports.PhaseBackup, "/backups/one", nil).Extra) != 0 {
 		t.Error("with no runtime wired there is nothing to supply, and nothing may be invented")
 	}
 }
@@ -262,7 +262,7 @@ func TestBackupHooksAreToldTheDomains(t *testing.T) {
 		Installation: domain.Installation{Product: "demo", ID: "inst_01", Domains: []string{"a.test", "b.test"}},
 	})
 
-	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one"))
+	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", nil))
 	if vars["DEMO_DOMAINS"] != "a.test,b.test" || vars["DEMO_URL"] != "https://a.test" {
 		t.Errorf("a restore hook is told %q and %q", vars["DEMO_DOMAINS"], vars["DEMO_URL"])
 	}
@@ -278,7 +278,7 @@ func TestBackupHooksReadTheReleasesPrefix(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "sandbox"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one")
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", nil)
 	vars := ports.HookEnvVars(env)
 	if vars["DEMO_PRODUCT"] != "sandbox" {
 		t.Errorf("DEMO_PRODUCT is %q, want the installation's name", vars["DEMO_PRODUCT"])
