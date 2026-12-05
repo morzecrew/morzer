@@ -234,6 +234,7 @@ arrive.
 | `doctor` works on a machine where every adapter is broken — the only kind anyone runs it on | `TestDoctorSurvivesEveryAdapterBeingBroken` |
 | An absent healthcheck reads as "no probe", not as "unhealthy" — against real Docker | `TestComposeStatusReportsRealHealth` |
 | A journal line half-written by a crash does not make `status` unusable | `TestACorruptFinalJournalLineIsDiscardedNotFatal` |
+| Reading the journal takes memory for its operations, not for every line they wrote | `TestReadingTheJournalCostsItsOperationsNotItsLines` |
 | An operation flagged for a human blocks `apply` until it is cleared | `TestAnUnfinishedOperationBlocksANewOne` |
 | A crash mid-operation leaves a journal `--resume` continues from | `TestResumeStartsFromTheStepThatDidNotFinish` |
 | Every waiter behind the port waits until the context expires rather than giving up early — the fake included | `TestHealthWaiterContract_Fake` |

@@ -69,9 +69,14 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 		rel, relErr = d.resolveCurrentRelease(ctx, current)
 	}
 
-	in.Health = d.fleetHealth(ctx, inst, current, currentErr)
+	// One read of the journal for the attention count and the last
+	// operation: the file is never compacted, so each read costs more the
+	// longer the machine has run (#573).
+	journal, journalErr := d.State.Operations(ctx, ports.Filter{})
+
+	in.Health = d.fleetHealth(ctx, inst, current, currentErr, journal, journalErr)
 	in.Drift = d.fleetDrift(ctx, inst, current, currentErr, rel, relErr)
-	in.LastOperation = d.fleetLastOperation(ctx)
+	in.LastOperation = fleetLastOperation(journal, journalErr)
 	in.AgeRecipient = d.machineRecipient(ctx)
 	// Named only when the facts it names are here to publish beside it.
 	if _, _, ok := d.keptFacts(inst); ok {
@@ -218,8 +223,10 @@ func (d *Deps) fleetHealth(
 	inst domain.Installation,
 	current domain.ReleaseRecord,
 	currentErr error,
+	journal []domain.OperationRecord,
+	journalErr error,
 ) domain.FleetHealth {
-	attention, counted := d.fleetAttention(ctx)
+	attention, counted := fleetAttention(journal, journalErr)
 	out := domain.FleetHealth{Attention: attention}
 
 	if currentErr != nil {
@@ -263,14 +270,13 @@ func (d *Deps) fleetHealth(
 // down -- which is the machine most likely to have one. The bool is what stops
 // a failed read from publishing as a confident zero; see fleetHealth for where
 // it goes and why it does not always get said.
-func (d *Deps) fleetAttention(ctx context.Context) (count int, taken bool) {
-	unfinished, err := d.State.UnfinishedOperations(ctx)
-	if err != nil {
+func fleetAttention(journal []domain.OperationRecord, journalErr error) (count int, taken bool) {
+	if journalErr != nil {
 		return 0, false
 	}
 
 	var n int
-	for _, rec := range unfinished {
+	for _, rec := range journal {
 		if rec.Status.NeedsAttention() {
 			n++
 		}
@@ -336,13 +342,12 @@ func pluralTargets(n int) string {
 // an operation is a real state -- an `init` that has not been followed by an
 // `apply` -- and a row carrying an operation with an empty id and no outcome
 // would read as a corrupt journal rather than a new machine.
-func (d *Deps) fleetLastOperation(ctx context.Context) *domain.FleetOperation {
+func fleetLastOperation(recs []domain.OperationRecord, journalErr error) *domain.FleetOperation {
 	// The newest that is not a facts run: that run follows the operation
 	// that triggered it, which is what the row reports. The whole journal,
 	// since settings that run no operation of their own still run the
 	// facts task, any number of times.
-	recs, err := d.State.Operations(ctx, ports.Filter{})
-	if err != nil {
+	if journalErr != nil {
 		return nil
 	}
 	i := slices.IndexFunc(recs, func(r domain.OperationRecord) bool { return r.Flags["facts"] != "true" })

@@ -10,6 +10,7 @@ package state
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -650,18 +650,8 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 		return nil, err
 	}
 
-	latest := make(map[string]domain.OperationRecord, len(records))
-	order := make([]string, 0, len(records))
+	out := records[:0]
 	for _, rec := range records {
-		if _, seen := latest[rec.ID]; !seen {
-			order = append(order, rec.ID)
-		}
-		latest[rec.ID] = rec
-	}
-
-	out := make([]domain.OperationRecord, 0, len(order))
-	for _, id := range order {
-		rec := latest[id]
 		if filter.ID != "" && rec.ID != filter.ID {
 			continue
 		}
@@ -715,12 +705,20 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 	return out, nil
 }
 
-// readJournal parses the JSONL file, tolerating a corrupt final line.
+// readJournal parses the JSONL file into the latest record of each operation,
+// in the order the operations first appear, tolerating a corrupt final line.
 //
 // A crash during the last append leaves a partial line. Discarding it is
 // correct: the operation it described is, by definition, one that did not
 // finish, and the record before it still tells the resume logic where things
 // stood.
+//
+// Reduced while reading, so the memory a read takes is bounded by the
+// operations the journal names rather than by its lines. An operation writes
+// about a dozen, one at each change of status, and the file is never
+// compacted; holding every line made each command cost more the longer the
+// machine had run (#573). Each line is a whole record, so the latest one that
+// parses is everything any reader is given.
 func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 	f, err := os.Open(s.paths.JournalFile())
 	if err != nil {
@@ -738,6 +736,7 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 	// skipped like any other unreadable record, and reading continues.
 	var (
 		records []domain.OperationRecord
+		at      = map[string]int{} // an ID's index in records
 		r       = bufio.NewReaderSize(f, 64*1024)
 		buf     []byte
 		tooLong bool
@@ -759,11 +758,16 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 		}
 
 		if !tooLong {
-			line := strings.TrimSpace(string(buf))
-			if line != "" {
+			// Decoded from buf itself: Unmarshal copies what it keeps.
+			if line := bytes.TrimSpace(buf); len(line) > 0 {
 				var rec domain.OperationRecord
-				if jsonErr := json.Unmarshal([]byte(line), &rec); jsonErr == nil {
-					records = append(records, rec)
+				if jsonErr := json.Unmarshal(line, &rec); jsonErr == nil {
+					if i, seen := at[rec.ID]; seen {
+						records[i] = rec
+					} else {
+						at[rec.ID] = len(records)
+						records = append(records, rec)
+					}
 				}
 				// Skip rather than fail: one unreadable record
 				// must not make `status` and `doctor` unusable,
