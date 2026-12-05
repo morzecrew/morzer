@@ -43,9 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a shell still runs while stopped.
 
 - `doctor`'s `backup.freshness` and `status` no longer call a stopped
-  product's newest backup old when it was taken at or after the stop: the
-  timer skips a stopped product, and nothing it captures has run since. A
-  backup from before the stop still goes stale, and the remedy now says to
+  product's newest backup old when it was taken at or after the stop and holds
+  the product's data: the timer skips a stopped product, and nothing it
+  captures has run since. A backup from before the stop, or one of
+  `--component config` alone, still goes stale, and the remedy now says to
   take one by hand rather than to check the timer.
 
 ## [0.22.0] - 2026-12-05
