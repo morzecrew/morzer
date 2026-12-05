@@ -144,7 +144,11 @@ import (
 // also carries `policy.fleet_interval` and its bounds, `sync.allow_intervals`
 // and its bounds, `sync.intervals` and `sync.units_pending` (RFC 0070
 // decision 21); one release's fields share its bump.
-const InstallationSchemaVersion = 27
+// Bumped to 28 for `sync.applied.fleet_schema` (#551), for the write path, as
+// every field added to the state has been. An older manager would drop it on
+// its next write, and the row would be written in the newest fleet schema until
+// the authority's next document.
+const InstallationSchemaVersion = 28
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18

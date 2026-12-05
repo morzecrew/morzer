@@ -163,6 +163,28 @@ func TestADesiredStateEnvelopeIsComplete(t *testing.T) {
 	}
 }
 
+// The envelope may state the newest fleet row schema the authority reads, a
+// positive whole number (#551). A document without it says nothing, and a body
+// `state publish` takes, which carries no envelope, may not carry it.
+func TestADesiredStateEnvelopeMayStateTheFleetSchema(t *testing.T) {
+	env, _, err := ops.ParseDesiredState([]byte(envelope))
+	require.NoError(t, err)
+	assert.Zero(t, env.FleetSchema)
+
+	env, _, err = ops.ParseDesiredState([]byte(envelope + "fleet_schema: 7\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 7, env.FleetSchema)
+
+	for _, bad := range []string{"0", "-1", "7.0", "seven", "''", "[7]"} {
+		_, _, err := ops.ParseDesiredState([]byte(envelope + "fleet_schema: " + bad + "\n"))
+		require.Error(t, err, "fleet_schema: %s", bad)
+		assert.Contains(t, err.Error(), "fleet_schema", "fleet_schema: %s", bad)
+	}
+	_, _, err = ops.ParseDesiredStateBody([]byte("fleet_schema: 7\n"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"fleet_schema" is not a section of a change document`)
+}
+
 // A document names its release with exactly one of a version or a hold (RFC
 // 0068 §5.1); anything else is an invalid document, refused whole. A local
 // change document never carries one, and the authority's body, which `state

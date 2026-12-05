@@ -170,6 +170,18 @@ const (
 // AllowsIntervals reports whether a document may set this machine's intervals.
 func (c SyncConfig) AllowsIntervals() bool { return c.AllowIntervals == AllowIntervalsBounded }
 
+// AuthorityFleetSchema is the newest fleet row schema the authority reads, as
+// the applied document states it, or zero: no document stated one, or the one
+// applied was signed by another key than the pinned authority's. It does not
+// lapse with the document: a row the authority cannot read would keep it from
+// publishing the next one (#551).
+func (c SyncConfig) AuthorityFleetSchema() int {
+	if a := c.Applied; a != nil && a.AuthorityKeyID == MinisignKeyID(c.Authority) {
+		return a.FleetSchema
+	}
+	return 0
+}
+
 // IntervalsInForce reports whether the applied document's intervals hold now:
 // taken, on a machine that allows them, and carried by the document applied
 // (decision 9). Fails safe, as ReleaseInForce does. Their expiry is a state
@@ -575,6 +587,11 @@ type SyncDocument struct {
 	// ExpiresAt is the document's own expiry, for an applied one, so that
 	// `doctor` can say the authority has gone quiet.
 	ExpiresAt Time `yaml:"expires_at,omitempty" json:"expires_at,omitzero"`
+
+	// FleetSchema is the newest fleet row schema an applied document says
+	// its authority reads, zero when it says nothing (#551). Local: the
+	// row is written in it, and never carries it.
+	FleetSchema int `yaml:"fleet_schema,omitempty" json:"fleet_schema,omitempty"`
 
 	// Step, Class and Names say where and why a refused one stopped, and
 	// which names it involved. Never the error's text, which can quote a

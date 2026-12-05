@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -41,6 +42,10 @@ const (
 	// fields share its bump. 6 added `sync.last_hint` and `sync.hint_state`
 	// (#482), and `sync.release` (RFC 0068). 7 added `fleet_interval`,
 	// `sync.hint_interval` and `sync.intervals` (RFC 0070 decision 21).
+	//
+	// From 7 on, each bump also adds its fields to fleetSchemaFields,
+	// saying which need it, so a machine writes the schema before it for
+	// an authority that reads no newer (#551).
 	FleetSchemaVersion = 7
 
 	// FleetPrefix is the key namespace rows live under on a target.
@@ -540,7 +545,138 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 			At:      op.At,
 		}
 	}
+	// In the schema the authority reads, when nothing here needs a newer
+	// one (#551).
+	row, _ = row.InSchema(in.Installation.Sync.AuthorityFleetSchema())
 	return row
+}
+
+// fleetSchemaField is one field a fleet row schema added.
+type fleetSchemaField struct {
+	name string
+
+	// needs is whether a value in the field keeps the row at its schema.
+	// A field that does not is left out of an older row, as the manager
+	// that wrote that schema left it out.
+	needs bool
+
+	// clear removes the field from a row and reports whether it held a
+	// value.
+	clear func(*FleetRow) bool
+}
+
+// fleetSchemaFields is what each schema from 7 on added, so a machine can
+// write its row in the older schema its authority reads (#551). Every bump
+// adds its entry. A field that needs its schema must be built from the
+// installation: `sync status` and `doctor` judge the row built from it alone,
+// and report what a publish writes only while that holds. A machine writes no
+// schema older than the one before the first entry.
+var fleetSchemaFields = map[int][]fleetSchemaField{
+	7: {
+		// No schema 6 field says the timer runs on an interval, and a row
+		// without either says nothing about its cadence (#473).
+		{name: "fleet_interval", needs: true, clear: func(r *FleetRow) bool {
+			had := r.FleetInterval != ""
+			r.FleetInterval = ""
+			return had
+		}},
+		{name: "sync.intervals", needs: true, clear: func(r *FleetRow) bool {
+			if r.Sync == nil || r.Sync.Intervals == nil {
+				return false
+			}
+			r.Sync.Intervals = nil
+			return true
+		}},
+		// sync.hint_interval was a setting before the row reported it,
+		// and a document's in force sets sync.intervals.
+		{name: "sync.hint_interval", clear: func(r *FleetRow) bool {
+			if r.Sync == nil || r.Sync.HintInterval == "" {
+				return false
+			}
+			r.Sync.HintInterval = ""
+			return true
+		}},
+	},
+}
+
+// FleetSchemaNeed is a field that keeps a row newer than its authority reads:
+// Field needs Schema. Without a Field, this manager writes no schema older
+// than Schema.
+type FleetSchemaNeed struct {
+	Field  string `json:"field,omitempty"`
+	Schema int    `json:"schema"`
+}
+
+// InSchema is the row as an older schema writes it, when nothing in it needs a
+// newer one; otherwise the row as it is, with what does. A schema of zero, or
+// one no older than the row's, is the row as it is.
+func (r FleetRow) InSchema(schema int) (FleetRow, []FleetSchemaNeed) {
+	if schema <= 0 || schema >= r.Schema {
+		return r, nil
+	}
+	out := r
+	if r.Sync != nil {
+		s := *r.Sync
+		out.Sync = &s
+	}
+	var needs []FleetSchemaNeed
+	for v := r.Schema; v > schema; v-- {
+		fields, known := fleetSchemaFields[v]
+		if !known {
+			needs = append(needs, FleetSchemaNeed{Schema: v})
+			break
+		}
+		for _, f := range fields {
+			if f.clear(&out) && f.needs {
+				needs = append(needs, FleetSchemaNeed{Field: f.name, Schema: v})
+			}
+		}
+	}
+	if len(needs) > 0 {
+		return r, needs
+	}
+	out.Schema = schema
+	return out, nil
+}
+
+// FleetRowSchema is the schema an installation's row is written in for its
+// authority, as `sync status` and `doctor` report it (#551).
+type FleetRowSchema struct {
+	// Authority is the newest schema the applied document says its
+	// authority reads, zero when it says none.
+	Authority int `json:"authority,omitempty"`
+	Written   int `json:"written"`
+
+	// Needs is what keeps the row newer than the authority reads.
+	Needs []FleetSchemaNeed `json:"needs,omitempty"`
+}
+
+// FleetRowSchema judges the row built from the installation alone.
+func (i Installation) FleetRowSchema() FleetRowSchema {
+	stated := i.Sync.AuthorityFleetSchema()
+	row := NewFleetRow(FleetRowInputs{Installation: i})
+	_, needs := row.InSchema(stated)
+	return FleetRowSchema{Authority: stated, Written: row.Schema, Needs: needs}
+}
+
+// Describe is the schema written, and why when the authority does not read it.
+func (s FleetRowSchema) Describe() string {
+	switch {
+	case s.Authority == 0:
+		return fmt.Sprintf("schema %d; no document says which schema the authority reads", s.Written)
+	case len(s.Needs) == 0:
+		return fmt.Sprintf("schema %d, which the authority reads", s.Written)
+	}
+	why := make([]string, 0, len(s.Needs))
+	for _, n := range s.Needs {
+		if n.Field == "" {
+			why = append(why, fmt.Sprintf("this manager writes no schema older than %d", n.Schema))
+		} else {
+			why = append(why, fmt.Sprintf("schema %d is needed for %s", n.Schema, n.Field))
+		}
+	}
+	return fmt.Sprintf("schema %d, newer than the %d the authority reads: %s, so the authority must update",
+		s.Written, s.Authority, strings.Join(why, "; "))
 }
 
 // copied detaches the block from the one it was built from and bounds its one
@@ -687,15 +823,18 @@ func validateFleetID(id string) error {
 // future installation. Reading the fields this manager happens to recognise out
 // of a document it does not understand would produce a row that looks complete
 // and is not.
-func (r FleetRow) Validate() error {
+func (r FleetRow) Validate() error { return r.ValidateUpTo(FleetSchemaVersion) }
+
+// ValidateUpTo is Validate for a reader whose newest schema is newest.
+func (r FleetRow) ValidateUpTo(newest int) error {
 	switch {
 	case r.Schema == 0:
 		return ValidationError(nil, "it states no schema version").
 			WithHint("this is not a fleet row, or it was written by something else")
-	case r.Schema > FleetSchemaVersion:
+	case r.Schema > newest:
 		return ValidationError(nil,
 			"it was written by a newer manager (schema %d, this manager reads %d)",
-			r.Schema, FleetSchemaVersion).
+			r.Schema, newest).
 			WithHint("upgrade the manager reading the fleet")
 	case r.Product == "":
 		return ValidationError(nil, "it names no product")

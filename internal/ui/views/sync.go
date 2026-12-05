@@ -95,4 +95,7 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 			put("", rel.Message)
 		}
 	}
+	if f := r.FleetRow; f != nil {
+		line("fleet row", f.Describe())
+	}
 }

@@ -235,3 +235,19 @@ func renderSyncStatus(t *testing.T, w io.Writer, r ops.SyncStatusReport) {
 	t.Helper()
 	require.NoError(t, ui.Render(w, ui.ModePlain, nil, r))
 }
+
+// The fleet row's line is printed only once a document stated the schema the
+// authority reads, so a machine whose authority states none prints what it
+// always has (#551).
+func TestSyncStatusSaysWhichSchemaTheRowIsWrittenIn(t *testing.T) {
+	var out strings.Builder
+	renderSyncStatus(t, &out, ops.SyncStatusReport{Enabled: true, Interval: "15m0s"})
+	assert.NotContains(t, out.String(), "fleet row")
+
+	out.Reset()
+	renderSyncStatus(t, &out, ops.SyncStatusReport{Enabled: true, Interval: "15m0s", FleetRow: &domain.FleetRowSchema{
+		Authority: 6, Written: 7, Needs: []domain.FleetSchemaNeed{{Field: "fleet_interval", Schema: 7}},
+	}})
+	assert.Contains(t, out.String(), "fleet row:   schema 7, newer than the 6 the authority reads: "+
+		"schema 7 is needed for fleet_interval, so the authority must update\n")
+}

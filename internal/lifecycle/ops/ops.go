@@ -128,6 +128,12 @@ type Deps struct {
 
 	ManagerVersion domain.Version
 
+	// FleetSchema is the newest fleet row schema this manager reads, and
+	// states in the documents it publishes (#551). Zero is
+	// domain.FleetSchemaVersion; only a test sets it, to stand in for an
+	// authority on an older release. What a machine writes never reads it.
+	FleetSchema int
+
 	// ManagerFeed says which manager releases are published. Nil in a build
 	// that asks nobody.
 	ManagerFeed ports.ManagerFeed
@@ -626,6 +632,13 @@ func (d *Deps) now() time.Time {
 		return d.Now()
 	}
 	return time.Now()
+}
+
+func (d *Deps) fleetSchema() int {
+	if d.FleetSchema != 0 {
+		return d.FleetSchema
+	}
+	return domain.FleetSchemaVersion
 }
 
 func (d *Deps) newOpID() string {

@@ -673,7 +673,7 @@ func (d *Deps) fleetRowAt(
 		status.Problem = domain.BoundedText("it is not a fleet row: " + err.Error())
 		return status
 	}
-	if err := row.Validate(); err != nil {
+	if err := row.ValidateUpTo(d.fleetSchema()); err != nil {
 		status.Problem = domain.BoundedText(domain.AsError(err).Message)
 		return status
 	}
