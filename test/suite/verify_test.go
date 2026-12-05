@@ -493,3 +493,122 @@ func TestAShippedKeyMustSignTheBundleThatShipsIt(t *testing.T) {
 		assert.Equal(t, key, shipped.Key)
 	})
 }
+
+// padSignature grows the signature at path to size bytes with newlines, which
+// minisign's decoder skips, so the file still verifies when read whole -- and
+// when cut off anywhere past the signature, which is what makes a reader that
+// truncates at the bound fail the test as surely as one that reads it all.
+func padSignature(t *testing.T, path string, size int) {
+	t.Helper()
+	sig, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Less(t, len(sig), size)
+	require.NoError(t, os.WriteFile(path, append(sig, strings.Repeat("\n", size-len(sig))...), 0o644))
+}
+
+// A bundle's signature is read before anything vouches for it, and an archive
+// is extracted before that with only the extraction limits in front of it:
+// up to a gigabyte for one file. It is read to 64 KiB and refused past that,
+// by name and bound, through both doors that read it (RFC 0078 row 20).
+func TestASignaturePastTheBoundIsRefused(t *testing.T) {
+	ctx := context.Background()
+	v := verify.NewChain(checksum.New(), minisign.New())
+	const bound = 64 << 10
+
+	doors := map[string]func(t *testing.T, size int) (path string, err error){
+		"verify": func(t *testing.T, size int) (string, error) {
+			dir, key := signedBundle(t)
+			path := filepath.Join(dir, ports.SignatureFileName)
+			padSignature(t, path, size)
+			return path, v.Verify(ctx, ports.BundlePath(dir),
+				ports.Expectation{PublicKeys: []string{key}, Required: true})
+		},
+		"a shipped key": func(t *testing.T, size int) (string, error) {
+			dir := filepath.Join(t.TempDir(), "bundle")
+			require.NoError(t, atomicfs.CopyTree(testBundlePath(t), dir, atomicfs.DefaultExtractLimits()))
+			sk, key := minisignKeypair(t)
+			shipKey(t, dir, key)
+			signWith(t, dir, sk)
+			path := filepath.Join(dir, ports.SignatureFileName)
+			padSignature(t, path, size)
+			_, err := v.ShippedKey(ports.BundlePath(dir))
+			return path, err
+		},
+	}
+	for name, door := range doors {
+		t.Run(name+": one byte past the bound is refused", func(t *testing.T) {
+			path, err := door(t, bound+1)
+			require.Error(t, err, "a signature past the bound must be refused, not read")
+			assert.Contains(t, err.Error(), path)
+			assert.Contains(t, err.Error(), "larger than 65536 bytes")
+		})
+		// The same padding at the bound verifies, so the refusal above is
+		// the bound's and not the padding's.
+		t.Run(name+": a signature at the bound verifies", func(t *testing.T) {
+			_, err := door(t, bound)
+			require.NoError(t, err)
+		})
+	}
+}
+
+// Refused without being read whole, which a size check after a full read
+// would also refuse. A FIFO stands in for a file too large to read, and its
+// writer counts what the verifier took before it stopped. And a signature that
+// cannot be read says why, as it did before the bound.
+func TestASignatureIsReadNoFurtherThanTheBound(t *testing.T) {
+	ctx := context.Background()
+	verifyAt := func(t *testing.T, plant func(path string)) (string, error) {
+		dir, key := signedBundle(t)
+		path := filepath.Join(dir, ports.SignatureFileName)
+		require.NoError(t, os.Remove(path))
+		plant(path)
+		done := make(chan error, 1)
+		go func() {
+			done <- minisign.New().Verify(ctx, ports.BundlePath(dir),
+				ports.Expectation{PublicKeys: []string{key}, Required: true})
+		}()
+		select {
+		case err := <-done:
+			return path, err
+		case <-time.After(10 * time.Second):
+			t.Fatal("reading the signature blocked")
+			return "", nil
+		}
+	}
+
+	t.Run("a FIFO offering more than the bound", func(t *testing.T) {
+		const offered = 4 << 20
+		written := make(chan int, 1)
+		_, err := verifyAt(t, func(path string) {
+			require.NoError(t, syscall.Mkfifo(path, 0o644))
+			go func() {
+				w, err := os.OpenFile(path, os.O_WRONLY, 0)
+				if err != nil {
+					written <- -1
+					return
+				}
+				defer func() { _ = w.Close() }()
+				chunk := []byte(strings.Repeat("\n", 4096))
+				n := 0
+				for n < offered {
+					k, err := w.Write(chunk)
+					n += k
+					if err != nil {
+						break
+					}
+				}
+				written <- n
+			}()
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "larger than 65536 bytes")
+		assert.Less(t, <-written, 1<<20, "the verifier read on past the bound")
+	})
+
+	t.Run("a directory", func(t *testing.T) {
+		path, err := verifyAt(t, func(path string) { require.NoError(t, os.Mkdir(path, 0o755)) })
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot read the signature at "+path)
+		assert.Contains(t, err.Error(), "is a directory")
+	})
+}

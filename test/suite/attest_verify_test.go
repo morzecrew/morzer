@@ -377,3 +377,71 @@ func TestAnUpdateFilesAStatementThatJoinsTheChain(t *testing.T) {
 	assert.Empty(t, report.Chain, "a straightforward update broke its own chain")
 	assert.Zero(t, report.Problems())
 }
+
+// A statement's signature is read to 64 KiB and no further: past that the
+// statement is reported unreadable, naming the file and the bound, rather than
+// read whole or cut off and checked (RFC 0078 row 20). `--path` points this at
+// any directory somebody hands an auditor.
+//
+// The statement itself was read, so it still holds its place in the chain:
+// unsigned statements filed before and after it move to and from the version
+// it left, and dropping it would report a break nobody made.
+func TestASignaturePastTheBoundMakesTheStatementUnreadable(t *testing.T) {
+	const bound = 64 << 10
+	for name, tc := range map[string]struct {
+		size       int
+		unreadable bool
+	}{
+		"one byte past the bound": {bound + 1, true},
+		"at the bound":            {bound, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := verifyHarness(t)
+			attested(t, h)
+			files := statementsOnDisk(t, h)
+			require.Len(t, files, 1)
+			sig := files[0] + ".minisig"
+			padSignature(t, sig, tc.size)
+
+			body, err := os.ReadFile(files[0])
+			require.NoError(t, err)
+			var middle domain.Statement
+			require.NoError(t, json.Unmarshal(body, &middle))
+			left := middle.Predicate.Release.ToVersion
+			require.NotEmpty(t, left)
+			file := func(name string, at time.Duration, from, to string) {
+				s := middle
+				s.Predicate.Operation.ID = name
+				s.Predicate.Operation.Started = domain.NewTime(middle.Predicate.Operation.Started.Add(at))
+				s.Predicate.Release.FromVersion, s.Predicate.Release.ToVersion = from, to
+				data, err := json.Marshal(s)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(h.Paths.AttestationsDir(), name+".json"), data, 0o644))
+			}
+			file("op_before", -time.Hour, "0.0.1", "0.0.2")
+			file("op_after", time.Hour, left, "9.9.9")
+
+			report, err := ops.AttestVerify(context.Background(), h.Deps, ops.VerifyOptions{})
+			require.NoError(t, err)
+			require.Len(t, report.Statements, 3)
+			assert.Empty(t, report.Chain, "the statement was read, so it still joins the chain")
+			var got ops.StatementReport
+			for _, s := range report.Statements {
+				if s.File == files[0] {
+					got = s
+				}
+			}
+			if !tc.unreadable {
+				// The padding verifies, so the refusal is the bound's.
+				assert.Equal(t, domain.SignedByCurrentKey, got.Signature.Outcome)
+				assert.Empty(t, got.Unreadable)
+				assert.Zero(t, report.Problems())
+				return
+			}
+			assert.Contains(t, got.Unreadable, sig)
+			assert.Contains(t, got.Unreadable, "past the 65536")
+			assert.Empty(t, got.Signature.Outcome, "a signature not read is not checked")
+			assert.Equal(t, 1, report.Problems())
+		})
+	}
+}
