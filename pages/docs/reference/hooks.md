@@ -251,6 +251,11 @@ Each artifact carries `name`, `path`, `size` and `sha256`, so a backup manifest
 can be self-describing and verifiable without re-reading the product's own
 tooling.
 
+The `name` is the component the manifest files the artifact under, as `backup
+inspect` shows it: `database` when the name contains `database` or `db`, or
+when there is no name, and `files` otherwise. A restore hands the restore hook
+every artifact either way.
+
 !!! tip "`schema_version` is what makes rollback decidable"
 
     A migrate hook reporting the schema it left behind is how `rollback` later

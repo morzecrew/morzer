@@ -109,3 +109,25 @@ func TestBackupAndRestoreHooksAreToldTheComposeProject(t *testing.T) {
 	require.Equal(t, "demo", probed(t, h, ".project-backup"), "the backup hook was not told the Compose project")
 	require.Equal(t, "demo", probed(t, h, ".project-restore"), "the restore hook was not told the Compose project")
 }
+
+// The example bundle's backup hook names its dump `database`, as the docs show
+// it, and the manager filed it as `files`: it called an artifact the database
+// only when its name contained "db".
+func TestTheExampleBundlesDatabaseArtifactIsRecordedAsTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	h, _ := hookedHarness(t, nil)
+
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	manifest, err := h.Deps.Backup.Inspect(ctx, refs[0])
+	require.NoError(t, err)
+
+	recorded := map[string]ports.Component{}
+	for _, c := range manifest.Components {
+		recorded[c.Path] = c.Component
+	}
+	require.Equal(t, ports.ComponentDatabase, recorded["database.sql.age"], "the artifact named database was filed as %v", recorded)
+	require.Equal(t, ports.ComponentFiles, recorded["files.tar.age"], "the artifact named files was filed as %v", recorded)
+}

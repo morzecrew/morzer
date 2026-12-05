@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ABI promises every hook. The backup's own variables replaced the runtime's
   rather than joining them, so neither hook ever saw it.
 
+- A backup hook's artifact named `database`, as the example bundle and the
+  docs name the dump, is recorded as the `database` component. Only a name
+  containing `db` was, so it was filed as `files`. Backups taken before keep
+  the label they were written with; a restore hands the hook every artifact
+  whichever its label, so they restore as they always did.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine

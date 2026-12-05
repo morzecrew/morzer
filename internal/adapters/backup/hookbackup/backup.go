@@ -651,15 +651,25 @@ func recordArtifacts(dir string, artifacts []ports.HookArtifact) ([]ports.Compon
 			}
 		}
 
-		component := ports.ComponentDatabase
-		if a.Name != "" && !strings.Contains(strings.ToLower(a.Name), "db") {
-			component = ports.ComponentFiles
-		}
+		component := artifactComponent(a.Name)
 		out = append(out, ports.ComponentRecord{
 			Component: component, Path: rel, Size: info.Size(), SHA256: sum,
 		})
 	}
 	return out, nil
+}
+
+// artifactComponent is the component a hook's artifact is filed under: the
+// database when its name says so -- `database`, as the example bundle and the
+// docs name it, or `db`, as hooks did before -- or when it has no name, and
+// files otherwise. Only the label: a restore hands the hook every artifact
+// whichever it is, so a backup that filed its dump as files restores the same.
+func artifactComponent(name string) ports.Component {
+	name = strings.ToLower(name)
+	if name == "" || strings.Contains(name, "database") || strings.Contains(name, "db") {
+		return ports.ComponentDatabase
+	}
+	return ports.ComponentFiles
 }
 
 // largestComponent is the biggest single recorded file.

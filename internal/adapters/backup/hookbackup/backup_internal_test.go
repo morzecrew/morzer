@@ -302,3 +302,30 @@ type hookVarRuntime struct {
 func (r hookVarRuntime) HookVars(ports.RuntimeConfig) map[string]string {
 	return map[string]string{"COMPOSE_PROJECT": r.project}
 }
+
+// An artifact is the database when its name says so, in either spelling the
+// docs and the hooks in the wild use, or when it has no name; anything else is
+// files.
+func TestAnArtifactIsFiledByWhatItsNameSays(t *testing.T) {
+	dir := t.TempDir()
+	for name, want := range map[string]ports.Component{
+		"database":      ports.ComponentDatabase,
+		"Main-Database": ports.ComponentDatabase,
+		"db":            ports.ComponentDatabase,
+		"pgdb-dump":     ports.ComponentDatabase,
+		"":              ports.ComponentDatabase,
+		"files":         ports.ComponentFiles,
+		"uploads":       ports.ComponentFiles,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "artifact"), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		records, err := recordArtifacts(dir, []ports.HookArtifact{{Name: name, Path: "artifact"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if records[0].Component != want {
+			t.Errorf("an artifact named %q was filed as %s, want %s", name, records[0].Component, want)
+		}
+	}
+}
