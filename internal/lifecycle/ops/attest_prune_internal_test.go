@@ -2,9 +2,11 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,4 +92,146 @@ func TestTheAttestationLockWaitIsBounded(t *testing.T) {
 	left, err := localStatements(d.Paths.AttestationsDir())
 	require.NoError(t, err)
 	assert.Len(t, left, 3, "the prune ran without the lock")
+}
+
+// sizedStatement is a statement the size an update files, about 4 KB: two
+// images and eighteen steps.
+func sizedStatement(tb testing.TB, id string, started time.Time, outcome string) []byte {
+	tb.Helper()
+	stmt := domain.Statement{
+		Type:          domain.StatementType,
+		Subject:       []domain.Subject{{Name: "demo 1.3.1", Digest: map[string]string{"sha256": strings.Repeat("4", 64)}}},
+		PredicateType: domain.PredicateType,
+	}
+	p := &stmt.Predicate
+	p.Bound = domain.AttestationBound
+	p.Operation = domain.AttestedOperation{
+		ID: id, Kind: "update", Started: domain.NewTime(started), Ended: domain.NewTime(started.Add(time.Second)), Outcome: outcome,
+	}
+	p.Installation = domain.AttestedInstallation{ID: "inst_01M942QNPMS0CDX1NHXW1BFXB3", Product: "demo", ManagerVersion: "0.22.0"}
+	p.Release = domain.AttestedRelease{FromVersion: "1.3.0", ToVersion: "1.3.1", ContentDigest: "sha256:" + strings.Repeat("4", 64)}
+	for _, name := range []string{"app", "db"} {
+		p.Images = append(p.Images, domain.AttestedImage{Ref: "registry.example/demo/" + name, Digest: "sha256:" + strings.Repeat("f", 64), Origin: "registry"})
+	}
+	p.Config = domain.AttestedConfig{ParameterNames: []string{"log_level"}, RenderedDigest: "sha256:" + strings.Repeat("d", 64)}
+	for i := range 18 {
+		p.Steps = append(p.Steps, domain.AttestedStep{ID: fmt.Sprintf("step-%02d", i), Status: "succeeded", DurationMS: int64(i)})
+	}
+	body, err := json.MarshalIndent(stmt, "", "  ")
+	require.NoError(tb, err)
+	return body
+}
+
+// BenchmarkPruneAmongThousandsOfStatements is the prune an operation runs at
+// a retention of 3000, filing one statement and removing one (#576).
+func BenchmarkPruneAmongThousandsOfStatements(b *testing.B) {
+	const n = 3000
+	d := &Deps{Paths: domain.PathsUnder(b.TempDir(), "demo")}
+	require.NoError(b, os.MkdirAll(d.Paths.AttestationsDir(), 0o755))
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	file := func(i int) {
+		at := start.Add(time.Duration(i) * time.Hour)
+		id := NewOperationID(at)
+		require.NoError(b, os.WriteFile(filepath.Join(d.Paths.AttestationsDir(), id+".json"),
+			sizedStatement(b, id, at, string(domain.StatusSucceeded)), 0o644))
+	}
+	for i := range n + 1 {
+		file(i)
+	}
+	inst := domain.Installation{Policy: domain.Policy{RetainAttestations: n}}
+	pruneStatements(context.Background(), d, inst)
+
+	b.ResetTimer()
+	for i := range b.N {
+		b.StopTimer()
+		file(n + 1 + i)
+		b.StartTimer()
+		pruneStatements(context.Background(), d, inst)
+	}
+}
+
+// pruneDir is a machine with a manager directory, as init leaves one, and a
+// way to file a statement that started i hours into 2026.
+func pruneDir(t *testing.T) (*Deps, func(i int) string) {
+	t.Helper()
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	require.NoError(t, os.MkdirAll(d.Paths.AttestationsDir(), 0o755))
+	require.NoError(t, os.MkdirAll(d.Paths.ManagerDir(), 0o755))
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	return d, func(i int) string {
+		at := start.Add(time.Duration(i) * time.Hour)
+		id := NewOperationID(at)
+		path := filepath.Join(d.Paths.AttestationsDir(), id+".json")
+		require.NoError(t, os.WriteFile(path, sizedStatement(t, id, at, string(domain.StatusSucceeded)), 0o644))
+		return path
+	}
+}
+
+// damage replaces a statement's bytes with as many that are not JSON, and
+// gives it back the modification time it had unless moved is set.
+func damage(t *testing.T, path string, grow bool, moved time.Duration) {
+	t.Helper()
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	size := info.Size()
+	if grow {
+		size++
+	}
+	require.NoError(t, os.WriteFile(path, []byte(strings.Repeat("x", int(size))), 0o644))
+	require.NoError(t, os.Chtimes(path, info.ModTime(), info.ModTime().Add(moved)))
+}
+
+// An operation's prune reads only the statements it has not read as they are
+// now: one it ordered before keeps its place from the index while its size and
+// modification time are unchanged (#576). Shown by changing a statement's bytes
+// and keeping both, so it is ordered where it was read rather than first, as a
+// statement that cannot be read is.
+func TestThePruneReadsAStatementOnce(t *testing.T) {
+	d, file := pruneDir(t)
+	inst := domain.Installation{Policy: domain.Policy{RetainAttestations: 2}}
+	file(0)
+	second, third := file(1), file(2)
+	pruneStatements(context.Background(), d, inst)
+
+	damage(t, third, false, 0)
+	file(3)
+	pruneStatements(context.Background(), d, inst)
+	assert.NoFileExists(t, second, "the oldest statement it had read was kept")
+	assert.FileExists(t, third, "a statement it had read was read again")
+}
+
+// A statement whose size or modification time is not what the index recorded
+// is read again, and an index that cannot be read is rebuilt, so neither can
+// place a statement where it no longer belongs.
+func TestThePruneReadsAgainWhatTheIndexCannotVouchFor(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, d *Deps, path string){
+		"size":          func(t *testing.T, _ *Deps, path string) { damage(t, path, true, 0) },
+		"modified time": func(t *testing.T, _ *Deps, path string) { damage(t, path, false, time.Second) },
+		"index not JSON": func(t *testing.T, d *Deps, path string) {
+			damage(t, path, false, 0)
+			require.NoError(t, os.WriteFile(d.Paths.AttestationOrderFile(), []byte("{"), 0o640))
+		},
+		"index past its bound": func(t *testing.T, d *Deps, path string) {
+			damage(t, path, false, 0)
+			index, err := os.ReadFile(d.Paths.AttestationOrderFile())
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(d.Paths.AttestationOrderFile(),
+				append(index, strings.Repeat(" ", maxOrderEntry*4)...), 0o640))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, file := pruneDir(t)
+			inst := domain.Installation{Policy: domain.Policy{RetainAttestations: 2}}
+			file(0)
+			second, third := file(1), file(2)
+			pruneStatements(context.Background(), d, inst)
+			require.FileExists(t, d.Paths.AttestationOrderFile(), "the prune kept no index")
+
+			change(t, d, third)
+			file(3)
+			pruneStatements(context.Background(), d, inst)
+			assert.NoFileExists(t, third, "a statement that cannot be read now was not removed first")
+			assert.FileExists(t, second, "a statement was removed ahead of one that cannot be read")
+		})
+	}
 }

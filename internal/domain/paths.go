@@ -213,6 +213,14 @@ func (p Paths) BackupPushesFile() string {
 	return filepath.Join(p.ManagerDir(), "backup-pushes.json")
 }
 
+// AttestationOrderFile records the place of each statement under
+// AttestationsDir, so the prune reads only the statements it has not read as
+// they are now (#576). Derived: deleting it costs one reading of each
+// statement, and an export does not carry it.
+func (p Paths) AttestationOrderFile() string {
+	return filepath.Join(p.ManagerDir(), "attestation-order.json")
+}
+
 // ChannelIndexesFile records, per channel, the signed index this installation
 // accepted from it and what the last poll found (RFC 0037 §5.2). Like the
 // marks it is not derived, since forgetting a sequence admits a replay, so an

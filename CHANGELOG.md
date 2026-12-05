@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuse a document carrying it whole. A machine writes no schema older than 6.
   Installation state moves to schema 28 to keep the schema stated, so a 0.22
   manager refuses a machine this release has run on (#551).
+- **The prune `retention.attestations` asks for reads only the statements it
+  has not read.** It used to read every statement this machine keeps after
+  each operation, to find the oldest. It now keeps each statement's place in
+  `/var/lib/<product>/manager/attestation-order.json`, and reads a statement
+  again only when its size or modification time changed. At 3,000 statements
+  an operation's prune takes about a fifth of the time it did. The order is
+  unchanged: when each operation started, then its id (#576).
 
 ### Security
 

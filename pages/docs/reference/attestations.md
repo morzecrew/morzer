@@ -354,6 +354,12 @@ count are removed from this machine, each with its signature, and the
 operation says how many. `config unset retention.attestations` keeps them all
 again. There is no default, and the release cannot set one.
 
+To find the oldest, the prune keeps where each statement belongs in
+`/var/lib/<product>/manager/attestation-order.json`, so an operation reads the
+statement it filed rather than every one this machine keeps. A statement whose
+size or modification time has changed since is read again. Deleting the file
+is safe: the next operation reads each statement once and writes it again.
+
 Some statements stay whatever the count:
 
 - **One a backup target does not have yet**, document or signature, since it
