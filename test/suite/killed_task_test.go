@@ -281,3 +281,35 @@ func TestATaskIsInterruptedOnlyForTheHolderThatRanIt(t *testing.T) {
 		})
 	}
 }
+
+// refusingAppend fails every journal write for one operation.
+type refusingAppend struct {
+	ports.StateStore
+	id string
+}
+
+func (s refusingAppend) AppendOperation(ctx context.Context, rec domain.OperationRecord) error {
+	if rec.ID == s.id {
+		return assert.AnError
+	}
+	return s.StateStore.AppendOperation(ctx, rec)
+}
+
+// A record that cannot be rewritten stays running and refuses, as before this
+// existed, and the output says why it was not interrupted. The record here was
+// journaled with no flags, as a task's never is, so the one written gets a map
+// of its own.
+func TestATaskThatCannotBeJournaledInterruptedStillRefuses(t *testing.T) {
+	rec := runningTask("op_killed")
+	rec.Flags = nil
+	h := killedTaskHarness(t, rec, holderSelf)
+	h.Deps.State = refusingAppend{StateStore: h.Deps.State, id: "op_killed"}
+
+	_, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "op_killed", "refused for something other than the record")
+	assert.Contains(t, strings.Join(warnedOf(h), "\n"), "op_killed (task) was left running by process")
+	assert.Contains(t, strings.Join(warnedOf(h), "\n"), "could not be journaled as interrupted")
+	assert.NotContains(t, strings.Join(warnedOf(h), "\n"), "journaled it as interrupted", "a write that failed was reported as made")
+	assert.Equal(t, domain.StatusRunning, latest(t, h, "op_killed").Status)
+}
