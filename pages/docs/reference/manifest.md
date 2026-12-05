@@ -488,7 +488,7 @@ parameters:
 | `type` | string | ✅ | One of `port`, `int`, `bool`, `string`, `enum`, `duration`, `bytes`, `text`. `text` needs `min_manager_version` 0.15.0; see [below](#text-parameters). |
 | `default` | string | | Used when the operator sets nothing. `default: ""` is a default too, the empty string, so `init` does not ask for it; only a parameter with no `default` is asked for. Validated against `type` at `release verify`, an empty one included, so a `port` cannot default to empty, and an `enum` can only when its `values` list `""`. A manager before 0.18.0 reads `default: ""` as no default. |
 | `required` | bool | | The operator must supply a value. Declaring it alongside a `default`, an empty one too, is a validation error. |
-| `description` | string | | Shown when a value is refused, so the operator learns what is accepted. |
+| `description` | string | | Shown when a value is refused, so the operator learns what is accepted, and by `config list --describe`. |
 | `values` | list | | The permitted set. Required for `enum`, an error for anything else. |
 | `services` | list | | Services to re-create when the value changes, except one behind a profile that is not active. Empty means the change needs a full `apply`. |
 
@@ -1210,7 +1210,7 @@ Each declaration:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | string | Secret name, as `morzer secret` refers to it. |
-| `description` | string | Shown by `secret list`. |
+| `description` | string | Shown by `secret list --describe`. |
 | `required` | bool | Whether `doctor` reports its absence as a failure. An unset secret that is not required renders as an empty file; see [below](#an-optional-secret). |
 | `generator` | table | How the manager may produce it: `kind`, `length`, `alphabet`. It does at `init`, and at the `update` whose release first declares the secret. |
 | `file` | string | Filename under the render directory. Defaults to `name`. |

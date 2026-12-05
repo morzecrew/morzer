@@ -198,6 +198,7 @@ reads the value when the profile is turned on and it is created.
 
 ```sh
 morzer config list                    # every parameter, its value, and where it came from
+morzer config list --describe         # and what the release says about each one
 morzer config get http_port           # the value alone, for a script
 morzer config set http_port=9000      # validate, record, re-create the dependants
 morzer config set --set-file rules=rules.txt   # a value from a file; - is stdin
@@ -212,10 +213,16 @@ value, so *what have I changed on this machine* is answerable without diffing
 against the bundle:
 
 ```text
-NAME                 TYPE       VALUE            SOURCE
-http_port            port       9000             installation
-log_level            enum       info             release
+demo 1.2.0
+
+  NAME       VALUE  TYPE  SOURCE
+  http_port  9000   port  installation
+  log_level  info   enum  release
 ```
+
+`config list --describe` adds, beneath the table, each parameter's
+`description`, the values an `enum` accepts, and the services a change
+re-creates. `config list --json` carries all of it, with or without the flag.
 
 ### Several names in one change
 

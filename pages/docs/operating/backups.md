@@ -320,11 +320,11 @@ Three figures follow from that:
   everything a capture holds plus one more full copy of its largest component
   for that, and so does `doctor` when it asks whether the next backup fits.
 - **A restore needs the uncompressed size of what it puts back.** Each
-  component is staged in the backup's directory before it is restored: the volumes,
-  then what the restore hook reads. Each of the two is checked before any of it
-  is staged, and refused naming both figures if it will not fit; stage less by
-  leaving out volumes with `--component`. `morzer restore` has stopped
-  the services by then, so free the space and finish it as any
+  component is staged in the backup's directory before it is restored: the
+  volumes, then what the restore hook reads. Each of the two is checked before
+  any of it is staged, and refused naming both figures if it will not fit;
+  stage less by naming what to restore with `--component`. `morzer restore`
+  has stopped the services by then, so free the space and finish it as any
   [failed restore](#restoring) is finished.
 - **A restore reads no further than the backup says.** How large each component
   is uncompressed is recorded in `backup.json`, and a restore refuses a
@@ -341,10 +341,11 @@ Each component is compressed and then encrypted to the same recipients as the
 secret state — this machine's age key plus whatever offline and operator keys
 `secret recipients` knows about. Compression happens inside the encryption, so
 it changes nothing about who can read a backup. The export is the one component
-that is never compressed: it is a few kilobytes. An installation that has no secret state yet, such as one whose
-release declares no secrets and that has no recovery key, backs up for this
-machine's key alone. So a backup you copy to another machine, upload to a
-bucket, or leave on a disk carries no credential and no data with it.
+that is never compressed: it is a few kilobytes. An installation that has no
+secret state yet, such as one whose release declares no secrets and that has
+no recovery key, backs up for this machine's key alone. So a backup you copy to
+another machine, upload to a bucket, or leave on a disk carries no credential
+and no data with it.
 
 The manifest stays readable on purpose. `morzer backup list` works on a machine
 whose key is gone, and an operator looking at a directory of ciphertext can
@@ -434,7 +435,12 @@ Destructive, and it asks for two things:
 
 What it does, in order: verify the backup, **stop the services** so nothing is
 writing, put back the volumes, run the release's restore hook, re-apply the
-release over the restored data, and run the smoke test.
+release over the restored data, its migrations and then its services, and run
+the smoke test. The migrations bring a backup taken at an older schema forward
+to the installed release's, which is why a backup from an older release is
+restored with a warning rather than refused. A product stopped with
+`morzer stop` stays stopped: the restore ends with the restore hook, and
+`morzer start` runs the migrations and starts it.
 
 Stopping first is the part that matters. Restored data underneath containers
 still holding stale state in memory is a combination that corrupts quietly.
@@ -448,6 +454,13 @@ such as a restore rehearsal, tells the two apart under `--json`: a restore that
 ran carries its journal record in `operation`, and one with nothing to put back
 has no `operation` at all. Without `--json`, the sentence saying so goes to
 stderr.
+
+A backup holding a `database` or `files` is refused before anything stops when
+the installed release declares no `restore` operation, after a rollback to an
+older release say: only the release's restore hook puts them back, and a
+restore that put back the volumes alone would leave the database as it was.
+Restore under a release that declares one, or name the components:
+`--component volumes` puts back the volumes alone.
 
 !!! warning "A failed restore needs a human"
 
@@ -476,8 +489,9 @@ path is never written down.
 
 What runs again depends on where the restore stopped:
 
-- **After the data went back**, the resume brings the release up and runs the
-  smoke test. Nothing is restored twice, and the backup is not read again.
+- **After the data went back**, the resume runs the release's migrations,
+  brings it up and runs the smoke test. Nothing is restored twice, and the
+  backup is not read again.
 - **While the volumes were being written**, it writes them again from the
   start. Each volume is wiped and extracted, so a half-written one is
   replaced. A killed manager can leave its helper container still writing a

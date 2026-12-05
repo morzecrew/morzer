@@ -41,6 +41,10 @@ Lists secret names, fingerprints and metadata — never values.
 The fingerprint is what lets an operator confirm two machines hold the same
 value without either of them revealing it.
 
+`--describe` adds, beneath the table, the `description` the installed release
+declares for each secret listed. `--json` prints the listing alone, with or
+without it.
+
 ## secret set
 
 ```sh

@@ -37,8 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compressed with zstd before it is encrypted, so a backup costs what its
   contents compress to, on this machine and on every target: a volume of
   preallocated Postgres index files went from 186 MB to 3.9 MB. Data that is
-  already compressed grows by 0.0023%. Stored names gain
-  `.zst` before `.age` (`volumes/pgdata.tar.zst.age`), and each component's
+  already compressed grows by 0.0023%. Stored names gain `.zst` before `.age`
+  (`volumes/pgdata.tar.zst.age`), and each component's
   record in `backup.json` gains `compression` and `logical_size`, the bytes it
   decompresses to. `backup list` still shows the stored size. A capture still
   needs the uncompressed size free while it runs, and `doctor`'s
@@ -47,11 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Backups taken before this restore as they always did (RFC 0081).
 - **A restore checks that what it stages fits before it stages any of it,**
   and refuses naming what it needs and what is free, where it failed with `no
-  space left on device` partway; old backups included. A restore reads a compressed
-  component no further than `logical_size`, refuses one that inflates past it
-  or ends short of it, and refuses a stream asking for a decompression window
-  over 64 MiB: a backup fetched from a target may have been written by anyone
-  with write access to it. A record with a `compression` this manager does not
+  space left on device` partway; old backups included. A restore reads a
+  compressed component no further than `logical_size`, refuses one that
+  inflates past it or ends short of it, and refuses a stream asking for a
+  decompression window over 64 MiB: a backup fetched from a target may have
+  been written by anyone with write access to it. A record with a `compression` this manager does not
   read, or with no usable `logical_size`, is refused by `restore`, `backup
   verify` and `backup fetch` by name (RFC 0081).
 - **The backup manifest moves to schema 5**, the first backup schema a released
@@ -60,6 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   going back their retention does not count it and `doctor` may report no
   recent backup. Reading a backup by hand needs `zstd -d` after `age
   --decrypt` for a `.zst.age` component (RFC 0081).
+- **`config list` is its table, and `--describe` adds what the release says
+  about each parameter.** The paragraph it printed beneath the table for every
+  parameter, its description, the values it accepts and what a change
+  re-creates, now comes with `config list --describe`, as it looked before.
+  `secret list --describe` adds the description the installed release declares
+  for each secret listed, which `secret list` never showed. `--json` is the
+  same for both with or without the flag, and `config list --json` keeps every
+  description. The console's configuration panel draws `config list` as it now
+  prints, without the paragraphs.
 
 ### Security
 
@@ -70,6 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anything vouches for it. `attest verify` reports a statement whose signature
   is there but cannot be read as unreadable, a problem, where it said
   unsigned.
+
+- `config list --describe` and `secret list --describe` quote a description
+  holding anything a terminal acts on rather than prints, an escape sequence
+  or a carriage return among them, as `config list` already quoted such a
+  value. `config list` printed a parameter's description raw, so a release
+  could move the cursor or retitle the operator's terminal with one.
 
 ### Fixed
 
@@ -92,11 +107,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a shell still runs while stopped.
 
 - `doctor`'s `backup.freshness` and `status` no longer call a stopped
-  product's newest backup old when it was taken at or after the stop and holds
-  the product's data: the timer skips a stopped product, and nothing it
-  captures has run since. A backup from before the stop, or one of
-  `--component config` alone, still goes stale, and the remedy now says to
-  take one by hand rather than to check the timer.
+  product's newest backup old when it holds the product's data and was taken
+  since the services last went down for the stop: the timer skips a stopped
+  product, and nothing it captures has run since. A `morzer start` that fails
+  keeps the stop and can leave services running, so a backup counts again
+  only once a `morzer stop` has followed it. A backup from before then, one of
+  `--component config` alone, or any backup of a release that keeps no data
+  still goes stale, and the remedy now says to take one by hand rather than to
+  check the timer.
+
+- Backup and restore hooks are told `<PRODUCT>_COMPOSE_PROJECT`, as the hook
+  ABI promises every hook. The backup's own variables replaced the runtime's
+  rather than joining them, so neither hook ever saw it.
+
+- A backup hook's artifact named `database`, as the example bundle and the
+  docs name the dump, is recorded as the `database` component. Only a name
+  containing `db` was, so it was filed as `files`. Backups taken before keep
+  the label they were written with; a restore hands the hook every artifact
+  whichever its label, so they restore as they always did.
+
+- `morzer restore` refuses a backup holding a database or files when the
+  installed release declares no `restore` operation, as after a rollback to
+  an older release, before it stops anything and without journaling a
+  restore. It put back the volumes, skipped the database and reported
+  success. `--component volumes` restores the volumes alone. `--resume` of
+  such a restore that an earlier manager began is refused the same way while
+  it has stopped nothing, and points at a fresh restore.
+
+- `morzer restore --component volumes` no longer runs the release's restore
+  hook, which reloaded the database the operator had left out. The hook runs
+  for a restore that includes `database` or `files`, and the journal says it
+  was skipped otherwise. The hook ABI page documents the variables a backup
+  or restore hook is told, `<PRODUCT>_BACKUP_COMPONENTS` among them, and they
+  take the release's prefix as every other variable does: an installation
+  `init --product` named otherwise got them under its own name.
+
+- `morzer restore` runs the release's migrations once the data is back and
+  before it starts the services, as `apply` does. A backup taken on an older
+  release was restored with a warning that migrations would run after the
+  restore, and none did: the services started over a database at the
+  backup's schema. A restore of a stopped product still leaves it down, and
+  `morzer start` runs them.
 
 ## [0.22.0] - 2026-12-05
 

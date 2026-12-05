@@ -34,7 +34,7 @@ is the release's name whatever the installation is called, so an installation
 | `<PRODUCT>_PRODUCT` | The installation's name, which its paths and units take. The release's name, unless `init --product` gave it another. |
 | `<PRODUCT>_INSTALLATION_ID` | Identifies this deployment on this machine. |
 | `<PRODUCT>_OPERATION_ID` | The operation the hook is running inside. Appears in the journal and in error output. |
-| `<PRODUCT>_OPERATION_TYPE` | `apply`, `start`, `update`, `rollback`, `restart`, `config`, `backup`, `restore`: the operation running the hook. A first install is `apply`, as every re-apply is, a boot's included. `restart` runs only the health checks. `config` is a [profile change](parameters.md#changing-the-profile), which runs apply's hooks under the new profile. `init` is reserved: no hook runs under it. A [task's container](#a-task) sees `task`, and a [preflight check](#a-preflight-check) that `doctor` runs sees `doctor`. |
+| `<PRODUCT>_OPERATION_TYPE` | `apply`, `start`, `update`, `rollback`, `restart`, `config`, `backup`, `restore`: the operation running the hook. A first install is `apply`, as every re-apply is, a boot's included. `restore` runs the migrate steps and the smoke test once the data is back, unless the product was stopped, when `start` runs them. `restart` runs only the health checks. `config` is a [profile change](parameters.md#changing-the-profile), which runs apply's hooks under the new profile. `init` is reserved: no hook runs under it. A [task's container](#a-task) sees `task`, and a [preflight check](#a-preflight-check) that `doctor` runs sees `doctor`. |
 | `<PRODUCT>_PHASE` | Where in the lifecycle this invocation sits — see below. |
 | `<PRODUCT>_RELEASE_VERSION` | Version of the release the hook belongs to. |
 | `<PRODUCT>_RELEASE_DIR` | Absolute path to the release root. Same as the working directory. |
@@ -96,6 +96,22 @@ Absent under a runtime that has no such notion. A project is Compose's grouping
 primitive; a runtime without one would have to invent a value, and a hook
 branching on a variable that is always set cannot tell the two situations
 apart.
+
+### What a backup or a restore adds
+
+The backup and restore hooks are told about the backup too:
+
+| Variable | Phase | Meaning |
+| --- | --- | --- |
+| `<PRODUCT>_BACKUP_ID` | `backup`, `restore` | The backup being taken or restored. |
+| `<PRODUCT>_BACKUP_COMPONENTS` | `backup`, `restore` | The components in scope, comma-separated. A backup lists those `backup --component` named, or `database,files,config,export,manifest,volumes` when it named none. A restore lists those the operator named with `--component`, and is empty when they named none, which restores everything. |
+| `<PRODUCT>_BACKUP_REASON` | `backup` | Why it was taken: what `backup --reason` said, `manual` unless it said otherwise, or `pre-update` and `pre-remove` for the backups `update` and `remove` take. |
+| `<PRODUCT>_BACKUP_RELEASE_VERSION` | `restore` | The version of the release that took the backup. |
+
+The restore hook runs only for a restore that includes `database` or `files`,
+so `restore --component volumes` puts back the volumes without it. A hook that
+can restore its database and its files apart reads `BACKUP_COMPONENTS` to tell
+which it was asked for. One that cannot restores both whenever it runs.
 
 ### A migration service
 
@@ -251,6 +267,11 @@ Each artifact carries `name`, `path`, `size` and `sha256`, so a backup manifest
 can be self-describing and verifiable without re-reading the product's own
 tooling.
 
+The `name` is the component the manifest files the artifact under, as `backup
+inspect` shows it: `database` when the name contains `database` or `db`, or
+when there is no name, and `files` otherwise. A restore hands the restore hook
+every artifact either way.
+
 !!! tip "`schema_version` is what makes rollback decidable"
 
     A migrate hook reporting the schema it left behind is how `rollback` later
@@ -276,7 +297,9 @@ descriptor, or failing that the last few lines of stderr, then stdout.
 
 ## Timeouts
 
-Timeouts come from the manifest — `operations.<name>.timeout`, default `10m`.
+Timeouts come from the manifest — `operations.<name>.timeout`, default `10m`
+for every operation, `backup` and `restore` included. A dump of a large
+database takes longer: declare its timeout.
 
 On expiry the manager sends `SIGTERM` to the **process group**, then `SIGKILL`.
 The group, not the process: a hook that is a shell script has almost certainly

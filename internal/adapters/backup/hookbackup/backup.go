@@ -357,14 +357,17 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	}
 
 	if hasHook {
-		env := e.hookEnv(ports.PhaseBackup, dir)
-		env.Extra = map[string]string{
-			prefixed(e.installation.Product, "BACKUP_ID"):         id,
-			prefixed(e.installation.Product, "BACKUP_COMPONENTS"): joinComponents(components),
-			prefixed(e.installation.Product, "BACKUP_REASON"):     scope.Reason,
-		}
+		env := e.hookEnv(ports.PhaseBackup, dir, map[string]string{
+			"BACKUP_ID":         id,
+			"BACKUP_COMPONENTS": joinComponents(components),
+			"BACKUP_REASON":     scope.Reason,
+		})
 
-		outcome, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(60*time.Minute))
+		// The loader gives every operation the documented default, so the
+		// fallback only covers a manifest built in memory, and agrees with
+		// it. It was 60m here and 120m for a restore, which no loaded release
+		// ever got and which read as though the docs were wrong.
+		outcome, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(domain.DefaultOperationTimeout))
 		if err != nil {
 			return fail(domain.BackupError(err, "the backup hook failed").
 				WithHint("the product's backup hook reported a failure; " +
@@ -671,15 +674,25 @@ func recordArtifacts(dir string, artifacts []ports.HookArtifact) ([]ports.Compon
 			}
 		}
 
-		component := ports.ComponentDatabase
-		if a.Name != "" && !strings.Contains(strings.ToLower(a.Name), "db") {
-			component = ports.ComponentFiles
-		}
+		component := artifactComponent(a.Name)
 		out = append(out, ports.ComponentRecord{
 			Component: component, Path: rel, Size: info.Size(), SHA256: sum,
 		})
 	}
 	return out, nil
+}
+
+// artifactComponent is the component a hook's artifact is filed under: the
+// database when its name says so -- `database`, as the example bundle and the
+// docs name it, or `db`, as hooks did before -- or when it has no name, and
+// files otherwise. Only the label: a restore hands the hook every artifact
+// whichever it is, so a backup that filed its dump as files restores the same.
+func artifactComponent(name string) ports.Component {
+	name = strings.ToLower(name)
+	if name == "" || strings.Contains(name, "database") || strings.Contains(name, "db") {
+		return ports.ComponentDatabase
+	}
+	return ports.ComponentFiles
 }
 
 // largestComponent is the biggest single recorded file.
@@ -1057,6 +1070,12 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	}
 
 	spec, hasHook := e.release.Manifest.Operation(domain.OpRestore)
+	// Whichever part this is, and before the volumes part writes anything:
+	// the lifecycle layer refuses first, but a resume of a restore journaled
+	// before that refusal existed reaches here without it.
+	if err := manifest.CheckRestoreHook(opts.Components, e.release.Version(), hasHook); err != nil {
+		return err
+	}
 	volumes := manifest.VolumeRecords()
 
 	// A backup of nothing but volumes needs no restore hook, which is the
@@ -1064,6 +1083,15 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	if !hasHook && len(volumes) == 0 {
 		return domain.BackupError(domain.ErrUnsupported,
 			"this release declares no restore operation")
+	}
+
+	// The hook puts back the database and the files, so a restore that
+	// leaves both out does not run it: `--component volumes` ran it all the
+	// same, and it reloaded the database the operator had left out. Decided
+	// before staging, so the hook's part does not decrypt what nothing reads.
+	runHook := hasHook && opts.Part != ports.RestoreVolumes && ports.SelectsHookData(opts.Components)
+	if !runHook && opts.Part == ports.RestoreHook {
+		return nil
 	}
 
 	// The hook ABI is a published contract: a restore hook reads
@@ -1087,18 +1115,17 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 		}
 	}
 
-	if !hasHook || opts.Part == ports.RestoreVolumes {
+	if !runHook {
 		return nil
 	}
 
-	env := e.hookEnv(ports.PhaseRestore, staged)
-	env.Extra = map[string]string{
-		prefixed(e.installation.Product, "BACKUP_ID"):              manifest.ID,
-		prefixed(e.installation.Product, "BACKUP_RELEASE_VERSION"): manifest.ReleaseVersion.String(),
-		prefixed(e.installation.Product, "BACKUP_COMPONENTS"):      joinComponents(opts.Components),
-	}
+	env := e.hookEnv(ports.PhaseRestore, staged, map[string]string{
+		"BACKUP_ID":              manifest.ID,
+		"BACKUP_RELEASE_VERSION": manifest.ReleaseVersion.String(),
+		"BACKUP_COMPONENTS":      joinComponents(opts.Components),
+	})
 
-	if _, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(120*time.Minute)); err != nil {
+	if _, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(domain.DefaultOperationTimeout)); err != nil {
 		return domain.BackupError(err, "the restore hook failed").
 			WithHint("the system may be partially restored; run `morzer doctor` before retrying")
 	}
@@ -1395,8 +1422,14 @@ func (e *Engine) resolve(ref ports.BackupRef) (string, error) {
 	return dir, nil
 }
 
-func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string) ports.HookEnv {
-	return ports.HookEnv{
+// hookEnv is the environment of a backup or restore hook: the ABI's, the
+// runtime's variables, and the operation's own, named by suffix and added to
+// the runtime's rather than put in their place. Replacing them is how neither
+// hook was ever told `<PRODUCT>_COMPOSE_PROJECT`. The operation's take the
+// release's prefix, as every other variable does (#298), not the
+// installation's.
+func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, own map[string]string) ports.HookEnv {
+	env := ports.HookEnv{
 		Product:        e.installation.Product,
 		Namespace:      e.release.Name(),
 		InstallationID: e.installation.ID,
@@ -1411,6 +1444,13 @@ func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string) ports.HookEnv 
 		ConfigFile:     e.paths.ApplicationFile(),
 		Extra:          e.runtimeHookVars(),
 	}
+	if env.Extra == nil {
+		env.Extra = make(map[string]string, len(own))
+	}
+	for suffix, value := range own {
+		env.Extra[env.Var(suffix)] = value
+	}
+	return env
 }
 
 // runtimeHookVars asks the runtime for its half of the hook ABI.
@@ -1603,14 +1643,4 @@ func joinComponents(cs []ports.Component) string {
 		out[i] = string(c)
 	}
 	return strings.Join(out, ",")
-}
-
-// prefixed builds a product-namespaced environment variable name, matching the
-// hook ABI's convention.
-func prefixed(product, key string) string {
-	p := strings.ToUpper(strings.ReplaceAll(product, "-", "_"))
-	if p == "" {
-		p = "PRODUCT"
-	}
-	return p + "_" + key
 }

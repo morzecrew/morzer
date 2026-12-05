@@ -46,12 +46,15 @@ func newSecretCommand(app *App) *cobra.Command {
 }
 
 func newSecretListCommand(app *App) *cobra.Command {
-	return &cobra.Command{
+	var describe bool
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List secret names, fingerprints and metadata — never values",
 		Long: "Names, fingerprints, lengths and when each was last changed. Never a\n" +
 			"value: the fingerprint is a truncated hash, which is what lets two\n" +
 			"installations be compared without either of them printing a secret.\n\n" +
+			"--describe adds, beneath the table, what the installed release says\n" +
+			"about each secret listed. --json is the same either way.\n\n" +
 			"There is no flag that prints a value. `secret render` writes them to the\n" +
 			"tmpfs directory the product reads, and that is the only way out.",
 		Args: cobra.NoArgs,
@@ -60,10 +63,23 @@ func newSecretListCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
-			return app.render(metadata)
+			// --json is the listing alone, whichever was asked: the
+			// descriptions are in no secret listing's contract, and a
+			// release that cannot be read must not fail a script that
+			// never wanted them.
+			if !describe || app.json != nil {
+				return app.render(metadata)
+			}
+			schema, _, err := app.installedSecretSchema(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return app.render(views.DescribedSecrets{Secrets: metadata, Schema: schema})
 		},
 	}
+	cmd.Flags().BoolVar(&describe, "describe", false,
+		"show what the release says about each secret beneath the table")
+	return cmd
 }
 
 func newSecretSetCommand(app *App) *cobra.Command {

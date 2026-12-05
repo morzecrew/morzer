@@ -1,17 +1,20 @@
 package hookbackup
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/release"
 )
 
 // Two backups within the same second share a timestamp ID. The directory is
@@ -245,7 +248,7 @@ func TestBackupHooksGetTheRuntimesOwnVariables(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "myapp"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one")
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", nil)
 	if got := env.Extra["DEMO_COMPOSE_PROJECT"]; got != "myapp" {
 		t.Errorf("hook env carries %q, want the runtime's project namespaced for the product", got)
 	}
@@ -254,7 +257,7 @@ func TestBackupHooksGetTheRuntimesOwnVariables(t *testing.T) {
 		Paths:        domain.PathsUnder(t.TempDir(), "demo"),
 		Installation: domain.Installation{Product: "demo", ID: "inst_01"},
 	})
-	if len(quiet.hookEnv(ports.PhaseBackup, "/backups/one").Extra) != 0 {
+	if len(quiet.hookEnv(ports.PhaseBackup, "/backups/one", nil).Extra) != 0 {
 		t.Error("with no runtime wired there is nothing to supply, and nothing may be invented")
 	}
 }
@@ -267,7 +270,7 @@ func TestBackupHooksAreToldTheDomains(t *testing.T) {
 		Installation: domain.Installation{Product: "demo", ID: "inst_01", Domains: []string{"a.test", "b.test"}},
 	})
 
-	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one"))
+	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", nil))
 	if vars["DEMO_DOMAINS"] != "a.test,b.test" || vars["DEMO_URL"] != "https://a.test" {
 		t.Errorf("a restore hook is told %q and %q", vars["DEMO_DOMAINS"], vars["DEMO_URL"])
 	}
@@ -283,8 +286,11 @@ func TestBackupHooksReadTheReleasesPrefix(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "sandbox"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one")
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", map[string]string{"BACKUP_COMPONENTS": "volumes"})
 	vars := ports.HookEnvVars(env)
+	if vars["DEMO_BACKUP_COMPONENTS"] != "volumes" {
+		t.Errorf("the backup's own variables are %v, want them under the release's prefix", env.Extra)
+	}
 	if vars["DEMO_PRODUCT"] != "sandbox" {
 		t.Errorf("DEMO_PRODUCT is %q, want the installation's name", vars["DEMO_PRODUCT"])
 	}
@@ -306,6 +312,84 @@ type hookVarRuntime struct {
 
 func (r hookVarRuntime) HookVars(ports.RuntimeConfig) map[string]string {
 	return map[string]string{"COMPOSE_PROJECT": r.project}
+}
+
+// An artifact is the database when its name says so, in either spelling the
+// docs and the hooks in the wild use, or when it has no name; anything else is
+// files.
+func TestAnArtifactIsFiledByWhatItsNameSays(t *testing.T) {
+	dir := t.TempDir()
+	for name, want := range map[string]ports.Component{
+		"database":      ports.ComponentDatabase,
+		"Main-Database": ports.ComponentDatabase,
+		"db":            ports.ComponentDatabase,
+		"pgdb-dump":     ports.ComponentDatabase,
+		"":              ports.ComponentDatabase,
+		"files":         ports.ComponentFiles,
+		"uploads":       ports.ComponentFiles,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "artifact"), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		records, err := recordArtifacts(dir, []ports.HookArtifact{{Name: name, Path: "artifact"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if records[0].Component != want {
+			t.Errorf("an artifact named %q was filed as %s, want %s", name, records[0].Component, want)
+		}
+	}
+}
+
+// timedHooks records the timeout each hook was run with.
+type timedHooks map[string]time.Duration
+
+func (h timedHooks) Run(
+	_ context.Context, _ domain.Release, command []string, _ ports.HookEnv, timeout time.Duration,
+) (ports.HookOutcome, error) {
+	h[command[0]] = timeout
+	return ports.HookOutcome{}, nil
+}
+
+// The hook ABI says a hook's timeout is `operations.<name>.timeout`, default
+// 10m, and the manifest loader is what applies that default. The engine's own
+// fallbacks, 60m for a backup and 120m for a restore, never reached a release
+// that was loaded, and read as though they did.
+func TestBackupAndRestoreHooksGetTheDocumentedDefaultTimeout(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "testdata", "bundle", "manifest.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := strings.NewReplacer("    timeout: 60m\n", "", "    timeout: 120m\n", "").Replace(string(raw))
+	if strings.Contains(manifest, "timeout: 60m") || strings.Contains(manifest, "timeout: 120m") || manifest == string(raw) {
+		t.Fatal("the example manifest no longer declares the timeouts this removes")
+	}
+	m, err := release.ParseManifest([]byte(manifest), "manifest.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hooks := timedHooks{}
+	e := New(Config{
+		Hooks:        hooks,
+		Release:      domain.Release{Root: t.TempDir(), Manifest: m},
+		Installation: domain.Installation{Product: "demo", ID: "inst_01"},
+		Paths:        domain.PathsUnder(t.TempDir(), "demo"),
+		Recipients:   func(context.Context) ([]string, error) { return []string{"age1unused"}, nil },
+	})
+	ref, err := e.Create(context.Background(), ports.Scope{Components: []ports.Component{ports.ComponentDatabase}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Restore(context.Background(), ref, ports.RestoreOptions{TargetInstallationID: "inst_01"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, hook := range []string{"hooks/backup", "hooks/restore"} {
+		if got, ok := hooks[hook]; !ok || got != domain.DefaultOperationTimeout {
+			t.Errorf("%s ran with a timeout of %v, want the documented %v", hook, got, domain.DefaultOperationTimeout)
+		}
+	}
 }
 
 // roundTrip compresses and encrypts a file of size zero bytes, then stages it

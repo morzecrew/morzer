@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -280,6 +282,47 @@ func (m BackupManifest) CheckStorage(include func(Component) bool) error {
 				"has been read from the component. Restore another backup, or take a fresh one")
 	}
 	return nil
+}
+
+// SelectsHookData reports whether a restore of the selected components puts
+// back anything only a release's restore hook can: the database or the files.
+// An empty selection is everything.
+func SelectsHookData(selected []Component) bool {
+	return len(selected) == 0 ||
+		slices.Contains(selected, ComponentDatabase) || slices.Contains(selected, ComponentFiles)
+}
+
+// CheckRestoreHook refuses a restore of the selected components that needs a
+// restore hook the installed release does not declare.
+//
+// The backup's database and files are what its backup hook wrote, and only a
+// restore hook puts them back. Without one -- after a rollback to an older
+// release, say -- a restore put back the volumes, left the database as it was,
+// and reported success. declared is whether the release has the hook, and
+// version is the release's, for the refusal to name.
+func (m BackupManifest) CheckRestoreHook(selected []Component, version domain.Version, declared bool) error {
+	if declared || !SelectsHookData(selected) {
+		return nil
+	}
+	var held []string
+	for _, c := range m.Components {
+		if (c.Component == ComponentDatabase || c.Component == ComponentFiles) &&
+			!slices.Contains(held, string(c.Component)) {
+			held = append(held, string(c.Component))
+		}
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	noun := "component"
+	if len(held) > 1 {
+		noun = "components"
+	}
+	return domain.BackupError(domain.ErrUnsupported,
+		"backup %s holds the %s %s, which only a restore hook puts back, and release %s declares no restore operation",
+		m.ID, strings.Join(held, " and "), noun, version).
+		WithHint("restore under a release that declares a `restore` operation, or name what to " +
+			"restore with `--component`: `--component volumes` puts back the volumes alone")
 }
 
 // ComponentRecord is one part of a backup with its checksum.

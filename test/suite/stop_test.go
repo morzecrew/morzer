@@ -498,6 +498,151 @@ func TestABackupSinceTheStopWithoutTheProductsDataStillGoesStale(t *testing.T) {
 	}
 }
 
+// journal appends a finished operation of type and status, begun at.
+func journal(t *testing.T, h *harness, id string, typ domain.OperationType, status domain.OperationStatus, at time.Time) {
+	t.Helper()
+	require.NoError(t, h.Deps.State.AppendOperation(context.Background(), domain.OperationRecord{
+		SchemaVersion: domain.OperationSchemaVersion, ID: id, Type: typ, Status: status,
+		StartedAt: domain.NewTime(at), FinishedAt: domain.NewTime(at.Add(time.Minute)),
+	}))
+}
+
+// unreadableJournal is a state store whose journal cannot be read.
+type unreadableJournal struct{ ports.StateStore }
+
+func (unreadableJournal) Operations(context.Context, ports.Filter) ([]domain.OperationRecord, error) {
+	return nil, domain.InstallationError(nil, "the journal is not valid JSON")
+}
+
+// A `start` that fails at its health checks leaves the services it started
+// running and the stop recorded, so a backup from before it no longer holds the
+// product: what ran since is in no backup. It ages into the warning again, and
+// a `stop` that succeeds after the failed start is what makes a backup taken
+// after it count. A start from before the stop -- an earlier stop's -- is not
+// one of these.
+func TestAFailedStartEndsWhatABackupHolds(t *testing.T) {
+	const hour = time.Hour
+	for _, tc := range []struct {
+		name   string
+		backup time.Duration // after the stop
+		// journal adds operations, timed from the stop
+		journal func(t *testing.T, h *harness, stop time.Time)
+		current bool
+		// remedy names `morzer stop` while a failed start may have left
+		// services running
+		stopFirst bool
+	}{
+		{"a backup before the failed start", hour, failedStart, false, true},
+		{"a backup after it, services still up", 3 * hour, failedStart, false, true},
+		{"a backup between it and a stop again", 3 * hour, failedStartRestopped(domain.StatusSucceeded), false, false},
+		{"a backup after the stop again", 5 * hour, failedStartRestopped(domain.StatusSucceeded), true, false},
+		{"a backup after a stop again that failed", 5 * hour, failedStartRestopped(domain.StatusFailed), false, true},
+		{"a start from before the stop", hour, func(t *testing.T, h *harness, stop time.Time) {
+			journal(t, h, "op_start0", domain.OpTypeStart, domain.StatusSucceeded, stop.Add(-48*hour))
+			journal(t, h, "op_stop", domain.OpTypeStop, domain.StatusSucceeded, stop)
+		}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := stoppedAgo(t, tc.backup, fullBackup...)
+			ctx := context.Background()
+			inst, err := h.Deps.State.LoadInstallation(ctx)
+			require.NoError(t, err)
+			tc.journal(t, h, inst.Stopped.At.Time)
+
+			report, err := ops.Doctor(ctx, h.Deps)
+			require.NoError(t, err)
+			got := findResult(t, report, "backup.freshness")
+			status, err := ops.GetStatus(ctx, h.Deps)
+			require.NoError(t, err)
+			if tc.current {
+				assert.Equal(t, string(events.CheckOK), got.Status, "%s", got.Message)
+				assert.Contains(t, got.Message, "taken since the stop")
+				assert.Empty(t, status.Problems)
+				return
+			}
+			assert.Equal(t, string(events.CheckWarn), got.Status,
+				"a backup the services may have written past silenced the check: %s", got.Message)
+			assert.NotEmpty(t, status.Problems, "status called the backup current")
+			if tc.stopFirst {
+				assert.Contains(t, got.Remedy, "run `morzer stop`, then `morzer backup`",
+					"a backup alone cannot settle it while a failed start may have left services running")
+			} else {
+				assert.NotContains(t, got.Remedy, "morzer stop", "stopped again, a backup is the remedy")
+			}
+		})
+	}
+
+	t.Run("a journal that cannot be read", func(t *testing.T) {
+		h := stoppedAgo(t, hour, fullBackup...)
+		h.Deps.State = unreadableJournal{h.Deps.State}
+		report, err := ops.Doctor(context.Background(), h.Deps)
+		require.NoError(t, err)
+		got := findResult(t, report, "backup.freshness")
+		assert.Equal(t, string(events.CheckWarn), got.Status, "%s", got.Message)
+	})
+}
+
+func failedStart(t *testing.T, h *harness, stop time.Time) {
+	journal(t, h, "op_stop", domain.OpTypeStop, domain.StatusSucceeded, stop)
+	journal(t, h, "op_start", domain.OpTypeStart, domain.StatusFailed, stop.Add(2*time.Hour))
+}
+
+func failedStartRestopped(status domain.OperationStatus) func(*testing.T, *harness, time.Time) {
+	return func(t *testing.T, h *harness, stop time.Time) {
+		failedStart(t, h, stop)
+		journal(t, h, "op_stop2", domain.OpTypeStop, status, stop.Add(4*time.Hour))
+	}
+}
+
+// The same through the operations themselves: a stop, a backup, a start that
+// fails at Up, a stop again, and a backup after it. On the clock production
+// leaves them, the wall clock, which the engine journals with and the stop
+// record is stamped from; only doctor's reading is moved a month on, where
+// every backup here is past the threshold. A second apart, as both clocks
+// keep whole seconds.
+func TestAFailedStartEndsWhatABackupHoldsThroughTheOperations(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	h.Deps.Now, h.Backup.Now = nil, time.Now
+	ctx := context.Background()
+	step := func() { time.Sleep(1100 * time.Millisecond) }
+	freshness := func() string {
+		t.Helper()
+		h.Deps.Now = func() time.Time { return time.Now().Add(30 * 24 * time.Hour) }
+		defer func() { h.Deps.Now = nil }()
+		report, err := ops.Doctor(ctx, h.Deps)
+		require.NoError(t, err)
+		return findResult(t, report, "backup.freshness").Status
+	}
+
+	_, err := ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	step()
+	_, err = ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	require.Equal(t, string(events.CheckOK), freshness(), "a backup since the stop was not current")
+
+	step()
+	h.Runtime.Fail = map[string]error{"Up": domain.RuntimeError(nil, "the daemon refused")}
+	_, err = ops.Start(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Runtime.Fail = nil
+	require.NotNil(t, h.stopRecord(), "a failed start cleared the stop")
+	assert.Equal(t, string(events.CheckWarn), freshness(), "a backup from before a failed start was current")
+
+	step()
+	_, err = ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, string(events.CheckWarn), freshness(), "a backup from before the stop again was current")
+
+	step()
+	_, err = ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	assert.Equal(t, string(events.CheckOK), freshness(), "a backup after the stop again was not current")
+}
+
 // recoverableUpdate makes the channel's 1.3.0 one the unattended gate may
 // install, as TestAnUnattendedTickInstallsWhatDeclaresItselfRecoverable does.
 func recoverableUpdate(t *testing.T, dir string) {
