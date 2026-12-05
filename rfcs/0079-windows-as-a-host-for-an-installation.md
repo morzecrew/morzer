@@ -356,9 +356,12 @@ Administrators and SYSTEM can create (decision 13).
   LOCKFILE_FAIL_IMMEDIATELY` on the same lock files. A directory lock takes a
   lock file inside the directory, since a directory handle cannot be locked.
   The owner record is unchanged.
-- **A process's start time** is `GetProcessTimes`' creation time, and
-  liveness is `OpenProcess` with `GetExitCodeProcess` not `STILL_ACTIVE`, in
-  place of `kill(pid, 0)`.
+- **A process's start time** is `GetProcessTimes`' creation time, and a
+  process is live when `GetExitCodeProcess` on the handle `OpenProcess`
+  returns gives `STILL_ACTIVE`, or when `OpenProcess` is denied access, as
+  `EPERM` counts as live today, in place of `kill(pid, 0)`. The file lock
+  stays what excludes; liveness only judges the owner record a reader reports
+  (`lock.go:282-286`, `:313-314`).
 - **Atomic replace.** `os.Rename` is `MoveFileEx` with
   `MOVEFILE_REPLACE_EXISTING` on Windows, which replaces a file that no
   process holds open without sharing delete. S2 measures what happens when a
