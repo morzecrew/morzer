@@ -445,3 +445,42 @@ func TestASignaturePastTheBoundMakesTheStatementUnreadable(t *testing.T) {
 		})
 	}
 }
+
+// A signature that is there and cannot be read is unreadable, never unsigned
+// and never read past the bound: a link to nothing, and a file whose size the
+// stat understates -- procfs reports none for megabytes -- which a bound
+// resting on the stat alone reads whole.
+func TestASignatureThatCannotBeReadIsNeitherUnsignedNorReadWhole(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plant func(t *testing.T, path string)
+		want  string
+	}{
+		"a file larger than its size says": {func(t *testing.T, path string) {
+			if f, err := os.Open("/proc/kallsyms"); err != nil {
+				t.Skip("no /proc/kallsyms to stand in for a file larger than its size says")
+			} else {
+				_ = f.Close()
+			}
+			require.NoError(t, os.Symlink("/proc/kallsyms", path))
+		}, "past the 65536"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := verifyHarness(t)
+			attested(t, h)
+			files := statementsOnDisk(t, h)
+			require.Len(t, files, 1)
+			sig := files[0] + ".minisig"
+			require.NoError(t, os.Remove(sig))
+			tc.plant(t, sig)
+
+			report, err := ops.AttestVerify(context.Background(), h.Deps, ops.VerifyOptions{})
+			require.NoError(t, err)
+			require.Len(t, report.Statements, 1)
+			got := report.Statements[0]
+			assert.Contains(t, got.Unreadable, sig)
+			assert.Contains(t, got.Unreadable, tc.want)
+			assert.Empty(t, got.Signature.Outcome)
+			assert.Equal(t, 1, report.Problems())
+		})
+	}
+}
