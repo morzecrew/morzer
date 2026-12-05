@@ -259,6 +259,20 @@ target has not answered for three intervals. A target that withholds your
 documents can do nothing else, and that warning is how you see it. Publish
 before `expires_at`.
 
+## Updating morzer on the authority and the machines
+
+Update the manager you publish and read the fleet with first. Its documents
+then say which fleet row schema it reads, and a machine that has applied one
+writes its row in that schema even after its own manager moves to a newer one.
+The authority keeps reading the row and publishing to the machine until the
+machine uses a field the authority's schema lacks. Then `doctor` on the machine
+warns at `sync.fleet-schema` and names the field, and the authority needs
+updating. See [the authority's schema](../reference/fleet.md#the-authoritys-schema).
+
+A machine updated before it applied such a document writes its newest schema.
+An authority on an older manager shows that row as written by a newer manager,
+and publishes the machine nothing until the authority is updated too.
+
 ## After rebuilding a machine
 
 A machine rebuilt with `installation import` keeps its id and the serial it

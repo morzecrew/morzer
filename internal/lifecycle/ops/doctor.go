@@ -245,6 +245,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkSync(inst),
 		d.checkSyncHint(inst),
 		d.checkSyncRelease(inst),
+		checkFleetSchema(inst),
 	)
 	if inst.Sync.Git() {
 		checks = append(checks, d.checkSyncRepository(inst))
@@ -972,6 +973,26 @@ func (d *Deps) checkSyncRelease(inst domain.Installation) preflight.Check {
 				}
 			}
 			return preflight.OK("document %d: %s", r.Serial, r.Describe())
+		},
+	}
+}
+
+// checkFleetSchema reports a row written in a newer schema than the authority
+// reads, which it then shows as written by a newer manager and publishes no
+// document to (#551).
+func checkFleetSchema(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "sync.fleet-schema",
+		Category:    preflight.CategoryConfig,
+		Description: "the fleet row is in a schema the authority reads",
+		Run: func(context.Context) events.CheckResult {
+			s := inst.FleetRowSchema()
+			if len(s.Needs) > 0 {
+				return preflight.Warn("update the manager the authority publishes with; until then it shows "+
+					"this machine's row as written by a newer manager and publishes it no document",
+					"the fleet row is in %s", s.Describe())
+			}
+			return preflight.OK("the fleet row is in %s", s.Describe())
 		},
 	}
 }
@@ -2463,10 +2484,18 @@ func (d *Deps) checkLastBackup(inst domain.Installation) preflight.Check {
 			age := d.now().Sub(latest.At.Time)
 			stale := inst.Policy.StaleBackupAfter.Or(domain.DefaultStaleBackupAfter)
 
+			if age > stale && inst.BackupSinceStop(latest.At) {
+				return preflight.OK("%s, %s old, taken since the stop: the backup timer skips a "+
+					"stopped product until `morzer start`", latest.ID, age.Round(time.Hour))
+			}
 			if age > stale {
-				return preflight.Warn(
-					"run `morzer backup`, and check that the backup timer is active "+
-						"(`"+d.systemctl()+" list-timers`)",
+				remedy := "run `morzer backup`, and check that the backup timer is active " +
+					"(`" + d.systemctl() + " list-timers`)"
+				if inst.Stopped != nil {
+					remedy = "run `morzer backup`: the backup timer skips a stopped product, " +
+						"and one taken now holds it as it was stopped"
+				}
+				return preflight.Warn(remedy,
 					"the most recent backup is %s old (threshold %s)",
 					age.Round(time.Hour), stale)
 			}

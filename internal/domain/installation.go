@@ -144,7 +144,11 @@ import (
 // also carries `policy.fleet_interval` and its bounds, `sync.allow_intervals`
 // and its bounds, `sync.intervals` and `sync.units_pending` (RFC 0070
 // decision 21); one release's fields share its bump.
-const InstallationSchemaVersion = 27
+// Bumped to 28 for `sync.applied.fleet_schema` (#551), for the write path, as
+// every field added to the state has been. An older manager would drop it on
+// its next write, and the row would be written in the newest fleet schema until
+// the authority's next document.
+const InstallationSchemaVersion = 28
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -514,6 +518,18 @@ func (s Stop) Describe() string {
 		line += ": " + s.Reason
 	}
 	return line
+}
+
+// BackupSinceStop reports whether a backup taken at at holds the product as the
+// operator's stop left it: stopped, at a known time, and taken at or after it.
+// Its age is then not staleness, because the backup timer skips a stopped
+// product (RFC 0040 decision 4) and the services it captures have not run since.
+// Anything else -- no stop, a stop with no time, a backup before it -- is false.
+//
+// ponytail: a `config set` or `secret set` stored during the stop is newer than
+// the backup and not counted; compare with the state's last write if it matters.
+func (i Installation) BackupSinceStop(at Time) bool {
+	return i.Stopped != nil && !i.Stopped.At.IsZero() && !at.Before(i.Stopped.At.Time)
 }
 
 // UpdateConfig is the operator's arrangement for learning about releases.

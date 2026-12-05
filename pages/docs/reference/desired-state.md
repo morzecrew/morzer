@@ -38,7 +38,8 @@ Below the envelope it is a [change document](parameters.md#several-names-in-one-
 read by the same rules: `settings`, `parameters`, `secrets` and `unset`, each
 optional, names not mentioned untouched. It may also carry
 [`release`](#naming-the-release), and [`sync` and `fleet`](#setting-the-intervals),
-which a local change document never does. Every envelope field is required:
+which a local change document never does. Every envelope field but
+`fleet_schema` is required:
 
 | Field | What it is |
 | --- | --- |
@@ -47,6 +48,7 @@ which a local change document never does. Every envelope field is required:
 | `product`, `installation` | which installation it is for; both must match the machine and the signature |
 | `serial` | a positive whole number, greater than the last one applied; a timestamp in milliseconds works |
 | `issued_at`, `expires_at` | RFC 3339 times; a document is refused at or after `expires_at`, which must be after `issued_at` |
+| `fleet_schema` | the newest [fleet row schema](fleet.md#the-authoritys-schema) the authority's manager reads, a positive whole number; the machine writes its row in it while nothing in the row needs a newer one. Optional: without it the machine writes its newest. A manager of 0.22.0 or before refuses a document carrying it whole, as `invalid` |
 
 **Each document is cumulative.** It carries every value the authority manages
 for the installation, every time. A machine applies only the newest document it
@@ -495,10 +497,14 @@ Prints the target, the authority's key id, each interval in force and, once
 with any bound it was held to. Then the last document
 applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
-applied document named, with a refusal's full text. Its JSON carries
-`intervals_in_force`, each with `name`, `value`, `source`, `serial` and `bound`,
-`intervals`, the row's block, and `units_pending` while the timers wait to be
-rewritten for them.
+applied document named, with a refusal's full text. Once the applied document
+stated `fleet_schema`, a `fleet row:` line says which schema the row is written
+in and, when that is newer than the authority reads, a line under it names each
+field that needs it. Its JSON carries `intervals_in_force`, each with `name`,
+`value`, `source`, `serial` and `bound`, `intervals`, the row's block,
+`units_pending` while the timers wait to be rewritten for them, and
+`fleet_row`, with `authority`, `written` and `needs`, each a `field` and its
+`schema`.
 
 ## The authority's commands
 
@@ -535,7 +541,10 @@ In order:
 4. Reads the installation's fleet row, and refuses one that does not verify
    against the roster's key.
 5. Stamps the envelope: the serial, the issue time, and the expiry, at least a
-   minute later.
+   minute later, and `fleet_schema`, the newest row schema it reads, when the
+   row shows a manager later than 0.22.0. One of 0.22.0 or before, or a
+   development build, would refuse the field, so its document goes without
+   it. `--json` carries the `fleet_schema` stated.
 6. Encrypts the whole document to the row's `age_recipient`, and to any
    `--recipient`. It refuses a ciphertext over 1 MiB, the most a machine
    reads.
@@ -677,7 +686,7 @@ a fact, and a task that prints a credential sends it to the authority.
 | [Statement](attestations.md) | a `desired_state` block naming the document's serial, ciphertext digest and the authority's key id, on the configuration's statement and on the statement of an update the document named |
 | [Notifications](../operating/notifications.md#what-is-sent) | `sync.refused` once per refused document, `sync.expired` when a cycle first finds the document in force expired |
 | `config list`, `status --json` | the pending values, with the release they were checked against, and their names |
-| `doctor` | `system.units` warns while the timers wait to be rewritten for a document's intervals; `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three; `sync.release` warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document |
+| `doctor` | `system.units` warns while the timers wait to be rewritten for a document's intervals; `sync.authority` warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; `sync.hint` warns when the hint has not been readable for more than three; `sync.release` warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document; `sync.fleet-schema` warns while the row is in a newer schema than the applied document says the authority reads, and names the fields that need it |
 | Supervisor | `<product>-sync.timer` and `<product>-sync.service` while `sync.enabled` is on, every `sync.interval` in force after the last tick, or every `sync.hint_interval` in force with a hint when it is shorter, with up to a third of it as spread |
 
 ## A local change to a managed name

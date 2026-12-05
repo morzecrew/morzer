@@ -241,3 +241,49 @@ func TestTheMetricsUnitCarriesItsDirectory(t *testing.T) {
 	_, err = BuildUnits(base)
 	assert.Error(t, err, "a directory with a space was written into ExecStart")
 }
+
+// The backup timer's run is told by the control group systemd puts a service's
+// processes in, named for the unit; an operator's shell is in a session scope.
+// The v2 user line is what `systemd-run --user --unit=demo-backup.service`
+// printed for /proc/self/cgroup.
+func TestRunsAsBackupUnitReadsTheUnitsControlGroup(t *testing.T) {
+	s := New(nil)
+	for _, tc := range []struct {
+		name, cgroup string
+		want         bool
+	}{
+		{"v2 system unit", "0::/system.slice/demo-backup.service\n", true},
+		{"v2 user unit", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/demo-backup.service\n", true},
+		{"v1, one line per hierarchy", "12:pids:/system.slice/demo-backup.service\n1:name=systemd:/system.slice/demo-backup.service\n", true},
+		{"an operator's shell", "0::/user.slice/user-1000.slice/session-37.scope\n", false},
+		{"the product's update unit", "0::/system.slice/demo-update.service\n", false},
+		{"another product ending in the name", "0::/system.slice/x-demo-backup.service\n", false},
+		{"a container's root", "0::/\n", false},
+		// systemd puts the run in the unit's own group; a group below it
+		// is a delegation this unit never asks for, so not placed.
+		{"a group below the unit's", "0::/system.slice/demo-backup.service/payload\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "cgroup")
+			require.NoError(t, os.WriteFile(path, []byte(tc.cgroup), 0o600))
+			setCgroupFile(t, path)
+			assert.Equal(t, tc.want, s.RunsAsBackupUnit("demo"))
+		})
+	}
+
+	setCgroupFile(t, filepath.Join(t.TempDir(), "absent"))
+	assert.False(t, s.RunsAsBackupUnit("demo"), "a file it cannot read placed the run in the unit")
+}
+
+// The file production reads, unset: `go test` runs in no product's backup unit.
+func TestRunsAsBackupUnitReadsThisProcessesControlGroups(t *testing.T) {
+	assert.Equal(t, "/proc/self/cgroup", cgroupFile)
+	assert.False(t, New(nil).RunsAsBackupUnit("demo"))
+}
+
+func setCgroupFile(t *testing.T, path string) {
+	t.Helper()
+	saved := cgroupFile
+	cgroupFile = path
+	t.Cleanup(func() { cgroupFile = saved })
+}

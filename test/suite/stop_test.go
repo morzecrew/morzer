@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,6 +17,7 @@ import (
 	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // RFC 0040: `morzer stop` keeps a product down across a reboot and an
@@ -273,6 +275,175 @@ func TestTheScheduledBackupIsSkippedWhileStoppedAndAnExplicitOneRuns(t *testing.
 	after, err = h.Backup.List(ctx)
 	require.NoError(t, err)
 	assert.Len(t, after, len(before)+1, "an operator's backup did not run while stopped")
+}
+
+// inBackupUnit is a supervisor that places this process in the product's backup
+// unit, as systemd's does for the timer's run whatever its command line says.
+type inBackupUnit struct {
+	*fakes.Supervisor
+	in    bool
+	asked string
+}
+
+func (s *inBackupUnit) RunsAsBackupUnit(product string) bool {
+	s.asked = product
+	return s.in
+}
+
+func runInBackupUnit(h *harness, in bool) *inBackupUnit {
+	s := &inBackupUnit{Supervisor: h.Supervisor, in: in}
+	h.Deps.Supervisor = s
+	return s
+}
+
+func backupRecords(t *testing.T, h *harness) int {
+	t.Helper()
+	recs, err := h.Deps.State.Operations(context.Background(), ports.Filter{})
+	require.NoError(t, err)
+	n := 0
+	for _, rec := range recs {
+		if rec.Type == domain.OpTypeBackup {
+			n++
+		}
+	}
+	return n
+}
+
+// The bug: a stopped installation listed a backup every night after its stop,
+// each the size of the last. Its backup unit was written before `--unattended`
+// existed, so the timer's run reached Backup as an operator's `backup --yes`
+// does, and nothing rewrote the unit: RFC 0040 row 13 expected `apply` or
+// `start` to, and neither does. The unit the process runs in tells them apart.
+func TestATimerRunFromAUnitWithoutTheFlagIsSkippedWhileStopped(t *testing.T) {
+	h := stoppedHarness(t)
+	ctx := context.Background()
+	// The state the report showed: stopped, with a backup taken since.
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	unit := runInBackupUnit(h, true)
+	backups, records := countBackups(t, h), backupRecords(t, h)
+
+	// What `backup --yes --plain --log-format json` builds: no Unattended.
+	res, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{
+		Reason: "manual", Verify: true, Prune: true, Push: true, PruneRemote: true,
+	})
+	require.NoError(t, err, "a skipped scheduled backup must exit 0")
+	assert.Contains(t, res.Summary, "scheduled backup skipped",
+		"the timer's run was taken for an operator's: %s", res.Summary)
+	assert.Equal(t, backups, countBackups(t, h), "another backup of a stopped product, identical to the last")
+	assert.Equal(t, records, backupRecords(t, h), "the skip journaled a backup record")
+	assert.True(t, stamped(h, domain.StampBackup), "the skip did not stamp as the timer's run")
+	assert.Equal(t, "demo", unit.asked, "the unit was asked about another product")
+}
+
+// The first run after a stop is skipped too: decision 4 skips the timer's run
+// while stopped, and a backup that needs a stopped service's hook would fail.
+func TestATimerRunFromAUnitWithoutTheFlagIsSkippedOnTheFirstNightOfAStop(t *testing.T) {
+	h := stoppedHarness(t)
+	runInBackupUnit(h, true)
+	backups := countBackups(t, h)
+
+	res, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "scheduled backup skipped")
+	assert.Equal(t, backups, countBackups(t, h))
+}
+
+// An operator's `morzer backup` runs in their shell, never in the unit, and
+// runs while stopped (decision 4).
+func TestAnOperatorsBackupOutsideTheUnitRunsWhileStopped(t *testing.T) {
+	h := stoppedHarness(t)
+	runInBackupUnit(h, false)
+	backups := countBackups(t, h)
+
+	res, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "created", "an operator's backup was skipped while stopped")
+	assert.Equal(t, backups+1, countBackups(t, h))
+	assert.False(t, stamped(h, domain.StampBackup), "an operator's backup stamped as the timer's run")
+}
+
+// Services down without a stop record -- a crash, a failed apply -- are not
+// the operator's stop, so the unit's run backs up, as the timer's.
+func TestATimerRunFromAUnitWithoutTheFlagBacksUpWhatNobodyStopped(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	for name, svc := range h.Runtime.Services {
+		svc.State, svc.ExitCode = "exited", 1
+		h.Runtime.Services[name] = svc
+	}
+	runInBackupUnit(h, true)
+	backups := countBackups(t, h)
+
+	res, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "created", "a product nobody stopped was not backed up")
+	assert.Equal(t, backups+1, countBackups(t, h))
+	assert.True(t, stamped(h, domain.StampBackup), "the unit's run was not taken for the timer's")
+}
+
+// stoppedAgo is a stopped installation whose stop was 30 days ago and whose
+// only backup was taken at the offset given from it.
+func stoppedAgo(t *testing.T, sinceStop time.Duration) *harness {
+	t.Helper()
+	h := newHarness(t)
+	inst := h.install()
+	ctx := context.Background()
+	stop := h.Deps.Now().Add(-30 * 24 * time.Hour)
+	inst.Stopped = &domain.Stop{At: domain.NewTime(stop), OperationID: "op_stop"}
+	inst.Policy.StaleBackupAfter = 0
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+	h.Deps.Backup = backupsOfSize{Backup: h.Backup, refs: []ports.BackupRef{{
+		ID: "backup-1", At: domain.NewTime(stop.Add(sinceStop)), Size: 1024,
+	}}}
+	return h
+}
+
+// A backup taken at or after the stop holds the product as it was stopped, and
+// the timer skips it from then on, so its age is not staleness: `doctor` and
+// `status` would otherwise warn on every run of a long stop.
+func TestABackupTakenSinceTheStopIsNotStale(t *testing.T) {
+	for name, since := range map[string]time.Duration{"after": time.Hour, "at": 0} {
+		t.Run(name, func(t *testing.T) {
+			h := stoppedAgo(t, since)
+			ctx := context.Background()
+
+			report, err := ops.Doctor(ctx, h.Deps)
+			require.NoError(t, err)
+			got := findResult(t, report, "backup.freshness")
+			assert.Equal(t, string(events.CheckOK), got.Status, "%s", got.Message)
+			assert.Contains(t, got.Message, "taken since the stop",
+				"the check went quiet without saying why, which reads as a fresh backup")
+
+			status, err := ops.GetStatus(ctx, h.Deps)
+			require.NoError(t, err)
+			require.NotNil(t, status.LastBackup, "the age is a fact, and still reported")
+			for _, p := range status.Problems {
+				assert.NotContains(t, p, "most recent backup")
+			}
+		})
+	}
+}
+
+// A backup from before the stop misses whatever ran between it and the stop,
+// so it still ages into a warning -- whose remedy is a backup by hand, since
+// the timer skips a stopped product.
+func TestABackupFromBeforeTheStopStillGoesStale(t *testing.T) {
+	h := stoppedAgo(t, -time.Second)
+	ctx := context.Background()
+
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	got := findResult(t, report, "backup.freshness")
+	assert.Equal(t, string(events.CheckWarn), got.Status, "%s", got.Message)
+	assert.Contains(t, got.Remedy, "skips a stopped product")
+	assert.NotContains(t, got.Remedy, "list-timers", "the timer is skipping on purpose")
+
+	status, err := ops.GetStatus(ctx, h.Deps)
+	require.NoError(t, err)
+	assert.Contains(t, status.Problems, "the most recent backup is 720h0m0s old")
 }
 
 // recoverableUpdate makes the channel's 1.3.0 one the unattended gate may

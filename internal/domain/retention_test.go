@@ -2,6 +2,7 @@ package domain
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,4 +17,17 @@ func TestAnInstallationRefusesANegativeAttestationCount(t *testing.T) {
 	err := inst.Validate()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "policy.retain_attestations")
+}
+
+// Only a backup taken at or after a stop with a known time holds the product as
+// the stop left it; every other case leaves the backup's age to judge.
+func TestABackupHoldsTheStopOnlyFromTheStopOn(t *testing.T) {
+	stop := NewTime(time.Date(2026, 11, 1, 18, 52, 51, 0, time.UTC))
+	stopped := Installation{Stopped: &Stop{At: stop}}
+
+	assert.True(t, stopped.BackupSinceStop(NewTime(stop.Add(time.Hour))), "after")
+	assert.True(t, stopped.BackupSinceStop(stop), "at")
+	assert.False(t, stopped.BackupSinceStop(NewTime(stop.Add(-time.Second))), "before")
+	assert.False(t, Installation{}.BackupSinceStop(stop), "nobody stopped it")
+	assert.False(t, Installation{Stopped: &Stop{}}.BackupSinceStop(stop), "a stop with no time")
 }
