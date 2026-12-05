@@ -37,8 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publish. A run of a service the configuration starts no longer reads the
   configuration twice more after it ends, since it can have left no job to
   remove: a task on such a service runs docker 5 times instead of 7. A run
-  of a service behind a profile reads what it starts once instead of twice,
-  and no longer reads the whole configuration again (#575).
+  of a service behind a profile no longer reads the whole configuration
+  again, and one that re-creates a lost image mount reads what it starts
+  once instead of twice (#575).
 
 - **`config list` is its table, and `--describe` adds what the release says
   about each parameter.** The paragraph it printed beneath the table for every
