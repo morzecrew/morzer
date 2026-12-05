@@ -343,7 +343,11 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 			"BACKUP_REASON":     scope.Reason,
 		})
 
-		outcome, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(60*time.Minute))
+		// The loader gives every operation the documented default, so the
+		// fallback only covers a manifest built in memory, and agrees with
+		// it. It was 60m here and 120m for a restore, which no loaded release
+		// ever got and which read as though the docs were wrong.
+		outcome, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(domain.DefaultOperationTimeout))
 		if err != nil {
 			return fail(domain.BackupError(err, "the backup hook failed").
 				WithHint("the product's backup hook reported a failure; " +
@@ -1020,7 +1024,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 		"BACKUP_COMPONENTS":      joinComponents(opts.Components),
 	})
 
-	if _, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(120*time.Minute)); err != nil {
+	if _, err := e.hooks.Run(ctx, e.release, spec.Command, env, spec.Timeout.Or(domain.DefaultOperationTimeout)); err != nil {
 		return domain.BackupError(err, "the restore hook failed").
 			WithHint("the system may be partially restored; run `morzer doctor` before retrying")
 	}

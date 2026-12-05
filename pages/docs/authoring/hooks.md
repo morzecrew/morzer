@@ -162,8 +162,9 @@ render — rather than something that is true whenever the process started.
 
 ## Timeouts and signals
 
-Timeouts come from your manifest. On expiry the manager sends `SIGTERM` to the
-**process group**, then `SIGKILL`.
+Timeouts come from your manifest, and default to `10m`, a backup's and a
+restore's too: declare a longer one for a dump that needs it. On expiry the
+manager sends `SIGTERM` to the **process group**, then `SIGKILL`.
 
 The group, not the process, and that matters to you: a shell script has almost
 certainly started children, and signalling only the shell would leave them

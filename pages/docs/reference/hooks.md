@@ -297,7 +297,9 @@ descriptor, or failing that the last few lines of stderr, then stdout.
 
 ## Timeouts
 
-Timeouts come from the manifest — `operations.<name>.timeout`, default `10m`.
+Timeouts come from the manifest — `operations.<name>.timeout`, default `10m`
+for every operation, `backup` and `restore` included. A dump of a large
+database takes longer: declare its timeout.
 
 On expiry the manager sends `SIGTERM` to the **process group**, then `SIGKILL`.
 The group, not the process: a hook that is a shell script has almost certainly
