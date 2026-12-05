@@ -343,7 +343,8 @@ func TestDoctorWarnsWhenTheNextBackupWillNotFitEvenThoughRetentionIsFull(t *test
 func seedManifests(t *testing.T, h *harness, keep int, backups ...[]ports.ComponentRecord) {
 	t.Helper()
 	seedBackups(t, h, keep)
-	fake := h.Deps.Backup.(backupsOfSize)
+	fake, ok := h.Deps.Backup.(backupsOfSize)
+	require.True(t, ok, "seedBackups did not install its fake")
 	fake.manifests = map[string]ports.BackupManifest{}
 	for i, components := range backups {
 		id := "backup-" + string(rune('a'+i))

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -519,6 +520,19 @@ func TestASchemaFourBackupStillRestores(t *testing.T) {
 	}), "a backup taken before compression could not be restored")
 
 	assert.Equal(t, "3", pg.rowCount(t))
+}
+
+// recipientOf is the public key of the age identity at path.
+func recipientOf(t *testing.T, path string) string {
+	t.Helper()
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	identities, err := age.ParseIdentities(f)
+	require.NoError(t, err)
+	x25519, ok := identities[0].(*age.X25519Identity)
+	require.True(t, ok, "the identity at %s is not an X25519 one", path)
+	return x25519.Recipient().String()
 }
 
 // downgradeToSchemaOne decrypts a backup in place and rewrites its manifest,
