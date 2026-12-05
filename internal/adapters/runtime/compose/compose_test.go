@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -970,6 +971,64 @@ func TestARunThatKeepsItsContainerRemovesNothing(t *testing.T) {
 	res, err := r.RunOneShot(context.Background(), cfg(), "reset", ports.RunOptions{Remove: true})
 	if err != nil || res.ExitCode != 0 {
 		t.Errorf("a cleanup that failed changed the run's result: %v, exit %d", err, res.ExitCode)
+	}
+}
+
+// configCalls is how many `compose config` the runner was asked for.
+func configCalls(runner *fakes.Scripted) int {
+	n := 0
+	for _, c := range runner.Calls() {
+		if slices.Contains(c.Argv, "config") {
+			n++
+		}
+	}
+	return n
+}
+
+// What a run starts is read once, whether the image mounts a reboot took away
+// need it as well as the cleanup, and a caller that knows what the
+// configuration starts is not asked it again (#575).
+func TestARunReadsWhatItStartsOnce(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnOutput("ps --all --quiet", "a1\n").
+		OnOutput("inspect", "job\tFalse\tfalse\timage \n").
+		OnOutput("config --format json reset", `{"services":{"reset":{},"job":{},"db":{}}}`).
+		OnOutput("ps --all --format json", `{"Name":"demo-job-1","Service":"job","State":"exited","ExitCode":0}`)
+
+	_, err := r.RunOneShot(context.Background(), cfg(), "reset", ports.RunOptions{Remove: true, Started: []string{"db", "web"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := configCalls(runner); n != 1 {
+		t.Errorf("compose config ran %d times, want once:\n%s", n, runner.CommandLines())
+	}
+	if !runner.Ran("--no-start --force-recreate --no-deps job") || !runner.Ran("docker rm demo-job-1") {
+		t.Errorf("the one read did not serve the re-create and the cleanup both:\n%s", runner.CommandLines())
+	}
+}
+
+// A run of a service the configuration starts starts nothing it does not, so
+// it leaves no job and nothing is read to look for one.
+func TestARunOfAStartedServiceLooksForNoJob(t *testing.T) {
+	r, runner := newRuntime()
+	if _, err := r.RunOneShot(context.Background(), cfg(), "app", ports.RunOptions{Remove: true, Started: []string{"app", "db"}}); err != nil {
+		t.Fatal(err)
+	}
+	if configCalls(runner) != 0 || runner.Ran("ps --all --format json") {
+		t.Errorf("a run of a started service looked for jobs:\n%s", runner.CommandLines())
+	}
+}
+
+// A run that started nothing besides its service has nothing to clean up, so
+// what the configuration starts is not asked, known or not.
+func TestARunThatStartedNothingElseAsksNoMore(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnOutput("config --format json tool", `{"services":{"tool":{}}}`)
+	if _, err := r.RunOneShot(context.Background(), cfg(), "tool", ports.RunOptions{Remove: true}); err != nil {
+		t.Fatal(err)
+	}
+	if n := configCalls(runner); n != 1 || runner.Ran("ps --all --format json") {
+		t.Errorf("a run that started nothing else asked %d times, or listed containers:\n%s", n, runner.CommandLines())
 	}
 }
 

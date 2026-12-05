@@ -402,6 +402,7 @@ func stepRunTask(
 				Timeout: timeout,
 				Remove:  true,
 				Mounts:  mounts,
+				Started: startedServices(st),
 			})
 			if err != nil {
 				return err
@@ -434,6 +435,14 @@ func stepRunTask(
 	}
 }
 
+// startedServices is what validate-runtime found the configuration starts, so
+// a one-shot's cleanup need not ask the runtime again (#575). Nothing when that
+// step did not run in this operation, and the runtime asks.
+func startedServices(st *engine.State) []string {
+	services, _ := engine.GetTyped[[]string](st, keyRuntimeServices)
+	return services
+}
+
 // confirmTaskService refuses a task whose service the runtime configuration
 // does not define, naming those it does.
 //
@@ -444,7 +453,7 @@ func stepRunTask(
 // starts when named, so a service missing from it is asked about by name before
 // it is refused. A runtime that cannot be asked gets no check.
 func (d *Deps) confirmTaskService(ctx context.Context, st *engine.State, cfg ports.RuntimeConfig, name, service string) error {
-	services, _ := engine.GetTyped[[]string](st, keyRuntimeServices)
+	services := startedServices(st)
 	if slices.Contains(services, service) {
 		return nil
 	}

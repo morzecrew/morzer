@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuse a document carrying it whole. A machine writes no schema older than 6.
   Installation state moves to schema 28 to keep the schema stated, so a 0.22
   manager refuses a machine this release has run on (#551).
+- **A task or a migration runs fewer `docker compose` processes.** Each one
+  takes 40 MiB or more, and a facts task runs before every hourly fleet
+  publish. A run of a service the configuration starts no longer reads the
+  configuration twice more after it ends, since it can have left no job to
+  remove: a task on such a service runs docker 5 times instead of 7. A run
+  of a service behind a profile reads what it starts once instead of twice,
+  and no longer reads the whole configuration again (#575).
 
 ### Security
 

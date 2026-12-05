@@ -284,6 +284,12 @@ type RunOptions struct {
 	// when the caller wants to inspect a failed job.
 	Remove bool
 
+	// Started are the services the configuration starts, as Validate
+	// reported them for the same configuration. A runtime that would ask
+	// for them again to tell an on-demand dependency from a started one
+	// takes them instead (#575). Empty means not known, and it asks.
+	Started []string
+
 	// Mounts are host files put into the container, for a task's inputs
 	// (RFC 0041). A runtime that cannot mount one must refuse the run, not
 	// start the container without it.

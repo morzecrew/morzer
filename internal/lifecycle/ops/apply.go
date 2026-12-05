@@ -1067,6 +1067,7 @@ func (d *Deps) runMigrateStep(
 			Env:     ports.ServiceEnvVars(env),
 			Timeout: spec.Timeout.Or(30 * time.Minute),
 			Remove:  true,
+			Started: startedServices(st),
 		})
 		if err != nil {
 			return 0, err
