@@ -2782,6 +2782,15 @@ func (d *Deps) checkBackupGrowth(inst domain.Installation, rel domain.Release) p
 				}
 				held += b.Size
 			}
+			// What taking the next backup reserves, which is not what
+			// one is stored in (RFC 0081 decision 15). Read here, from
+			// the backups retained, because the next one is about the
+			// size of the largest of them.
+			var next int64
+			for _, b := range backups {
+				next = max(next, d.captureReservation(ctx, b))
+			}
+
 			free, err := d.freeSpace(d.Paths.BackupsDir())
 			if err != nil {
 				// Not OK: nothing was measured, so nothing was
@@ -2818,14 +2827,15 @@ func (d *Deps) checkBackupGrowth(inst domain.Installation, rel domain.Release) p
 					"keeping %d backups of %s needs about %s more than the %s free on %s",
 					keep, domain.ByteSize(largest), domain.ByteSize(remaining-free),
 					domain.ByteSize(free), d.Paths.BackupsDir())
-			case free < largest:
+			case free < next:
 				return preflight.Warn(
 					"free space, push to a target and prune locally, or exclude a "+
 						"large volume in the release manifest",
-					"the %d backups retained already fit, but the next backup of about "+
-						"%s does not: only %s is free on %s, and a backup is written "+
-						"in full before the oldest one is pruned",
-					keep, domain.ByteSize(largest), domain.ByteSize(free),
+					"the %d backups retained already fit, but the next backup needs about "+
+						"%s while it is taken and only %s is free on %s: a backup is "+
+						"written uncompressed and in full before it is compressed, and "+
+						"before the oldest one is pruned",
+					keep, domain.ByteSize(next), domain.ByteSize(free),
 					d.Paths.BackupsDir())
 			default:
 				return preflight.OK("%d backups of up to %s fit in the %s free",
@@ -2833,6 +2843,42 @@ func (d *Deps) checkBackupGrowth(inst domain.Installation, rel domain.Release) p
 			}
 		},
 	}
+}
+
+// captureReservation is what taking a backup like b again reserves on the disk:
+// everything it holds, uncompressed, and one more copy of its largest
+// component, which encryption writes beside its plaintext before removing it.
+// That is what the capture's own space check asks for, so a lower figure here
+// says ok the night before the capture refuses.
+//
+// A record counts at its logical size when it is compressed and at its stored
+// size otherwise, which is all a backup from before schema 5 has to offer.
+// Summed saturating, like the figures beside it. A manifest that no longer
+// reads stands in at its stored size for both, which errs towards the warning.
+func (d *Deps) captureReservation(ctx context.Context, b ports.BackupRef) int64 {
+	add := func(a, b int64) int64 {
+		if a > math.MaxInt64-b {
+			return math.MaxInt64
+		}
+		return a + b
+	}
+	manifest, err := d.Backup.Inspect(ctx, b)
+	if err != nil {
+		return add(max(b.Size, 0), max(b.Size, 0))
+	}
+	var total, largest int64
+	for _, c := range manifest.Components {
+		size := c.Size
+		if c.Compression == ports.CompressionZstd && c.LogicalSize != nil {
+			size = *c.LogicalSize
+		}
+		if size <= 0 {
+			continue
+		}
+		total = add(total, size)
+		largest = max(largest, size)
+	}
+	return add(total, largest)
 }
 
 // checkStagedInputs names the copies of task inputs a killed task left behind

@@ -1,11 +1,15 @@
 package hookbackup
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"filippo.io/age"
+
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -301,4 +305,88 @@ type hookVarRuntime struct {
 
 func (r hookVarRuntime) HookVars(ports.RuntimeConfig) map[string]string {
 	return map[string]string{"COMPOSE_PROJECT": r.project}
+}
+
+// roundTrip compresses and encrypts a file of size zero bytes, then stages it
+// back through the restore's own reader, returning the record and what was
+// staged.
+func roundTrip(t *testing.T, size int64) (ports.ComponentRecord, os.FileInfo) {
+	t.Helper()
+	dir := t.TempDir()
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(identity, []byte(key.String()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	plain := filepath.Join(dir, "volume.tar")
+	f, err := os.Create(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	stored := plain + CompressedExtension + agecrypt.Extension
+	logicalSize, err := encryptFile(plain, stored, []string{key.Recipient().String()}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ports.ComponentRecord{
+		Path: filepath.Base(stored), Encryption: ports.EncryptionAge,
+		Compression: ports.CompressionZstd, LogicalSize: &logicalSize,
+	}
+
+	staged := t.TempDir()
+	if err := decryptComponent(dir, staged, rec, identity); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(staged, "volume.tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec, info
+}
+
+// The 64 MiB cap is on the window a frame may ask for, never on how much a
+// stream holds: a cap on the total would refuse every volume larger than it.
+func TestAComponentLargerThanTheWindowCapRoundTrips(t *testing.T) {
+	const size = decoderMaxWindow + decoderMaxWindow/4
+	rec, staged := roundTrip(t, size)
+	if *rec.LogicalSize != size {
+		t.Errorf("the record says %d bytes for a %d-byte component", *rec.LogicalSize, int64(size))
+	}
+	if staged.Size() != size {
+		t.Errorf("a %d-byte component staged as %d bytes", int64(size), staged.Size())
+	}
+}
+
+// An empty component is legal, and its logical size of 0 is a figure, not an
+// absence: written out, it must read back as present, or the reader refuses
+// an honest backup as "compressed with no logical_size".
+func TestAnEmptyComponentRecordsALogicalSizeOfZero(t *testing.T) {
+	rec, staged := roundTrip(t, 0)
+	if staged.Size() != 0 {
+		t.Errorf("an empty component staged as %d bytes", staged.Size())
+	}
+
+	data, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back ports.ComponentRecord
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.LogicalSize == nil || *back.LogicalSize != 0 {
+		t.Fatalf("an empty component's logical size did not survive the manifest: %s", data)
+	}
+	if err := (ports.BackupManifest{Components: []ports.ComponentRecord{back}}).CheckStorage(nil); err != nil {
+		t.Errorf("a backup with an empty component is refused: %v", err)
+	}
 }

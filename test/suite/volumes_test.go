@@ -48,6 +48,7 @@ type volumeFixture struct {
 	engine   *hookbackup.Engine
 	runtime  *fakes.Runtime
 	identity string
+	public   string
 	paths    domain.Paths
 }
 
@@ -59,6 +60,10 @@ type volumeFixture struct {
 type recordingHooks struct {
 	ran int
 
+	// restored is what the restore hook found at $BACKUP_DIR/database.sql,
+	// so a test can compare it with what the backup hook wrote.
+	restored []byte
+
 	// dump is how many bytes of database to write. Zero writes a token one;
 	// a test about disk space says how big, because the dump's size is the
 	// thing being reasoned about.
@@ -69,6 +74,11 @@ func (h *recordingHooks) Run(
 	_ context.Context, _ domain.Release, _ []string, env ports.HookEnv, _ time.Duration,
 ) (ports.HookOutcome, error) {
 	h.ran++
+
+	if env.Phase == ports.PhaseRestore {
+		h.restored, _ = os.ReadFile(filepath.Join(env.BackupDir, "database.sql"))
+		return ports.HookOutcome{}, nil
+	}
 
 	contents := []byte("-- the product's database\n")
 	if h.dump > 0 {
@@ -97,9 +107,11 @@ func newVolumeFixture(t *testing.T, spec domain.BackupSpec, allowDowntime bool) 
 // free stubs the free-space reading, and nil uses the real filesystem. A space
 // check measured against the host's own disk is a check whose test passes on the
 // machine that wrote it and fails on a bigger one.
+//
+// configure, when given, adjusts the engine's configuration last.
 func newVolumeFixtureWithHook(
 	t *testing.T, spec domain.BackupSpec, allowDowntime bool, hook *recordingHooks,
-	free func(string) (int64, error),
+	free func(string) (int64, error), configure ...func(*hookbackup.Config),
 ) *volumeFixture {
 	t.Helper()
 
@@ -142,28 +154,33 @@ func newVolumeFixtureWithHook(
 		}
 	}
 
+	cfg := hookbackup.Config{
+		// Nil unless a test asked for a hook, because the
+		// release then declares no backup operation: this
+		// fixture is the vendor who never wrote one, which is
+		// half of what volumes are for.
+		Hooks:          hooks,
+		Release:        rel,
+		Installation:   domain.Installation{ID: "inst-volumes", Product: "demo"},
+		Paths:          paths,
+		ManagerVersion: "0.0.0-test",
+		Runtime:        runtime,
+		RuntimeConfig:  ports.RuntimeConfig{Product: "demo"},
+		AllowDowntime:  allowDowntime,
+		Now:            func() time.Time { return time.Now().UTC() },
+		FreeSpace:      free,
+		Recipients: func(context.Context) ([]string, error) {
+			return []string{public}, nil
+		},
+	}
+	for _, c := range configure {
+		c(&cfg)
+	}
 	return &volumeFixture{
-		engine: hookbackup.New(hookbackup.Config{
-			// Nil unless a test asked for a hook, because the
-			// release then declares no backup operation: this
-			// fixture is the vendor who never wrote one, which is
-			// half of what volumes are for.
-			Hooks:          hooks,
-			Release:        rel,
-			Installation:   domain.Installation{ID: "inst-volumes", Product: "demo"},
-			Paths:          paths,
-			ManagerVersion: "0.0.0-test",
-			Runtime:        runtime,
-			RuntimeConfig:  ports.RuntimeConfig{Product: "demo"},
-			AllowDowntime:  allowDowntime,
-			Now:            func() time.Time { return time.Now().UTC() },
-			FreeSpace:      free,
-			Recipients: func(context.Context) ([]string, error) {
-				return []string{public}, nil
-			},
-		}),
+		engine:   hookbackup.New(cfg),
 		runtime:  runtime,
 		identity: paths.AgeIdentityFile(),
+		public:   public,
 		paths:    paths,
 	}
 }
@@ -334,7 +351,7 @@ func TestAVolumeTarballIsEncryptedInTheBackup(t *testing.T) {
 	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
 	require.NoError(t, err)
 
-	stored, err := os.ReadFile(filepath.Join(ref.Path, "volumes", "uploads.tar.age"))
+	stored, err := os.ReadFile(filepath.Join(ref.Path, "volumes", "uploads.tar.zst.age"))
 	require.NoError(t, err, "the encrypted tarball is not where the manifest says")
 	assert.True(t, strings.HasPrefix(string(stored), "age-encryption.org/"))
 	assert.NotContains(t, string(stored), "the-quarterly-report.pdf",

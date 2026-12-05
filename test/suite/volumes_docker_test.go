@@ -263,7 +263,7 @@ func TestARealVolumeTarballIsEncrypted(t *testing.T) {
 	ref, err := lab.engine.Create(ctx, ports.Scope{}, nil)
 	require.NoError(t, err)
 
-	stored, err := os.ReadFile(filepath.Join(ref.Path, "volumes", "uploads.tar.age"))
+	stored, err := os.ReadFile(filepath.Join(ref.Path, "volumes", "uploads.tar.zst.age"))
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(string(stored), "age-encryption.org/"))
 	assert.NotContains(t, string(stored), "PATIENT-RECORD-88213",

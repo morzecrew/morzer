@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +26,7 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
@@ -60,7 +63,24 @@ const ManifestFileName = ports.BackupManifestFileName
 // identity. Nothing is released, so this protects nobody today; it is here
 // because it will matter after the first tag, and because the bump is free now
 // and impossible later.
-const BackupManifestSchemaVersion = 4
+//
+// 5 compresses every component a restore stages before it encrypts it (RFC
+// 0081), recorded per component as `compression` and `logical_size`. An older
+// manager reading one would decrypt a zstd stream and hand it to the restore
+// hook as the database dump, so the bump is what makes it refuse instead. It is
+// the first one a released manager meets: every release since v0.1.0 reads 4.
+const BackupManifestSchemaVersion = 5
+
+// CompressedExtension is what a compressed component's stored name gains before
+// agecrypt.Extension, so an operator decrypting one by hand knows what age
+// hands back. Nothing reads it to decide anything; the record does that.
+const CompressedExtension = ".zst"
+
+// decoderMaxWindow caps the zstd window a component's stream may ask for, the
+// cap release and support archives apply: a frame header is a few bytes
+// somebody else may have written, and it would otherwise choose how much the
+// decoder allocates.
+const decoderMaxWindow = 64 << 20
 
 // ExportProvider builds the installation export a backup carries.
 //
@@ -729,7 +749,18 @@ func encryptComponents(
 
 	for _, rec := range records {
 		plain := filepath.Join(dir, rec.Path)
-		encrypted := plain + agecrypt.Extension
+
+		// Every component a restore stages, which is every one but the
+		// export (RFC 0081 decision 6). The export is kilobytes, its
+		// reader decrypts it into memory with no bound for what it would
+		// inflate to, and an older manager still reads it.
+		compress := rec.Component != ports.ComponentExport
+		stored := rec.Path
+		if compress {
+			stored += CompressedExtension
+		}
+		stored += agecrypt.Extension
+		encrypted := filepath.Join(dir, stored)
 
 		recipients := recipientsFor(rec)
 		if len(recipients) == 0 {
@@ -740,7 +771,8 @@ func encryptComponents(
 			return nil, domain.Internal(nil,
 				"no recipients for the %s component of this backup", rec.Component)
 		}
-		if err := encryptFile(plain, encrypted, recipients); err != nil {
+		logicalSize, err := encryptFile(plain, encrypted, recipients, compress)
+		if err != nil {
 			return nil, err
 		}
 		if err := atomicfs.RemoveWithOverwrite(plain); err != nil {
@@ -759,19 +791,30 @@ func encryptComponents(
 			return nil, domain.BackupError(err, "cannot stat %s", encrypted)
 		}
 
-		rec.Path = rec.Path + agecrypt.Extension
+		rec.Path = stored
 		rec.SHA256 = sum
 		rec.Size = info.Size()
 		rec.Encryption = ports.EncryptionAge
+		if compress {
+			rec.Compression = ports.CompressionZstd
+			rec.LogicalSize = &logicalSize
+		}
 		out = append(out, rec)
 	}
 	return out, nil
 }
 
-func encryptFile(src, dst string, recipients []string) error {
+// encryptFile writes src to dst encrypted, compressed first when compress says
+// so. When it compresses, it returns how many bytes of src it read, which is
+// the component's logical size; otherwise 0.
+//
+// One stream, plaintext to encoder to age to file (RFC 0081 decision 1), so a
+// compressed copy of the plaintext never sits on the disk. The encoder feeds
+// age through a pipe, which leaves agecrypt an age wrapper and nothing more.
+func encryptFile(src, dst string, recipients []string, compress bool) (int64, error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return domain.BackupError(err, "cannot read %s", src)
+		return 0, domain.BackupError(err, "cannot read %s", src)
 	}
 	defer func() { _ = in.Close() }()
 
@@ -779,13 +822,29 @@ func encryptFile(src, dst string, recipients []string) error {
 	// never briefly world-readable, even as ciphertext.
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return domain.BackupError(err, "cannot create %s", dst)
+		return 0, domain.BackupError(err, "cannot create %s", dst)
 	}
 
-	if err := agecrypt.Encrypt(out, in, recipients); err != nil {
+	var plaintext io.Reader = in
+	var compressed func() (int64, error)
+	if compress {
+		plaintext, compressed = compressing(in)
+	}
+	err = agecrypt.Encrypt(out, plaintext, recipients)
+	var read int64
+	if compress {
+		var compressErr error
+		read, compressErr = compressed()
+		// The encoder's own failure is the cause whenever there is one;
+		// a closed pipe only means age stopped reading first.
+		if compressErr != nil && !errors.Is(compressErr, io.ErrClosedPipe) {
+			err = domain.BackupError(compressErr, "cannot compress %s", src)
+		}
+	}
+	if err != nil {
 		_ = out.Close()
 		_ = atomicfs.RemoveAll(dst)
-		return err
+		return 0, err
 	}
 	// The ciphertext is the backup. The manifest naming it is fsynced on
 	// write, so without this a power cut could leave a durable manifest
@@ -793,12 +852,45 @@ func encryptFile(src, dst string, recipients []string) error {
 	// and fails at restore time, the one moment nothing can be done.
 	if err := out.Sync(); err != nil {
 		_ = out.Close()
-		return domain.BackupError(err, "cannot flush %s to disk", dst)
+		return 0, domain.BackupError(err, "cannot flush %s to disk", dst)
 	}
 	if err := out.Close(); err != nil {
-		return domain.BackupError(err, "cannot finish writing %s", dst)
+		return 0, domain.BackupError(err, "cannot finish writing %s", dst)
 	}
-	return nil
+	return read, nil
+}
+
+// compressing returns src compressed with zstd as a reader, and a function that
+// waits for the encoder and reports how many bytes of src it read.
+//
+// Level 3 and one core (RFC 0081 decisions 4 and 5): a backup runs beside the
+// product it is backing up, and a second core bought 16% more. The level is
+// not part of the format, so a later release may change it without a bump.
+// The wait closes the reader first, so an encoder whose reader stopped early
+// is never left blocked on the pipe.
+func compressing(src io.Reader) (io.Reader, func() (int64, error)) {
+	pr, pw := io.Pipe()
+	done := make(chan struct{})
+	var read int64
+	var err error
+	go func() {
+		defer close(done)
+		var enc *zstd.Encoder
+		enc, err = zstd.NewWriter(pw,
+			zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithEncoderConcurrency(1))
+		if err == nil {
+			read, err = io.Copy(enc, src)
+			if closeErr := enc.Close(); err == nil {
+				err = closeErr
+			}
+		}
+		_ = pw.CloseWithError(err)
+	}()
+	return pr, func() (int64, error) {
+		_ = pr.Close()
+		<-done
+		return read, err
+	}
 }
 
 // List enumerates backups newest first.
@@ -851,6 +943,9 @@ func (e *Engine) Verify(ctx context.Context, ref ports.BackupRef) error {
 	}
 	manifest, err := readManifest(dir)
 	if err != nil {
+		return err
+	}
+	if err := manifest.CheckStorage(nil); err != nil {
 		return err
 	}
 	return verifyComponents(dir, manifest, func(ports.Component) bool { return true })
@@ -923,6 +1018,12 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	restores := func(c ports.Component) bool {
 		return opts.Part.Includes(c) &&
 			(c != ports.ComponentVolumes || componentSelected(opts.Components, c))
+	}
+	// Before anything reads a record's sizes: a logical size below zero or
+	// past what a limit can hold is refused by name, not used (RFC 0081
+	// decision 10).
+	if err := manifest.CheckStorage(restores); err != nil {
+		return err
 	}
 	if err := verifyComponents(dir, manifest, restores); err != nil {
 		return err
@@ -1051,6 +1152,10 @@ func (e *Engine) stage(
 		return dir, func() {}, nil
 	}
 
+	if err := e.checkStagingSpace(dir, encrypted); err != nil {
+		return "", func() {}, err
+	}
+
 	identity := opts.IdentityFile
 	if identity == "" {
 		identity = e.paths.AgeIdentityFile()
@@ -1077,6 +1182,68 @@ func (e *Engine) stage(
 	return staged, cleanup, nil
 }
 
+// checkStagingSpace refuses a restore whose staging will not fit, before
+// anything is staged (RFC 0081 decision 10).
+//
+// A compressed component counts at its logical size, which is what it inflates
+// to. Any other counts at the size of its stored file as found on disk, never
+// at the manifest's figure: age only adds to what it encrypts, so the file
+// bounds its plaintext, and a manifest can record a size of 0, which
+// verification takes as nothing to check. The figures come from a manifest
+// somebody else may have written, so the sum saturates, and free space that
+// cannot be measured refuses, since it is the only bound on them.
+func (e *Engine) checkStagingSpace(dir string, components []ports.ComponentRecord) error {
+	var need int64
+	for _, c := range components {
+		size := int64(0)
+		if c.Compression == ports.CompressionZstd {
+			size = *c.LogicalSize
+		} else {
+			stored, err := fileSize(filepath.Join(dir, c.Path))
+			if err != nil {
+				return err
+			}
+			size = stored
+		}
+		if need > math.MaxInt64-size {
+			need = math.MaxInt64
+			break
+		}
+		need += size
+	}
+
+	free, err := e.freeSpace(dir)
+	if err != nil {
+		return domain.BackupError(err,
+			"cannot measure the free space on %s, where this restore stages about %s", dir,
+			domain.ByteSize(need)).
+			WithHint("the backup's manifest says how much a restore writes, and free space is " +
+				"the only bound on that figure; nothing has been staged or restored")
+	}
+	if need <= free {
+		return nil
+	}
+	return domain.BackupError(nil,
+		"this restore stages about %s and %s is free on %s",
+		domain.ByteSize(need), domain.ByteSize(free), dir).
+		WithHint("free space there, or stage less with `--component`: a restore that "+
+			"leaves out volumes does not stage them. Nothing has been staged or restored, "+
+			"and %s holds the backup stored compressed, so its size in `backup list` is "+
+			"not what a restore writes", dir)
+}
+
+// stagedName is the name a component is staged under, which is the name it
+// was written under: the restore hook reads $BACKUP_DIR/database.sql whatever
+// the stored copy is called. The record decides whether `.zst` comes off,
+// never the name (RFC 0081 decision 8).
+func stagedName(c ports.ComponentRecord) string {
+	name := strings.TrimSuffix(c.Path, agecrypt.Extension)
+	if c.Compression == ports.CompressionZstd {
+		name = strings.TrimSuffix(name, CompressedExtension)
+	}
+	return name
+}
+
 func decryptComponent(dir, staged string, c ports.ComponentRecord, identity string) error {
 	in, err := os.Open(filepath.Join(dir, c.Path))
 	if err != nil {
@@ -1084,9 +1251,7 @@ func decryptComponent(dir, staged string, c ports.ComponentRecord, identity stri
 	}
 	defer func() { _ = in.Close() }()
 
-	// The stored name carries the .age suffix; the hook expects the name it
-	// wrote.
-	name := strings.TrimSuffix(c.Path, agecrypt.Extension)
+	name := stagedName(c)
 	target := filepath.Join(staged, name)
 	if dirPart := filepath.Dir(target); dirPart != staged {
 		if err := atomicfs.MkdirAll(dirPart, 0o700); err != nil {
@@ -1098,7 +1263,12 @@ func decryptComponent(dir, staged string, c ports.ComponentRecord, identity stri
 	if err != nil {
 		return domain.BackupError(err, "cannot create %s", name)
 	}
-	if err := agecrypt.Decrypt(out, in, identity); err != nil {
+	if c.Compression == ports.CompressionZstd {
+		err = inflate(out, in, c, identity)
+	} else {
+		err = agecrypt.Decrypt(out, in, identity)
+	}
+	if err != nil {
 		_ = out.Close()
 		return err
 	}
@@ -1106,6 +1276,67 @@ func decryptComponent(dir, staged string, c ports.ComponentRecord, identity stri
 		return domain.BackupError(err, "cannot finish writing %s", name)
 	}
 	return nil
+}
+
+// inflate decrypts a compressed component and decompresses it into out, to
+// exactly the logical size its record gives (RFC 0081 decision 10).
+//
+// The record is plaintext and unsigned, and anyone holding the public
+// recipients can produce a ciphertext age accepts, so the stream is bounded by
+// the reader: a frame asking for more than decoderMaxWindow is refused before
+// the decoder allocates it, a byte past the logical size is refused where it
+// arrives, and a stream that ends short of it is refused too. Whatever was
+// written is in the staging directory, which the caller removes.
+func inflate(out io.Writer, in io.Reader, c ports.ComponentRecord, identity string) error {
+	pr, pw := io.Pipe()
+	decrypted := make(chan error, 1)
+	go func() {
+		err := agecrypt.Decrypt(pw, in, identity)
+		_ = pw.CloseWithError(err)
+		decrypted <- err
+	}()
+
+	logicalSize := *c.LogicalSize
+	written, err := decompress(out, pr, logicalSize+1)
+	// Closed before waiting, so a decryption the decoder stopped reading
+	// is not left blocked on the pipe.
+	_ = pr.Close()
+	decryptErr := <-decrypted
+
+	refused := func(format string, args ...any) error {
+		return domain.BackupError(domain.ErrValidation, format, args...).
+			WithHint("the component does not match its record: the backup is damaged or " +
+				"was not written by a manager. Nothing has been restored")
+	}
+	switch {
+	case errors.Is(err, zstd.ErrWindowSizeExceeded) || errors.Is(err, zstd.ErrDecoderSizeExceeded):
+		return refused("%s asks for a decompression window larger than %s",
+			c.Path, domain.ByteSize(decoderMaxWindow))
+	case err == nil && written > logicalSize:
+		return refused("%s inflates past the %d bytes its record says it holds", c.Path, logicalSize)
+	case err != nil && decryptErr != nil:
+		// The decoder only saw the pipe fail; age knows why.
+		return decryptErr
+	case err != nil:
+		return domain.BackupError(err, "cannot decompress %s", c.Path).
+			WithHint("the backup is damaged; take a fresh one")
+	case written < logicalSize:
+		return refused("%s ends at %d bytes, short of the %d its record says it holds",
+			c.Path, written, logicalSize)
+	}
+	return nil
+}
+
+// decompress copies at most limit bytes of src's zstd stream into dst, with the
+// window capped and on one core, as release archives are read.
+func decompress(dst io.Writer, src io.Reader, limit int64) (int64, error) {
+	dec, err := zstd.NewReader(src,
+		zstd.WithDecoderMaxMemory(decoderMaxWindow), zstd.WithDecoderConcurrency(1))
+	if err != nil {
+		return 0, err
+	}
+	defer dec.Close()
+	return io.Copy(dst, io.LimitReader(dec, limit))
 }
 
 // Prune removes backups beyond the retention policy.

@@ -98,11 +98,15 @@ the bind mount is not one of them:
 ```
 20260805T174743Z/
   backup.json
-  database.sql.age            from the hook
-  volumes/caddy_data.tar.age  read by the manager
-  volumes/spool.tar.age
-  volumes/uploads.tar.age
+  database.sql.zst.age            from the hook
+  volumes/caddy_data.tar.zst.age  read by the manager
+  volumes/spool.tar.zst.age
+  volumes/uploads.tar.zst.age
 ```
+
+Each name says what was done to it: compressed with zstd (`.zst`), then
+encrypted (`.age`). A backup taken by morzer 0.22 or earlier has `.age` alone,
+and restores the same way.
 
 This also means a release that ships **no backup hook at all** can still produce
 a restorable backup, which it previously could not — as long as there is
@@ -305,14 +309,38 @@ backups rather than bytes. Two things follow:
   is not this case: that volume goes unbudgeted and the backup is still taken.
 - `morzer doctor` warns when keeping `retention.backups` of them will not fit.
 
+A backup is **stored compressed**. A volume of preallocated database files that
+tars to a gigabyte can be stored in a few megabytes, so the size `backup list`
+shows is what the backup costs on this disk and on a target, not what it holds.
+Three figures follow from that:
+
+- **A capture still needs the uncompressed size free while it runs.** Every
+  component is written to the backup directory as it is, then compressed and
+  encrypted one at a time, so a capture needs everything it holds plus one
+  more copy of its largest component. The check above asks for exactly that,
+  and so does `doctor` when it asks whether the next backup fits.
+- **A restore needs the uncompressed size of what it puts back.** Each
+  component is staged beside the backup before it is restored. A restore that
+  will not fit is refused before it stages anything, naming both figures; stage
+  less by leaving out volumes with `--component`. `morzer restore` has stopped
+  the services by then, so free the space and finish it as any
+  [failed restore](#restoring) is finished.
+- **A restore reads no further than the backup says.** How large each component
+  is uncompressed is recorded in `backup.json`, and a restore refuses a
+  component that inflates past that figure, or ends short of it, at the byte
+  where it does. A backup fetched from a target is one somebody with write access
+  to the target could have written.
+
 If a volume is large enough for this to bite, the answers are lower retention,
 pushing to a target and pruning locally, or a vendor `exclude`.
 
 ## Everything in a backup is encrypted except its manifest
 
-Each component is encrypted to the same recipients as the secret state — this
-machine's age key plus whatever offline and operator keys `secret recipients`
-knows about. An installation that has no secret state yet, such as one whose
+Each component is compressed and then encrypted to the same recipients as the
+secret state — this machine's age key plus whatever offline and operator keys
+`secret recipients` knows about. Compression happens inside the encryption, so
+it changes nothing about who can read a backup. The export is the one component
+that is never compressed: it is a few kilobytes. An installation that has no secret state yet, such as one whose
 release declares no secrets and that has no recovery key, backs up for this
 machine's key alone. So a backup you copy to another machine, upload to a
 bucket, or leave on a disk carries no credential and no data with it.
@@ -334,6 +362,11 @@ Two consequences worth knowing before you need them:
   `backup verify` detects rot without decrypting anything. Tampering is caught
   separately and more strongly: the encryption is authenticated, so an altered
   backup fails to decrypt rather than restoring altered data.
+- **A stored size says how well a component compressed.** Whoever can see the
+  sizes on a target can tell a component that compressed well from one that
+  did not. Learning a secret from that needs somebody who can put data beside it
+  in the same component and watch one size per night, with everything else in
+  that night's data as noise. Sizes already said how large each component was.
 
 ```sh
 morzer backup --component database --component files

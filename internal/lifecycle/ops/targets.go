@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1291,6 +1292,9 @@ func (d *Deps) verifyFetched(
 	// The same checks the engine's own Verify makes. Digests are of the
 	// stored bytes, so this needs no key -- which is the property that makes
 	// it usable on a machine that has nothing yet.
+	if err := staged.CheckStorage(nil); err != nil {
+		return ports.BackupManifest{}, err
+	}
 	var problems []string
 	for _, c := range staged.Components {
 		path := filepath.Join(dir, filepath.FromSlash(c.Path))
@@ -1329,6 +1333,15 @@ func (d *Deps) verifyFetched(
 				"run `morzer backup verify --remote` to see which")
 	}
 	return staged, nil
+}
+
+// logicalSizeText is a record's logical size as sameComponents compares and
+// names it, absence included.
+func logicalSizeText(n *int64) string {
+	if n == nil {
+		return "no logical size"
+	}
+	return strconv.FormatInt(*n, 10) + " bytes"
 }
 
 // sameComponents refuses a backup whose parts changed between being listed and
@@ -1371,6 +1384,17 @@ func sameComponents(listed, staged ports.BackupManifest) error {
 		case c.SHA256 != arrived.SHA256 &&
 			!atomicfs.SameDigest(c.SHA256, arrived.SHA256):
 			problems = append(problems, path+": the two readings of the manifest disagree on its checksum")
+		// How a component is read (RFC 0081 decision 12): sizes and
+		// digests are of the stored bytes, so a rewrite that changes only
+		// these keeps both intact and changes what a restore stages.
+		case c.Compression != arrived.Compression:
+			problems = append(problems, fmt.Sprintf(
+				"%s: the listing says it is compressed as %q, the copy that arrived says %q",
+				path, c.Compression, arrived.Compression))
+		case logicalSizeText(c.LogicalSize) != logicalSizeText(arrived.LogicalSize):
+			problems = append(problems, fmt.Sprintf(
+				"%s: the listing says it decompresses to %s, the copy that arrived says %s",
+				path, logicalSizeText(c.LogicalSize), logicalSizeText(arrived.LogicalSize)))
 		}
 	}
 	for path := range got {

@@ -185,7 +185,7 @@ func TestTheMachineCannotReadItsOwnExportComponent(t *testing.T) {
 	// The other components stay readable by the machine: the divergence is
 	// deliberate and confined to identity, not a blanket change to how a
 	// backup is encrypted.
-	other := filepath.Join(ref.Path, "manifest.yaml"+agecrypt.Extension)
+	other := filepath.Join(ref.Path, "manifest.yaml"+hookbackup.CompressedExtension+agecrypt.Extension)
 	require.FileExists(t, other)
 	oin, err := os.Open(other)
 	require.NoError(t, err)
@@ -263,7 +263,7 @@ func TestTheRetiredSecretsComponentIsGone(t *testing.T) {
 
 	// The forensic half stays. `installation.yaml` is useful in an incident
 	// review precisely because it can disagree with the state.
-	assert.FileExists(t, filepath.Join(ref.Path, "installation.yaml"+agecrypt.Extension),
+	assert.FileExists(t, filepath.Join(ref.Path, "installation.yaml"+hookbackup.CompressedExtension+agecrypt.Extension),
 		"config is forensic and stays; only secrets was subsumed")
 
 	// And asking for it *by name* contributes nothing, which is the half
@@ -769,6 +769,42 @@ func TestAnUnencryptedExportComponentIsRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), "not encrypted")
 }
 
+// TestAnExportClaimingCompressionIsRefused: RFC 0081 compresses every
+// component but the export, so an export record that says otherwise did not
+// come from this manager, and the reader that decrypts it into memory has no
+// bound for what it would inflate to.
+func TestAnExportClaimingCompressionIsRefused(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+
+	recoveryPath, recoveryPub := generateRecoveryKey(t)
+	origin := initOriginMachine(t, ctx, recoveryPub)
+	origin.wireBackupEngine(ctx)
+
+	ref, err := origin.Deps.Backup.Create(ctx, ports.Scope{
+		Components: ports.AllComponents, Reason: "manual",
+	}, nil)
+	require.NoError(t, err)
+
+	// The stored bytes and their digest are left alone, so neither the
+	// binding nor the decryption is what refuses it.
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		for i, c := range m.Components {
+			if c.Component == ports.ComponentExport {
+				m.Components[i].Compression = ports.CompressionZstd
+				m.Components[i].LogicalSize = logical(c.Size)
+			}
+		}
+	})
+
+	_, err = ops.ExportFromBackup(origin.Paths, ops.ExportFromBackupOptions{
+		BackupID:     ref.ID,
+		IdentityFile: recoveryPath,
+	})
+	require.Error(t, err, "an export recorded as compressed was read")
+	assert.Contains(t, err.Error(), `compressed as "zstd"`)
+}
+
 // plantPlaintextExport replaces the export with a readable one, consistently.
 func plantPlaintextExport(t *testing.T, dir string) {
 	t.Helper()
@@ -1012,7 +1048,7 @@ func TestAReleaseWithNoSecretsAndNoRecoveryKeyStillBacksUp(t *testing.T) {
 	require.NoError(t, err, "an installation with no secrets could never take a backup, "+
 		"so every update failed at its pre-update backup")
 
-	manifest := filepath.Join(ref.Path, "manifest.yaml"+agecrypt.Extension)
+	manifest := filepath.Join(ref.Path, "manifest.yaml"+hookbackup.CompressedExtension+agecrypt.Extension)
 	require.FileExists(t, manifest)
 	in, err := os.Open(manifest)
 	require.NoError(t, err)

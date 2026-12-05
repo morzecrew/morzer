@@ -1,0 +1,596 @@
+package suite
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"filippo.io/age"
+	"github.com/klauspost/compress/zstd"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
+	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// RFC 0081: every component a restore stages is compressed with zstd before it
+// is encrypted, and a restore bounds what it inflates, because the manifest
+// that says how large a component is was not necessarily written by this
+// manager.
+
+// compressibleDump is a database dump that compresses, so a stored size
+// smaller than the logical one is evidence that compression happened.
+var compressibleDump = bytes.Repeat([]byte("INSERT INTO customers VALUES (1, 'katherine');\n"), 4096)
+
+// dumpHooks writes compressibleDump as the backup's database and records what
+// the restore hook was handed.
+type dumpHooks struct{ recordingHooks }
+
+func (h *dumpHooks) Run(
+	ctx context.Context, rel domain.Release, cmd []string, env ports.HookEnv, timeout time.Duration,
+) (ports.HookOutcome, error) {
+	if env.Phase == ports.PhaseRestore {
+		return h.recordingHooks.Run(ctx, rel, cmd, env, timeout)
+	}
+	h.ran++
+	if err := os.WriteFile(filepath.Join(env.BackupDir, "database.sql"), compressibleDump, 0o600); err != nil {
+		return ports.HookOutcome{}, err
+	}
+	return ports.HookOutcome{Result: ports.HookResult{
+		Artifacts: []ports.HookArtifact{{Name: "db", Path: "database.sql"}},
+	}}, nil
+}
+
+// compressionFixture is the volume fixture with a hook, the configuration, the
+// release manifest and an export, so a backup holds every kind of component.
+// free is the free space the engine reads, changeable between the backup and
+// the restore.
+type compressionFixture struct {
+	*volumeFixture
+	hook *dumpHooks
+	free int64
+	err  error
+}
+
+func newCompressionFixture(t *testing.T) *compressionFixture {
+	t.Helper()
+
+	f := &compressionFixture{hook: &dumpHooks{}, free: 1 << 40}
+	recovery, err := sopsage.GenerateIdentity(filepath.Join(t.TempDir(), "recovery.key"))
+	require.NoError(t, err)
+	releaseRoot := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(releaseRoot, "manifest.yaml"),
+		[]byte("metadata:\n  name: demo\n"), 0o600))
+
+	f.volumeFixture = newVolumeFixtureWithHook(t, domain.BackupSpec{}, true, &f.hook.recordingHooks,
+		func(string) (int64, error) { return f.free, f.err },
+		func(cfg *hookbackup.Config) {
+			cfg.Hooks = f.hook
+			cfg.Release.Root = releaseRoot
+			cfg.Export = func(context.Context) (domain.InstallationExport, bool, error) {
+				return domain.InstallationExport{Secrets: domain.ExportedSecrets{
+					Recipients: []domain.ExportedRecipient{
+						{PublicKey: recovery, Kind: domain.RecipientKindRecovery},
+					},
+				}}, true, nil
+			}
+		})
+
+	require.NoError(t, os.MkdirAll(filepath.Dir(f.paths.InstallationFile()), 0o700))
+	require.NoError(t, os.WriteFile(f.paths.InstallationFile(), []byte("id: inst-volumes\n"), 0o600))
+	require.NoError(t, os.WriteFile(f.paths.ApplicationFile(), []byte("{}\n"), 0o600))
+	return f
+}
+
+func (f *compressionFixture) backup(t *testing.T) (ports.BackupRef, ports.BackupManifest) {
+	t.Helper()
+	ctx := context.Background()
+	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
+	require.NoError(t, err)
+	manifest, err := f.engine.Inspect(ctx, ref)
+	require.NoError(t, err)
+	return ref, manifest
+}
+
+// restore stops what mounts the volumes, as `morzer restore` does, and
+// restores everything.
+func (f *compressionFixture) restore(t *testing.T, ref ports.BackupRef) error {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, f.runtime.Stop(ctx, ports.RuntimeConfig{}, nil, 0))
+	return f.engine.Restore(ctx, ref, ports.RestoreOptions{
+		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+	})
+}
+
+// assertNothingRestored is what every refusal below owes: no staging directory
+// left with plaintext in it, no volume written, and no restore hook run.
+func (f *compressionFixture) assertNothingRestored(t *testing.T, ref ports.BackupRef) {
+	t.Helper()
+	staged, err := filepath.Glob(filepath.Join(ref.Path, ".restore-*"))
+	require.NoError(t, err)
+	assert.Empty(t, staged, "the refused restore left a staging directory behind")
+	for _, call := range f.runtime.Calls {
+		assert.False(t, strings.HasPrefix(call, "RestoreVolume:"),
+			"the refused restore wrote a volume: %s", call)
+	}
+	assert.Nil(t, f.hook.restored, "the refused restore ran the restore hook")
+}
+
+func recordAt(t *testing.T, m ports.BackupManifest, path string) ports.ComponentRecord {
+	t.Helper()
+	for _, c := range m.Components {
+		if c.Path == path {
+			return c
+		}
+	}
+	t.Fatalf("no component %q in the backup", path)
+	return ports.ComponentRecord{}
+}
+
+// rewriteBackupManifest edits backup.json in place: a manifest somebody else
+// wrote, which is what the restore's bounds exist for.
+func rewriteBackupManifest(t *testing.T, dir string, edit func(*ports.BackupManifest)) {
+	t.Helper()
+	path := filepath.Join(dir, hookbackup.ManifestFileName)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var m ports.BackupManifest
+	require.NoError(t, json.Unmarshal(data, &m))
+	edit(&m)
+	out, err := json.MarshalIndent(m, "", "  ")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, append(out, '\n'), 0o600))
+}
+
+func editRecord(m *ports.BackupManifest, path string, edit func(*ports.ComponentRecord)) {
+	for i := range m.Components {
+		if m.Components[i].Path == path {
+			edit(&m.Components[i])
+		}
+	}
+}
+
+func logical(n int64) *int64 { return &n }
+
+// openComponent decrypts a stored component and, when its record says so,
+// decompresses it: what a by-hand recovery does with age and zstd.
+func openComponent(t *testing.T, dir string, rec ports.ComponentRecord, identity string) []byte {
+	t.Helper()
+	sealed, err := os.Open(filepath.Join(dir, rec.Path))
+	require.NoError(t, err)
+	defer func() { _ = sealed.Close() }()
+
+	var plain bytes.Buffer
+	require.NoError(t, agecrypt.Decrypt(&plain, sealed, identity))
+	if rec.Compression != ports.CompressionZstd {
+		return plain.Bytes()
+	}
+	dec, err := zstd.NewReader(&plain)
+	require.NoError(t, err)
+	defer dec.Close()
+	out, err := io.ReadAll(dec)
+	require.NoError(t, err)
+	return out
+}
+
+// sealComponent encrypts stream to public in place of rec's stored file, and
+// records the stored size and digest the way the engine would, so the
+// replacement passes verification and only the restore's bounds stand in its
+// way.
+func sealComponent(t *testing.T, dir string, rec *ports.ComponentRecord, stream []byte, public string) {
+	t.Helper()
+	var sealed bytes.Buffer
+	require.NoError(t, agecrypt.Encrypt(&sealed, bytes.NewReader(stream), []string{public}))
+	path := filepath.Join(dir, rec.Path)
+	require.NoError(t, os.WriteFile(path, sealed.Bytes(), 0o600))
+	sum, err := atomicfs.DigestFile(path)
+	require.NoError(t, err)
+	rec.Size = int64(sealed.Len())
+	rec.SHA256 = sum
+}
+
+// downgradeToSchemaFour rewrites a backup into the shape every manager before
+// RFC 0081 wrote: each component encrypted as it was written, named `.age`,
+// with no compression and no logical size, under schema 4. The export is left
+// as it is, since it was never compressed and only the recovery key opens it.
+func downgradeToSchemaFour(t *testing.T, dir, identity, public string) {
+	t.Helper()
+	rewriteBackupManifest(t, dir, func(m *ports.BackupManifest) {
+		for i, c := range m.Components {
+			if c.Compression == ports.CompressionNone {
+				continue
+			}
+			plain := openComponent(t, dir, c, identity)
+			require.NoError(t, os.Remove(filepath.Join(dir, c.Path)))
+			old := ports.ComponentRecord{
+				Component: c.Component, Encryption: ports.EncryptionAge, Volume: c.Volume,
+				Path: strings.TrimSuffix(strings.TrimSuffix(c.Path, agecrypt.Extension), ".zst") +
+					agecrypt.Extension,
+			}
+			sealComponent(t, dir, &old, plain, public)
+			m.Components[i] = old
+		}
+		m.SchemaVersion = 4
+	})
+}
+
+// recipientOf is the public key of the age identity at path.
+func recipientOf(t *testing.T, path string) string {
+	t.Helper()
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	identities, err := age.ParseIdentities(f)
+	require.NoError(t, err)
+	x25519, ok := identities[0].(*age.X25519Identity)
+	require.True(t, ok, "the identity at %s is not an X25519 one", path)
+	return x25519.Recipient().String()
+}
+
+// zstdFrameAskingFor is a zstd frame whose header declares a window of 1<<log
+// bytes, followed by one raw block of one byte. Built by hand, so the window it
+// asks for does not depend on what an encoder chooses to declare.
+func zstdFrameAskingFor(log uint) []byte {
+	return []byte{
+		0x28, 0xb5, 0x2f, 0xfd, // magic
+		0x00,              // no content size, no checksum, no dictionary, not single-segment
+		byte(log-10) << 3, // window descriptor: exponent, mantissa 0
+		0x09, 0x00, 0x00,  // last block, raw, one byte
+		'x',
+	}
+}
+
+func TestEveryComponentARestoreStagesIsStoredCompressed(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, manifest := f.backup(t)
+
+	plain := map[string]int{
+		"database.sql":        len(compressibleDump),
+		"installation.yaml":   len("id: inst-volumes\n"),
+		"application.yaml":    len("{}\n"),
+		"manifest.yaml":       len("metadata:\n  name: demo\n"),
+		"volumes/uploads.tar": len(f.runtime.VolumeContents["demo_uploads"]),
+		"volumes/pgdata.tar":  len(f.runtime.VolumeContents["demo_pgdata"]),
+		"volumes/cache.tar":   len(f.runtime.VolumeContents["demo_cache"]),
+	}
+	var export *ports.ComponentRecord
+	for _, c := range manifest.Components {
+		if c.Component == ports.ComponentExport {
+			export = &c
+			continue
+		}
+		name := strings.TrimSuffix(c.Path, ".zst"+agecrypt.Extension)
+		want, ok := plain[name]
+		require.True(t, ok, "%s is stored as %s, not as <name>.zst.age", name, c.Path)
+		delete(plain, name)
+
+		assert.Equal(t, ports.EncryptionAge, c.Encryption, c.Path)
+		assert.Equal(t, ports.CompressionZstd, c.Compression, "%s is not recorded as compressed", c.Path)
+		require.NotNil(t, c.LogicalSize, "%s records no logical size", c.Path)
+		assert.Equal(t, int64(want), *c.LogicalSize,
+			"%s records a logical size other than what it decompresses to", c.Path)
+
+		info, err := os.Stat(filepath.Join(ref.Path, c.Path))
+		require.NoError(t, err)
+		assert.Equal(t, info.Size(), c.Size, "size is no longer the stored bytes for %s", c.Path)
+	}
+	assert.Empty(t, plain, "these components were not in the backup")
+
+	require.NotNil(t, export, "the fixture's backup carries no export")
+	assert.Equal(t, hookbackup.ExportFileName+agecrypt.Extension, export.Path)
+	assert.Equal(t, ports.CompressionNone, export.Compression, "the export was compressed")
+	assert.Nil(t, export.LogicalSize, "the export records a logical size")
+
+	dump := recordAt(t, manifest, "database.sql.zst.age")
+	assert.Less(t, dump.Size, *dump.LogicalSize/10,
+		"the dump is stored at %d bytes of %d, so it was not compressed", dump.Size, *dump.LogicalSize)
+
+	// Byte for byte, through the same restore an operator runs.
+	before := map[string]string{}
+	for volume, contents := range f.runtime.VolumeContents {
+		before[volume] = contents
+		f.runtime.VolumeContents[volume] = "written since the backup"
+	}
+	require.NoError(t, f.restore(t, ref))
+	assert.Equal(t, compressibleDump, f.hook.restored,
+		"the restore hook was not handed the dump the backup hook wrote")
+	assert.Equal(t, before, f.runtime.VolumeContents, "a volume did not come back as it was")
+}
+
+func TestABackupThisManagerWritesDeclaresSchemaFive(t *testing.T) {
+	f := newCompressionFixture(t)
+	_, manifest := f.backup(t)
+
+	assert.Equal(t, 5, hookbackup.BackupManifestSchemaVersion)
+	assert.Equal(t, 5, manifest.SchemaVersion,
+		"a compressed backup that declares an older schema is restored by an older "+
+			"manager, which hands the restore hook a zstd stream as its dump")
+}
+
+// The same code an older manager runs, with its own number in place of this
+// one's: what RFC 0081 relies on for a manager that predates it.
+func TestABackupFromANewerManagerIsRefusedByVersion(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		m.SchemaVersion = hookbackup.BackupManifestSchemaVersion + 1
+	})
+
+	for name, run := range map[string]func() error{
+		"restore": func() error { return f.restore(t, ref) },
+		"verify":  func() error { return f.engine.Verify(context.Background(), ref) },
+	} {
+		err := run()
+		require.Error(t, err, name)
+		assert.ErrorIs(t, err, domain.ErrIncompatible, name)
+		assert.Contains(t, err.Error(), "written by a newer manager", name)
+		assert.Contains(t, domain.AsError(err).Hint, "upgrade the manager", name)
+	}
+	f.assertNothingRestored(t, ref)
+}
+
+func TestABackupFromBeforeCompressionStillRestores(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	downgradeToSchemaFour(t, ref.Path, f.identity, f.public)
+
+	manifest, err := f.engine.Inspect(context.Background(), ref)
+	require.NoError(t, err)
+	require.Equal(t, 4, manifest.SchemaVersion)
+	dump := recordAt(t, manifest, "database.sql.age")
+	require.Equal(t, ports.CompressionNone, dump.Compression)
+
+	before := map[string]string{}
+	for volume, contents := range f.runtime.VolumeContents {
+		before[volume] = contents
+		f.runtime.VolumeContents[volume] = "written since the backup"
+	}
+	require.NoError(t, f.restore(t, ref), "a backup taken before compression could not be restored")
+	assert.Equal(t, compressibleDump, f.hook.restored)
+	assert.Equal(t, before, f.runtime.VolumeContents)
+}
+
+// The size step: a stream that inflates past what its record says is refused
+// at the byte after it, whatever it would have gone on to write.
+func TestAComponentThatInflatesPastItsRecordIsRefused(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "volumes/uploads.tar.zst.age", func(c *ports.ComponentRecord) {
+			*c.LogicalSize--
+		})
+	})
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a component larger than its record was restored")
+	assert.Contains(t, err.Error(), "inflates past", "the refusal is not the size step's")
+	assert.Contains(t, err.Error(), "volumes/uploads.tar.zst.age")
+	f.assertNothingRestored(t, ref)
+}
+
+func TestAComponentThatEndsShortOfItsRecordIsRefused(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "database.sql.zst.age", func(c *ports.ComponentRecord) {
+			*c.LogicalSize++
+		})
+	})
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a component shorter than its record was restored")
+	assert.Contains(t, err.Error(), "short of", "the refusal is not the size step's")
+	assert.Contains(t, err.Error(), "database.sql.zst.age")
+	f.assertNothingRestored(t, ref)
+}
+
+// The window step: a frame that asks for more than 64 MiB of window is refused
+// before the decoder allocates it, whatever its record says.
+func TestAComponentAskingForAWindowOverTheCapIsRefused(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "volumes/uploads.tar.zst.age", func(c *ports.ComponentRecord) {
+			sealComponent(t, ref.Path, c, zstdFrameAskingFor(27), f.public)
+			c.LogicalSize = logical(1)
+		})
+	})
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a frame asking for a 128 MiB window was decoded")
+	assert.Contains(t, err.Error(), "window", "the refusal is not the window step's")
+	assert.Contains(t, err.Error(), "volumes/uploads.tar.zst.age")
+	f.assertNothingRestored(t, ref)
+}
+
+// ...and a frame inside the cap is read, so the refusal above is about the
+// window and not about a hand-built frame.
+func TestAComponentAskingForAWindowInsideTheCapIsRead(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "volumes/uploads.tar.zst.age", func(c *ports.ComponentRecord) {
+			sealComponent(t, ref.Path, c, zstdFrameAskingFor(26), f.public)
+			c.LogicalSize = logical(1)
+		})
+	})
+
+	require.NoError(t, f.restore(t, ref))
+	assert.Equal(t, "x", f.runtime.VolumeContents["demo_uploads"])
+}
+
+// The disk step: what a restore stages is summed before anything is staged.
+func TestARestoreThatWillNotFitIsRefusedBeforeItStagesAnything(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, manifest := f.backup(t)
+
+	var stored int64
+	for _, c := range manifest.Components {
+		stored += c.Size
+	}
+	// More than every stored byte, less than what the dump inflates to:
+	// the figure that has to be compared is the logical one.
+	f.free = stored + 1
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a restore larger than the free space went ahead")
+	message := err.Error()
+	assert.Contains(t, message, "stages about", "the refusal does not say how much it needs")
+	assert.Contains(t, message, "is free on", "the refusal does not say how much there is")
+	assert.Contains(t, message, domain.ByteSize(f.free).String())
+	assert.Contains(t, domain.AsError(err).Hint, "--component",
+		"the refusal does not say how to stage less")
+	f.assertNothingRestored(t, ref)
+}
+
+func TestARestoreIsRefusedWhenTheFreeSpaceCannotBeMeasured(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	f.err = os.ErrPermission
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a restore whose free space nobody measured went ahead")
+	assert.Contains(t, err.Error(), "cannot measure")
+	f.assertNothingRestored(t, ref)
+}
+
+func TestALogicalSizeNoRestoreCanUseIsRefusedByName(t *testing.T) {
+	cases := map[string]func(m *ports.BackupManifest){
+		"below zero": func(m *ports.BackupManifest) {
+			editRecord(m, "database.sql.zst.age", func(c *ports.ComponentRecord) {
+				c.LogicalSize = logical(-1)
+			})
+		},
+		"at the top of the integer range": func(m *ports.BackupManifest) {
+			editRecord(m, "database.sql.zst.age", func(c *ports.ComponentRecord) {
+				c.LogicalSize = logical(math.MaxInt64)
+			})
+		},
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newCompressionFixture(t)
+			ref, _ := f.backup(t)
+			rewriteBackupManifest(t, ref.Path, edit)
+
+			err := f.restore(t, ref)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "logical_size")
+			assert.Contains(t, err.Error(), "database.sql.zst.age")
+			f.assertNothingRestored(t, ref)
+		})
+	}
+}
+
+// Two figures that each fit an int64 and whose sum does not: a wrapped total
+// would come out negative and compare as smaller than any free space.
+func TestLogicalSizesWhoseSumOverflowsAreRefused(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		for _, path := range []string{"database.sql.zst.age", "volumes/uploads.tar.zst.age"} {
+			editRecord(m, path, func(c *ports.ComponentRecord) {
+				c.LogicalSize = logical(math.MaxInt64/2 + 1)
+			})
+		}
+	})
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "logical sizes summing past the integer range were restored")
+	assert.Contains(t, err.Error(), "stages about")
+	f.assertNothingRestored(t, ref)
+}
+
+// An uncompressed component is counted at the size of the file on disk, never
+// at the manifest's figure, which verification skips when it is 0.
+func TestAnUncompressedComponentIsCountedAtItsStoredSize(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	downgradeToSchemaFour(t, ref.Path, f.identity, f.public)
+
+	var largest ports.ComponentRecord
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "database.sql.age", func(c *ports.ComponentRecord) {
+			largest = *c
+			c.Size = 0
+		})
+	})
+	f.free = largest.Size - 1
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a manifest that records size 0 hid its component from the space check")
+	assert.Contains(t, err.Error(), "stages about")
+	f.assertNothingRestored(t, ref)
+}
+
+func TestARecordThisManagerCannotReadIsRefusedByName(t *testing.T) {
+	cases := map[string]struct {
+		edit func(*ports.ComponentRecord)
+		want string
+	}{
+		"an unknown compression": {
+			edit: func(c *ports.ComponentRecord) { c.Compression = "lz4" },
+			want: `"lz4"`,
+		},
+		"zstd on an unencrypted record": {
+			edit: func(c *ports.ComponentRecord) { c.Encryption = ports.EncryptionNone },
+			want: "not encrypted",
+		},
+		"zstd without a logical size": {
+			edit: func(c *ports.ComponentRecord) { c.LogicalSize = nil },
+			want: "no logical_size",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newCompressionFixture(t)
+			ref, _ := f.backup(t)
+			rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+				editRecord(m, "database.sql.zst.age", tc.edit)
+			})
+
+			err := f.restore(t, ref)
+			require.Error(t, err, "restore read a record it does not understand")
+			assert.ErrorIs(t, err, domain.ErrValidation)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Contains(t, err.Error(), "database.sql.zst.age")
+			f.assertNothingRestored(t, ref)
+
+			err = f.engine.Verify(context.Background(), ref)
+			require.Error(t, err, "verify passed a record a restore refuses")
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+// A damaged record on a component the restore excludes does not take away the
+// rest, as damaged volume metadata does not.
+func TestADamagedRecordOnAnExcludedComponentDoesNotBlockTheRest(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "volumes/uploads.tar.zst.age", func(c *ports.ComponentRecord) {
+			c.Compression = "lz4"
+		})
+	})
+
+	require.NoError(t, f.runtime.Stop(context.Background(), ports.RuntimeConfig{}, nil, 0))
+	require.NoError(t, f.engine.Restore(context.Background(), ref, ports.RestoreOptions{
+		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+		Components: []ports.Component{ports.ComponentDatabase, ports.ComponentConfig},
+	}))
+	assert.Equal(t, compressibleDump, f.hook.restored)
+}

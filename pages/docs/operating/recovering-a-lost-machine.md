@@ -294,6 +294,14 @@ The same key opens both, because it was a recipient of both. Tedious, and much
 worse than having an export, but not the same as gone — and delete the
 intermediate file when you are done with it.
 
+A component whose name ends in `.zst.age`, which is every component but the
+export in a backup taken by a release after 0.22, is compressed inside its encryption. What
+`age --decrypt` hands back is a zstd stream, so decompress it as well:
+
+```sh
+age --decrypt -i ~/recovery.key database.sql.zst.age | zstd -d > database.sql
+```
+
 ### Without a recovery key, nothing is recoverable
 
 This is the case worth understanding before it happens. Backups are encrypted to
