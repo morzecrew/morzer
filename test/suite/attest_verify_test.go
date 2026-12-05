@@ -377,3 +377,119 @@ func TestAnUpdateFilesAStatementThatJoinsTheChain(t *testing.T) {
 	assert.Empty(t, report.Chain, "a straightforward update broke its own chain")
 	assert.Zero(t, report.Problems())
 }
+
+// A statement's signature is read to 64 KiB and no further: past that the
+// statement is reported unreadable, naming the file and the bound, rather than
+// read whole or cut off and checked (RFC 0078 row 20). `--path` points this at
+// any directory somebody hands an auditor.
+//
+// The statement itself was read, so it still holds its place in the chain:
+// unsigned statements filed before and after it move to and from the version
+// it left, and dropping it would report a break nobody made.
+func TestASignaturePastTheBoundMakesTheStatementUnreadable(t *testing.T) {
+	const bound = 64 << 10
+	for name, tc := range map[string]struct {
+		size       int
+		unreadable bool
+	}{
+		"one byte past the bound": {bound + 1, true},
+		"at the bound":            {bound, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := verifyHarness(t)
+			attested(t, h)
+			files := statementsOnDisk(t, h)
+			require.Len(t, files, 1)
+			sig := files[0] + ".minisig"
+			padSignature(t, sig, tc.size)
+
+			body, err := os.ReadFile(files[0])
+			require.NoError(t, err)
+			var middle domain.Statement
+			require.NoError(t, json.Unmarshal(body, &middle))
+			left := middle.Predicate.Release.ToVersion
+			require.NotEmpty(t, left)
+			file := func(name string, at time.Duration, from, to string) {
+				s := middle
+				s.Predicate.Operation.ID = name
+				s.Predicate.Operation.Started = domain.NewTime(middle.Predicate.Operation.Started.Add(at))
+				s.Predicate.Release.FromVersion, s.Predicate.Release.ToVersion = from, to
+				data, err := json.Marshal(s)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(h.Paths.AttestationsDir(), name+".json"), data, 0o644))
+			}
+			file("op_before", -time.Hour, "0.0.1", "0.0.2")
+			file("op_after", time.Hour, left, "9.9.9")
+
+			report, err := ops.AttestVerify(context.Background(), h.Deps, ops.VerifyOptions{})
+			require.NoError(t, err)
+			require.Len(t, report.Statements, 3)
+			assert.Empty(t, report.Chain, "the statement was read, so it still joins the chain")
+			var got ops.StatementReport
+			for _, s := range report.Statements {
+				if s.File == files[0] {
+					got = s
+				}
+			}
+			if !tc.unreadable {
+				// The padding verifies, so the refusal is the bound's.
+				assert.Equal(t, domain.SignedByCurrentKey, got.Signature.Outcome)
+				assert.Empty(t, got.Unreadable)
+				assert.Zero(t, report.Problems())
+				return
+			}
+			assert.Contains(t, got.Unreadable, sig)
+			assert.Contains(t, got.Unreadable, "past the 65536")
+			assert.Empty(t, got.Signature.Outcome, "a signature not read is not checked")
+			assert.Equal(t, 1, report.Problems())
+		})
+	}
+}
+
+// A signature that is there and cannot be read is unreadable, never unsigned
+// and never read past the bound: a link to nothing, and a file whose size the
+// stat understates -- procfs reports none for megabytes -- which a bound
+// resting on the stat alone reads whole.
+func TestASignatureThatCannotBeReadIsNeitherUnsignedNorReadWhole(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plant func(t *testing.T, path string)
+		want  string
+	}{
+		"a link to nothing": {func(t *testing.T, path string) {
+			require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone"), path))
+		}, "a link to nothing"},
+		"a file larger than its size says": {func(t *testing.T, path string) {
+			if f, err := os.Open("/proc/kallsyms"); err != nil {
+				t.Skip("no /proc/kallsyms to stand in for a file larger than its size says")
+			} else {
+				_ = f.Close()
+			}
+			require.NoError(t, os.Symlink("/proc/kallsyms", path))
+		}, "past the 65536"},
+		"a file this user may not read": {func(t *testing.T, path string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root reads a file whatever its mode")
+			}
+			require.NoError(t, os.WriteFile(path, []byte("x"), 0o000))
+		}, "permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := verifyHarness(t)
+			attested(t, h)
+			files := statementsOnDisk(t, h)
+			require.Len(t, files, 1)
+			sig := files[0] + ".minisig"
+			require.NoError(t, os.Remove(sig))
+			tc.plant(t, sig)
+
+			report, err := ops.AttestVerify(context.Background(), h.Deps, ops.VerifyOptions{})
+			require.NoError(t, err)
+			require.Len(t, report.Statements, 1)
+			got := report.Statements[0]
+			assert.Contains(t, got.Unreadable, sig)
+			assert.Contains(t, got.Unreadable, tc.want)
+			assert.Empty(t, got.Signature.Outcome)
+			assert.Equal(t, 1, report.Problems())
+		})
+	}
+}
