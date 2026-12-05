@@ -231,14 +231,17 @@ func TestStateFactsRefusesFactsTheRowDoesNotVouchFor(t *testing.T) {
 }
 
 // beforeGet is a target that runs hook before each object is read, so a test
-// can land a write between a reader's requests.
+// can land a write between a reader's requests, or fail the read with the
+// error hook returns.
 type beforeGet struct {
 	ports.ObjectStore
-	hook func(key string)
+	hook func(key string) error
 }
 
 func (s beforeGet) GetObject(ctx context.Context, ref ports.TargetRef, key string) ([]byte, error) {
-	s.hook(key)
+	if err := s.hook(key); err != nil {
+		return nil, err
+	}
 	return s.ObjectStore.GetObject(ctx, ref, key)
 }
 
@@ -271,10 +274,10 @@ func TestStateFactsReadsAPairTornByAPublishAsOne(t *testing.T) {
 			require.NoError(t, err)
 
 			var reads []string
-			f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) {
+			f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) error {
 				name := filepath.Base(key)
 				if !strings.HasPrefix(name, "facts.age") {
-					return
+					return nil
 				}
 				if name == tc.before && !slices.Contains(reads, "publish") {
 					reads = append(reads, "publish")
@@ -282,6 +285,7 @@ func TestStateFactsReadsAPairTornByAPublishAsOne(t *testing.T) {
 					require.NoError(t, err)
 				}
 				reads = append(reads, name)
+				return nil
 			}}
 			report, err := f.facts(t)
 			require.GreaterOrEqual(t, len(reads), 3)
@@ -334,7 +338,7 @@ func TestStateFactsRereadsARowTornByThePublishItWaitsFor(t *testing.T) {
 	_, sigKey, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
 	require.NoError(t, err)
 	rows, pairs := 0, 0
-	f.h.Deps.Objects = beforeGet{ObjectStore: objects, hook: func(key string) {
+	f.h.Deps.Objects = beforeGet{ObjectStore: objects, hook: func(key string) error {
 		switch key {
 		case sigKey:
 			if pairs++; pairs == 1 {
@@ -348,6 +352,7 @@ func TestStateFactsRereadsARowTornByThePublishItWaitsFor(t *testing.T) {
 				land(held[3])
 			}
 		}
+		return nil
 	}}
 	var waits []time.Duration
 	f.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
@@ -419,14 +424,15 @@ func TestStateFactsReportsOnlyWhatHoldsAcrossItsReads(t *testing.T) {
 			}
 
 			reads := 0
-			f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) {
+			f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) error {
 				if key != sigKey {
-					return
+					return nil
 				}
 				p := pairs[tc.pairs[min(reads, len(tc.pairs)-1)]]
 				require.NoError(t, os.WriteFile(docPath, p[0], 0o644))
 				require.NoError(t, os.WriteFile(sigPath, p[1], 0o644))
 				reads++
+				return nil
 			}}
 			var waits []time.Duration
 			f.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
@@ -456,6 +462,49 @@ func TestStateFactsReportsOnlyWhatHoldsAcrossItsReads(t *testing.T) {
 	f.h.Deps.Sleep = func(context.Context, time.Duration) error { return context.Canceled }
 	_, err = f.facts(t)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// A row that names no facts, and facts that are not there, are refused at
+// once: the publish writes the facts before the row that names them, so no
+// reread can change either. A target that fails to answer is reported as it
+// failed, not asked again: only a pair out of step with its row is.
+func TestStateFactsRefusesAtOnceWhatNoRereadChanges(t *testing.T) {
+	var waits []time.Duration
+	sleep := func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+
+	a := newAuthorityRig(t)
+	a.h.Deps.Sleep = sleep
+	_, err := ops.StateFacts(context.Background(), a.h.Deps, ops.StateFactsOptions{
+		TargetOptions: ops.TargetOptions{URL: a.target}, Roster: a.roster,
+		Product: a.inst.Product, InstallationID: a.inst.ID, Identity: "unused",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "names no facts")
+	assert.Contains(t, domain.AsError(err).Hint, "sets no sync.recipient")
+
+	f := newFactsRig(t)
+	f.h.Deps.Sleep = sleep
+	f.publishRow(t)
+	_, sigKey, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(f.offsite, filepath.FromSlash(sigKey))))
+	_, err = f.facts(t)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no facts are published beside the row")
+
+	f.publishRow(t)
+	f.h.Deps.Objects = beforeGet{ObjectStore: f.h.Deps.Objects, hook: func(key string) error {
+		if key == sigKey {
+			return assert.AnError
+		}
+		return nil
+	}}
+	_, err = f.facts(t)
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Empty(t, waits, "a refusal no reread can change was read again")
 }
 
 // No facts run follows an operation that failed: it changed nothing the facts
