@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
@@ -130,4 +131,68 @@ func TestTheExampleBundlesDatabaseArtifactIsRecordedAsTheDatabase(t *testing.T) 
 	}
 	require.Equal(t, ports.ComponentDatabase, recorded["database.sql.age"], "the artifact named database was filed as %v", recorded)
 	require.Equal(t, ports.ComponentFiles, recorded["files.tar.age"], "the artifact named files was filed as %v", recorded)
+}
+
+// withoutRestoreHook is the bundle as an older release would ship it: a backup
+// hook, and no restore operation.
+func withoutRestoreHook(t *testing.T, dir string) {
+	patchManifest(t, dir, "  restore:\n    kind: hook\n    command: [\"hooks/restore\"]\n    timeout: 120m\n", "")
+}
+
+// A backup holding a database, restored under a release with no restore hook --
+// after a rollback to an older one, say -- put the volumes back, skipped the
+// database and reported success. It is refused before anything stops, naming
+// what would be left behind, and the refusal is not journaled as a restore.
+// Naming the components restores the volumes alone.
+func TestARestoreThatWouldSkipTheDatabaseIsRefusedBeforeAnythingChanges(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, withoutRestoreHook)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Runtime.VolumeContents["demo_uploads"] = "written-since-the-backup"
+	h.Runtime.Calls = nil
+
+	result, err := restoreAll(h, inst)
+
+	require.Error(t, err, "the restore put the volumes back, skipped the database and reported success")
+	refusal := domain.AsError(err)
+	assert.Contains(t, refusal.Message, "holds the database and files components")
+	assert.Contains(t, refusal.Message, "declares no restore operation")
+	assert.Contains(t, refusal.Hint, "--component volumes")
+	assert.Empty(t, result.Record.ID, "the refusal was journaled as a restore")
+	records, err := h.Deps.State.Operations(ctx, ports.Filter{})
+	require.NoError(t, err)
+	for _, rec := range records {
+		assert.NotEqual(t, domain.OpTypeRestore, rec.Type, "the refusal left a restore record")
+	}
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+	assert.Equal(t, "written-since-the-backup", h.Runtime.VolumeContents["demo_uploads"], "a volume was written")
+
+	_, err = restoreAll(h, inst, ports.ComponentVolumes)
+	require.NoError(t, err, "the volumes alone could not be restored")
+	assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"])
+}
+
+// The engine refuses the same, whichever part of the restore it is asked for,
+// so a caller that reaches it another way -- a resume of a restore journaled
+// before the refusal existed -- cannot skip the database either. The volumes
+// part refuses before it writes a volume.
+func TestTheEngineRefusesToRestoreADatabaseWithNoRestoreHook(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, withoutRestoreHook)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Runtime.Down(ctx, ports.RuntimeConfig{}, ports.DownOptions{}))
+	h.Runtime.VolumeContents["demo_uploads"] = "written-since-the-backup"
+
+	for _, part := range []ports.RestorePart{ports.RestoreEverything, ports.RestoreVolumes, ports.RestoreHook} {
+		err := h.Deps.Backup.Restore(ctx, refs[0], ports.RestoreOptions{
+			TargetInstallationID: inst.ID, Part: part,
+		})
+		require.Error(t, err, "the %q part skipped the database and reported success", part)
+		assert.Contains(t, err.Error(), "declares no restore operation", "the %q part failed for another reason", part)
+		assert.Equal(t, "written-since-the-backup", h.Runtime.VolumeContents["demo_uploads"], "the %q part wrote a volume", part)
+	}
 }

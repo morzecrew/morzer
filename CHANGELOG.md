@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the label they were written with; a restore hands the hook every artifact
   whichever its label, so they restore as they always did.
 
+- `morzer restore` refuses a backup holding a database or files when the
+  installed release declares no `restore` operation, as after a rollback to
+  an older release, before it stops anything and without journaling a
+  restore. It put back the volumes, skipped the database and reported
+  success. `--component volumes` restores the volumes alone.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine

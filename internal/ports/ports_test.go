@@ -512,3 +512,38 @@ func TestUnderKeepsTheTargetTheOperatorNamed(t *testing.T) {
 		}
 	}
 }
+
+// A restore needs a restore hook when it puts back a database or files the
+// backup holds, and only then: a backup of volumes alone, a selection that
+// leaves both out, or a release that declares the hook all pass.
+func TestARestoreNeedsAHookOnlyForTheDatabaseAndFiles(t *testing.T) {
+	v := domain.MustParseVersion("1.1.0")
+	database := ports.BackupManifest{ID: "b1", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentDatabase}, {Component: ports.ComponentVolumes},
+	}}
+	files := ports.BackupManifest{ID: "b2", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentFiles}, {Component: ports.ComponentFiles},
+	}}
+	volumes := ports.BackupManifest{ID: "b3", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentVolumes}, {Component: ports.ComponentConfig},
+	}}
+
+	err := database.CheckRestoreHook(nil, v, false)
+	if err == nil || !strings.Contains(err.Error(), "backup b1 holds the database component, ") ||
+		!strings.Contains(err.Error(), "release 1.1.0 declares no restore operation") {
+		t.Errorf("a database with no hook to restore it: %v", err)
+	}
+	err = files.CheckRestoreHook([]ports.Component{ports.ComponentFiles}, v, false)
+	if err == nil || !strings.Contains(err.Error(), "holds the files component, ") {
+		t.Errorf("files with no hook to restore them, named once: %v", err)
+	}
+	for name, err := range map[string]error{
+		"the hook declared":   database.CheckRestoreHook(nil, v, true),
+		"volumes selected":    database.CheckRestoreHook([]ports.Component{ports.ComponentVolumes}, v, false),
+		"a backup of volumes": volumes.CheckRestoreHook(nil, v, false),
+	} {
+		if err != nil {
+			t.Errorf("%s was refused: %v", name, err)
+		}
+	}
+}

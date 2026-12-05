@@ -966,6 +966,12 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	}
 
 	spec, hasHook := e.release.Manifest.Operation(domain.OpRestore)
+	// Whichever part this is, and before the volumes part writes anything:
+	// the lifecycle layer refuses first, but a resume of a restore journaled
+	// before that refusal existed reaches here without it.
+	if err := manifest.CheckRestoreHook(opts.Components, e.release.Version(), hasHook); err != nil {
+		return err
+	}
 	volumes := manifest.VolumeRecords()
 
 	// A backup of nothing but volumes needs no restore hook, which is the

@@ -415,6 +415,13 @@ ran carries its journal record in `operation`, and one with nothing to put back
 has no `operation` at all. Without `--json`, the sentence saying so goes to
 stderr.
 
+A backup holding a `database` or `files` is refused before anything stops when
+the installed release declares no `restore` operation, after a rollback to an
+older release say: only the release's restore hook puts them back, and a
+restore that put back the volumes alone would leave the database as it was.
+Restore under a release that declares one, or name the components:
+`--component volumes` puts back the volumes alone.
+
 !!! warning "A failed restore needs a human"
 
     Restore declares that it requires manual intervention on failure. A
