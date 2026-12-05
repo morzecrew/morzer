@@ -133,23 +133,27 @@ func TestABootStepIsBoundedByItsTimeoutAtStartAndAtStop(t *testing.T) {
 		"demo.boot-killswitch.service": "10", "demo.boot-modules.service": "2",
 		"demo.boot-rules.service": "30", "demo.boot-sysctl.service": "120",
 	} {
-		unit := string(stepUnits(units)[name].Contents)
-		for _, line := range []string{"TimeoutStartSec=" + seconds, "TimeoutStopSec=" + seconds, "WatchdogSignal=SIGKILL"} {
-			if !strings.Contains(unit, "\n"+line+"\n") {
-				t.Errorf("%s does not carry %s:\n%s", name, line, unit)
+		t.Run(name, func(t *testing.T) {
+			unit := string(stepUnits(units)[name].Contents)
+			for _, line := range []string{"TimeoutStartSec=" + seconds, "TimeoutStopSec=" + seconds, "WatchdogSignal=SIGKILL"} {
+				if !strings.Contains(unit, "\n"+line+"\n") {
+					t.Errorf("%s does not carry %s:\n%s", name, line, unit)
+				}
 			}
-		}
-		if strings.Contains(unit, "FailureMode") {
-			t.Errorf("%s carries a failure mode a drop-in would override:\n%s", name, unit)
-		}
+			if strings.Contains(unit, "FailureMode") {
+				t.Errorf("%s carries a failure mode a drop-in would override:\n%s", name, unit)
+			}
+		})
 	}
 
 	for _, timeout := range []time.Duration{0, -time.Second} {
-		p := bootParams()
-		p.BootSteps[0].Timeout = timeout
-		if _, err := systemd.New(nil).Units(p); !errors.Is(err, domain.ErrInternal) {
-			t.Errorf("a timeout of %s was rendered, which systemd reads as none: %v", timeout, err)
-		}
+		t.Run("timeout "+timeout.String(), func(t *testing.T) {
+			p := bootParams()
+			p.BootSteps[0].Timeout = timeout
+			if _, err := systemd.New(nil).Units(p); !errors.Is(err, domain.ErrInternal) {
+				t.Errorf("a timeout of %s was rendered, which systemd reads as none: %v", timeout, err)
+			}
+		})
 	}
 }
 
@@ -167,9 +171,11 @@ func TestABeforeServicesStepWaitsOnlyForTheEngineTheRuntimeNames(t *testing.T) {
 		"demo.boot-modules.service": "After=network-online.target\n",
 		"demo.boot-sysctl.service":  "After=network-online.target demo.boot-modules.service\n",
 	} {
-		if unit := string(stepUnits(units)[name].Contents); !strings.Contains(unit, "\n"+after) {
-			t.Errorf("%s does not carry %q:\n%s", name, after, unit)
-		}
+		t.Run(name, func(t *testing.T) {
+			if unit := string(stepUnits(units)[name].Contents); !strings.Contains(unit, "\n"+after) {
+				t.Errorf("%s does not carry %q:\n%s", name, after, unit)
+			}
+		})
 	}
 }
 
@@ -249,11 +255,13 @@ func TestABootStepThatCannotBeRenderedIsRefused(t *testing.T) {
 		"an env file with a ?":       {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = "/var/lib/demo/k?.env" }, domain.ErrPreflight},
 		"an env file with a \\":      {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = `/var/lib/demo/k\.env` }, domain.ErrPreflight},
 	} {
-		p := bootParams()
-		tc.edit(&p)
-		if _, err := systemd.New(nil).Units(p); !errors.Is(err, tc.want) {
-			t.Errorf("%s: got %v, want %v", name, err, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			p := bootParams()
+			tc.edit(&p)
+			if _, err := systemd.New(nil).Units(p); !errors.Is(err, tc.want) {
+				t.Errorf("%s: got %v, want %v", name, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -325,15 +333,17 @@ func TestBootStepUnitsListsOnlyThisInstallationsSteps(t *testing.T) {
 		"app-boot-x": {"app-boot-x.boot-y.service"},
 		"apps":       nil,
 	} {
-		got, err := s.BootStepUnits(context.Background(), product)
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("%s's step units are %q, %v; want %q", product, got, err, want)
-		}
-		for _, name := range got {
-			if slices.Contains(systemd.UnitNames(product), name) {
-				t.Errorf("%s is in %s's static set too", name, product)
+		t.Run(product, func(t *testing.T) {
+			got, err := s.BootStepUnits(context.Background(), product)
+			if err != nil || !slices.Equal(got, want) {
+				t.Errorf("%s's step units are %q, %v; want %q", product, got, err, want)
 			}
-		}
+			for _, name := range got {
+				if slices.Contains(systemd.UnitNames(product), name) {
+					t.Errorf("%s is in %s's static set too", name, product)
+				}
+			}
+		})
 	}
 
 	// Every name the renderer gives app's steps is one the listing finds.
