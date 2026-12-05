@@ -246,9 +246,9 @@ func (m BackupManifest) CheckVolumeRecords() error {
 // CheckStorage refuses a manifest that records a component the way no manager
 // writes one (RFC 0081 decision 2): a compression outside the closed set,
 // compression without encryption, or compression with no logical size or one
-// no restore can bound. include selects the components the caller reads, so
-// a damaged record on one a restore excludes does not take away the rest, as
-// for CheckVolumeRecords; nil reads them all.
+// no restore can bound. include selects the components the caller reads, as
+// the filter verifyComponents takes does; nil reads them all, which is what
+// `backup verify`, and so the step before every restore, asks for.
 //
 // Here rather than in the engine because every keyless reader of a manifest
 // owes the same answer, the fetch's own verifier included.
@@ -277,8 +277,7 @@ func (m BackupManifest) CheckStorage(include func(Component) bool) error {
 		}
 		return domain.BackupError(domain.ErrValidation, "backup %s %s", m.ID, problem).
 			WithHint("this manifest is damaged or was not written by a manager; nothing " +
-				"has been read from the component. Take a fresh backup, or restore the " +
-				"rest without it with `--component`")
+				"has been read from the component. Restore another backup, or take a fresh one")
 	}
 	return nil
 }

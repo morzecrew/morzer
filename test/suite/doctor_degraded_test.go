@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"math"
 	"net"
 	"os"
 	"strconv"
@@ -427,6 +428,58 @@ func TestDoctorJudgesAnUncompressedHistoryByItsStoredComponents(t *testing.T) {
 	assert.Equal(t, "warn", found.Status,
 		"a 1000 MiB backup whose capture reserves 1600 MiB was said to fit in 1200 MiB")
 	assert.Contains(t, found.Message, "the next backup")
+}
+
+// The figures come from manifests, which are files anybody with access to the
+// disk can edit, so each one that cannot be what a capture wrote must still
+// leave the reservation erring high: a manifest that will not read counts its
+// stored size twice, a logical size below zero counts the stored size instead,
+// and a sum past the integer range stays at its top rather than wrapping below
+// any free space.
+func TestDoctorReservesWhatAManifestCannotSayAsMuchAsItCould(t *testing.T) {
+	const mib = int64(1) << 20
+	half := int64(math.MaxInt64/2 + 1)
+	for name, tc := range map[string]struct {
+		seed func(*harness)
+		free int64
+	}{
+		"a manifest that will not read": {
+			seed: func(h *harness) { seedBackups(t, h, 1, 600*mib) },
+			free: 1000 * mib,
+		},
+		"a logical size below zero": {
+			seed: func(h *harness) {
+				seedManifests(t, h, 1, []ports.ComponentRecord{
+					compressedRecord("volumes/pgdata.tar.zst.age", 600*mib, -(1 << 40)),
+					compressedRecord("volumes/uploads.tar.zst.age", 5*mib, 400*mib),
+				})
+			},
+			free: 1200 * mib,
+		},
+		"logical sizes whose sum overflows": {
+			seed: func(h *harness) {
+				seedManifests(t, h, 1, []ports.ComponentRecord{
+					compressedRecord("volumes/pgdata.tar.zst.age", 5*mib, half),
+					compressedRecord("volumes/uploads.tar.zst.age", 5*mib, half),
+				})
+			},
+			free: 1 << 50,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.install()
+			tc.seed(h)
+			h.Deps.FreeSpace = func(string) (int64, error) { return tc.free, nil }
+
+			report, err := ops.Doctor(context.Background(), h.Deps)
+			require.NoError(t, err)
+			found := findResult(t, report, "backup.growth")
+			assert.Equal(t, "warn", found.Status,
+				"with %s free, the next backup was said to fit: %s", domain.ByteSize(tc.free), found.Message)
+			assert.Contains(t, found.Message, "the next backup")
+		})
+	}
 }
 
 // The backup engine is wired in the CLI layer, and what it should do with a

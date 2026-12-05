@@ -2852,9 +2852,10 @@ func (d *Deps) checkBackupGrowth(inst domain.Installation, rel domain.Release) p
 // says ok the night before the capture refuses.
 //
 // A record counts at its logical size when it is compressed and at its stored
-// size otherwise, which is all a backup from before schema 5 has to offer.
-// Summed saturating, like the figures beside it. A manifest that no longer
-// reads stands in at its stored size for both, which errs towards the warning.
+// size otherwise, which is all a backup from before schema 5 has to offer, or
+// when the logical size is below zero, which no capture wrote. Summed
+// saturating, like the figures beside it. A manifest that no longer reads
+// stands in at its stored size for both, which errs towards the warning.
 func (d *Deps) captureReservation(ctx context.Context, b ports.BackupRef) int64 {
 	add := func(a, b int64) int64 {
 		if a > math.MaxInt64-b {
@@ -2868,12 +2869,9 @@ func (d *Deps) captureReservation(ctx context.Context, b ports.BackupRef) int64 
 	}
 	var total, largest int64
 	for _, c := range manifest.Components {
-		size := c.Size
-		if c.Compression == ports.CompressionZstd && c.LogicalSize != nil {
+		size := max(c.Size, 0)
+		if c.Compression == ports.CompressionZstd && c.LogicalSize != nil && *c.LogicalSize >= 0 {
 			size = *c.LogicalSize
-		}
-		if size <= 0 {
-			continue
 		}
 		total = add(total, size)
 		largest = max(largest, size)
