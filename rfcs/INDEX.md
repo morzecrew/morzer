@@ -56,8 +56,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   manifest syntax. Windows waits on its own host RFC (#534).
 - **[0075 — Boot steps a release declares, run at a named stage of host boot](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md).**
   📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
-  lean. Not startable until they are ruled, and P1 starts with a spike on a
-  real systemd host.
+  lean. P1 waits for the rulings and for spike S1, a measurement on a real
+  systemd host that can run first.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and

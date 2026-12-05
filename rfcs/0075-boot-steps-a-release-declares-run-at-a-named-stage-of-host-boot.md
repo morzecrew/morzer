@@ -2,7 +2,8 @@
 
 - **Status:** 📝 Draft — proposed 2026-12-05. Decisions 1–14 are `OPEN`, each
   with a lean; decisions 1–3 are the three questions #545 leaves to this RFC.
-  Nothing is built, and P1 starts with spike S1 (§10).
+  Nothing is built. Spike S1 (§10) can run before the rulings; P1 waits for
+  both.
 - **Scope:** A release declares **boot steps**: commands from the release, each
   run once per boot at a **stage** it names from a fixed vocabulary, which the
   systemd supervisor maps onto unit ordering. Two stages: `before-network` and
@@ -140,7 +141,8 @@ Measured on `main` at `bc2c185b`, 2026-12-05.
   enabled" (`:214-218`), meaning the services the timers start: the boot job
   is itself an enabled oneshot (`:1128`). A boot step is a second, so the
   comment has to say which it means. `RemoveUnits` stops and disables each unit
-  before deleting it (`:252-266`), which is where an `ExecStop=` would run.
+  before deleting it (`:252-266`), ignoring what the stop returns (`:260`).
+  That stop is where an `undo` would run.
 - **When units are rewritten.** `reconcileUnitsAfterConverge`
   (`settings.go:1674-1690`) runs after a successful `apply` or `start`
   ([`apply.go:162-164`](../internal/lifecycle/ops/apply.go)) and `update`
@@ -310,6 +312,7 @@ DefaultDependencies=no
 After=local-fs.target
 Before=network-pre.target
 Wants=network-pre.target
+ConditionPathExists=!/var/lib/dotdash/boot/stopped
 
 [Service]
 Type=oneshot
@@ -365,8 +368,12 @@ Paths and arguments go through the quoting the unit templates already use
   the step and `journalctl -b -u <unit>`, which `RestartPreventExitStatus=12`
   keeps from looping (`systemd.go:707-729`). `doctor` fails. An operator's
   `apply`, `start` or `update`, and an unattended one, refuse while that unit
-  is failed, with `systemctl restart <unit>` as the remedy, and proceed once it
-  has succeeded (decision 23).
+  is failed, and proceed once it is not. The refusal names two remedies:
+  `systemctl restart <unit>` for a failure that will not recur, and
+  `systemctl reset-failed <unit>` to go on without the step at this boot, so
+  that an `update` can install a release whose step works. Nothing unattended
+  clears it. A unit that has not run, such as one an update just added, is not
+  failed and holds nothing (decision 23).
 - **`before-network` never blocks boot** (decision 17). The unit is wanted,
   never required, by what follows it. Its run is bounded by its timeout.
   `hold-services` is refused there at load.
@@ -386,14 +393,18 @@ them: `init`, `--repair`, `import`, the reconciliation and `doctor`.
 | a profile change, from `config set` or a document | rewritten after the state, as `refreshUnits` does today (decision 10) |
 | a parameter change | the step's environment file rewritten after it, which is new: today it rewrites no unit (decision 8) |
 | a failed `update` | nothing to undo: units are written only after success (decision 34) |
-| `stop` / `start` | removed / written back, if decision 12 is ruled so |
+| `stop` / `start` | units kept; a marker that skips them at boot written / removed, if decision 12 is ruled so |
 | `installation remove`, a failed `init` | all removed |
 | `doctor` | read only (decision 9) |
 
 Writing a unit never runs it. A step the new state adds runs at the next boot,
 and the update summary and `doctor` say so (decisions 2 and 9). Removing a
 unit stops it, which runs `undo` if decision 13 gives it one. Otherwise the
-step's effect stays until the next boot, and the docs say so.
+step's effect stays until the next boot, and the docs say so. A reconciliation
+that fails warns and leaves the operation's outcome alone
+(`settings.go:1679-1690`), so the previous step units stay, and run at the
+next boot, until one succeeds. The warning names them, and `doctor` reports
+them as stale or orphaned (decision 9).
 
 ### 5.6 Where steps cannot run
 
@@ -430,7 +441,9 @@ init --repair --install-units` for the rest. `system.units` keeps reading
   stale set, `installation remove`, `init`'s compensation and `doctor` call
   both.
 - **Removal:** `RemoveUnits` as it stands: stop, disable, delete, reload. Each
-  step's environment file goes with its unit.
+  step's environment file goes with its unit. A step unit still running is
+  waited for, at most its timeout, before the stop (decision 10), and a failed
+  `undo` is reported rather than dropped (decision 13).
 
 ### 5.9 Alternatives considered
 
@@ -453,8 +466,8 @@ init --repair --install-units` for the rest. `system.units` keeps reading
   time, and journals the result. But morzer would then start in `sysinit`, and
   a kill switch that waits for morzer to read its state fails open whenever
   that state cannot be read. Kept direct (decision 21), at the cost of
-  `RESULT_FD` (decision 24) and of the stop needing a unit change (decision
-  12).
+  `RESULT_FD` (decision 24) and of the stop needing a record a unit can read
+  (decision 12).
 - **`Environment=` lines in the unit**, as #545 sketched. They are simpler,
   but `systemctl show` shows them to every local user (decision 8).
 - **`<product>-boot-<name>.service` and a glob.** It collides with other
@@ -481,16 +494,18 @@ init --repair --install-units` for the rest. `system.units` keeps reading
   removes another; a `rollback` to a release without a step removes its unit;
   a failed `update` leaves none; `installation remove` and a failed `init`
   remove all; `--install-units=false` writes none and warns; an operator's
-  `systemctl disable` survives a reconciliation (`EnableNew`) and is undone by
-  `init --repair`.
+  `systemctl disable` survives a reconciliation (`EnableNew`), and a `stop`
+  and `start` (decision 12), and is undone by `init --repair`. Removing a step
+  unit that is still running lets the run finish first (decision 10).
 - **The collision fixture:** installations named `app`, `app-boot` and
   `app-boot-x` on one machine. Listing, reconciling and removing `app`'s steps
   touches none of the others' units. No natural test data produces this case,
   which is why it is built by hand.
 - **`UnitsManagerPaths`** never reports a step's command.
 - **Hold:** `apply --startup` with a failed `hold-services` unit exits 12
-  naming it, and brings nothing up. An operator's `apply` refuses until the
-  unit has succeeded.
+  naming it, and brings nothing up. An operator's `apply` refuses while the
+  unit is failed, and an `update` goes through after `systemctl reset-failed`.
+  A step an update just added, not yet run, holds nothing.
 - **doctor:** each state in §5.7, failing only for the hold.
 - **Acceptance on a real systemd host,** after P4. Reboot, then show from the
   journal that the `before-network` step finished before `network-pre.target`
@@ -567,14 +582,16 @@ Pages that change when this is built, each in the phase that makes it true:
 
 - **S1, before P1:** on a stock systemd host with systemd-networkd, and one
   with NetworkManager, does a `DefaultDependencies=no` oneshot ordered as
-  §5.2 finish before the first packet leaves? Is its `ExecStop=` run at
+  §5.2 finish before the first packet leaves? Is its `ExecStopPost=` run at
   shutdown, and does that happen before or after the network goes down? This
   is the assertion §5.2 and decision 13 rest on, so S1 has to show it in its
   output.
-- **S1, too:** how a `text` parameter's newlines (RFC 0054) survive
-  `EnvironmentFile=`. The quoting the templates have is for `Environment=`, and
-  an env file has its own parser. Decision 8 waits on the answer. If newlines
-  do not survive, such a parameter is refused in a step's environment.
+- **S1, too:** how newlines in a parameter survive `EnvironmentFile=`. A
+  `text` value (RFC 0054) is made of them, and a `string` keeps any inside its
+  value, trimming only the ends (`parameter.go:179-180`). The quoting the
+  templates have is for `Environment=`, and an env file has its own parser.
+  Decision 8 waits on the answer. If newlines do not survive, a value holding
+  one is refused in a step's environment, whatever its type.
 
 ## 11. Decisions
 
@@ -587,12 +604,12 @@ Pages that change when this is built, each in the phase that makes it true:
 | 5 | `OPEN` | **Unit names.** **Lean:** `<installation>.boot-<step>.service`. A dot cannot occur in an installation's name (`paths.go:21`), so no other installation's unit or step unit can carry the prefix `<installation>.boot-`, and listing by that prefix is exact. #545's `<product>-boot-<name>` collides (§3): `app`'s step `backup` is `app-boot`'s backup unit, and its step `x` is `app-boot-x`'s boot job. RFC 0074 row 17 makes the same choice for launchd labels. A dotted name also fails `ValidateProductName`, so the completion that reads unit files never offers one as an installation (`complete_products.go:103-105`). |
 | 6 | `OPEN` | **Order among several steps at one stage.** **Lean:** list order. Each unit is `After=` the previous step at its stage, with no `Requires=`, so a failure does not skip the next (decision 26). The vendor knows that modules come before the sysctl that needs them, and steps started in parallel would race on one table. Alternatives: no order, or explicit `after:` names, which is more vocabulary for the same thing. |
 | 7 | `OPEN` | **Timeouts.** **Lean:** 30 s default and 2 min ceiling per step, and at most 5 min declared per stage, checked at load. These are preflight's numbers (`manifest.go:1247-1250`). A `before-network` step holds the whole host's network, and a hung one costs its timeout at every boot. Rendered as `TimeoutStartSec=`. A wait longer than the ceiling belongs in a service. |
-| 8 | `OPEN` | **How the environment reaches the step.** **Lean:** `EnvironmentFile=` naming `VarDir/boot/<step>.env`, `0600`, written and removed with the unit, in place of #545's `Environment=` lines. systemd exposes a unit's `Environment=` to every local user (`systemd.exec(5)`), while the parameters sit in a `0640` file (`state.go:110`). A parameter change rewrites the file and leaves the unit alone; that change rewrites no unit today (`config_apply.go:291-297`), so it gains the call. A multi-line `text` parameter waits on S1 (§10). |
+| 8 | `OPEN` | **How the environment reaches the step.** **Lean:** `EnvironmentFile=` naming `VarDir/boot/<step>.env`, `0600`, written and removed with the unit, in place of #545's `Environment=` lines. systemd exposes a unit's `Environment=` to every local user (`systemd.exec(5)`), while the parameters sit in a `0640` file (`state.go:110`). A parameter change rewrites the file and leaves the unit alone; that change rewrites no unit today (`config_apply.go:291-297`), so it gains the call. A value holding a newline, `text` or `string`, waits on S1 (§10). |
 | 9 | `OPEN` | **What `doctor` reports.** **Lean:** `system.boot-steps`, a check of its own (§5.7). It fails while a `hold-services` step failed at this boot. It warns for a declared step's unit that is missing, disabled, or stale (compared byte for byte with what the applied release renders); for an orphan; for a `continue` step failed at this boot; and for a step not run since it was installed. Not folded into `system.units`, which only warns and whose remedy is the manager's units. |
-| 10 | `OPEN` | **A profile switch, mid-boot included.** **Lean:** the switch rewrites the step units after the state, as `refreshUnits` does (`settings.go:1290-1295`), and runs nothing. A step the new profile adds runs at the next boot, and `doctor` says so. One it drops is stopped and removed, which runs its `undo` if decision 13 gives it one. "Mid-boot" cannot interleave: the switch takes the lock, which the boot job holds through `apply --startup`, and the steps that ran at this boot ran under the old selection. |
+| 10 | `OPEN` | **A profile switch, mid-boot included.** **Lean:** the switch rewrites the step units after the state, as `refreshUnits` does (`settings.go:1290-1295`), and runs nothing. A step the new profile adds runs at the next boot, and `doctor` says so. One it drops is stopped and removed, which runs its `undo` if decision 13 gives it one. The lock does not order this against boot: the steps run before the boot job takes it, so a switch can land while one runs. Removing a step unit that is still activating therefore waits for the run to end, at most its timeout (decision 7), before the stop, so no step is killed part way. Every removal does the same (§5.8). The steps that ran at this boot ran under the old selection. |
 | 11 | `OPEN` | **A rollback across releases that add or drop steps.** **Lean:** `rollback` reconciles the units after it succeeds, as `apply` and `update` do. Today it rewrites none (`rollback.go:187-193`). A failed update's compensation needs nothing, since units are written only after success (decision 34). |
-| 12 | `OPEN` | **A step while the installation is kept down** (RFC 0040). **Lean:** while `morzer stop` holds the product down, its step units are removed: `stop` reconciles them away and `start` writes them back. A release kept down runs nothing, and a kill switch at boot with no tunnel after it leaves the host offline. RFC 0074 §5.9 has `morzer stop` open the machine on purpose. The boot job's stop record cannot be read by a unit that runs without morzer (decision 21). Cost: `stop` now changes units, which RFC 0040's scope did not do, although it still never disables one. Alternative: steps run regardless, as host preparation. |
-| 13 | `OPEN` | **Undoing a step when its unit goes.** **Lean:** an optional `undo` command per step, rendered as `ExecStop=`, which runs when morzer stops the unit to remove it (`systemd.go:252-266`). That covers a profile turned off, a rollback, a dropped step, a stop if decision 12 rules so, and `installation remove`, so a step's rules go without a reboot. What `ExecStop=` does at shutdown for a `DefaultDependencies=no` unit is measured by S1 before anything relies on it. Built in P5, after S1. Without it, the docs say a removed step's effect lasts until reboot. |
+| 12 | `OPEN` | **A step while the installation is kept down** (RFC 0040). **Lean:** while `morzer stop` holds the product down, its steps are skipped at boot. Every step unit carries `ConditionPathExists=!VarDir/boot/stopped`; `stop` writes that marker and stops the step units it finds active, which runs their `undo` (decision 13), and `start` removes it. A skipped unit is not failed (`systemd.unit(5)`). No unit is removed or rewritten, so an operator's `systemctl disable` survives a stop and a start (decision 33). A release kept down runs nothing, and a kill switch at boot with no tunnel after it leaves the host offline. RFC 0074 §5.9 has `morzer stop` open the machine on purpose. The boot job's stop record cannot be read by a unit that runs without morzer (decision 21), hence the marker. After `start`, the steps run again at the next boot, as a step an update adds does (decision 2). Cost: `stop` writes a file units read, beside its record in state. Alternatives: remove the units at `stop` and write them back at `start`, which re-enables a step the operator disabled (`EnableNew`); or run steps regardless, as host preparation. |
+| 13 | `OPEN` | **Undoing a step when its unit goes.** **Lean:** an optional `undo` command per step, rendered as `ExecStopPost=`, not `ExecStop=`. `ExecStop=` runs only after a successful start; `ExecStopPost=` also runs after a start that failed or timed out, and gets `$SERVICE_RESULT` to tell the two apart (`systemd.service(5)`). So a step that changed half the host and failed is undone at once, and one that succeeded is undone when morzer stops its unit to remove it (`systemd.go:252-266`): a profile turned off, a rollback, a dropped step, a stop if decision 12 rules so, and `installation remove`. `systemctl restart`, the hold remedy, runs it before the step again. `RemoveUnits` ignores what the stop returns (`systemd.go:260`), so for a step unit it reads the unit's result after the stop and warns, naming the step and `journalctl -u <unit>`, when the `undo` failed; the unit still goes, and that effect lasts until reboot. What `ExecStopPost=` does at shutdown for a `DefaultDependencies=no` unit is measured by S1 before anything relies on it. Built in P5, after S1. Without it, the docs say a removed step's effect lasts until reboot. |
 | 14 | `OPEN` | **Version and schema bumps.** **Lean:** a `min_manager_version` floor, `BootMinManagerVersion`, naming the minor that ships P4, with no `api_version` change, as every key since `tasks` (`manifest.go:1208`, `:1257`). No installation-state bump, since units are listed by prefix rather than recorded (state stays at 27, `installation.go:147`). Fleet rows unchanged. The JSON Schema is regenerated by `tools/schemagen`. |
 | 15 | `LOCKED` | **A fixed stage vocabulary that morzer maps.** A step names a stage, and the manifest carries no unit directive, target name or ordering of its own. This keeps the manifest independent of the init system, lets load check a step, and stops a release handing root an arbitrary unit. Reversing it would invalidate the validation (P2), the rendering (P1) and every release written against the vocabulary. A need outside it is a new value (decision 30), never a passthrough. |
 | 16 | `LOCKED` | **Step units follow the applied state, and go with the installation.** Whatever changes the applied release or the selected profiles (§5.5) rewrites the set: what is declared is written, and what is not is removed. `installation remove` and a failed `init` remove them all. A unit left behind is the damage #545 exists to prevent. Reversing this reopens decisions 5 and 10–13. |
@@ -602,7 +619,7 @@ Pages that change when this is built, each in the phase that makes it true:
 | 20 | `ASSUMED` | **The stage mappings in §5.2,** as #545 tabled them. `before-network` has the shape of Debian's `nftables.service`, plus `After=local-fs.target`. `before-services` takes the engine unit from the runtime (`settings.go:1650-1655`) and is `Before=` the boot job. |
 | 21 | `ASSUMED` | **The step's own command is the unit's `ExecStart=`,** with no morzer process at boot. A kill switch that waits on morzer reading its state would fail open on any state error (§5.9). |
 | 22 | `ASSUMED` | **The command is a file of the verified release,** as a hook's is (`checkRelPath`), checked present and executable by `release verify`. `ExecStart=` and `WorkingDirectory=` name the applied release's own directory (`paths.go:282`), not `current`. The reconciliation after each converge moves them, and a prune never removes the applied release (`prune.go:158`). |
-| 23 | `ASSUMED` | **`hold-services` is enforced by morzer, not by `Requires=`** (§5.4). `apply --startup` reads the step's state and exits 12 naming it. An operator's or unattended `apply`, `start` or `update` refuses while the unit is failed, with `systemctl restart <unit>` as the remedy. |
+| 23 | `ASSUMED` | **`hold-services` is enforced by morzer, not by `Requires=`** (§5.4). `apply --startup` reads the step's state and exits 12 naming it. An operator's or unattended `apply`, `start` or `update` refuses while the unit is failed. The remedies are `systemctl restart <unit>`, or `systemctl reset-failed <unit>` to go on without the step, so a broken step never blocks the update that fixes it; nothing unattended resets it. A unit that has not run is not failed. |
 | 24 | `ASSUMED` | **The ABI at boot** (§5.3): `PHASE=boot`, `OPERATION_TYPE=boot` as `doctor` has its own (`ports/hooks.go:50`), and a new `BOOT_STAGE`. No `OPERATION_ID`, `PREVIOUS_VERSION`, `SECRETS_DIR`, `RESULT_FD` or runtime variables. Exit 2 is success (`SuccessExitStatus=2`). A step that writes to fd 3 gets `EBADF`, and the hooks reference says not to. |
 | 25 | `ASSUMED` | **The entry's shape** (§5.1): a list of `name`, `stage`, `command`, `profiles`, `platforms`, `timeout`, `on_failure`, checked the way `checkPreflight` checks a check (`manifest.go:2365-2391`). |
 | 26 | `ASSUMED` | **`on_failure: continue` is the default.** The unit's failure is in the journal, and later steps at the stage still run. |
@@ -633,8 +650,8 @@ Each phase is one PR.
   `apply` and `update` refuse a release that declares steps, saying this
   manager does not install them yet.
 - **P3 — the lifecycle.** `unitParams` from the applied release; environment
-  files; reconciliation on `rollback` (and `stop` and `start` if decision 12 is
-  ruled so); removal by prefix; the user-installation refusal; the
+  files; reconciliation on `rollback`; the stop marker, if decision 12 is ruled
+  so; removal by prefix; the user-installation refusal; the
   no-units warning; the plan lines. Lifts P2's refusal for `continue` steps.
   Docs: manifest, hooks reference, authoring, platforms, the user and Podman
   pages, rolling back.
