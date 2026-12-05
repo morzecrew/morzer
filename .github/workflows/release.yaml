@@ -26,6 +26,16 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The signing key is a secret of this environment rather than of the
+    # repository, so no other job or workflow can read it, and this job
+    # starts only once a reviewer approves the run, after CI passed on the
+    # tag. The reviewers, the `v*` tag rule and the secret are repository
+    # settings (RFC 0078 decision 14).
+    #
+    # The whole job rather than a signing job split from it: goreleaser signs
+    # SHA256SUMS inside the run that creates the draft, so a split means a
+    # second signing path and a draft that exists unsigned until approval.
+    environment: release
     permissions:
       contents: write # goreleaser creates the GitHub release
     env:
@@ -62,8 +72,8 @@ jobs:
           cache: true
 
       # Signing the checksums is what makes them worth publishing. The key is a
-      # repository secret; a fork without one still gets a release, unsigned,
-      # rather than no release at all.
+      # secret of the `release` environment; a fork without one still gets a
+      # release, unsigned, rather than no release at all.
       - name: Install minisign and write the signing key
         if: env.HAS_SIGNING_KEY == 'true'
         env:
