@@ -227,8 +227,8 @@ makes the statement checkable, and the other two rows already delete it first.
 
 RFC 0062 marks a target `prefix_only` (`installation.go:806-810`), and no
 backup reader lists its root. It "changes nothing but where backups are
-read": the machine still lists `attestations/`
-(`objects-on-a-target.md:148-154`). The example machine policy grants
+read": the machine still writes every statement flat to it, and lists
+`attestations/` (`objects-on-a-target.md:148-154`). The example machine policy grants
 `s3:ListBucket` on the prefix `attestations` and `s3:PutObject` on
 `attestations/*` (`objects-on-a-target.md:173-219`).
 
@@ -275,7 +275,8 @@ the operation record it attests.
   credential limited to its own prefixes is enough.
 - A statement removed from a target is not sent back to it, and the local
   prune is not held back by it.
-- An upgrade re-pushes nothing and warns about nothing.
+- An upgrade re-pushes nothing and warns about nothing on a target not
+  marked prefix-only, and on one already marked, needs one `attest push`.
 - An authority can see what each machine keeps.
 
 **Non-goals**
@@ -361,9 +362,26 @@ local prune, the remote prune and `doctor`.
 
 A statement counts as on a target in either layout, once, as RFC 0062
 decision 11 counts a backup in both layouts. So on the first operation after
-the upgrade, every statement an older manager pushed flat is already there,
-nothing is re-pushed, and `doctor` warns about nothing. The prune removes a
-statement from both layouts when it removes it.
+the upgrade, on a target not marked prefix-only, every statement an older
+manager pushed flat is already there, nothing is re-pushed, and `doctor` warns
+about nothing. The prune removes a statement from both layouts when it removes
+it.
+
+A target **already** marked prefix-only when P1 lands is the exception
+(decision 23). Today's managers push every statement flat, to every target,
+prefix-only or not (§3.5), and P1 no longer lists the flat prefix there. So
+the statements the machine still holds count as missing under its prefix:
+`doctor` reports them, the local prune keeps them, and one `attest push`,
+once the credential can list the prefix (§9), copies them under it. The
+changelog and the upgrade page say to run it. The flat copies stay where they
+are, never read or removed by the machine, as RFC 0062 decision 2 leaves old
+backups; the credential the docs
+gave such a target never had delete on `attestations/` anyway
+(`objects-on-a-target.md:213-218`), and the operator removes them with the
+store's tools. Listing the flat prefix on a prefix-only target as well would
+avoid the copy, at the price prefix-only exists to stop paying: a recursive
+listing of every installation's statements on every operation, or with a
+narrowed credential a refused request on every operation.
 
 Flat reading ends on a target when its operator marks it prefix-only. RFC
 0062 §9 already tells operators to mark a target once its old-layout backups
@@ -706,9 +724,12 @@ sets for each bound, never able to unset a bound, amending RFC 0057 decision
   pruned; one it does not name is never listed as this installation's, never
   counted, never removed. A journal longer than any cap: reading it with a
   `Limit` fails the test.
-- **The upgrade.** Statements pushed flat by an older manager count as on the
-  target: the first operation after the upgrade pushes nothing but its own
-  statement, and `doctor` reports nothing missing.
+- **The upgrade.** On a target not marked prefix-only, statements pushed flat
+  by an older manager count as on the target: the first operation after the
+  upgrade pushes nothing but its own statement, and `doctor` reports nothing
+  missing. On a target already marked, `doctor` reports the statements the
+  machine holds as missing, one `attest push` copies them under the prefix,
+  and a second reports nothing to push; the flat copies are untouched.
 - **Prefix-only.** Only the installation's prefix is listed; a store refusing a
   listing of `attestations/` passes; flat keys there are untouched.
 - **The window, on the second run.** With R below the count, the oldest leave
@@ -755,8 +776,9 @@ sets for each bound, never able to unset a bound, amending RFC 0057 decision
 - `operating/upgrading-the-manager.md` and the changelog: a credential that
   follows the old example policy on a prefix-only target needs
   `attestations/<product>/<installation-id>` added to its `List`, or `attest
-  push` and `doctor` cannot list there; how to remove the flat keys no
-  machine can name.
+  push` and `doctor` cannot list there; on a target already marked
+  prefix-only, run `morzer attest push` once after upgrading (decision 23);
+  how to remove the flat keys no machine reads.
 
 ## 8. Out of scope
 
@@ -787,6 +809,11 @@ sets for each bound, never able to unset a bound, amending RFC 0057 decision
   them; the local prune keeps everything, as for any target it cannot list;
   `doctor` warns that it cannot tell. The changelog, the upgrade page and the
   error's hint name the line to add. Accepted: the failure keeps everything.
+- **A target already prefix-only holds two copies** of each statement the
+  machine still held at the upgrade, flat and under the prefix, once `attest
+  push` has run (decision 23). Accepted: the copies are the same signed
+  bytes, the count is bounded by the local directory, and only the operator's
+  credential can remove the flat ones.
 - **A statement older than every window is not sent** (§5.5). Accepted, and
   documented: it is what the bound says.
 - **Two machines with one installation id**, a clone or a predecessor still
@@ -821,7 +848,7 @@ or in another RFC. None blocks P1.
 | 1 | `LOCKED` | **The layout.** A statement and its companions go under `attestations/<product>/<installation-id>/<operation-id>.json`, the shape `backups/`, `state/` and `fleet/` have; a product or id that is not one path segment is refused, as `BackupPrefix` refuses one (`backuptarget.go:205-224`). New statements go there only, never flat as well. Locked because statements written under it are stored data every later manager reads and prunes, and the role table, the example policy and decision 2 rest on it: a second change is a third layout to read for ever. |
 | 2 | `LOCKED` | **What the machine reads as its own, and may delete.** Keys exactly one level below its prefix, listed without the slash and filtered with it, since every adapter matches by string (§3.3); and flat keys exactly one level below `attestations/` whose name is an operation id in its journal or a statement in its directory, with their companions. Nothing else is counted or removed, ever: not a deeper key, not another installation's prefix, not a flat key it cannot name. Locked because the policy's delete grant, and the claim that a machine cannot remove a neighbour's record, depend on it. |
 | 3 | `ASSUMED` | **The flat proof is the journal.** A flat key is this installation's when the journal, read whole with no `Limit`, or the local directory names it. No target object is read: reading each would cost a request per key per machine on a shared prefix and need `GetObject` there. Flat keys it cannot name, such as a predecessor's after `installation import`, are never touched, and the docs show the operator how to remove them. |
-| 4 | `ASSUMED` | **Both layouts are read until the target is prefix-only.** On a target not marked prefix-only, one recursive listing of `attestations/` serves both layouts; on a prefix-only one, only the installation's prefix is listed, and flat keys there are neither read nor removed. A statement counts as on a target in either layout, once, and the prune removes both. No release ends flat reading, and no state records it (RFC 0026 decision 8, `LOCKED`). **Refines RFC 0062 decision 3:** a prefix-only target is read only under the installation's prefixes, for backups and attestations both. |
+| 4 | `ASSUMED` | **Both layouts are read until the target is prefix-only.** On a target not marked prefix-only, one recursive listing of `attestations/` serves both layouts; on a prefix-only one, only the installation's prefix is listed, and flat keys there are neither read nor removed. A statement counts as on a target in either layout, once, and the prune removes both. No release ends flat reading, and no state records it (RFC 0026 decision 8, `LOCKED`). **Refines RFC 0062 decision 3:** a prefix-only target is read only under the installation's prefixes, for backups and attestations both. *(Refined by decision 23.)* |
 | 5 | `ASSUMED` | **What the remote bound counts.** **Lean:** a count, `retention.attestations_remote=N`, at least 1, of this installation's statements on each target, by name, across both layouts. A count bounds the objects and so each listing's cost, which is #567's problem; an age does not bound a machine that operates often; and it is `retention.attestations`'s unit, so the row compares them. Alternatives: an age measured from the operation's start in the journal; or both, the stricter winning, which is two settings for one question. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 6 | `ASSUMED` | **The setting.** Recorded as `policy.retain_attestations_remote`, read by `retentionCount`; unset removes nothing from any target, with no default (RFC 0049 decision 2's reason); one value for every target; the installation's only, with no manifest field (RFC 0049 decision 6); inert with no target. The installation schema moves to the next free, 29 today, for the write path. |
 | 7 | `ASSUMED` | **The order on a target.** The operation's start, then the id, as `attest verify` and the local prune order (RFC 0049 decision 11): a statement held locally gives its own start, a key it no longer holds takes the journal's, and a key it cannot place sorts oldest. Not the name, which misorders operations that waited for the lock; and not "unknown sorts newest", which would let a key planted under the prefix with a far-future id push real statements out of the window. |
@@ -840,6 +867,7 @@ or in another RFC. None blocks P1.
 | 20 | `ASSUMED` | **Rows this adds elsewhere.** RFC 0049 gains decision 13, superseding decision 3 and refining decision 4's "missing"; RFC 0062 gains decision 36, refining decision 35. Each is marked and cites this RFC; nothing in either is rewritten. |
 | 21 | `ASSUMED` | **Phasing.** P1, the layout and both readings; P2, the remote bound; P3, the fleet row; spike S1 apart, gating nothing (§12). P1 alone narrows the credential; P2 needs P1's filter; P3 needs P2's setting. |
 | 22 | `ASSUMED` | **Names off a listing are data.** Whoever can write the prefix chooses them. They are compared with names the machine minted, split for a companion suffix, and otherwise ignored: never rendered, never parsed for meaning, and every delete passes `blob/object.go`'s key guard. `doctor` reports counts, never names. |
+| 23 | `ASSUMED` | *(2026-12-05, from the review of #571)* **Refines decision 4.** A target already marked prefix-only when P1 lands holds this installation's earlier statements flat, since today's managers push flat to every target (§3.5), and P1 no longer lists the flat prefix there. The statements the machine still holds count as missing under its prefix: `doctor` reports them, the local prune keeps them, and one `attest push`, once the credential can list the prefix, copies them under it, which the changelog and the upgrade page say to run. The flat copies stay, never read or removed by the machine, as RFC 0062 decision 2 leaves old backups; the credential the docs gave such a target never had delete on `attestations/` (`objects-on-a-target.md:213-218`). Not chosen: listing the flat prefix on a prefix-only target too, which is the recursive listing of every installation's statements that prefix-only exists to avoid, and with a narrowed credential a refused request on every operation. |
 
 ## 12. Phasing
 
@@ -849,7 +877,7 @@ or in another RFC. None blocks P1.
   both. The role table, the example policy's `List` and `PutObject`, the
   attestations and backup-targets references, the upgrade note and a
   changelog entry. Decisions 1–4, 13, 19 (without `DeleteObject`), 20 (RFC
-  0062's row) and 22. No setting and no schema change.
+  0062's row), 22 and 23. No setting and no schema change.
 - **P2 — the remote bound.** `retention.attestations_remote` and the
   installation schema bump; the window and the retired set in the push
   state, `attest push` and the local prune; the remote prune with its order
