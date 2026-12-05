@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0076–0078** have work anybody can pick up: they are ruled, though not
-scheduled for a release. 0071 waits for a release ready to declare its mark,
+only **0076–0078** and 0079's spikes have work anybody can pick up: they are
+ruled, though not scheduled for a release. 0071 waits for a release ready to declare its mark,
 and 0074 and 0075 are 📝 Drafts.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
@@ -68,9 +68,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   report, and the reader phases 0077 P1 and 0078 P1, which can share a
   release.
 - **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
-  📝 Proposed 2026-12-05 for #534, as RFC 0074's P4, with decisions 1–14
-  `OPEN`, each with a lean. Spikes S1–S5 run before P1, and RFC 0074's P5
-  follows its P3.
+  📝 Proposed 2026-12-05 for #534, as RFC 0074's P4, and ruled the same day,
+  every `OPEN` row as leaned. Not scheduled. Spikes S1–S5 on a Windows runner
+  come first, and RFC 0074's P5 follows its P3.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
