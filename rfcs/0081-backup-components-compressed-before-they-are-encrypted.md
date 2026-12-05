@@ -391,10 +391,21 @@ anyone needs to do that. So the restore bounds the inflation in three places:
    bytes. One byte more refuses the restore: the component inflates past its
    record. Ending short refuses it too, since the record or the stream is
    damaged. Either way the staging directory is removed, overwritten, by
-   `stage`'s existing cleanup.
+   `stage`'s existing cleanup. A `logical_size` below zero, or one so large
+   that `logical_size + 1` cannot be represented, is refused by name before
+   any limit or sum uses it.
 3. **The disk.** Before `stage` writes anything, it sums what it will stage:
-   `logical_size` for a compressed component, `size` for any other, since age
-   never expands. It compares the sum with the free space where it stages,
+   `logical_size` for a compressed component, and for any other the size of
+   the stored file as it finds it on disk, never the manifest's `size`. age
+   only adds to what it encrypts, so the stored file bounds its plaintext,
+   whereas a manifest can record `size: 0`, which `verifyComponents` takes as
+   nothing to check (`backup.go:874`). What age adds, its header and a
+   16-byte tag per 64 KiB chunk, came to 0.02% on every §3.4 sample, so the
+   figure errs towards refusing, and by that much. The sum saturates, as
+   `volumeSpace.required` and `backup.growth` already sum
+   (`hookbackup/volumes.go:264-275`, `doctor.go:2733-2756`): a total past the
+   integer range compares as larger than any free space and never wraps into
+   a small one. It compares the sum with the free space where it stages,
    through the engine's injectable `freeSpace`. If it does not fit, the
    restore is refused, naming both figures, as a capture is (RFC 0010
    decision 8), with the remedy: free space, or stage less with
@@ -528,7 +539,9 @@ exists to catch.
   window over the cap is refused the same way. A stream that ends short of
   its record is refused. A manifest whose logical sizes exceed the injected
   free space is refused before `stage` creates its directory, naming both
-  figures.
+  figures. So are a negative `logical_size`, one at the top of the integer
+  range, a set whose sum overflows, and an uncompressed record whose
+  manifest `size` is 0 while its stored file is larger than the free space.
 - **The record's closed set.** An unknown `compression`, `zstd` on an
   unencrypted record, `zstd` without `logical_size`, and an export claiming
   compression are each refused, each naming what it found.
@@ -642,7 +655,7 @@ assertion is about exactly that case.
 | 7 | `ASSUMED` | **Always on, no switch, no skip.** **Lean:** every backup compresses, with no vendor opt-out in the manifest, no operator setting and no trial-and-skip. §3.4's assertion holds: data that does not compress grows 0.0023%, and compressing then encrypting it runs at 64% of age alone, 1,336 MiB/s. zstd stores a block it cannot shrink as it is, at 128 KiB granularity, which no per-volume flag could match on a mixed volume. An opt-out would be a manifest key (RFC 0018) bought for nothing measured. What would reopen it: a measured volume where compression is the backup's bottleneck. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 8 | `ASSUMED` | **Stored names.** **Lean:** `.zst` before `.age` (`database.sql.zst.age`, `volumes/pgdata.tar.zst.age`), so a name tells an operator decrypting by hand what `age --decrypt` yields. The record decides, never the name, as for `encryption` (`ports/backup.go:256-262`). One helper derives the staged name from the record, and `decryptComponent` (`backup.go:1089`) and `restoreVolumes` (`hookbackup/volumes.go:679`) both call it. Alternative: keep `.age` alone, with fewer names changed and a by-hand decrypt that yields a zstd stream named `.tar`. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 9 | `ASSUMED` | **Old backups are read unchanged and never rewritten.** A record with no `compression` is restored as today, from schema 1 on. Retention ages the uncompressed backups out, and no migration recompresses them: rewriting a backup in place is a window in which it is neither copy. |
-| 10 | `LOCKED` | **A restore bounds what it inflates** (§5.5). The decoder's window is capped at 64 MiB, as `archive.go:42` caps archives. A component inflates to exactly `logical_size`: one byte past it refuses, and so does ending short. Before staging anything, the sum of what this restore stages (`logical_size`, or `size` for an uncompressed component) must fit the free space where it stages, or the restore is refused, naming both figures; unmeasurable free space refuses too. `backup.json` is unsigned, a target's copy may be written by somebody else, and anyone holding the public recipients can produce a valid ciphertext, so the bound is the reader's (RFC 0018 decision 7). Locked because a later relaxation would turn every target writer into somebody who can fill this machine's disk. |
+| 10 | `LOCKED` | **A restore bounds what it inflates** (§5.5). The decoder's window is capped at 64 MiB, as `archive.go:42` caps archives. A component inflates to exactly `logical_size`: one byte past it refuses, and so does ending short. A `logical_size` below zero, or too large for `logical_size + 1`, is refused by name before it is used. Before staging anything, the sum of what this restore stages (`logical_size`, or for an uncompressed component the stored file's size as found on disk, never the manifest's `size`, which may be 0) is summed saturating and must fit the free space where it stages, or the restore is refused, naming both figures; unmeasurable free space refuses too. The stored size errs high by age's overhead, about 0.02%. `backup.json` is unsigned, a target's copy may be written by somebody else, and anyone holding the public recipients can produce a valid ciphertext, so the bound is the reader's (RFC 0018 decision 7). Locked because a later relaxation would turn every target writer into somebody who can fill this machine's disk. |
 | 11 | `ASSUMED` | **Digests stay over the stored bytes, and no plaintext digest is added** (§5.8). `backup verify` keeps needing no key. Damage to the plaintext is caught by age's authentication and zstd's frame checksum. A plaintext digest in the unsigned manifest would not stop a writer of the manifest who can also encrypt to the public recipients. |
 | 12 | `ASSUMED` | **Targets, retention and verification are unchanged** (§5.8), except that `sameComponents` (`targets.go:1345`) also compares `compression` and `logical_size` between a listing and the copy that arrived. A target carries the stored bytes, so it carries them compressed. Retention counts backups, as before. |
 | 13 | `ASSUMED` | **What SIZE means.** **Lean:** the stored bytes, unchanged, in `backup list`, the console's backups panel and the summary after `backup` (§5.6). That is what the disk holds, what pruning frees and what a target bills. Beside it, `BackupRef` gains `logical_size` (`omitempty`, summed from the manifest `List` already reads), `backup list` gains a last, non-essential column `logical`, empty before schema 5, and the summary reads `(3.7MiB, 177.2MiB before compression)`. Last, because the plain table is parsed and no existing column may move. Alternative: SIZE becomes the logical size, which would make it disagree with `du` and with what pruning frees. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
