@@ -206,7 +206,34 @@ and its last fetch's `proxy`. Schema 4 added `backup`. Schema 3
 added `staged` and the
 `sync` block's `pending`. Schema 2 added `age_recipient`, `sync`, `facts_digest` and `facts_problem`. A
 manager refuses a row of a newer schema than it reads as written by a newer
-manager, so upgrade the manager you read the fleet with first.
+manager.
+
+### The authority's schema
+
+An authority's [desired-state document](desired-state.md#the-document) can say
+which schema its manager reads, in `fleet_schema`. A machine that applied one
+writes its row in that schema when it is older than its own, and nothing in
+the row needs a newer one. So a machine whose manager is updated before the
+authority's is still read, and still sent documents, until it uses a field
+the authority's schema lacks. Then it writes its newest schema, as a machine
+whose authority says nothing always does, and `sync status` and `doctor` name
+the field.
+
+| Schema | Needed for | Left out of an older row |
+| --- | --- | --- |
+| 7 | `fleet_interval`, `sync.intervals` | `sync.hint_interval` |
+
+A machine writes no schema older than 6. Each later schema adds its row here.
+A field that needs its schema keeps the row at it while it holds a value; one
+that does not is left out of an older row, as the manager that wrote that
+schema left it out.
+
+A machine learns the schema only from a document it applied, both its manager
+and the authority's being later than 0.22.0: `state publish` leaves the field
+out for a row from 0.22.0 or before, whose manager would refuse the whole
+document. So update the manager you publish and read the fleet with first, and
+let it publish to each machine once, before that machine's manager moves past
+it.
 
 ### The backup block
 

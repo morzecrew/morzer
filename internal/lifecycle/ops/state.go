@@ -91,6 +91,11 @@ type StatePublishReport struct {
 	AuthorityKeyID string `json:"authority_key_id,omitempty"`
 	Bytes          int    `json:"bytes"`
 
+	// FleetSchema is the newest fleet row schema the document states this
+	// manager reads, absent when the row shows a manager that would refuse
+	// the field (#551).
+	FleetSchema int `json:"fleet_schema,omitempty"`
+
 	// Pruned are the serials removed behind the new pair, and
 	// PruneProblem why the prune stopped, when it did. A prune that fails
 	// fails nothing: the document is published, and the next publish
@@ -104,6 +109,17 @@ type StatePublishReport struct {
 // fleetSchemaIntervals is the first fleet row schema whose manager reads a
 // document's sync and fleet sections (RFC 0070 decision 21).
 const fleetSchemaIntervals = 7
+
+// lastManagerWithoutFleetSchema is the last release whose parser refuses an
+// envelope stating fleet_schema, as it refuses any key it does not know.
+var lastManagerWithoutFleetSchema = domain.MustParseVersion("0.22.0")
+
+// readsFleetSchema reports whether a row's manager reads fleet_schema. A
+// version that does not parse, or a dev build's 0.0.0, is taken not to.
+func readsFleetSchema(managerVersion string) bool {
+	v, err := domain.ParseVersion(managerVersion)
+	return err == nil && v.GreaterThan(lastManagerWithoutFleetSchema)
+}
 
 // StatePublish encrypts a document to one installation and writes it, with its
 // signature, where that installation looks.
@@ -209,8 +225,15 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 			WithHint("upgrade that machine, or leave the sections out of this document")
 	}
 	report.Recipient = row.AgeRecipient
+	// The schema it reads, so the machine writes its row in it (#551): only
+	// to a manager whose row shows it reads the field, as a release is
+	// named only to one that reads release (RFC 0068 decision 36).
+	if readsFleetSchema(row.ManagerVersion) {
+		report.FleetSchema = d.fleetSchema()
+	}
 
-	plain := desiredStateDocument(opts.Product, opts.InstallationID, serial, now, now.Add(validFor), opts.Document)
+	plain := desiredStateDocument(opts.Product, opts.InstallationID, serial, now, now.Add(validFor),
+		report.FleetSchema, opts.Document)
 	if _, _, err := ParseDesiredState(plain); err != nil {
 		return report, err
 	}
@@ -304,13 +327,17 @@ func (d *Deps) verifiedRow(
 	return *status.Row, nil
 }
 
-// desiredStateDocument is the envelope around the authority's change.
-func desiredStateDocument(product, id string, serial int64, issued, expires time.Time, change []byte) []byte {
+// desiredStateDocument is the envelope around the authority's change, with
+// fleet_schema when it is not zero.
+func desiredStateDocument(product, id string, serial int64, issued, expires time.Time, fleetSchema int, change []byte) []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "api_version: %s\nkind: %s\nproduct: %s\ninstallation: %s\nserial: %d\n",
 		domain.APIVersionV1Alpha1, domain.DesiredStateKind, product, id, serial)
 	fmt.Fprintf(&b, "issued_at: %s\nexpires_at: %s\n",
 		issued.UTC().Format(time.RFC3339), expires.UTC().Format(time.RFC3339))
+	if fleetSchema != 0 {
+		fmt.Fprintf(&b, "fleet_schema: %d\n", fleetSchema)
+	}
 	b.Write(change)
 	return b.Bytes()
 }

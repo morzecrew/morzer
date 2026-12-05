@@ -95,4 +95,11 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 			put("", rel.Message)
 		}
 	}
+	if f := r.FleetRow; f != nil {
+		lines := f.Lines()
+		line("fleet row", lines[0])
+		for _, why := range lines[1:] {
+			put("", why)
+		}
+	}
 }
