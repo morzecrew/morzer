@@ -5,7 +5,8 @@
   prose was brought in line with the phase issues as the author updated them
   (#528, #529, #532–#535), and decisions 7–15 and 17 were ruled as the
   author's recorded leans. Decision 16 is superseded by 20, and rows 18–27
-  answer what the updated issues and RFC 0075 asked. Nothing is built. P1 can start; P2 waits for
+  answer what the updated issues and RFC 0075 asked. Rows from 28 on were
+  proposed by review of #552 and ruled as leaned. Nothing is built. P1 can start; P2 waits for
   RFC 0080's P1 (#528), and P3 for both.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
@@ -583,6 +584,8 @@ services:
 ### 5.5 The launchd adapter (P3)
 
 Each service is `/Library/LaunchDaemons/dev.morzer.<installation>.<service>.plist`,
+or, for one the boot job starts, the same file name under `VarDir/launchd/`,
+which launchd does not load at boot (decision 28). Each is
 root-owned and written atomically, with `ProgramArguments`, `UserName`,
 `GroupName`, `EnvironmentVariables`, `WorkingDirectory`, `KeepAlive` and
 stdout and stderr in `VarDir/logs/<label>.log`, beside the supervisor's job
@@ -627,7 +630,9 @@ named `foo-backup` already has the label of `foo`'s backup job
   own load. A one-shot task never does, since `Up` never starts one (§5.2). The boot job's
   `Up` starts the rest in dependency order once it has rendered, since
   launchd orders nothing at load and a dependant started there would not wait
-  for what it depends on (decision 20).
+  for what it depends on (decision 20). `KeepAlive` would start the rest at
+  load whatever `RunAtLoad` says, so their plists stay out of
+  `/Library/LaunchDaemons` until that `Up` loads them (decision 28).
 - **Identities** (decision 19). A service may name a group, and a user, that
   does not exist yet. The adapter creates it with `dscl`, as an underscore
   name with a free id below 500, hidden, with no login shell and no home, and
@@ -913,7 +918,8 @@ claimed until a real host has shown it (§6).
 - **launchd behaviour this rests on is partly measured.** `disable` surviving
   a reboot, and a boot-time `RunAtLoad` racing the boot job's render, are
   documented but not measured here. P3 measures both on a Mac before decision
-  20 is built.
+  20 is built, and that a plist bootstrapped from `VarDir/launchd/` is not
+  loaded at the next boot (decision 28).
 - **An operator's own `launchctl disable`** on a service label looks like a
   stop. `Up` respects it, as the supervisor respects a disabled job
   (`launchd.go:513-521`), and `doctor` warns (decision 27). An operator who
@@ -970,7 +976,7 @@ claimed until a real host has shown it (§6).
 | 17 | `ASSUMED` | **Service labels.** **Lean:** `dev.morzer.<installation>.<service>` and `Morzer.<installation>.<service>`. A dot cannot occur in an installation's name (`paths.go:21`), so no service label is another installation's job label. A dash would not ensure this: an installation named `foo-backup` already has the label of `foo`'s backup job (`launchd.go:137-143`), as it has the systemd unit name. That existing collision is outside this RFC. Was `OPEN`; ruled by the author 2026-12-05: as leaned. #529 and #535 both use these names. |
 | 18 | `ASSUMED` | **Boot steps under a native runtime** (RFC 0075). launchd and SCM map no boot step in v1. What a release needs at boot under a native runtime is a service: one that reads no rendered secret, depends on nothing and is not a one-shot task starts at the service manager's own load, before the boot job, and the rest start from the boot job's `Up` in dependency order (decision 20), which is what `before-services` gives on Linux. launchd orders nothing against the network, so `before-network` has nothing to map onto, and on Windows what must hold before the network is the release's own (§5.9). RFC 0075 already keeps every step's platforms to `linux` (its §5.1 and decision 27), and its launchd supervisor refuses a step that reaches it anyway (its decision 31), so nothing new is refused here. Reopened, as a new value of RFC 0075's vocabulary, when a release needs a step on a native runtime. Added 2026-12-05 for the question #545 left to this RFC (RFC 0075 §8). |
 | 19 | `ASSUMED` | **Identities the launchd adapter creates** (#529). A service names a `group`, and may name a `user`, that need not exist. The adapter creates a missing one with `dscl`: an underscore name, a free id below 500, hidden, with no login shell and no home. A missing name without the underscore is refused, never created. Each one created is marked as morzer's in its own directory record, not only in one installation's state: if installation A creates it and B names it too, removing A keeps it, and removing B then deletes it. `installation remove` deletes an identity carrying the mark once no installation on the host names it; one without the mark existed before and is never changed. P3 settles which attribute carries the mark. `Validate` refuses an identity the adapter can neither find nor create. Added 2026-12-05 from #529, which widens §5.5's first draft, where only a group could be created. |
-| 20 | `ASSUMED` | **An explicit stop, and boot.** `Stop` runs `launchctl disable`, then `bootout`, and `Start` runs `enable`, then `bootstrap`, so neither `KeepAlive` nor a reboot undoes `morzer stop`. A service that reads no rendered secret **and declares no `depends_on`**, and is not a `oneshot` task, has `RunAtLoad`, so a kill switch is up from launchd's own load. A one-shot task has neither `RunAtLoad` nor an automatic start, since `Up` never starts one (§5.2), and `RunOneShot` runs it. Every other service is started by the boot job's `Up`, in dependency order, once it has rendered: launchd orders nothing at load, so a dependant started there would not wait for what it depends on (§5.4). On SCM the same split is the start type: automatic for the first kind, demand for the rest, and disabled while stopped. The runner tells a requested stop from a crash. P3 measures `disable` across a reboot, and a `RunAtLoad` start before the boot job, on a Mac first (§9). Ruled 2026-12-05 from decision 16's lean, narrowed to services with no dependency: as leaned, a secret-free dependant would race its dependency at every boot. |
+| 20 | `ASSUMED` | **An explicit stop, and boot.** `Stop` runs `launchctl disable`, then `bootout`, and `Start` runs `enable`, then `bootstrap`, so neither `KeepAlive` nor a reboot undoes `morzer stop`. A service that reads no rendered secret **and declares no `depends_on`**, and is not a `oneshot` task, has `RunAtLoad`, so a kill switch is up from launchd's own load. A one-shot task has neither `RunAtLoad` nor an automatic start, since `Up` never starts one (§5.2), and `RunOneShot` runs it. Every other service is started by the boot job's `Up`, in dependency order, once it has rendered: launchd orders nothing at load, so a dependant started there would not wait for what it depends on (§5.4). On SCM the same split is the start type: automatic for the first kind, demand for the rest, and disabled while stopped. The runner tells a requested stop from a crash. P3 measures `disable` across a reboot, and a `RunAtLoad` start before the boot job, on a Mac first (§9). Ruled 2026-12-05 from decision 16's lean, narrowed to services with no dependency: as leaned, a secret-free dependant would race its dependency at every boot. *(Decision 28 keeps the rest out of launchd's load.)* |
 | 21 | `ASSUMED` | **SCM registration** (#535). Services are created, updated and deleted through `svc/mgr` idempotently, with the start type of decision 20 and recovery actions from the restart policy. **SCM's own service dependencies are not set.** SCM refuses to stop a service whose dependants are running, so replacing a kill switch would mean stopping the proxy it guards, against decision 4's restart that does not cascade (§5.4). The plan orders starts, as on launchd, and decision 20 orders boot. Added 2026-12-05 from #535, which lists dependencies among what registration sets; this row departs from it there. |
 | 22 | `ASSUMED` | **`env` secrets under SCM** (#533, #535). The runner reads each `env` secret (RFC 0064) from its rendered file, which only the service's SID, SYSTEM and Administrators can read (decision 11), and puts it in the program's environment. No secret goes on a command line or into the service's registry key, which local users can read. Under launchd an `env` secret stays refused in v1 (decision 15). Added 2026-12-05 from #533, which delivers `env` secrets on every native runtime. |
 | 23 | `ASSUMED` | **`release verify` and registry images** (§10, #532). `release verify` checks that each image a native service names has a marked manifest for every platform its runtime runs on. A bundled image is read from the bundle's layout, offline as today. A registry image's pinned index is fetched alone, and its descriptors read, with the ambient credentials `release push --tag-images` already uses (`push.go:229-245`). The manifest's own marker is checked at `Pull`. Only a release declaring a native runtime reaches a registry, so every other release verifies offline exactly as before. A registry it cannot reach fails the check, naming the image, since a check that cannot run has not passed. Added 2026-12-05, settling §10's question as #532 asks. |
@@ -978,6 +984,7 @@ claimed until a real host has shown it (§6).
 | 25 | `ASSUMED` | **Links in a payload** (#532). Every link is refused in v1, symbolic or hard, whether its target stays inside the payload or not, as the release extractor refuses them (`archive.go:377-389`). #532 refuses only links that escape the root. platform-images#219's payload has none, and an extractor that writes no link needs no proof that a link's target stays inside. A link inside the payload is admitted when a payload needs one, a macOS framework's versioned layout being the likely first, with its target resolved within the payload at extraction. Added 2026-12-05 from #532. |
 | 26 | `ASSUMED` | **`doctor` and a plist that differs from the plan** (#529). A service definition that differs from what the applied release renders is reported by `doctor`'s definition-drift check, which warns for every runtime (RFC 0044 §5.4; `config_diff.go:244-249`): the next `Up` rewrites it, and an operator's change can be what they meant. `doctor` fails for a declared identity that is missing, and for a payload directory that is absent or replaceable by another user. Added 2026-12-05 from #529, which has `doctor` fail on drift too; this row keeps RFC 0044's grading. |
 | 27 | `ASSUMED` | **A label the operator disabled.** `Up` leaves a service whose label an operator disabled as they left it, as the supervisor leaves a disabled job (`launchd.go:513-521`), and `doctor` warns, naming `launchctl enable`. A label morzer disabled is told apart by the installation's stop record (RFC 0040): while it says stopped, the label is morzer's, and `Start` enables it; otherwise a disabled label is the operator's. Added 2026-12-05, settling §9's risk. |
+| 28 | `ASSUMED` | **What launchd loads at boot.** `KeepAlive` starts a job when launchd loads it, whatever `RunAtLoad` says: `true` keeps it running from the load, and `SuccessfulExit` implies `RunAtLoad` (launchd.plist(5)). launchd loads every plist in `/Library/LaunchDaemons` at boot, so under decision 20 a service with a restart policy that reads a rendered secret or declares `depends_on` would start there, before the boot job renders its secrets or starts its dependency, and `Up` leaves a running service alone (§5.4). **Lean:** only a service of decision 20's first kind has its plist in `/Library/LaunchDaemons`. Every other service's plist is written, root-owned, under `VarDir/launchd/`, which launchd does not read at boot, and the boot job's `Up` loads it from there with `launchctl bootstrap system <path>`, in dependency order, once it has rendered. Its `KeepAlive` is unchanged, so launchd restarts it after a crash once it is loaded. A service that moves between the two kinds in an update has its plist moved by that `Up`. P3 measures that such a plist is bootstrapped into the system domain and is not loaded at the next boot (§9). Proposed by review 2026-12-05, see #552; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
@@ -1004,7 +1011,7 @@ waits for its P1.
   it waits for RFC 0080's P1, the platform and runtime values (#528). Its
   review sets each shared interface beside SCM (decision 1).
 - **P3 — the launchd adapter** (#529): plists, `launchctl`, identities,
-  logs, the port table, and decisions 15, 19, 20, 24, 26 and 27 (§5.5), with
+  logs, the port table, and decisions 15, 19, 20, 24, 26, 27 and 28 (§5.5), with
   the contract batteries on the macOS runner. It waits for P1 and P2, and
   measures decision 20's launchd behaviour on a Mac first (§9). **macOS
   acceptance follows P3:** dotdash#456 on an Apple-silicon Mac (§6), and a
