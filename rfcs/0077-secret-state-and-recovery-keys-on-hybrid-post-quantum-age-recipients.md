@@ -2,7 +2,9 @@
 
 - **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed 2026-12-05
   and ruled by the author the same day: rows 4, 6, 7, 8, 12 and 14, each its
-  lean, row 6 resting on a measurement of sops that P1 makes first (§10).
+  lean, row 6 resting on a measurement of sops, made the same day (§10).
+  Rows 17–19 were proposed by execution the same day and ruled as leaned,
+  and rows from 20 on were proposed by review of #556 and ruled as leaned.
   Nothing is built. Rows 1–3 are `LOCKED`.
 - **Scope:** Moves every age recipient morzer generates or accepts from
   X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,
@@ -238,10 +240,11 @@ the sidecar carry no version of morzer's. Objects on a target are bounded at
   post-quantum identities"); 3.12.1 is a re-release of 3.12.0 with no code
   changes; 3.12.2 has no age item; the newest listed is 3.13.3, which fixes a
   MAC bug 3.13.2 introduced for YAML sequences carrying a comment (SOPS
-  CHANGELOG, undated entries, read 2026-12-05). **Not confirmed:** that
+  CHANGELOG, undated entries, read 2026-12-05). ~~**Not confirmed:** that
   `sops --encrypt --age` accepts `age1pq1` keys and records them under the
   header's `sops.age[].recipient`, which `Recipients` reads, and what it does
-  with a mixed list. P1's first task is to measure both on 3.13.3.
+  with a mixed list. P1's first task is to measure both on 3.13.3.~~ Both
+  measured on 3.13.3 on 2026-12-05; §10 has the result.
 
 ### 3.9 Where the source proposal did not hold
 
@@ -358,7 +361,8 @@ to a throwaway hybrid identity generated for the probe, decrypt it, compare,
 and check the header names only the hybrid recipient; then do the same with
 a mixed list and record what sops did. A probe failure is a `doctor` warning
 under `compatible` and a refusal under `hybrid`, and the migration (§5.5)
-runs the probe as its first step. `--version` alone is not evidence (0076
+runs the probe as its first step, as a hybrid import does before anything
+is created (row 21). `--version` alone is not evidence (0076
 §5.1, 5).
 
 ### 5.4 New keys
@@ -463,6 +467,9 @@ directories before each rename, the existing `atomicfs` rules.
   migrates afterwards. Import into a manager whose state says `hybrid`
   refuses a classical export unless break-glass names the lowering (0076
   row 8), and a legacy restore re-encrypts to a hybrid set immediately.
+  With the lowering named, import moves the target's hybrid machine
+  identity aside before minting one in the export's suite (row 20); an
+  import stopped after the move is finished by running it again (row 22).
 - **Support bundles.** A vendor may declare hybrid recipients once its
   supported managers include P1, by raising `min_manager_version`. An older
   manager meets a key it cannot parse and refuses, which RFC 0024 decision 3a
@@ -535,6 +542,9 @@ ciphertext.
   whole through publish and list.
 - `installation import`, from an export and from a backup, with a hybrid
   recovery identity; `doctor`'s identity check on a hybrid machine identity.
+  A hybrid import whose probe fails is refused before anything is created.
+  An import that fails after the identity move holds `apply` until the
+  same import, run again, finishes it, and the moved identity is still there.
 - A wrong `--recovery-answer` stops the operation before anything is staged.
 - The fake store's recipient check (`test/fakes/fakes.go`, a prefix test)
   goes through the real parser, so the suites that use the fake cannot pass on
@@ -581,13 +591,21 @@ ciphertext.
 
 ## 10. Unresolved questions
 
-- What sops 3.13.3 writes for an `age1pq1` key, and does with a mixed list
-  (§3.8). Measured in P1 before any code depends on it.
+- ~~What sops 3.13.3 writes for an `age1pq1` key, and does with a mixed list
+  (§3.8). Measured in P1 before any code depends on it.~~ Measured
+  2026-12-05. It encrypts to an `age1pq1` key and records the whole key
+  under `sops.age[].recipient`, and it decrypts through a hybrid identity in
+  `SOPS_AGE_KEY_FILE`. It also accepts a list that mixes a hybrid and an
+  X25519 key, with exit 0, so morzer's refusal (row 1) is the only one there
+  is. See logs/rfc-0077.md (decision 6, 2026-12-05T02:48:58Z).
 - ~~The sops floor's value (row 6), settled by running the contract suite on
   each candidate.~~ Ruled 3.13.3 on 2026-12-05; the measurement above is what
   that rests on.
-- Whether `Recipients`' header parse needs to change at all, which the first
-  question answers.
+- ~~Whether `Recipients`' header parse needs to change at all, which the first
+  question answers.~~ It does not: the header names the whole key. What
+  changes is how the machine's own key is recognised, which goes through
+  `PublicKeyFromIdentityFile`; on `main` a hybrid machine key is listed as
+  `operator`.
 
 ## 11. Decisions
 
@@ -598,7 +616,7 @@ ciphertext.
 | 3 | `LOCKED` | **No new encryption format: age's hybrid recipient inside SOPS and age archives, at the age version already pinned.** ML-KEM-1024 or another construction would be a private format; the existing parser registry takes a future upstream suite as a new name. |
 | 4 | `ASSUMED` | **Staged files with an intent record, or generation directories with a pointer** (the source proposal's choice for maintainers). **Lean:** staged files and an intent record over the existing fixed paths (§5.9): one rename cannot cover four files and the state anyway, and the paths are baked into units and renders that a resolver would have to reach. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 5 | `ASSUMED` | **Proof of each new recovery key is a challenge the operator decrypts offline**, required before anything is staged (§5.5, step 3). It is the cheapest proof that the private half exists where it should; it is what 0076 row 4 means for this purpose. A full restore drill is recommended, reported by `doctor`, and not gating. |
-| 6 | `ASSUMED` | **The sops floor.** **Lean:** 3.13.3, the version CI's real-sops contract suite already runs and the macOS guide already names, enforced by preflight and `doctor` from P1 (warning) and required for the migration. 3.12.0 is the first with hybrid identities; supporting it means running the suite on it, which nobody does today. The source's "≥ 3.12.2" has no age reason in the changelog. Was `OPEN`; ruled by the author 2026-12-05: as leaned. It rests on what sops 3.13.3 writes for an `age1pq1` key and does with a mixed list, unmeasured on 2026-12-05 (§10); P1 measures it before any code depends on it. |
+| 6 | `ASSUMED` | **The sops floor.** **Lean:** 3.13.3, the version CI's real-sops contract suite already runs and the macOS guide already names, enforced by preflight and `doctor` from P1 (warning) and required for the migration. 3.12.0 is the first with hybrid identities; supporting it means running the suite on it, which nobody does today. The source's "≥ 3.12.2" has no age reason in the changelog. Was `OPEN`; ruled by the author 2026-12-05: as leaned. It rests on what sops 3.13.3 writes for an `age1pq1` key and does with a mixed list, unmeasured on 2026-12-05 (§10); P1 measures it before any code depends on it. *(Measured the same day: sops 3.13.3 encrypts to an `age1pq1` recipient, decrypts through a hybrid identity, and accepts a mixed list without complaint; see §10 and logs/rfc-0077.md (decision 6, 2026-12-05T02:48:58Z).)* |
 | 7 | `ASSUMED` | **Command and flag names.** **Lean:** `secret recipients migrate --to hybrid` for the operation; `--suite hybrid` on `generate-recovery-key` and on `init`; suite names as in 0076 row 14 in JSON output. Existing commands keep their meaning. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 8 | `ASSUMED` | **What happens to the old machine identity and state after commit, and old recovery keys** (the source's "old backup retention"). **Lean:** `.previous` files stay until the first backup to the new set has been verified, then are removed by an explicit `secret recipients migrate --finish` that `doctor` nags for; old recovery identities are the operator's, kept offline for as long as old backups are retained, and the `crypto.secrets` section records until when so `doctor` can say when they stop mattering. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 9 | `ASSUMED` | **The `age-key` generator keeps producing X25519; hybrid is a new generator, `age-hybrid-key`, behind `min_manager_version`** (§5.4). An application reads that value, and changing its meaning under it is a breaking change to a contract this RFC does not own. |
@@ -609,22 +627,38 @@ ciphertext.
 | 14 | `ASSUMED` | **Whether a role mismatch between the sidecar and the export blocks anything.** The recovery kind is the one fact taken from the sidecar alone (§3.3). **Lean:** the migration takes the new recovery keys from the command, not the sidecar, and `doctor` reports a recovery key whose kind is missing; no further change in this RFC. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 15 | `ASSUMED` | **The fleet row's `AgeRecipient` is bounded by suite, not by the 300 characters of `boundedText`, and a row carrying a hybrid recipient is the next fleet schema** (§5.7). The bound exists so no amount of text changes what a row is; a key has an exact length per suite, which is a tighter bound than 300 for X25519 and the only workable one for hybrid. The schema bump makes a pre-P1 authority refuse by version rather than truncate and misreport. |
 | 16 | `ASSUMED` | **`installation import` accepts a hybrid recovery identity from P1** (§3.1). Until it does, a hybrid recovery key generated anywhere is a key nothing can recover with; P2's generator is held for it. |
+| 17 | `ASSUMED` | **Which suite `installation import` mints the new machine key in.** `adopt-secret-state` keeps the export's non-machine keys beside the machine key `create-identity` just minted, which is always X25519 today (§3.4). A hybrid recovery key would therefore sit in a mixed set, which row 1 refuses, and on `main` an import patched only to accept the identity fails at that step, after the machine key exists. **Lean:** the machine key is minted in the suite of the export's recipient set, from P2, the phase that generates hybrid keys. Until then, a hybrid export is refused before anything is created, naming the manager version that reads it. That refusal is what row 16 amounts to in P1. A set that mixes suites has no suite to mint in, so a mixed export is always refused before anything is created, as row 1 requires; on `main` a mixed export also fails at `adopt-secret-state` after the machine key exists. Nor is anything minted on a target that already holds a machine identity, as under `installation import --force`: `create-identity` keeps that identity (`init.go:605-607`). An identity there in the other suite from the export's set is therefore refused before anything is created, never combined with that set. Proposed by execution 2026-12-05, see logs/rfc-0077.md (decision 16, 2026-12-05T02:48:58Z); ruled by the author the same day: as leaned. *(The route for a lowering break-glass names is decision 20; a hybrid import's probe is decision 21.)* |
+| 18 | `ASSUMED` | **The fleet row schema that carries a hybrid recipient is defined, and read, in P1; P3 writes it.** `FleetSchemaVersion` is both the version a manager writes and the newest it reads (`fleet.go:692-699`). A P1 authority left at the current schema would refuse a P3 machine's row by version, exactly as a pre-P1 one does (row 15), and a per-suite read bound would only ever apply to rows nothing writes. **Lean:** P1 defines that schema with every field §5.7 gives it, and reads it under the per-suite bound while still writing the current one; P3 starts writing it. Readers stay first (row 11). Proposed by execution 2026-12-05, see logs/rfc-0077.md (decision 15, 2026-12-05T02:48:58Z, the read ceiling); ruled by the author the same day: as leaned. |
+| 19 | `ASSUMED` | **Until P3, a hybrid machine key is left out of the fleet row, never cut.** Once P1's `PublicKeyFromIdentityFile` accepts a hybrid identity, `Recipients` marks a hybrid machine key as the machine's, and the key reaches `NewFleetRow`. That function cuts it to 300 characters and appends "… [truncated]" (`attestation.go:343-390`), because row 15 bounds the write by suite only from P3. **Lean:** until a row can carry the key whole, a manager writes no `age_recipient` for a hybrid machine key, so a P1 or P2 hybrid machine publishes a signed row with no recipient rather than a cut one. Either way, `state publish` refuses the row (`state.go:199`), and carrying the key whole needs the schema of row 18. So an installation that starts hybrid in P2 takes no desired state until P3, and the docs for P2's hybrid `init` say so. Proposed by execution 2026-12-05, see logs/rfc-0077.md (decision 15, 2026-12-05T02:48:58Z, the write); ruled by the author the same day: as leaned. |
+| 20 | `ASSUMED` | **A lowering named at import replaces the target's machine identity.** §5.7 lets a classical export replace a hybrid installation once break-glass names the lowering (0076 row 8). But `create-identity` keeps the identity the target holds (`init.go:605-607`), and row 17 refuses that identity beside a set in the other suite before anything is created, so the named lowering had no route. **Lean:** with the lowering named, import moves the target's machine identity aside, in a journaled step of its own before `create-identity`, which then mints the machine key in the export's suite, so the set adopted is one suite (row 1). The identity moved aside is kept, 0400, under a name of its own, never `.previous`, which a migrated installation may still hold (row 8). It is never deleted automatically, as `create-identity` deletes none (`init.go:595-597`), and `doctor` reports it until the operator removes it. Without the lowering named, row 17's refusal stands. From P3, which adds the mode a lowering is measured against. Proposed by review 2026-12-05, see #556; ruled by the author the same day: as leaned. *(What an import stopped after the move leaves is decision 22.)* |
+| 21 | `ASSUMED` | **A hybrid import runs the probe first.** From P2, row 17 mints a hybrid machine key for a hybrid export, but nothing on that path asks for §5.3's probe, which hybrid `init` (§5.4) and the migration (§5.5, step 1) both require, and P1's floor is a warning (row 6). sops first runs at `adopt-secret-state`, the last step: by then `write-installation` has written the record (`recovery.go:706`), `restore-secret-state` the ciphertext (`recipients.go:346-370`), and `create-identity` the machine key, which nothing compensates (`init.go:595-597`). **Lean:** `installation import` of an export whose set is hybrid, from an export or from a backup, runs the probe before anything is created, beside the recovery-key check (`recovery.go:470-485`), and refuses when it fails, naming the floor, as hybrid `init` does. A classical export imports as today, without the probe. Proposed by review 2026-12-05, see #556; ruled by the author the same day: as leaned. |
+| 22 | `ASSUMED` | **An import stopped after the identity move is finished by running it again, and holds every other operation until then.** Row 20 says what the move keeps, not what an import that stops after it leaves. By then `write-installation` and `restore-secret-state` have replaced the target's record and ciphertext (`recovery.go:665-666`), so the identity moved aside opens nothing the target still runs on, and once `adopt-secret-state` runs, the state is encrypted to the new key (`recovery.go:819`). **Lean:** the move passes the point of no return (`step.go:134-152`). A failure after it compensates nothing before it, no step moves the identity back, and the import ends requiring manual intervention, which `apply`, `update` and the other operations `gateUnfinished` guards refuse to run past (`apply.go:1490-1502`); a crash, which leaves the record running, holds them the same way. `installation import --force` with the same export, the run `adopt-secret-state` already names (`recovery.go:838-839`), finishes it: the move finds no identity in the other suite at the active path and does nothing, `create-identity` mints or keeps the key in the export's suite (`init.go:605-607`), and adoption runs. The operator then clears the flag with `status --clear-intervention`. An interruption ends `interrupted`, holds nothing, and the same run finishes it. `doctor` names the moved identity, as row 20 says, and the import to run again. From P3, with row 20. Proposed by review 2026-12-05, see #556; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
 - **P1 — readers and refusals (G2).** One parser with both suites; `ValidateSet`
   everywhere; `PublicKeyFromIdentityFile` accepts a hybrid identity, so
-  `installation import` takes a hybrid recovery key and `doctor` a hybrid
-  machine key; the fleet row reads `AgeRecipient` under its per-suite bound;
-  the probe and the floor (warning only) in `doctor` and preflight; the fixed
-  hints; the measurement of sops 3.13.3 (§10). No key generation changes. A
+  `doctor` takes a hybrid machine key and `installation import` a hybrid
+  recovery key, refusing a hybrid export before anything is created until P2,
+  and a mixed one always (row 17); the fleet row schema that carries a hybrid recipient, defined and
+  read but not written, with `AgeRecipient` under its per-suite bound
+  (row 18); a hybrid machine key left out of the row rather than cut
+  (row 19); the probe and the floor (warning only) in `doctor` and
+  preflight; the fixed hints; §6's contract suite pinning what sops 3.13.3
+  was measured to do (§10). No key generation changes. A
   P1 manager can be an authority for, and a support-bundle writer to, hybrid
   recipients. Ships in the same release as 0078 P1 if both are ready.
 - **P2 — new keys (G4 for new installations).** `--suite hybrid` on
-  `generate-recovery-key` and `init`; `age-hybrid-key`. In the release after P1.
+  `generate-recovery-key` and `init`; `age-hybrid-key`; `installation import`
+  mints the machine key in the suite of the export's set (row 17), after
+  the probe for a hybrid export (row 21). An
+  installation that starts hybrid takes no desired state until P3 (row 19).
+  In the release after P1.
 - **P3 — the migration (G4, G5 per installation).** §5.5–§5.6, the
-  `crypto.secrets` section and its schema bump, the export and fleet row
-  bumps, `--finish`. Opt-in, one installation at a time.
+  `crypto.secrets` section and its schema bump, the export bump, the fleet
+  row written at the schema P1 defined, with the recipient whole (rows 18
+  and 19), `--finish`, and the lowering named at import (rows 20 and 22). Opt-in,
+  one installation at a time.
 - **P4 — the default flips** for new installations, as a release decision
   (row 12).
 - **P5 — legacy retirement (G6).** The legacy-restore runbook; `doctor`
