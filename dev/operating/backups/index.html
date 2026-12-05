@@ -3200,7 +3200,12 @@ morzer<span class="w"> </span>restore<span class="w"> </span>--force<span class=
 </ul>
 <p>What it does, in order: verify the backup, <strong>stop the services</strong> so nothing is
 writing, put back the volumes, run the release's restore hook, re-apply the
-release over the restored data, and run the smoke test.</p>
+release over the restored data, its migrations and then its services, and run
+the smoke test. The migrations bring a backup taken at an older schema forward
+to the installed release's, which is why a backup from an older release is
+restored with a warning rather than refused. A product stopped with
+<code>morzer stop</code> stays stopped: the restore ends with the restore hook, and
+<code>morzer start</code> runs the migrations and starts it.</p>
 <p>Stopping first is the part that matters. Restored data underneath containers
 still holding stale state in memory is a combination that corrupts quietly.</p>
 <p>A backup with no <code>database</code>, <code>files</code> or <code>volumes</code> in it, such as one of a
@@ -3211,6 +3216,12 @@ such as a restore rehearsal, tells the two apart under <code>--json</code>: a re
 ran carries its journal record in <code>operation</code>, and one with nothing to put back
 has no <code>operation</code> at all. Without <code>--json</code>, the sentence saying so goes to
 stderr.</p>
+<p>A backup holding a <code>database</code> or <code>files</code> is refused before anything stops when
+the installed release declares no <code>restore</code> operation, after a rollback to an
+older release say: only the release's restore hook puts them back, and a
+restore that put back the volumes alone would leave the database as it was.
+Restore under a release that declares one, or name the components:
+<code>--component volumes</code> puts back the volumes alone.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed restore needs a human</p>
 <p>Restore declares that it requires manual intervention on failure. A
@@ -3233,8 +3244,9 @@ volumes again. Pass <code>--identity</code> again if the restore needed it: the 
 path is never written down.</p>
 <p>What runs again depends on where the restore stopped:</p>
 <ul>
-<li><strong>After the data went back</strong>, the resume brings the release up and runs the
-  smoke test. Nothing is restored twice, and the backup is not read again.</li>
+<li><strong>After the data went back</strong>, the resume runs the release's migrations,
+  brings it up and runs the smoke test. Nothing is restored twice, and the
+  backup is not read again.</li>
 <li><strong>While the volumes were being written</strong>, it writes them again from the
   start. Each volume is wiped and extracted, so a half-written one is
   replaced. A killed manager can leave its helper container still writing a

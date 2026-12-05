@@ -2691,7 +2691,11 @@ mkdir<span class="w"> </span>-p<span class="w"> </span><span class="s2">"</span>
 <li><strong>It exits 2 when the schema is already current</strong>, so a re-<code>apply</code> says
    "nothing to run" instead of claiming a migration.</li>
 <li><strong>It is idempotent.</strong> <code>apply</code> is idempotent, so everything it calls has to
-   be. Check the current state and do nothing if it already holds.</li>
+   be. Check the current state and do nothing if it already holds. A
+   <code>restore</code> runs it too, once the data is back and before the services
+   start, to bring a database restored at an older schema forward. A
+   restore of a stopped product leaves it stopped, and <code>morzer start</code> runs
+   it then.</li>
 </ol>
 <div class="admonition warning">
 <p class="admonition-title">A migration cannot be undone by the manager</p>
@@ -2804,8 +2808,9 @@ pointer goes back. Make it check something that would actually be broken by a
 bad deployment — a rendered config that is missing, a secret that did not
 render — rather than something that is true whenever the process started.</p>
 <h2 id="timeouts-and-signals">Timeouts and signals<a class="headerlink" href="#timeouts-and-signals" title="Permanent link">&para;</a></h2>
-<p>Timeouts come from your manifest. On expiry the manager sends <code>SIGTERM</code> to the
-<strong>process group</strong>, then <code>SIGKILL</code>.</p>
+<p>Timeouts come from your manifest, and default to <code>10m</code>, a backup's and a
+restore's too: declare a longer one for a dump that needs it. On expiry the
+manager sends <code>SIGTERM</code> to the <strong>process group</strong>, then <code>SIGKILL</code>.</p>
 <p>The group, not the process, and that matters to you: a shell script has almost
 certainly started children, and signalling only the shell would leave them
 running against a database the manager is about to report as untouched.</p>

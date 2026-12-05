@@ -4879,6 +4879,9 @@ database is a state no automatic action can repair, so a failure here exits
 <a href="../manifest/#a-product-that-keeps-no-data">keeps no data</a> takes, is not
 restored: the command says it holds no product data and exits 0 before stopping
 anything.</p>
+<p>A backup holding a <code>database</code> or <code>files</code> is refused, before stopping anything,
+when the installed release declares no <code>restore</code> operation to put them back.
+<code>--component volumes</code> restores the volumes alone.</p>
 <p><code>--resume</code> finishes an interrupted restore from the step that was cut off, with
 the backup and the components it was started with: <code>--backup</code>, <code>--component</code>
 and <code>--allow-cross-installation</code> are refused beside it, and <code>--force</code> and

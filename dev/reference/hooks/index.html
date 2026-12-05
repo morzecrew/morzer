@@ -1979,6 +1979,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-a-backup-or-a-restore-adds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What a backup or a restore adds
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-migration-service" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2530,6 +2541,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-a-backup-or-a-restore-adds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What a backup or a restore adds
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-migration-service" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2786,7 +2808,7 @@ is the release's name whatever the installation is called, so an installation
 </tr>
 <tr>
 <td><code>&lt;PRODUCT&gt;_OPERATION_TYPE</code></td>
-<td><code>apply</code>, <code>start</code>, <code>update</code>, <code>rollback</code>, <code>restart</code>, <code>config</code>, <code>backup</code>, <code>restore</code>: the operation running the hook. A first install is <code>apply</code>, as every re-apply is, a boot's included. <code>restart</code> runs only the health checks. <code>config</code> is a <a href="../parameters/#changing-the-profile">profile change</a>, which runs apply's hooks under the new profile. <code>init</code> is reserved: no hook runs under it. A <a href="#a-task">task's container</a> sees <code>task</code>, and a <a href="#a-preflight-check">preflight check</a> that <code>doctor</code> runs sees <code>doctor</code>.</td>
+<td><code>apply</code>, <code>start</code>, <code>update</code>, <code>rollback</code>, <code>restart</code>, <code>config</code>, <code>backup</code>, <code>restore</code>: the operation running the hook. A first install is <code>apply</code>, as every re-apply is, a boot's included. <code>restore</code> runs the migrate steps and the smoke test once the data is back, unless the product was stopped, when <code>start</code> runs them. <code>restart</code> runs only the health checks. <code>config</code> is a <a href="../parameters/#changing-the-profile">profile change</a>, which runs apply's hooks under the new profile. <code>init</code> is reserved: no hook runs under it. A <a href="#a-task">task's container</a> sees <code>task</code>, and a <a href="#a-preflight-check">preflight check</a> that <code>doctor</code> runs sees <code>doctor</code>.</td>
 </tr>
 <tr>
 <td><code>&lt;PRODUCT&gt;_PHASE</code></td>
@@ -2898,6 +2920,43 @@ fixed to — so a hook that needs one should test for it rather than assume it.<
 primitive; a runtime without one would have to invent a value, and a hook
 branching on a variable that is always set cannot tell the two situations
 apart.</p>
+<h3 id="what-a-backup-or-a-restore-adds">What a backup or a restore adds<a class="headerlink" href="#what-a-backup-or-a-restore-adds" title="Permanent link">&para;</a></h3>
+<p>The backup and restore hooks are told about the backup too:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Phase</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;PRODUCT&gt;_BACKUP_ID</code></td>
+<td><code>backup</code>, <code>restore</code></td>
+<td>The backup being taken or restored.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_BACKUP_COMPONENTS</code></td>
+<td><code>backup</code>, <code>restore</code></td>
+<td>The components in scope, comma-separated. A backup lists those <code>backup --component</code> named, or <code>database,files,config,export,manifest,volumes</code> when it named none. A restore lists those the operator named with <code>--component</code>, and is empty when they named none, which restores everything.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_BACKUP_REASON</code></td>
+<td><code>backup</code></td>
+<td>Why it was taken: what <code>backup --reason</code> said, <code>manual</code> unless it said otherwise, or <code>pre-update</code> and <code>pre-remove</code> for the backups <code>update</code> and <code>remove</code> take.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_BACKUP_RELEASE_VERSION</code></td>
+<td><code>restore</code></td>
+<td>The version of the release that took the backup.</td>
+</tr>
+</tbody>
+</table>
+<p>The restore hook runs only for a restore that includes <code>database</code> or <code>files</code>,
+so <code>restore --component volumes</code> puts back the volumes without it. A hook that
+can restore its database and its files apart reads <code>BACKUP_COMPONENTS</code> to tell
+which it was asked for. One that cannot restores both whenever it runs.</p>
 <h3 id="a-migration-service">A migration service<a class="headerlink" href="#a-migration-service" title="Permanent link">&para;</a></h3>
 <p>A <code>runtime-service</code> migrate step is a container, not a hook, and gets the part
 of the table above that means the same inside one, set in its environment:</p>
@@ -3069,6 +3128,10 @@ check that stops it crossing a migration.</p>
 <p>Each artifact carries <code>name</code>, <code>path</code>, <code>size</code> and <code>sha256</code>, so a backup manifest
 can be self-describing and verifiable without re-reading the product's own
 tooling.</p>
+<p>The <code>name</code> is the component the manifest files the artifact under, as <code>backup
+inspect</code> shows it: <code>database</code> when the name contains <code>database</code> or <code>db</code>, or
+when there is no name, and <code>files</code> otherwise. A restore hands the restore hook
+every artifact either way.</p>
 <div class="admonition tip">
 <p class="admonition-title"><code>schema_version</code> is what makes rollback decidable</p>
 <p>A migrate hook reporting the schema it left behind is how <code>rollback</code> later
@@ -3106,7 +3169,9 @@ hook like any other unreadable result.</p>
 <p>A failure quotes what the hook actually said: the <code>message</code> from the result
 descriptor, or failing that the last few lines of stderr, then stdout.</p>
 <h2 id="timeouts">Timeouts<a class="headerlink" href="#timeouts" title="Permanent link">&para;</a></h2>
-<p>Timeouts come from the manifest — <code>operations.&lt;name&gt;.timeout</code>, default <code>10m</code>.</p>
+<p>Timeouts come from the manifest — <code>operations.&lt;name&gt;.timeout</code>, default <code>10m</code>
+for every operation, <code>backup</code> and <code>restore</code> included. A dump of a large
+database takes longer: declare its timeout.</p>
 <p>On expiry the manager sends <code>SIGTERM</code> to the <strong>process group</strong>, then <code>SIGKILL</code>.
 The group, not the process: a hook that is a shell script has almost certainly
 started children, and signalling only the shell leaves them running against a
