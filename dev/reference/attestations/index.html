@@ -2830,6 +2830,9 @@ outcomes, and the third is the one worth understanding:</p>
 </tr>
 </tbody>
 </table>
+<p>A signature that is there and cannot be read is none of these: one larger than
+64 KiB is refused without being read, and the statement is reported unreadable,
+which is a problem.</p>
 <p>A predecessor match is reported as passing, because a rebuilt or rotated machine
 is a normal history rather than a fault. What it establishes is that the bytes
 came from an <strong>earlier incarnation of this installation</strong> — not that the
