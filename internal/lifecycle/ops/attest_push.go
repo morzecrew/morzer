@@ -34,16 +34,6 @@ import (
 // So the gap is reported instead: by a warning at the time, by `doctor` until
 // it is closed, and by `morzer attest push` which closes it.
 
-// attestationPrefix is the key statements are written under on a target.
-//
-// A directory of its own beside the backups, and it cannot be confused with
-// one: `backup list` reports a directory only when it holds a `backup.json`,
-// and retention removes only ids that listing produced. Nothing here writes a
-// manifest, so an attestation prefix is invisible to every backup path -- which
-// is the property RFC 0025 decision 5 wanted, arrived at by keeping the two
-// interfaces separate rather than by a rule somebody has to remember.
-const attestationPrefix = "attestations"
-
 // pushStatement copies one statement, and its signature, to every target.
 //
 // Called from the emission path, where nothing may fail: the caller has already
@@ -55,17 +45,25 @@ func pushStatement(ctx context.Context, d *Deps, inst domain.Installation, file 
 		d.warnf("cannot resolve where attestations are pushed: %s", domain.AsError(err).Message)
 		return
 	}
-	pushStatementTo(ctx, d, targets, file)
+	pushStatementTo(ctx, d, inst, targets, file)
 }
 
 // pushStatementTo is pushStatement with the targets already resolved.
-func pushStatementTo(ctx context.Context, d *Deps, targets []ports.TargetRef, file string) {
+func pushStatementTo(ctx context.Context, d *Deps, inst domain.Installation, targets []ports.TargetRef, file string) {
+	if len(targets) == 0 {
+		return
+	}
+	prefix, err := domain.AttestationPrefix(inst.Product, inst.ID)
+	if err != nil {
+		d.warnf("the attestation for %s stays on this machine: %s", filepath.Base(file), domain.AsError(err).Message)
+		return
+	}
 	for _, target := range targets {
 		// Every target is attempted. Stopping at the first failure hides
 		// the state of the rest, so an operator fixing one unreachable
 		// target cannot tell whether the others worked -- the same
 		// lesson the pre-update backup push already learned.
-		if err := pushOne(ctx, d, target, file); err != nil {
+		if err := pushOne(ctx, d, target, prefix, file); err != nil {
 			d.warnf("the attestation for %s is on this machine but did not reach %s: %s. "+
 				"Run `morzer attest push` once it is reachable",
 				filepath.Base(file), target, domain.AsError(err).Message)
@@ -73,18 +71,20 @@ func pushStatementTo(ctx context.Context, d *Deps, targets []ports.TargetRef, fi
 	}
 }
 
-// pushOne copies a statement and whatever signature sits beside it.
+// pushOne copies a statement and whatever signature sits beside it, under the
+// installation's prefix and only there (RFC 0082 decision 1): a second, flat
+// copy would double the objects on the target.
 //
 // The signature goes second, on the same reasoning that puts a backup's
 // manifest last: a transfer interrupted between the two leaves a statement
 // somebody can read and cannot check, which is honest, rather than a signature
 // over bytes that are not there, which is not.
-func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, file string) error {
+func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, prefix, file string) error {
 	body, err := os.ReadFile(file)
 	if err != nil {
 		return domain.Internal(err, "cannot read %s", file)
 	}
-	if err := d.Objects.PutObject(ctx, target, objectKeyFor(file), body); err != nil {
+	if err := d.Objects.PutObject(ctx, target, objectKeyFor(prefix, file), body); err != nil {
 		return err
 	}
 
@@ -102,15 +102,20 @@ func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, file string) 
 		// command says it pushed one.
 		return domain.Internal(err, "cannot read the signature beside %s", file)
 	}
-	return d.Objects.PutObject(ctx, target, objectKeyFor(file)+minisigExt, sig)
+	return d.Objects.PutObject(ctx, target, objectKeyFor(prefix, file)+minisigExt, sig)
 }
 
 // minisigExt is the suffix of a detached minisign signature.
 const minisigExt = ".minisig"
 
-// objectKeyFor is where a local statement lives on a target.
-func objectKeyFor(file string) string {
-	return path.Join(attestationPrefix, filepath.Base(file))
+// objectKeyFor is where a local statement is pushed on a target: prefix is the
+// installation's (domain.AttestationPrefix).
+//
+// Beside the backups, and never confused with one: `backup list` reports a
+// directory only when it holds a `backup.json`, and nothing here writes one,
+// which is the property RFC 0025 decision 5 wanted.
+func objectKeyFor(prefix, file string) string {
+	return path.Join(prefix, filepath.Base(file))
 }
 
 // attestationTargets resolves where this installation's statements are pushed.
@@ -140,6 +145,9 @@ type AttestPushReport struct {
 	// Each target's own count is what is published; this is the total the
 	// summary reports, in the same unit as Local.
 	pushed int
+
+	// prefix is where this installation's statements go on every target.
+	prefix string
 }
 
 // AttestTargetStatus is one target's share of it.
@@ -159,14 +167,18 @@ type AttestTargetStatus struct {
 	Error string `json:"error,omitempty"`
 
 	// ref and missing are what the push needs and the report does not
-	// publish: the resolved target, credentials attached, and the keys it
-	// turned out not to have.
+	// publish: the resolved target, credentials attached, and the names of
+	// the local statements it turned out not to have.
 	//
 	// Carried here rather than recomputed, so the listing and the push
 	// cannot end up talking about different targets -- and so a credential
 	// is resolved once per run rather than once per phase.
 	ref     ports.TargetRef
 	missing map[string]bool
+
+	// hint is the line a credential limited to the installation's prefixes
+	// lacks, when a prefix-only target refused its listing (RFC 0082 §9).
+	hint string
 }
 
 // Unreachable reports whether anything went wrong anywhere.
@@ -246,15 +258,15 @@ func AttestPush(ctx context.Context, d *Deps, opts Options) (Result, error) {
 			continue
 		}
 		for _, file := range local {
-			key := objectKeyFor(file)
-			if !status.missing[key] {
+			name := filepath.Base(file)
+			if !status.missing[name] {
 				continue
 			}
-			if err := pushOne(ctx, d, status.ref, file); err != nil {
+			if err := pushOne(ctx, d, status.ref, report.prefix, file); err != nil {
 				status.Error = domain.AsError(err).Message
 				break
 			}
-			delete(status.missing, key)
+			delete(status.missing, name)
 			sent[file] = true
 			status.Pushed++
 			status.Missing--
@@ -265,7 +277,15 @@ func AttestPush(ctx context.Context, d *Deps, opts Options) (Result, error) {
 	return Result{Summary: pushSummary(report, false), Data: report}, nil
 }
 
-// attestationPushState reads what each target already holds.
+// attestationPushState reads what each target already holds of this machine's
+// statements, with one listing per target (RFC 0082 §5.3).
+//
+// On a target not marked prefix-only, the listing is all of attestations/,
+// recursively, which holds both layouts: the installation's prefix, and the
+// flat keys a manager before RFC 0082 pushed. A statement is on the target in
+// either, once. On a prefix-only target only the installation's prefix is
+// listed, so a credential limited to it is enough, and the flat keys there are
+// never read (decisions 4 and 23).
 func (d *Deps) attestationPushState(
 	ctx context.Context, inst domain.Installation,
 ) (AttestPushReport, error) {
@@ -273,8 +293,12 @@ func (d *Deps) attestationPushState(
 	if err != nil {
 		return AttestPushReport{}, err
 	}
+	prefix, err := domain.AttestationPrefix(inst.Product, inst.ID)
+	if err != nil {
+		return AttestPushReport{}, err
+	}
 
-	report := AttestPushReport{Local: len(local)}
+	report := AttestPushReport{Local: len(local), prefix: prefix}
 
 	// Which statements this machine has a signature for, read once. Asking
 	// the filesystem again per target would let two targets disagree about
@@ -298,9 +322,25 @@ func (d *Deps) attestationPushState(
 
 		status.ref = target
 
-		keys, err := d.Objects.ObjectKeys(ctx, target, attestationPrefix)
+		// The prefix is listed without its slash, which is what a
+		// credential limited to it may ask for. Every adapter matches it
+		// as a string, so a neighbour whose id begins with this one's
+		// comes back too; the lookups below name a key exactly, slash
+		// included, and never match one of the neighbour's (decision 2).
+		listed := domain.AttestationsPrefix
+		if cfg.PrefixOnly {
+			listed = prefix
+		}
+		// Never capped: absence is inferred from what came back, so a
+		// listing cut short would report every statement past the cut
+		// as missing (decision 13).
+		keys, err := d.Objects.ObjectKeys(ctx, target, listed)
 		if err != nil {
 			status.Error = domain.AsError(err).Message
+			if cfg.PrefixOnly {
+				status.hint = fmt.Sprintf("run `morzer attest push` once it is reachable; if its "+
+					"credential is limited to this installation's prefixes, let it list %s as well", prefix)
+			}
 			report.Targets = append(report.Targets, status)
 			continue
 		}
@@ -323,9 +363,17 @@ func (d *Deps) attestationPushState(
 			// A machine with no local signature asks for nothing,
 			// which keeps the count reachable on an installation
 			// that signs nothing at all.
-			key := objectKeyFor(file)
-			if !there[key] || (signed[file] && !there[key+minisigExt]) {
-				status.missing[key] = true
+			//
+			// Each layout is asked for the whole pair, so a document in
+			// one and its signature in the other is missing: a reader
+			// of either could not check it. A flat key is looked up
+			// only by the name of a statement this machine holds,
+			// which is what proves it this installation's (decision
+			// 3); on a prefix-only target the listing holds none.
+			name := filepath.Base(file)
+			whole := func(key string) bool { return there[key] && (!signed[file] || there[key+minisigExt]) }
+			if !whole(objectKeyFor(prefix, file)) && !whole(objectKeyFor(domain.AttestationsPrefix, file)) {
+				status.missing[name] = true
 				status.Missing++
 			}
 		}
@@ -411,4 +459,15 @@ func unreachableTargets(r AttestPushReport) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+// Hint is what to do about a target that could not be listed, when the report
+// knows more than "once it is reachable": the first target's that does.
+func (r AttestPushReport) Hint() string {
+	for _, t := range r.Targets {
+		if t.hint != "" {
+			return t.hint
+		}
+	}
+	return ""
 }

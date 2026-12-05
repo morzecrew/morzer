@@ -20,6 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Each installation's attestations go under a prefix of their own on a
+  target**, `attestations/<product>/<installation-id>/`, the shape backups,
+  desired state and fleet rows have. So the machine's credential can be limited
+  to it: the example policy on the objects-on-a-target page now lists and writes
+  that prefix alone, and no longer lets a machine overwrite another
+  installation's statement. Statements a manager of 0.22.0 or older pushed
+  directly below `attestations/` are still read on a target not marked
+  prefix-only, so the upgrade sends nothing again there. A prefix-only target is
+  read only under the installation's prefix: add
+  `attestations/<product>/<installation-id>` to its credential's `List`, then run
+  `morzer attest push` once to copy the statements the machine holds under it.
+  Until then `doctor` reports them as not pushed and names the line to add. No
+  manager moves or removes the flat copies (RFC 0082, #567).
+
 - **A machine writes its fleet row in the schema its authority reads.** `state
   publish` states in each document the newest fleet row schema its manager
   reads, as `fleet_schema`, and a machine that applied one writes its row in

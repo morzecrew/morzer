@@ -209,14 +209,20 @@ const BackupsPrefix = "backups"
 // prefix built from `..` or a slash would address another installation's
 // backups, or leave the target.
 func BackupPrefix(product, installationID string) (string, error) {
+	return installationPrefix(BackupsPrefix, product, installationID)
+}
+
+// installationPrefix is `<kind>/<product>/<installation-id>`, refused when
+// either part is not one path segment.
+func installationPrefix(kind, product, installationID string) (string, error) {
 	for _, part := range []string{product, installationID} {
 		if !isPathSegment(part) {
 			return "", ValidationError(nil,
-				"cannot place backups for installation %q of %q on a target: "+
-					"each must be one path segment", installationID, product)
+				"cannot place %s for installation %q of %q on a target: "+
+					"each must be one path segment", kind, installationID, product)
 		}
 	}
-	return BackupsPrefix + "/" + product + "/" + installationID, nil
+	return kind + "/" + product + "/" + installationID, nil
 }
 
 func isPathSegment(s string) bool {
@@ -291,4 +297,18 @@ func checkProxies(v *validationErrors, field, key, scheme string, proxies, creds
 			v.add(fmt.Sprintf("%s.proxy_credentials[%d]", field, n), "%q is not a secret name", c)
 		}
 	}
+}
+
+// AttestationsPrefix is where every installation's statements are, under a
+// target's root. A manager before RFC 0082 pushed each directly below it, as
+// `attestations/<operation-id>.json`, whichever installation it was.
+const AttestationsPrefix = "attestations"
+
+// AttestationPrefix is where one installation's statements are, under a
+// target's root: `attestations/<product>/<installation-id>`, the shape
+// BackupPrefix gives backups, and refused as it refuses (RFC 0082 decision 1).
+// A statement placed with `..` in the id would land under a neighbour's
+// prefix, or the shared one.
+func AttestationPrefix(product, installationID string) (string, error) {
+	return installationPrefix(AttestationsPrefix, product, installationID)
 }

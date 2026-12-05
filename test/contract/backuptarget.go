@@ -600,6 +600,58 @@ func runObjectStoreCases(t *testing.T, newTarget BackupTargetFactory) {
 		assert.Empty(t, manifests,
 			"an attestation appeared in the backup listing")
 	})
+
+	// RFC 0082 P1 reads one listing of `attestations` on a target not
+	// marked prefix-only, and finds in it both a statement an older
+	// manager pushed flat and one under the installation's prefix, two
+	// levels further down. A transport that listed one level would hide
+	// every statement this manager pushes, and each would be sent again
+	// on every `attest push`.
+	t.Run("a listing holds every key below its prefix, however deep", func(t *testing.T) {
+		store, h := objects(t)
+		ctx := context.Background()
+
+		flat, own := "attestations/op_01.json", "attestations/demo/inst_X/op_02.json"
+		for _, key := range []string{flat, own} {
+			require.NoError(t, store.PutObject(ctx, h.Ref, key, []byte("{}")))
+		}
+		keys, err := store.ObjectKeys(ctx, h.Ref, domain.AttestationsPrefix)
+		require.NoError(t, err)
+		assert.Contains(t, keys, flat)
+		assert.Contains(t, keys, own, "a key two levels below the prefix was not listed")
+	})
+
+	// On a prefix-only target the installation's prefix is listed without
+	// its slash, which is what a credential limited to it may ask for.
+	// Every transport matches that as a string, so a neighbour whose id
+	// starts with this one's characters comes back too; what the reader
+	// relies on is that everything below the slashed prefix is this
+	// installation's, and that nothing of it is missing.
+	t.Run("a prefix listed without its slash holds everything below it", func(t *testing.T) {
+		store, h := objects(t)
+		ctx := context.Background()
+
+		prefix, err := domain.AttestationPrefix("demo", "inst_X")
+		require.NoError(t, err)
+		own := []string{prefix + "/op_01.json", prefix + "/op_01.json.minisig"}
+		for _, key := range append([]string{
+			"attestations/demo/inst_X2/op_01.json", "attestations/op_01.json",
+		}, own...) {
+			require.NoError(t, store.PutObject(ctx, h.Ref, key, []byte("{}")))
+		}
+
+		keys, err := store.ObjectKeys(ctx, h.Ref, prefix)
+		require.NoError(t, err)
+		var below []string
+		for _, key := range keys {
+			require.True(t, strings.HasPrefix(key, prefix),
+				"%q was listed under %q", key, prefix)
+			if strings.HasPrefix(key, prefix+"/") {
+				below = append(below, key)
+			}
+		}
+		assert.ElementsMatch(t, own, below)
+	})
 }
 
 // rewriteComponentPath edits a manifest to name a component somewhere else,

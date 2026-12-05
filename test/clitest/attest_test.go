@@ -1,6 +1,8 @@
 package clitest_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -88,4 +90,17 @@ func TestAttestPushWithNoTargetsSaysWhatToConfigure(t *testing.T) {
 
 	r.Run("attest", "push").ExitCode(domain.ExitUsage).
 		StderrContains("backup target add")
+}
+
+// A prefix-only target that cannot be listed may hold a credential written
+// before RFC 0082, which lists attestations/ and not the installation's
+// prefix. The exit error names the prefix to add (RFC 0082 §9).
+func TestAttestPushNamesThePrefixAPrefixOnlyTargetCouldNotList(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	offsite := filepath.Join(t.TempDir(), "offsite")
+	r.Run("backup", "target", "add", "file://"+offsite, "--prefix-only").ExitCode(0)
+	require.NoError(t, os.WriteFile(offsite, []byte("not a directory"), 0o600))
+
+	r.Run("attest", "push").ExitCode(domain.ExitPreflight).
+		StderrContains("some targets did not answer", "attestations/demo/")
 }

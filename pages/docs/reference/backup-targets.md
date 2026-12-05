@@ -188,7 +188,10 @@ installation with `--installation <id>` and `--product <name>`. Nothing above
 its prefix is then listed.
 
 The machine also writes fleet rows and attestations to the target, outside
-that prefix. What its credential must grant, with an example policy, is in
+that prefix. A prefix-only target is read only under the installation's
+prefixes, for attestations as for backups: the machine lists
+`attestations/<product>/<installation-id>` there, never `attestations/`. What
+its credential must grant, with an example policy, is in
 [objects on a target](objects-on-a-target.md#the-machine).
 
 ## Reaching a target through a proxy

@@ -271,17 +271,26 @@ Statements are pushed as they are written, to the same targets this installation
 keeps its backups on:
 
 ```text
-<target>/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
-<target>/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
+<target>/attestations/<product>/<installation-id>/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
+<target>/attestations/<product>/<installation-id>/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
 ```
 
 They are not backups and never appear as one: `backup list` reports a directory
 only when it holds a `backup.json`, so nothing here can be restored from or
 counted by retention.
 
-The prefix is not per installation: every installation on a target writes its
-statements into the one `attestations/`, so a credential that pushes them can
-list them all. See [objects on a target](objects-on-a-target.md#the-machine).
+Each installation's statements are under a prefix of their own, so the
+credential that pushes them can be limited to it; see
+[objects on a target](objects-on-a-target.md#the-machine).
+
+A manager of 0.22.0 or older pushed each statement directly below
+`attestations/`, whichever installation it was. On a target not marked
+[prefix-only](backup-targets.md#a-credential-limited-to-one-installation), a
+statement there counts as on the target when this machine holds one of the same
+name, so an upgrade sends nothing again. A prefix-only target is read only under
+the installation's prefix: after an upgrade, run `morzer attest push` once to
+copy there the statements this machine holds. The flat copies are never moved
+or removed.
 
 !!! warning "A failed push does not fail the operation — the opposite of a backup"
 

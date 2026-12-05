@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -144,7 +145,7 @@ func (d *Deps) statementsToKeep(
 			return keep, nil
 		}
 		for _, s := range ordered {
-			if target.missing[objectKeyFor(s.file)] {
+			if target.missing[filepath.Base(s.file)] {
 				keep[s.file] = true
 			}
 		}
