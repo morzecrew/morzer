@@ -97,7 +97,7 @@ func Source(ctx context.Context, spec domain.ImageSpec, releaseRoot string) (ora
 //
 // Nothing is unpacked under the payload's name until every blob has matched
 // its digest and every layer has unpacked within the rules; a refusal leaves
-// nothing behind but what was there before.
+// no payload, record or staging directory behind.
 func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref string,
 	platform ocispec.Platform) (Payload, error) {
 	if !domain.ValidImageName(name) {
@@ -417,8 +417,9 @@ func (p pull) download(ctx context.Context, layer ocispec.Descriptor, path strin
 // when any of them cannot be read, since a release that could not be read
 // names payloads nobody can see (RFC 0031 decisions 3 and 5). The same rule
 // holds inside: an image with a kept record that cannot be read is left whole.
-// Entries the store did not write are left alone. Callers hold the
-// installation's lock, so no pull is in progress.
+// Entries the store did not write are left alone. The caller holds the
+// installation's lock: a pull in progress has a staging directory this
+// removes.
 func (s Store) Collect(kept []domain.Manifest) error {
 	keep := map[string]map[string]bool{}
 	for _, m := range kept {

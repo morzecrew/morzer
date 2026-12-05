@@ -649,6 +649,23 @@ func TestAPayloadWhoseDirectoryIsGoneIsPulledAgain(t *testing.T) {
 	assert.Equal(t, arm64Files, tree(t, again.Root))
 }
 
+// A record that does not hold a digest names nothing: the payload is pulled
+// again and the record rewritten.
+func TestARecordThatHoldsNoDigestIsRewritten(t *testing.T) {
+	x := newXray(t)
+	store := newStore(t)
+	record := recordPath(store, "xray", pinned(x.ref))
+	require.NoError(t, os.MkdirAll(filepath.Dir(record), 0o755))
+	require.NoError(t, os.WriteFile(record, []byte("../../etc\n"), 0o644))
+
+	got, err := store.Pull(context.Background(), x.store, "xray", x.ref, darwinArm)
+	require.NoError(t, err)
+	assert.Equal(t, arm64Files, tree(t, got.Root))
+	data, err := os.ReadFile(record)
+	require.NoError(t, err)
+	assert.Equal(t, x.arm64.Digest.String()+"\n", string(data))
+}
+
 // §5.3: a directory already there under the manifest's digest is the
 // postcondition. A second index naming the same darwin manifest, as a release
 // whose Linux images alone changed does, gets the same payload without its

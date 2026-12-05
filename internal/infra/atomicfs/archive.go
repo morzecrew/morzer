@@ -111,8 +111,8 @@ func ExtractTarZst(src, dst string, limits ExtractLimits) error {
 // two refusals are its own: a whiteout, which has nothing to remove, and a
 // path two entries both write, unless both make it a directory.
 //
-// The layers are read from files the caller has already checked against their
-// digests, so the gzip and tar readers here see only bytes the release pins.
+// The caller checks each layer file against its digest first, so that the
+// gzip and tar readers here see only bytes the release pins.
 func ExtractTarGzLayers(layers []string, dst string, limits ExtractLimits) error {
 	if err := MkdirAll(dst, 0o755); err != nil {
 		return err
