@@ -18,7 +18,9 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-none has work anybody can pick up: 0071 waits for a release ready to declare its mark, and 0074 and 0075 are 📝 Drafts.
+only **0076–0078** have work anybody can pick up: they are ruled, though not
+scheduled for a release. 0071 waits for a release ready to declare its mark,
+and 0074 and 0075 are 📝 Drafts.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -58,6 +60,13 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
   lean. P1 waits for the rulings and for spike S1, a measurement on a real
   systemd host that can run first.
+- **[0076 — A cryptographic policy per purpose, and the order post-quantum changes land in](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md),
+  [0077 — Secret state and recovery keys on hybrid post-quantum age recipients](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
+  and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
+  📝 Proposed together 2026-12-05 and ruled the same day, every `OPEN` row as
+  leaned. Not scheduled. The first work is 0076's P1, a read-only `doctor`
+  report, and the reader phases 0077 P1 and 0078 P1, which can share a
+  release.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -89,7 +98,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0076**. Before creating an RFC, glance at the table
+The next free number is **0079**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -175,6 +184,9 @@ number in the filename in sync.
 | [0073](0073-an-interactive-operator-console.md) | An interactive operator console | ✅ Complete | A `morzer tui` that observes a machine's installations, their status, releases, backups and history, through the reports the CLI already draws, with any action handed to a command ruled separately. |
 | [0074](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md) | A native service runtime: launchd on macOS and SCM on Windows | 📝 Draft | Running a release's services natively under the host's service manager, launchd on macOS and SCM on Windows, from verified native payloads in an image index, over one shared runtime layer. |
 | [0075](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md) | Boot steps a release declares, run at a named stage of host boot | 📝 Draft | Letting a release run a command of its own at a named stage of a Linux host's boot, before the network or before its services, through units morzer writes from the applied release and removes with it. |
+| [0076](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md) | A cryptographic policy per purpose, and the order post-quantum changes land in | 📝 Draft | What the post-quantum migrations share: a cryptographic mode and floor per purpose and owner instead of one switch, and the release order that puts every reader before its writer. |
+| [0077](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md) | Secret state and recovery keys on hybrid post-quantum age recipients | 📝 Draft | Moving secret state, backups and recovery keys to hybrid post-quantum age recipients, one whole recipient set at a time, without stranding the offline recovery key. |
+| [0078](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md) | Post-quantum signatures beside minisign for releases, updates and attestations | 📝 Draft | Adding ML-DSA signatures beside minisign on releases, self-update, the channel index and machine statements, with a post-quantum manager root bootstrapped before it is required. |
 
 ## Status legend
 
