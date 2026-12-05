@@ -243,6 +243,22 @@ func TestTheListingsLeaveTheDescriptionsToDescribe(t *testing.T) {
 		StdoutContains("Port the application is published on")
 }
 
+// TestSecretListDescribesOnlyWhenAskedAndFailsOnlyThen: the descriptions come
+// from the installed release, so a release that cannot be read fails
+// `--describe` alone -- not the listing, and not a script reading --json.
+func TestSecretListDescribesOnlyWhenAskedAndFailsOnlyThen(t *testing.T) {
+	r := clitest.NewInstalled(t)
+
+	schema := r.Path("opt", "demo", "releases", "1.2.0", "secrets.schema.yaml")
+	require.NoError(t, os.Chmod(schema, 0o600))
+	require.NoError(t, os.WriteFile(schema, []byte("secrets: [unclosed\n"), 0o600))
+
+	r.Run("secret", "list").ExitCode(0).StdoutContains("db_password")
+	r.Run("--json", "secret", "list", "--describe").ExitCode(0).StdoutContains("db_password")
+	r.Run("secret", "list", "--describe").Failed().
+		NoOutputContains("db_password").OutputContains("secrets.schema.yaml")
+}
+
 func TestSecretRotateChangesTheValue(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	r.Run("secret", "render").ExitCode(0)
