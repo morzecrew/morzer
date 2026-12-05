@@ -370,8 +370,11 @@ Administrators and SYSTEM can create (decision 13).
   service holds a rendered file open. A directory sync is a no-op, as its
   failure is already ignored (decision 20).
 - **Placing a release** without an atomic exchange (decision 19): rename the
-  old directory aside, rename the new one in, and remove the old one. The
-  journal resumes an interrupted placement, as it does every step.
+  old directory aside and rename the new one in. A failed second rename puts
+  the old tree back, and a resume, which reaches the placement only through
+  its step's `Idempotent`, puts it back before staging again. A repair keeps
+  the tree it replaced, as `placeRelease` does, and a first init's leftover
+  is removed (decision 27).
 - **Free space** from `GetDiskFreeSpaceEx`, and memory from
   `GlobalMemoryStatusEx`.
 - **Subprocesses** (decision 10): each child runs in a Job Object that kills
@@ -555,6 +558,9 @@ None is skipped silently (decision 18):
 - **Process control:** a hook-like child that spawns a grandchild and hangs
   is gone, tree and all, after the timeout. A console child gets
   `CTRL_BREAK` before it is killed.
+- **Placement:** a second rename made to fail puts the old tree back, and a
+  crash between the renames is resumed with the old tree put back before
+  staging starts again. A repair keeps the tree it replaced.
 - **Self-update:** the running binary is replaced, and the old one is
   removed at the next start. A failed second rename leaves the old binary at
   its path, and it runs. A failed undo is reported with both remedies and
@@ -629,7 +635,9 @@ None is skipped silently (decision 18):
   reported, as decision 26 says.
 - **S2, files:** `MoveFileEx` over a file a service holds open, and over
   one a scanner holds; replacing a directory symlink for `current`; and a
-  release path past 260 characters. Decisions 13 and 19, and the retry in §9.
+  release path past 260 characters; and renaming a release directory a
+  running native service holds a file in. Decisions 13, 19 and 27, and the
+  retry in §9.
 - **S3, the DACL:** a standard user cannot create, write or take ownership
   of anything under a tree made as decision 2 says, and the replaceability
   walk refuses each way they could have. A service's virtual account opens
@@ -669,7 +677,7 @@ None is skipped silently (decision 18):
 | 16 | `ASSUMED` | **The inherited environment gains Windows' names:** `SystemRoot`, `windir`, `ComSpec`, `PATHEXT`, `TEMP`, `TMP`, `USERPROFILE`, `ProgramData`, `ProgramFiles` and `SystemDrive`, added to `PassthroughEnv` (`exec.go:554-566`). Without `SystemRoot`, many Windows programs fail to start. |
 | 17 | `ASSUMED` | **`RunDir` is on disk and is not cleared at boot.** Rendered secrets rest there between boots, under BitLocker (decision 5) and the private template, and the boot job renders over them. A secret the release no longer declares is removed by the render, as elsewhere. |
 | 18 | `ASSUMED` | **Every host check gets a Windows answer or says it does not apply** (§5.10). A check skipped without a word reads as a pass. |
-| 19 | `ASSUMED` | **Placing a release takes two renames,** since NTFS has no atomic exchange (`swap_*.go`). The old directory goes aside, the new one comes in, and the old one is removed. The journal resumes an interrupted placement, as it resumes every step. |
+| 19 | `ASSUMED` | **Placing a release takes two renames,** since NTFS has no atomic exchange (`swap_*.go`). The old directory goes aside, the new one comes in, and the old one is removed. The journal resumes an interrupted placement, as it resumes every step. *(How a placement resumes, fails and keeps what it replaced: decision 27.)* |
 | 20 | `ASSUMED` | **A directory sync is a no-op on Windows.** `SyncDir` already ignores its failure (`atomicfs.go:115-122`). NTFS journals metadata. |
 | 21 | `ASSUMED` | **CI and publishing.** `just windows-check` cross-builds and vets every tag combination in `just ci`, and a `windows-latest` lane runs the host packages' tests. The Windows archive is published only with an acceptance record from a real Windows machine, as the darwin archive is (`release.yaml:82-95`). windows/amd64 first, and arm64 later (#534). |
 | 22 | `ASSUMED` | **Paths in the manifest stay bundle-relative with forward slashes,** checked by `checkRelPath`, and become Windows paths through `filepath` where they are used. A release's own layout does not change for Windows. |
@@ -677,6 +685,7 @@ None is skipped silently (decision 18):
 | 24 | `ASSUMED` | **Where the manager finds sops.** §5.6 finds `sops.exe` on `PATH`, and the docs put it beside `morzer.exe` (§9), but no `PATH` the installer sets names `%ProgramFiles%\morzer`, so the boot task, running as SYSTEM, would not find it there and could not render. **Lean:** the manager puts its own executable's directory first on the `PATH` it searches and passes to what it starts, as RFC 0055 decision 22 puts a checked directory first on a Mac, so the `sops.exe` beside `morzer.exe` is found whoever runs the command. The installer changes no machine `PATH`. Only SYSTEM and Administrators can write that directory, and it is on the replaceability walk that guards `morzer.exe` (§5.3). S5 checks that the boot task finds it. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
 | 25 | `ASSUMED` | **What the catch-up reads to see a task running.** Decision 7's catch-up starts each overdue job once none of the installation's jobs is running, as launchd's waits on the state `launchctl print` reports ([`catchup.go:179-200`](../internal/adapters/supervisor/launchd/catchup.go)). But `schtasks /Query /XML` returns a task's definition, not whether it runs, and `schtasks`' status column is localised. **Lean:** the adapter reads each task's state in the installation's folder as the number `Get-ScheduledTask` returns, through PowerShell and `ConvertTo-Json`, where 4 is running, as decision 5 reads BitLocker's numeric `ProtectionStatus`. A state it cannot read counts as running, and nothing is started while it lasts, as on launchd. The wait stays: without it a backup and an update started together leave one refused by the deployment lock until its next run. S5 measures a running task's state. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
 | 26 | `ASSUMED` | **When the undo of a failed `self-update` fails too.** Decision 8 undoes the first rename when the second fails, so the old binary keeps its path. The undo is a rename as well, and a scanner holding `morzer.exe.old` open without sharing delete fails it (§9). There is then no `morzer.exe`, as after a power cut, though the manager that ran the update is still up, and no task can start one. **Lean:** the second rename and the undo each take §9's bounded retry on a sharing violation. If the undo still fails, `self-update` exits with an error that names `morzer.exe.old` and the staged file, says no task can start the manager until one is back at its path, and gives both remedies: rename `morzer.exe.old` back, or re-run `install.ps1`. It leaves both files, and journals no manager update, since none happened: the journal is written only after a swap (`self_update.go:259-273`). S1 measures it. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
+| 27 | `ASSUMED` | **How a Windows placement resumes, fails and keeps what it replaced.** Decision 19 leaves three things out. The engine starts an interrupted step again only when the step, and its record, call it `Idempotent` or `Restartable` (`operation.go:252-257`), not every step. `placeRelease` exchanges in one step so its destination names a whole release through a crash, and keeps what a repair replaced, because something running may use files in it (`init.go:1297-1307`), as an RFC 0074 native service running from the release does. And between the two renames the destination is missing, so `current` names nothing. **Lean:** the placement stays inside `stage-release`, which is `Idempotent` (`init.go:1035-1037`), and a resume reaches it only through that flag. The tree at the destination goes aside under a name fixed by the destination, then the staged tree comes in. If the second rename fails, the aside tree is renamed back before the step returns, with §9's bounded retry. When the step runs again and finds the destination missing beside the aside tree, it renames that tree back before anything else, so `current` names a whole release again. Until then the crashed record holds every operation `gateUnfinished` guards, `apply --startup` among them (`apply.go:98`, `:1491-1502`). The placement never removes what a repair replaced: it renames it to the kept name `placeRelease` uses (`init.go:1319-1323`) and warns, as now (`init.go:1193-1196`). A first init's leftover, which runs nothing, is removed. If the first rename fails because a running service holds a file in the tree, nothing has moved, and the repair is refused naming the services to stop first. S2 measures that rename. `update` needs none of this: it renames a fetched tree into its version's own path, which is absent, and never moves the live release (`update.go:1308-1321`, `:1366`). Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
