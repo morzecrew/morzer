@@ -70,7 +70,9 @@ func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 	}
 }
 
-// filedStatement is a statement on disk, read if it could be.
+// filedStatement is a statement on disk, read if it could be. Of what it
+// says, it holds only the operation's id, start and outcome, which is what
+// the index keeps: a caller needing more reads the file.
 type filedStatement struct {
 	file string
 	stmt domain.Statement
