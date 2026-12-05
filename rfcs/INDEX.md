@@ -58,6 +58,10 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
   lean. P1 waits for the rulings and for spike S1, a measurement on a real
   systemd host that can run first.
+- **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
+  📝 Proposed 2026-12-05 for #534, as RFC 0074's P4, with decisions 1–14
+  `OPEN`, each with a lean. Spikes S1–S5 run before P1, and RFC 0074's P5
+  follows its P3.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -89,7 +93,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0076**. Before creating an RFC, glance at the table
+The next free number is **0081**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -175,6 +179,7 @@ number in the filename in sync.
 | [0073](0073-an-interactive-operator-console.md) | An interactive operator console | ✅ Complete | A `morzer tui` that observes a machine's installations, their status, releases, backups and history, through the reports the CLI already draws, with any action handed to a command ruled separately. |
 | [0074](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md) | A native service runtime: launchd on macOS and SCM on Windows | 📝 Draft | Running a release's services natively under the host's service manager, launchd on macOS and SCM on Windows, from verified native payloads in an image index, over one shared runtime layer. |
 | [0075](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md) | Boot steps a release declares, run at a named stage of host boot | 📝 Draft | Letting a release run a command of its own at a named stage of a Linux host's boot, before the network or before its services, through units morzer writes from the applied release and removes with it. |
+| [0079](0079-windows-as-a-host-for-an-installation.md) | Windows as a host for an installation | 📝 Draft | Making Windows a host morzer builds for and runs on as an elevated manager, with POSIX primitives replaced, secrets under BitLocker and Task Scheduler as supervisor, for RFC 0074's SCM runtime. |
 
 ## Status legend
 
