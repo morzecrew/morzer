@@ -114,7 +114,10 @@ func configDetail(d *ui.Doc, report ops.ConfigReport) {
 		d.Blank()
 		d.Text(2, "%s", t.Bold(p.Name))
 		if p.Description != "" {
-			d.Text(4, "%s", p.Description)
+			// The release's text, so shown rather than obeyed, as a
+			// value is; trimmed, so a folded block's newline is not
+			// what quotes it.
+			d.Text(4, "%s", shown(strings.TrimSpace(p.Description)))
 		}
 		if len(p.Values) > 0 {
 			d.Text(4, "%s", t.Dim("one of: "+strings.Join(p.Values, ", ")))

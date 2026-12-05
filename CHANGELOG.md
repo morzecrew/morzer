@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is there but cannot be read as unreadable, a problem, where it said
   unsigned.
 
+- `config list --describe` and `secret list --describe` quote a description
+  holding anything a terminal acts on rather than prints, an escape sequence
+  or a carriage return among them, as `config list` already quoted such a
+  value. `config list` printed a parameter's description raw, so a release
+  could move the cursor or retitle the operator's terminal with one.
+
 ### Fixed
 
 - `state facts` reads a machine's facts again when they and its row disagree,

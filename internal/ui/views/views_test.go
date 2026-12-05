@@ -316,6 +316,42 @@ func TestTheSecretListLeavesTheDescriptionsToDescribe(t *testing.T) {
 	}
 }
 
+// A description is the release's text, shown as what it holds: an escape
+// sequence in one is printed, not obeyed by the terminal, in both views that
+// --describe draws.
+func TestTheDescriptionsQuoteWhatATerminalWouldObey(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	config := configReport()
+	config.Parameters[0].Description = "\x1b]0;owned\x07title"
+	// A folded YAML block ends in a newline, which is not worth quoting.
+	config.Parameters[1].Description = "shown in the page header\n"
+	secrets := views.DescribedSecrets{
+		Secrets: []ports.SecretMetadata{{Name: "db_password", Fingerprint: "ec778838e623", Length: 32}},
+		Schema: domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+			{Name: "db_password", Description: "\x1b[2Jcleared"},
+		}},
+	}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		for _, c := range []struct {
+			value  any
+			quoted string
+		}{
+			{views.DescribedConfig{ConfigReport: config}, `"\x1b]0;owned\atitle"`},
+			{secrets, `"\x1b[2Jcleared"`},
+		} {
+			var b bytes.Buffer
+			require.NoError(t, ui.Render(&b, mode, theme.New(false, false), c.value))
+			out := b.String()
+			require.NotContainsf(t, out, "\x1b]0;", "%s printed an escape sequence raw:\n%q", mode, out)
+			require.NotContainsf(t, out, "\x1b[2J", "%s printed an escape sequence raw:\n%q", mode, out)
+			require.Containsf(t, out, c.quoted, "%s:\n%s", mode, out)
+			require.NotContainsf(t, out, `"shown in the page header`,
+				"%s quoted a description for its trailing newline:\n%s", mode, out)
+		}
+	}
+}
+
 // TestANarrowTerminalDropsColumnsRatherThanWrappingCells.
 //
 // Decision 13. A wrapped cell destroys the alignment that is the only reason to

@@ -78,7 +78,8 @@ type DescribedSecrets struct {
 
 // secretsDoc lists secret names and metadata — never values — and beneath the
 // table, as `config list --describe` draws a parameter's, what schema says
-// about each secret listed. A secret it does not declare says nothing.
+// about each secret listed, shown rather than obeyed. A secret it does not
+// declare says nothing.
 func secretsDoc(d *ui.Doc, metadata []ports.SecretMetadata, schema domain.SecretSchema) *ui.Doc {
 	rows := make([][]string, 0, len(metadata))
 	for _, m := range metadata {
@@ -106,7 +107,7 @@ func secretsDoc(d *ui.Doc, metadata []ports.SecretMetadata, schema domain.Secret
 		if decl, ok := schema.Declaration(m.Name); ok && decl.Description != "" {
 			d.Blank()
 			d.Text(0, "%s", d.Theme().Bold(m.Name))
-			d.Text(2, "%s", decl.Description)
+			d.Text(2, "%s", shown(strings.TrimSpace(decl.Description)))
 		}
 	}
 	return d
