@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is there but cannot be read as unreadable, a problem, where it said
   unsigned.
 
+### Fixed
+
+- `state facts` reads a machine's facts again when they and its row disagree,
+  three reads in all with 300 milliseconds of waiting, and refuses them only
+  when every read finds them wrong. The machine writes its facts and then its
+  row as separate objects, so a read that landed while it published refused
+  facts that were fine, and as not signed by the key the roster lists, the
+  message a forgery gets. The facts' digest is now checked before their
+  signature: facts that are not the ones the row names, an older pair put back
+  or somebody else's among them, are refused as that, and only the row's own
+  facts with a signature that fails are called not signed.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine
