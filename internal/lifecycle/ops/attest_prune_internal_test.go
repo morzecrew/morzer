@@ -235,3 +235,37 @@ func TestThePruneReadsAgainWhatTheIndexCannotVouchFor(t *testing.T) {
 		})
 	}
 }
+
+// The index keeps each statement's start and whether it could be read, so an
+// operation's prune orders as one that reads every statement does (RFC 0049
+// decision 11): by start, and one that cannot be read first, even when it
+// names a start. The statement that waited for the lock is named first and
+// started last.
+func TestThePruneOrdersFromTheIndexAsFromTheStatements(t *testing.T) {
+	d, file := pruneDir(t)
+	dir := d.Paths.AttestationsDir()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	named := func(id string, hours int) string {
+		path := filepath.Join(dir, id+".json")
+		at := start.Add(time.Duration(hours) * time.Hour)
+		require.NoError(t, os.WriteFile(path, sizedStatement(t, id, at, string(domain.StatusSucceeded)), 0o644))
+		return path
+	}
+	waited := named("op_00", 10)
+	earliest := named("op_01", 1)
+	notAStatement := filepath.Join(dir, "op_09.json")
+	require.NoError(t, os.WriteFile(notAStatement,
+		[]byte(`{"predicate":{"operation":{"id":"op_09","started":"2026-01-01T15:00:00Z"},"steps":"none"}}`), 0o644))
+	file(20)
+	file(21)
+	inst := domain.Installation{Policy: domain.Policy{RetainAttestations: 4}}
+
+	pruneStatements(context.Background(), d, inst)
+	require.NoFileExists(t, notAStatement, "the statement that cannot be read was not removed first")
+	require.FileExists(t, earliest)
+
+	file(22)
+	pruneStatements(context.Background(), d, inst)
+	assert.NoFileExists(t, earliest, "the statement that started first was kept")
+	assert.FileExists(t, waited, "a statement that started after one kept was removed")
+}
