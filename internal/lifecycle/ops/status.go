@@ -416,7 +416,7 @@ func (d *Deps) fillBackupStatus(ctx context.Context, out *Status, inst domain.In
 	// and `status` said nothing, about the same backup, on the same machine.
 	// And not on a product stopped since the backup was taken, as doctor.
 	if stale := inst.Policy.StaleBackupAfter.Or(domain.DefaultStaleBackupAfter); age > stale &&
-		!inst.Policy.SkipScheduledBackups && !inst.BackupSinceStop(latest.At) {
+		!inst.Policy.SkipScheduledBackups && !d.backupHoldsStop(ctx, inst, latest) {
 		out.Problems = append(out.Problems,
 			"the most recent backup is "+age.Round(time.Hour).String()+" old")
 	}
