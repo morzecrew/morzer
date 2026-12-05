@@ -3,10 +3,13 @@ package ports
 import (
 	"context"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -180,6 +183,45 @@ func HookEnvVars(e HookEnv) map[string]string {
 	}
 	return out
 }
+
+// envName is a name an environment file can assign.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envQuoted escapes the four characters systemd unescapes inside a
+// double-quoted value of an environment file. A newline needs nothing: inside
+// the quotes it is part of the value (logs/rfc-0075-s1.md, D-8).
+var envQuoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`")
+
+// BootEnvFile is vars as a boot step's environment file (RFC 0075 decision 8):
+// one KEY="value" line per variable, in name order, which carries any value
+// systemd can, a newline included. systemd refuses the whole file for one
+// value holding a NUL, invalid UTF-8 or a Unicode noncharacter, which its
+// UTF-8 check also refuses, and the step would not start, so such a value is
+// refused here, naming the variable it came from.
+//
+// Here rather than in the supervisor, for the reason HookEnvVars is: the
+// lifecycle layer builds a step's environment and writes the file.
+func BootEnvFile(vars map[string]string) ([]byte, error) {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		value := vars[name]
+		switch {
+		case !envName.MatchString(name):
+			return nil, domain.Internal(nil, "%q cannot be a variable in a boot step's environment file", name)
+		case strings.ContainsRune(value, 0), !utf8.ValidString(value), strings.ContainsFunc(value, isNoncharacter):
+			return nil, domain.ValidationError(nil,
+				"the value of %s holds a NUL, invalid UTF-8 or a Unicode noncharacter, "+
+					"which systemd refuses in a boot step's environment file", name).
+				WithHint("systemd would refuse the whole file and the step would not start; set it to a value without one")
+		}
+		b.WriteString(name + `="` + envQuoted.Replace(value) + "\"\n")
+	}
+	return []byte(b.String()), nil
+}
+
+// isNoncharacter is a code point Unicode reserves never to interchange:
+// U+FDD0 to U+FDEF, and the last two of every plane.
+func isNoncharacter(r rune) bool { return unicode.Is(unicode.Noncharacter_Code_Point, r) }
 
 // ServiceEnvVars is the part of the hook ABI a migration service receives: what
 // means the same inside a container. Host paths name the manager's filesystem,

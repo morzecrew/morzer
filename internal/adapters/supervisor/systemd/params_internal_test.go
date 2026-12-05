@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -79,6 +80,11 @@ func TestUnitsCarriesEveryFieldIntoTheRendering(t *testing.T) {
 		FleetTimer:     true,
 		SyncTimer:      true,
 		SyncInterval:   7 * time.Minute,
+		BootSteps: []ports.BootStep{{
+			Name: "carried", Stage: domain.BootBeforeServices, Dir: "/opt/demo/releases/9.9.9",
+			Command: []string{"hooks/carried"}, Timeout: 7 * time.Second, EnvFile: "/var/lib/demo/boot/carried.env",
+		}},
+		BootStopMarker: "/var/lib/demo/boot/a-marker-nothing-else-names",
 		// Not set here: it is the one field whose effect is a unit's
 		// *absence*, which the case below asserts instead.
 	})
@@ -101,6 +107,8 @@ func TestUnitsCarriesEveryFieldIntoTheRendering(t *testing.T) {
 		"Tue *-*-* 05:00:00",
 		"Wed *-*-* 06:00:00",
 		"OnUnitActiveSec=420",
+		"ExecStart=/opt/demo/releases/9.9.9/hooks/carried\n",
+		"ConditionPathExists=!/var/lib/demo/boot/a-marker-nothing-else-names\n",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q reached no unit, so `Units` dropped it on the way in", want)
@@ -108,6 +116,7 @@ func TestUnitsCarriesEveryFieldIntoTheRendering(t *testing.T) {
 	}
 	for _, want := range []string{
 		"demo.service", "demo-backup.timer", "demo-update.timer", "demo-fleet.timer", "demo-sync.timer",
+		"demo.boot-carried.service",
 	} {
 		if !names[want] {
 			t.Errorf("%s was not rendered", want)

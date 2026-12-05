@@ -1,0 +1,22 @@
+[Unit]
+Description=demo boot step modules (managed by morzer)
+After=network-online.target docker.service
+Wants=network-online.target
+Before=demo.service
+ConditionPathExists=!/var/lib/demo/boot/stopped
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/a b/50%%/$HOME/releases/1.4.0
+EnvironmentFile=/srv/a b/50%%/$HOME/boot/modules.env
+ExecStart="/srv/a b/50%%/$HOME/releases/1.4.0/hooks/load-modules" --wait "it's \"$$HOME\" at 50%%"
+SuccessExitStatus=2
+TimeoutStartSec=2
+TimeoutStopSec=2
+WatchdogSignal=SIGKILL
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
