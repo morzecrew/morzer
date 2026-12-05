@@ -474,6 +474,11 @@ func registryError(err error, reference string) error {
 	return domain.RuntimeError(err, "cannot reach %s", reference)
 }
 
+// RegistryError is registryError for a reader of the same registries outside
+// this package: a native payload's fetch (RFC 0074 §5.3), which a refused
+// login or a missing manifest should name as a bundle's fetch does.
+func RegistryError(err error, reference string) error { return registryError(err, reference) }
+
 // defaultRepository opens a registry repository with ambient credentials.
 func defaultRepository(reference string) (Registry, error) {
 	repo, err := remoteRepository(reference)

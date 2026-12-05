@@ -53,6 +53,11 @@ var ImageSources = []ImageSource{ImageFromRegistry, ImageFromBundle}
 // makes the normalisation injective again.
 var imageName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
+// ValidImageName reports whether name is one a manifest may give an image:
+// for a store that makes the name a path segment, the guard comes before the
+// path does (RFC 0074 §5.3).
+func ValidImageName(name string) bool { return imageName.MatchString(name) }
+
 // ImageSpec is one entry in a manifest's `images` map.
 //
 // It decodes from either spelling:

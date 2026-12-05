@@ -2,6 +2,7 @@ package atomicfs
 
 import (
 	"archive/tar"
+	"compress/gzip"
 	"errors"
 	"io"
 	"io/fs"
@@ -97,7 +98,54 @@ func ExtractTarZst(src, dst string, limits ExtractLimits) error {
 		return err
 	}
 
-	return extractTar(tr, root, src, limits)
+	return (&tarRules{limits: limits}).extract(tr, root, src)
+}
+
+// ExtractTarGzLayers extracts a native payload's gzip tar layers, in order,
+// into dst (RFC 0074 §5.3).
+//
+// The release extractor's rules, shared rather than restated: the os.Root,
+// the limits, and the refusal of links, device nodes, absolute paths and `..`.
+// One budget spans the layers, since a limit a payload could reset by
+// splitting itself in two would bound nothing. A payload only adds files, so
+// two refusals are its own: a whiteout, which has nothing to remove, and a
+// path two entries both write, unless both make it a directory.
+//
+// The layers are read from files the caller has already checked against their
+// digests, so the gzip and tar readers here see only bytes the release pins.
+func ExtractTarGzLayers(layers []string, dst string, limits ExtractLimits) error {
+	if err := MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	root, err := OpenRoot(dst)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+
+	rules := &tarRules{limits: limits, payload: true}
+	for _, layer := range layers {
+		if err := rules.extractGz(layer, root); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *tarRules) extractGz(src string, root *os.Root) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return domain.ValidationError(err, "cannot open the layer %s", src)
+	}
+	defer func() { _ = f.Close() }()
+
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return domain.ValidationError(err, "%s is not a gzip layer", src)
+	}
+	defer func() { _ = zr.Close() }()
+
+	return r.extract(tar.NewReader(zr), root, src)
 }
 
 // maxManifestSize bounds the one entry read before any limit is settled.
@@ -332,10 +380,17 @@ func checkFreeSpace(dst string, limits ExtractLimits, declared int64) error {
 // on which machine ran it.
 var freeSpace = FreeSpace
 
-func extractTar(tr *tar.Reader, root *os.Root, src string, limits ExtractLimits) error {
-	var entries int
-	var total int64
+// tarRules is one extraction: its limits, what it has used of them, and
+// whether it is a native payload's, which refuses two things more.
+type tarRules struct {
+	limits  ExtractLimits
+	entries int
+	total   int64
+	payload bool
+}
 
+func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
+	limits := r.limits
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -346,8 +401,8 @@ func extractTar(tr *tar.Reader, root *os.Root, src string, limits ExtractLimits)
 				WithHint("the archive is truncated or corrupt")
 		}
 
-		entries++
-		if limits.MaxEntries > 0 && entries > limits.MaxEntries {
+		r.entries++
+		if limits.MaxEntries > 0 && r.entries > limits.MaxEntries {
 			return domain.ValidationError(nil,
 				"archive exceeds the entry limit of %d files", limits.MaxEntries).
 				WithHint("this bundle is unusually large; verify it came from the vendor you expect")
@@ -360,27 +415,43 @@ func extractTar(tr *tar.Reader, root *os.Root, src string, limits ExtractLimits)
 		if rel == "" {
 			continue // the archive's own root entry
 		}
+		if r.payload && strings.HasPrefix(path.Base(rel), ".wh.") {
+			// An OCI whiteout deletes what a lower layer wrote, and a
+			// payload's layers only add files (RFC 0074 §5.3).
+			return domain.ValidationError(nil,
+				"layer contains a whiteout at %q, which a native payload may not", rel).
+				WithHint("a native payload's layers only add files; rebuild it without deleting any")
+		}
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := mkdirAllIn(root, rel, 0o755); err != nil {
 				return err
 			}
+			if r.payload {
+				if info, err := root.Lstat(rel); err != nil || !info.IsDir() {
+					return domain.ValidationError(err,
+						"layer makes %q a directory where an earlier entry wrote a file, "+
+							"which is not a directory", rel)
+				}
+			}
 
 		case tar.TypeReg:
-			written, err := extractFile(tr, root, rel, hdr, limits, total)
+			written, err := extractFile(tr, root, rel, hdr, limits, r.total, r.payload)
 			if err != nil {
 				return err
 			}
-			total += written
+			r.total += written
 
 		case tar.TypeSymlink, tar.TypeLink:
 			// Named separately from the catch-all because it is the
 			// one an attacker actually reaches for: a link to
-			// /etc/shadow that a later entry then writes through.
+			// /etc/shadow that a later entry then writes through. A
+			// payload's link is refused even when its target stays
+			// inside (RFC 0074 decision 25).
 			return domain.ValidationError(nil,
 				"archive contains a link at %q, which is not allowed", rel).
-				WithHint("release bundles must contain only regular files and directories")
+				WithHint("%s must contain only regular files and directories", r.what())
 
 		default:
 			return domain.ValidationError(nil,
@@ -390,7 +461,16 @@ func extractTar(tr *tar.Reader, root *os.Root, src string, limits ExtractLimits)
 	}
 }
 
-// extractFile writes one entry, bounded twice over.
+// what names what is being extracted, for a hint.
+func (r *tarRules) what() string {
+	if r.payload {
+		return "native payloads"
+	}
+	return "release bundles"
+}
+
+// extractFile writes one entry, bounded twice over. exclusive refuses a path
+// an earlier entry wrote, where a bundle's later entry replaces it.
 func extractFile(
 	tr *tar.Reader,
 	root *os.Root,
@@ -398,6 +478,7 @@ func extractFile(
 	hdr *tar.Header,
 	limits ExtractLimits,
 	totalSoFar int64,
+	exclusive bool,
 ) (int64, error) {
 	// The declared size is checked first because it is free, and refusing a
 	// 4 GiB file before reading any of it beats refusing it after.
@@ -414,7 +495,16 @@ func extractFile(
 	}
 
 	mode := normalizeArchiveMode(hdr.FileInfo().Mode())
-	out, err := root.OpenFile(rel, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	flags := os.O_CREATE | os.O_TRUNC | os.O_WRONLY
+	if exclusive {
+		flags = os.O_CREATE | os.O_EXCL | os.O_WRONLY
+	}
+	out, err := root.OpenFile(rel, flags, mode)
+	if exclusive && errors.Is(err, fs.ErrExist) {
+		return 0, domain.ValidationError(err,
+			"%q is written twice in the payload's layers", rel).
+			WithHint("a native payload's layers may share a directory, never a file")
+	}
 	if err != nil {
 		return 0, domain.ValidationError(err, "cannot create %q from the archive", rel)
 	}

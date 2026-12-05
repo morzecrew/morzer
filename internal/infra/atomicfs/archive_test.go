@@ -3,6 +3,8 @@ package atomicfs_test
 import (
 	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 )
 
@@ -40,6 +43,12 @@ type entry struct {
 
 // archive builds a tar.zst in memory.
 func archive(t *testing.T, entries ...entry) string {
+	t.Helper()
+	return compress(t, tarOf(t, entries...), "bundle.tar.zst")
+}
+
+// tarOf writes the entries as a tar stream.
+func tarOf(t *testing.T, entries ...entry) []byte {
 	t.Helper()
 
 	var raw bytes.Buffer
@@ -72,8 +81,7 @@ func archive(t *testing.T, entries ...entry) string {
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-
-	return compress(t, raw.Bytes(), "bundle.tar.zst")
+	return raw.Bytes()
 }
 
 func compress(t *testing.T, data []byte, name string) string {
@@ -486,4 +494,160 @@ func TestReadFirstArchiveEntryRefusals(t *testing.T) {
 			t.Errorf("content = %q", data)
 		}
 	})
+}
+
+// layer writes the entries as a gzip tar layer, the form a native payload's
+// layers take (RFC 0074 §5.3).
+func layer(t *testing.T, entries ...entry) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "layer.tar.gz")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := gzip.NewWriter(f)
+	if _, err := zw.Write(tarOf(t, entries...)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A payload's layers are applied in order into one tree, and may share a
+// directory. Modes are the release extractor's: the executable bit alone.
+func TestPayloadLayersExtractInOrderIntoOneTree(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "tree")
+	err := atomicfs.ExtractTarGzLayers([]string{
+		layer(t,
+			entry{name: "usr/", typ: tar.TypeDir},
+			entry{name: "usr/local/bin/xray", body: "bin", mode: 0o777}),
+		layer(t,
+			entry{name: "usr/local/", typ: tar.TypeDir},
+			entry{name: "usr/local/share/xray/geoip.dat", body: "geo", mode: 0o600}),
+	}, dst, atomicfs.DefaultExtractLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]os.FileMode{
+		"usr/local/bin/xray":             0o755,
+		"usr/local/share/xray/geoip.dat": 0o644,
+	} {
+		info, err := os.Stat(filepath.Join(dst, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("%s is %04o, want %04o", rel, info.Mode().Perm(), want)
+		}
+	}
+}
+
+// What a payload refuses beyond what a bundle does: it only adds files, so a
+// whiteout has nothing to remove and a file two entries write has no answer
+// (§5.3). And one budget spans every layer: a limit a payload could reset by
+// splitting itself in two would bound nothing.
+func TestPayloadLayersRefuseWhatOnlyAddingFilesRulesOut(t *testing.T) {
+	cases := map[string]struct {
+		layers [][]entry
+		limits atomicfs.ExtractLimits
+		want   string
+	}{
+		"a whiteout": {
+			[][]entry{{{name: "usr/.wh.xray", body: ""}}},
+			atomicfs.DefaultExtractLimits(), "whiteout",
+		},
+		"an opaque whiteout": {
+			[][]entry{{{name: "usr/.wh..wh..opq", body: ""}}},
+			atomicfs.DefaultExtractLimits(), "whiteout",
+		},
+		"a whiteout directory": {
+			[][]entry{{{name: ".wh.usr", typ: tar.TypeDir}}},
+			atomicfs.DefaultExtractLimits(), "whiteout",
+		},
+		"a file two layers write": {
+			[][]entry{{{name: "bin/xray", body: "one"}}, {{name: "bin/xray", body: "two"}}},
+			atomicfs.DefaultExtractLimits(), "written twice",
+		},
+		"a file one layer writes twice": {
+			[][]entry{{{name: "bin/xray", body: "one"}, {name: "bin/xray", body: "two"}}},
+			atomicfs.DefaultExtractLimits(), "written twice",
+		},
+		"a directory where a layer wrote a file": {
+			[][]entry{{{name: "bin", body: "one"}}, {{name: "bin", typ: tar.TypeDir}}},
+			atomicfs.DefaultExtractLimits(), "not a directory",
+		},
+		"a file where a layer made a directory": {
+			[][]entry{{{name: "bin", typ: tar.TypeDir}}, {{name: "bin", body: "one"}}},
+			atomicfs.DefaultExtractLimits(), "written twice",
+		},
+		"a link inside the payload": {
+			[][]entry{{{name: "bin/xray", body: "x"}, {name: "bin/run", typ: tar.TypeSymlink, link: "xray"}}},
+			atomicfs.DefaultExtractLimits(), "link",
+		},
+		"more entries across layers than the limit": {
+			[][]entry{{{name: "a", body: "1"}, {name: "b", body: "2"}}, {{name: "c", body: "3"}}},
+			atomicfs.ExtractLimits{MaxEntries: 2}, "entry limit",
+		},
+		"more bytes across layers than the limit": {
+			[][]entry{{{name: "a", body: strings.Repeat("x", 60)}}, {{name: "b", body: strings.Repeat("y", 60)}}},
+			atomicfs.ExtractLimits{MaxTotalSize: 100}, "size limits",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var layers []string
+			for _, entries := range tc.layers {
+				layers = append(layers, layer(t, entries...))
+			}
+			err := atomicfs.ExtractTarGzLayers(layers, filepath.Join(t.TempDir(), "tree"), tc.limits)
+			if err == nil {
+				t.Fatalf("%s was extracted", name)
+			}
+			if !errors.Is(err, domain.ErrValidation) {
+				t.Errorf("not a validation error: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("the refusal does not say %q: %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestAPayloadLayerThatIsNotGzipIsRefused(t *testing.T) {
+	notGzip := archive(t, entry{name: "bin/xray", body: "x"}) // zstd
+	err := atomicfs.ExtractTarGzLayers([]string{notGzip}, filepath.Join(t.TempDir(), "tree"),
+		atomicfs.DefaultExtractLimits())
+	if err == nil || !strings.Contains(err.Error(), "gzip") {
+		t.Fatalf("a zstd stream was read as a gzip layer: %v", err)
+	}
+}
+
+// The payload rules are the payload's. A release bundle whose archive names a
+// file twice extracts as it always has, the later entry winning, so no bundle
+// that installs today is refused by them.
+func TestABundleStillLetsALaterEntryReplaceAnEarlierOne(t *testing.T) {
+	src := archive(t,
+		entry{name: "notes.txt", body: "first"},
+		entry{name: "notes.txt", body: "second"},
+		entry{name: ".wh.kept", body: "a bundle may name a file this way"},
+	)
+	dst := filepath.Join(t.TempDir(), "out")
+	if err := atomicfs.ExtractTarZst(src, dst, atomicfs.DefaultExtractLimits()); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dst, "notes.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "second" {
+		t.Errorf("notes.txt = %q", data)
+	}
+	if _, err := os.Stat(filepath.Join(dst, ".wh.kept")); err != nil {
+		t.Errorf("a bundle's .wh. file was not extracted: %v", err)
+	}
 }
