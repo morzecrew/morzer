@@ -45,6 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unpacking a release archive or a native payload counts every directory it
+  makes against the limit of 20,000 entries, including the parents a path
+  implies without listing them, and refuses a path more than 64 components
+  deep. Only listed entries counted before, so one file 50 levels deep made 51
+  directories under a limit of 2, and making a path's parents costs the square
+  of its depth: one file 16,000 deep took over two minutes to unpack. An entry
+  the limit cannot hold is refused before any of its directories is made. An
+  image's layers list their directories, and a release archive implies only
+  the few its files sit in, so neither comes near either limit (#577).
+
 - `state facts` reads a machine's facts again when they and its row disagree,
   up to three reads in all with at most 300 milliseconds of waiting, and
   refuses them only when every read finds them wrong. The machine writes its

@@ -404,7 +404,7 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 		r.entries++
 		if limits.MaxEntries > 0 && r.entries > limits.MaxEntries {
 			return domain.ValidationError(nil,
-				"archive exceeds the entry limit of %d files", limits.MaxEntries).
+				"archive exceeds the entry limit of %d files and directories", limits.MaxEntries).
 				WithHint("this %s is unusually large; verify it came from the vendor you expect", r.short())
 		}
 
@@ -425,7 +425,7 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := mkdirAllIn(root, rel, 0o755); err != nil {
+			if err := r.mkdirs(root, rel, true); err != nil {
 				return err
 			}
 			if r.payload {
@@ -477,6 +477,46 @@ func (r *tarRules) short() string {
 	return "bundle"
 }
 
+// mkdirs makes the directories an entry needs: its missing parents, and the
+// entry itself when it is a directory. The parents count against MaxEntries,
+// since a header names one path and the directories above it are made all the
+// same (#577); the entry was counted when it was read. Counted before any is
+// made, so an entry the limit cannot hold leaves nothing behind.
+func (r *tarRules) mkdirs(root *os.Root, rel string, isDir bool) error {
+	dir := rel
+	if !isDir {
+		dir = path.Dir(rel)
+	}
+	// Deepest first, stopping at the first path that is there. A file
+	// there fails the Mkdir or the open after it, and an Lstat that fails
+	// for another reason leaves the Mkdir to report it, as before.
+	var missing []string
+	for p := dir; p != "."; p = path.Dir(p) {
+		if _, err := root.Lstat(p); err == nil {
+			break
+		}
+		missing = append(missing, p)
+	}
+	implied := len(missing)
+	if isDir && implied > 0 {
+		implied-- // missing[0] is rel, counted as its own entry
+	}
+	if limit := r.limits.MaxEntries; limit > 0 && r.entries+implied > limit {
+		return domain.ValidationError(nil,
+			"archive entry %q needs %d more directories, past the entry limit of %d",
+			rel, implied, limit).
+			WithHint("every directory an entry's path implies counts as an entry; "+
+				"verify this %s came from the vendor you expect", r.short())
+	}
+	r.entries += implied
+	for i := len(missing) - 1; i >= 0; i-- {
+		if err := root.Mkdir(missing[i], 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return domain.Internal(err, "cannot create directory %s inside %s", missing[i], root.Name())
+		}
+	}
+	return nil
+}
+
 // extractFile writes one entry, bounded twice over. A payload refuses a path
 // an earlier entry wrote, where a bundle's later entry replaces it.
 func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *tar.Header) (int64, error) {
@@ -489,10 +529,8 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 			rel, hdr.Size, limits.MaxFileSize)
 	}
 
-	if dir := path.Dir(rel); dir != "." {
-		if err := mkdirAllIn(root, dir, 0o755); err != nil {
-			return 0, err
-		}
+	if err := r.mkdirs(root, rel, false); err != nil {
+		return 0, err
 	}
 
 	mode := normalizeArchiveMode(hdr.FileInfo().Mode())
@@ -582,8 +620,24 @@ func archiveEntryPath(name string) (string, error) {
 		return "", domain.ValidationError(domain.ErrPathEscape,
 			"archive contains a path with a null byte")
 	}
+	if depth := strings.Count(clean, "/") + 1; depth > maxArchiveDepth {
+		// %.120q: the name is long by construction, and all of it
+		// says no more than its first components do.
+		return "", domain.ValidationError(domain.ErrValidation,
+			"archive entry %.120q is %d deep, past the limit of %d", name, depth, maxArchiveDepth).
+			WithHint("this archive is malformed or hostile; do not install it")
+	}
 	return clean, nil
 }
+
+// maxArchiveDepth is the most components an entry's path may have.
+//
+// MaxEntries bounds how many directories an archive makes, not what making
+// them costs: each Mkdir resolves its path from the root, so one entry's
+// parents cost the square of its depth. One file 16,000 deep took over two
+// minutes to extract. The deepest path in fifteen real images, up to 97,000
+// entries each, is 14 components; a bundle's image layout is 4.
+const maxArchiveDepth = 64
 
 // normalizeArchiveMode reduces a recorded mode to one of two values.
 //

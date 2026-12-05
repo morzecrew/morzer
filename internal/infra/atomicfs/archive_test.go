@@ -697,6 +697,13 @@ func TestTheDirectoriesAnEntryImpliesCountAgainstTheEntryLimit(t *testing.T) {
 				atomicfs.ExtractLimits{MaxEntries: 11}, deep); err != nil {
 				t.Errorf("eleven entries were refused under a limit of eleven: %v", err)
 			}
+
+			// And they stay counted for the entries after it.
+			err = extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.ExtractLimits{MaxEntries: 3},
+				entry{name: "d/d/f", body: "x"}, entry{name: "g", body: "y"})
+			if err == nil || !strings.Contains(err.Error(), "entry limit of 3 files and directories") {
+				t.Errorf("an earlier entry's directories did not count against a later entry: %v", err)
+			}
 		})
 	}
 }
@@ -724,4 +731,36 @@ func TestAPathDeeperThanTheDepthLimitIsRefused(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A directory counts once however many entries it holds, and a listed one
+// counts as its own entry rather than twice. An image's layers list every
+// directory and `release archive` lists none, so charging a directory again
+// for each entry under it would refuse both.
+func TestADirectoryCountsOnceHoweverManyEntriesItHolds(t *testing.T) {
+	entries := []entry{
+		{name: "a/b/f", body: "1"},        // f, a and a/b
+		{name: "a/b/g", body: "2"},        // g
+		{name: "a/b/c", typ: tar.TypeDir}, // c
+		{name: "a/b/c/h", body: "3"},      // h
+	}
+	for name, extract := range extractors {
+		t.Run(name, func(t *testing.T) {
+			if err := extract(t, filepath.Join(t.TempDir(), "out"),
+				atomicfs.ExtractLimits{MaxEntries: 6}, entries...); err != nil {
+				t.Errorf("six entries were refused under a limit of six: %v", err)
+			}
+		})
+	}
+
+	// What an earlier layer made is there for a later one, as the budget is.
+	t.Run("across a payload's layers", func(t *testing.T) {
+		err := atomicfs.ExtractTarGzLayers([]string{
+			layer(t, entry{name: "usr/bin/a", body: "1"}), // a, usr and usr/bin
+			layer(t, entry{name: "usr/bin/b", body: "2"}), // b
+		}, filepath.Join(t.TempDir(), "tree"), atomicfs.ExtractLimits{MaxEntries: 4})
+		if err != nil {
+			t.Errorf("four entries across two layers were refused under a limit of four: %v", err)
+		}
+	})
 }
