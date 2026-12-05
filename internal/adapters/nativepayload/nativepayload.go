@@ -12,7 +12,9 @@
 // The store is a directory per image:
 //
 //	<dir>/<image>/sha256-<manifest hex>/   the unpacked payload
-//	<dir>/<image>/index-sha256-<index hex> the manifest digest the index chose
+//	<dir>/<image>/index-sha256-<index hex>.<os>-<arch>
+//	                                       the manifest digest the index chose
+//	                                       for that platform
 //	<dir>/<image>/.staging-<random>/       a pull in progress
 //
 // The record is what lets a second pull find its payload without a network,
@@ -29,6 +31,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/opencontainers/go-digest"
@@ -103,6 +106,10 @@ func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref stri
 	if !domain.ValidImageName(name) {
 		return Payload{}, domain.ValidationError(nil, "%q is not an image name", name)
 	}
+	if !platformPart.MatchString(platform.OS) || !platformPart.MatchString(platform.Architecture) {
+		return Payload{}, domain.ValidationError(nil,
+			"%q/%q is not a platform a payload can be stored for", platform.OS, platform.Architecture)
+	}
 	pinned, ok := domain.ImageSpec{Ref: ref}.Digest()
 	index, err := digest.Parse(pinned)
 	if !ok || err != nil {
@@ -118,7 +125,8 @@ func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref stri
 	if err := trusted(dir); err != nil {
 		return Payload{}, err
 	}
-	if p, ok, err := s.recorded(dir, index); ok || err != nil {
+	record := filepath.Join(dir, recordName(index, platform))
+	if p, ok, err := recorded(dir, record); ok || err != nil {
 		return p, err
 	}
 
@@ -150,18 +158,41 @@ func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref stri
 		}
 	}
 
-	record := manifest.String() + "\n"
-	if err := atomicfs.WriteFile(filepath.Join(dir, "index-"+segment(index)), []byte(record), 0o644); err != nil {
+	if err := atomicfs.WriteFile(record, []byte(manifest.String()+"\n"), 0o644); err != nil {
 		return Payload{}, err
 	}
 	return Payload{Root: root, Digest: manifest.String()}, nil
 }
 
-// recorded is the payload an earlier pull recorded for index, when its
-// directory is still there. A record that cannot be read, or whose payload is
-// gone, is pulled again and rewritten.
-func (s Store) recorded(dir string, index digest.Digest) (Payload, bool, error) {
-	manifest, err := readRecord(filepath.Join(dir, "index-"+segment(index)))
+// platformPart is what an os or an architecture may be, since both become
+// part of a record's name.
+var platformPart = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// recordName is where the manifest an index selects for platform is
+// recorded: which one it selects depends on both.
+func recordName(index digest.Digest, platform ocispec.Platform) string {
+	return "index-" + segment(index) + "." + platform.OS + "-" + platform.Architecture
+}
+
+// recordIndex is the index segment of a record's name, or "" for a name that
+// is not a record's.
+func recordIndex(name string) string {
+	rest, ok := strings.CutPrefix(name, "index-")
+	if !ok {
+		return ""
+	}
+	index, _, ok := strings.Cut(rest, ".")
+	if !ok || !isDigest(index) {
+		return ""
+	}
+	return index
+}
+
+// recorded is the payload an earlier pull recorded, when its directory is
+// still there. A record that cannot be read, or whose payload is gone, is
+// pulled again and rewritten.
+func recorded(dir, record string) (Payload, bool, error) {
+	manifest, err := readRecord(record)
 	if err != nil {
 		return Payload{}, false, nil
 	}
@@ -432,7 +463,7 @@ func (s Store) Collect(kept []domain.Manifest) error {
 			if keep[name] == nil {
 				keep[name] = map[string]bool{}
 			}
-			keep[name]["index-"+segment(index)] = true
+			keep[name][segment(index)] = true
 		}
 	}
 
@@ -452,8 +483,8 @@ func (s Store) Collect(kept []domain.Manifest) error {
 	return errors.Join(errs...)
 }
 
-// collect sweeps one image's directory, keeping the records named in kept
-// and the payloads they record.
+// collect sweeps one image's directory, keeping the records of the indexes
+// in kept and the payloads they record.
 func collect(dir string, kept map[string]bool) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -461,7 +492,7 @@ func collect(dir string, kept map[string]bool) error {
 	}
 	used := map[string]bool{}
 	for _, e := range entries {
-		if !kept[e.Name()] {
+		if !kept[recordIndex(e.Name())] {
 			continue
 		}
 		manifest, err := readRecord(filepath.Join(dir, e.Name()))
@@ -482,8 +513,8 @@ func collect(dir string, kept map[string]bool) error {
 		switch {
 		case strings.HasPrefix(name, ".staging-"):
 			remove(name)
-		case isDigest(strings.TrimPrefix(name, "index-")) && strings.HasPrefix(name, "index-"):
-			if !kept[name] {
+		case recordIndex(name) != "":
+			if !kept[recordIndex(name)] {
 				remove(name)
 			}
 		case isDigest(name) && e.IsDir():

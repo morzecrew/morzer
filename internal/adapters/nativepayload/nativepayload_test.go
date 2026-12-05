@@ -275,7 +275,7 @@ func payloadDir(store nativepayload.Store, name string, d digest.Digest) string 
 }
 
 func recordPath(store nativepayload.Store, name string, index digest.Digest) string {
-	return filepath.Join(store.Dir, name, "index-"+index.Algorithm().String()+"-"+index.Encoded())
+	return filepath.Join(store.Dir, name, "index-"+index.Algorithm().String()+"-"+index.Encoded()+".darwin-arm64")
 }
 
 func TestPullUnpacksTheMarkedPayloadForThePlatform(t *testing.T) {
@@ -635,6 +635,23 @@ func TestASecondPullFetchesNothingAndWritesNothing(t *testing.T) {
 	assert.Equal(t, before, snapshot(t, store.Dir))
 }
 
+// The payload an index selects depends on the platform as well, so what one
+// platform's pull recorded is not another's answer.
+func TestOneIndexPulledForTwoPlatformsGivesEachItsOwn(t *testing.T) {
+	x := newXray(t)
+	store := newStore(t)
+	arm, err := store.Pull(context.Background(), x.store, "xray", x.ref, darwinArm)
+	require.NoError(t, err)
+
+	amd, err := store.Pull(context.Background(), x.store, "xray", x.ref, darwinAmd)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"usr/local/bin/xray": "amd64 xray"}, tree(t, amd.Root))
+
+	again, err := store.Pull(context.Background(), refusing{}, "xray", x.ref, darwinArm)
+	require.NoError(t, err)
+	assert.Equal(t, arm, again)
+}
+
 func TestAPayloadWhoseDirectoryIsGoneIsPulledAgain(t *testing.T) {
 	x := newXray(t)
 	store := newStore(t)
@@ -803,6 +820,11 @@ func TestANameOrReferenceThatCannotBeAPathIsRefusedFirst(t *testing.T) {
 	_, err := store.Pull(context.Background(), x.store, "xray", repo+":26.11", darwinArm)
 	require.ErrorIs(t, err, domain.ErrValidation)
 	assert.Contains(t, err.Error(), "digest")
+	for _, p := range []ocispec.Platform{{OS: "darwin", Architecture: "../../x"}, {OS: "", Architecture: "arm64"}} {
+		_, err = store.Pull(context.Background(), x.store, "xray", x.ref, p)
+		require.ErrorIs(t, err, domain.ErrValidation, "platform %v", p)
+		assert.Contains(t, err.Error(), "not a platform")
+	}
 	_, statErr := os.Stat(store.Dir)
 	assert.ErrorIs(t, statErr, fs.ErrNotExist)
 }
