@@ -361,7 +361,7 @@ func (p pull) document(ctx context.Context, desc ocispec.Descriptor, v any) erro
 	defer func() { _ = rc.Close() }()
 	data, err := content.ReadAll(rc, desc)
 	if err != nil {
-		return p.mismatch(err, desc)
+		return p.readFailed(err, desc)
 	}
 	if err := json.Unmarshal(data, v); err != nil {
 		return domain.ValidationError(err, "image %s's %s is not valid JSON", p.name, desc.Digest)
@@ -426,18 +426,48 @@ func (p pull) download(ctx context.Context, layer ocispec.Descriptor, path strin
 	if err != nil {
 		return domain.Internal(err, "cannot create %s", path)
 	}
+	w := &writer{w: f}
 	vr := content.NewVerifyReader(rc, layer)
-	_, err = io.Copy(f, vr)
-	if closeErr := f.Close(); err == nil && closeErr != nil {
-		return domain.Internal(closeErr, "cannot write %s", path)
+	_, err = io.Copy(w, vr)
+	if closeErr := f.Close(); w.err == nil {
+		w.err = closeErr
+	}
+	if w.err != nil {
+		return domain.Internal(w.err, "cannot write %s", path)
 	}
 	if err == nil {
 		err = vr.Verify()
 	}
 	if err != nil {
-		return p.mismatch(err, layer)
+		return p.readFailed(err, layer)
 	}
 	return nil
+}
+
+// writer remembers a write's failure, so a full disk is not reported as the
+// source's fault.
+type writer struct {
+	w   io.Writer
+	err error
+}
+
+func (w *writer) Write(b []byte) (int, error) {
+	n, err := w.w.Write(b)
+	if err != nil {
+		w.err = err
+	}
+	return n, err
+}
+
+// readFailed sorts a failed read of a blob: bytes that are not the ones its
+// digest pins, too few or too many of them included, or a fetch that broke
+// off.
+func (p pull) readFailed(err error, desc ocispec.Descriptor) error {
+	if errors.Is(err, content.ErrMismatchedDigest) || errors.Is(err, content.ErrTrailingData) ||
+		errors.Is(err, io.ErrUnexpectedEOF) {
+		return p.mismatch(err, desc)
+	}
+	return ocisource.RegistryError(err, p.ref)
 }
 
 // Collect removes every payload no release in kept names, with the records of

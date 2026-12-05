@@ -587,6 +587,64 @@ func TestASourceCannotAnswerAPinWithAnotherIndex(t *testing.T) {
 	}
 }
 
+// serving is a source that serves one blob through wrap, and every other
+// one honestly.
+type serving struct {
+	oras.ReadOnlyTarget
+	blob digest.Digest
+	wrap func(io.Reader) io.Reader
+}
+
+func (s serving) Fetch(ctx context.Context, d ocispec.Descriptor) (io.ReadCloser, error) {
+	rc, err := s.ReadOnlyTarget.Fetch(ctx, d)
+	if err != nil || d.Digest != s.blob {
+		return rc, err
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{s.wrap(rc), rc}, nil
+}
+
+type failing struct{ err error }
+
+func (f failing) Read([]byte) (int, error) { return 0, f.err }
+
+// A layer that breaks off part way is a fetch that failed, named by the
+// image's reference, not bytes that do not match their digest.
+func TestALayerThatBreaksOffIsAFailedFetch(t *testing.T) {
+	x := newXray(t)
+	reset := errors.New("connection reset by peer")
+	src := serving{x.store, x.layers[0].Digest, func(r io.Reader) io.Reader {
+		return io.MultiReader(io.LimitReader(r, 10), failing{reset})
+	}}
+	store := newStore(t)
+
+	_, err := store.Pull(context.Background(), src, "xray", x.ref, darwinArm)
+	require.ErrorIs(t, err, reset)
+	assert.NotErrorIs(t, err, domain.ErrDigestMismatch)
+	assert.Contains(t, err.Error(), x.ref)
+	assert.Empty(t, leftovers(t, store, "xray"))
+}
+
+// A layer is read to its declared size and one byte past it, whatever a
+// source goes on serving: an endless one is refused, not written out.
+func TestAnEndlessLayerIsRefusedAtItsDeclaredSize(t *testing.T) {
+	x := newXray(t)
+	src := serving{x.store, x.layers[0].Digest, func(r io.Reader) io.Reader {
+		return io.MultiReader(r, endless{})
+	}}
+	store := newStore(t)
+
+	_, err := store.Pull(context.Background(), src, "xray", x.ref, darwinArm)
+	require.ErrorIs(t, err, domain.ErrDigestMismatch)
+	assert.Empty(t, leftovers(t, store, "xray"))
+}
+
+type endless struct{}
+
+func (endless) Read(b []byte) (int, error) { return len(b), nil }
+
 // An index or manifest is read into memory, so one a source says is larger
 // than any a registry serves is refused before a byte of it is read.
 func TestADocumentLargerThanARegistryServesIsRefused(t *testing.T) {
