@@ -332,22 +332,25 @@ func TestTheDescriptionsQuoteWhatATerminalWouldObey(t *testing.T) {
 		}},
 	}
 
-	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
-		for _, c := range []struct {
-			value  any
-			quoted string
-		}{
-			{views.DescribedConfig{ConfigReport: config}, `"\x1b]0;owned\atitle"`},
-			{secrets, `"\x1b[2Jcleared"`},
-		} {
-			var b bytes.Buffer
-			require.NoError(t, ui.Render(&b, mode, theme.New(false, false), c.value))
-			out := b.String()
-			require.NotContainsf(t, out, "\x1b]0;", "%s printed an escape sequence raw:\n%q", mode, out)
-			require.NotContainsf(t, out, "\x1b[2J", "%s printed an escape sequence raw:\n%q", mode, out)
-			require.Containsf(t, out, c.quoted, "%s:\n%s", mode, out)
-			require.NotContainsf(t, out, `"shown in the page header`,
-				"%s quoted a description for its trailing newline:\n%s", mode, out)
+	for _, c := range []struct {
+		name   string
+		value  any
+		quoted string
+	}{
+		{"config", views.DescribedConfig{ConfigReport: config}, `"\x1b]0;owned\atitle"`},
+		{"secrets", secrets, `"\x1b[2Jcleared"`},
+	} {
+		for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+			t.Run(c.name+"/"+string(mode), func(t *testing.T) {
+				var b bytes.Buffer
+				require.NoError(t, ui.Render(&b, mode, theme.New(false, false), c.value))
+				out := b.String()
+				require.NotContainsf(t, out, "\x1b]0;", "an escape sequence was printed raw:\n%q", out)
+				require.NotContainsf(t, out, "\x1b[2J", "an escape sequence was printed raw:\n%q", out)
+				require.Contains(t, out, c.quoted)
+				require.NotContainsf(t, out, `"shown in the page header`,
+					"a description was quoted for its trailing newline:\n%s", out)
+			})
 		}
 	}
 }
