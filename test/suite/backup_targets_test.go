@@ -1615,6 +1615,8 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 		c.LogicalSize = logicalSize
 		return c
 	}
+	unread := compressed(logical(1 << 20))
+	unread.Compression = "lz4"
 
 	for name, tc := range map[string]struct {
 		listed []ports.ComponentRecord
@@ -1702,6 +1704,16 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 				Components: []ports.ComponentRecord{compressed(nil)},
 			},
 			refuse: "decompresses to",
+		},
+		// Both readings agree, so the comparison passes it, and the stored
+		// bytes match it: the record itself is what no manager writes.
+		"both readings record a compression this manager does not read": {
+			listed: []ports.ComponentRecord{unread},
+			staged: ports.BackupManifest{
+				SchemaVersion: 5, ID: id,
+				Components: []ports.ComponentRecord{unread},
+			},
+			refuse: "does not read",
 		},
 		// A manifest naming another backup, promoted under this id, would
 		// make `restore --backup` read a header describing something else.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"filippo.io/age"
@@ -388,5 +389,53 @@ func TestAnEmptyComponentRecordsALogicalSizeOfZero(t *testing.T) {
 	}
 	if err := (ports.BackupManifest{Components: []ports.ComponentRecord{back}}).CheckStorage(nil); err != nil {
 		t.Errorf("a backup with an empty component is refused: %v", err)
+	}
+}
+
+// A restore that needs exactly the free space fits: the check refuses only
+// what would not.
+func TestARestoreThatNeedsExactlyTheFreeSpaceFits(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "files.tar.age"), make([]byte, 10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logicalSize := int64(100)
+	components := []ports.ComponentRecord{
+		{Path: "database.sql.zst.age", Compression: ports.CompressionZstd, LogicalSize: &logicalSize},
+		{Path: "files.tar.age"},
+	}
+	for free, fits := range map[int64]bool{110: true, 109: false} {
+		e := &Engine{freeSpace: func(string) (int64, error) { return free, nil }}
+		err := e.checkStagingSpace(dir, components)
+		if fits && err != nil {
+			t.Errorf("a restore of 110 bytes was refused with %d free: %v", free, err)
+		}
+		if !fits && err == nil {
+			t.Errorf("a restore of 110 bytes went ahead with %d free", free)
+		}
+	}
+}
+
+// A plaintext that cannot be read fails the encoder, and age only sees its
+// pipe close: the error names the compression, not the encryption, and leaves
+// no partial file behind.
+func TestAComponentThatCannotBeReadFailsAsACompression(t *testing.T) {
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory opens and then refuses every read.
+	src := t.TempDir()
+	dst := filepath.Join(t.TempDir(), "volume.tar.zst.age")
+
+	_, err = encryptFile(src, dst, []string{key.Recipient().String()}, true)
+	if err == nil {
+		t.Fatal("a component nobody could read was encrypted")
+	}
+	if !strings.Contains(err.Error(), "cannot compress") {
+		t.Errorf("the failure does not name the compression: %v", err)
+	}
+	if _, statErr := os.Stat(dst); !os.IsNotExist(statErr) {
+		t.Errorf("a failed component left %s behind", dst)
 	}
 }
