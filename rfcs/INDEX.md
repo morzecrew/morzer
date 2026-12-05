@@ -18,10 +18,10 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only 0074's P1, **0076–0078** and **0080** have work anybody can pick up: they
-are ruled, though not scheduled for a release. 0071 waits for a release ready to
-declare its mark, the rest of 0074 waits on its P1, on RFC 0080's values or,
-for Windows, on RFC 0079 alone, and 0075 is a 📝 Draft.
+only 0074's P1, **0075**, **0076–0078** and **0080** have work anybody can pick
+up: each is ruled, though not scheduled for a release, and 0075's P1 builds its
+rendering. 0071 waits for a release ready to declare its mark, and the rest of
+0074 waits on its P1, on RFC 0080's values or, for Windows, on RFC 0079 alone.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -58,9 +58,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   start. P2 (#533) waits for RFC 0080's
   P1 (#528), P3 (#529) for both, and Windows for RFC 0079 (#534).
 - **[0075 — Boot steps a release declares, run at a named stage of host boot](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md).**
-  📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
-  lean. P1 waits for the rulings and for spike S1, a measurement on a real
-  systemd host that can run first.
+  📝 Proposed 2026-12-05 for #545 and accepted the same day, decisions 1–14
+  ruled as their recorded leans, with spike S1's measurements folded in. P1,
+  the rendering, can start.
 - **[0076 — A cryptographic policy per purpose, and the order post-quantum changes land in](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md),
   [0077 — Secret state and recovery keys on hybrid post-quantum age recipients](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
