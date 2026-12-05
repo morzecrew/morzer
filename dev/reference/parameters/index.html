@@ -3013,6 +3013,7 @@ them wait for it to be healthy (<code>condition: service_healthy</code>). With n
 there is nothing to wait for. A dependant behind a profile that is not active is not re-created: it
 reads the value when the profile is turned on and it is created.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>config<span class="w"> </span>list<span class="w">                    </span><span class="c1"># every parameter, its value, and where it came from</span>
+morzer<span class="w"> </span>config<span class="w"> </span>list<span class="w"> </span>--describe<span class="w">         </span><span class="c1"># and what the release says about each one</span>
 morzer<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span>http_port<span class="w">           </span><span class="c1"># the value alone, for a script</span>
 morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span><span class="nv">http_port</span><span class="o">=</span><span class="m">9000</span><span class="w">      </span><span class="c1"># validate, record, re-create the dependants</span>
 morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>--set-file<span class="w"> </span><span class="nv">rules</span><span class="o">=</span>rules.txt<span class="w">   </span><span class="c1"># a value from a file; - is stdin</span>
@@ -3024,10 +3025,15 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set
 substitutes directly into a script. <code>config list</code> names the source of every
 value, so <em>what have I changed on this machine</em> is answerable without diffing
 against the bundle:</p>
-<div class="highlight"><pre><span></span><code>NAME                 TYPE       VALUE            SOURCE
-http_port            port       9000             installation
-log_level            enum       info             release
+<div class="highlight"><pre><span></span><code>demo 1.2.0
+
+  NAME       VALUE  TYPE  SOURCE
+  http_port  9000   port  installation
+  log_level  info   enum  release
 </code></pre></div>
+<p><code>config list --describe</code> adds, beneath the table, each parameter's
+<code>description</code>, the values an <code>enum</code> accepts, and the services a change
+re-creates. <code>config list --json</code> carries all of it, with or without the flag.</p>
 <h3 id="several-names-in-one-change">Several names in one change<a class="headerlink" href="#several-names-in-one-change" title="Permanent link">&para;</a></h3>
 <p><code>morzer config apply</code> changes settings, parameters and secrets together as one
 operation. It reads a change document on stdin:</p>

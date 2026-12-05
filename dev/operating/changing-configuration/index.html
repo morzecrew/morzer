@@ -2608,13 +2608,28 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </code></pre></div>
 <h2 id="find-out-what-you-can-change">Find out what you can change<a class="headerlink" href="#find-out-what-you-can-change" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>morzer<span class="w"> </span>config<span class="w"> </span>list
-<span class="go">NAME                 TYPE       VALUE            SOURCE</span>
-<span class="go">http_port            port       9000             installation</span>
-<span class="go">log_level            enum       info             release</span>
+<span class="go">demo 1.2.0</span>
+
+<span class="go">  NAME       VALUE  TYPE  SOURCE</span>
+<span class="go">  http_port  9000   port  installation</span>
+<span class="go">  log_level  info   enum  release</span>
 </code></pre></div>
 <p><code>SOURCE</code> is the column to read. <strong>installation</strong> means you set it; <strong>release</strong>
 means it is the vendor's default and you have not touched it. That answers
 <em>what have I changed on this machine</em> without diffing against the bundle.</p>
+<p>What a parameter is for, which values it accepts and what a change to it
+re-creates are beneath the table with <code>--describe</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>morzer<span class="w"> </span>config<span class="w"> </span>list<span class="w"> </span>--describe
+<span class="go">…</span>
+<span class="go">  http_port</span>
+<span class="go">    Port the application is published on</span>
+<span class="go">    changing it re-creates: app</span>
+
+<span class="go">  log_level</span>
+<span class="go">    Application log verbosity</span>
+<span class="go">    one of: debug, info, warn, error</span>
+<span class="go">    changing it re-creates: app</span>
+</code></pre></div>
 <p>The release decides what exists. There is no way to set something it does not
 declare, and a typo is refused by name:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span><span class="nv">htpp_port</span><span class="o">=</span><span class="m">9000</span>
