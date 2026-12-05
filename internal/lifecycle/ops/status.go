@@ -414,8 +414,9 @@ func (d *Deps) fillBackupStatus(ctx context.Context, out *Status, inst domain.In
 	// which is the state of every installation that predates the field --
 	// migrations do not fill defaults in. So `doctor` warned after 48 hours
 	// and `status` said nothing, about the same backup, on the same machine.
+	// And not on a product stopped since the backup was taken, as doctor.
 	if stale := inst.Policy.StaleBackupAfter.Or(domain.DefaultStaleBackupAfter); age > stale &&
-		!inst.Policy.SkipScheduledBackups {
+		!inst.Policy.SkipScheduledBackups && !inst.BackupSinceStop(latest.At) {
 		out.Problems = append(out.Problems,
 			"the most recent backup is "+age.Round(time.Hour).String()+" old")
 	}
