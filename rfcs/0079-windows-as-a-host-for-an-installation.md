@@ -289,7 +289,8 @@ reports only the first failing packages.
   one is renamed into its place. Windows lets a running executable be
   renamed, but not replaced or deleted. If the second rename fails, the
   first is undone before `self-update` returns, so the old binary keeps its
-  path. Power lost between the two leaves no `morzer.exe`, and no task can
+  path; if the undo fails too, `self-update` says so and names both remedies
+  (decision 26). Power lost between the two leaves no `morzer.exe`, and no task can
   start a manager to repair it, so re-running `install.ps1` does; S1
   measures the window. The next start removes `morzer.exe.old`. The platform guard gains `windows/amd64`, and the feed
   learns the zip and `morzer.exe`.
@@ -554,8 +555,12 @@ None is skipped silently (decision 18):
 - **Process control:** a hook-like child that spawns a grandchild and hangs
   is gone, tree and all, after the timeout. A console child gets
   `CTRL_BREAK` before it is killed.
-- **Self-update:** the running binary is replaced, the old one is removed at
-  the next start, and an interrupted update leaves a binary that runs.
+- **Self-update:** the running binary is replaced, and the old one is
+  removed at the next start. A failed second rename leaves the old binary at
+  its path, and it runs. A failed undo is reported with both remedies and
+  leaves both files (decision 26). Power lost between the two renames leaves
+  no `morzer.exe`, and re-running `install.ps1`, as a step of its own,
+  restores one that runs.
 - **Hooks:** a release whose selection runs a hook on Windows is refused at
   load, and one narrowed to `[linux]` loads.
 - **Collision fixture:** installations `app` and `app-backup` on one host
@@ -619,7 +624,9 @@ None is skipped silently (decision 18):
 - **S1, self-update:** a running `morzer.exe` is renamed aside and replaced,
   while a scheduled task holds it running, and a second rename made to fail
   leaves the old binary at its path. The new one starts, and the old
-  one is removed at the next start. The assertion decision 8 rests on.
+  one is removed at the next start. The assertion decision 8 rests on. With
+  `morzer.exe.old` held open without sharing delete, the failed undo is
+  reported, as decision 26 says.
 - **S2, files:** `MoveFileEx` over a file a service holds open, and over
   one a scanner holds; replacing a directory symlink for `current`; and a
   release path past 260 characters. Decisions 13 and 19, and the retry in §9.
@@ -651,7 +658,7 @@ None is skipped silently (decision 18):
 | 5 | `ASSUMED` | **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`). Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Measured by S4. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 6 | `ASSUMED` | **Hooks on Windows** (RFC 0074 decision 12, carried here with its lean; #534). **Lean:** in v1 nothing under the hook ABI runs on Windows: `operations` hooks, `command` health checks and preflight checks. A release whose selection would run one there is refused at load. Each of those entries gains an optional `platforms`, the shape RFC 0080 gives a file entry, so a release for several platforms narrows its hooks off Windows. A Windows form (an executable or a PowerShell script, a result file in place of fd 3, a Job Object) follows when a release needs one. Cost: dotdash#457 ships on Windows without its `gateway` and `healthy` hooks, or waits for that form. Was `OPEN`; ruled by the author 2026-12-05: as leaned. *(§5.7 states the shape.)* |
 | 7 | `ASSUMED` | **The supervisor** (#534). **Lean:** Task Scheduler, through `schtasks.exe /XML` with no COM binding, each task as SYSTEM in a folder `\Morzer\<installation>\`. The boot job is a boot-trigger task running `apply --startup`. Schedules are translated from systemd expressions as launchd's are, and one that cannot be expressed is refused by `ValidateSchedule`. Missed runs are caught up at boot from their stamps, one at a time, as launchd's are (`catchup.go:14-30`), not by `StartWhenAvailable`, which would start backup and update together and leave one refused by the deployment lock. A folder per installation keeps every task name out of reach of another installation's, unlike the `<product>-<suffix>` names (RFC 0074 decision 17). Was `OPEN`; ruled by the author 2026-12-05: as leaned. *(How the catch-up sees a task running: decision 25.)* |
-| 8 | `ASSUMED` | **`self-update`** (#534). **Lean:** stage beside the binary, rename the running `morzer.exe` to `morzer.exe.old`, rename the staged one in, and remove `.old` at the next start. Windows allows renaming a running executable but not replacing it (`self_update.go:257-264` renames over it). A failed second rename undoes the first. Power lost between the two leaves no `morzer.exe`, which `install.ps1` repairs. Measured by S1 while a task holds the binary running. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 8 | `ASSUMED` | **`self-update`** (#534). **Lean:** stage beside the binary, rename the running `morzer.exe` to `morzer.exe.old`, rename the staged one in, and remove `.old` at the next start. Windows allows renaming a running executable but not replacing it (`self_update.go:257-264` renames over it). A failed second rename undoes the first. Power lost between the two leaves no `morzer.exe`, which `install.ps1` repairs. Measured by S1 while a task holds the binary running. Was `OPEN`; ruled by the author 2026-12-05: as leaned. *(When the undo fails too: decision 26.)* |
 | 9 | `ASSUMED` | **The archive and the installer** (#534). **Lean:** a zip holding `morzer.exe`, and `install.ps1` from an elevated PowerShell that checks `SHA256SUMS` with `Get-FileHash`, and the minisign signature when `minisign` is present, warning without it and refusing with `-RequireSignature`, as `install.sh` does (`install.sh:396-450`). It installs to Program Files and creates the protected tree first (decision 2). A stock Windows has `Expand-Archive` and no zstd. The format is a runtime dependency of the installer, so it is the one the stock image can open. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 10 | `ASSUMED` | **Process control.** **Lean:** a Job Object per child, killing its tree when closed. A console child first gets `CTRL_BREAK`, in a process group of its own, and the job is terminated after the grace period. This replaces `Setpgid`, `SIGTERM` and the group sweep (`exec.go:220-307`). The runner of RFC 0074 decision 10 holds its program the same way. Measured by S5. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 11 | `ASSUMED` | **Elevation** (#534: "checked before anything changes"). **Lean:** one check at the composition root, that the token is elevated or is SYSTEM, read where `euid == 0` is read today. A command that changes the host is refused without it, naming "Run as administrator". The manager never elevates itself, as it never runs sudo. There is no user layout. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
@@ -669,6 +676,7 @@ None is skipped silently (decision 18):
 | 23 | `ASSUMED` | **Release extraction refuses on Windows what RFC 0074 §5.3 refuses for payloads:** reparse points, reserved device names, alternate data streams, and names that collide under case folding. A release that unpacks on Linux may not unpack here, and says which entry stopped it. |
 | 24 | `ASSUMED` | **Where the manager finds sops.** §5.6 finds `sops.exe` on `PATH`, and the docs put it beside `morzer.exe` (§9), but no `PATH` the installer sets names `%ProgramFiles%\morzer`, so the boot task, running as SYSTEM, would not find it there and could not render. **Lean:** the manager puts its own executable's directory first on the `PATH` it searches and passes to what it starts, as RFC 0055 decision 22 puts a checked directory first on a Mac, so the `sops.exe` beside `morzer.exe` is found whoever runs the command. The installer changes no machine `PATH`. Only SYSTEM and Administrators can write that directory, and it is on the replaceability walk that guards `morzer.exe` (§5.3). S5 checks that the boot task finds it. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
 | 25 | `ASSUMED` | **What the catch-up reads to see a task running.** Decision 7's catch-up starts each overdue job once none of the installation's jobs is running, as launchd's waits on the state `launchctl print` reports ([`catchup.go:179-200`](../internal/adapters/supervisor/launchd/catchup.go)). But `schtasks /Query /XML` returns a task's definition, not whether it runs, and `schtasks`' status column is localised. **Lean:** the adapter reads each task's state in the installation's folder as the number `Get-ScheduledTask` returns, through PowerShell and `ConvertTo-Json`, where 4 is running, as decision 5 reads BitLocker's numeric `ProtectionStatus`. A state it cannot read counts as running, and nothing is started while it lasts, as on launchd. The wait stays: without it a backup and an update started together leave one refused by the deployment lock until its next run. S5 measures a running task's state. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
+| 26 | `ASSUMED` | **When the undo of a failed `self-update` fails too.** Decision 8 undoes the first rename when the second fails, so the old binary keeps its path. The undo is a rename as well, and a scanner holding `morzer.exe.old` open without sharing delete fails it (§9). There is then no `morzer.exe`, as after a power cut, though the manager that ran the update is still up, and no task can start one. **Lean:** the second rename and the undo each take §9's bounded retry on a sharing violation. If the undo still fails, `self-update` exits with an error that names `morzer.exe.old` and the staged file, says no task can start the manager until one is back at its path, and gives both remedies: rename `morzer.exe.old` back, or re-run `install.ps1`. It leaves both files, and journals no manager update, since none happened: the journal is written only after a swap (`self_update.go:259-273`). S1 measures it. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
