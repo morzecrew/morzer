@@ -827,9 +827,10 @@ stop has timed out, leaves its record `running`, and that record holds back
 every later operation. The next command that takes the deployment lock records
 it as `interrupted` and prints a warning naming it, if the lock shows that the
 process running the task has exited: its PID is no longer running, or a later
-process now has it. A process that may still be running keeps the record, and
-so does a process on another host, or one whose start time cannot be read; clear
-it with `morzer status --clear-intervention`. Only a task is cleared this way.
+process now has it. A PID that is still running keeps the record, unless its
+start time shows a later process, and so does a holder on another host: once you
+know the process is gone, clear it with `morzer status --clear-intervention`.
+Only a task is cleared this way.
 An `apply`, `update`, `restore` or sync converge killed midway is still resumed
 or cleared by hand. To make a kill less likely, the system units that run
 operations (the product's unit and the backup, update, fleet and sync services)
