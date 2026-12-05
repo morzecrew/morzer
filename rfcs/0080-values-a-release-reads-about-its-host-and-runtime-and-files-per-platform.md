@@ -167,8 +167,9 @@ Measured on `main` at `06d5d432`, 2026-12-05.
   naming one target are refused at render, not at load
   ([`apply.go:640-646`](../internal/lifecycle/ops/apply.go)). Entries are read
   in eleven places: render (`apply.go:552`, `:665`), the support bundle
-  (`support.go:1026`), rollback (`rollback.go:484`), drift (`config_diff.go:408`,
-  `:437`), attestation (`attest_verify.go:320`), load (`load.go:329`, `:594`)
+  (`support.go:1026`), rollback (`rollback.go:484`), the ownership that
+  decides which existing file `apply` may overwrite (`config_diff.go:408`,
+  `:437`; RFC 0048), attestation (`attest_verify.go:320`), load (`load.go:329`, `:594`)
   and verify (`release.go:526`).
 - **Platforms already have a floor and a shape check.** `KnownPlatforms` is
   `linux` and `darwin`, and "Windows has none until a design gives it one"
@@ -300,10 +301,16 @@ configuration:
   today, but the file set is the host's, since a file left out on this
   platform never made a service here to stop or remove (decision 10).
 - **Configuration entries** are filtered by one domain method, used by every
-  loop that renders, compares or attests them (§3's list less load and
-  verify). Load and `release verify` read every entry, whatever its
+  loop that renders, compares, claims or attests them (§3's list less load
+  and verify). Load and `release verify` read every entry, whatever its
   platforms, so a template for the other platform is still parsed and
   checked (decision 11).
+- **Ownership is the host's too.** An entry the installed release left out
+  on this platform was never rendered here, so its target is not the
+  release's here (`ownedTargetsFor`, `config_diff.go:383-412`). When a new
+  release adds that target for this platform, an operator's file already
+  there keeps RFC 0048's protection, rather than being overwritten as a file
+  the release once wrote.
 - **Two entries may name one target** when no platform is in both, so a
   release can render `resolv.conf` from one template on Linux and another on
   a Mac. The render-time check sees only this host's entries, so it holds
@@ -394,7 +401,9 @@ schema, and its test holds the two together.
   and one outside a narrowed profile's platforms.
 - **Configuration per platform:** an entry for the other platform is not
   rendered, not compared for drift, and not attested, and is still checked at
-  load. Two entries for one target load when their platforms are disjoint and
+  load. An operator's file at a target the installed release declared only
+  for the other platform is protected when the new release declares it for
+  this one. Two entries for one target load when their platforms are disjoint and
   are refused when they overlap.
 - **`--render-check`:** a template that fails only on `darwin` fails the
   check, naming the pair, and a template that fails only under `launchd` does
@@ -405,7 +414,8 @@ schema, and its test holds the two together.
 - **The schema** regenerates, and validates both spellings of a `files`
   entry.
 - **Sabotage:** drop the platform filter from `filesFor`; render a
-  configuration entry for the other platform; let `ServiceEnvVars` keep
+  configuration entry for the other platform; count the installed release's
+  entry for the other platform as owned; let `ServiceEnvVars` keep
   `PLATFORM`; skip the floor for a field chain. Each must turn a test red.
 
 ## 7. Docs
@@ -471,7 +481,7 @@ measurement on a host: every value is already known to the binary.
 | 8 | `ASSUMED` | **`.Host` is the platform and the architecture, and nothing else.** No hostname, serial or OS version: the view keeps machine identity out (`gotemplate/render.go:187-189`), and a template that branched on a hostname would render differently on every machine of a fleet. |
 | 9 | `ASSUMED` | **A container does not get them.** `ServiceEnvVars` drops `PLATFORM`, `ARCHITECTURE` and `RUNTIME`, as it drops host paths (`ports/hooks.go:193-201`). On a Mac a container is a Linux process in Docker Desktop's VM, so the host's platform would be the wrong answer there. |
 | 10 | `ASSUMED` | **The file set is the host's.** `filesFor` takes the host's platform, from every caller. `runtimeConfig` keeps checking the selection against no platform (`ops.go:1649-1658`), but layers this host's files: a file left out on this platform never made a service here, so stopping and removing need nothing from it. The comment at `manifest.go:503-505` is rewritten to say so. |
-| 11 | `ASSUMED` | **One filter for configuration entries.** A domain method returns the entries for a platform, and every loop that renders, compares for drift, bundles or attests them uses it (§3's list). Load and `release verify` read every entry. Two entries may name one target when no platform is in both. Load refuses an overlap when either entry carries `platforms`, so a release using none of this loads as before; the render-time check (`apply.go:640-646`) is unchanged, since it sees one host's entries. |
+| 11 | `ASSUMED` | **One filter for configuration entries.** A domain method returns the entries for a platform, and every loop that renders, compares for drift, claims ownership of (RFC 0048), bundles or attests them uses it (§3's list). An entry the installed release left out on this host owns no target here. Load and `release verify` read every entry. Two entries may name one target when no platform is in both. Load refuses an overlap when either entry carries `platforms`, so a release using none of this loads as before; the render-time check (`apply.go:640-646`) is unchanged, since it sees one host's entries. |
 | 12 | `ASSUMED` | **The checks on `platforms`.** Non-empty, known values, no duplicates (`checkPlatforms`, `manifest.go:2495-2509`), each one the release runs on (`RunsOn`), and on a profile's file, each one that profile runs on. A value the release does not declare is a load error, as #528 asks. |
 | 13 | `ASSUMED` | **No new manifest key for the values.** They are read, never declared. A release that reads them declares the floor and nothing else. |
 
