@@ -18,7 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-none has work anybody can pick up: 0071 waits for a release ready to declare its mark, and 0074 and 0075 are 📝 Drafts.
+only **0075** has work anybody can pick up: it is ruled, and P1 builds its
+rendering. 0071 waits for a release ready to declare its mark, and 0074 for its `OPEN` decisions.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -55,9 +56,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   decision 9, the payload marker's form, and P2 (#533) on decision 7, the
   manifest syntax. Windows waits on its own host RFC (#534).
 - **[0075 — Boot steps a release declares, run at a named stage of host boot](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md).**
-  📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
-  lean. P1 waits for the rulings and for spike S1, a measurement on a real
-  systemd host that can run first.
+  📝 Proposed 2026-12-05 for #545 and accepted the same day, decisions 1–14
+  ruled as their recorded leans, with spike S1's measurements folded in. P1,
+  the rendering, can start.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
