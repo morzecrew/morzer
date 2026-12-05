@@ -529,7 +529,8 @@ services:
   registry image it fetches the pinned index alone and reads its descriptors,
   with the ambient credentials `release push --tag-images` already uses. The
   manifest's own marker is checked at `Pull`. A release with no native
-  runtime reaches no registry.
+  runtime reaches no registry. The check is built in P2, since which images
+  are native comes from the service files (§5.2).
 
 ### 5.4 The service plan (P2)
 
@@ -992,12 +993,14 @@ waits for its P1.
 | P5 — the SCM adapter and runner | #535 | P1, P2 and P4 |
 
 - **P1 — native payloads** (#532): selection, verification, extraction, the
-  store, generations, and `release verify`'s check (§5.3; decisions 23 and
-  25). Decision 9 is ruled, so it can start, and platform-images#222 marks
+  store and generations (§5.3; decision 25). #532 also lists `release
+  verify`'s check, which moves to P2: which images are native comes from the
+  service files. Decision 9 is ruled, so it can start, and platform-images#222 marks
   the xray image in that form. Its fixture is platform-images#219's darwin
   manifest.
 - **P2 — the service plan** (#533): the service files, validation, order,
-  restart-only-changed and one-shot tasks (§5.2, §5.4). Decision 7 is ruled;
+  restart-only-changed and one-shot tasks (§5.2, §5.4), and `release
+  verify`'s check of native images (§5.3; decision 23). Decision 7 is ruled;
   it waits for RFC 0080's P1, the platform and runtime values (#528). Its
   review sets each shared interface beside SCM (decision 1).
 - **P3 — the launchd adapter** (#529): plists, `launchctl`, identities,
