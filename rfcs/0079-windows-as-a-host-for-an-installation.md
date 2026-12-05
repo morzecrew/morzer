@@ -285,8 +285,11 @@ reports only the first failing packages.
 - **`self-update`** (decision 8): the staged binary is written beside the
   running one, the running one is renamed to `morzer.exe.old`, and the staged
   one is renamed into its place. Windows lets a running executable be
-  renamed, but not replaced or deleted. The next start removes
-  `morzer.exe.old`. The platform guard gains `windows/amd64`, and the feed
+  renamed, but not replaced or deleted. If the second rename fails, the
+  first is undone before `self-update` returns, so the old binary keeps its
+  path. Power lost between the two leaves no `morzer.exe`, and no task can
+  start a manager to repair it, so re-running `install.ps1` does; S1
+  measures the window. The next start removes `morzer.exe.old`. The platform guard gains `windows/amd64`, and the feed
   learns the zip and `morzer.exe`.
 
 ### 5.2 Layout
@@ -599,7 +602,8 @@ None is skipped silently (decision 18):
 ## 10. Unresolved questions
 
 - **S1, self-update:** a running `morzer.exe` is renamed aside and replaced,
-  while a scheduled task holds it running. The new one starts, and the old
+  while a scheduled task holds it running, and a second rename made to fail
+  leaves the old binary at its path. The new one starts, and the old
   one is removed at the next start. The assertion decision 8 rests on.
 - **S2, files:** `MoveFileEx` over a file a service holds open, and over
   one a scanner holds; replacing a directory symlink for `current`; and a
@@ -630,7 +634,7 @@ None is skipped silently (decision 18):
 | 5 | `OPEN` | **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`). Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Measured by S4. |
 | 6 | `OPEN` | **Hooks on Windows** (RFC 0074 decision 12, carried here with its lean; #534). **Lean:** in v1 nothing under the hook ABI runs on Windows: `operations` hooks, `command` health checks and preflight checks. A release whose selection would run one there is refused at load. Each of those entries gains an optional `platforms`, the shape RFC 0080 gives a file entry, so a release for several platforms narrows its hooks off Windows. A Windows form (an executable or a PowerShell script, a result file in place of fd 3, a Job Object) follows when a release needs one. Cost: dotdash#457 ships on Windows without its `gateway` and `healthy` hooks, or waits for that form. That is the author's call. |
 | 7 | `OPEN` | **The supervisor** (#534). **Lean:** Task Scheduler, through `schtasks.exe /XML` with no COM binding, each task as SYSTEM in a folder `\Morzer\<installation>\`. The boot job is a boot-trigger task running `apply --startup`. Schedules are translated from systemd expressions as launchd's are, and one that cannot be expressed is refused by `ValidateSchedule`. Missed runs are caught up at boot from their stamps, one at a time, as launchd's are (`catchup.go:14-30`), not by `StartWhenAvailable`, which would start backup and update together and leave one refused by the deployment lock. A folder per installation keeps every task name out of reach of another installation's, unlike the `<product>-<suffix>` names (RFC 0074 decision 17). |
-| 8 | `OPEN` | **`self-update`** (#534). **Lean:** stage beside the binary, rename the running `morzer.exe` to `morzer.exe.old`, rename the staged one in, and remove `.old` at the next start. Windows allows renaming a running executable but not replacing it (`self_update.go:257-264` renames over it). Measured by S1 while a task holds the binary running. |
+| 8 | `OPEN` | **`self-update`** (#534). **Lean:** stage beside the binary, rename the running `morzer.exe` to `morzer.exe.old`, rename the staged one in, and remove `.old` at the next start. Windows allows renaming a running executable but not replacing it (`self_update.go:257-264` renames over it). A failed second rename undoes the first. Power lost between the two leaves no `morzer.exe`, which `install.ps1` repairs. Measured by S1 while a task holds the binary running. |
 | 9 | `OPEN` | **The archive and the installer** (#534). **Lean:** a zip holding `morzer.exe`, and `install.ps1` from an elevated PowerShell that checks `SHA256SUMS` with `Get-FileHash`, and the minisign signature when `minisign` is present, warning without it and refusing with `-RequireSignature`, as `install.sh` does (`install.sh:396-450`). It installs to Program Files and creates the protected tree first (decision 2). A stock Windows has `Expand-Archive` and no zstd. The format is a runtime dependency of the installer, so it is the one the stock image can open. |
 | 10 | `OPEN` | **Process control.** **Lean:** a Job Object per child, killing its tree when closed. A console child first gets `CTRL_BREAK`, in a process group of its own, and the job is terminated after the grace period. This replaces `Setpgid`, `SIGTERM` and the group sweep (`exec.go:220-307`). The runner of RFC 0074 decision 10 holds its program the same way. Measured by S5. |
 | 11 | `OPEN` | **Elevation** (#534: "checked before anything changes"). **Lean:** one check at the composition root, that the token is elevated or is SYSTEM, read where `euid == 0` is read today. A command that changes the host is refused without it, naming "Run as administrator". The manager never elevates itself, as it never runs sudo. There is no user layout. |
