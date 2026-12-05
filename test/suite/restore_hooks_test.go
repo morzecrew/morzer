@@ -353,6 +353,32 @@ func TestARestoreRunsTheMigrationsItWarnsOfBeforeTheServicesStart(t *testing.T) 
 	require.Equal(t, "12", atStart, "the services started over the backup's schema: the migrations it warned of did not run first")
 }
 
+// A migration that fails stops the re-apply before the services start: they
+// would run against a database half way between two schemas. The restore is
+// left for a person, its services down, as any failure past the data is.
+func TestAMigrationThatFailsInARestoreLeavesTheServicesDown(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
+		path := filepath.Join(dir, "hooks", "migrate")
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		failing := strings.Replace(string(raw), "set -eu\n",
+			"set -eu\n[ \"${DEMO_OPERATION_TYPE:-}\" != restore ] || exit 1\n", 1)
+		require.NotEqual(t, string(raw), failing, "hooks/migrate no longer starts with set -eu")
+		require.NoError(t, os.WriteFile(path, []byte(failing), 0o755))
+	})
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Runtime.Calls = nil
+
+	result, err := restoreAll(h, inst)
+
+	require.Error(t, err, "the restore finished over a migration that failed")
+	assert.Contains(t, err.Error(), "reapply-release", "the restore failed somewhere other than the re-apply")
+	assert.NotContains(t, h.Runtime.Calls, "Up", "the services started over a migration that failed")
+	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
+}
+
 // takenOn rewrites the release a backup records it was taken on.
 func takenOn(t *testing.T, dir, version string) {
 	t.Helper()
