@@ -5,8 +5,8 @@
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 8.751  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 5.070
-  last before-network step ended  7.677  (systemd's status line on the serial console)
+  real root reached ............. 6.256  (its systemd's "Welcome to" line)
+  last before-network step ended  7.677  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 8.596  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.751  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -64,8 +64,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 8.074  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.547
-  last before-network step ended  6.999  (systemd's status line on the serial console)
+  real root reached ............. 5.699  (its systemd's "Welcome to" line)
+  last before-network step ended  6.999  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 7.950  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.074  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -109,8 +109,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 7.834  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.628
-  last before-network step ended  7.119  (systemd's status line on the serial console)
+  real root reached ............. 5.785  (its systemd's "Welcome to" line)
+  last before-network step ended  7.119  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 7.730  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 7.834  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -154,8 +154,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 7.724  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.577
-  last before-network step ended  7.046  (systemd's status line on the serial console)
+  real root reached ............. 5.723  (its systemd's "Welcome to" line)
+  last before-network step ended  7.046  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 7.626  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 7.724  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -199,8 +199,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 8.149  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.590
-  last before-network step ended  7.082  (systemd's status line on the serial console)
+  real root reached ............. 5.756  (its systemd's "Welcome to" line)
+  last before-network step ended  7.082  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 8.013  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.149  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -238,8 +238,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 22.173  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.599
-  last before-network step ended  22.084  (systemd's status line on the serial console)
+  real root reached ............. 5.767  (its systemd's "Welcome to" line)
+  last before-network step ended  22.084  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 22.086  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 22.173  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -268,8 +268,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 22.279  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.654
-  last before-network step ended  22.166  (systemd's status line on the serial console)
+  real root reached ............. 5.817  (its systemd's "Welcome to" line)
+  last before-network step ended  22.166  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 22.169  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 22.279  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -298,8 +298,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 12.508  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.591
-  last before-network step ended  12.395  (systemd's status line on the serial console)
+  real root reached ............. 5.737  (its systemd's "Welcome to" line)
+  last before-network step ended  12.395  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 12.398  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 12.508  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -338,8 +338,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 12.329  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.558
-  last before-network step ended  12.234  (systemd's status line on the serial console)
+  real root reached ............. 5.724  (its systemd's "Welcome to" line)
+  last before-network step ended  12.234  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 12.237  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 12.329  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -378,8 +378,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 10.143  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 5.541
-  last before-network step ended  8.439  (systemd's status line on the serial console)
+  real root reached ............. 6.719  (its systemd's "Welcome to" line)
+  last before-network step ended  8.439  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 9.600  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 10.143  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -427,8 +427,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 8.174  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.853
-  last before-network step ended  7.401  (systemd's status line on the serial console)
+  real root reached ............. 6.038  (its systemd's "Welcome to" line)
+  last before-network step ended  7.401  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 8.070  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.174  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
@@ -466,8 +466,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 7.709  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
-  real root reached ............. 4.502
-  last before-network step ended  7.029  (systemd's status line on the serial console)
+  real root reached ............. 5.659  (its systemd's "Welcome to" line)
+  last before-network step ended  7.029  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 7.611  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 7.709  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0

@@ -5,8 +5,8 @@
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.821  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-discover
-  real root reached ............. 3.175
-  last before-network step ended  5.476  (systemd's status line on the serial console)
+  real root reached ............. 3.936  (its systemd's "Welcome to" line)
+  last before-network step ended  5.476  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.721  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.821  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-discover
   frames out before the step ended: 0
@@ -65,8 +65,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.669  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.214
-  last before-network step ended  5.400  (systemd's status line on the serial console)
+  real root reached ............. 3.963  (its systemd's "Welcome to" line)
+  last before-network step ended  5.400  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.587  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.669  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -109,8 +109,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.532  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.109
-  last before-network step ended  5.275  (systemd's status line on the serial console)
+  real root reached ............. 3.863  (its systemd's "Welcome to" line)
+  last before-network step ended  5.275  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.461  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.532  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -151,8 +151,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 20.288  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.002
-  last before-network step ended  20.207  (systemd's status line on the serial console)
+  real root reached ............. 3.772  (its systemd's "Welcome to" line)
+  last before-network step ended  20.207  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 20.210  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 20.288  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -180,8 +180,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.539  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-discover
-  real root reached ............. 3.124
-  last before-network step ended  5.328  (systemd's status line on the serial console)
+  real root reached ............. 3.878  (its systemd's "Welcome to" line)
+  last before-network step ended  5.328  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.454  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.539  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-discover
   frames out before the step ended: 0
@@ -209,8 +209,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.454  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.049
-  last before-network step ended  5.198  (systemd's status line on the serial console)
+  real root reached ............. 3.811  (its systemd's "Welcome to" line)
+  last before-network step ended  5.198  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.388  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.454  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -257,8 +257,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.444  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.071
-  last before-network step ended  5.211  (systemd's status line on the serial console)
+  real root reached ............. 3.821  (its systemd's "Welcome to" line)
+  last before-network step ended  5.211  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.371  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.444  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -303,8 +303,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.395  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.004
-  last before-network step ended  -  (systemd's status line on the serial console)
+  real root reached ............. 3.751  (its systemd's "Welcome to" line)
+  last before-network step ended  -  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.321  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.395  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -329,8 +329,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.440  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.010
-  last before-network step ended  5.229  (systemd's status line on the serial console)
+  real root reached ............. 3.758  (its systemd's "Welcome to" line)
+  last before-network step ended  5.229  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.369  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.440  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -359,8 +359,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 10.473  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.006
-  last before-network step ended  10.402  (systemd's status line on the serial console)
+  real root reached ............. 3.783  (its systemd's "Welcome to" line)
+  last before-network step ended  10.402  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 10.405  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 10.473  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
@@ -388,11 +388,11 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 5.169  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.008
-  last before-network step ended  -  (systemd's status line on the serial console)
+  real root reached ............. 3.766  (its systemd's "Welcome to" line)
+  last before-network step ended  20.134  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 5.097  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 5.169  out ipv6 icmp6 mldv2-report ::>ff02::16
-  frames out before the step ended: 0
+  frames out before the step ended: 154
 filter-dump pcap: 402 guest frames (mirror saw 402); first: 1796427119.122118 52:54:00:12:34:56 > 33:33:00:00:00:16, ethertype IPv6 (0x86dd), length 90: :: > ff02::16: HB
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 19.458  active 19.458  result=success status=0 condition=yes
@@ -415,8 +415,8 @@ shutdown at the end of this boot (host clock):
 initrd: yes; interface traffic before the switch to the real root: 0 frames out
 host clock (s since QEMU start):
   first frame out ............... 20.172  out ipv6 icmp6 mldv2-report ::>ff02::16
-  real root reached ............. 3.002
-  last before-network step ended  20.092  (systemd's status line on the serial console)
+  real root reached ............. 3.751  (its systemd's "Welcome to" line)
+  last before-network step ended  20.092  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
   network manager starting ...... 20.097  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 20.172  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0

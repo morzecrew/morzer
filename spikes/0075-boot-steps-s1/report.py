@@ -81,7 +81,12 @@ def boot_report(d):
     u = units(collect)
 
     initrd = first(serial, lambda e: "Running in initrd" in e[2])
+    # The initrd reaches its switch-root target, then initrd-switch-root.service
+    # pivots; the real root's systemd announces itself with "Welcome to". The
+    # initrd prints a "Welcome to" of its own, hence the first one after.
     switch = first(serial, lambda e: "Reached target initrd-switch-root.target" in e[2])
+    if switch:
+        switch = first(serial, lambda e: e[2].startswith("Welcome to"), after=switch[0]) or switch
     root_t = switch[0] if switch else 0.0
     shut = first(serial, lambda e: "Stopped target multi-user.target" in e[2])
     shut_t = shut[0] if shut else float("inf")
@@ -92,7 +97,14 @@ def boot_report(d):
                 ("s1demo.boot-%s." % step) in e[2] and
                 ("Finished " in e[2] or "Failed to start " in e[2])]
 
-    bn = [e for s in BEFORE_NETWORK for e in ends(s)]
+    def own_end(step):
+        # The step's own last line, for when systemd printed no status line
+        # (it stops once the boot is up, as in the Wants= control).
+        return [e for e in serial if e[0] > root_t and e[0] < shut_t and
+                e[2].startswith("S1 %s done" % step)]
+
+    bn = [e for s in BEFORE_NETWORK for e in ends(s)] or \
+        [e for s in BEFORE_NETWORK for e in own_end(s)]
     bn_done = max((e[0] for e in bn), default=None)
     mgr = first(serial, lambda e: any(("Starting %s" % m) in e[2] for m in MANAGERS), after=root_t)
     out_root = first(out, lambda e: True, after=root_t)
@@ -106,9 +118,10 @@ def boot_report(d):
     lines.append("host clock (s since QEMU start):")
     lines.append("  first frame out ............... %s  %s" % (fmt(out[0][0] if out else None),
                                                              out[0][2] if out else ""))
-    lines.append("  real root reached ............. %s" % fmt(root_t if switch else None))
-    lines.append("  last before-network step ended  %s  (systemd's status line on the serial console)"
-                 % fmt(bn_done))
+    lines.append("  real root reached ............. %s  (its systemd's \"Welcome to\" line)"
+                 % fmt(root_t if switch else None))
+    lines.append("  last before-network step ended  %s  (systemd's status line on the serial console,"
+                 " or the step's own last line where systemd printed none)" % fmt(bn_done))
     lines.append("  network manager starting ...... %s  %s" % (fmt(mgr[0] if mgr else None),
                                                              mgr[2][:60] if mgr else ""))
     lines.append("  first frame out in real root .. %s  %s" % (fmt(out_root[0] if out_root else None),

@@ -177,8 +177,8 @@ Ubuntu 26.04's stock cloud image does exactly that.
 |---|---|---|---|---|---|
 | Fedora 45, as shipped | 21 | 0 in every boot | link down, `tx=0`, no route | 0.58–1.16 s after a fast step; 2–3 ms when the step is the last thing it waits for | 0.08–0.16 s (one boot: 0.54 s) |
 | Ubuntu 26.04, initrd networking off | 12 | 0 in every boot | link down, `tx=0`, no route | 0.13–0.25 s after a fast step; 3–5 ms when the step is the last | 0.07–0.10 s |
-| Ubuntu 26.04, as shipped | 12 | 7 (fast step) to 16 (slow step); 3–6 of them before the switch to the real root | **link up, `tx=7`, a default route, already at the step's start** | 0.14–0.33 s after a fast step; 3–24 ms when the step is the last | (the interface never went down) |
-| Fedora 45, NetworkManager in the initrd | 1 | 17, 11 of them before the switch root | link up, `tx=17`, a route | 0.95 s | (the interface never went down) |
+| Ubuntu 26.04, as shipped | 12 | 7 (fast step) to 16 (slow step); 5–7 of them before the real root's systemd started | **link up, `tx=7`, a default route, already at the step's start** | 0.14–0.33 s after a fast step; 3–24 ms when the step is the last | (the interface never went down) |
+| Fedora 45, NetworkManager in the initrd | 1 | 17, 12 of them before the real root's systemd started | link up, `tx=17`, a route | 0.95 s | (the interface never went down) |
 
 Sources: [`results/*-run1.txt`](results/), [`-run2`](results/), and
 [`-run3`](results/), one block per boot.
@@ -210,7 +210,9 @@ Sources: [`results/*-run1.txt`](results/), [`-run2`](results/), and
   - In the control, without the step's `Wants=`, the target was never reached
     and the manager started while the step slept. The step finished with the
     link up and 83 frames sent on Fedora (`results/fedora-run2.txt:297`), and
-    154 on Ubuntu (`results/ubuntu-run2.txt:405`).
+    154 on Ubuntu (`results/ubuntu-run2.txt:405`). The mirror outside the guest
+    counted the same 83 and 154 frames out before the step's last line, so the
+    host's count and the guest's own counter agree.
   - With `Wants=` back, everything waited (`wants-nocloud`, the next block in
     each file).
   - Ubuntu's control left `cloud-init-local` in the target's `WantedBy=`, but
@@ -343,8 +345,8 @@ already configured.
 - **On Ubuntu 26.04's cloud image this is the default.** It is not limited to
   network roots.
 - **On Fedora 45 it is opt-in.** Run 2's `initrd` boot adds `dracut-network`,
-  `--add network-manager` and `rd.neednet=1 ip=dhcp`. In that boot, 11 frames
-  left before the switch root, and the step began with the link up and
+  `--add network-manager` and `rd.neednet=1 ip=dhcp`. In that boot, 12 frames
+  left before the real root's systemd started, and the step began with the link up and
   `tx=17` (`results/fedora-run2.txt:336-354`).
 
 To run before the initrd's network, the step would have to be put into the
