@@ -537,6 +537,14 @@ func TestARestoreNeedsAHookOnlyForTheDatabaseAndFiles(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "holds the files component, ") {
 		t.Errorf("files with no hook to restore them, named once: %v", err)
 	}
+	// The database asked for, and only files held: refused all the same. A
+	// backup taken before a `database` artifact was filed as the database
+	// holds its dump as files, and the hook is handed every artifact
+	// whatever its label, so the label cannot say the dump is not there.
+	err = files.CheckRestoreHook([]ports.Component{ports.ComponentVolumes, ports.ComponentDatabase}, v, false)
+	if err == nil || !strings.Contains(err.Error(), "holds the files component, ") {
+		t.Errorf("a database asked for out of a backup whose dump may be filed as files: %v", err)
+	}
 	for name, err := range map[string]error{
 		"the hook declared":   database.CheckRestoreHook(nil, v, true),
 		"volumes selected":    database.CheckRestoreHook([]ports.Component{ports.ComponentVolumes}, v, false),
