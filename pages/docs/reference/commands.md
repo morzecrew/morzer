@@ -1005,6 +1005,10 @@ A backup with no `database`, `files` or `volumes` in it, as a release that
 restored: the command says it holds no product data and exits 0 before stopping
 anything.
 
+A backup holding a `database` or `files` is refused, before stopping anything,
+when the installed release declares no `restore` operation to put them back.
+`--component volumes` restores the volumes alone.
+
 `--resume` finishes an interrupted restore from the step that was cut off, with
 the backup and the components it was started with: `--backup`, `--component`
 and `--allow-cross-installation` are refused beside it, and `--force` and
