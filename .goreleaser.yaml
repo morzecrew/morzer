@@ -70,9 +70,10 @@ checksum:
 # Signing is what makes the checksums worth anything: without it, whoever can
 # replace a binary can replace the sums file beside it.
 #
-# The key is a repository secret and never leaves CI. There is deliberately no
-# `morzer sign` — see RFC 0004 decision 8 — and this is the other half of that
-# decision: signing happens in the release pipeline, where the key lives.
+# The key is a secret of the release workflow's `release` environment, read
+# only by a run a reviewer approved, and never leaves CI. There is deliberately
+# no `morzer sign` — see RFC 0004 decision 8 — and this is the other half of
+# that decision: signing happens in the release pipeline, where the key lives.
 signs:
   - id: minisign
     cmd: minisign
