@@ -1,0 +1,14 @@
+demo 1.2.0
+
+  NAME       VALUE  TYPE  SOURCE
+  http_port  8080   port  installation
+  log_level  info   enum  release
+
+  http_port
+    the port the reverse proxy listens on
+    changing it re-creates: proxy
+
+  log_level
+    how much the application logs
+    one of: debug, info, warn
+    changing it takes effect on the next apply

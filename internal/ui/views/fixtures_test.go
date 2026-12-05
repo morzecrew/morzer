@@ -133,6 +133,32 @@ func listFixtures() []fixture {
 			fields: []string{"db_password", "session_signing_key_for_the_web_tier", "ec778838e623", "unknown"},
 		},
 		{
+			name: "secrets-described",
+			value: views.DescribedSecrets{
+				Secrets: []ports.SecretMetadata{
+					{Name: "db_password", Fingerprint: "ec778838e623", Length: 32, LastChanged: at},
+					{Name: "legacy_token", Fingerprint: "0f1a2b3c4d5e", Length: 24},
+				},
+				Schema: domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+					{Name: "db_password", Description: "PostgreSQL password for the application role"},
+				}},
+			},
+			fields: []string{"db_password", "legacy_token", "PostgreSQL password for the application role"},
+		},
+		{
+			name:   "config",
+			value:  configFixture(),
+			fields: []string{"http_port", "8080", "installation", "log_level", "release"},
+		},
+		{
+			name:  "config-described",
+			value: views.DescribedConfig{ConfigReport: configFixture()},
+			fields: []string{
+				"http_port", "the port the reverse proxy listens on", "re-creates: proxy",
+				"one of: debug, info, warn", "next apply",
+			},
+		},
+		{
 			name: "releases",
 			value: []ops.ReleaseEntry{
 				{Version: version("1.5.0"), Root: "/opt/demo/releases/1.5.0", Staged: true},
@@ -606,6 +632,25 @@ func inspectFixtures() []fixture {
 				Stats: stats,
 			},
 			fields: []string{"09:15:22", "demo-app-1", "total"},
+		},
+	}
+}
+
+// configFixture is a release's parameters with one of each detail line: a
+// description, a choice of values, the services a change re-creates, and none.
+func configFixture() ops.ConfigReport {
+	return ops.ConfigReport{
+		Product: "demo",
+		Release: "1.2.0",
+		Parameters: []ops.ConfigEntry{
+			{
+				Name: "http_port", Type: "port", Value: "8080", Source: "installation",
+				Description: "the port the reverse proxy listens on", Services: []string{"proxy"},
+			},
+			{
+				Name: "log_level", Type: "enum", Value: "info", Source: "release",
+				Description: "how much the application logs", Values: []string{"debug", "info", "warn"},
+			},
 		},
 	}
 }
