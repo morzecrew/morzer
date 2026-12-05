@@ -298,6 +298,31 @@ func TestBackupHooksReadTheReleasesPrefix(t *testing.T) {
 	}
 }
 
+// The installation's names of the backup's variables never replace one the
+// ABI sets under the release's prefix. A release `demo-backup` installed as
+// `demo` is the collision: DEMO_BACKUP_RELEASE_VERSION is its own release's
+// version, and the restore's BACKUP_RELEASE_VERSION under the installation's
+// prefix would say the backup's.
+func TestTheInstallationsBackupNamesNeverReplaceTheReleases(t *testing.T) {
+	e := New(Config{
+		Paths:        domain.PathsUnder(t.TempDir(), "demo"),
+		Installation: domain.Installation{Product: "demo", ID: "inst_01"},
+		Release: domain.Release{Manifest: domain.Manifest{Metadata: domain.Metadata{
+			Name: "demo-backup", Version: domain.MustParseVersion("1.2.0"),
+		}}},
+	})
+
+	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", map[string]string{
+		"BACKUP_ID": "b1", "BACKUP_RELEASE_VERSION": "1.1.0",
+	}))
+	if vars["DEMO_BACKUP_RELEASE_VERSION"] != "1.2.0" {
+		t.Errorf("DEMO_BACKUP_RELEASE_VERSION is %q, want the release's version, 1.2.0", vars["DEMO_BACKUP_RELEASE_VERSION"])
+	}
+	if vars["DEMO_BACKUP_BACKUP_RELEASE_VERSION"] != "1.1.0" || vars["DEMO_BACKUP_ID"] != "b1" {
+		t.Errorf("the backup's variables are not both under the release's and, where free, the installation's: %v", vars)
+	}
+}
+
 // hookVarRuntime is a ports.Runtime that answers only the capability under
 // test. Embedding the interface rather than a fake keeps every other method
 // nil: a test that reached one would panic rather than pass on a stub.

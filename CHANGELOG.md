@@ -115,6 +115,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   take the release's prefix as every other variable does: an installation
   `init --product` named otherwise got them under its own name.
 
+- A backup or restore hook of an installation `init --product` named other
+  than its release keeps the backup's variables under the installation's
+  name, as 0.22.0 named them, beside the release's they take now, with the
+  same values: `OTHER_BACKUP_ID` and `DEMO_BACKUP_ID` for a `demo` release
+  installed as `other`. The release's name alone left a hook that reads the
+  old one with nothing, in a restore too. The installation's names are
+  deprecated: read the release's. 0.23 keeps them, and a release from 0.24.0
+  on may drop them. One that is a name the hook ABI already sets keeps the
+  ABI's value.
+
 - `morzer restore` runs the release's migrations once the data is back and
   before it starts the services, as `apply` does. A backup taken on an older
   release was restored with a warning that migrations would run after the

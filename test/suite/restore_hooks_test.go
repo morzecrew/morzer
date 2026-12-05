@@ -3,8 +3,10 @@ package suite
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +30,13 @@ import (
 // by edit, whose backups go through the real engine with one named volume.
 func hookedHarness(t *testing.T, edit func(t *testing.T, bundleDir string)) (*harness, domain.Installation) {
 	t.Helper()
+	return hookedHarnessAs(t, "demo", edit)
+}
+
+// hookedHarnessAs is hookedHarness for an installation of the example bundle
+// that `init --product` named product.
+func hookedHarnessAs(t *testing.T, product string, edit func(t *testing.T, bundleDir string)) (*harness, domain.Installation) {
+	t.Helper()
 	h := newHarness(t)
 	h.Deps.Now = steppingClock()
 	if edit != nil {
@@ -37,6 +46,10 @@ func hookedHarness(t *testing.T, edit func(t *testing.T, bundleDir string)) (*ha
 		require.NoError(t, err)
 	}
 	inst := h.install()
+	if product != inst.Product {
+		inst.Product = product
+		require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	}
 	h.setHookEnv()
 	applyBaseline(t, h)
 
@@ -111,6 +124,92 @@ func TestBackupAndRestoreHooksAreToldTheComposeProject(t *testing.T) {
 
 	require.Equal(t, "demo", probed(t, h, ".project-backup"), "the backup hook was not told the Compose project")
 	require.Equal(t, "demo", probed(t, h, ".project-restore"), "the restore hook was not told the Compose project")
+}
+
+// backupVarsProbe writes every backup or restore variable the hook process
+// holds, one NAME=value line each, as env lists them.
+const backupVarsProbe = `{ env | grep -E '^[A-Z0-9_]+_BACKUP_(ID|COMPONENTS|REASON|RELEASE_VERSION)=' || true; } | sort`
+
+// backupVars reads what backupVarsProbe wrote to file, refusing a name that
+// appears twice.
+func backupVars(t *testing.T, h *harness, file string) map[string]string {
+	t.Helper()
+	vars := map[string]string{}
+	for line := range strings.Lines(probed(t, h, file)) {
+		name, value, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "=")
+		_, twice := vars[name]
+		require.False(t, twice, "the hook holds %s twice", name)
+		vars[name] = value
+	}
+	return vars
+}
+
+// Managers to 0.22.0 named a backup's own variables after the installation,
+// so a backup or restore hook written then for an installation `init
+// --product other` named reads OTHER_BACKUP_ID. They take the release's
+// prefix now, as every other variable does, and keep the installation's too
+// while it is deprecated, with the same values: a hook reading the old name
+// found nothing, in a restore as well. The manager's value replaces one the
+// operator's shell happens to hold.
+func TestBackupAndRestoreHooksOfAnInstallationNamedOtherwiseReadBothPrefixes(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("OTHER_BACKUP_ID", "a-value-left-in-the-shell")
+	h, inst := hookedHarnessAs(t, "other", func(t *testing.T, dir string) {
+		probeHook(t, dir, "backup", ".vars-backup", backupVarsProbe)
+		probeHook(t, dir, "restore", ".vars-restore", backupVarsProbe)
+	})
+
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	_, err = restoreAll(h, inst, ports.ComponentDatabase)
+	require.NoError(t, err)
+
+	for file, suffixes := range map[string][]string{
+		".vars-backup":  {"ID", "COMPONENTS", "REASON"},
+		".vars-restore": {"ID", "COMPONENTS", "RELEASE_VERSION"},
+	} {
+		vars := backupVars(t, h, file)
+		require.Len(t, vars, 2*len(suffixes), "%s: the hook holds %v", file, vars)
+		for _, suffix := range suffixes {
+			current, ok := vars["DEMO_BACKUP_"+suffix]
+			require.True(t, ok, "%s: no DEMO_BACKUP_%s under the release's prefix", file, suffix)
+			old, ok := vars["OTHER_BACKUP_"+suffix]
+			require.True(t, ok, "%s: no OTHER_BACKUP_%s under the installation's prefix", file, suffix)
+			assert.Equal(t, current, old, "%s: the two names of BACKUP_%s disagree", file, suffix)
+		}
+		assert.Equal(t, refs[0].ID, vars["DEMO_BACKUP_ID"], "%s: the hook was told another backup", file)
+	}
+	assert.Equal(t, "manual", backupVars(t, h, ".vars-backup")["OTHER_BACKUP_REASON"])
+	assert.Equal(t, "database", backupVars(t, h, ".vars-restore")["OTHER_BACKUP_COMPONENTS"])
+}
+
+// An installation named as its release has one prefix, so its hooks hold one
+// set of the backup's variables.
+func TestBackupAndRestoreHooksOfAnInstallationNamedAsItsReleaseHoldOneSet(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
+		probeHook(t, dir, "backup", ".vars-backup", backupVarsProbe)
+		probeHook(t, dir, "restore", ".vars-restore", backupVarsProbe)
+	})
+
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	_, err = restoreAll(h, inst, ports.ComponentDatabase)
+	require.NoError(t, err)
+
+	for file, suffixes := range map[string][]string{
+		".vars-backup":  {"COMPONENTS", "ID", "REASON"},
+		".vars-restore": {"COMPONENTS", "ID", "RELEASE_VERSION"},
+	} {
+		var want []string
+		for _, suffix := range suffixes {
+			want = append(want, "DEMO_BACKUP_"+suffix)
+		}
+		vars := backupVars(t, h, file)
+		assert.ElementsMatch(t, want, slices.Collect(maps.Keys(vars)), "%s: the hook holds %v", file, vars)
+	}
 }
 
 // The example bundle's backup hook names its dump `database`, as the docs show
