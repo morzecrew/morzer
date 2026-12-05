@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only 0074's P1, **0075**, **0076–0078** and **0080** have work anybody can pick
-up: each is ruled, though not scheduled for a release, and 0075's P1 builds its
+only 0074's P1, **0075**, **0076–0078**, **0080** and **0081** have work anybody
+can pick up: each is ruled, though not scheduled for a release, and 0075's P1 builds its
 rendering. 0071 waits for a release ready to declare its mark, and the rest of
 0074 waits on its P1, on RFC 0080's values or, for Windows, on RFC 0079 alone.
 0027 and 0031 have each shipped
@@ -72,6 +72,11 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-05 for #528 and ruled the same day, decisions 1–7 as
   leaned. Not scheduled. P1, the values, can start, and RFC 0074's P2 waits
   for it. P2, files per platform, needs nothing else.
+- **[0081 — Backup components compressed before they are encrypted](0081-backup-components-compressed-before-they-are-encrypted.md).**
+  📝 Proposed 2026-12-05 and ruled the same day, decisions 4–8, 13, 14 and
+  21 as leaned, with its measurements folded in. Not scheduled. P1, writing,
+  reading and bounding compressed components, can start; P2, the sizes an
+  operator sees, waits only for P1.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
