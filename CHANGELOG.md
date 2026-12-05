@@ -73,7 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installed release declares no `restore` operation, as after a rollback to
   an older release, before it stops anything and without journaling a
   restore. It put back the volumes, skipped the database and reported
-  success. `--component volumes` restores the volumes alone.
+  success. `--component volumes` restores the volumes alone. `--resume` of
+  such a restore that an earlier manager began is refused the same way while
+  it has stopped nothing, and points at a fresh restore.
 
 - `morzer restore --component volumes` no longer runs the release's restore
   hook, which reloaded the database the operator had left out. The hook runs

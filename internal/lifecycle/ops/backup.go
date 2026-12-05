@@ -730,6 +730,22 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// not read the backup, and one that does is refused at the step
 		// that reads it, as a fresh restore would be.
 		ref = ports.BackupRef{ID: opts.BackupID}
+		// Except a database with no restore hook, from a restore journaled
+		// before the refusal below existed: refused at its step, it is
+		// refused over the data, with the services stopped. Refused here
+		// while the restore has stopped nothing, as a fresh one is, and
+		// pointed at the fresh one, since a resume keeps its components.
+		if stoppedNothing(*prior) {
+			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
+				_, declared := rel.Manifest.Operation(domain.OpRestore)
+				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
+					return Result{}, domain.AsError(err).WithHint(
+						"restore again from the start under a release that declares a `restore` operation, "+
+							"or with `--component volumes` to put back the volumes alone: %s",
+						freshRestoreCommand(*prior, inst.ID))
+				}
+			}
+		}
 	} else if ref, err = d.resolveBackupRef(ctx, opts.BackupID); err != nil {
 		return Result{}, err
 	} else if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
@@ -995,6 +1011,18 @@ func (d *Deps) refuseStaleRestore(
 			prior.ID, prior.To, describeRelease(current)).WithHint("%s", fresh)
 	}
 	return nil
+}
+
+// stoppedNothing reports whether a restore went no further than reading the
+// backup. Named by the steps that only read, so a step this manager does not
+// know counts as having changed something.
+func stoppedNothing(rec domain.OperationRecord) bool {
+	for _, step := range rec.Steps {
+		if step.ID != "verify-backup" && step.ID != "check-compatibility" && step.Status != domain.StepPending {
+			return false
+		}
+	}
+	return true
 }
 
 // servicesLeftStopped reports whether the stop succeeded and nothing has since

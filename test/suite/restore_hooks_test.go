@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -195,6 +196,67 @@ func TestTheEngineRefusesToRestoreADatabaseWithNoRestoreHook(t *testing.T) {
 		require.Error(t, err, "the %q part skipped the database and reported success", part)
 		assert.Contains(t, err.Error(), "declares no restore operation", "the %q part failed for another reason", part)
 		assert.Equal(t, "written-since-the-backup", h.Runtime.VolumeContents["demo_uploads"], "the %q part wrote a volume", part)
+	}
+}
+
+// A restore journaled before that refusal existed and cut off before it stopped
+// anything is refused on `--resume` as a fresh one is: before the services
+// stop, pointing at the fresh restore that gets through. Resumed, it stopped
+// them and the engine refused over the data, leaving the product down until a
+// person cleared it. One cut off once the data was back still resumes, and
+// brings the product up: refusing it would leave it down for nothing.
+func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
+	ids := []string{"verify-backup", "check-compatibility", "stop-services", "restore-volumes",
+		"restore-data", "reapply-release", "smoke-test"}
+	for name, tc := range map[string]struct {
+		cutOff  string
+		refused bool
+	}{
+		"verifying the backup":      {"verify-backup", true},
+		"checking its release":      {"check-compatibility", true},
+		"bringing the product back": {"reapply-release", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			h, inst := hookedHarness(t, withoutRestoreHook)
+			_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+			require.NoError(t, err)
+			refs, err := h.Deps.Backup.List(ctx)
+			require.NoError(t, err)
+			var steps []domain.StepRecord
+			status := domain.StepSucceeded
+			for _, id := range ids {
+				step := domain.StepRecord{ID: id, Status: status, Restartable: true}
+				if id == tc.cutOff {
+					step.Status, status = domain.StepInterrupted, domain.StepPending
+				}
+				steps = append(steps, step)
+			}
+			require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+				ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+				StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+				To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID}, Steps: steps,
+			}))
+			h.Runtime.Calls = nil
+
+			_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+			})
+
+			if !tc.refused {
+				require.NoError(t, err, "a resume past the data was refused, leaving the product down")
+				assert.Contains(t, h.Runtime.Calls, "Up")
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "declares no restore operation")
+			assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+			assert.Contains(t, domain.AsError(err).Hint,
+				"`morzer restore --backup "+refs[0].ID+" --force --confirm "+inst.ID+"`",
+				"the refusal named a way through a resume cannot take")
+			_, err = restoreAll(h, inst, ports.ComponentVolumes)
+			require.NoError(t, err, "the fresh restore the refusal named does not get through")
+		})
 	}
 }
 
