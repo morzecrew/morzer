@@ -18,7 +18,7 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-none has work anybody can pick up: 0071 waits for a release ready to declare its mark, and 0074 and 0075 are 📝 Drafts.
+only 0074's P1 has work anybody can pick up: 0071 waits for a release ready to declare its mark, the rest of 0074 waits on its P1 and on other Drafts, and 0075 is a 📝 Draft.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -51,9 +51,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   mark.
 - **[0074 — A native service runtime: launchd on macOS and SCM on Windows](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md).**
   📝 Proposed 2026-12-04, with decisions 1–6 agreed by the author the same
-  day on #529 and the rest `OPEN`. Not startable yet: P1 (#532) waits on
-  decision 9, the payload marker's form, and P2 (#533) on decision 7, the
-  manifest syntax. Windows waits on its own host RFC (#534).
+  day on #529, and the rest ruled as leaned on 2026-12-05 except decision 12,
+  which RFC 0079 carries. P1 (#532) can start. P2 (#533) waits for RFC 0080
+  (#528), P3 (#529) for both, and Windows for RFC 0079 (#534).
 - **[0075 — Boot steps a release declares, run at a named stage of host boot](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md).**
   📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
   lean. P1 waits for the rulings and for spike S1, a measurement on a real

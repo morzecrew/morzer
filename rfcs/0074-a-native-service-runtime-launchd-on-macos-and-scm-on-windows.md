@@ -1,9 +1,13 @@
 # RFC 0074 — A native service runtime: launchd on macOS and SCM on Windows
 
 - **Status:** 📝 Draft — proposed 2026-12-04. Decisions 1–6 were agreed by
-  the author the same day, in the discussion on #529. The others are `OPEN`,
-  each with a lean. Nothing is built: P1 waits on decision 9, the marker's
-  form, and P2 on decision 7, the manifest syntax.
+  the author the same day, in the discussion on #529. On 2026-12-05 the
+  prose was brought in line with the phase issues as the author updated them
+  (#528, #529, #532–#535), and decisions 7–11, 13–15 and 17 were ruled as the
+  author's recorded leans. Decision 16 is superseded by 20, and rows 18–27
+  answer what the updated issues and RFC 0075 asked. Decision 12 stays `OPEN`,
+  carried by RFC 0079 (#534). Nothing is built. P1 can start; P2 waits for
+  RFC 0080 (#528), and P3 for both.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
@@ -16,11 +20,13 @@
   native service definitions, behind a `min_manager_version` floor; a marker
   an image publisher puts on a native payload; and, as decision 8 leans, no
   new method on `ports.Runtime`, with anything a native adapter needs added
-  as an optional capability. **Out of scope:** Windows as a host, which is an
-  RFC of its own (#534) and this RFC's P4; backup and restore of native data,
-  since v1 takes only releases that keep no data; any network policy, which
-  is the product's; Network Extensions; rootless or per-user installations; a
-  native runtime on Linux; and moving an installation between runtimes.
+  as an optional capability. **Out of scope:** Windows as a host, which is
+  RFC 0079 (#534) and this RFC's P4; the platform and runtime values
+  templates read, which are RFC 0080 (#528); backup and restore of native
+  data, since v1 takes only releases that keep no data; any network policy,
+  which is the product's; boot steps under launchd or SCM (RFC 0075, decision
+  18 here); Network Extensions; rootless or per-user installations; a native
+  runtime on Linux; and moving an installation between runtimes.
 - **Related:** [`internal/ports/runtime.go`](../internal/ports/runtime.go)
   (`Runtime`, `Stats`, `RunOptions`, `DefinitionDrifter`, `BundleReader`);
   [`internal/cli/runtimes_darwin.go`](../internal/cli/runtimes_darwin.go)
@@ -46,12 +52,18 @@
   [0063](0063-a-release-that-keeps-no-data.md) (`backup.data: none`);
   [0064](0064-a-secret-delivered-as-an-environment-variable.md) (`env`
   secrets); [0071](0071-a-release-can-start-a-new-container-beside-the-running-one-before-stopping-it.md)
-  (replacing one Compose service without a gap). Issues: #528 (platform and
-  runtime values, a prerequisite), #532 (P1), #533 (P2), #529 (P3), #534
-  (Windows as a host, P4), #535 (P5); morzecrew/platform-images#219, #222 and
-  #223; morzecrew/dotdash#456 and #457.
-- **Discussion:** #529, where decisions 1–6 were agreed, and the PR that
-  proposes this RFC.
+  (replacing one Compose service without a gap);
+  [0044](0044-configuration-drift-an-operator-can-see.md) (drift is a
+  warning); [0075](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md)
+  (boot steps, which leaves the native runtimes to this RFC); RFC 0079,
+  Windows as a host (#534); RFC 0080, platform and runtime values (#528).
+  Issues: #528 (platform and runtime values, RFC 0080, a prerequisite of P2),
+  #532 (P1), #533 (P2), #529 (P3), #534 (Windows as a host, RFC 0079, P4),
+  #535 (P5), #545 (boot steps); morzecrew/platform-images#219, #222 and #223;
+  morzecrew/dotdash#456 and #457.
+- **Discussion:** #529, where decisions 1–6 were agreed; the PR that proposed
+  this RFC (#536); and the phase issues as the author updated them on
+  2026-12-04, which the PR of 2026-12-05 brought the prose in line with.
 - **Origin:** the author's draft of 2026-12-04, a generic design whose
   closing note says nothing in it was checked against the code or the
   schemas; #529's sketch of a launchd runtime; and
@@ -65,7 +77,8 @@
 
 A release can declare `runtimes.launchd` beside `runtimes.compose`. An
 installation created with `init --runtime launchd` runs that release's
-services as LaunchDaemons on a Mac with no Docker. A service's program comes
+services as LaunchDaemons on a Mac with no Docker, which is what a service
+that has to act on the Mac itself needs. A service's program comes
 from an `images` entry, still pinned by its index digest: the runtime takes
 the index's manifest for the host's platform that carries the native-payload
 marker, checks every blob by digest, and unpacks it into
@@ -80,8 +93,10 @@ is not undone by a crash restart, nor by a reboot. A failed update brings back
 the previous release's definitions, whose payloads are still on disk.
 
 The runtime owns the services' lifecycle and readiness and nothing about the
-network: routes, DNS, a firewall and their cleanup are the release's. `scm` is
-the same runtime on Windows, built after Windows becomes a host, and it
+network: routes, DNS, a firewall and their cleanup are the release's. It maps
+no boot step (RFC 0075): under a native runtime, what a release needs at boot
+is a service the service manager starts at its own load. `scm` is the same
+runtime on Windows, built after Windows becomes a host (RFC 0079), and it
 corrects the shared layer's interfaces as Quadlet corrected the runtime port.
 v1 takes only releases that keep no data.
 
@@ -91,6 +106,13 @@ v1 takes only releases that keep no data.
   on a Mac: "It needs the proxy running natively, which is a runtime that is
   not Compose, and that is another RFC" (0055 §4, decision 10). A container's
   TUN routes Docker Desktop's VM, never the Mac (0055 §5.7).
+- **The tunnel is the first case, not the only one** (#529). Docker Desktop's
+  VM is the host every container on a Mac sees, so nothing that has to act on
+  the Mac itself can run in one: what needs the Mac's network stack (a tunnel
+  that routes the machine, a host firewall, a resolver for the Mac), what
+  needs its devices or system services (hardware on USB, SystemConfiguration,
+  the keychain), and an agent that observes the Mac (host metrics, its logs,
+  files outside a shared folder).
 - **The bundle exists, and on a Mac it is half of itself.** On Linux,
   morzecrew/dotdash's client has a `tun` profile that routes the whole
   machine, with a kill switch that outlives Xray and a DNS capture into the
@@ -119,7 +141,9 @@ v1 takes only releases that keep no data.
 
 ## 3. Current state
 
-Measured on `main` at `cf7bbfd5`, 2026-12-04.
+Measured on `main` at `cf7bbfd5`, 2026-12-04. The files cited are unchanged
+at `06d5d432`, where on 2026-12-05 the template view was corrected and the
+last three bullets were added.
 
 - **The runtime port has 14 methods, and one comment a native runtime
   breaks.** `ports.Runtime` ([`runtime.go:26`](../internal/ports/runtime.go))
@@ -211,15 +235,17 @@ Measured on `main` at `cf7bbfd5`, 2026-12-04.
 
   So a Mac with no Docker renders no secret and runs no hook today. RFC
   0032's `owner` is not enforced inside a container on a Mac (decision 17).
-- **Templates cannot ask for a platform.** `TemplateData`
+- **Templates cannot ask for a platform or a runtime.** `TemplateData`
   ([`render.go:42`](../internal/ports/render.go)) has no platform and no
-  architecture. `.Installation` is the whole installation record
-  ([`ops.go:1839`](../internal/lifecycle/ops/ops.go)), so
-  `.Installation.Runtime` resolves today. But
-  [`variables.md`](../pages/docs/reference/variables.md) does not list it, so
-  it is not part of the contract, and it is empty on an installation created
-  before schema 9 (`installation.go:373-398`). Neither Compose interpolation
-  nor the hook ABI carries a platform. #528 adds all three.
+  architecture. It carries the whole installation record
+  ([`ops.go:1839`](../internal/lifecycle/ops/ops.go)), but a template reads a
+  view of it that holds the identity and addressing alone, "deliberately less
+  than the installation holds"
+  ([`gotemplate/render.go:190-246`](../internal/adapters/render/gotemplate/render.go)),
+  so `.Installation.Runtime` does not resolve. The record's `Runtime` is
+  empty on an installation created before schema 9
+  (`installation.go:373-398`). Neither Compose interpolation nor the hook ABI
+  carries a platform. #528 adds all three, and RFC 0080 designs them.
 - **The hook ABI is POSIX.** morzer runs a hook as an executable from the
   release root, not through a shell.
   - It refuses a hook without the executable bit
@@ -264,6 +290,23 @@ Measured on `main` at `cf7bbfd5`, 2026-12-04.
   - Docker on a Mac still pulls `linux/arm64` from the same index.
 
   It carries no native-payload marker yet (platform-images#222).
+- **A log line's instant is the runtime's, or absent.** The `Logs` framing
+  carries an instant "exactly when `LogOptions.Timestamps` was set", and the
+  contract suite asserts it ([`runtime.go:105-118`](../internal/ports/runtime.go)).
+  The moment the manager reads a line "is a different fact wearing the same
+  name" (`runtime.go:316-324`). Only the structured form of `morzer logs` asks
+  for instants ([`inspect.go:168`](../internal/lifecycle/ops/inspect.go)).
+- **`release verify` reads the bundle and nothing else.** It is "the command a
+  bundle vendor runs in their own CI"
+  ([`release.go:277-306`](../internal/cli/release.go)), and reaches no
+  registry. `release push --tag-images` does: it resolves each pinned digest
+  in its own repository with "the credentials the ambient Docker
+  configuration holds" ([`push.go:229-245`](../internal/adapters/source/oci/push.go)).
+- **A definition that differs from the release's is a warning.**
+  `checkDefinitionDrift` warns, "as config.drift is: a service created by
+  hand, or by an older manager, can be what an operator meant"
+  ([`config_diff.go:244-249`](../internal/lifecycle/ops/config_diff.go);
+  RFC 0044 §5.4).
 
 ## 4. Goals / Non-goals
 
@@ -293,7 +336,9 @@ Measured on `main` at `cf7bbfd5`, 2026-12-04.
 - **Native data.** v1 takes only releases that keep no data (decision 5).
 - **Moving an installation between runtimes.** The runtime is fixed at
   `init` (0023 decision 3; decision 13 here).
-- **Windows as a host.** It is the RFC #534 asks for, and this RFC's P4.
+- **Windows as a host.** It is RFC 0079 (#534), and this RFC's P4.
+- **Boot steps under launchd or SCM** (RFC 0075). A native runtime's own
+  services cover what a release needs at boot (decision 18).
 - **Network Extensions and system extensions.** They need a signed app and
   Apple entitlements.
 - **Rootless or per-user installations, and a native runtime on Linux,**
@@ -369,7 +414,8 @@ services:
     depends_on: [killswitch]
     restart: on-failure
     stop_timeout: 10s
-    health: {type: tcp, address: "localhost:7890"}
+    health:
+      - {type: tcp, address: "localhost:7890"}
 ```
 
 - **What a service says.**
@@ -381,12 +427,16 @@ services:
   - `environment`: values that are not secret, interpolated with the
     variables Compose files get
     ([`variables.md`](../pages/docs/reference/variables.md)), so a parameter
-    has one name on every runtime (0023 §4.3).
+    has one name on every runtime (0023 §4.3). RFC 0080 adds the platform and
+    architecture to them. An `env` secret (RFC 0064) is delivered as each
+    runtime can: by the runner on SCM (decision 22), and not at all under
+    launchd in v1 (decision 15).
   - An identity, which is the adapter's to read: `user` and `group` for
-    launchd, an account for SCM (decision 11).
+    launchd, either of which the adapter may create (decision 19), and an
+    account for SCM (decision 11).
   - `depends_on`, `restart` (`on-failure`, `always` or `no`),
-    `stop_timeout`, and an optional per-service `health` check in the shape
-    of `health.checks`. The manager runs that check, as it runs those.
+    `stop_timeout`, and optional per-service `health` checks, a list in the
+    shape of `health.checks`. The manager runs them, as it runs those.
   - `oneshot: true`: a task that `Up` never starts and `RunOneShot` runs, as
     Quadlet's `Type=oneshot` is (0023 row 60).
 - **Profiles overlay files** by service name, as a Compose override merges.
@@ -395,7 +445,8 @@ services:
 - **Validation runs before anything on the host changes**, in
   `validate-runtime`, which already comes before the pull (`apply.go:279-280`).
   It refuses:
-  - a program that is missing or ambiguous;
+  - a program that is missing or ambiguous, or that does not resolve on
+    every platform the runtime runs on;
   - a path that is absolute or escapes its root;
   - a dependency cycle, or a `depends_on` naming no service;
   - an identity the adapter cannot give;
@@ -405,9 +456,10 @@ services:
 
   An image with no marked manifest for the host is refused by `Pull`, which
   also runs before any service is touched. `release verify` validates each
-  file once per platform the runtime runs on, with #528's values.
+  file once per platform the runtime runs on, with RFC 0080's values (#528).
 - **Refused shapes.** A key named per runtime, such as
-  `runtimes.launchd.services`, is what decision 10 removed. A runtime-wide
+  `runtimes.launchd.services` in #533's sketch, is what 0023 decision 10,
+  `LOCKED`, removed. A runtime-wide
   `platforms: [darwin]` cannot decode where a profile map already is. Which
   platforms an adapter runs on is the adapter's to say (decision 8), and
   `release verify` refuses a release declaring `launchd` whose
@@ -430,9 +482,10 @@ services:
 - **Verification.** oras-go fetches the manifest, its config and each layer,
   and every blob is checked against its digest. The index digest is pinned by
   the signed release (RFC 0004), which is where authenticity comes from: a
-  digest proves integrity, not who published the bytes. Only gzip tar layers
-  are accepted, in their OCI and Docker media types. Any other layer type is
-  refused, and so is a non-distributable layer.
+  digest proves integrity, not who published the bytes. In v1 only gzip tar
+  layers are accepted, in their OCI and Docker media types. Any other layer
+  type is refused, and so is a non-distributable layer. zstd layers are added
+  when a payload needs them (#532); the release extractor already reads zstd.
 - **The payload contract.** A payload is regular files and directories in
   gzip tar layers, applied in order. A path two layers both write as a
   regular file is refused; a directory they share is not. Only the
@@ -441,7 +494,9 @@ services:
   ignored. platform-images#219's manifest meets this contract as it stands.
 - **Extraction** uses the release extractor's rules, shared rather than
   restated: the `os.Root`, the size and entry limits, and the refusal of
-  links, device nodes, absolute paths and `..` (`archive.go:335-504`). It
+  links, device nodes, absolute paths and `..` (`archive.go:335-504`). Every
+  link is refused, including one whose target stays inside the payload
+  (decision 25). It
   adds a gzip reader and one OCI refusal, a whiteout entry (`.wh.`), since a
   payload only adds files. On Windows, P5 adds refusals for reparse points,
   reserved device names, alternate data streams and names that collide
@@ -470,8 +525,12 @@ services:
   rule for an engine's images. The active and rollback generations are
   therefore always present.
 - **`release verify`** checks that each image a native service names has a
-  marked manifest for every platform its runtime runs on, from the registry
-  or the bundle's layout.
+  marked manifest for every platform its runtime runs on (decision 23). For a
+  bundled image it reads the bundle's layout, offline as today. For a
+  registry image it fetches the pinned index alone and reads its descriptors,
+  with the ambient credentials `release push --tag-images` already uses. The
+  manifest's own marker is checked at `Pull`. A release with no native
+  runtime reaches no registry.
 
 ### 5.4 The service plan (P2)
 
@@ -490,7 +549,9 @@ services:
   - stops and removes one the release no longer declares;
   - leaves every other service running.
 
-  A restart does not cascade. A dependant whose own definition did not change
+  Every release gains from it, since nothing restarts without a reason, and
+  a fail-closed release depends on it: its guard has to stay up while the
+  service it guards is replaced (#533). A restart does not cascade. A dependant whose own definition did not change
   keeps running while its dependency is replaced, and waits for it only if it
   is itself (re)started. The rules that restart services today still apply on
   top: a parameter or secret change restarts the services it names
@@ -525,7 +586,9 @@ Each service is `/Library/LaunchDaemons/dev.morzer.<installation>.<service>.plis
 root-owned and written atomically, with `ProgramArguments`, `UserName`,
 `GroupName`, `EnvironmentVariables`, `WorkingDirectory`, `KeepAlive` and
 stdout and stderr in `VarDir/logs/<label>.log`, beside the supervisor's job
-logs and rotated by newsyslog as they are (RFC 0055 decision 30). The separator after the installation is a dot,
+logs and rotated by newsyslog as they are (RFC 0055 decision 30), rather than
+the `/var/log/<product>/` #529 sketched. `RunAtLoad` is set as decision 20
+says. The separator after the installation is a dot,
 which an installation's name cannot hold
 ([`paths.go:21`](../internal/domain/paths.go)). So no service label equals
 another installation's label, which a dash would not ensure: an installation
@@ -535,37 +598,44 @@ named `foo-backup` already has the label of `foo`'s backup job
 | Port method | launchd |
 | --- | --- |
 | `Name` | `launchd` |
-| `Validate` | the shared plan's checks, then the identity: a user that exists, a group that exists or can be created |
+| `Validate` | the shared plan's checks, then the identity: a user and a group that each exist or can be created (decision 19) |
 | `Pull` | the shared layer (§5.3) |
-| `Up` | the plan (§5.4): write changed plists, `bootstrap system` new ones, `bootout` and `bootstrap` changed ones, leave the rest; wait for health in order; remove undeclared ones |
-| `Down` | `bootout` in reverse order and remove the plists. Payloads follow §5.3's rule. Created groups go at `installation remove` |
-| `Stop` / `Start` | as decision 16: `disable` then `bootout` / `enable` then `bootstrap` from the plist on disk, without re-rendering |
+| `Up` | the plan (§5.4): write changed plists, `bootstrap system` new ones, `bootout` and `bootstrap` changed ones, leave the rest; wait for health in order; remove undeclared ones. A label the operator disabled stays as they left it (decision 27) |
+| `Down` | `bootout` in reverse order and remove the plists. Payloads follow §5.3's rule. Created identities go at `installation remove` |
+| `Stop` / `Start` | as decision 20: `disable` then `bootout` / `enable` then `bootstrap` from the plist on disk, without re-rendering |
 | `Restart` | `launchctl kickstart -k system/<label>` |
 | `RunOneShot` | the program once, as the service's user and group, waited on |
 | `Status` | `launchctl print system/<label>`: state, pid and last exit status. A plist that is not loaded reads as stopped, and no plist means no service, so a stopped service is never mistaken for an absent one |
-| `Logs` | the log files, each line framed with the service's name where the port puts a container |
+| `Logs` | the log files, each line framed with the service's name where the port puts a container. A request for instants is refused in v1 (decision 24) |
 | `Stats` | the pid's memory and CPU from `ps`, or a refusal with a reason (decision 8) |
 | `Exec`, `ExecInteractive` | `domain.ErrUnsupported`: there is no container to enter |
 
 - **Crashes.** `KeepAlive` is `{SuccessfulExit: false}` for `on-failure`
   and true for `always`, each with a `ThrottleInterval`, so launchd restarts
   a crashed service with no morzer process involved. Each service's
-  `KeepAlive` is its own, so the kill switch stays up when the proxy exits.
+  `KeepAlive` is its own, so a service that should stay up while a sibling
+  fails does: a kill switch when the proxy exits, a watchdog, a log shipper.
 - **An explicit stop stays stopped.** `bootout` takes the job out of
   launchd, so `KeepAlive` cannot restart it. But launchd loads every plist in
   `/Library/LaunchDaemons` at boot, whatever morzer's stop record says (RFC
   0040 decision 2). So `Stop` also runs `launchctl disable`, which persists
-  across a reboot, and `Start` runs `enable` (decision 16).
+  across a reboot, and `Start` runs `enable` (decision 20).
 - **Boot.** `RunDir` is cleared at boot (RFC 0055 §13, S5), and the secrets
-  with it, until the boot job's `apply --startup` renders them again.
-  Decision 16's lean: a service that reads no rendered secret has
-  `RunAtLoad`, so a kill switch is up from launchd's own load, and the boot
-  job's `Up` starts the rest once it has rendered.
-- **Groups.** A declared group that does not exist is created with `dscl`,
-  as an underscore name with a free gid below 500, and recorded as created.
-  `installation remove` deletes only groups this installation created and no
-  other installation names. pf matches a socket's group, which is how a kill
-  switch tells the proxy's traffic apart.
+  with it, until the boot job's `apply --startup` renders them again. A
+  service that reads no rendered secret and declares no `depends_on` has
+  `RunAtLoad`, so a kill switch is up from launchd's own load. The boot job's
+  `Up` starts the rest in dependency order once it has rendered, since
+  launchd orders nothing at load and a dependant started there would not wait
+  for what it depends on (decision 20).
+- **Identities** (decision 19). A service may name a group, and a user, that
+  does not exist yet. The adapter creates it with `dscl`, as an underscore
+  name with a free id below 500, hidden, with no login shell and no home, and
+  records it as created. A missing name without the underscore is refused,
+  not created. `installation remove` deletes only identities this
+  installation created and no other installation names; one that existed
+  before is never changed. A release uses its own group to scope file access
+  or firewall rules to its own processes: pf matches a socket's group, which
+  is how a kill switch tells the proxy's traffic apart.
 - **Secrets and hooks on a Mac follow the runtime, not the platform**
   (decision 15). Under launchd there is no engine, so:
   - no docker CLI is settled, and hooks do not wait for one;
@@ -576,43 +646,58 @@ named `foo-backup` already has the label of `foo`'s backup job
     25);
   - a plist is readable by every local user (`launchd.go:453`), so it holds
     no secret value, and an `env` secret is refused under launchd in v1.
-- **doctor** reports each service's state and last exit, and fails when a
-  declared group is missing or a payload directory is absent or replaceable.
+- **doctor** reports each service's state and last exit. It fails when a
+  declared identity is missing or a payload directory is absent or
+  replaceable. A plist that differs from what the applied release renders is
+  reported by the definition-drift check, which warns, as it does for every
+  runtime (RFC 0044; decision 26). So does a label the operator disabled
+  (decision 27).
 
 ### 5.6 Configuration and templates
 
-`configuration[]` renders as today. With #528, one template serves both
-runtimes through `.Installation.Runtime` and `.Host.Platform`. For example,
-the client's `config.json.tmpl` writes a Linux TUN inbound for Compose and a
-utun inbound for launchd. P2 waits for #528, since `release verify` renders
-each template once per platform.
+`configuration[]` renders as today. With RFC 0080 (#528), one template serves
+both runtimes through `.Installation.Runtime` and `.Host.Platform`. For
+example, the client's `config.json.tmpl` writes a Linux TUN inbound for
+Compose and a utun inbound for launchd. P2 waits for RFC 0080 to be built,
+since `release verify` renders each template once per platform.
 
-### 5.7 Hooks and health
+### 5.7 Hooks, health and boot steps
 
 - **On macOS, hooks run as they do today,** under the hook ABI and a BSD
   userland, and the release owns their portability (RFC 0055 §5.9).
 - **On Windows the ABI does not hold** (§3). Whether Windows gets a hook form
   of its own, or a release's hooks are refused there at validation, is
-  decision 12, settled with #534.
-- **`health.checks` run unchanged.** A per-service `health` check (§5.2) is
-  what the plan waits on, and the release-wide checks still run after the
+  decision 12, which RFC 0079 (#534) settles with the rest of the host.
+- **`health.checks` run unchanged.** A service's own `health` checks (§5.2)
+  are what the plan waits on, and the release-wide checks still run after the
   start.
+- **Boot steps are not mapped** (decision 18). RFC 0075 leaves it to this RFC
+  whether launchd and SCM map its stages (0075 §8). They do not, in v1.
+  launchd orders nothing against the network, so `before-network` has nothing
+  to map onto, and `before-services` is what a native runtime's own services
+  already give: one that reads no rendered secret and depends on nothing
+  starts at the service manager's load, before the boot job, and the rest
+  start from the boot job's `Up` in dependency order (decision 20). RFC 0075
+  already keeps every step's platforms to `linux` (its §5.1), so nothing new
+  is refused here.
 
 ### 5.8 Windows: the host (P4) and the SCM adapter (P5)
 
-- **P4, Windows as a host, is the RFC #534 asks for** (decision 2), as RFC
-  0055 was for macOS. It is larger than the adapter:
-  - windows/amd64 builds, an installer run from an elevated PowerShell, and
-    `self-update`;
-  - a layout under ProgramData;
+- **P4, Windows as a host, is RFC 0079** (#534; decision 2), as RFC 0055 was
+  for macOS. It is larger than the adapter:
+  - windows/amd64 builds (arm64 later), an installer run from an elevated
+    PowerShell, and `self-update`;
+  - a layout under ProgramData, behind a host path abstraction;
   - locks, a process's start time and atomic replace (`internal/infra/lock`,
     `internal/infra/atomicfs`), and file ACLs in place of POSIX modes and
-    owners;
-  - rendered secrets on disk under BitLocker, readable by the service's SID
-    and administrators, with `doctor` failing without BitLocker as it fails
-    on a Mac without FileVault;
-  - hooks, since the ABI is POSIX;
-  - Task Scheduler for the supervisor's schedules;
+    owners, with RFC 0032's `owner` as a SID;
+  - sops and age on Windows, and rendered secrets on disk under BitLocker,
+    readable by the service's SID, SYSTEM and Administrators (decision 11),
+    with `doctor` failing without BitLocker as it fails on a Mac without
+    FileVault;
+  - hooks, since the ABI is POSIX (decision 12);
+  - Task Scheduler for the supervisor's schedules, with elevation checked
+    before anything changes;
   - a `windows` value in `KnownPlatforms`, whose comment says Windows has
     none "until a design gives it one" (`manifest.go:866`);
   - no containers, and so only `scm`.
@@ -620,14 +705,19 @@ each template once per platform.
   - A program that does not speak the service protocol is started by a
     service runner (decision 10). The runner starts it without a shell,
     holds its process tree in a Job Object, and captures its output,
-    bounded. On a stop it gives the program its grace period, then
-    terminates it. It reports states and checkpoints to SCM, and tells a
-    requested stop from a crash, so recovery actions answer crashes only.
-  - Services are registered through `svc/mgr`, named
-    `Morzer.<installation>.<service>`, with quoted executable paths and no
-    secret on a command line. A stop sets the start type so that a reboot
-    does not undo it.
-  - Identities are decision 11.
+    bounded. On a stop or at shutdown it gives the program its grace period,
+    then terminates it. It reports states and checkpoints to SCM, and tells a
+    requested stop from a crash, so recovery actions answer crashes only. It
+    delivers `env` secrets from their rendered files (decision 22).
+  - Services are registered through `svc/mgr`, created, updated and deleted
+    idempotently, named `Morzer.<installation>.<service>`, with quoted
+    executable paths and no secret on a command line or in the registry. The
+    start type follows decision 20, and a stop sets it so that a reboot does
+    not undo it. Recovery actions come from the restart policy. SCM's own
+    service dependencies are not set, since SCM would then stop a guarded
+    service to replace its guard (decision 21); order is the plan's.
+  - Identities are decision 11: a virtual service account per service, and
+    LocalSystem only where a service declares it.
 
 ### 5.9 What the release owns
 
@@ -658,10 +748,13 @@ claimed until a real host has shown it (§6).
 
 ### 5.10 Alternatives considered
 
-- **Two adapters with no shared layer.** A smaller first step, but
-  verification, extraction, the store and update semantics would be written
-  twice and could drift apart. It loses to decision 1, which gets the sharing
-  without waiting on Windows.
+- **Two adapters with no shared layer,** or a plan per adapter (#533). A
+  smaller first step, but verification, extraction, the store, validation
+  and update semantics would be written twice and could drift apart. It
+  loses to decision 1, which gets the sharing without waiting on Windows.
+- **Leaving fail-closed updates to the product** (#533). Every product would
+  need lifecycle hooks of its own for the same rule. Restart-only-changed is
+  generic, and keeps the network the release's (decision 4, §5.9).
 - **One public `native` runtime.** It hides which service manager runs the
   services, but a release's files differ per manager anyway (identities,
   hooks), and `init --runtime` already chooses by name. It loses to decision
@@ -676,11 +769,21 @@ claimed until a real host has shown it (§6).
 - **A hand-written LaunchDaemon or service.** It proves the case, but it has
   no digest pinning, no rollback, no rendered secrets and no fleet facts, and
   every Mac is updated by hand.
+- **A platform-specific GUI app** (#529). morzer does not manage it, and each
+  product would need its own.
 - **`runtimes.<runtime>.services` in the manifest.** It reads well, but it is
   a key named per runtime, which 0023 decision 10 removed for a reason that
   still holds.
 - **WinSW or NSSM for SCM.** One more binary to ship and pin; decision 10
   has P5's spike compare it with a runner of morzer's own.
+- **SCM's own service dependencies** (#535). SCM would start dependencies
+  at boot in order, but it refuses to stop a service whose dependants are
+  running, so replacing a kill switch would mean stopping the proxy it
+  guards. It loses to decision 4's restart that does not cascade
+  (decision 21).
+- **Boot steps on launchd or SCM** (RFC 0075). launchd has no stage before
+  the network to map, and a native runtime's services already run before
+  the boot job (decision 18).
 
 ## 6. Tests
 
@@ -690,9 +793,13 @@ claimed until a real host has shown it (§6).
     index with two marked manifests and a marker on the descriptor alone;
   - verification: a blob with a wrong digest is refused before anything is
     written;
-  - extraction, against crafted layers: links, device nodes, `..`, absolute
-    paths, whiteouts, a file two layers write, a decompression bomb. Each is
+  - extraction, against crafted layers: links (one whose target stays inside
+    the payload among them), device nodes, `..`, absolute paths, whiteouts, a
+    file two layers write, a zstd layer, a decompression bomb. Each is
     refused, and nothing appears under the digest's name;
+  - `release verify`: a registry index with no marked manifest for a
+    platform the runtime runs on is refused, naming the image, and a release
+    with no native runtime makes no request (decision 23);
   - the store: an interrupted unpack leaves no final directory, a second
     `Pull` writes nothing, and the collection keeps every payload a kept
     release names;
@@ -717,9 +824,16 @@ claimed until a real host has shown it (§6).
   - a `kill -9` is restarted by launchd, and the other service keeps its pid;
   - after `Stop`, a `bootstrap` of the plist, as at boot, does not start
     the service, and `Start` does;
+  - an update that changes one service leaves the other running, on the same
+    pid (#529);
   - `Status` tells a stopped service from an absent one;
   - a payload directory another user can write is refused before a plist is
-    written.
+    written;
+  - a missing group and user are created, and `installation remove` leaves no
+    plist, created identity or log behind, and never removes an identity that
+    existed before (#529, decision 19);
+  - `Logs` with `Timestamps` is refused with a reason, and without it
+    answers (decision 24).
 - **Acceptance on a Mac**, after P3: dotdash#456's profile installs, updates
   and rolls back, with routing and DNS through the utun, fail-closed after a
   `kill -9` of Xray, a reboot, and `remove` leaving no rule, group or plist. A
@@ -727,10 +841,13 @@ claimed until a real host has shown it (§6).
   Apple-silicon Mac does this run by hand, as RFC 0055 decision 9's run is
   done.
 - **SCM** gets the same contract batteries on a Windows runner in P5, plus
-  the runner's stop, crash and Job Object cases.
+  the runner's stop, shutdown, crash and Job Object cases, and replacing a
+  dependency while its dependant keeps running (decision 21). GitHub's
+  Windows runners run as an administrator.
 - **Sabotage:** drop the marker check, follow a link in a layer, restart
-  every service on `Up`, skip `disable` in `Stop`, and put an `env` secret
-  into a plist. Each must turn a test red.
+  every service on `Up`, skip `disable` in `Stop`, put an `env` secret into a
+  plist, and set `RunAtLoad` on a service with a dependency. Each must turn a
+  test red.
 - **Compose and Quadlet suites** pass unchanged.
 
 ## 7. Docs
@@ -757,8 +874,12 @@ claimed until a real host has shown it (§6).
 
 ## 8. Out of scope
 
-- **Windows as a host.** It is its own RFC (decision 2), and this RFC's P4
-  depends on it.
+- **Windows as a host.** It is RFC 0079 (#534; decision 2), and this RFC's
+  P4. P5 depends on it.
+- **The platform and runtime values templates, Compose files and hooks
+  read, and base files per platform.** They are RFC 0080 (#528), which P2
+  waits for.
+- **Boot steps under launchd or SCM** (decision 18).
 - **Backup and restore of native data.** Deferred by decision 5. Decision 14
   sketches what reopens it.
 - **Network policy, including a kill switch morzer owns.** It is the
@@ -787,10 +908,11 @@ claimed until a real host has shown it (§6).
 - **launchd behaviour this rests on is partly measured.** `disable` surviving
   a reboot, and a boot-time `RunAtLoad` racing the boot job's render, are
   documented but not measured here. P3 measures both on a Mac before decision
-  16 is built.
+  20 is built.
 - **An operator's own `launchctl disable`** on a service label looks like a
-  stop. P3 decides whether `Up` respects it, as the supervisor respects a
-  disabled job (`launchd.go:513`), or reports it in `doctor`.
+  stop. `Up` respects it, as the supervisor respects a disabled job
+  (`launchd.go:513-521`), and `doctor` warns (decision 27). An operator who
+  forgets it has a service that stays down, which `doctor` names.
 - **Restart-only-changed misses a file the definition does not name.** A
   config change with an unchanged definition does not restart the service,
   as on Compose. The authoring page says so, and names the parameter's
@@ -803,16 +925,22 @@ claimed until a real host has shown it (§6).
 
 ## 10. Unresolved questions
 
-- **Timestamps in `Logs`.** launchd writes a service's output to a file with
-  no times, and the port promises an instant on each line when asked
+- ~~**Timestamps in `Logs`.** launchd writes a service's output to a file
+  with no times, and the port promises an instant on each line when asked
   (`LogOptions.Timestamps`). A launcher on macOS, the same kind SCM needs,
   would give both. So would answering without times and saying so. P3
-  settles it, and decision 10 says whether macOS gets a runner.
+  settles it, and decision 10 says whether macOS gets a runner.~~ Decision
+  24 on 2026-12-05: answering without times would break the port's framing
+  (§3), so a request for instants is refused in v1.
 - **What `launchctl print` reports for a disabled, unloaded job,** which
   `Status` reads to tell stopped from absent. A spike on a Mac in P3.
-- **Whether `release verify` may reach a registry** to check an image's
+- ~~**Whether `release verify` may reach a registry** to check an image's
   marked manifests, or checks only a bundled layout and leaves the registry
-  to `preflight`. P1 settles it.
+  to `preflight`. P1 settles it.~~ Decision 23 on 2026-12-05: it reads a
+  registry image's pinned index, and only for a release with a native
+  runtime. Preflight's one image check, `images.bundled`, asks the engine's
+  local store and no registry
+  ([`preflight.go:723-744`](../internal/lifecycle/preflight/preflight.go)).
 
 ## 11. Decisions
 
@@ -824,39 +952,62 @@ claimed until a real host has shown it (§6).
 | 4 | `ASSUMED` | **Restart only what changed.** On `apply`, `update` and `rollback`, a service whose rendered definition and program digest are unchanged keeps running. Dependency order applies, and dependants wait for health. This generic rule is what lets a kill switch stay up while the proxy beside it is replaced (§5.4). The rest of a fail-closed lifecycle stays the product's (§5.9). Agreed by the author 2026-12-04, in the discussion on #529. |
 | 5 | `ASSUMED` | **v1 accepts only releases that keep no data** (RFC 0063, `backup.data: none`). `Validate` refuses any other release under a native runtime. Backup and restore of native state is deferred (decision 14). Agreed by the author 2026-12-04, in the discussion on #529. |
 | 6 | `ASSUMED` | **The runtime names are `launchd` and `scm`**, chosen at `init` as `compose` and `quadlet` are: fixed for the installation's life (0023 decision 3), named with `init --runtime` when a release declares several (0023 row 50), and refused rather than replaced when absent (0023 decision 5). There is no single public `native` runtime: the shared layer is internal. Agreed by the author 2026-12-04, in the discussion on #529. |
-| 7 | `OPEN` | **The manifest syntax for services and overlays.** **Lean:** `files` and `profiles` under `runtimes.launchd` and `runtimes.scm` name service files that only the adapter reads, as 0023 decision 10 requires. Each file is a `services:` map (§5.2), profiles overlay by service name, and values are interpolated with the variables Compose files get. There is no runtime-named key and no runtime-wide `platforms` list, whose name is taken by a profile map (`manifest.go:469`). A `min_manager_version` floor, the next minor. Settled before P2 starts. |
-| 8 | `OPEN` | **Additions to `ports.Runtime`, if any.** **Lean:** no new method. Payloads come through `Pull`, restart-only-changed through `DefinitionDrifter`, and file reading through `BundleReader`, all of which exist. One optional capability names the platforms an adapter runs on, for `release verify` (0023 decision 14's pattern). `Stats`' comment, which says every runtime is a container runtime (`runtime.go:128-138`), is restated, and launchd answers it from the pid. `Exec` and `ExecInteractive` return `domain.ErrUnsupported`. 0023 §6's count is applied to what the second adapter, SCM, forces. |
-| 9 | `OPEN` | **The marker's form.** **Lean:** an annotation, `dev.morzer.payload: native`, on the manifest and on its descriptor in the index (platform-images#222), both required and agreeing. buildx sets the first at build and `imagetools create --annotation` the second, and Docker ignores both. The alternatives: a config or artifact media type of morzer's, more explicit, which a buildx bake cannot produce as simply; and an `os.features` value, which Windows engines read for other purposes. Ruled before P1 starts. |
-| 10 | `OPEN` | **The runner versus WinSW.** **Lean:** a runner of morzer's own, on `golang.org/x/sys/windows/svc`, which is in a module already required (`go.mod:30`), installed where only administrators can write and loading a verified definition per installation. P5's spike compares WinSW. Whether macOS gets the same runner, for log timestamps (§10) or `env` secrets (decision 15): not in v1. |
-| 11 | `OPEN` | **Windows identities and secret ACLs.** **Lean:** a virtual service account (`NT SERVICE\<name>`) per service, LocalSystem only where a service declares it, and rendered secrets readable by the service's SID, SYSTEM and Administrators alone. RFC 0032's `owner` becomes a SID. Settled with #534. |
-| 12 | `OPEN` | **Hook portability.** **Lean:** on macOS hooks run as today (RFC 0055 §5.9). On Windows, where the ABI's executable bit, fd 3 and process group do not exist (§3), a release's hooks are refused at validation in v1, and a Windows hook form is designed when a release needs one, under #534. dotdash's `gateway` and `healthy` hooks are the first candidates. |
-| 13 | `OPEN` | **Runtime switching or migration.** **Lean:** none. The runtime is fixed at `init` (0023 decision 3), and `installation import` carries the runtime it was exported with, refusing one this manager cannot drive (0023 row 13). An operator moving a Mac from Compose to launchd removes the installation and creates a new one, which v1 makes cheap, since the release keeps no data. |
-| 14 | `OPEN` | **The native-data backup that follows v1.** **Lean:** an RFC of its own when a release needs one. A native service declares its data directories under `DataDir`, and they are captured cold (`Stop`, copy, `Start`), as Compose's cold volumes are, through `VolumeInspector` and `VolumeCapturer` answered by the native adapters. |
-| 15 | `OPEN` | **Secrets and hooks under launchd on a Mac.** Found in the code: the darwin wiring gives every rendered secret to Docker Desktop's user and refuses without its socket, and holds hooks until a docker CLI is settled (§3). **Lean:** both follow the runtime. Under launchd, no docker CLI is settled and hooks do not wait for one. Secrets go to RFC 0032's `owner`, or stay root's. The FileVault gate and the `PATH` rules stay (RFC 0055 decisions 5 and 25). A plist is readable by every local user (`launchd.go:453`), so it holds no secret value, and an `env` secret (RFC 0064) is refused under launchd until a launcher reads it from its protected file. |
-| 16 | `OPEN` | **An explicit stop, and boot.** Found in the code: launchd loads every plist in `/Library/LaunchDaemons` at boot, whatever morzer's stop record says (RFC 0040 decision 2), and `RunDir`'s secrets are gone at boot until the boot job renders them (RFC 0055 §13, S5). **Lean:** `Stop` runs `launchctl disable`, then `bootout`, and `Start` runs `enable`, then `bootstrap`, so neither `KeepAlive` nor a reboot undoes `morzer stop`. A service that reads no rendered secret has `RunAtLoad`, so a kill switch is up from launchd's own load. The boot job's `Up` starts the rest after it renders. On SCM, a stop also sets the start type, and the runner tells a requested stop from a crash. P3 measures both on a Mac first (§9). |
-| 17 | `OPEN` | **Service labels.** **Lean:** `dev.morzer.<installation>.<service>` and `Morzer.<installation>.<service>`. A dot cannot occur in an installation's name (`paths.go:21`), so no service label is another installation's job label. A dash would not ensure this: an installation named `foo-backup` already has the label of `foo`'s backup job (`launchd.go:137-143`), as it has the systemd unit name. That existing collision is outside this RFC. |
+| 7 | `ASSUMED` | **The manifest syntax for services and overlays.** **Lean:** `files` and `profiles` under `runtimes.launchd` and `runtimes.scm` name service files that only the adapter reads, as 0023 decision 10 requires. Each file is a `services:` map (§5.2), profiles overlay by service name, and values are interpolated with the variables Compose files get. There is no runtime-named key and no runtime-wide `platforms` list, whose name is taken by a profile map (`manifest.go:469`). A `min_manager_version` floor, the next minor. Settled before P2 starts. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. #533 sketches `runtimes.<launchd|scm>.services`, the key named per runtime that 0023 decision 10, `LOCKED`, removed; this row keeps service files under `files`, and services take a list of `health` checks (§5.2). |
+| 8 | `ASSUMED` | **Additions to `ports.Runtime`, if any.** **Lean:** no new method. Payloads come through `Pull`, restart-only-changed through `DefinitionDrifter`, and file reading through `BundleReader`, all of which exist. One optional capability names the platforms an adapter runs on, for `release verify` (0023 decision 14's pattern). `Stats`' comment, which says every runtime is a container runtime (`runtime.go:128-138`), is restated, and launchd answers it from the pid. `Exec` and `ExecInteractive` return `domain.ErrUnsupported`. 0023 §6's count is applied to what the second adapter, SCM, forces. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. |
+| 9 | `LOCKED` | **The marker's form.** **Lean:** an annotation, `dev.morzer.payload: native`, on the manifest and on its descriptor in the index (platform-images#222), both required and agreeing. buildx sets the first at build and `imagetools create --annotation` the second, and Docker ignores both. The alternatives: a config or artifact media type of morzer's, more explicit, which a buildx bake cannot produce as simply; and an `os.features` value, which Windows engines read for other purposes. Ruled before P1 starts. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. `LOCKED`, because platform-images#222 marks published payloads in this form: reversing it would re-mark every one of them. |
+| 10 | `ASSUMED` | **The runner versus WinSW.** **Lean:** a runner of morzer's own, on `golang.org/x/sys/windows/svc`, which is in a module already required (`go.mod:30`), installed where only administrators can write and loading a verified definition per installation. P5's spike compares WinSW. Whether macOS gets the same runner, for log timestamps (§10) or `env` secrets (decision 15): not in v1. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. With no runner on macOS in v1, an `env` secret stays refused under launchd (decision 15), and so does a request for log instants (decision 24). |
+| 11 | `ASSUMED` | **Windows identities and secret ACLs.** **Lean:** a virtual service account (`NT SERVICE\<name>`) per service, LocalSystem only where a service declares it, and rendered secrets readable by the service's SID, SYSTEM and Administrators alone. RFC 0032's `owner` becomes a SID. Settled with #534. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. #534 and #535 both state it. RFC 0079 builds the ACLs and the SID `owner` on the host. |
+| 12 | `OPEN` | **Hook portability.** **Lean:** on macOS hooks run as today (RFC 0055 §5.9). On Windows, where the ABI's executable bit, fd 3 and process group do not exist (§3), a release's hooks are refused at validation in v1, and a Windows hook form is designed when a release needs one, under #534. dotdash's `gateway` and `healthy` hooks are the first candidates. Left `OPEN` on 2026-12-05: the hook form on Windows is the host's to design with the rest of the hook ABI, and RFC 0079 (#534) carries this question with the same lean. Refusing hooks there in v1 decides whether dotdash#457 can ship on Windows without its `gateway` and `healthy` hooks, which is the author's call. |
+| 13 | `ASSUMED` | **Runtime switching or migration.** **Lean:** none. The runtime is fixed at `init` (0023 decision 3), and `installation import` carries the runtime it was exported with, refusing one this manager cannot drive (0023 row 13). An operator moving a Mac from Compose to launchd removes the installation and creates a new one, which v1 makes cheap, since the release keeps no data. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. |
+| 14 | `ASSUMED` | **The native-data backup that follows v1.** **Lean:** an RFC of its own when a release needs one. A native service declares its data directories under `DataDir`, and they are captured cold (`Stop`, copy, `Start`), as Compose's cold volumes are, through `VolumeInspector` and `VolumeCapturer` answered by the native adapters. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. |
+| 15 | `ASSUMED` | **Secrets and hooks under launchd on a Mac.** Found in the code: the darwin wiring gives every rendered secret to Docker Desktop's user and refuses without its socket, and holds hooks until a docker CLI is settled (§3). **Lean:** both follow the runtime. Under launchd, no docker CLI is settled and hooks do not wait for one. Secrets go to RFC 0032's `owner`, or stay root's. The FileVault gate and the `PATH` rules stay (RFC 0055 decisions 5 and 25). A plist is readable by every local user (`launchd.go:453`), so it holds no secret value, and an `env` secret (RFC 0064) is refused under launchd until a launcher reads it from its protected file. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. #529 and #533 put `env` secrets in the service's environment; under launchd this row keeps them out, since the plist is readable by every local user. On SCM the runner delivers them (decision 22). |
+| 16 | `OPEN` | **An explicit stop, and boot.** Found in the code: launchd loads every plist in `/Library/LaunchDaemons` at boot, whatever morzer's stop record says (RFC 0040 decision 2), and `RunDir`'s secrets are gone at boot until the boot job renders them (RFC 0055 §13, S5). **Lean:** `Stop` runs `launchctl disable`, then `bootout`, and `Start` runs `enable`, then `bootstrap`, so neither `KeepAlive` nor a reboot undoes `morzer stop`. A service that reads no rendered secret has `RunAtLoad`, so a kill switch is up from launchd's own load. The boot job's `Up` starts the rest after it renders. On SCM, a stop also sets the start type, and the runner tells a requested stop from a crash. P3 measures both on a Mac first (§9). *(Superseded by decision 20.)* |
+| 17 | `ASSUMED` | **Service labels.** **Lean:** `dev.morzer.<installation>.<service>` and `Morzer.<installation>.<service>`. A dot cannot occur in an installation's name (`paths.go:21`), so no service label is another installation's job label. A dash would not ensure this: an installation named `foo-backup` already has the label of `foo`'s backup job (`launchd.go:137-143`), as it has the systemd unit name. That existing collision is outside this RFC. Was `OPEN`; ruled 2026-12-05 as the author's recorded lean. #529 and #535 both use these names. |
+| 18 | `ASSUMED` | **Boot steps under a native runtime** (RFC 0075). launchd and SCM map no boot step in v1. What a release needs at boot under a native runtime is a service: one that reads no rendered secret and depends on nothing starts at the service manager's own load, before the boot job, and the rest start from the boot job's `Up` in dependency order (decision 20), which is what `before-services` gives on Linux. launchd orders nothing against the network, so `before-network` has nothing to map onto, and on Windows what must hold before the network is the release's own (§5.9). RFC 0075 already keeps every step's platforms to `linux` (its §5.1 and decision 27), and its launchd supervisor refuses a step that reaches it anyway (its decision 31), so nothing new is refused here. Reopened, as a new value of RFC 0075's vocabulary, when a release needs a step on a native runtime. Added 2026-12-05 for the question #545 left to this RFC (RFC 0075 §8). |
+| 19 | `ASSUMED` | **Identities the launchd adapter creates** (#529). A service names a `group`, and may name a `user`, that need not exist. The adapter creates a missing one with `dscl`: an underscore name, a free id below 500, hidden, with no login shell and no home. A missing name without the underscore is refused, never created. Each one created is recorded in the installation's state. `installation remove` deletes only an identity this installation created and no other installation names; one that existed before is never changed. `Validate` refuses an identity the adapter can neither find nor create. Added 2026-12-05 from #529, which widens §5.5's first draft, where only a group could be created. |
+| 20 | `ASSUMED` | **An explicit stop, and boot.** `Stop` runs `launchctl disable`, then `bootout`, and `Start` runs `enable`, then `bootstrap`, so neither `KeepAlive` nor a reboot undoes `morzer stop`. A service that reads no rendered secret **and declares no `depends_on`** has `RunAtLoad`, so a kill switch is up from launchd's own load. Every other service is started by the boot job's `Up`, in dependency order, once it has rendered: launchd orders nothing at load, so a dependant started there would not wait for what it depends on (§5.4). On SCM the same split is the start type: automatic for the first kind, demand for the rest, and disabled while stopped. The runner tells a requested stop from a crash. P3 measures `disable` across a reboot, and a `RunAtLoad` start before the boot job, on a Mac first (§9). Ruled 2026-12-05 from decision 16's lean, narrowed to services with no dependency: as leaned, a secret-free dependant would race its dependency at every boot. |
+| 21 | `ASSUMED` | **SCM registration** (#535). Services are created, updated and deleted through `svc/mgr` idempotently, with the start type of decision 20 and recovery actions from the restart policy. **SCM's own service dependencies are not set.** SCM refuses to stop a service whose dependants are running, so replacing a kill switch would mean stopping the proxy it guards, against decision 4's restart that does not cascade (§5.4). The plan orders starts, as on launchd, and decision 20 orders boot. Added 2026-12-05 from #535, which lists dependencies among what registration sets; this row departs from it there. |
+| 22 | `ASSUMED` | **`env` secrets under SCM** (#533, #535). The runner reads each `env` secret (RFC 0064) from its rendered file, which only the service's SID, SYSTEM and Administrators can read (decision 11), and puts it in the program's environment. No secret goes on a command line or into the service's registry key, which local users can read. Under launchd an `env` secret stays refused in v1 (decision 15). Added 2026-12-05 from #533, which delivers `env` secrets on every native runtime. |
+| 23 | `ASSUMED` | **`release verify` and registry images** (§10, #532). `release verify` checks that each image a native service names has a marked manifest for every platform its runtime runs on. A bundled image is read from the bundle's layout, offline as today. A registry image's pinned index is fetched alone, and its descriptors read, with the ambient credentials `release push --tag-images` already uses (`push.go:229-245`). The manifest's own marker is checked at `Pull`. Only a release declaring a native runtime reaches a registry, so every other release verifies offline exactly as before. A registry it cannot reach fails the check, naming the image, since a check that cannot run has not passed. Added 2026-12-05, settling §10's question as #532 asks. |
+| 24 | `ASSUMED` | **Log instants under launchd** (§10). launchd writes a service's output with no times, and the port's framing carries an instant exactly when `LogOptions.Timestamps` is set, while the moment the manager reads a line is "a different fact wearing the same name" (`runtime.go:105-118`, `:316-324`). So in v1 launchd's `Logs` answers without instants, and refuses a request with `Timestamps` with `domain.ErrUnsupported` and a reason, which the structured form of `morzer logs` reports (`inspect.go:168`). P3 has the contract suite accept that refusal as an answer. A launcher on macOS would give both, and is not in v1 (decision 10). Added 2026-12-05, settling §10's question. |
+| 25 | `ASSUMED` | **Links in a payload** (#532). Every link is refused in v1, symbolic or hard, whether its target stays inside the payload or not, as the release extractor refuses them (`archive.go:377-389`). #532 refuses only links that escape the root. platform-images#219's payload has none, and an extractor that writes no link needs no proof that a link's target stays inside. A link inside the payload is admitted when a payload needs one, a macOS framework's versioned layout being the likely first, with its target resolved within the payload at extraction. Added 2026-12-05 from #532. |
+| 26 | `ASSUMED` | **`doctor` and a plist that differs from the plan** (#529). A service definition that differs from what the applied release renders is reported by `doctor`'s definition-drift check, which warns for every runtime (RFC 0044 §5.4; `config_diff.go:244-249`): the next `Up` rewrites it, and an operator's change can be what they meant. `doctor` fails for a declared identity that is missing, and for a payload directory that is absent or replaceable by another user. Added 2026-12-05 from #529, which has `doctor` fail on drift too; this row keeps RFC 0044's grading. |
+| 27 | `ASSUMED` | **A label the operator disabled.** `Up` leaves a service whose label an operator disabled as they left it, as the supervisor leaves a disabled job (`launchd.go:513-521`), and `doctor` warns, naming `launchctl enable`. A label morzer disabled is told apart by the installation's stop record (RFC 0040): while it says stopped, the label is morzer's, and `Start` enables it; otherwise a disabled label is the operator's. Added 2026-12-05, settling §9's risk. |
 
 ## 12. Phasing
 
+Each phase is its issue. #528 is not a phase: RFC 0080 designs it, and P2
+waits for it.
+
+| Phase | Issue | Waits for |
+| --- | --- | --- |
+| P1 — native payloads | #532 | nothing: decision 9 is ruled |
+| P2 — the service plan | #533 | RFC 0080 (#528) built |
+| P3 — the launchd adapter | #529 | P1 and P2 |
+| P4 — Windows as a host | #534, RFC 0079 | nothing in P1–P3 |
+| P5 — the SCM adapter and runner | #535 | P1, P2 and P4 |
+
 - **P1 — native payloads** (#532): selection, verification, extraction, the
-  store, generations, and `release verify`'s check (§5.3). It waits for
-  decision 9, and platform-images#222 marks the xray image once that is
-  ruled. Its fixture is platform-images#219's darwin manifest.
+  store, generations, and `release verify`'s check (§5.3; decisions 23 and
+  25). Decision 9 is ruled, so it can start, and platform-images#222 marks
+  the xray image in that form. Its fixture is platform-images#219's darwin
+  manifest.
 - **P2 — the service plan** (#533): the service files, validation, order,
-  restart-only-changed and one-shot tasks (§5.2, §5.4). It waits for decision
-  7 and for #528's platform and runtime values. Its review sets each shared
-  interface beside SCM (decision 1).
-- **P3 — the launchd adapter** (#529): plists, `launchctl`, groups, logs,
-  the port table, and decisions 15 and 16 (§5.5), with the contract batteries
-  on the macOS runner. **macOS acceptance follows P3:** dotdash#456 on an
-  Apple-silicon Mac (§6), and a release with that record is the first to
-  claim it.
-- **P4 — Windows as a host** (#534): an RFC of its own (decision 2). It can
-  start at any time, and nothing in P1–P3 waits for it.
-- **P5 — the SCM adapter and runner** (#535). It waits for P4, P1 and P2, and
-  corrects the shared layer where SCM needs it, each correction logged.
-  **Windows waits on P4.**
-- **Downstream:** platform-images#222 (the marker) after decision 9;
-  platform-images#223 (a windows/amd64 payload) and dotdash#457 (the client
-  under SCM), both on hold until P4 and P5; and dotdash#456 (the client's
-  macOS tun profile) after P3.
+  restart-only-changed and one-shot tasks (§5.2, §5.4). Decision 7 is ruled;
+  it waits for RFC 0080's platform and runtime values (#528) to be built. Its
+  review sets each shared interface beside SCM (decision 1).
+- **P3 — the launchd adapter** (#529): plists, `launchctl`, identities,
+  logs, the port table, and decisions 15, 19, 20, 24, 26 and 27 (§5.5), with
+  the contract batteries on the macOS runner. It waits for P1 and P2, and
+  measures decision 20's launchd behaviour on a Mac first (§9). **macOS
+  acceptance follows P3:** dotdash#456 on an Apple-silicon Mac (§6), and a
+  release with that record is the first to claim it.
+- **P4 — Windows as a host** (#534): RFC 0079 (decision 2). It can start at
+  any time, and nothing in P1–P3 waits for it.
+- **P5 — the SCM adapter and runner** (#535). It waits for P4, P1 and P2,
+  builds decisions 10, 11, 21 and 22, and corrects the shared layer where SCM
+  needs it, each correction logged. **Windows waits on P4.**
+- **Downstream:** platform-images#222 (the marker), now that decision 9 is
+  ruled; platform-images#223 (a windows/amd64 payload) and dotdash#457 (the
+  client under SCM), both on hold until P4 and P5; and dotdash#456 (the
+  client's macOS tun profile) after P3.
