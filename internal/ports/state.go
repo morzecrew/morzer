@@ -92,6 +92,10 @@ type Locker interface {
 
 	// Owner reports who holds the lock without attempting to take it --
 	// what `status` and `doctor` use.
+	//
+	// When nobody does, the owner returned is the record a holder left
+	// behind if that holder is provably gone -- killed before it could let
+	// the lock go -- and zero otherwise.
 	Owner(ctx context.Context, name string) (LockOwner, bool, error)
 }
 
@@ -102,6 +106,11 @@ type LockOptions struct {
 	// Owner is recorded in the lock file so a blocked operator can see
 	// what holds it.
 	Owner LockOwner
+
+	// Abandoned, when set, is given the record of the holder the lock was
+	// taken over from, when that holder is provably gone: what it was
+	// running is what it left unfinished (#574). Left alone otherwise.
+	Abandoned *LockOwner
 }
 
 // LockOwner is the metadata written into the lock file.

@@ -111,6 +111,8 @@ asserted by *which* refusal fires — not merely that something failed.
 | A rollback with no previous release is refused rather than guessed at | `TestRollbackWithNothingToRollBackTo` |
 | A second operation cannot run against one installation, and is told who holds the lock | `TestTheRefusalNamesWhoHoldsItAndForHowLong` |
 | A lock record left by a killed process is not reported as a live holder | `TestAStaleRecordIsNotReportedAsAHolder` |
+| A task whose process was killed with SIGKILL is recorded as interrupted by the next command that takes the lock, and holds nothing back | `TestATaskKilledMidRunIsInterruptedWhenTheLockIsNextTaken` |
+| A running task is left alone while its process may still be alive, and so is any operation that is not a task | `TestARunningTaskWhoseHolderMayBeAliveStillRefuses`, `TestOnlyATaskIsInterruptedForItsKilledHolder` |
 | Removing the last recipient, or this machine's own, is refused | `TestReencryptForRefusesAnEmptyRecipientSet` |
 | An installation written by a newer manager is refused, not silently downgraded | `TestAnInstallationFromANewerManagerIsRefusedClearly` |
 

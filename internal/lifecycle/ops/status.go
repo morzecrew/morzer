@@ -440,6 +440,10 @@ func ClearIntervention(ctx context.Context, d *Deps, opID string) (Result, error
 	// because a resume needs it too. A refused acquisition names whatever
 	// actually holds it -- the target if it is genuinely live, an
 	// unrelated operation if one is in flight (re-run after it finishes).
+	//
+	// It asks for no abandoned holder, as withLock does: a task a killed
+	// process left running is the person's to write off here, by the name
+	// they gave or as the only one.
 	release, err := d.Locker.Acquire(ctx, "deployment", ports.LockOptions{
 		Owner: ports.LockOwner{
 			PID:       os.Getpid(),

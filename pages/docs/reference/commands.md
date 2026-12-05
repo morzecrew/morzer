@@ -822,6 +822,21 @@ nothing rolled back and nothing flagged, since the task's effects are the
 vendor's. Its error names the exit code and quotes none of the output, which the
 journal does not keep.
 
+A task killed mid-run, by the kernel's out-of-memory killer or by systemd once a
+stop has timed out, leaves its record `running`, and that record holds back
+every later operation. The next command that takes the deployment lock records
+it as `interrupted` and prints a warning naming it, if the lock shows that the
+process running the task has exited: its PID is no longer running, or a later
+process now has it. A process that may still be running keeps the record, and
+so does a process on another host, or one whose start time cannot be read; clear
+it with `morzer status --clear-intervention`. Only a task is cleared this way.
+An `apply`, `update`, `restore` or sync converge killed midway is still resumed
+or cleared by hand. To make a kill less likely, the system units that run
+operations (the product's unit and the backup, update, fleet and sync services)
+set `OOMScoreAdjust=-500`, the score dockerd runs with. An installation's units
+pick this up the next time `apply` or `start` rewrites them; nothing is
+restarted.
+
 Not an interactive session: there is no TTY and no stdin. `--dry-run` lists the
 steps and the command the task would run. The arguments in that command are
 scrubbed, as they are in the journal, and left out when they cannot be.

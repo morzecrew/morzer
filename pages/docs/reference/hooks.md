@@ -283,6 +283,13 @@ The group, not the process: a hook that is a shell script has almost certainly
 started children, and signalling only the shell leaves them running against a
 database the manager is about to declare untouched.
 
+## Memory
+
+Where systemd runs the manager as a system service, a hook inherits the
+manager's `OOMScoreAdjust=-500`, the same score dockerd runs with, so the
+out-of-memory killer picks the containers before it picks the hook. A hook that
+can grow large should keep its work inside a container.
+
 ## A complete example
 
 The migrate hook from the example bundle. It reports its schema version on the

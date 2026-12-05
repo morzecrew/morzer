@@ -33,6 +33,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 28 to keep the schema stated, so a 0.22
   manager refuses a machine this release has run on (#551).
 
+### Fixed
+
+- A task killed mid-run, by the out-of-memory killer or by systemd after a stop
+  timed out, no longer holds back every later operation until someone clears it
+  by hand. That included the facts refresh before each fleet publish. The next
+  command that takes the deployment lock records the task as `interrupted` and
+  says so, once the lock shows the process that ran it has exited: its PID is
+  gone, or a later process has it. Other operation kinds still need `--resume` or
+  `status --clear-intervention`. A fleet row whose facts an unfinished operation
+  held back says so in `facts_problem`. The system units that run operations set
+  `OOMScoreAdjust=-500`, dockerd's own score, from the next `apply` or `start`
+  (#574).
+
 ### Security
 
 - Every command that checks a bundle's signature (`release verify`, `init`,

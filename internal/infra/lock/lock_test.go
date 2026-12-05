@@ -641,3 +641,66 @@ func TestAGenuineHolderCarriesItsStartTime(t *testing.T) {
 			"still read as this operation")
 	}
 }
+
+// TestTheHolderALockIsTakenFromIsNamedOnlyWhenProvedGone. What a holder killed
+// with SIGKILL was running is what it left unfinished, and its record is the
+// only word on it, so taking the lock over hands that record back, and Owner
+// returns it beside held=false (#574). Only a record that proves its holder
+// exited counts: a PID no process has, or one a later process now wears. Every
+// doubt counts as alive, and a record naming no PID proves nothing.
+func TestTheHolderALockIsTakenFromIsNamedOnlyWhenProvedGone(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		record string
+		gone   bool
+	}{
+		"a PID no process has":        {`{"pid":999999,"operation_id":"op-x","type":"task"}`, true},
+		"a PID a later process wears": {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task","pid_start":1}`, os.Getpid()), true},
+		"a live PID":                  {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task"}`, os.Getpid()), false},
+		"a PID on another host":       {`{"pid":999999,"operation_id":"op-x","type":"task","host":"elsewhere.invalid"}`, false},
+		"no PID":                      {`{"operation_id":"op-x","type":"task"}`, false},
+		"a record that does not read": {`{"pid":`, false},
+		"no record":                   {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join(t.TempDir(), "locks")
+			l := lock.New(dir)
+			ctx := context.Background()
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.record != "" {
+				if err := os.WriteFile(filepath.Join(dir, "deployment.owner.json"), []byte(tc.record), 0o640); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			reported, held, err := l.Owner(ctx, "deployment")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.gone && (held || reported.OperationID != "op-x") {
+				t.Errorf("Owner = %+v, held %v; want the gone holder's record, not held", reported, held)
+			}
+			if !tc.gone && !held && reported != (ports.LockOwner{}) {
+				t.Errorf("Owner returned %+v for a holder not proved gone", reported)
+			}
+
+			untouched := ports.LockOwner{OperationID: "untouched"}
+			abandoned := untouched
+			release, err := l.Acquire(ctx, "deployment", ports.LockOptions{Owner: owner("op-next"), Abandoned: &abandoned})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = release() }()
+			switch {
+			case tc.gone && abandoned.OperationID != "op-x":
+				t.Errorf("Abandoned = %+v; want the gone holder's record", abandoned)
+			case !tc.gone && abandoned != untouched:
+				t.Errorf("Abandoned = %+v for a holder not proved gone", abandoned)
+			}
+		})
+	}
+}
