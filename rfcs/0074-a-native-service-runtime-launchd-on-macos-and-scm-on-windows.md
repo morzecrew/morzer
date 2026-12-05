@@ -985,7 +985,7 @@ waits for its P1.
 | P1 — native payloads | #532 | nothing: decision 9 is ruled |
 | P2 — the service plan | #533 | RFC 0080's P1 (#528), the values |
 | P3 — the launchd adapter | #529 | P1 and P2 |
-| P4 — Windows as a host | #534, RFC 0079 | nothing in P1–P3 |
+| P4 — Windows as a host | #534, RFC 0079 | RFC 0079 accepted; nothing in P1–P3 |
 | P5 — the SCM adapter and runner | #535 | P1, P2 and P4 |
 
 - **P1 — native payloads** (#532): selection, verification, extraction, the
@@ -1003,8 +1003,9 @@ waits for its P1.
   measures decision 20's launchd behaviour on a Mac first (§9). **macOS
   acceptance follows P3:** dotdash#456 on an Apple-silicon Mac (§6), and a
   release with that record is the first to claim it.
-- **P4 — Windows as a host** (#534): RFC 0079 (decision 2). It can start at
-  any time, and nothing in P1–P3 waits for it.
+- **P4 — Windows as a host** (#534): RFC 0079 (decision 2). It starts once
+  that RFC, a 📝 Draft, is accepted and its spikes have run. It waits for
+  nothing in P1–P3, and nothing in P1–P3 waits for it.
 - **P5 — the SCM adapter and runner** (#535). It waits for P4, P1 and P2,
   builds decisions 10, 11, 21 and 22, and corrects the shared layer where SCM
   needs it, each correction logged. **Windows waits on P4.**
