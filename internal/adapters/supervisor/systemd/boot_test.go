@@ -173,6 +173,32 @@ func TestABeforeServicesStepWaitsOnlyForTheEngineTheRuntimeNames(t *testing.T) {
 	}
 }
 
+// A step's arguments reach its command as the release declares them. An empty
+// one stays an argument, and so does a lone semicolon, which systemd reads
+// bare as the end of one command and the start of the next (logs/rfc-0075.md,
+// review of PR #568).
+func TestABootStepsArgumentsReadBackAsDeclared(t *testing.T) {
+	p := bootParams()
+	p.BootSteps[1].Command = []string{"hooks/load-modules", "", ";", "--wait", `it's "$HOME" at 50%`, ""}
+	units, err := systemd.New(nil).Units(p)
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	want := append([]string{"/srv/a b/50%/$HOME/releases/1.4.0/hooks/load-modules"}, p.BootSteps[1].Command[1:]...)
+	var exec string
+	for line := range strings.Lines(string(stepUnits(units)["demo.boot-modules.service"].Contents)) {
+		if value, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "ExecStart="); ok {
+			exec = value
+		}
+	}
+	if got := systemd.ExecWords(exec); !slices.Equal(got, want) {
+		t.Errorf("ExecStart=%s reads back as %q, want %q", exec, got, want)
+	}
+	if slices.Contains(strings.Fields(exec), ";") {
+		t.Errorf("ExecStart=%s carries a lone semicolon, which systemd reads as a second command", exec)
+	}
+}
+
 // A before-network step is wanted, never required, by what follows it, so it
 // can never hold boot (decisions 17 and 39); several at one stage are chained
 // by After= alone, so one that fails does not skip the next (decision 6).

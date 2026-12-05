@@ -1303,8 +1303,18 @@ func unitCommand(s string) string {
 }
 
 // unitArg is s as an argument after the command, where systemd also expands
-// variables, so a `$` is doubled.
-func unitArg(s string) string { return unitCommand(strings.ReplaceAll(s, "$", "$$")) }
+// variables, so a `$` is doubled. An empty argument is quoted, or systemd
+// would drop it, and a lone `;` escaped, or systemd would end the command
+// there and read what follows as another (logs/rfc-0075.md, review of #568).
+func unitArg(s string) string {
+	switch s {
+	case "":
+		return `""`
+	case ";":
+		return `\;`
+	}
+	return unitCommand(strings.ReplaceAll(s, "$", "$$"))
+}
 
 // ExecWords splits the value of an Exec*= line into its words, undoing what
 // unitCommand and unitArg write: quotes, C escapes, a doubled `%`, and a
