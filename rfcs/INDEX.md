@@ -20,8 +20,8 @@ second table of the same shape is a second set of rows for the same numbers.
 **Being listed here is not the same as being scheduled.** Of the entries below,
 only 0074's P1 and **0076–0078** have work anybody can pick up: they are
 ruled, though not scheduled for a release. 0071 waits for a release ready to
-declare its mark, the rest of 0074 waits on its P1 and on other Drafts, and
-0075 is a 📝 Draft.
+declare its mark, the rest of 0074 waits on its P1, on RFC 0080's values or,
+for Windows, on RFC 0079 alone, and 0075 is a 📝 Draft.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
