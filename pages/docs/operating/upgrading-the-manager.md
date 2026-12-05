@@ -123,6 +123,10 @@ the units would go on running the old one. `doctor`'s remedy and
   next time it writes it. From then on an older manager refuses that state at
   exit 9, "written by a newer manager", rather than misreading it. The
   changelog's upgrade notes say when the schema changes.
+- **A machine that follows an authority keeps its fleet row readable.** It
+  writes the row in the schema the authority's documents say it reads, until
+  the row needs a newer one. Update the authority's manager first all the
+  same: see [updating morzer on the authority and the machines](managing-from-elsewhere.md#updating-morzer-on-the-authority-and-the-machines).
 
 ## Going back
 

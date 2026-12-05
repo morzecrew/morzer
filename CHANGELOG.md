@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A machine writes its fleet row in the schema its authority reads.** `state
+  publish` states in each document the newest fleet row schema its manager
+  reads, as `fleet_schema`, and a machine that applied one writes its row in
+  that schema while nothing in the row needs a newer one. So an authority whose
+  manager is older than a machine's keeps reading that machine's row and
+  publishing to it, until the machine uses a field the authority's schema
+  lacks; then the machine writes its newest schema, and `sync status` and
+  `doctor`'s `sync.fleet-schema` name the field. The field goes only to a
+  machine whose row shows a manager later than 0.22.0, since 0.22.0 and before
+  refuse a document carrying it whole. A machine writes no schema older than 6.
+  Installation state moves to schema 28 to keep the schema stated, so a 0.22
+  manager refuses a machine this release has run on (#551).
+
 ### Security
 
 - Every command that checks a bundle's signature (`release verify`, `init`,

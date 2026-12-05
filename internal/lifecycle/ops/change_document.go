@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -89,6 +90,10 @@ type DesiredStateEnvelope struct {
 	// Intervals is the document's `sync` and `fleet` sections, nil when it
 	// has neither (RFC 0070 §5.1).
 	Intervals *DesiredIntervals
+
+	// FleetSchema is the newest fleet row schema the authority reads, zero
+	// when the envelope does not say (#551). Optional, unlike the rest.
+	FleetSchema int
 }
 
 // DesiredIntervals is what a document's `sync` and `fleet` sections ask of
@@ -102,7 +107,7 @@ type DesiredIntervals struct {
 
 // ParseDesiredState reads a decrypted desired-state document: the envelope,
 // and the change, which is a change document's body and is read by the same
-// rules. Every envelope field is required.
+// rules. Every envelope field but fleet_schema is required.
 func ParseDesiredState(data []byte) (DesiredStateEnvelope, ConfigChange, error) {
 	var env DesiredStateEnvelope
 	change, seen, err := parseChangeDocument(data, &env, true)
@@ -315,7 +320,9 @@ func readIntervals(out *DesiredIntervals, section string, node ast.Node) error {
 }
 
 func isEnvelopeKey(key string) bool {
-	return slices.Contains([]string{"api_version", "kind", "product", "installation", "serial", "issued_at", "expires_at"}, key)
+	return slices.Contains([]string{
+		"api_version", "kind", "product", "installation", "serial", "issued_at", "expires_at", "fleet_schema",
+	}, key)
 }
 
 func readEnvelope(env *DesiredStateEnvelope, key string, node ast.Node) error {
@@ -332,12 +339,21 @@ func readEnvelope(env *DesiredStateEnvelope, key string, node ast.Node) error {
 		env.Product = text
 	case "installation":
 		env.Installation = text
-	case "serial":
+	case "serial", "fleet_schema":
 		n, err := strconv.ParseInt(text, 10, 64)
 		if err != nil || n <= 0 || strings.TrimLeft(text, "0123456789") != "" {
-			return lineError(node, "serial %q is not a positive whole number", text)
+			return lineError(node, "%s %q is not a positive whole number", key, text)
 		}
-		env.Serial = n
+		switch {
+		case key == "serial":
+			env.Serial = n
+		case n > math.MaxInt32:
+			// Past any schema, and past what an int holds on every
+			// platform, so the conversion below is exact.
+			return lineError(node, "%s %q is past any fleet row schema", key, text)
+		default:
+			env.FleetSchema = int(n)
+		}
 	case "issued_at", "expires_at":
 		t, err := time.Parse(time.RFC3339, text)
 		if err != nil {

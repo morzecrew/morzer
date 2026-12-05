@@ -442,6 +442,11 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// git target's ref on the next tick, and lets no document
 			// set an interval.
 			i.SchemaVersion = 27
+		case 27:
+			// 27 -> 28 added `sync.applied.fleet_schema` (#551).
+			// Nothing to convert: absent writes the newest fleet row
+			// schema, as before.
+			i.SchemaVersion = 28
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

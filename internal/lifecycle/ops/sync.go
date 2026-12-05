@@ -112,6 +112,10 @@ type fetchedDocument struct {
 	change    ConfigChange
 	release   *DesiredRelease
 	intervals *DesiredIntervals
+
+	// fleetSchema is the newest fleet row schema the authority reads, zero
+	// when the document does not say (#551).
+	fleetSchema int
 }
 
 // SyncNow runs one cycle, and publishes the fleet row when its outcome is news
@@ -410,6 +414,7 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			}
 			after.Sync.Applied = &domain.SyncDocument{
 				Serial: doc.serial, AuthorityKeyID: keyID, At: now, ExpiresAt: doc.expiresAt,
+				FleetSchema: doc.fleetSchema,
 			}
 			after.Sync.LastFetch = &domain.SyncFetch{At: now, Result: domain.SyncOK, Proxy: via()}
 			after.Sync.LastReached = now
@@ -589,7 +594,7 @@ func (d *Deps) fetchDesiredState(
 		}
 	}
 	doc.change, doc.expiresAt, doc.release = change, domain.NewTime(env.ExpiresAt), env.Release
-	doc.intervals = env.Intervals
+	doc.intervals, doc.fleetSchema = env.Intervals, env.FleetSchema
 	if !now.Before(env.ExpiresAt) {
 		return doc, "", &syncRefusal{
 			result: domain.SyncExpired, step: "check", class: string(domain.SyncExpired),
@@ -939,6 +944,11 @@ type SyncStatusReport struct {
 	// doctor names it: with sudo on a Mac, where only root reaches
 	// launchd's jobs.
 	Rewrite string `json:"-"`
+
+	// FleetRow is the schema the row is written in for the authority, and
+	// what needs a newer one, once the applied document stated the schema
+	// the authority reads (#551).
+	FleetRow *domain.FleetRowSchema `json:"fleet_row,omitempty"`
 }
 
 // SyncStatus reads what sync last did. It changes nothing.
@@ -948,6 +958,11 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		return SyncStatusReport{}, err
 	}
 	s := inst.Sync
+	var fleetRow *domain.FleetRowSchema
+	if s.AuthorityFleetSchema() != 0 {
+		schema := inst.FleetRowSchema()
+		fleetRow = &schema
+	}
 	return SyncStatusReport{
 		Enabled: s.Enabled, Target: s.Target, AuthorityKeyID: domain.MinisignKeyID(s.Authority),
 		Interval: s.SyncInterval().String(),
@@ -955,6 +970,7 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,
 		AllowIntervals: settings["sync.allow_intervals"].Read(inst), InForce: intervalStatuses(inst),
 		Intervals: inst.IntervalsVerdict(), UnitsPending: s.UnitsPending, Rewrite: d.syncNowCommand(),
+		FleetRow: fleetRow,
 	}, nil
 }
 
