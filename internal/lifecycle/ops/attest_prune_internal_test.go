@@ -279,3 +279,17 @@ func TestThePruneOrdersFromTheIndexAsFromTheStatements(t *testing.T) {
 	assert.NoFileExists(t, earliest, "the statement that started first was kept")
 	assert.FileExists(t, waited, "a statement that started after one kept was removed")
 }
+
+// A statement that cannot be looked at, a link to nothing here, is ordered as
+// one that cannot be read: first, and removed before any that can.
+func TestThePruneRemovesFirstAStatementItCannotLookAt(t *testing.T) {
+	d, file := pruneDir(t)
+	oldest := file(0)
+	file(1)
+	dangling := filepath.Join(d.Paths.AttestationsDir(), "op_99.json")
+	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone.json"), dangling))
+	pruneStatements(context.Background(), d, domain.Installation{Policy: domain.Policy{RetainAttestations: 2}})
+	_, err := os.Lstat(dangling)
+	assert.ErrorIs(t, err, os.ErrNotExist, "a statement it cannot look at was kept")
+	assert.FileExists(t, oldest, "a statement that can be read was removed ahead of one that cannot")
+}
