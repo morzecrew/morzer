@@ -1,0 +1,363 @@
+# RFC 0075 S1 boots: fedora p2-boot-
+
+### p2-boot-01-shape
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 8.726  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 5.108
+  last before-network step ended  7.644  (systemd's status line on the serial console)
+  network manager starting ...... 8.581  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 8.726  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 636 guest frames (mirror saw 636); first: 1796426727.637408 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-prep.service     exit 28.021  active 28.021  result=success status=0 condition=yes
+  s1demo.boot-probe.service    exit 5.660  active 5.660  result=success status=0 condition=yes
+  network-pre.target reached   6.197
+  NetworkManager.service       starting 6.597  started 6.732
+  docker.service               active 27.934
+  s1demo.service               active 28.051
+  network-online.target        active 27.310
+steps on the serial console (host clock):
+     7.622  S1 probe start up=5.62 enp0s2:down:0x1002:tx=0 routes=0
+     7.641  S1 probe done exit=0 up=5.64 enp0s2:down:0x1002:tx=0 routes=0
+     7.644  [  OK  ] Finished s1demo.boot-probe.service…oot step probe (managed by morzer).
+    29.940  S1 prep start up=27.94 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=187 routes=1
+    29.993  S1 prep docker=29.10.1 up=28.00 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=187 routes=1
+    30.002  S1 prep done exit=0 up=28.01 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=187 routes=1
+    30.006  [  OK  ] Finished s1demo.boot-prep.service …boot step prep (managed by morzer).
+    30.023  S1 product start up=28.03 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=187 routes=1
+    30.032  S1 product done exit=0 up=28.04 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=187 routes=1
+    30.036  [  OK  ] Finished s1demo.service - s1demo (stand-in for the boot job).
+    36.297  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=34.29 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=532 routes=1
+    36.330  S1 probe start up=34.34 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=534 routes=1
+    36.339  S1 probe done exit=0 up=34.34 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=534 routes=1
+    36.366  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=34.37 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=534 routes=1
+    36.383  S1 probe start up=34.39 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=534 routes=1
+    36.394  S1 probe done exit=0 up=34.40 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=534 routes=1
+    36.618  S1 live start up=34.62 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=537 routes=1
+    39.633  S1 live undo SERVICE_RESULT=signal EXIT_CODE=killed EXIT_STATUS=TERM managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=37.64 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=538 routes=1
+    39.659  S1 live start up=37.66 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=541 routes=1
+    59.669  S1 live done exit=0 up=57.67 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=574 routes=1
+    59.828  S1 live undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=57.83 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=574 routes=1
+    60.181  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=58.19 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=579 routes=1
+    60.218  S1 probe start up=58.22 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=581 routes=1
+    60.226  S1 probe done exit=0 up=58.23 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=581 routes=1
+    60.271  S1 probe start up=58.28 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=587 routes=1
+    60.280  S1 probe done exit=0 up=58.29 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=587 routes=1
+    60.658  [  OK  ] Stopped s1demo.service - s1demo (stand-in for the boot job).
+    61.076  S1 prep undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=59.08 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=634 routes=1
+    61.081  [  OK  ] Stopped s1demo.boot-prep.service -…boot step prep (managed by morzer).
+shutdown at the end of this boot (host clock):
+    60.658  [  OK  ] Stopped s1demo.service - s1demo (stand-in for the boot job).
+    61.076  S1 prep undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=59.08 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=634 routes=1
+    61.081  [  OK  ] Stopped s1demo.boot-prep.service -…boot step prep (managed by morzer).
+    61.124  [  OK  ] Stopped target network.target - Network.
+    61.140  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    61.142  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    61.392  [   59.512135] reboot: Restarting system
+    61.392  [   59.512341] reboot: machine restart
+    61.174  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 1
+
+### p2-boot-02-shutdown
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 8.258  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.699
+  last before-network step ended  7.215  (systemd's status line on the serial console)
+  network manager starting ...... 8.136  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 8.258  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 509 guest frames (mirror saw 509); first: 1796426788.178864 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-prep.service     exit 27.731  active 27.731  result=success status=0 condition=yes
+  s1demo.boot-probe.service    exit 5.489  active 5.489  result=success status=0 condition=yes
+  network-pre.target reached   6.121
+  NetworkManager.service       starting 6.410  started 6.534
+  docker.service               active 27.649
+  s1demo.service               active 27.761
+  network-online.target        active 27.042
+steps on the serial console (host clock):
+     7.189  S1 probe start up=5.44 enp0s2:down:0x1002:tx=0 routes=0
+     7.207  S1 probe done exit=0 up=5.47 enp0s2:down:0x1002:tx=0 routes=0
+     7.215  [  OK  ] Finished s1demo.boot-probe.service…oot step probe (managed by morzer).
+    29.393  S1 prep start up=27.66 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=192 routes=1
+    29.443  S1 prep docker=29.10.1 up=27.71 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=192 routes=1
+    29.453  S1 prep done exit=0 up=27.72 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=192 routes=1
+    29.457  [  OK  ] Finished s1demo.boot-prep.service …boot step prep (managed by morzer).
+    29.476  S1 product start up=27.74 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=192 routes=1
+    29.484  S1 product done exit=0 up=27.75 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=192 routes=1
+    29.487  [  OK  ] Finished s1demo.service - s1demo (stand-in for the boot job).
+    31.276  [  OK  ] Stopped s1demo.service - s1demo (stand-in for the boot job).
+    31.719  S1 prep undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=29.98 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=507 routes=1
+    31.741  [  OK  ] Stopped s1demo.boot-prep.service -…boot step prep (managed by morzer).
+    31.873  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,inactive, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=30.14 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=509 routes=1
+    31.879  [  OK  ] Stopped s1demo.boot-probe.service …oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    31.276  [  OK  ] Stopped s1demo.service - s1demo (stand-in for the boot job).
+    31.719  S1 prep undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,active, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=29.98 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=507 routes=1
+    31.741  [  OK  ] Stopped s1demo.boot-prep.service -…boot step prep (managed by morzer).
+    31.785  [  OK  ] Stopped target network.target - Network.
+    31.806  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    31.809  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    31.873  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,inactive, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=30.14 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=509 routes=1
+    31.879  [  OK  ] Stopped s1demo.boot-probe.service …oot step probe (managed by morzer).
+    32.055  [   30.430389] reboot: Restarting system
+    32.056  [   30.430604] reboot: machine restart
+    31.843  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 2
+
+### p2-boot-03-shutdown
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 8.309  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.678
+  last before-network step ended  7.205  (systemd's status line on the serial console)
+  network manager starting ...... 8.159  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 8.309  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 508 guest frames (mirror saw 508); first: 1796426820.249557 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-prep.service     exit 27.979  active 27.979  result=success status=0 condition=yes
+  s1demo.boot-probe.service    exit 5.491  active 5.491  result=success status=0 condition=yes
+  network-pre.target reached   6.146
+  NetworkManager.service       starting 6.445  started 6.590
+  docker.service               active 27.911
+  s1demo.service               active 28.000
+  network-online.target        active 27.094
+steps on the serial console (host clock):
+     7.180  S1 probe start up=5.44 enp0s2:down:0x1002:tx=0 routes=0
+     7.199  S1 probe done exit=0 up=5.47 enp0s2:down:0x1002:tx=0 routes=0
+     7.205  [  OK  ] Finished s1demo.boot-probe.service…oot step probe (managed by morzer).
+    29.641  S1 prep start up=27.92 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=193 routes=1
+    29.683  S1 prep docker=29.10.1 up=27.96 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=193 routes=1
+    29.690  S1 prep done exit=0 up=27.97 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=193 routes=1
+    29.693  [  OK  ] Finished s1demo.boot-prep.service …boot step prep (managed by morzer).
+    29.704  S1 product start up=27.98 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=193 routes=1
+    29.711  S1 product done exit=0 up=27.99 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=193 routes=1
+    29.713  [  OK  ] Finished s1demo.service - s1demo (stand-in for the boot job).
+    31.330  [  OK  ] Stopped s1demo.service - s1demo (stand-in for the boot job).
+    31.331  [  OK  ] Stopped s1demo.boot-prep.service -…boot step prep (managed by morzer).
+    31.850  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,inactive, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=30.11 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=505 routes=1
+    31.864  [  OK  ] Stopped s1demo.boot-probe.service …oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    31.330  [  OK  ] Stopped s1demo.service - s1demo (stand-in for the boot job).
+    31.331  [  OK  ] Stopped s1demo.boot-prep.service -…boot step prep (managed by morzer).
+    31.790  [  OK  ] Stopped target network.target - Network.
+    31.806  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    31.809  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    31.850  S1 probe undo SERVICE_RESULT=success EXIT_CODE=exited EXIT_STATUS=0 managers=inactive,inactive, addr=enp0s2=10.0.2.15/24,docker0=172.17.0.1/16, up=30.11 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=505 routes=1
+    31.864  [  OK  ] Stopped s1demo.boot-probe.service …oot step probe (managed by morzer).
+    32.040  [   30.428467] reboot: Restarting system
+    32.040  [   30.428684] reboot: machine restart
+    31.882  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 1
+
+### p2-boot-04-killswitch
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 8.044  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.508
+  last before-network step ended  7.010  (systemd's status line on the serial console)
+  network manager starting ...... 7.914  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 8.044  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 471 guest frames (mirror saw 471); first: 1796426852.985177 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 5.475  active 5.475  result=success status=0 condition=yes
+  network-pre.target reached   5.997
+  NetworkManager.service       starting 6.378  started 6.505
+  docker.service               active 27.552
+  network-online.target        active 27.090
+steps on the serial console (host clock):
+     6.951  S1 probe start up=5.39 enp0s2:down:0x1002:tx=0 routes=0
+     6.994  S1 probe nft-loaded up=5.45 enp0s2:down:0x1002:tx=0 routes=0
+     7.007  S1 probe done exit=0 up=5.46 enp0s2:down:0x1002:tx=0 routes=0
+     7.010  [  OK  ] Finished s1demo.boot-probe.service…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    31.762  [  OK  ] Stopped target network.target - Network.
+    31.783  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    31.789  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    32.009  [   30.567540] reboot: Restarting system
+    32.009  [   30.567894] reboot: machine restart
+  undo lines at shutdown: 0
+
+### p2-boot-05-stopped
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 7.950  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.448
+  last before-network step ended  -  (systemd's status line on the serial console)
+  network manager starting ...... 7.836  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 7.950  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 498 guest frames (mirror saw 498); first: 1796426884.885005 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit -  active -  result=success status=0 condition=no
+  network-pre.target reached   5.924
+  NetworkManager.service       starting 6.344  started 6.455
+  docker.service               active 27.465
+  network-online.target        active 26.952
+steps on the serial console (host clock):
+shutdown at the end of this boot (host clock):
+    31.664  [  OK  ] Stopped target network.target - Network.
+    31.686  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    31.691  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    31.937  [   30.540147] reboot: Restarting system
+    31.937  [   30.540353] reboot: machine restart
+    31.750  last frame out: out ipv4 proto=2 10.0.2.15>224.0.0.22
+  undo lines at shutdown: 0
+
+### p2-boot-06-slowundo
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 8.135  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.610
+  last before-network step ended  7.100  (systemd's status line on the serial console)
+  network manager starting ...... 8.016  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 8.135  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 502 guest frames (mirror saw 502); first: 1796426917.072541 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 5.421  active -  result=exit-code status=1 condition=yes
+  network-pre.target reached   5.961
+  NetworkManager.service       starting 6.372  started 6.491
+  docker.service               active 27.657
+  network-online.target        active 27.028
+steps on the serial console (host clock):
+     7.047  S1 probe start up=5.39 enp0s2:down:0x1002:tx=0 routes=0
+     7.061  S1 probe done exit=1 up=5.40 enp0s2:down:0x1002:tx=0 routes=0
+     7.091  S1 probe undo SERVICE_RESULT=exit-code EXIT_CODE=exited EXIT_STATUS=1 managers=inactive,inactive, addr= up=5.44 enp0s2:down:0x1002:tx=0 routes=0
+     7.100  [FAILED] Failed to start s1demo.boot-probe.…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    31.752  [  OK  ] Stopped target network.target - Network.
+    31.776  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    31.779  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    32.031  [   30.493045] reboot: Restarting system
+    32.031  [   30.493286] reboot: machine restart
+    31.815  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0
+
+### p2-boot-07-ignoreterm
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 12.074  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.483
+  last before-network step ended  11.990  (systemd's status line on the serial console)
+  network manager starting ...... 11.993  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 12.074  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 516 guest frames (mirror saw 516); first: 1796426952.991529 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 10.397  active -  result=timeout status=15 condition=yes
+  network-pre.target reached   10.418
+  NetworkManager.service       starting 10.420  started 10.499
+  docker.service               active 31.726
+  network-online.target        active 31.037
+steps on the serial console (host clock):
+     6.927  S1 probe start up=5.33 enp0s2:down:0x1002:tx=0 routes=0
+    11.987  S1 probe undo SERVICE_RESULT=timeout EXIT_CODE=killed EXIT_STATUS=TERM managers=inactive,inactive, addr= up=10.41 enp0s2:down:0x1002:tx=0 routes=0
+    11.990  [FAILED] Failed to start s1demo.boot-probe.…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    34.948  [  OK  ] Stopped target network.target - Network.
+    34.970  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    34.972  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    35.228  [   33.747265] reboot: Restarting system
+    35.228  [   33.747433] reboot: machine restart
+    35.013  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0
+
+### p2-boot-08-nowants-nocloud
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 8.018  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.500
+  last before-network step ended  -  (systemd's status line on the serial console)
+  network manager starting ...... 7.889  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 8.018  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 346 guest frames (mirror saw 346); first: 1796426983.955770 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 20.391  active 20.392  result=success status=0 condition=yes
+  network-pre.target reached   -
+  NetworkManager.service       starting 6.323  started 6.447
+  docker.service               active 7.191
+  network-online.target        active 6.611
+steps on the serial console (host clock):
+     6.913  S1 probe start up=5.33 enp0s2:down:0x1002:tx=0 routes=0
+    21.953  S1 probe done exit=0 up=20.36 docker0:down:0x1003:tx=0 enp0s2:up:0x1003:tx=83 routes=1
+shutdown at the end of this boot (host clock):
+    23.360  [  OK  ] Stopped target network.target - Network.
+    23.381  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    23.598  [   22.131710] reboot: Restarting system
+    23.599  [   22.131946] reboot: machine restart
+    23.416  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0
+
+### p2-boot-09-wants-nocloud
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 22.078  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 4.549
+  last before-network step ended  21.986  (systemd's status line on the serial console)
+  network manager starting ...... 21.988  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 22.078  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 692 guest frames (mirror saw 692); first: 1796427022.009879 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 20.407  active 20.407  result=success status=0 condition=yes
+  network-pre.target reached   20.408
+  NetworkManager.service       starting 20.410  started 20.497
+  docker.service               active 21.329
+  network-online.target        active 20.631
+steps on the serial console (host clock):
+     6.950  S1 probe start up=5.35 enp0s2:down:0x1002:tx=0 routes=0
+    21.979  S1 probe done exit=0 up=20.38 enp0s2:down:0x1002:tx=0 routes=0
+    21.986  [  OK  ] Finished s1demo.boot-probe.service…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    42.237  [  OK  ] Stopped target network.target - Network.
+    42.255  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    42.256  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    42.485  [   41.006905] reboot: Restarting system
+    42.485  [   41.007138] reboot: machine restart
+    42.291  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0
+
+### p2-boot-10-initrd
+
+initrd: yes; interface traffic before the switch to the real root: 11 frames out
+host clock (s since QEMU start):
+  first frame out ............... 3.637  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-discover
+  real root reached ............. 4.438
+  last before-network step ended  6.913  (systemd's status line on the serial console)
+  network manager starting ...... 7.859  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 5.036  out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  frames out before the step ended: 17
+filter-dump pcap: 496 guest frames (mirror saw 496); first: 1796427046.550968 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 318: 0.0.0.0.68 > 255
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 5.391  active 5.391  result=success status=0 condition=yes
+  network-pre.target reached   5.935
+  NetworkManager.service       starting 6.339  started 6.459
+  docker.service               active 27.379
+  network-online.target        active 26.900
+steps on the serial console (host clock):
+     6.900  S1 probe start up=5.36 enp0s2:up:0x1003:tx=17 routes=1
+     6.908  S1 probe done exit=0 up=5.38 enp0s2:up:0x1003:tx=17 routes=1
+     6.913  [  OK  ] Finished s1demo.boot-probe.service…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    30.608  [  OK  ] Stopped target network.target - Network.
+    30.629  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    30.631  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    30.870  [   29.445612] reboot: Power down
+    30.687  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0

@@ -1,0 +1,43 @@
+# The kill switch (scenario killswitch, run 2): what the nft output chain counted, and what the capture saw leave
+# The ruleset is guest.sh's killswitch_rules: policy drop, accept loopback and TCP to 10.0.2.2 (the harness's ssh and the seed).
+
+## ubuntu/p2-boot-05-killswitch: nft list table inet s1ks, after boot
+table inet s1ks {
+	chain out {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ip daddr 10.0.2.2 meta l4proto tcp accept
+		udp dport 67 counter packets 0 bytes 0 comment "dhcpv4"
+		udp dport 547 counter packets 0 bytes 0 comment "dhcpv6"
+		udp dport 53 counter packets 2 bytes 146 comment "dns"
+		meta l4proto ipv6-icmp counter packets 8 bytes 544 comment "icmpv6"
+		counter packets 15 bytes 954 comment "everything else dropped"
+	}
+}
+
+## ubuntu/p2-boot-05-killswitch: frames out of the guest by kind (filter-mirror; ports dropped)
+    424 ipv4 tcp to 10.0.2.2 (accepted by the rule)
+      1 ipv4 udp 0.0.0.0>255.255.255.255:67 dhcp-request
+      1 ipv4 udp 0.0.0.0>255.255.255.255:67 dhcp-discover
+      1 arp who-has 10.0.2.15>10.0.2.2
+
+## fedora/p2-boot-04-killswitch: nft list table inet s1ks, after boot
+table inet s1ks {
+	chain out {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ip daddr 10.0.2.2 meta l4proto tcp accept
+		udp dport 67 counter packets 0 bytes 0 comment "dhcpv4"
+		udp dport 547 counter packets 0 bytes 0 comment "dhcpv6"
+		udp dport 53 counter packets 6 bytes 468 comment "dns"
+		meta l4proto ipv6-icmp counter packets 10 bytes 692 comment "icmpv6"
+		counter packets 37 bytes 2352 comment "everything else dropped"
+	}
+}
+
+## fedora/p2-boot-04-killswitch: frames out of the guest by kind (filter-mirror; ports dropped)
+    463 ipv4 tcp to 10.0.2.2 (accepted by the rule)
+      3 arp who-has 10.0.2.15>10.0.2.15
+      3 arp who-has 0.0.0.0>10.0.2.15
+      1 ipv4 udp 0.0.0.0>255.255.255.255:67 dhcp-request
+      1 arp who-has 10.0.2.15>10.0.2.2
