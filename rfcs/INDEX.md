@@ -58,8 +58,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   [0077 — Secret state and recovery keys on hybrid post-quantum age recipients](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
   📝 Proposed together 2026-12-05. The maintainer decisions are `OPEN` rows,
-  each with a lean. Not startable until they are ruled, except 0076's P1, a
-  read-only `doctor` report.
+  each with a lean. Not startable until they are ruled; then 0076's P1, a
+  read-only `doctor` report, needs nothing else and can ship first.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
