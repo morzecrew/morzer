@@ -620,10 +620,10 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 	var (
 		row    domain.FleetRow
 		sealed []byte
+		torn   bool
 	)
 	for read, wait := 1, factsBackoff; ; read, wait = read+1, wait*2 {
-		var torn bool
-		row, sealed, torn, err = d.readFacts(ctx, target, checker, entry.PublicKey, opts)
+		row, sealed, torn, err = d.readFacts(ctx, target, checker, entry.PublicKey, opts, torn)
 		if !torn || read == factsReads {
 			break
 		}
@@ -650,16 +650,21 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 // it, once. torn says the pair does not check out against the row, which is
 // also how a publish part way looks; any other error is final.
 //
+// publishing says the read before this one was torn, so a publish may be
+// under way. It writes the row and then the row's signature, so a row that
+// does not verify is then torn the same way.
+//
 // The digest is checked first. Ciphertext that is not the one the row names
 // is out of step with it, and its signature says nothing either way: the
 // signature read beside it may be the one before or after it. Only the
 // ciphertext the row names, failing its signature, is a signature problem.
 func (d *Deps) readFacts(
 	ctx context.Context, target ports.TargetRef, checker ports.CommentChecker, key string, opts StateFactsOptions,
+	publishing bool,
 ) (row domain.FleetRow, sealed []byte, torn bool, err error) {
 	row, err = d.verifiedRow(ctx, target, opts.Roster, opts.Product, opts.InstallationID)
 	if err != nil {
-		return row, nil, false, err
+		return row, nil, publishing, err
 	}
 	if row.FactsDigest == "" {
 		hint := "its machine sets no sync.recipient, or its release publishes no facts"

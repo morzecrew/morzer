@@ -292,6 +292,90 @@ func TestStateFactsReadsAPairTornByAPublishAsOne(t *testing.T) {
 	}
 }
 
+// heldPuts is a target that keeps what is written to it, for a test to land
+// each write where it chooses.
+type heldPuts struct {
+	ports.ObjectStore
+	held *[]ports.ObjectChange
+}
+
+func (s heldPuts) PutObject(_ context.Context, _ ports.TargetRef, key string, data []byte) error {
+	*s.held = append(*s.held, ports.ObjectChange{Key: key, Data: data})
+	return nil
+}
+
+// The publish a reread waits for writes its row and then the row's signature,
+// so the reread can find that row torn too: it is read again, not refused.
+func TestStateFactsRereadsARowTornByThePublishItWaitsFor(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	f.publishRow(t)
+	f.h.Runtime.OneShotResults["app"] = ports.ExitResult{Stdout: "public_key=NEWER\n"}
+	_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	objects := f.h.Deps.Objects
+	var held []ports.ObjectChange
+	f.h.Deps.Objects = heldPuts{ObjectStore: objects, held: &held}
+	_, err = ops.FleetPublish(ctx, f.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	var order []string
+	for _, w := range held {
+		order = append(order, filepath.Base(w.Key))
+	}
+	require.Equal(t, []string{"facts.age", "facts.age.minisig", domain.FleetFileName, domain.FleetFileName + ".minisig"}, order)
+	land := func(w ports.ObjectChange) {
+		require.NoError(t, os.WriteFile(filepath.Join(f.offsite, filepath.FromSlash(w.Key)), w.Data, 0o644))
+	}
+
+	// The facts land before the first read reaches them, the row before
+	// the second read's row, and its signature before the third's.
+	rowKey, err := domain.FleetKey(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	_, sigKey, err := domain.FactsKeys(f.inst.Product, f.inst.ID)
+	require.NoError(t, err)
+	rows, pairs := 0, 0
+	f.h.Deps.Objects = beforeGet{ObjectStore: objects, hook: func(key string) {
+		switch key {
+		case sigKey:
+			if pairs++; pairs == 1 {
+				land(held[0])
+				land(held[1])
+			}
+		case rowKey:
+			if rows++; rows == 2 {
+				land(held[2])
+			} else if rows == 3 {
+				land(held[3])
+			}
+		}
+	}}
+	var waits []time.Duration
+	f.h.Deps.Sleep = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+	report, err := f.facts(t)
+	require.GreaterOrEqual(t, rows, 2)
+	require.Equal(t, rows-1, pairs, "the second read went past its row, so the row was not torn")
+	require.NoError(t, err, "a row torn by the publish a reread waited for was refused")
+	assert.Equal(t, 3, rows)
+	assert.Equal(t, "public_key=NEWER\n", report.Facts)
+	assert.Equal(t, []time.Duration{100 * time.Millisecond, 200 * time.Millisecond}, waits)
+
+	// A row that does not verify on the first read is refused at once: no
+	// publish is known to be under way.
+	other := signer.New(filepath.Join(t.TempDir(), "other.key"), "other")
+	otherKey, err := other.EnsureKey(ctx)
+	require.NoError(t, err)
+	f.roster.Installations[0].PublicKey = otherKey.Line
+	rows, waits = 0, nil
+	_, err = f.facts(t)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "does not verify against the roster's key")
+	assert.Equal(t, 1, rows, "a row that never verified was read again")
+	assert.Empty(t, waits)
+}
+
 // A refusal that clears on the next read is not reported, and one that holds
 // is reported as the last read found it, after three reads and 300ms of
 // waiting (#561).
