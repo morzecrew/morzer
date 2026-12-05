@@ -70,6 +70,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--component config` alone, still goes stale, and the remedy now says to
   take one by hand rather than to check the timer.
 
+- Backup and restore hooks are told `<PRODUCT>_COMPOSE_PROJECT`, as the hook
+  ABI promises every hook. The backup's own variables replaced the runtime's
+  rather than joining them, so neither hook ever saw it.
+
+- A backup hook's artifact named `database`, as the example bundle and the
+  docs name the dump, is recorded as the `database` component. Only a name
+  containing `db` was, so it was filed as `files`. Backups taken before keep
+  the label they were written with; a restore hands the hook every artifact
+  whichever its label, so they restore as they always did.
+
+- `morzer restore` refuses a backup holding a database or files when the
+  installed release declares no `restore` operation, as after a rollback to
+  an older release, before it stops anything and without journaling a
+  restore. It put back the volumes, skipped the database and reported
+  success. `--component volumes` restores the volumes alone. `--resume` of
+  such a restore that an earlier manager began is refused the same way while
+  it has stopped nothing, and points at a fresh restore.
+
+- `morzer restore --component volumes` no longer runs the release's restore
+  hook, which reloaded the database the operator had left out. The hook runs
+  for a restore that includes `database` or `files`, and the journal says it
+  was skipped otherwise. The hook ABI page documents the variables a backup
+  or restore hook is told, `<PRODUCT>_BACKUP_COMPONENTS` among them, and they
+  take the release's prefix as every other variable does: an installation
+  `init --product` named otherwise got them under its own name.
+
+- `morzer restore` runs the release's migrations once the data is back and
+  before it starts the services, as `apply` does. A backup taken on an older
+  release was restored with a warning that migrations would run after the
+  restore, and none did: the services started over a database at the
+  backup's schema. A restore of a stopped product still leaves it down, and
+  `morzer start` runs them.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine
