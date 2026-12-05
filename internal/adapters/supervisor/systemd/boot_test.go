@@ -217,6 +217,7 @@ func TestABootStepThatCannotBeRenderedIsRefused(t *testing.T) {
 		"a stop marker of two lines": {func(p *ports.UnitParams) { p.BootStopMarker = "/var/lib/demo/stopped\nX=y" }, domain.ErrInternal},
 		"a command with a quote":     {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{"hooks/it's"} }, domain.ErrPreflight},
 		"a command with a backslash": {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{`hooks/a\b`} }, domain.ErrPreflight},
+		"an argument with a NUL":     {func(p *ports.UnitParams) { p.BootSteps[1].Command[2] = "a\x00b" }, domain.ErrPreflight},
 	} {
 		p := bootParams()
 		tc.edit(&p)

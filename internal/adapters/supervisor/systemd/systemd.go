@@ -1626,6 +1626,13 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 				WithHint("the release names a file whose path has a quote, a backslash or a control character; " +
 					"systemd would not load the unit")
 		}
+		// No process's argument can hold a NUL, and a unit file cannot carry
+		// one quoted or escaped.
+		if arg := slices.IndexFunc(step.Command[1:], func(a string) bool { return strings.ContainsRune(a, 0) }); arg >= 0 {
+			return nil, domain.Preflight(nil, "boot step %s's argument %d holds a NUL, which no command's argument can carry",
+				step.Name, arg+1).
+				WithHint("the release declares an argument with a NUL in it; systemd would not load the unit")
+		}
 
 		name := BootStepUnitName(p.Product, step.Name)
 		rendered, err := renderUnit(name, bootStepTemplate, bootStepData{
