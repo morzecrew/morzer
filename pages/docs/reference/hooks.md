@@ -97,6 +97,22 @@ primitive; a runtime without one would have to invent a value, and a hook
 branching on a variable that is always set cannot tell the two situations
 apart.
 
+### What a backup or a restore adds
+
+The backup and restore hooks are told about the backup too:
+
+| Variable | Phase | Meaning |
+| --- | --- | --- |
+| `<PRODUCT>_BACKUP_ID` | `backup`, `restore` | The backup being taken or restored. |
+| `<PRODUCT>_BACKUP_COMPONENTS` | `backup`, `restore` | The components in scope, comma-separated. A backup lists those `backup --component` named, or `database,files,config,export,manifest,volumes` when it named none. A restore lists those the operator named with `--component`, and is empty when they named none, which restores everything. |
+| `<PRODUCT>_BACKUP_REASON` | `backup` | Why it was taken: what `backup --reason` said, `manual` unless it said otherwise, or `pre-update` and `pre-remove` for the backups `update` and `remove` take. |
+| `<PRODUCT>_BACKUP_RELEASE_VERSION` | `restore` | The version of the release that took the backup. |
+
+The restore hook runs only for a restore that includes `database` or `files`,
+so `restore --component volumes` puts back the volumes without it. A hook that
+can restore its database and its files apart reads `BACKUP_COMPONENTS` to tell
+which it was asked for. One that cannot restores both whenever it runs.
+
 ### A migration service
 
 A `runtime-service` migrate step is a container, not a hook, and gets the part

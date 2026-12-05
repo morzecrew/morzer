@@ -196,3 +196,65 @@ func TestTheEngineRefusesToRestoreADatabaseWithNoRestoreHook(t *testing.T) {
 		assert.Equal(t, "written-since-the-backup", h.Runtime.VolumeContents["demo_uploads"], "the %q part wrote a volume", part)
 	}
 }
+
+// `restore --component volumes` ran the restore hook too, which reloaded the
+// database the operator had left out. The hook runs only for a restore that
+// includes the database or the files, and is told which in
+// <PRODUCT>_BACKUP_COMPONENTS; the journal says it was skipped.
+func TestARestoreOfTheVolumesAloneDoesNotRunTheRestoreHook(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
+		probeHook(t, dir, "restore", ".restore-components", `printf '%s' "${DEMO_BACKUP_COMPONENTS-unset}"`)
+	})
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Runtime.VolumeContents["demo_uploads"] = "written-since-the-backup"
+	probe := filepath.Join(h.Paths.DataDir(), ".restore-components")
+
+	result, err := restoreAll(h, inst, ports.ComponentVolumes)
+	require.NoError(t, err)
+	assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"], "the volumes were not restored")
+	_, statErr := os.Stat(probe)
+	assert.True(t, os.IsNotExist(statErr), "the restore hook ran for a restore of the volumes alone")
+	for _, step := range result.Record.Steps {
+		if step.ID == "restore-data" {
+			assert.Equal(t, domain.StepSkipped, step.Status, "the journal says the database was restored")
+		}
+	}
+
+	_, err = restoreAll(h, inst, ports.ComponentFiles)
+	require.NoError(t, err)
+	assert.Equal(t, "files", probed(t, h, ".restore-components"), "the hook was not told what to restore")
+}
+
+// The engine leaves the hook out of a restore of the volumes alone whichever
+// part it is asked for, not only when the lifecycle layer skips the step, and
+// runs it for one that names the database.
+func TestTheEngineRunsTheRestoreHookOnlyForTheDatabaseAndFiles(t *testing.T) {
+	hook := &recordingHooks{}
+	f := newVolumeFixtureWithHook(t, domain.BackupSpec{}, true, hook, nil)
+	ctx := context.Background()
+	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
+	require.NoError(t, err)
+	require.NoError(t, f.runtime.Stop(ctx, ports.RuntimeConfig{}, nil, 0))
+
+	for _, part := range []ports.RestorePart{ports.RestoreEverything, ports.RestoreHook} {
+		require.NoError(t, f.engine.Restore(ctx, ref, ports.RestoreOptions{
+			Components: []ports.Component{ports.ComponentVolumes}, Part: part,
+			IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+		}))
+		assert.Equal(t, 1, hook.ran, "the %q part ran the restore hook for the volumes alone", part)
+	}
+	// With nothing to run, the hook's part decrypts nothing: a key that
+	// cannot be read is never asked for, and the dump never lands in
+	// plaintext beside the backup.
+	require.NoError(t, f.engine.Restore(ctx, ref, ports.RestoreOptions{
+		Components: []ports.Component{ports.ComponentVolumes}, Part: ports.RestoreHook,
+		IdentityFile: filepath.Join(t.TempDir(), "no-such.key"), TargetInstallationID: "inst-volumes",
+	}), "the hook's part decrypted the database for a restore that does not read it")
+	require.NoError(t, f.engine.Restore(ctx, ref, ports.RestoreOptions{
+		Components: []ports.Component{ports.ComponentDatabase}, Part: ports.RestoreHook,
+		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+	}))
+	assert.Equal(t, 2, hook.ran, "the restore hook did not run for the database")
+}

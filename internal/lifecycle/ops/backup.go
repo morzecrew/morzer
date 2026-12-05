@@ -1197,6 +1197,11 @@ func stepRunRestore(
 		// action can put back what was there.
 		RequiresInterventionOnFailure: true,
 		Timeout:                       3 * time.Hour,
+		// Skipped, and journaled so, when the restore leaves out the
+		// database and the files: the engine does not run the hook then.
+		Check: func(ctx context.Context, st *engine.State) (bool, error) {
+			return !ports.SelectsHookData(opts.Components), nil
+		},
 		Execute: func(ctx context.Context, st *engine.State) error {
 			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreHook))
 		},

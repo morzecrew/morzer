@@ -49,6 +49,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restore. It put back the volumes, skipped the database and reported
   success. `--component volumes` restores the volumes alone.
 
+- `morzer restore --component volumes` no longer runs the release's restore
+  hook, which reloaded the database the operator had left out. The hook runs
+  for a restore that includes `database` or `files`, and the journal says it
+  was skipped otherwise. The hook ABI page documents the variables a backup
+  or restore hook is told, `<PRODUCT>_BACKUP_COMPONENTS` among them, and they
+  take the release's prefix as every other variable does: an installation
+  `init --product` named otherwise got them under its own name.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine

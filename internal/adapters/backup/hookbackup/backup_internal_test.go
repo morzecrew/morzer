@@ -278,8 +278,11 @@ func TestBackupHooksReadTheReleasesPrefix(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "sandbox"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one", nil)
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", map[string]string{"BACKUP_COMPONENTS": "volumes"})
 	vars := ports.HookEnvVars(env)
+	if vars["DEMO_BACKUP_COMPONENTS"] != "volumes" {
+		t.Errorf("the backup's own variables are %v, want them under the release's prefix", env.Extra)
+	}
 	if vars["DEMO_PRODUCT"] != "sandbox" {
 		t.Errorf("DEMO_PRODUCT is %q, want the installation's name", vars["DEMO_PRODUCT"])
 	}
