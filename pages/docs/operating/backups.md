@@ -403,7 +403,9 @@ writing, put back the volumes, run the release's restore hook, re-apply the
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
-restored with a warning rather than refused.
+restored with a warning rather than refused. A product stopped with
+`morzer stop` stays stopped: the restore ends with the restore hook, and
+`morzer start` runs the migrations and starts it.
 
 Stopping first is the part that matters. Restored data underneath containers
 still holding stale state in memory is a combination that corrupts quietly.

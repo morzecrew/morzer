@@ -95,7 +95,9 @@ Three things to copy from it:
 3. **It is idempotent.** `apply` is idempotent, so everything it calls has to
    be. Check the current state and do nothing if it already holds. A
    `restore` runs it too, once the data is back and before the services
-   start, to bring a database restored at an older schema forward.
+   start, to bring a database restored at an older schema forward. A
+   restore of a stopped product leaves it stopped, and `morzer start` runs
+   it then.
 
 !!! warning "A migration cannot be undone by the manager"
 
