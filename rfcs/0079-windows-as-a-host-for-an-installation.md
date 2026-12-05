@@ -441,8 +441,14 @@ it repeats (decision 6):
   and settings use, as launchd's are (`launchd.go:775-779`), into calendar
   triggers. A schedule Task Scheduler cannot express is refused by
   `ValidateSchedule`, naming it.
-- **Missed runs** are Task Scheduler's own `StartWhenAvailable`, so no
-  `CatchUp` capability is needed.
+- **Missed runs** are caught up as launchd's are: the boot task runs the
+  supervisor's `CatchUp`, which runs each job whose schedule passed since its
+  stamp, one at a time, once the others are idle (`catchup.go:14-30`).
+  Backup and update both take the deployment lock, and no job waits for it,
+  so two started together would leave one refused with exit 4 until its
+  next run. Tasks therefore do not set `StartWhenAvailable`, which would
+  start every missed task at once. A run missed while the machine slept,
+  rather than was off, waits for its next run.
 - **Output.** Task Scheduler keeps no output. Where each task's output goes
   is §10's question, settled in P3.
 - **Enablement stays the operator's** (RFC 0030): a reconciliation enables
@@ -599,8 +605,9 @@ None is skipped silently (decision 18):
   directory it cannot list.
 - **S4, BitLocker:** `ProtectionStatus` on a protected volume, an
   unprotected one, and Windows Home.
-- **S5, Task Scheduler:** a boot trigger runs before logon as SYSTEM; a
-  missed calendar run starts when available; and a `CTRL_BREAK` reaches a
+- **S5, Task Scheduler:** a boot trigger runs before logon as SYSTEM; the
+  boot task's catch-up runs overdue backup and update jobs one after the
+  other, both succeeding; and a `CTRL_BREAK` reaches a
   console child of a task.
 - **Where a task's output goes.** Task Scheduler keeps none. Each command
   could write its own log under `VarDir\logs` when the supervisor asks it
@@ -616,7 +623,7 @@ None is skipped silently (decision 18):
 | 4 | `OPEN` | **RFC 0032's `owner` on Windows** (#534: "as a SID"). **Lean:** not enforced, as on a Mac (RFC 0055 decision 17), and `doctor`'s `secrets.owner` warns. A uid has no meaning on Windows. The narrowing #534 asks for comes from the declaration's `services` instead (`secret.go:148-151`): a rendered secret is readable by SYSTEM, Administrators and the virtual accounts of the services it names, as RFC 0074 decisions 11 and 22 have it, and by every service of the installation when it names none. An `owner` written as a SID follows when a release needs a reader that is not one of its services. |
 | 5 | `OPEN` | **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`). Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Measured by S4. |
 | 6 | `OPEN` | **Hooks on Windows** (RFC 0074 decision 12, carried here with its lean; #534). **Lean:** in v1 nothing under the hook ABI runs on Windows: `operations` hooks, `command` health checks and preflight checks. A release whose selection would run one there is refused at load. Each of those entries gains an optional `platforms`, the shape RFC 0080 gives a file entry, so a release for several platforms narrows its hooks off Windows. A Windows form (an executable or a PowerShell script, a result file in place of fd 3, a Job Object) follows when a release needs one. Cost: dotdash#457 ships on Windows without its `gateway` and `healthy` hooks, or waits for that form. That is the author's call. |
-| 7 | `OPEN` | **The supervisor** (#534). **Lean:** Task Scheduler, through `schtasks.exe /XML` with no COM binding, each task as SYSTEM in a folder `\Morzer\<installation>\`. The boot job is a boot-trigger task running `apply --startup`. Schedules are translated from systemd expressions as launchd's are, and one that cannot be expressed is refused by `ValidateSchedule`. `StartWhenAvailable` replaces launchd's catch-up. A folder per installation keeps every task name out of reach of another installation's, unlike the `<product>-<suffix>` names (RFC 0074 decision 17). |
+| 7 | `OPEN` | **The supervisor** (#534). **Lean:** Task Scheduler, through `schtasks.exe /XML` with no COM binding, each task as SYSTEM in a folder `\Morzer\<installation>\`. The boot job is a boot-trigger task running `apply --startup`. Schedules are translated from systemd expressions as launchd's are, and one that cannot be expressed is refused by `ValidateSchedule`. Missed runs are caught up at boot from their stamps, one at a time, as launchd's are (`catchup.go:14-30`), not by `StartWhenAvailable`, which would start backup and update together and leave one refused by the deployment lock. A folder per installation keeps every task name out of reach of another installation's, unlike the `<product>-<suffix>` names (RFC 0074 decision 17). |
 | 8 | `OPEN` | **`self-update`** (#534). **Lean:** stage beside the binary, rename the running `morzer.exe` to `morzer.exe.old`, rename the staged one in, and remove `.old` at the next start. Windows allows renaming a running executable but not replacing it (`self_update.go:257-264` renames over it). Measured by S1 while a task holds the binary running. |
 | 9 | `OPEN` | **The archive and the installer** (#534). **Lean:** a zip holding `morzer.exe`, and `install.ps1` from an elevated PowerShell that checks `SHA256SUMS` with `Get-FileHash`, and the minisign signature when `minisign` is present. It installs to Program Files and creates the protected tree first (decision 2). A stock Windows has `Expand-Archive` and no zstd. The format is a runtime dependency of the installer, so it is the one the stock image can open. |
 | 10 | `OPEN` | **Process control.** **Lean:** a Job Object per child, killing its tree when closed. A console child first gets `CTRL_BREAK`, in a process group of its own, and the job is terminated after the grace period. This replaces `Setpgid`, `SIGTERM` and the group sweep (`exec.go:220-307`). The runner of RFC 0074 decision 10 holds its program the same way. Measured by S5. |
