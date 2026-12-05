@@ -1625,6 +1625,12 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 		if err := checkUnitPath("boot step "+step.Name+"'s environment file", step.EnvFile); err != nil {
 			return nil, err
 		}
+		if strings.ContainsAny(step.EnvFile, `*?[\`) {
+			return nil, domain.Preflight(nil, "boot step %s's environment file %q holds a wildcard or a backslash",
+				step.Name, step.EnvFile).
+				WithHint("systemd reads EnvironmentFile= as a wildcard pattern, so the step would load another file " +
+					"or none; place the installation under a path without *, ?, [ or \\")
+		}
 		if len(step.Command) == 0 || !filepath.IsLocal(step.Command[0]) {
 			return nil, domain.Internal(nil, "boot step %s's command %q is not a file of its release",
 				step.Name, step.Command)
