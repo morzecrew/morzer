@@ -46,8 +46,8 @@
   [0074](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md)
   (the native runtime, whose P4 this is, and decisions 2, 10, 11, 12 and 18);
   [0075](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md)
-  (boot steps, Linux only). RFC 0080, platform and runtime values (#528),
-  whose `platforms` entry shape decision 6 reuses. Issues: #534, #535;
+  (boot steps, Linux only). RFC 0080, platform and runtime values (#528,
+  proposed in #553), whose `platforms` entry shape decision 6 reuses. Issues: #534, #535;
   morzecrew/platform-images#223; morzecrew/dotdash#457.
 - **Discussion:** #534, and the PR that proposes this RFC.
 
@@ -425,9 +425,13 @@ builds it with the host (decision 6):
   `operations` hooks, `command` health checks and preflight checks. A release
   whose selection would run one on Windows is refused at load, naming it.
 - **So a release for several platforms can say which a hook is for:** each
-  of those entries gains an optional `platforms`, the shape RFC 0080 gives a
-  file entry. A hook narrowed to `[linux, darwin]` leaves a Windows
-  installation free of it.
+  of those entries gains an optional `platforms`, a list of platform values.
+  It is checked as `requirements.platforms` is today, non-empty, of known
+  values and without duplicates
+  ([`manifest.go:2496-2511`](../internal/domain/manifest.go)), and each
+  value must be one the release runs on (`RunsOn`). It is the list RFC 0080
+  (#553) puts on a file entry. A hook narrowed to `[linux, darwin]` leaves a
+  Windows installation free of it.
 - **A Windows hook form** follows when a release needs one: an executable
   or a PowerShell script, a result file named by `<PRODUCT>_RESULT_FILE` in
   place of fd 3, and a Job Object in place of the group. dotdash#457's
@@ -636,7 +640,7 @@ None is skipped silently (decision 18):
 | 3 | `ASSUMED` | **Modes become ACL templates.** **Lean:** three templates. Private (`0700`, `0600`, `0400`): SYSTEM and Administrators. Shared (`0750`, `0640`): the same, plus read for the installation's service accounts. Public (`0755`, `0644`): the same, plus read and execute for Users. The code keeps writing modes; on Windows a mode names its template, so `ManagedDirs` and every call site keep one meaning, and `CheckMode` compares DACLs. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 4 | `ASSUMED` | **RFC 0032's `owner` on Windows** (#534: "as a SID"). **Lean:** not enforced, as on a Mac (RFC 0055 decision 17), and `doctor`'s `secrets.owner` warns. A uid has no meaning on Windows. The narrowing #534 asks for comes from the declaration's `services` instead (`secret.go:148-151`): a rendered secret is readable by SYSTEM, Administrators and the virtual accounts of the services it names, as RFC 0074 decisions 11 and 22 have it, and by every service of the installation when it names none. An `owner` written as a SID follows when a release needs a reader that is not one of its services. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 5 | `ASSUMED` | **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`). Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Measured by S4. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
-| 6 | `ASSUMED` | **Hooks on Windows** (RFC 0074 decision 12, carried here with its lean; #534). **Lean:** in v1 nothing under the hook ABI runs on Windows: `operations` hooks, `command` health checks and preflight checks. A release whose selection would run one there is refused at load. Each of those entries gains an optional `platforms`, the shape RFC 0080 gives a file entry, so a release for several platforms narrows its hooks off Windows. A Windows form (an executable or a PowerShell script, a result file in place of fd 3, a Job Object) follows when a release needs one. Cost: dotdash#457 ships on Windows without its `gateway` and `healthy` hooks, or waits for that form. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 6 | `ASSUMED` | **Hooks on Windows** (RFC 0074 decision 12, carried here with its lean; #534). **Lean:** in v1 nothing under the hook ABI runs on Windows: `operations` hooks, `command` health checks and preflight checks. A release whose selection would run one there is refused at load. Each of those entries gains an optional `platforms`, the shape RFC 0080 gives a file entry, so a release for several platforms narrows its hooks off Windows. A Windows form (an executable or a PowerShell script, a result file in place of fd 3, a Job Object) follows when a release needs one. Cost: dotdash#457 ships on Windows without its `gateway` and `healthy` hooks, or waits for that form. Was `OPEN`; ruled by the author 2026-12-05: as leaned. *(§5.7 states the shape.)* |
 | 7 | `ASSUMED` | **The supervisor** (#534). **Lean:** Task Scheduler, through `schtasks.exe /XML` with no COM binding, each task as SYSTEM in a folder `\Morzer\<installation>\`. The boot job is a boot-trigger task running `apply --startup`. Schedules are translated from systemd expressions as launchd's are, and one that cannot be expressed is refused by `ValidateSchedule`. Missed runs are caught up at boot from their stamps, one at a time, as launchd's are (`catchup.go:14-30`), not by `StartWhenAvailable`, which would start backup and update together and leave one refused by the deployment lock. A folder per installation keeps every task name out of reach of another installation's, unlike the `<product>-<suffix>` names (RFC 0074 decision 17). Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 8 | `ASSUMED` | **`self-update`** (#534). **Lean:** stage beside the binary, rename the running `morzer.exe` to `morzer.exe.old`, rename the staged one in, and remove `.old` at the next start. Windows allows renaming a running executable but not replacing it (`self_update.go:257-264` renames over it). A failed second rename undoes the first. Power lost between the two leaves no `morzer.exe`, which `install.ps1` repairs. Measured by S1 while a task holds the binary running. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 9 | `ASSUMED` | **The archive and the installer** (#534). **Lean:** a zip holding `morzer.exe`, and `install.ps1` from an elevated PowerShell that checks `SHA256SUMS` with `Get-FileHash`, and the minisign signature when `minisign` is present, warning without it and refusing with `-RequireSignature`, as `install.sh` does (`install.sh:396-450`). It installs to Program Files and creates the protected tree first (decision 2). A stock Windows has `Expand-Archive` and no zstd. The format is a runtime dependency of the installer, so it is the one the stock image can open. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
