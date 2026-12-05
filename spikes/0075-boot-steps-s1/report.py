@@ -177,7 +177,8 @@ def main():
     prefix = sys.argv[2] if len(sys.argv) > 2 else ""
     print("# RFC 0075 S1 boots: %s %s" % (os.path.basename(os.path.normpath(work)), prefix))
     for d in sorted(glob.glob(os.path.join(work, prefix + "*"))):
-        if "boot-" not in os.path.basename(d) or "provision" in d or "-prep" in d:
+        name = os.path.basename(d)
+        if "boot-" not in name or "provision" in name or "-prep" in name:
             continue
         print(boot_report(d))
 
