@@ -730,15 +730,40 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// not read the backup, and one that does is refused at the step
 		// that reads it, as a fresh restore would be.
 		ref = ports.BackupRef{ID: opts.BackupID}
+		// Except a database with no restore hook, from a restore journaled
+		// before the refusal below existed: refused at its step, it is
+		// refused over the data, with the services stopped. Refused here
+		// while the restore has stopped nothing, as a fresh one is, and
+		// pointed at the fresh one, since a resume keeps its components.
+		if stoppedNothing(*prior) {
+			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
+				_, declared := rel.Manifest.Operation(domain.OpRestore)
+				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
+					return Result{}, domain.AsError(err).WithHint(
+						"restore again from the start under a release that declares a `restore` operation, "+
+							"or with `--component volumes` to put back the volumes alone: %s",
+						freshRestoreCommand(*prior, inst.ID))
+				}
+			}
+		}
 	} else if ref, err = d.resolveBackupRef(ctx, opts.BackupID); err != nil {
 		return Result{}, err
-	} else if manifest, err := d.Backup.Inspect(ctx, ref); err == nil && !manifest.HoldsProductData() {
+	} else if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
 		// Nothing of the product's to put back, as for a release that keeps
 		// no data (RFC 0063 decision 10): said before anything stops, not
 		// refused over a restore operation the release never needed. A
 		// backup that cannot be read is left to the verify step.
-		return Result{Summary: fmt.Sprintf(
-			"backup %s holds no product data, so there is nothing to restore", ref.ID)}, nil
+		if !manifest.HoldsProductData() {
+			return Result{Summary: fmt.Sprintf(
+				"backup %s holds no product data, so there is nothing to restore", ref.ID)}, nil
+		}
+		// A database with no restore hook to put it back, refused here and
+		// not in a step: before anything stops, and before the journal
+		// records a restore that never began.
+		_, declared := rel.Manifest.Operation(domain.OpRestore)
+		if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
+			return Result{}, err
+		}
 	}
 
 	opID := d.newOpID()
@@ -988,6 +1013,18 @@ func (d *Deps) refuseStaleRestore(
 	return nil
 }
 
+// stoppedNothing reports whether a restore went no further than reading the
+// backup. Named by the steps that only read, so a step this manager does not
+// know counts as having changed something.
+func stoppedNothing(rec domain.OperationRecord) bool {
+	for _, step := range rec.Steps {
+		if step.ID != "verify-backup" && step.ID != "check-compatibility" && step.Status != domain.StepPending {
+			return false
+		}
+	}
+	return true
+}
+
 // servicesLeftStopped reports whether the stop succeeded and nothing has since
 // tried to bring the product back.
 //
@@ -1188,6 +1225,11 @@ func stepRunRestore(
 		// action can put back what was there.
 		RequiresInterventionOnFailure: true,
 		Timeout:                       3 * time.Hour,
+		// Skipped, and journaled so, when the restore leaves out the
+		// database and the files: the engine does not run the hook then.
+		Check: func(ctx context.Context, st *engine.State) (bool, error) {
+			return !ports.SelectsHookData(opts.Components), nil
+		},
 		Execute: func(ctx context.Context, st *engine.State) error {
 			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreHook))
 		},
@@ -1209,20 +1251,32 @@ func restorePart(inst domain.Installation, opts RestoreOptions, part ports.Resto
 	}
 }
 
-// stepReapply reconverges the release over the restored data.
+// stepReapply reconverges the release over the restored data: its migrations,
+// then its services, in the order apply runs them.
+//
+// The migrations are what make an older backup a recovery the compatibility
+// check lets through: a database restored at the schema of the release that
+// took it is brought forward to this one's before anything runs against it.
+// It used to start the services alone, under a warning that migrations would
+// run. Every migrate step is safe to repeat, since every apply runs it, so a
+// backup already at this schema costs a step with nothing to do.
 func stepReapply(d *Deps, inst domain.Installation, rel domain.Release) engine.Step {
+	migrate := stepMigrate(d, inst, rel, Options{})
 	return engine.Step{
 		ID:          "reapply-release",
 		Description: "re-apply the release",
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,
-		Timeout:     30 * time.Minute,
+		Timeout:     30*time.Minute + migrate.Timeout,
 		Execute: func(ctx context.Context, st *engine.State) error {
 			cfg, err := engine.GetTyped[ports.RuntimeConfig](st, engine.KeyRuntimeConfig)
 			if err != nil {
 				if cfg, err = d.runtimeConfig(rel, inst, nil); err != nil {
 					return err
 				}
+			}
+			if err := migrate.Execute(ctx, st); err != nil {
+				return err
 			}
 			return d.up(ctx, cfg, ports.UpOptions{
 				Wait:          true,

@@ -93,7 +93,11 @@ Three things to copy from it:
 2. **It exits 2 when the schema is already current**, so a re-`apply` says
    "nothing to run" instead of claiming a migration.
 3. **It is idempotent.** `apply` is idempotent, so everything it calls has to
-   be. Check the current state and do nothing if it already holds.
+   be. Check the current state and do nothing if it already holds. A
+   `restore` runs it too, once the data is back and before the services
+   start, to bring a database restored at an older schema forward. A
+   restore of a stopped product leaves it stopped, and `morzer start` runs
+   it then.
 
 !!! warning "A migration cannot be undone by the manager"
 
@@ -160,8 +164,9 @@ render — rather than something that is true whenever the process started.
 
 ## Timeouts and signals
 
-Timeouts come from your manifest. On expiry the manager sends `SIGTERM` to the
-**process group**, then `SIGKILL`.
+Timeouts come from your manifest, and default to `10m`, a backup's and a
+restore's too: declare a longer one for a dump that needs it. On expiry the
+manager sends `SIGTERM` to the **process group**, then `SIGKILL`.
 
 The group, not the process, and that matters to you: a shell script has almost
 certainly started children, and signalling only the shell would leave them
