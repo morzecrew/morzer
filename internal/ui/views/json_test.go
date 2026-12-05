@@ -156,6 +156,18 @@ func TestVerboseIsInvisibleToJSON(t *testing.T) {
 	require.JSONEq(t, string(plain), string(wrapped))
 }
 
+// TestDescribedConfigIsInvisibleToJSON: `config list --describe` is a second
+// view of the same report, embedded as Verbose embeds it, so `--json` is the
+// same document whether or not it was asked for.
+func TestDescribedConfigIsInvisibleToJSON(t *testing.T) {
+	plain, err := json.Marshal(configReport())
+	require.NoError(t, err)
+	wrapped, err := json.Marshal(views.DescribedConfig{ConfigReport: configReport()})
+	require.NoError(t, err)
+
+	require.JSONEq(t, string(plain), string(wrapped))
+}
+
 // TestTheListingIsOneArrayWhicheverViewDrewIt.
 //
 // `--status` selects a second view of the same listing, the way `--verbose`
