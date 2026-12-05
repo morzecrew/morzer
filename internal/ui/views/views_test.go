@@ -228,6 +228,24 @@ func TestTheConfigViewShowsPendingValuesApart(t *testing.T) {
 	}
 }
 
+// A value recorded for a parameter the release no longer declares is reported
+// beneath the table, with the command that clears it, rather than hidden.
+func TestTheConfigViewReportsStaleValues(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	report := configReport()
+	report.Stale = []string{"legacy_flag", "old_mode"}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		t.Run(string(mode), func(t *testing.T) {
+			var b bytes.Buffer
+			require.NoError(t, ui.Render(&b, mode, theme.New(false, false), report))
+			out := flatten(b.String())
+			require.Contains(t, out, "recorded but no longer declared: legacy_flag, old_mode")
+			require.Contains(t, out, "clear with: morzer config unset legacy_flag old_mode")
+		})
+	}
+}
+
 // A value a release or an operator chose is shown as what it holds, so an
 // escape sequence in it is printed, not obeyed by the terminal.
 func TestTheConfigViewQuotesWhatATerminalWouldObey(t *testing.T) {
