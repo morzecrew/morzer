@@ -611,4 +611,25 @@ func TestASignatureIsReadNoFurtherThanTheBound(t *testing.T) {
 		assert.Contains(t, err.Error(), "cannot read the signature at "+path)
 		assert.Contains(t, err.Error(), "is a directory")
 	})
+
+	t.Run("a file that is not minisign output", func(t *testing.T) {
+		path, err := verifyAt(t, func(path string) {
+			require.NoError(t, os.WriteFile(path, []byte("not a signature\n"), 0o644))
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot read the signature at "+path)
+		assert.NotContains(t, err.Error(), "does not verify", "a malformed file is not a wrong key")
+	})
+
+	t.Run("a file this user may not read", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads a file whatever its mode")
+		}
+		path, err := verifyAt(t, func(path string) {
+			require.NoError(t, os.WriteFile(path, []byte("x"), 0o000))
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot read the signature at "+path)
+		assert.Contains(t, err.Error(), "permission denied")
+	})
 }
