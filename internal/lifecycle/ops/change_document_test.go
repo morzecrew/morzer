@@ -183,6 +183,12 @@ func TestADesiredStateEnvelopeMayStateTheFleetSchema(t *testing.T) {
 	_, _, err = ops.ParseDesiredStateBody([]byte("fleet_schema: 7\n"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"fleet_schema" is not a section of a change document`)
+
+	// A value no int32 holds is refused, so no platform's int can cut it
+	// down to a schema nobody stated: 4294967302 is 6 in 32 bits.
+	env, _, err = ops.ParseDesiredState([]byte(envelope + "fleet_schema: 4294967302\n"))
+	require.Error(t, err, "read as %d", env.FleetSchema)
+	assert.Contains(t, err.Error(), `fleet_schema "4294967302"`)
 }
 
 // A document names its release with exactly one of a version or a hold (RFC

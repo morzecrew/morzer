@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -343,9 +344,14 @@ func readEnvelope(env *DesiredStateEnvelope, key string, node ast.Node) error {
 		if err != nil || n <= 0 || strings.TrimLeft(text, "0123456789") != "" {
 			return lineError(node, "%s %q is not a positive whole number", key, text)
 		}
-		if key == "serial" {
+		switch {
+		case key == "serial":
 			env.Serial = n
-		} else {
+		case n > math.MaxInt32:
+			// Past any schema, and past what an int holds on every
+			// platform, so the conversion below is exact.
+			return lineError(node, "%s %q is past any fleet row schema", key, text)
+		default:
 			env.FleetSchema = int(n)
 		}
 	case "issued_at", "expires_at":
