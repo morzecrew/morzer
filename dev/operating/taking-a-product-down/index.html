@@ -2490,7 +2490,7 @@ finishes it, and the next boot leaves the product alone either way.</p>
 </tr>
 <tr>
 <td><code>doctor</code></td>
-<td><code>runtime.services</code> reports the stop as information, however long ago it was, and the health endpoints are not probed. A Docker daemon that cannot be reached still fails, because <code>start</code> needs it. <code>backup.freshness</code>, and <code>status</code>, stop calling the newest backup old once one was taken at or after the stop; until then they warn as usual, and a <code>morzer backup</code> settles it.</td>
+<td><code>runtime.services</code> reports the stop as information, however long ago it was, and the health endpoints are not probed. A Docker daemon that cannot be reached still fails, because <code>start</code> needs it. <code>backup.freshness</code>, and <code>status</code>, stop calling the newest backup old once one holding the product's data was taken at or after the stop; until then they warn as usual, and a <code>morzer backup</code> settles it.</td>
 </tr>
 <tr>
 <td><code>ls</code></td>
