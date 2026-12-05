@@ -17,6 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is there but cannot be read as unreadable, a problem, where it said
   unsigned.
 
+### Fixed
+
+- The scheduled backup is skipped while a product is stopped with
+  `morzer stop` on a machine whose backup unit was written before 0.11.0.
+  That unit runs `backup` without `--unattended`, nothing rewrites it, and the
+  run was taken for an operator's, so a stopped product got an identical
+  backup every night, which retention then counted against older ones. The
+  run is now told by the systemd unit it runs in as well. `morzer backup`
+  from a shell still runs while stopped.
+
+- `doctor`'s `backup.freshness` and `status` no longer call a stopped
+  product's newest backup old when it was taken at or after the stop: the
+  timer skips a stopped product, and nothing it captures has run since. A
+  backup from before the stop still goes stale, and the remedy now says to
+  take one by hand rather than to check the timer.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine

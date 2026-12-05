@@ -58,6 +58,13 @@ type BackupOptions struct {
 // Backup coordinates a backup of the database, files, configuration, the
 // encrypted secret state and the release manifest.
 func Backup(ctx context.Context, d *Deps, opts BackupOptions) (Result, error) {
+	// The timer's run is told by the unit it runs in as well as by its flag.
+	// A unit written before `--unattended` existed runs `backup` bare and is
+	// never rewritten, so taken for an operator's it backed up a stopped
+	// product every night.
+	if u, ok := d.Supervisor.(ports.BackupUnit); ok && !opts.Unattended {
+		opts.Unattended = u.RunsAsBackupUnit(d.Paths.Product)
+	}
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		if opts.Unattended {
