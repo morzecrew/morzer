@@ -60,11 +60,25 @@ def mono(d, key):
 
 def pcap_out(path):
     if not os.path.exists(path):
-        return None, None
+        return None, None, []
     r = subprocess.run(["tcpdump", "-r", path, "-nn", "-e", "-tt", "ether", "src", GUEST_MAC],
                        capture_output=True, text=True)
     lines = r.stdout.splitlines()
-    return len(lines), (lines[0] if lines else "")
+    return len(lines), (lines[0] if lines else ""), [float(x.split(" ", 1)[0]) for x in lines]
+
+
+def read_delay(out, pcap_t, lo, hi):
+    """The most the harness read a mirrored frame late, for frames in [lo, hi].
+
+    QEMU stamps the dump as the frame passes; the harness stamps the mirror when
+    it reads it. Their difference, less its smallest value in the boot, is how
+    late the read came, so it bounds the error of any interval timed against a
+    frame."""
+    if not pcap_t or len(pcap_t) != len(out):
+        return None
+    d = [e[0] - t for e, t in zip(out, pcap_t)]
+    low = min(d)
+    return max((x - low for x, e in zip(d, out) if lo <= e[0] <= hi), default=0.0)
 
 
 def fmt(t):
@@ -110,7 +124,10 @@ def boot_report(d):
     out_root = first(out, lambda e: True, after=root_t)
     before_done = sum(1 for e in out if bn_done is not None and e[0] < bn_done)
     before_root = sum(1 for e in out if switch and e[0] < root_t)
-    n_pcap, pcap_first = pcap_out(os.path.join(d, "boot.pcap"))
+    n_pcap, pcap_first, pcap_t = pcap_out(os.path.join(d, "boot.pcap"))
+    delay = (read_delay(out, pcap_t, 0, float("inf")),
+             read_delay(out, pcap_t, root_t, mgr[0] + 1 if mgr else root_t),
+             read_delay(out, pcap_t, shut_t, float("inf")))
 
     lines = ["", "### " + name, ""]
     lines.append("initrd: %s; interface traffic before the switch to the real root: %d frames out"
@@ -129,6 +146,9 @@ def boot_report(d):
     lines.append("  frames out before the step ended: %d" % before_done)
     lines.append("filter-dump pcap: %s guest frames (mirror saw %d); first: %s" % (
         n_pcap, len(out), (pcap_first or "")[:110]))
+    lines[-1] += "; mirror read late by at most %s ms (%s ms from the real root to 1 s after" \
+        " the manager started, %s ms from the shutdown on)" % tuple(
+            "-" if x is None else "%.1f" % (x * 1000) for x in delay)
 
     if u:
         steps = sorted(k for k in u if k.startswith("s1demo.boot-"))

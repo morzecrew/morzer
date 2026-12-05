@@ -10,7 +10,7 @@ host clock (s since QEMU start):
   network manager starting ...... 25.190  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 25.260  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
-filter-dump pcap: 525 guest frames (mirror saw 525); first: 1796427238.201026 52:54:00:12:34:56 > 33:33:00:00:00:16, ethertype IPv6 (0x86dd), length 90: :: > ff02::16: HB
+filter-dump pcap: 525 guest frames (mirror saw 525); first: 1796427238.201026 52:54:00:12:34:56 > 33:33:00:00:00:16, ethertype IPv6 (0x86dd), length 90: :: > ff02::16: HB; mirror read late by at most 0.6 ms (0.1 ms from the real root to 1 s after the manager started, 0.0 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 4.440  active -  result=exit-code status=1 condition=yes
   network-pre.target reached   24.481
@@ -40,7 +40,7 @@ host clock (s since QEMU start):
   network manager starting ...... 100.518  Starting systemd-networkd.service - Network Management...
   first frame out in real root .. 100.601  out ipv6 icmp6 mldv2-report ::>ff02::16
   frames out before the step ended: 0
-filter-dump pcap: 521 guest frames (mirror saw 521); first: 1796427367.528450 52:54:00:12:34:56 > 33:33:00:00:00:16, ethertype IPv6 (0x86dd), length 90: :: > ff02::16: HB
+filter-dump pcap: 521 guest frames (mirror saw 521); first: 1796427367.528450 52:54:00:12:34:56 > 33:33:00:00:00:16, ethertype IPv6 (0x86dd), length 90: :: > ff02::16: HB; mirror read late by at most 0.2 ms (0.1 ms from the real root to 1 s after the manager started, 0.0 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 99.724  active -  result=timeout status=9 condition=yes
   network-pre.target reached   99.761

@@ -10,7 +10,7 @@ host clock (s since QEMU start):
   network manager starting ...... 8.581  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.726  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 636 guest frames (mirror saw 636); first: 1796426727.637408 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 636 guest frames (mirror saw 636); first: 1796426727.637408 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 3.7 ms (0.1 ms from the real root to 1 s after the manager started, 0.0 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-prep.service     exit 28.021  active 28.021  result=success status=0 condition=yes
   s1demo.boot-probe.service    exit 5.660  active 5.660  result=success status=0 condition=yes
@@ -71,7 +71,7 @@ host clock (s since QEMU start):
   network manager starting ...... 8.136  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.258  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 509 guest frames (mirror saw 509); first: 1796426788.178864 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 509 guest frames (mirror saw 509); first: 1796426788.178864 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.2 ms (0.2 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-prep.service     exit 27.731  active 27.731  result=success status=0 condition=yes
   s1demo.boot-probe.service    exit 5.489  active 5.489  result=success status=0 condition=yes
@@ -120,7 +120,7 @@ host clock (s since QEMU start):
   network manager starting ...... 8.159  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.309  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 508 guest frames (mirror saw 508); first: 1796426820.249557 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 508 guest frames (mirror saw 508); first: 1796426820.249557 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.3 ms (0.3 ms from the real root to 1 s after the manager started, 0.0 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-prep.service     exit 27.979  active 27.979  result=success status=0 condition=yes
   s1demo.boot-probe.service    exit 5.491  active 5.491  result=success status=0 condition=yes
@@ -167,7 +167,7 @@ host clock (s since QEMU start):
   network manager starting ...... 7.914  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.044  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 471 guest frames (mirror saw 471); first: 1796426852.985177 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 471 guest frames (mirror saw 471); first: 1796426852.985177 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.4 ms (0.1 ms from the real root to 1 s after the manager started, 0.0 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 5.475  active 5.475  result=success status=0 condition=yes
   network-pre.target reached   5.997
@@ -197,7 +197,7 @@ host clock (s since QEMU start):
   network manager starting ...... 7.836  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 7.950  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 498 guest frames (mirror saw 498); first: 1796426884.885005 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 498 guest frames (mirror saw 498); first: 1796426884.885005 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.2 ms (0.1 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit -  active -  result=success status=0 condition=no
   network-pre.target reached   5.924
@@ -224,7 +224,7 @@ host clock (s since QEMU start):
   network manager starting ...... 8.016  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.135  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 502 guest frames (mirror saw 502); first: 1796426917.072541 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 502 guest frames (mirror saw 502); first: 1796426917.072541 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 2.1 ms (2.1 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 5.421  active -  result=exit-code status=1 condition=yes
   network-pre.target reached   5.961
@@ -255,7 +255,7 @@ host clock (s since QEMU start):
   network manager starting ...... 11.993  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 12.074  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 516 guest frames (mirror saw 516); first: 1796426952.991529 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 516 guest frames (mirror saw 516); first: 1796426952.991529 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.3 ms (0.2 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 10.397  active -  result=timeout status=15 condition=yes
   network-pre.target reached   10.418
@@ -285,7 +285,7 @@ host clock (s since QEMU start):
   network manager starting ...... 7.889  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 8.018  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 83
-filter-dump pcap: 346 guest frames (mirror saw 346); first: 1796426983.955770 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 346 guest frames (mirror saw 346); first: 1796426983.955770 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.3 ms (0.1 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 20.391  active 20.392  result=success status=0 condition=yes
   network-pre.target reached   -
@@ -313,7 +313,7 @@ host clock (s since QEMU start):
   network manager starting ...... 21.988  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 22.078  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
   frames out before the step ended: 0
-filter-dump pcap: 692 guest frames (mirror saw 692); first: 1796427022.009879 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255
+filter-dump pcap: 692 guest frames (mirror saw 692); first: 1796427022.009879 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 34.3 ms (0.1 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 20.407  active 20.407  result=success status=0 condition=yes
   network-pre.target reached   20.408
@@ -343,7 +343,7 @@ host clock (s since QEMU start):
   network manager starting ...... 7.859  Starting NetworkManager.service - Network Manager...
   first frame out in real root .. 5.740  out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
   frames out before the step ended: 17
-filter-dump pcap: 496 guest frames (mirror saw 496); first: 1796427046.550968 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 318: 0.0.0.0.68 > 255
+filter-dump pcap: 496 guest frames (mirror saw 496); first: 1796427046.550968 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 318: 0.0.0.0.68 > 255; mirror read late by at most 0.3 ms (0.1 ms from the real root to 1 s after the manager started, 0.0 ms from the shutdown on)
 guest clock (s since kernel start, systemctl show):
   s1demo.boot-probe.service    exit 5.391  active 5.391  result=success status=0 condition=yes
   network-pre.target reached   5.935

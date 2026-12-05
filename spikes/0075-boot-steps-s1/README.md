@@ -70,8 +70,14 @@ Each boot is measured in three ways, so that the order is shown more than once.
 3. **A packet capture, from outside the guest.** QEMU's `filter-dump` writes the
    same netdev to a pcap. Its timestamps come from QEMU's virtual clock plus the
    start time in whole seconds, so they cannot be lined up with the serial
-   console. The pcap is used for two checks: its count of guest frames, and its
-   first frame. In all 50 boots both match the mirror. The pcaps are not
+   console. The pcap is used for three checks: its count of guest frames, its
+   first frame, and how late the harness read each mirrored frame. QEMU stamps
+   the dump as the frame passes, so the mirror's time minus the dump's, less
+   its smallest value in the boot, is the read's delay. In all 50 boots the
+   count and the first frame match the mirror. The delay was at most 3.3 ms
+   from the real root to 1 s after the network manager started, and 2.6 ms
+   from the shutdown on; the worst anywhere was 43 ms. The serial console has
+   no second record to check its reads against. The pcaps are not
    committed; [`report.py`](report.py) prints a one-line summary of each.
 
 The step's command, [`guest/boot-probe`](guest/boot-probe), prints a line when
