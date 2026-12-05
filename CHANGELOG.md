@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-05
+
+`morzer tui` opens a console that observes every installation on the machine
+and, after showing a command's own dry run, hands it the terminal for a
+backup, a restart, an update or a rollback. A private git repository can
+carry an authority's documents and a machine's fleet row, read on each tick
+only when its ref moved, and a document can set how often its machine syncs
+and reports, within bounds the machine's operator sets. The fleet row can be
+published every so often rather than on a calendar, a proxy can be reached
+over TLS, `backup target set` changes a target's proxies in place, and
+`secret edit` creates a secret the release declares. A change to a Compose
+network's options is applied on Compose 5.7 too, `sync status` and `sync now`
+print no terminal controls and keep each value on its line, and a table in a
+pipe carries every cell whole.
+
+Installation state moves to schema 27, so a 0.21 manager refuses a machine
+0.22.0 has run on, and fleet rows move to schema 7, so upgrade the manager you
+read the fleet with first: a 0.21 `fleet ls` shows a 0.22.0 machine's row as
+written by a newer manager, and a 0.21 `state publish` refuses that machine.
+Operators may notice:
+
+- A document's `sync` and `fleet` sections act only where the machine's
+  operator set `sync.allow_intervals` to `bounded`; `off`, the default,
+  refuses them as `not-allowed` and applies the rest. Each value is held to
+  the operator's bounds: `1m` to `1h` unless set, `10s` to `10m` for
+  `sync.hint_interval`.
+
+- A manager before 0.22.0 refuses a document carrying either section whole,
+  as `invalid`, and `state publish` will not send one to a machine whose row
+  is older than schema 7, so upgrade a machine before its document sets its
+  intervals.
+
+- A git `sync.target` takes the machine's row and facts in place of its
+  backup targets, so an authority reads that machine's row from the
+  repository from then on. The last row it published to a bucket stays there
+  and goes stale.
+
+- A table written to a pipe or a file carries every cell whole, where a cell
+  over 100 characters was cut to its first 97 and `...`, so a script reading
+  one can meet longer lines. `COLUMNS` in the environment still cuts it to
+  fit.
+
+- `sync status` and `sync now` drop terminal control sequences and print a
+  message of several lines as one, and `sync status` prints a `hint every:`
+  line beneath `interval:` while `sync.hint` is set.
+
+- `sync status --json` carries `allow_intervals` and `intervals_in_force`, and
+  `intervals` and `units_pending` when there is something in them.
+  `sync now --json` can carry `intervals`, and fleet rows `fleet_interval` and
+  the `sync` block's `hint_interval` and `intervals`.
+
+- On Compose 5.7, a change to a network's options re-creates every service on
+  that network, as it does on earlier Compose. An earlier manager reported
+  such a change as done and left the network with its old options, which
+  `docker network inspect` shows.
+
 ### Added
 
 - `morzer tui` opens a console that lists every installation on the machine
@@ -14,42 +70,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read again on its own and marked with when it was read. It observes and
   never acts: it takes no lock, writes nothing and shows no secret. It needs
   an interactive terminal (RFC 0073).
+
 - The console also shows the selected installation's services, configuration
   and sync, and its logs and `doctor` when asked for, with `r` on their panel.
   Its `doctor` leaves out the checks that reach the release source, a backup
   target, the object store or the manager feed, and names them; its logs are
   scrubbed, and not shown when they cannot be (RFC 0073 P2).
+
 - The console can run a backup, a restart, an update to a release the
   installation holds or a rollback to one it kept: `a` shows the command's own
   dry run, and `y` hands the terminal to the command, run as typed, with no
   override flag (RFC 0073 P3).
+
 - The console shows the fleet's rows on the selected installation's targets
   when asked for, with `r` on panel `0`: `fleet ls`'s view, verified against
   the roster `morzer tui --expect` names. A row that is missing, fails
   verification or will not parse shows no health, a stale row is marked
   stale beside the health it last reported, and without a roster the panel
   says that no row is authenticated (RFC 0073 P4).
+
 - `sync.target` can name a private git repository, `git+https://` or
   `git+ssh://`. It carries the authority's documents and the machine's row and
   facts, one ref each, and a tick reads only a ref that moved, so
   `sync.interval` may be `10s`. A git target never holds backups.
+
 - An authority's desired-state document can set how often its machine lists
   the sync target, reads its hint and publishes its fleet row, with `sync` and
   `fleet` sections, where the machine's operator set
-  `sync.allow_intervals=bounded`. Each value is held within bounds the operator
-  sets, `sync.interval_min` and `_max` and their like, and the machine's own
-  intervals are back once the document expires or the operator turns the
-  switch off. `sync status` prints each interval in force and where it came
-  from, and fleet rows move to schema 7 for `fleet_interval`, the `sync`
+  `sync.allow_intervals=bounded`. Each value is held within bounds the
+  operator sets, `sync.interval_min` and `_max` and their like, and the
+  machine's own intervals are back once the document expires or the operator
+  turns the switch off. `sync status` prints each interval in force and where
+  it came from, and the fleet row carries `fleet_interval` and the `sync`
   block's `hint_interval` and `intervals`. `state publish` refuses to send
-  either section to a machine whose row is older than schema 7, since its
-  manager would refuse the whole document.
+  either section to a machine whose row is from a manager before 0.22.0,
+  since that manager would refuse the whole document.
+
 - `fleet.interval` publishes the fleet row every so often, rather than on the
   `fleet.schedule` calendar; a machine runs one or the other.
+
 - A proxy may be `https://`: morzer opens TLS to the proxy itself and sends
   the CONNECT and the proxy's login inside it, so neither crosses the network
   readable. It is verified against the system's roots, and one whose TLS
   fails is passed over for the next proxy.
+
 - `backup target set <url>` changes the proxies of a backup target you already
   have, with `--proxy` and `--proxy-credentials` as `add` takes them, or
   `--no-proxy` to drop them. The target answers through the new route
@@ -64,7 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first `apply`. Left empty, nothing is created. A name the release does not
   declare is still refused, and the hint says `secret set` takes a piped
   multi-line value.
-  
+
 ### Fixed
 
 - The help and docs for `morzer shell` now say that under `sudo` it is root's
@@ -74,39 +138,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your `SHELL` names where your sudo policy allows it, at a cost the docs
   spell out: root then runs your rc files, with any `PATH` they set, and uses
   your Docker configuration. The command itself is unchanged.
+
 - A change to a Compose network's options re-creates every service on it on
   Compose 5.7 too, even while a service sharing no network with it cannot
   start, on an external volume that does not exist, say. Compose 5.7 leaves a
   network as it was while a service the start does not name is still on it,
   so before, the change reported success and the network kept its old
   options.
+
 - On a terminal too narrow for the `published` column, `fleet ls` and the
   console's fleet panel put `(stale)` at the head of a stale row's health. The
   mark lived in that column alone, so a stale row lost it with the column and
   read as current. Wide output is unchanged, and so is output to a pipe.
+
 - `sync status` drops terminal control sequences from what it prints, as the
   console already did, and keeps each value on its line. A refusal's text
   quotes a document's value or a remote's or git's error, so before, an escape
   sequence in it could retitle the terminal, clear the screen or overwrite the
   line, and a newline could print a line that read as the command's. A message
   of several lines now prints as one. `--json` is unchanged.
+
 - In the console, `a` inside an open action acts only after a review that
   failed, where the action's lines name it, and reviews again. Anywhere else
   it does nothing; before, it opened the action again from its menu, so a
   stray key threw away a review that had passed (RFC 0073 P3).
+
 - `sync now` drops terminal control sequences from the line it prints when it
-  is done, as `sync status` does. A refusal names what the document named, so
-  before, an escape sequence in a name could retitle the terminal, clear the
-  screen or overwrite the line. `--json` is unchanged.
+  is done, as `sync status` does, and keeps it to one line. A refusal names
+  what the document named, so before, an escape sequence in a name could
+  retitle the terminal, clear the screen or overwrite the line, and a newline
+  could print a line of its own beneath it. `--json` is unchanged.
+
 - A table written to a pipe or a file carries every cell whole. A cell longer
   than 100 characters, such as the problem `fleet ls` reports for a row, was
   cut there to its first 97 and `...`, so a script reading the table got part
   of the error. On a terminal, or with `COLUMNS` set, a long cell is still cut
   to fit.
-  is done, as `sync status` does, and keeps it to one line. A refusal names
-  what the document named, so before, an escape sequence in a name could
-  retitle the terminal, clear the screen or overwrite the line, and a newline
-  could print a line of its own beneath it. `--json` is unchanged.
 
 ## [0.21.0] - 2026-12-02
 
@@ -2149,7 +2216,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.21.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/morzecrew/morzer/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/morzecrew/morzer/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/morzecrew/morzer/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/morzecrew/morzer/compare/v0.19.0...v0.19.1
