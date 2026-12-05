@@ -52,8 +52,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
 - **[0074 — A native service runtime: launchd on macOS and SCM on Windows](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md).**
   📝 Proposed 2026-12-04, with decisions 1–6 agreed by the author the same
   day on #529, and the rest ruled as leaned on 2026-12-05 except decision 12,
-  which RFC 0079 carries. P1 (#532) can start. P2 (#533) waits for RFC 0080
-  (#528), P3 (#529) for both, and Windows for RFC 0079 (#534).
+  which RFC 0079 carries. P1 (#532) can start. P2 (#533) waits for RFC 0080's
+  P1 (#528), P3 (#529) for both, and Windows for RFC 0079 (#534).
 - **[0075 — Boot steps a release declares, run at a named stage of host boot](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md).**
   📝 Proposed 2026-12-05 for #545, with decisions 1–14 `OPEN`, each with a
   lean. P1 waits for the rulings and for spike S1, a measurement on a real

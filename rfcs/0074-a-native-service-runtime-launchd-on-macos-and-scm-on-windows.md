@@ -7,7 +7,7 @@
   author's recorded leans. Decision 16 is superseded by 20, and rows 18–27
   answer what the updated issues and RFC 0075 asked. Decision 12 stays `OPEN`,
   carried by RFC 0079 (#534). Nothing is built. P1 can start; P2 waits for
-  RFC 0080 (#528), and P3 for both.
+  RFC 0080's P1 (#528), and P3 for both.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
@@ -658,8 +658,9 @@ named `foo-backup` already has the label of `foo`'s backup job
 `configuration[]` renders as today. With RFC 0080 (#528), one template serves
 both runtimes through `.Installation.Runtime` and `.Host.Platform`. For
 example, the client's `config.json.tmpl` writes a Linux TUN inbound for
-Compose and a utun inbound for launchd. P2 waits for RFC 0080 to be built,
-since `release verify` renders each template once per platform.
+Compose and a utun inbound for launchd. P2 waits for RFC 0080's P1, the
+values, since `release verify` renders each template once per platform.
+RFC 0080's P2, files per platform, is independent of this RFC.
 
 ### 5.7 Hooks, health and boot steps
 
@@ -877,8 +878,8 @@ claimed until a real host has shown it (§6).
 - **Windows as a host.** It is RFC 0079 (#534; decision 2), and this RFC's
   P4. P5 depends on it.
 - **The platform and runtime values templates, Compose files and hooks
-  read, and base files per platform.** They are RFC 0080 (#528), which P2
-  waits for.
+  read, and base files per platform.** They are RFC 0080 (#528). P2 waits
+  for its P1, the values.
 - **Boot steps under launchd or SCM** (decision 18).
 - **Backup and restore of native data.** Deferred by decision 5. Decision 14
   sketches what reopens it.
@@ -977,12 +978,12 @@ claimed until a real host has shown it (§6).
 ## 12. Phasing
 
 Each phase is its issue. #528 is not a phase: RFC 0080 designs it, and P2
-waits for it.
+waits for its P1.
 
 | Phase | Issue | Waits for |
 | --- | --- | --- |
 | P1 — native payloads | #532 | nothing: decision 9 is ruled |
-| P2 — the service plan | #533 | RFC 0080 (#528) built |
+| P2 — the service plan | #533 | RFC 0080's P1 (#528), the values |
 | P3 — the launchd adapter | #529 | P1 and P2 |
 | P4 — Windows as a host | #534, RFC 0079 | nothing in P1–P3 |
 | P5 — the SCM adapter and runner | #535 | P1, P2 and P4 |
@@ -994,7 +995,7 @@ waits for it.
   manifest.
 - **P2 — the service plan** (#533): the service files, validation, order,
   restart-only-changed and one-shot tasks (§5.2, §5.4). Decision 7 is ruled;
-  it waits for RFC 0080's platform and runtime values (#528) to be built. Its
+  it waits for RFC 0080's P1, the platform and runtime values (#528). Its
   review sets each shared interface beside SCM (decision 1).
 - **P3 — the launchd adapter** (#529): plists, `launchctl`, identities,
   logs, the port table, and decisions 15, 19, 20, 24, 26 and 27 (§5.5), with
