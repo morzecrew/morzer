@@ -49,11 +49,21 @@ docker buildx build \
 
 A bake target takes the same two strings in its `annotations` list.
 
+Built alone, the payload's platform comes out as a bare manifest when no
+attestation is attached, and buildx silently skips an annotation scoped to a
+platform there. Leave the scope off: `manifest:` marks the image manifest with
+or without an attestation beside it, and never the attestation.
+
+```sh
+docker buildx build --platform darwin/arm64 \
+  --annotation "manifest:dev.morzer.payload=native" \
+  --push -t registry.example/demo/agent:1.4.0-darwin .
+```
+
 ## Mark its entry when you assemble the index
 
-If you build each platform separately and assemble the index afterwards, the
-descriptor annotation from the build is not carried over. Set it when you
-assemble:
+If you assemble the index from images built separately, set the entry's
+annotation as you assemble it:
 
 ```sh
 docker buildx imagetools create \
@@ -71,8 +81,10 @@ docker buildx imagetools inspect --raw registry.example/demo/agent:1.4.0
 
 The darwin entry carries `"dev.morzer.payload": "native"` under
 `annotations`, and so does the manifest it points at. The Linux entries carry
-neither. [platform-images](https://github.com/morzecrew/platform-images)
-publishes its xray image this way, with the darwin/arm64 build marked.
+neither. [platform-images](https://github.com/morzecrew/platform-images) is
+the example to follow: its xray index already carries a darwin/arm64 payload
+beside the Linux images, and marking it is
+[platform-images#222](https://github.com/morzecrew/platform-images/issues/222).
 
 ## What the manager chooses
 

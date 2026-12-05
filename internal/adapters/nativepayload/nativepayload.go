@@ -252,13 +252,13 @@ func (p pull) choose(ctx context.Context, index digest.Digest) (digest.Digest, o
 	case 0:
 		return "", none, domain.ValidationError(nil,
 			"image %s has no native payload for %s", p.name, p.os()).
-			WithHint("the index %s pins lists no manifest for %s annotated %s: %s; "+
+			WithHint("the index %s lists no manifest for %s annotated %s: %s; "+
 				"a container image is not a native payload", p.ref, p.os(), MarkerKey, MarkerValue)
 	case 1:
 	default:
 		return "", none, domain.ValidationError(nil,
 			"image %s has %d native payloads for %s", p.name, len(matches), p.os()).
-			WithHint("the index %s pins must mark exactly one manifest per platform", p.ref)
+			WithHint("the index %s must mark exactly one manifest per platform", p.ref)
 	}
 
 	chosen := matches[0]
@@ -341,7 +341,7 @@ func (p pull) document(ctx context.Context, desc ocispec.Descriptor, v any) erro
 // mismatch names a blob whose bytes are not the ones its digest pins.
 func (p pull) mismatch(err error, desc ocispec.Descriptor) error {
 	return domain.ValidationError(domain.ErrDigestMismatch,
-		"the bytes %s served for image %s do not match %s: %v", p.ref, p.name, desc.Digest, err).
+		"the bytes served for image %s's blob %s do not match its digest: %v", p.name, desc.Digest, err).
 		WithHint("the registry or the bundle served other content than the release pins; " +
 			"nothing was unpacked")
 }

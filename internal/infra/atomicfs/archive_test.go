@@ -622,7 +622,7 @@ func TestAPayloadLayerThatIsNotGzipIsRefused(t *testing.T) {
 	notGzip := archive(t, entry{name: "bin/xray", body: "x"}) // zstd
 	err := atomicfs.ExtractTarGzLayers([]string{notGzip}, filepath.Join(t.TempDir(), "tree"),
 		atomicfs.DefaultExtractLimits())
-	if err == nil || !strings.Contains(err.Error(), "gzip") {
+	if err == nil || !strings.Contains(err.Error(), "is not a gzip layer") {
 		t.Fatalf("a zstd stream was read as a gzip layer: %v", err)
 	}
 }

@@ -405,7 +405,7 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 		if limits.MaxEntries > 0 && r.entries > limits.MaxEntries {
 			return domain.ValidationError(nil,
 				"archive exceeds the entry limit of %d files", limits.MaxEntries).
-				WithHint("this bundle is unusually large; verify it came from the vendor you expect")
+				WithHint("this %s is unusually large; verify it came from the vendor you expect", r.short())
 		}
 
 		rel, err := archiveEntryPath(hdr.Name)
@@ -437,7 +437,7 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			}
 
 		case tar.TypeReg:
-			written, err := extractFile(tr, root, rel, hdr, limits, r.total, r.payload)
+			written, err := r.extractFile(tr, root, rel, hdr)
 			if err != nil {
 				return err
 			}
@@ -451,7 +451,7 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			// inside (RFC 0074 decision 25).
 			return domain.ValidationError(nil,
 				"archive contains a link at %q, which is not allowed", rel).
-				WithHint("%s must contain only regular files and directories", r.what())
+				WithHint("%ss must contain only regular files and directories", r.what())
 
 		default:
 			return domain.ValidationError(nil,
@@ -464,22 +464,23 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 // what names what is being extracted, for a hint.
 func (r *tarRules) what() string {
 	if r.payload {
-		return "native payloads"
+		return "native payload"
 	}
-	return "release bundles"
+	return "release bundle"
 }
 
-// extractFile writes one entry, bounded twice over. exclusive refuses a path
+// short is what's last word.
+func (r *tarRules) short() string {
+	if r.payload {
+		return "payload"
+	}
+	return "bundle"
+}
+
+// extractFile writes one entry, bounded twice over. A payload refuses a path
 // an earlier entry wrote, where a bundle's later entry replaces it.
-func extractFile(
-	tr *tar.Reader,
-	root *os.Root,
-	rel string,
-	hdr *tar.Header,
-	limits ExtractLimits,
-	totalSoFar int64,
-	exclusive bool,
-) (int64, error) {
+func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *tar.Header) (int64, error) {
+	limits, totalSoFar := r.limits, r.total
 	// The declared size is checked first because it is free, and refusing a
 	// 4 GiB file before reading any of it beats refusing it after.
 	if limits.MaxFileSize > 0 && hdr.Size > limits.MaxFileSize {
@@ -496,11 +497,11 @@ func extractFile(
 
 	mode := normalizeArchiveMode(hdr.FileInfo().Mode())
 	flags := os.O_CREATE | os.O_TRUNC | os.O_WRONLY
-	if exclusive {
+	if r.payload {
 		flags = os.O_CREATE | os.O_EXCL | os.O_WRONLY
 	}
 	out, err := root.OpenFile(rel, flags, mode)
-	if exclusive && errors.Is(err, fs.ErrExist) {
+	if r.payload && errors.Is(err, fs.ErrExist) {
 		return 0, domain.ValidationError(err,
 			"%q is written twice in the payload's layers", rel).
 			WithHint("a native payload's layers may share a directory, never a file")
@@ -538,8 +539,8 @@ func extractFile(
 		// far more than it claims, or both.
 		return 0, domain.ValidationError(nil,
 			"archive exceeds its size limits while extracting %q", rel).
-			WithHint("the archive expands to more than %d bytes, which no release bundle should",
-				limits.MaxTotalSize)
+			WithHint("the archive expands to more than %d bytes, which no %s should",
+				limits.MaxTotalSize, r.what())
 	}
 	if err := out.Chmod(mode); err != nil {
 		return 0, domain.Internal(err, "cannot set mode on %q", rel)
