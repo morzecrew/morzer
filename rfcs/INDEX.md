@@ -18,10 +18,10 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0075** and **0076–0078** have work anybody can pick up: each is ruled,
-though not scheduled for a release, and 0075's P1 builds its rendering. 0071
-waits for a release ready to declare its mark, and 0074 for its `OPEN`
-decisions.
+only 0074's P1, **0075** and **0076–0078** have work anybody can pick up: each
+is ruled, though not scheduled for a release, and 0075's P1 builds its rendering.
+0071 waits for a release ready to declare its mark, and the rest of 0074 waits
+on its P1, on RFC 0080's values or, for Windows, on RFC 0079 alone.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -54,9 +54,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   mark.
 - **[0074 — A native service runtime: launchd on macOS and SCM on Windows](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md).**
   📝 Proposed 2026-12-04, with decisions 1–6 agreed by the author the same
-  day on #529 and the rest `OPEN`. Not startable yet: P1 (#532) waits on
-  decision 9, the payload marker's form, and P2 (#533) on decision 7, the
-  manifest syntax. Windows waits on its own host RFC (#534).
+  day on #529, and the rest ruled as leaned on 2026-12-05. P1 (#532) can
+  start. P2 (#533) waits for RFC 0080's
+  P1 (#528), P3 (#529) for both, and Windows for RFC 0079 (#534).
 - **[0075 — Boot steps a release declares, run at a named stage of host boot](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md).**
   📝 Proposed 2026-12-05 for #545 and accepted the same day, decisions 1–14
   ruled as their recorded leans, with spike S1's measurements folded in. P1,

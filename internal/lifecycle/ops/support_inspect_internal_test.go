@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"os"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,4 +66,26 @@ func TestTheBoundedBufferAcceptsAnEmptyWriteAtTheLimit(t *testing.T) {
 	require.NoError(t, err, "an empty write at the limit was refused")
 	assert.Zero(t, n)
 	assert.False(t, b.exceeded)
+}
+
+// readBoundedFile reads no further than its limit, whatever the stat said. A
+// procfs file reports a size of zero for megabytes, and a reader that read it
+// whole and refused it afterwards would pass every test that looks only at the
+// refusal, so what the read allocated is the evidence.
+func TestABoundedReadStopsAtItsLimitWhateverTheStatSaid(t *testing.T) {
+	const path = "/proc/kallsyms"
+	f, err := os.Open(path)
+	if err != nil {
+		t.Skip("no /proc/kallsyms to stand in for a file larger than its size says")
+	}
+	_ = f.Close()
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err = readBoundedFile(path, maxInspectSignature)
+	runtime.ReadMemStats(&after)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "larger than its size says, past the 65536")
+	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(4<<20), "the read went on past the limit")
 }

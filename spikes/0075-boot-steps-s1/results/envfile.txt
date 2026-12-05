@@ -1,0 +1,164 @@
+# guest/envfile.py on ubuntu (run 2, first measured boot); audit records (SERVICE_START/STOP) removed
+== part 1: the parser, case by case
+-- double-quoted, literal newline
+   file: b'V="line1\nline2"\nW=after\n'
+   exit=0 V=b'line1\nline2' W=b'after'
+-- single-quoted, literal newline
+   file: b"V='line1\nline2'\nW=after\n"
+   exit=0 V=b'line1\nline2' W=b'after'
+-- unquoted, backslash then newline
+   file: b'V=line1\\\nline2\nW=after\n'
+   exit=0 V=b'line1line2' W=b'after'
+-- double-quoted, backslash-n (two characters)
+   file: b'V="line1\\nline2"\nW=after\n'
+   exit=0 V=b'line1\\nline2' W=b'after'
+-- unquoted, backslash-n (two characters)
+   file: b'V=line1\\nline2\nW=after\n'
+   exit=0 V=b'line1nline2' W=b'after'
+-- single-quoted, the shell idiom for a quote
+   file: b"V='it'\\''s'\nW=after\n"
+   exit=0 V=b"it''s'" W=b'after'
+-- text after a closing quote
+   file: b'V="a"b\nW=after\n'
+   exit=0 V=b'ab' W=b'after'
+-- double quote never closed
+   file: b'V="abc\nW=after\n'
+   exit=0 V=b'abc\nW=after\n' W=None
+-- single quote never closed
+   file: b"V='abc\nW=after\n"
+   exit=0 V=b'abc\nW=after\n' W=None
+-- invalid UTF-8 in a value
+   file: b'V=\xff\xfe\nW=after\n'
+   exit=1 V=None W=None
+   manager: /var/lib/s1demo/envtest/s1env-1901-10.env:2: invalid UTF-8 value for key V: '��', ignoring.
+   manager: s1env-1901-10.service: Failed to load environment files: Invalid argument
+   manager: s1env-1901-10.service: Failed to spawn 'start' task: Invalid argument
+   manager: s1env-1901-10.service: Failed with result 'resources'.
+   manager: Failed to start s1env-1901-10.service - [systemd-run] /usr/bin/env -0.
+-- NUL in a value
+   file: b'V=a\x00b\nW=after\n'
+   exit=1 V=None W=None
+   manager: s1env-1901-11.service: Failed to load environment files: Bad message
+   manager: s1env-1901-11.service: Failed to spawn 'start' task: Bad message
+   manager: s1env-1901-11.service: Failed with result 'resources'.
+   manager: Failed to start s1env-1901-11.service - [systemd-run] /usr/bin/env -0.
+-- key starting with a digit, key with a dash
+   file: b'1V=x\nV-W=y\nW=after\n'
+   exit=0 V=None W=b'after'
+   manager: s1env-1901-12.service: Ignoring invalid environment assignment '1V=x': /var/lib/s1demo/envtest/s1env-1901-12.env
+   manager: s1env-1901-12.service: Ignoring invalid environment assignment 'V-W=y': /var/lib/s1demo/envtest/s1env-1901-12.env
+-- CRLF line endings
+   file: b'V=value\r\nW=after\r\n'
+   exit=0 V=b'value' W=b'after'
+
+== part 2: round trip through the double-quoting encoder
+exit=0
+ok   'line1\nline2'
+ok   'trailing newline\n'
+ok   '\nleading newline'
+ok   '\n\n'
+ok   ''
+ok   '  leading and trailing spaces  '
+ok   '\ttab\t'
+ok   'carriage\rreturn'
+ok   'double "quote"'
+ok   "single 'quote'"
+ok   'back\\slash'
+ok   'ends with a backslash\\'
+ok   'backslash before a newline\\\nnext'
+ok   'dollar $HOME ${HOME}'
+ok   'back`tick`'
+ok   '# not a comment'
+ok   '; not a comment'
+ok   'key=value'
+ok   'unicode ü 日本'
+ok   'literal \\n, not a newline'
+ok   'control \x01 \x1b[31m'
+ok   '-----BEGIN KEY-----\nAAAA\nBBBB\n-----END KEY-----\n'
+round trip: 22 of 22 values exact
+
+== part 2b: the same values single-quoted (no escapes exist there)
+exit=0; 21 of 21 values without a single quote exact; 1 values hold one and cannot be written
+
+# guest/envfile.py on fedora (run 2, first measured boot); audit records (SERVICE_START/STOP) removed
+== part 1: the parser, case by case
+-- double-quoted, literal newline
+   file: b'V="line1\nline2"\nW=after\n'
+   exit=0 V=b'line1\nline2' W=b'after'
+-- single-quoted, literal newline
+   file: b"V='line1\nline2'\nW=after\n"
+   exit=0 V=b'line1\nline2' W=b'after'
+-- unquoted, backslash then newline
+   file: b'V=line1\\\nline2\nW=after\n'
+   exit=0 V=b'line1line2' W=b'after'
+-- double-quoted, backslash-n (two characters)
+   file: b'V="line1\\nline2"\nW=after\n'
+   exit=0 V=b'line1\\nline2' W=b'after'
+-- unquoted, backslash-n (two characters)
+   file: b'V=line1\\nline2\nW=after\n'
+   exit=0 V=b'line1nline2' W=b'after'
+-- single-quoted, the shell idiom for a quote
+   file: b"V='it'\\''s'\nW=after\n"
+   exit=0 V=b"it''s'" W=b'after'
+-- text after a closing quote
+   file: b'V="a"b\nW=after\n'
+   exit=0 V=b'ab' W=b'after'
+-- double quote never closed
+   file: b'V="abc\nW=after\n'
+   exit=0 V=b'abc\nW=after\n' W=None
+-- single quote never closed
+   file: b"V='abc\nW=after\n"
+   exit=0 V=b'abc\nW=after\n' W=None
+-- invalid UTF-8 in a value
+   file: b'V=\xff\xfe\nW=after\n'
+   exit=1 V=None W=None
+   manager: /var/lib/s1demo/envtest/s1env-1351-10.env:2: invalid UTF-8 value for key V: '��', ignoring.
+   manager: s1env-1351-10.service: Failed to load environment files: Invalid argument
+   manager: s1env-1351-10.service: Failed to spawn 'start' task: Invalid argument
+   manager: s1env-1351-10.service: Failed with result 'resources'.
+   manager: Failed to start s1env-1351-10.service - [systemd-run] /usr/bin/env -0.
+-- NUL in a value
+   file: b'V=a\x00b\nW=after\n'
+   exit=1 V=None W=None
+   manager: s1env-1351-11.service: Failed to load environment files: Bad message
+   manager: s1env-1351-11.service: Failed to spawn 'start' task: Bad message
+   manager: s1env-1351-11.service: Failed with result 'resources'.
+   manager: Failed to start s1env-1351-11.service - [systemd-run] /usr/bin/env -0.
+-- key starting with a digit, key with a dash
+   file: b'1V=x\nV-W=y\nW=after\n'
+   exit=0 V=None W=b'after'
+   manager: s1env-1351-12.service: Ignoring invalid environment assignment '1V=x': /var/lib/s1demo/envtest/s1env-1351-12.env
+   manager: s1env-1351-12.service: Ignoring invalid environment assignment 'V-W=y': /var/lib/s1demo/envtest/s1env-1351-12.env
+-- CRLF line endings
+   file: b'V=value\r\nW=after\r\n'
+   exit=0 V=b'value' W=b'after'
+
+== part 2: round trip through the double-quoting encoder
+exit=0
+ok   'line1\nline2'
+ok   'trailing newline\n'
+ok   '\nleading newline'
+ok   '\n\n'
+ok   ''
+ok   '  leading and trailing spaces  '
+ok   '\ttab\t'
+ok   'carriage\rreturn'
+ok   'double "quote"'
+ok   "single 'quote'"
+ok   'back\\slash'
+ok   'ends with a backslash\\'
+ok   'backslash before a newline\\\nnext'
+ok   'dollar $HOME ${HOME}'
+ok   'back`tick`'
+ok   '# not a comment'
+ok   '; not a comment'
+ok   'key=value'
+ok   'unicode ü 日本'
+ok   'literal \\n, not a newline'
+ok   'control \x01 \x1b[31m'
+ok   '-----BEGIN KEY-----\nAAAA\nBBBB\n-----END KEY-----\n'
+round trip: 22 of 22 values exact
+
+== part 2b: the same values single-quoted (no escapes exist there)
+exit=0; 21 of 21 values without a single quote exact; 1 values hold one and cannot be written
+

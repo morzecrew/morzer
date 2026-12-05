@@ -66,10 +66,12 @@ jobs:
           cat "${RUNNER_TEMP}/release-notes.md"
           echo "::endgroup::"
 
+      # No cache: other jobs write the Go module and build caches, and this
+      # job signs what it builds. Modules download fresh against go.sum.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       # Signing the checksums is what makes them worth publishing. The key is a
       # secret of the `release` environment; a fork without one still gets a
