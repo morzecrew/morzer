@@ -1314,8 +1314,9 @@ func inflate(out io.Writer, in io.Reader, c ports.ComponentRecord, identity stri
 			c.Path, domain.ByteSize(decoderMaxWindow))
 	case err == nil && written > logicalSize:
 		return refused("%s inflates past the %d bytes its record says it holds", c.Path, logicalSize)
-	case err != nil && decryptErr != nil:
-		// The decoder only saw the pipe fail; age knows why.
+	case err != nil && decryptErr != nil && !errors.Is(decryptErr, io.ErrClosedPipe):
+		// The decoder only saw the pipe fail; age knows why. A closed pipe
+		// is not why: it is age finding the decoder had stopped reading.
 		return decryptErr
 	case err != nil:
 		return domain.BackupError(err, "cannot decompress %s", c.Path).

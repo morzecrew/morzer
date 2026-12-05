@@ -383,6 +383,27 @@ func TestAComponentThatEndsShortOfItsRecordIsRefused(t *testing.T) {
 	f.assertNothingRestored(t, ref)
 }
 
+// A component that decrypts but is not a zstd stream, such as an uncompressed
+// one whose record was rewritten to claim compression, is refused as the
+// damage it is, and nothing of it reaches a volume.
+func TestAComponentThatIsNotAZstdStreamIsRefused(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "volumes/uploads.tar.zst.age", func(c *ports.ComponentRecord) {
+			plain := []byte("a tarball that was never compressed")
+			sealComponent(t, ref.Path, c, plain, f.public)
+			c.LogicalSize = logical(int64(len(plain)))
+		})
+	})
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "a component that is not a zstd stream was restored")
+	assert.Contains(t, err.Error(), "cannot decompress volumes/uploads.tar.zst.age")
+	assert.Contains(t, domain.AsError(err).Hint, "damaged")
+	f.assertNothingRestored(t, ref)
+}
+
 // The window step: a frame that asks for more than 64 MiB of window is refused
 // before the decoder allocates it, whatever its record says.
 func TestAComponentAskingForAWindowOverTheCapIsRefused(t *testing.T) {
