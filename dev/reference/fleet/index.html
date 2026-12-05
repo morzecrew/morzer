@@ -2104,6 +2104,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-authoritys-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The authority's schema
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-backup-block" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2613,6 +2624,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-authoritys-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The authority's schema
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-backup-block" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3103,7 +3125,42 @@ and its last fetch's <code>proxy</code>. Schema 4 added <code>backup</code>. Sch
 added <code>staged</code> and the
 <code>sync</code> block's <code>pending</code>. Schema 2 added <code>age_recipient</code>, <code>sync</code>, <code>facts_digest</code> and <code>facts_problem</code>. A
 manager refuses a row of a newer schema than it reads as written by a newer
-manager, so upgrade the manager you read the fleet with first.</p>
+manager.</p>
+<h3 id="the-authoritys-schema">The authority's schema<a class="headerlink" href="#the-authoritys-schema" title="Permanent link">&para;</a></h3>
+<p>An authority's <a href="../desired-state/#the-document">desired-state document</a> can say
+which schema its manager reads, in <code>fleet_schema</code>. A machine that applied one
+writes its row in that schema when it is older than its own, and nothing in
+the row needs a newer one. So a machine whose manager is updated before the
+authority's is still read, and still sent documents, until it uses a field
+the authority's schema lacks. Then it writes its newest schema, as a machine
+whose authority says nothing always does, and <code>sync status</code> and <code>doctor</code> name
+the field.</p>
+<table>
+<thead>
+<tr>
+<th>Schema</th>
+<th>Needed for</th>
+<th>Left out of an older row</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>7</td>
+<td><code>fleet_interval</code>, <code>sync.intervals</code></td>
+<td><code>sync.hint_interval</code></td>
+</tr>
+</tbody>
+</table>
+<p>A machine writes no schema older than 6. Each later schema adds its row here.
+A field that needs its schema keeps the row at it while it holds a value; one
+that does not is left out of an older row, as the manager that wrote that
+schema left it out.</p>
+<p>A machine learns the schema only from a document it applied, both its manager
+and the authority's being later than 0.22.0: <code>state publish</code> leaves the field
+out for a row from 0.22.0 or before, whose manager would refuse the whole
+document. So update the manager you publish and read the fleet with first, and
+let it publish to each machine once, before that machine's manager moves past
+it.</p>
 <h3 id="the-backup-block">The backup block<a class="headerlink" href="#the-backup-block" title="Permanent link">&para;</a></h3>
 <p>Built from what the machine already knows when it publishes. No target is
 listed to build it.</p>

@@ -2897,7 +2897,8 @@ change. For setting one up, see
 read by the same rules: <code>settings</code>, <code>parameters</code>, <code>secrets</code> and <code>unset</code>, each
 optional, names not mentioned untouched. It may also carry
 <a href="#naming-the-release"><code>release</code></a>, and <a href="#setting-the-intervals"><code>sync</code> and <code>fleet</code></a>,
-which a local change document never does. Every envelope field is required:</p>
+which a local change document never does. Every envelope field but
+<code>fleet_schema</code> is required:</p>
 <table>
 <thead>
 <tr>
@@ -2925,6 +2926,10 @@ which a local change document never does. Every envelope field is required:</p>
 <tr>
 <td><code>issued_at</code>, <code>expires_at</code></td>
 <td>RFC 3339 times; a document is refused at or after <code>expires_at</code>, which must be after <code>issued_at</code></td>
+</tr>
+<tr>
+<td><code>fleet_schema</code></td>
+<td>the newest <a href="../fleet/#the-authoritys-schema">fleet row schema</a> the authority's manager reads, a positive whole number; the machine writes its row in it while nothing in the row needs a newer one. Optional: without it the machine writes its newest. A manager of 0.22.0 or before refuses a document carrying it whole, as <code>invalid</code></td>
 </tr>
 </tbody>
 </table>
@@ -3540,10 +3545,14 @@ morzer<span class="w"> </span>sync<span class="w"> </span>status<span class="w">
 with any bound it was held to. Then the last document
 applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
-applied document named, with a refusal's full text. Its <abbr title="JavaScript Object Notation">JSON</abbr> carries
-<code>intervals_in_force</code>, each with <code>name</code>, <code>value</code>, <code>source</code>, <code>serial</code> and <code>bound</code>,
-<code>intervals</code>, the row's block, and <code>units_pending</code> while the timers wait to be
-rewritten for them.</p>
+applied document named, with a refusal's full text. Once the applied document
+stated <code>fleet_schema</code>, a <code>fleet row:</code> line says which schema the row is written
+in and, when that is newer than the authority reads, a line under it names each
+field that needs it. Its <abbr title="JavaScript Object Notation">JSON</abbr> carries <code>intervals_in_force</code>, each with <code>name</code>,
+<code>value</code>, <code>source</code>, <code>serial</code> and <code>bound</code>, <code>intervals</code>, the row's block,
+<code>units_pending</code> while the timers wait to be rewritten for them, and
+<code>fleet_row</code>, with <code>authority</code>, <code>written</code> and <code>needs</code>, each a <code>field</code> and its
+<code>schema</code>.</p>
 <h2 id="the-authoritys-commands">The authority's commands<a class="headerlink" href="#the-authoritys-commands" title="Permanent link">&para;</a></h2>
 <p><code>state</code> needs no installation of its own, as <code>fleet ls</code> needs none. It runs
 where the authority's key is.</p>
@@ -3570,7 +3579,10 @@ publish</code> runs without a prompt.</p>
 <li>Reads the installation's fleet row, and refuses one that does not verify
    against the roster's key.</li>
 <li>Stamps the envelope: the serial, the issue time, and the expiry, at least a
-   minute later.</li>
+   minute later, and <code>fleet_schema</code>, the newest row schema it reads, when the
+   row shows a manager later than 0.22.0. One of 0.22.0 or before, or a
+   development build, would refuse the field, so its document goes without
+   it. <code>--json</code> carries the <code>fleet_schema</code> stated.</li>
 <li>Encrypts the whole document to the row's <code>age_recipient</code>, and to any
    <code>--recipient</code>. It refuses a ciphertext over 1 MiB, the most a machine
    reads.</li>
@@ -3767,7 +3779,7 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 </tr>
 <tr>
 <td><code>doctor</code></td>
-<td><code>system.units</code> warns while the timers wait to be rewritten for a document's intervals; <code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three; <code>sync.release</code> warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document</td>
+<td><code>system.units</code> warns while the timers wait to be rewritten for a document's intervals; <code>sync.authority</code> warns when the document in force expires within a day or has expired, or the target has not answered for more than three intervals; <code>sync.hint</code> warns when the hint has not been readable for more than three; <code>sync.release</code> warns while a hold is in force and a newer release is staged, and when a hold or a pending release lapsed with its document; <code>sync.fleet-schema</code> warns while the row is in a newer schema than the applied document says the authority reads, and names the fields that need it</td>
 </tr>
 <tr>
 <td>Supervisor</td>

@@ -1262,6 +1262,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updating-morzer-on-the-authority-and-the-machines" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Updating morzer on the authority and the machines
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#after-rebuilding-a-machine" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2577,6 +2588,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updating-morzer-on-the-authority-and-the-machines" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Updating morzer on the authority and the machines
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#after-rebuilding-a-machine" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2877,6 +2899,17 @@ later; an older manager refuses the whole document.</p>
 target has not answered for three intervals. A target that withholds your
 documents can do nothing else, and that warning is how you see it. Publish
 before <code>expires_at</code>.</p>
+<h2 id="updating-morzer-on-the-authority-and-the-machines">Updating morzer on the authority and the machines<a class="headerlink" href="#updating-morzer-on-the-authority-and-the-machines" title="Permanent link">&para;</a></h2>
+<p>Update the manager you publish and read the fleet with first. Its documents
+then say which fleet row schema it reads, and a machine that has applied one
+writes its row in that schema even after its own manager moves to a newer one.
+The authority keeps reading the row and publishing to the machine until the
+machine uses a field the authority's schema lacks. Then <code>doctor</code> on the machine
+warns at <code>sync.fleet-schema</code> and names the field, and the authority needs
+updating. See <a href="../../reference/fleet/#the-authoritys-schema">the authority's schema</a>.</p>
+<p>A machine updated before it applied such a document writes its newest schema.
+An authority on an older manager shows that row as written by a newer manager,
+and publishes the machine nothing until the authority is updated too.</p>
 <h2 id="after-rebuilding-a-machine">After rebuilding a machine<a class="headerlink" href="#after-rebuilding-a-machine" title="Permanent link">&para;</a></h2>
 <p>A machine rebuilt with <code>installation import</code> keeps its id and the serial it
 applied, but it has a new age identity and a new signing key. Until the
