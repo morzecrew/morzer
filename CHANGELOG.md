@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 28 to keep the schema stated, so a 0.22
   manager refuses a machine this release has run on (#551).
 
+- **`config list` is its table, and `--describe` adds what the release says
+  about each parameter.** The paragraph it printed beneath the table for every
+  parameter, its description, the values it accepts and what a change
+  re-creates, now comes with `config list --describe`, as it looked before.
+  `secret list --describe` adds the description the installed release declares
+  for each secret listed, which `secret list` never showed. `--json` is the
+  same for both with or without the flag, and `config list --json` keeps every
+  description. The console's configuration panel draws `config list` as it now
+  prints, without the paragraphs.
+
 ### Security
 
 - Every command that checks a bundle's signature (`release verify`, `init`,

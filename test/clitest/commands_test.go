@@ -3,6 +3,7 @@ package clitest_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,6 +212,35 @@ func TestSecretListNeverPrintsAValue(t *testing.T) {
 		NoOutputContains(secret)
 
 	r.Run("--json", "secret", "list").ExitCode(0).NoOutputContains(secret)
+}
+
+// TestTheListingsLeaveTheDescriptionsToDescribe: `config list` and `secret
+// list` are tables, and what the release says about each name is asked for
+// with --describe. --json is the scripting API, so it is the same document
+// whichever was asked, and `config list`'s keeps every description.
+func TestTheListingsLeaveTheDescriptionsToDescribe(t *testing.T) {
+	r := clitest.NewInstalled(t)
+
+	for _, c := range []struct {
+		argv              []string
+		name, description string
+	}{
+		{[]string{"config", "list"}, "http_port", "Port the application is published on"},
+		{[]string{"secret", "list"}, "db_password", "PostgreSQL password for the application role"},
+	} {
+		r.Run(c.argv...).ExitCode(0).
+			StdoutContains(c.name).NoOutputContains(c.description)
+		r.Run(slices.Concat(c.argv, []string{"--describe"})...).ExitCode(0).
+			StdoutContains(c.name, c.description)
+
+		listed := r.Run(slices.Concat([]string{"--json"}, c.argv)...).ExitCode(0)
+		described := r.Run(slices.Concat([]string{"--json"}, c.argv, []string{"--describe"})...).ExitCode(0)
+		require.Equalf(t, listed.Stdout, described.Stdout, "--describe changed what `%s --json` prints",
+			strings.Join(c.argv, " "))
+	}
+
+	r.Run("--json", "config", "list").ExitCode(0).
+		StdoutContains("Port the application is published on")
 }
 
 func TestSecretRotateChangesTheValue(t *testing.T) {

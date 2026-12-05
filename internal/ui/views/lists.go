@@ -34,9 +34,17 @@ const stamp = "2006-01-02 15:04:05Z"
 func init() {
 	ui.Register(ui.View[[]ports.SecretMetadata]{
 		Rich: func(w io.Writer, t *theme.Theme, v []ports.SecretMetadata) {
-			emit(w, secretsDoc(doc(w, t), v))
+			emit(w, secretsDoc(doc(w, t), v, domain.SecretSchema{}))
 		},
-		Plain: func(w io.Writer, v []ports.SecretMetadata) { emit(w, secretsDoc(plainDoc(w), v)) },
+		Plain: func(w io.Writer, v []ports.SecretMetadata) {
+			emit(w, secretsDoc(plainDoc(w), v, domain.SecretSchema{}))
+		},
+	})
+	ui.Register(ui.View[DescribedSecrets]{
+		Rich: func(w io.Writer, t *theme.Theme, v DescribedSecrets) {
+			emit(w, secretsDoc(doc(w, t), v.Secrets, v.Schema))
+		},
+		Plain: func(w io.Writer, v DescribedSecrets) { emit(w, secretsDoc(plainDoc(w), v.Secrets, v.Schema)) },
 	})
 	ui.Register(ui.View[[]ops.ReleaseEntry]{
 		Rich: func(w io.Writer, t *theme.Theme, v []ops.ReleaseEntry) {
@@ -58,8 +66,20 @@ func init() {
 	})
 }
 
-// secretsDoc lists secret names and metadata — never values.
-func secretsDoc(d *ui.Doc, metadata []ports.SecretMetadata) *ui.Doc {
+// DescribedSecrets is `secret list --describe`: the listing, and the installed
+// release's secret schema to describe it from.
+//
+// Never encoded: the command draws it and hands `--json` the listing alone, so
+// the array a script reads is the same whether or not it was asked for.
+type DescribedSecrets struct {
+	Secrets []ports.SecretMetadata
+	Schema  domain.SecretSchema
+}
+
+// secretsDoc lists secret names and metadata — never values — and beneath the
+// table, as `config list --describe` draws a parameter's, what schema says
+// about each secret listed. A secret it does not declare says nothing.
+func secretsDoc(d *ui.Doc, metadata []ports.SecretMetadata, schema domain.SecretSchema) *ui.Doc {
 	rows := make([][]string, 0, len(metadata))
 	for _, m := range metadata {
 		changed := "unknown"
@@ -81,6 +101,14 @@ func secretsDoc(d *ui.Doc, metadata []ports.SecretMetadata) *ui.Doc {
 		Rows:  rows,
 		Empty: "no secrets are set",
 	})
+
+	for _, m := range metadata {
+		if decl, ok := schema.Declaration(m.Name); ok && decl.Description != "" {
+			d.Blank()
+			d.Text(0, "%s", d.Theme().Bold(m.Name))
+			d.Text(2, "%s", decl.Description)
+		}
+	}
 	return d
 }
 

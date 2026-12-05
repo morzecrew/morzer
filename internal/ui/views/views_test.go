@@ -34,6 +34,7 @@ func TestEveryReportTypeHasAView(t *testing.T) {
 		ops.DoctorReport{},
 		views.Verbose{},
 		ops.ConfigReport{},
+		views.DescribedConfig{},
 		ops.SettingsReport{},
 		ops.SyncStatusReport{},
 		ops.FleetReport{},
@@ -44,6 +45,7 @@ func TestEveryReportTypeHasAView(t *testing.T) {
 		views.Verified{},
 		views.Built{},
 		[]ports.SecretMetadata{},
+		views.DescribedSecrets{},
 		[]ports.RenderedFile{},
 		[]ports.Recipient{},
 		[]ports.BackupRef{},
@@ -251,9 +253,66 @@ func TestAParameterWithNoServicesSaysSo(t *testing.T) {
 
 	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
 		var b bytes.Buffer
-		require.NoError(t, ui.Render(&b, mode, theme.New(false, false), configReport()))
+		require.NoError(t, ui.Render(&b, mode, theme.New(false, false),
+			views.DescribedConfig{ConfigReport: configReport()}))
 		require.Containsf(t, flatten(b.String()), "next apply",
 			"%s does not say that site_name waits for an apply:\n%s", mode, b.String())
+	}
+}
+
+// `config list` is the table. What the release says about each parameter is
+// asked for with --describe: a block per parameter beneath a table read in one
+// glance was dozens of paragraphs for a release with dozens of parameters.
+func TestTheConfigListLeavesTheDetailToDescribe(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	detail := []string{
+		"the port the reverse proxy listens on", "shown in the page header",
+		"re-creates: proxy", "next apply",
+	}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		var listed, described bytes.Buffer
+		require.NoError(t, ui.Render(&listed, mode, theme.New(false, false), configReport()))
+		require.NoError(t, ui.Render(&described, mode, theme.New(false, false),
+			views.DescribedConfig{ConfigReport: configReport()}))
+
+		require.Containsf(t, listed.String(), "site_name", "%s lost the table:\n%s", mode, listed.String())
+		for _, line := range detail {
+			require.NotContainsf(t, flatten(listed.String()), line,
+				"%s printed the detail unasked:\n%s", mode, listed.String())
+			require.Containsf(t, flatten(described.String()), line,
+				"%s --describe left out %q:\n%s", mode, line, described.String())
+		}
+	}
+}
+
+// `secret list` is the table, and --describe adds what the installed release
+// says about each secret listed. A secret the release does not declare has
+// nothing to say, and says nothing.
+func TestTheSecretListLeavesTheDescriptionsToDescribe(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	secrets := []ports.SecretMetadata{
+		{Name: "db_password", Fingerprint: "ec778838e623", Length: 32},
+		{Name: "legacy_token", Fingerprint: "0f1a2b3c4d5e", Length: 24},
+	}
+	schema := domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+		{Name: "db_password", Description: "PostgreSQL password for the application role"},
+	}}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		var listed, described bytes.Buffer
+		require.NoError(t, ui.Render(&listed, mode, theme.New(false, false), secrets))
+		require.NoError(t, ui.Render(&described, mode, theme.New(false, false),
+			views.DescribedSecrets{Secrets: secrets, Schema: schema}))
+
+		require.NotContainsf(t, listed.String(), "PostgreSQL password",
+			"%s printed a description unasked:\n%s", mode, listed.String())
+		require.Containsf(t, described.String(), "PostgreSQL password for the application role",
+			"%s --describe left out the description:\n%s", mode, described.String())
+		require.Containsf(t, described.String(), "legacy_token",
+			"%s --describe dropped an undeclared secret from the table:\n%s", mode, described.String())
+		require.Equalf(t, 1, strings.Count(described.String(), "legacy_token"),
+			"%s --describe gave an undeclared secret a block:\n%s", mode, described.String())
 	}
 }
 
