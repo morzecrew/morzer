@@ -365,7 +365,8 @@ test is that `Prune` on both sides is driven from the same manifest list.
 | 6 | Target configuration lives in the installation, not the release manifest. Where backups go is the operator's decision and the vendor cannot know it. |
 | 7 | Credentials are managed secrets, reachable at restore time from the export, from flags, or not needed at all for `file://`. All three are tested; a recovery path that works only on a healthy machine is not one. |
 | 8 | `s3://` covers S3-compatible stores including GCS interoperability mode. A native GCS adapter waits for a feature that mode lacks. |
-| 9 | No dedup, no incremental, no compression in this milestone, and no restic. §8 records what evidence would reopen it. |
+| 9 | No dedup, no incremental, no compression in this milestone, and no restic. §8 records what evidence would reopen it. *(Superseded by decision 10.)* |
+| 10 | No dedup, no incremental and no restic, as decision 9 had it and for §8's reasons. Compression is reopened by the evidence §8 asked for, and decided by [RFC 0081](0081-backup-components-compressed-before-they-are-encrypted.md): each component encrypted to the deployment's recipients is compressed with zstd before it is encrypted, which stored a preallocated PGroonga volume in 2.1% of its tar and grew data that does not compress by 0.0023% (RFC 0081 §3.4). A target carries the stored bytes, so nothing here changes. Supersedes decision 9; added 2026-12-05. |
 
 ## 11. Phasing
 
