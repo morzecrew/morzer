@@ -85,7 +85,10 @@ func New(runner exec.Runner, opts ...Option) *Supervisor {
 	return s
 }
 
-var _ ports.Supervisor = (*Supervisor)(nil)
+var (
+	_ ports.Supervisor = (*Supervisor)(nil)
+	_ ports.BackupUnit = (*Supervisor)(nil)
+)
 
 // Available reports whether systemd is usable on this host.
 //
@@ -696,6 +699,29 @@ func DoctorServiceUnitName(product string) string  { return product + "-doctor.s
 func DoctorTimerUnitName(product string) string    { return product + "-doctor.timer" }
 func MetricsServiceUnitName(product string) string { return product + "-metrics.service" }
 func MetricsTimerUnitName(product string) string   { return product + "-metrics.timer" }
+
+// cgroupFile names this process's control groups, which systemd names after the
+// unit a service's processes run in.
+var cgroupFile = "/proc/self/cgroup"
+
+// RunsAsBackupUnit reports whether this process runs in product's backup
+// service, by the control group systemd put it in: `<slice>/demo-backup.service`
+// under cgroup v2, a line per hierarchy under v1. An operator's shell runs in a
+// session's scope, never in the service, so it cannot be taken for the timer's
+// run; a file that cannot be read answers false.
+func (s *Supervisor) RunsAsBackupUnit(product string) bool {
+	data, err := os.ReadFile(cgroupFile)
+	if err != nil {
+		return false
+	}
+	unit := "/" + BackupServiceUnitName(product)
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if strings.HasSuffix(strings.TrimSpace(line), unit) {
+			return true
+		}
+	}
+	return false
+}
 
 // serviceTemplate is the main unit.
 //

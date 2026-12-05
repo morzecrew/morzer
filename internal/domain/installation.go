@@ -520,6 +520,18 @@ func (s Stop) Describe() string {
 	return line
 }
 
+// BackupSinceStop reports whether a backup taken at at holds the product as the
+// operator's stop left it: stopped, at a known time, and taken at or after it.
+// Its age is then not staleness, because the backup timer skips a stopped
+// product (RFC 0040 decision 4) and the services it captures have not run since.
+// Anything else -- no stop, a stop with no time, a backup before it -- is false.
+//
+// ponytail: a `config set` or `secret set` stored during the stop is newer than
+// the backup and not counted; compare with the state's last write if it matters.
+func (i Installation) BackupSinceStop(at Time) bool {
+	return i.Stopped != nil && !i.Stopped.At.IsZero() && !at.Before(i.Stopped.At.Time)
+}
+
 // UpdateConfig is the operator's arrangement for learning about releases.
 type UpdateConfig struct {
 	// Check enables *unprompted* update checking -- the `doctor` check and

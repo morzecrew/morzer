@@ -94,6 +94,18 @@ type CatchUp interface {
 	CatchUp(ctx context.Context, params UnitParams) ([]string, error)
 }
 
+// BackupUnit is a supervisor that can tell the backup timer's run by the unit
+// the process runs in. A unit written before `backup --unattended` existed runs
+// `backup` with no flag, and nothing rewrites it (RFC 0040 row 13 expected
+// `apply` or `start` to), so its run reads as an operator's. systemd's is one;
+// launchd's jobs have passed the flag since they were first written.
+type BackupUnit interface {
+	// RunsAsBackupUnit reports whether this process runs in product's
+	// backup unit. False whenever it cannot tell, so a run it cannot place
+	// is an operator's, as it always was.
+	RunsAsBackupUnit(product string) bool
+}
+
 // EnableScope says which of the units in an InstallUnits call may be enabled
 // (RFC 0030 §8.1).
 //

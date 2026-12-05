@@ -2484,10 +2484,18 @@ func (d *Deps) checkLastBackup(inst domain.Installation) preflight.Check {
 			age := d.now().Sub(latest.At.Time)
 			stale := inst.Policy.StaleBackupAfter.Or(domain.DefaultStaleBackupAfter)
 
+			if age > stale && inst.BackupSinceStop(latest.At) {
+				return preflight.OK("%s, %s old, taken since the stop: the backup timer skips a "+
+					"stopped product until `morzer start`", latest.ID, age.Round(time.Hour))
+			}
 			if age > stale {
-				return preflight.Warn(
-					"run `morzer backup`, and check that the backup timer is active "+
-						"(`"+d.systemctl()+" list-timers`)",
+				remedy := "run `morzer backup`, and check that the backup timer is active " +
+					"(`" + d.systemctl() + " list-timers`)"
+				if inst.Stopped != nil {
+					remedy = "run `morzer backup`: the backup timer skips a stopped product, " +
+						"and one taken now holds it as it was stopped"
+				}
+				return preflight.Warn(remedy,
 					"the most recent backup is %s old (threshold %s)",
 					age.Round(time.Hour), stale)
 			}
