@@ -103,7 +103,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0081**. Before creating an RFC, glance at the table
+The next free number is **0082**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -193,6 +193,7 @@ number in the filename in sync.
 | [0077](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md) | Secret state and recovery keys on hybrid post-quantum age recipients | 📝 Draft | Moving secret state, backups and recovery keys to hybrid post-quantum age recipients, one whole recipient set at a time, without stranding the offline recovery key. |
 | [0078](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md) | Post-quantum signatures beside minisign for releases, updates and attestations | 📝 Draft | Adding ML-DSA signatures beside minisign on releases, self-update, the channel index and machine statements, with a post-quantum manager root bootstrapped before it is required. |
 | [0080](0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform.md) | Values a release reads about its host and runtime, and files per platform | 📝 Draft | Letting a release read its host's platform and architecture in templates, Compose files and hooks, and its runtime in templates and hooks, and leave a file out on a platform. |
+| [0081](0081-backup-components-compressed-before-they-are-encrypted.md) | Backup components compressed before they are encrypted | 📝 Draft | Compressing each backup component before it is encrypted, so a backup costs what its contents compress to, and what a restore bounds when it inflates a component somebody else wrote. |
 
 ## Status legend
 
