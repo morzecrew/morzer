@@ -309,26 +309,27 @@ backups rather than bytes. Two things follow:
   is not this case: that volume goes unbudgeted and the backup is still taken.
 - `morzer doctor` warns when keeping `retention.backups` of them will not fit.
 
-A backup is **stored compressed**. A volume of preallocated database files that
-tars to a gigabyte can be stored in a few megabytes, so the size `backup list`
-shows is what the backup costs on this disk and on a target, not what it holds.
+A backup is **stored compressed**. A Postgres volume whose index files were
+mostly preallocated went from 186 MB to 3.9 MB, so the size `backup list` shows
+is what the backup costs on this disk and on a target, not what it holds.
 Three figures follow from that:
 
 - **A capture still needs the uncompressed size free while it runs.** Every
   component is written to the backup directory as it is, then compressed and
-  encrypted one at a time, so a capture needs everything it holds plus one
-  more copy of its largest component. The check above asks for exactly that,
-  and so does `doctor` when it asks whether the next backup fits.
+  encrypted one at a time beside its plaintext. The check above reserves
+  everything a capture holds plus one more full copy of its largest component
+  for that, and so does `doctor` when it asks whether the next backup fits.
 - **A restore needs the uncompressed size of what it puts back.** Each
-  component is staged beside the backup before it is restored. A restore that
-  will not fit is refused before it stages anything, naming both figures; stage
-  less by leaving out volumes with `--component`. `morzer restore` has stopped
+  component is staged in the backup's directory before it is restored: the volumes,
+  then what the restore hook reads. Each of the two is checked before any of it
+  is staged, and refused naming both figures if it will not fit; stage less by
+  leaving out volumes with `--component`. `morzer restore` has stopped
   the services by then, so free the space and finish it as any
   [failed restore](#restoring) is finished.
 - **A restore reads no further than the backup says.** How large each component
   is uncompressed is recorded in `backup.json`, and a restore refuses a
-  component that inflates past that figure, or ends short of it, at the byte
-  where it does. A backup fetched from a target is one somebody with write access
+  component at the byte that takes it past that figure, and one that ends short
+  of it. A backup fetched from a target is one somebody with write access
   to the target could have written.
 
 If a volume is large enough for this to bite, the answers are lower retention,

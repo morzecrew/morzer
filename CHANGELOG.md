@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compressed with zstd before it is encrypted, so a backup costs what its
   contents compress to, on this machine and on every target: a volume of
   preallocated Postgres index files went from 186 MB to 3.9 MB. Data that is
-  already compressed grows by a few bytes in a million. Stored names gain
+  already compressed grows by 0.0023%. Stored names gain
   `.zst` before `.age` (`volumes/pgdata.tar.zst.age`), and each component's
   record in `backup.json` gains `compression` and `logical_size`, the bytes it
   decompresses to. `backup list` still shows the stored size. A capture still
@@ -34,9 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `backup.growth` now asks whether the next backup fits by that, plus one more
   copy of its largest component, rather than by the size it is stored at.
   Backups taken before this restore as they always did (RFC 0081).
-- **A restore that will not fit is refused before it stages anything,**
-  naming what it needs and what is free, where it failed with `no space left
-  on device` partway; old backups included. A restore reads a compressed
+- **A restore checks that what it stages fits before it stages any of it,**
+  and refuses naming what it needs and what is free, where it failed with `no
+  space left on device` partway; old backups included. A restore reads a compressed
   component no further than `logical_size`, refuses one that inflates past it
   or ends short of it, and refuses a stream asking for a decompression window
   over 64 MiB: a backup fetched from a target may have been written by anyone
