@@ -239,10 +239,11 @@ the sidecar carry no version of morzer's. Objects on a target are bounded at
   post-quantum identities"); 3.12.1 is a re-release of 3.12.0 with no code
   changes; 3.12.2 has no age item; the newest listed is 3.13.3, which fixes a
   MAC bug 3.13.2 introduced for YAML sequences carrying a comment (SOPS
-  CHANGELOG, undated entries, read 2026-12-05). **Not confirmed:** that
+  CHANGELOG, undated entries, read 2026-12-05). ~~**Not confirmed:** that
   `sops --encrypt --age` accepts `age1pq1` keys and records them under the
   header's `sops.age[].recipient`, which `Recipients` reads, and what it does
-  with a mixed list. P1's first task is to measure both on 3.13.3.
+  with a mixed list. P1's first task is to measure both on 3.13.3.~~ Both
+  measured on 3.13.3 on 2026-12-05; §10 has the result.
 
 ### 3.9 Where the source proposal did not hold
 
