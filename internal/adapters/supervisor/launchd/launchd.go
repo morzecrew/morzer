@@ -172,6 +172,17 @@ type job struct {
 // Units renders the jobs for a product: those systemd.BuildUnits renders, one
 // per service, each with its timer's schedule.
 func (s *Supervisor) Units(p ports.UnitParams) ([]ports.Unit, error) {
+	// launchd has no ordering against the network or the engine, so a boot
+	// step has no stage to run at here. A step cannot name darwin at load,
+	// and one that reaches this anyway fails closed (RFC 0075 decision 31).
+	if len(p.BootSteps) > 0 {
+		names := make([]string, len(p.BootSteps))
+		for i, step := range p.BootSteps {
+			names[i] = step.Name
+		}
+		return nil, domain.Preflight(nil, "launchd cannot run the boot steps %s", strings.Join(names, ", ")).
+			WithHint("boot steps run under systemd on Linux alone (RFC 0075 §5.6)")
+	}
 	jobs, err := s.jobs(p)
 	if err != nil {
 		return nil, err

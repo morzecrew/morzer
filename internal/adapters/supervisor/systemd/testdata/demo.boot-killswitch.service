@@ -1,0 +1,23 @@
+[Unit]
+Description=demo boot step killswitch (managed by morzer)
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+ConditionPathExists=!/var/lib/demo/boot/stopped
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/demo/releases/1.4.0
+EnvironmentFile=/var/lib/demo/boot/killswitch.env
+ExecStart=/opt/demo/releases/1.4.0/hooks/boot-killswitch
+SuccessExitStatus=2
+TimeoutStartSec=10
+TimeoutStopSec=10
+WatchdogSignal=SIGKILL
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=sysinit.target
