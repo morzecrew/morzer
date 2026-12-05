@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0076–0078** have work anybody can pick up: they are ruled, though not
-scheduled for a release. 0071 waits for a release ready to declare its mark,
+only **0076–0078** and **0080** have work anybody can pick up: they are ruled,
+though not scheduled for a release. 0071 waits for a release ready to declare its mark,
 and 0074 and 0075 are 📝 Drafts.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
@@ -68,8 +68,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   report, and the reader phases 0077 P1 and 0078 P1, which can share a
   release.
 - **[0080 — Values a release reads about its host and runtime, and files per platform](0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform.md).**
-  📝 Proposed 2026-12-05 for #528, with decisions 1–7 `OPEN`, each with a
-  lean. RFC 0074's P2 waits for its P1.
+  📝 Proposed 2026-12-05 for #528 and ruled the same day, decisions 1–7 as
+  leaned. Not scheduled. P1, the values, can start, and RFC 0074's P2 waits
+  for it. P2, files per platform, needs nothing else.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
