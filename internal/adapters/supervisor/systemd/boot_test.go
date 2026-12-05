@@ -1,0 +1,368 @@
+package systemd_test
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+// bootParams is an installation whose applied release declares four boot
+// steps, the two stages interleaved in the list, one of them under a path
+// systemd would split or expand and with arguments it would read as quotes, a
+// variable and a specifier.
+func bootParams() ports.UnitParams {
+	return ports.UnitParams{
+		Product: "demo", ManagerPath: "/usr/local/bin/morzer", ConfigPath: "/etc/demo/installation.yaml",
+		EngineUnit:     "docker.service",
+		BootStopMarker: "/var/lib/demo/boot/stopped",
+		BootSteps: []ports.BootStep{
+			{
+				Name: "killswitch", Stage: domain.BootBeforeNetwork,
+				Dir: "/opt/demo/releases/1.4.0", Command: []string{"hooks/boot-killswitch"},
+				Timeout: 10 * time.Second, EnvFile: "/var/lib/demo/boot/killswitch.env",
+			},
+			{
+				Name: "modules", Stage: domain.BootBeforeServices,
+				Dir:     "/srv/a b/50%/$HOME/releases/1.4.0",
+				Command: []string{"hooks/load-modules", "--wait", `it's "$HOME" at 50%`},
+				Timeout: 1500 * time.Millisecond, EnvFile: "/srv/a b/50%/$HOME/boot/modules.env",
+			},
+			{
+				Name: "rules", Stage: domain.BootBeforeNetwork,
+				Dir: "/opt/demo/releases/1.4.0", Command: []string{"hooks/boot-rules"},
+				Timeout: 30 * time.Second, EnvFile: "/var/lib/demo/boot/rules.env",
+			},
+			{
+				Name: "sysctl", Stage: domain.BootBeforeServices,
+				Dir: "/opt/demo/releases/1.4.0", Command: []string{"hooks/sysctl"},
+				Timeout: 2 * time.Minute, EnvFile: "/var/lib/demo/boot/sysctl.env",
+			},
+		},
+	}
+}
+
+// renderedSteps renders bootParams and fails unless all four steps came out,
+// so a test that walks them cannot pass by walking none.
+func renderedSteps(t *testing.T, s *systemd.Supervisor) []ports.Unit {
+	t.Helper()
+	units, err := s.Units(bootParams())
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	if n := len(stepUnits(units)); n != len(bootParams().BootSteps) {
+		t.Fatalf("%d step units rendered, want %d", n, len(bootParams().BootSteps))
+	}
+	return units
+}
+
+// stepUnits is the boot step units among units, by name.
+func stepUnits(units []ports.Unit) map[string]ports.Unit {
+	out := map[string]ports.Unit{}
+	for _, u := range units {
+		if strings.Contains(u.Name, ".boot-") {
+			out[u.Name] = u
+		}
+	}
+	return out
+}
+
+// Each step's unit is pinned whole (RFC 0075 §5.2): its stage's ordering, the
+// list order as an After= chain within the stage and never across it, the stop
+// marker's condition, the release's own directory, the environment file, exit
+// 2 as success, both timeouts and the signal a stop timeout sends.
+func TestEachBootStepRendersAsItsGoldenFile(t *testing.T) {
+	units, err := systemd.New(nil).Units(bootParams())
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	steps := stepUnits(units)
+	names := make([]string, 0, len(steps))
+	for name, u := range steps {
+		names = append(names, name)
+		if !u.Enable {
+			t.Errorf("%s is not enabled, so it would never run at boot", name)
+		}
+		path := filepath.Join("testdata", name)
+		if *update {
+			if err := os.WriteFile(path, u.Contents, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("missing golden file; run `go test ./internal/adapters/supervisor/systemd -run Golden -update`: %v", err)
+		}
+		if string(u.Contents) != string(want) {
+			t.Errorf("%s changed; review the diff and re-run with -update\n got:\n%s\nwant:\n%s", path, u.Contents, want)
+		}
+	}
+	slices.Sort(names)
+	if want := []string{
+		"demo.boot-killswitch.service", "demo.boot-modules.service",
+		"demo.boot-rules.service", "demo.boot-sysctl.service",
+	}; !slices.Equal(names, want) {
+		t.Errorf("the step units are %q, want %q", names, want)
+	}
+}
+
+// Both timeouts are the step's, so a step that ignores SIGTERM, and its stop,
+// are bounded by it rather than by the host's DefaultTimeoutStopSec (decisions
+// 7 and 39). A stop timeout ends it with SIGKILL whatever failure mode the
+// host's drop-ins set: Fedora's service.d sets abort, which outranks the unit
+// and sends WatchdogSignal (logs/rfc-0075.md). Whole seconds rounded up, so
+// nothing renders 0, which systemd reads as no timeout at all.
+func TestABootStepIsBoundedByItsTimeoutAtStartAndAtStop(t *testing.T) {
+	units, err := systemd.New(nil).Units(bootParams())
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	for name, seconds := range map[string]string{
+		"demo.boot-killswitch.service": "10", "demo.boot-modules.service": "2",
+		"demo.boot-rules.service": "30", "demo.boot-sysctl.service": "120",
+	} {
+		unit := string(stepUnits(units)[name].Contents)
+		for _, line := range []string{"TimeoutStartSec=" + seconds, "TimeoutStopSec=" + seconds, "WatchdogSignal=SIGKILL"} {
+			if !strings.Contains(unit, "\n"+line+"\n") {
+				t.Errorf("%s does not carry %s:\n%s", name, line, unit)
+			}
+		}
+		if strings.Contains(unit, "FailureMode") {
+			t.Errorf("%s carries a failure mode a drop-in would override:\n%s", name, unit)
+		}
+	}
+
+	for _, timeout := range []time.Duration{0, -time.Second} {
+		p := bootParams()
+		p.BootSteps[0].Timeout = timeout
+		if _, err := systemd.New(nil).Units(p); !errors.Is(err, domain.ErrInternal) {
+			t.Errorf("a timeout of %s was rendered, which systemd reads as none: %v", timeout, err)
+		}
+	}
+}
+
+// A before-services step waits for the engine the runtime names, and for the
+// network alone under a runtime that names none, as the product's own unit
+// does.
+func TestABeforeServicesStepWaitsOnlyForTheEngineTheRuntimeNames(t *testing.T) {
+	p := bootParams()
+	p.EngineUnit = ""
+	units, err := systemd.New(nil).Units(p)
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	for name, after := range map[string]string{
+		"demo.boot-modules.service": "After=network-online.target\n",
+		"demo.boot-sysctl.service":  "After=network-online.target demo.boot-modules.service\n",
+	} {
+		if unit := string(stepUnits(units)[name].Contents); !strings.Contains(unit, "\n"+after) {
+			t.Errorf("%s does not carry %q:\n%s", name, after, unit)
+		}
+	}
+}
+
+// A before-network step is wanted, never required, by what follows it, so it
+// can never hold boot (decisions 17 and 39); several at one stage are chained
+// by After= alone, so one that fails does not skip the next (decision 6).
+func TestNothingRequiresABootStep(t *testing.T) {
+	for _, u := range renderedSteps(t, systemd.New(nil)) {
+		for line := range strings.Lines(string(u.Contents)) {
+			if strings.HasPrefix(line, "Requires=") && (strings.Contains(line, ".boot-") || strings.Contains(u.Name, ".boot-")) {
+				t.Errorf("%s: %s", u.Name, strings.TrimSpace(line))
+			}
+			if strings.HasPrefix(line, "Requisite=") || strings.HasPrefix(line, "BindsTo=") {
+				t.Errorf("%s: %s", u.Name, strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
+// What a step's unit is computed from is checked where it is written, for a
+// caller that has not been written yet: a name that is not one systemd unit
+// or would collide, a stage this manager does not know, a timeout it cannot
+// bound, a path that is not one absolute line, a command outside the release.
+func TestABootStepThatCannotBeRenderedIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(*ports.UnitParams)
+		want error
+	}{
+		"an empty name":              {func(p *ports.UnitParams) { p.BootSteps[0].Name = "" }, domain.ErrInternal},
+		"an uppercase name":          {func(p *ports.UnitParams) { p.BootSteps[0].Name = "Kill" }, domain.ErrInternal},
+		"a dotted name":              {func(p *ports.UnitParams) { p.BootSteps[0].Name = "a.b" }, domain.ErrInternal},
+		"a name with a slash":        {func(p *ports.UnitParams) { p.BootSteps[0].Name = "a/b" }, domain.ErrInternal},
+		"two steps of one name":      {func(p *ports.UnitParams) { p.BootSteps[2].Name = "killswitch" }, domain.ErrInternal},
+		"a stage it does not know":   {func(p *ports.UnitParams) { p.BootSteps[0].Stage = "after-services" }, domain.ErrInternal},
+		"no stage":                   {func(p *ports.UnitParams) { p.BootSteps[0].Stage = "" }, domain.ErrInternal},
+		"no command":                 {func(p *ports.UnitParams) { p.BootSteps[0].Command = nil }, domain.ErrInternal},
+		"an absolute command":        {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{"/bin/sh"} }, domain.ErrInternal},
+		"a command outside":          {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{"../../bin/sh"} }, domain.ErrInternal},
+		"a relative directory":       {func(p *ports.UnitParams) { p.BootSteps[0].Dir = "releases/1.4.0" }, domain.ErrInternal},
+		"a directory of two lines":   {func(p *ports.UnitParams) { p.BootSteps[0].Dir = "/opt/demo\nExecStartPre=/x" }, domain.ErrInternal},
+		"a relative env file":        {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = "killswitch.env" }, domain.ErrInternal},
+		"an env file of two lines":   {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = "/var/lib/demo/k.env\rUser=x" }, domain.ErrInternal},
+		"no stop marker":             {func(p *ports.UnitParams) { p.BootStopMarker = "" }, domain.ErrInternal},
+		"a relative stop marker":     {func(p *ports.UnitParams) { p.BootStopMarker = "stopped" }, domain.ErrInternal},
+		"a stop marker of two lines": {func(p *ports.UnitParams) { p.BootStopMarker = "/var/lib/demo/stopped\nX=y" }, domain.ErrInternal},
+		"a command with a quote":     {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{"hooks/it's"} }, domain.ErrPreflight},
+		"a command with a backslash": {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{`hooks/a\b`} }, domain.ErrPreflight},
+	} {
+		p := bootParams()
+		tc.edit(&p)
+		if _, err := systemd.New(nil).Units(p); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+// A user installation's manager starts after the host's network, at login or
+// with lingering, and runs as the user, so it has no stage to map a step to
+// (decision 4). Its supervisor refuses rather than render a unit the user's
+// manager would run at the wrong moment.
+func TestAUserInstallationRendersNoBootStep(t *testing.T) {
+	s := systemd.New(nil, systemd.WithUserScope(t.TempDir()))
+	_, err := s.Units(bootParams())
+	if !errors.Is(err, domain.ErrPreflight) || !strings.Contains(err.Error(), "killswitch") {
+		t.Errorf("a user installation rendered boot steps: %v", err)
+	}
+	if _, err := s.Units(ports.UnitParams{Product: "demo", ManagerPath: "/usr/local/bin/morzer"}); err != nil {
+		t.Errorf("a user installation with no step was refused: %v", err)
+	}
+}
+
+// Adding steps changes no other unit, and a release with none renders exactly
+// the set it rendered before boot steps existed.
+func TestBootStepsLeaveTheOtherUnitsAsTheyWere(t *testing.T) {
+	with := renderedSteps(t, systemd.New(nil))
+	plain := bootParams()
+	plain.BootSteps, plain.BootStopMarker = nil, ""
+	without, err := systemd.New(nil).Units(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stepUnits(without)) != 0 {
+		t.Errorf("a release with no step rendered %d step units", len(stepUnits(without)))
+	}
+	if got := len(with) - len(stepUnits(with)); got != len(without) {
+		t.Fatalf("%d other units with steps, %d without", got, len(without))
+	}
+	for i, u := range without {
+		if with[i].Name != u.Name || string(with[i].Contents) != string(u.Contents) {
+			t.Errorf("%s differs once the release declares steps", u.Name)
+		}
+	}
+}
+
+// installations app, app-boot and app-boot-x on one machine: #545's
+// `<product>-boot-<step>` would make app's step `backup` app-boot's backup unit
+// and its step `x` app-boot-x's boot job. The dotted name cannot be any
+// installation's (decision 5), so listing by its prefix touches only app's.
+// No natural fixture produces this, so it is built by hand.
+func TestBootStepUnitsListsOnlyThisInstallationsSteps(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"app.service", "app-backup.service", "app.boot-backup.service", "app.boot-x.service",
+		"app-boot.service", "app-boot-backup.service", "app-boot.boot-x.service",
+		"app-boot-x.service", "app-boot-x.boot-y.service",
+		"app.boot-x.timer", "apple.boot-x.service",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A drop-in directory and enablement links are not units of their own.
+	for _, sub := range []string{"app.boot-x.service.d", "sysinit.target.wants"} {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := systemd.New(nil, systemd.WithUnitDir(dir))
+	for product, want := range map[string][]string{
+		"app":        {"app.boot-backup.service", "app.boot-x.service"},
+		"app-boot":   {"app-boot.boot-x.service"},
+		"app-boot-x": {"app-boot-x.boot-y.service"},
+		"apps":       nil,
+	} {
+		got, err := s.BootStepUnits(context.Background(), product)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s's step units are %q, %v; want %q", product, got, err, want)
+		}
+		for _, name := range got {
+			if slices.Contains(systemd.UnitNames(product), name) {
+				t.Errorf("%s is in %s's static set too", name, product)
+			}
+		}
+	}
+
+	// Every name the renderer gives app's steps is one the listing finds.
+	if name := systemd.BootStepUnitName("app", "backup"); name != "app.boot-backup.service" ||
+		slices.Contains(systemd.UnitNames("app-boot"), name) {
+		t.Errorf("app's step backup is %s", name)
+	}
+}
+
+// A machine that has never had a unit written lists none, and a unit
+// directory that cannot be read is an answer nobody has, not an empty one.
+func TestBootStepUnitsReadsTheDiskOrSaysItCannot(t *testing.T) {
+	missing := systemd.New(nil, systemd.WithUnitDir(filepath.Join(t.TempDir(), "absent")))
+	if got, err := missing.BootStepUnits(context.Background(), "demo"); err != nil || got != nil {
+		t.Errorf("a missing unit directory gives %q, %v", got, err)
+	}
+
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	broken := systemd.New(nil, systemd.WithUnitDir(file))
+	if _, err := broken.BootStepUnits(context.Background(), "demo"); !errors.Is(err, domain.ErrInternal) {
+		t.Errorf("an unreadable unit directory was read as empty: %v", err)
+	}
+}
+
+// self-update reads every command a product's units run as a copy of the
+// manager (RFC 0046 row 13). A step's command is the release's, so it must
+// never be read as one (decision 29).
+func TestUnitsManagerPathsNeverReportsABootStepsCommand(t *testing.T) {
+	dir := t.TempDir()
+	s := systemd.New(nil, systemd.WithUnitDir(dir))
+	for _, u := range renderedSteps(t, s) {
+		if err := os.WriteFile(filepath.Join(dir, u.Name), u.Contents, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.UnitsManagerPaths(context.Background(), "demo")
+	if err != nil || !slices.Equal(got, []string{"/usr/local/bin/morzer"}) {
+		t.Errorf("the units' binaries read back as %q, %v", got, err)
+	}
+}
+
+// A step unit is enabled, so it runs at the next boot, and never started at
+// install: a before-network kill switch started on a live host before its
+// tunnel is up cuts every connection, an operator's SSH among them (decision
+// 2). InstallUnits starts timers alone.
+func TestABootStepUnitIsEnabledAndNeverStarted(t *testing.T) {
+	s, runner, _ := newSupervisor(t)
+	units := renderedSteps(t, s)
+	if err := s.InstallUnits(context.Background(), units, ports.EnableAll); err != nil {
+		t.Fatalf("InstallUnits: %v", err)
+	}
+	for name := range stepUnits(units) {
+		if !runner.Ran("enable " + name) {
+			t.Errorf("%s was not enabled:\n%s", name, runner.CommandLines())
+		}
+		if runner.Ran("start " + name) {
+			t.Errorf("%s was started at install:\n%s", name, runner.CommandLines())
+		}
+	}
+}

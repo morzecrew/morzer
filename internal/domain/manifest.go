@@ -1221,6 +1221,23 @@ var taskName = regexp.MustCompile(TaskNamePattern)
 // as one table cell.
 const maxTaskDescriptionLen = 200
 
+// BootStage is when a release's boot step runs at host boot (RFC 0075 §5.2).
+// The vocabulary is morzer's and fixed: a step names a stage and the
+// supervisor maps it to its own ordering, so the manifest carries no directive
+// of the init system's (decision 15). A stage added later is a new value
+// (decision 30).
+type BootStage string
+
+const (
+	// BootBeforeNetwork runs before the real root's network stack configures
+	// an interface, and never blocks boot (decision 17).
+	BootBeforeNetwork BootStage = "before-network"
+
+	// BootBeforeServices runs after the network and the engine, before the
+	// installation's own start at boot.
+	BootBeforeServices BootStage = "before-services"
+)
+
 // PreflightCheck is one check a release ships: an executable in the bundle,
 // run under the hook ABI's `preflight` phase beside the manager's own checks
 // (RFC 0045). It must not change the machine: `doctor` runs it without the

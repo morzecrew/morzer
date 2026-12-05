@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -86,8 +87,9 @@ func New(runner exec.Runner, opts ...Option) *Supervisor {
 }
 
 var (
-	_ ports.Supervisor = (*Supervisor)(nil)
-	_ ports.BackupUnit = (*Supervisor)(nil)
+	_ ports.Supervisor  = (*Supervisor)(nil)
+	_ ports.BackupUnit  = (*Supervisor)(nil)
+	_ ports.BootStepper = (*Supervisor)(nil)
 )
 
 // Available reports whether systemd is usable on this host.
@@ -216,9 +218,11 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 	for _, u := range units {
 		// Never a Disable, in either scope. A unit whose spec does not
 		// ask for enablement is left as the machine has it -- the
-		// oneshots must never be enabled, and if one somehow is, that is
-		// a state to report rather than one to correct behind somebody's
-		// back (RFC 0030 §8.1).
+		// services the timers start must never be enabled, since an
+		// enabled oneshot runs at every boot, which is for the product's
+		// own unit and its boot steps alone (RFC 0075 decision 19) --
+		// and if one somehow is, that is a state to report rather than
+		// one to correct behind somebody's back (RFC 0030 §8.1).
 		if !u.Enable {
 			continue
 		}
@@ -670,6 +674,11 @@ type UnitParams struct {
 	// has none to wait for. The runtime names it, so these templates name no
 	// runtime.
 	EngineUnit string
+
+	// BootSteps are rendered a unit each, in system scope alone (RFC 0075
+	// §5.2), and BootStopMarker is the file whose presence skips them.
+	BootSteps      []ports.BootStep
+	BootStopMarker string
 }
 
 // unitSpec is one unit to render: its name, its template, the description that
@@ -1120,9 +1129,7 @@ func buildUnits(p UnitParams, scope unitData) ([]ports.Unit, error) {
 
 	// systemd refuses a command whose path carries a quote, a backslash or a
 	// control character, however it is quoted, and would load none of these.
-	if strings.ContainsFunc(p.ManagerPath, func(r rune) bool {
-		return r < ' ' || r == 0x7f || strings.ContainsRune(`"'\`, r)
-	}) {
+	if refusedInCommand(p.ManagerPath) {
 		return nil, domain.Preflight(nil,
 			"the manager's path %q carries a character systemd refuses in a unit's command", p.ManagerPath).
 			WithHint("install the manager in a directory whose path has no quote, backslash or control character")
@@ -1148,6 +1155,11 @@ func buildUnits(p UnitParams, scope unitData) ([]ports.Unit, error) {
 	}
 	if p.Description == "" {
 		p.Description = p.Product + " (managed by morzer)"
+	}
+
+	steps, err := bootStepUnits(p, scope.User)
+	if err != nil {
+		return nil, err
 	}
 
 	specs := []unitSpec{
@@ -1249,7 +1261,7 @@ func buildUnits(p UnitParams, scope unitData) ([]ports.Unit, error) {
 		}
 		units = append(units, ports.Unit{Name: spec.name, Contents: rendered, Enable: spec.enable})
 	}
-	return units, nil
+	return append(units, steps...), nil
 }
 
 // unitData is what a template renders: the parameters, and the scope the
@@ -1347,9 +1359,23 @@ func unescaped(c byte) byte {
 	return c
 }
 
-var unitFuncs = template.FuncMap{"command": unitCommand, "arg": unitArg, "value": unitValue}
+// unitPath is s as the value of a directive that takes a path as it stands,
+// WorkingDirectory= and the like, which expand specifiers but unquote nothing.
+func unitPath(s string) string { return strings.ReplaceAll(s, "%", "%%") }
 
-func renderUnit(name, tmpl string, p unitData) ([]byte, error) {
+// isControl is a character no directive's value can carry: a line break would
+// end it and start another.
+func isControl(r rune) bool { return r < ' ' || r == 0x7f }
+
+// refusedInCommand reports a path systemd refuses as a command's, however it
+// is quoted: one carrying a quote, a backslash or a control character.
+func refusedInCommand(path string) bool {
+	return strings.ContainsFunc(path, func(r rune) bool { return isControl(r) || strings.ContainsRune(`"'\`, r) })
+}
+
+var unitFuncs = template.FuncMap{"command": unitCommand, "arg": unitArg, "value": unitValue, "path": unitPath}
+
+func renderUnit(name, tmpl string, p any) ([]byte, error) {
 	t, err := template.New(name).Funcs(unitFuncs).Option("missingkey=error").Parse(envTemplate + tmpl)
 	if err != nil {
 		return nil, domain.Internal(err, "cannot parse the %s unit template", name)
@@ -1431,8 +1457,194 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 		DoctorTimer:      params.DoctorTimer,
 		MetricsDir:       params.MetricsDir,
 		EngineUnit:       params.EngineUnit,
+		BootSteps:        params.BootSteps,
+		BootStopMarker:   params.BootStopMarker,
 	}, unitData{User: s.user, Env: s.env})
 }
 
 // ManagedUnitNames lists the units this supervisor owns for a product.
 func (s *Supervisor) ManagedUnitNames(product string) []string { return UnitNames(product) }
+
+// BootStepUnitName is a boot step's unit, `<product>.boot-<step>.service`
+// (RFC 0075 decision 5). A dot cannot occur in a product's name, so no other
+// installation's unit or step unit can carry the prefix.
+func BootStepUnitName(product, step string) string {
+	return bootStepPrefix(product) + step + ".service"
+}
+
+func bootStepPrefix(product string) string { return product + ".boot-" }
+
+// BootStepUnits lists the product's boot step units on disk, by the prefix only
+// its steps carry. The disk is the record: no list of them is kept anywhere
+// else (RFC 0075 decision 14), so this answers on a host where the daemon is
+// not running, as InstalledUnits does.
+func (s *Supervisor) BootStepUnits(_ context.Context, product string) ([]string, error) {
+	entries, err := os.ReadDir(s.unitDir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, domain.Internal(err, "cannot list the units in %s", s.unitDir)
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, bootStepPrefix(product)) && strings.HasSuffix(name, ".service") {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+// bootStepTemplate is a boot step's unit (RFC 0075 §5.2): a oneshot that stays
+// active once it has run, enabled and never started at install (decisions 2
+// and 19).
+//
+// before-network has the start ordering of Debian's nftables.service, plus
+// After=local-fs.target since the command and its environment file are on
+// disk, and without that unit's Conflicts= and Before=shutdown.target, so a
+// kill switch stays until the kernel halts (decision 38). Its own
+// Wants=network-pre.target is what pulls that passive target in. It is wanted,
+// never required, by what follows, so it never blocks boot (decisions 17 and
+// 39). before-services runs after the network and the engine, before the boot
+// job. A step is After= the one before it at its stage, with no Requires=, so
+// one that fails does not skip the next (decision 6).
+//
+// Both timeouts are the step's, so a step that ignores SIGTERM is bounded by
+// it and not by the host's DefaultTimeoutStopSec (decision 39).
+// WatchdogSignal=SIGKILL is what a stop timeout sends under the abort failure
+// mode, which Fedora's service.d drop-in sets and which outranks this file;
+// under terminate and kill it is FinalKillSignal, SIGKILL by default. So no
+// failure mode is written, and the step ends with SIGKILL either way
+// (logs/rfc-0075.md).
+const bootStepTemplate = `[Unit]
+Description={{.Product}} boot step {{.Step.Name}} (managed by morzer)
+{{if .BeforeNetwork}}DefaultDependencies=no
+After=local-fs.target{{with .After}} {{.}}{{end}}
+Before=network-pre.target
+Wants=network-pre.target
+{{else}}After=network-online.target{{with .EngineUnit}} {{.}}{{end}}{{with .After}} {{.}}{{end}}
+Wants=network-online.target
+Before={{.Product}}.service
+{{end}}ConditionPathExists=!{{path .BootStopMarker}}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{path .Step.Dir}}
+EnvironmentFile={{path .Step.EnvFile}}
+ExecStart={{command .Command}}{{range .Args}} {{arg .}}{{end}}
+SuccessExitStatus=2
+TimeoutStartSec={{.Timeout}}
+TimeoutStopSec={{.Timeout}}
+WatchdogSignal=SIGKILL
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy={{if .BeforeNetwork}}sysinit.target{{else}}multi-user.target{{end}}
+`
+
+// bootStepData is what bootStepTemplate renders.
+type bootStepData struct {
+	UnitParams
+	Step          ports.BootStep
+	BeforeNetwork bool
+
+	// After is the unit of the step before this one at its stage.
+	After string
+
+	// Command is the step's file in its release's directory, Args the rest.
+	Command string
+	Args    []string
+
+	// Timeout is the step's, in whole seconds rounded up.
+	Timeout int64
+}
+
+// bootStepName is a step's name: the task pattern its manifest entry takes
+// (RFC 0075 §5.1), which keeps its unit one systemd name and its prefix exact.
+var bootStepName = regexp.MustCompile(domain.TaskNamePattern)
+
+// bootStepUnits renders a unit for each boot step, in system scope alone
+// (RFC 0075 decision 4).
+//
+// Every value is checked here although the manifest's load and the lifecycle
+// check what they own first, for the reason the schedules above are: the
+// guard nearest the write holds for a caller not yet written. A step reaches
+// root at every boot with nobody watching.
+func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
+	if len(p.BootSteps) == 0 {
+		return nil, nil
+	}
+	names := make([]string, len(p.BootSteps))
+	for i, step := range p.BootSteps {
+		names[i] = step.Name
+	}
+	if user {
+		return nil, domain.Preflight(nil, "a user installation cannot run the boot steps %s",
+			strings.Join(names, ", ")).
+			WithHint("a boot step runs under the system's systemd, before the network or the services; " +
+				"a user's own manager starts after both (RFC 0075 decision 4)")
+	}
+	if err := checkUnitPath("the boot steps' stop marker", p.BootStopMarker); err != nil {
+		return nil, err
+	}
+
+	units := make([]ports.Unit, 0, len(p.BootSteps))
+	after := map[domain.BootStage]string{}
+	for i, step := range p.BootSteps {
+		if !bootStepName.MatchString(step.Name) || slices.Contains(names[:i], step.Name) {
+			return nil, domain.Internal(nil, "the boot step name %q is not one a unit can take once", step.Name)
+		}
+		var network bool
+		switch step.Stage {
+		case domain.BootBeforeNetwork:
+			network = true
+		case domain.BootBeforeServices:
+		default:
+			return nil, domain.Internal(nil, "boot step %s names the stage %q, which this manager does not know",
+				step.Name, step.Stage)
+		}
+		if step.Timeout <= 0 {
+			return nil, domain.Internal(nil, "boot step %s has no timeout, and systemd reads 0 as none", step.Name)
+		}
+		if err := checkUnitPath("boot step "+step.Name+"'s directory", step.Dir); err != nil {
+			return nil, err
+		}
+		if err := checkUnitPath("boot step "+step.Name+"'s environment file", step.EnvFile); err != nil {
+			return nil, err
+		}
+		if len(step.Command) == 0 || !filepath.IsLocal(step.Command[0]) {
+			return nil, domain.Internal(nil, "boot step %s's command %q is not a file of its release",
+				step.Name, step.Command)
+		}
+		command := filepath.Join(step.Dir, step.Command[0])
+		if refusedInCommand(command) {
+			return nil, domain.Preflight(nil,
+				"boot step %s's command %q carries a character systemd refuses in a unit's command", step.Name, command).
+				WithHint("the release names a file whose path has a quote, a backslash or a control character; " +
+					"systemd would not load the unit")
+		}
+
+		name := BootStepUnitName(p.Product, step.Name)
+		rendered, err := renderUnit(name, bootStepTemplate, bootStepData{
+			UnitParams: p, Step: step, BeforeNetwork: network, After: after[step.Stage],
+			Command: command, Args: step.Command[1:], Timeout: int64(math.Ceil(step.Timeout.Seconds())),
+		})
+		if err != nil {
+			return nil, err
+		}
+		units = append(units, ports.Unit{Name: name, Contents: rendered, Enable: true})
+		after[step.Stage] = name
+	}
+	return units, nil
+}
+
+// checkUnitPath refuses a path a unit cannot carry as one directive's value.
+func checkUnitPath(what, path string) error {
+	if !filepath.IsAbs(path) || strings.ContainsFunc(path, isControl) {
+		return domain.Internal(nil, "%s %q is not one absolute path", what, path)
+	}
+	return nil
+}

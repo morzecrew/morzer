@@ -3,6 +3,8 @@ package ports
 import (
 	"context"
 	"time"
+
+	"github.com/morzecrew/morzer/internal/domain"
 )
 
 // Supervisor manages the host init system's view of the product: the unit
@@ -247,6 +249,50 @@ type UnitParams struct {
 	// EngineUnitNamer, so the supervisor does not decide which runtime the
 	// machine uses.
 	EngineUnit string
+
+	// BootSteps are the applied release's boot steps for this
+	// installation's profiles and platform, in the order the release lists
+	// them, which is the order each stage runs them in (RFC 0075 decision 6).
+	// A supervisor that cannot run one refuses a non-empty list.
+	BootSteps []BootStep
+
+	// BootStopMarker is the file whose presence skips every step at boot
+	// while the product is kept down (RFC 0075 decision 12). Required with
+	// BootSteps.
+	BootStopMarker string
+}
+
+// BootStep is one boot step as a supervisor renders it (RFC 0075 §5.2): what
+// the lifecycle layer decided from the applied release, every path absolute,
+// so a supervisor derives none. It carries no directive of the init system's
+// (decision 15) and nothing secret (decision 18).
+type BootStep struct {
+	// Name is the step's own, which its unit takes.
+	Name  string
+	Stage domain.BootStage
+
+	// Dir is the applied release's own directory, never the current link:
+	// the step's working directory, and what Command's first word is
+	// relative to (decision 22).
+	Dir     string
+	Command []string
+
+	// Timeout bounds the step's run and its stop, each (decision 39): the
+	// effective timeout, never zero.
+	Timeout time.Duration
+
+	// EnvFile is the environment file the step reads (decision 8).
+	EnvFile string
+}
+
+// BootStepper is a supervisor that writes a unit for each boot step, and lists
+// the ones a product has on disk (RFC 0075 §5.8). systemd's is one. A step
+// unit's name comes from a release, so it cannot be in ManagedUnitNames, which
+// stays the static superset; UnitsManagerPaths and InstalledUnits read that
+// alone, so neither ever sees a release's command (decision 29).
+type BootStepper interface {
+	// BootStepUnits lists the product's step units present, by name.
+	BootStepUnits(ctx context.Context, product string) ([]string, error)
 }
 
 // Unit is a supervisor unit to install.
