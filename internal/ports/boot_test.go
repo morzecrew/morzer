@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -91,27 +92,39 @@ func TestABootStepsEnvironmentFileCarriesS1sValuesExactly(t *testing.T) {
 	}
 }
 
-// systemd refuses the whole file when one value holds a NUL or invalid UTF-8,
-// and the step does not start (logs/rfc-0075-s1.md, D-8). So such a value is
-// refused when the file would be written, naming the variable it came from:
-// the parameter as the step reads it.
+// systemd refuses the whole file when one value holds a NUL, invalid UTF-8 or
+// a Unicode noncharacter, and the step does not start (logs/rfc-0075-s1.md,
+// D-8; logs/rfc-0075.md, review of PR #568). So such a value is refused when
+// the file would be written, naming the variable it came from: the parameter
+// as the step reads it. U+FEFF inside a value is carried.
 func TestABootStepsEnvironmentFileRefusesWhatSystemdRefuses(t *testing.T) {
 	for name, value := range map[string]string{
 		"a NUL":         "a\x00b",
 		"invalid UTF-8": "\xff\xfe",
+		"U+FDD0":        "a\uFDD0b",
+		"U+FFFE":        "a\uFFFEb",
+		"U+1FFFE":       "a\U0001FFFEb",
+		"U+10FFFF":      "a\U0010FFFFb",
 	} {
-		_, err := ports.BootEnvFile(map[string]string{"DEMO_PRODUCT": "demo", "DEMO_PARAM_MOTD": value})
-		if !errors.Is(err, domain.ErrValidation) || !strings.Contains(err.Error(), "DEMO_PARAM_MOTD") {
-			t.Errorf("%s was not refused naming the parameter: %v", name, err)
-		}
+		t.Run(name, func(t *testing.T) {
+			_, err := ports.BootEnvFile(map[string]string{"DEMO_PRODUCT": "demo", "DEMO_PARAM_MOTD": value})
+			if !errors.Is(err, domain.ErrValidation) || !strings.Contains(err.Error(), "DEMO_PARAM_MOTD") {
+				t.Errorf("%s was not refused naming the parameter: %v", name, err)
+			}
+		})
+	}
+	if _, err := ports.BootEnvFile(map[string]string{"V": "a\uFEFFb"}); err != nil {
+		t.Errorf("U+FEFF, which systemd carries, was refused: %v", err)
 	}
 
 	// A key that is not a variable name would be dropped, or would write a
 	// second assignment of the manager's choosing.
 	for _, key := range []string{"", "1V", "V-W", "A=B", "A\nB", "A B"} {
-		if _, err := ports.BootEnvFile(map[string]string{key: "x"}); !errors.Is(err, domain.ErrInternal) {
-			t.Errorf("the key %q was written: %v", key, err)
-		}
+		t.Run("key "+strconv.Quote(key), func(t *testing.T) {
+			if _, err := ports.BootEnvFile(map[string]string{key: "x"}); !errors.Is(err, domain.ErrInternal) {
+				t.Errorf("the key %q was written: %v", key, err)
+			}
+		})
 	}
 
 	if got, err := ports.BootEnvFile(nil); err != nil || len(got) != 0 {
