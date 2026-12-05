@@ -1,0 +1,492 @@
+# RFC 0080 — Values a release reads about its host and runtime, and files per platform
+
+- **Status:** 📝 Draft — proposed 2026-12-05 for #528. Decisions 1–7 are
+  `OPEN`, each with a lean. Nothing is built. RFC 0074's P2 waits for this
+  RFC's P1.
+- **Scope:** Gives a release three values it cannot read today, and a way to
+  leave a file out on a platform. Templates get `.Host.Platform`,
+  `.Host.Architecture` and `.Installation.Runtime`. Compose interpolation
+  gets `<PRODUCT>_PLATFORM` and `<PRODUCT>_ARCHITECTURE`, and the hook ABI
+  gets those two and `<PRODUCT>_RUNTIME`. An entry of a runtime's `files`
+  list, and a `configuration[]` entry, may name the platforms it applies to.
+  It covers the names and values, where each is set, how `release verify`
+  checks them, the manifest shape and its JSON Schema, and the floor an older
+  manager refuses. **Contract changes:** one field in the render context and
+  one in its installation view; two Compose variables; three hook variables;
+  a mapping form for a `files` entry and a `platforms` key on a
+  `configuration[]` entry; one `min_manager_version` floor. **Out of scope:**
+  any other fact about the machine (hostname, OS version, memory); the
+  variables inside a container (decision 9); per-platform profiles, which RFC
+  0055 decision 3 already gives; and the native runtimes, which are RFC 0074.
+- **Related:** [`internal/ports/render.go`](../internal/ports/render.go)
+  (`TemplateData`, `TemplateFields`);
+  [`internal/adapters/render/gotemplate/render.go`](../internal/adapters/render/gotemplate/render.go)
+  (`installationView`, `newView`);
+  [`internal/adapters/render/gotemplate/synthetic.go`](../internal/adapters/render/gotemplate/synthetic.go)
+  (`SyntheticData`); [`internal/lifecycle/ops/ops.go`](../internal/lifecycle/ops/ops.go)
+  (`templateData`, `runtimeConfig`, `hookEnv`);
+  [`internal/ports/compose_abi.go`](../internal/ports/compose_abi.go)
+  (`ComposeVars`); [`internal/ports/hooks.go`](../internal/ports/hooks.go)
+  (`HookEnv`, `HookEnvVars`, `ServiceEnvVars`);
+  [`internal/domain/manifest.go`](../internal/domain/manifest.go)
+  (`RuntimeDecl`, `ConfigurationFile`, `KnownPlatforms`, `RunsOn`);
+  [`internal/release/load.go`](../internal/release/load.go)
+  (`checkDerivedValuesFloor`); [`internal/cli/release.go`](../internal/cli/release.go)
+  (`checkRuntimeFiles`, `checkTemplatesRender`);
+  [`internal/schema/schema.go`](../internal/schema/schema.go);
+  [`pages/docs/reference/variables.md`](../pages/docs/reference/variables.md);
+  [0023](0023-runtimes-beyond-compose.md) (one `files` key for every
+  runtime); [0055](0055-macos-as-a-host-for-an-installation.md) (platforms,
+  and profiles narrowed to them);
+  [0065](0065-values-a-template-derives-from-the-installation.md) (values a
+  template derives, and the floor this one copies);
+  [0074](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md)
+  (the native runtime, whose P2 waits for this);
+  [0075](0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md)
+  (boot steps, whose environment is the hook ABI's). RFC 0079, Windows as a
+  host (#534), adds `windows` to the platforms. Issue #528;
+  morzecrew/dotdash's client, the reference case.
+- **Discussion:** #528, and the PR that proposes this RFC.
+
+---
+
+## 1. Summary
+
+A release serving Linux and macOS can tell where it landed. A template reads
+`.Host.Platform` (`linux` or `darwin`), `.Host.Architecture` (`amd64` or
+`arm64`) and `.Installation.Runtime` (`compose`, `quadlet`, and RFC 0074's
+`launchd` and `scm`). A Compose file reads `<PRODUCT>_PLATFORM` and
+`<PRODUCT>_ARCHITECTURE`, and a hook reads those and `<PRODUCT>_RUNTIME`.
+
+A runtime's `files` list may hold `{file: compose/killswitch.yaml, platforms:
+[linux]}` beside plain paths, and a `configuration[]` entry may carry
+`platforms:`. On another platform that file is not layered and that entry is
+not rendered. Each list keeps its order. `release verify` checks every entry
+whatever its platforms, and `--render-check` renders each template once per
+runtime and platform the release can run on. A release that uses any of this
+declares a manager floor, which load enforces for the manifest and the
+templates, and `release verify` for the Compose files.
+
+## 2. Motivation
+
+- **One release serves two platforms and cannot tell which it is on.** Since
+  0.18.0 `requirements.platforms` can list both, and `runtimes.<r>.platforms`
+  restricts a profile to one (RFC 0055 decision 3). But a profile is the
+  operator's choice, not the host's, and nothing the release renders, layers
+  or runs can ask which platform it landed on (#528).
+- **The reference case carries a container that does nothing on a Mac.**
+  morzecrew/dotdash's client has a `killswitch` service in its base Compose
+  file, root with `NET_ADMIN` on the host network, that clears the `tun`
+  profile's routing rules and nftables table and then idles. On a Mac the
+  host network is Docker Desktop's VM, where it finds nothing to clear, but
+  it still starts. Its Compose file says why: "it stays, as morzer gives a
+  Compose file no platform to leave it out by", and its docs tell Mac users
+  the idle container is expected.
+- **Any release serving both platforms meets this.** A host-metrics exporter
+  reading `/proc` only makes sense on Linux. A path, a socket or a setting
+  differs on macOS.
+- **The native runtime needs it.** Under RFC 0074 one release runs under
+  Compose on Linux and under launchd on a Mac, and one `config.json.tmpl`
+  writes a Linux TUN inbound for the first and a utun inbound for the second.
+  RFC 0074's P2 waits for these values (its §5.6).
+- **What was tried** (#528). Making the kill switch a profile: its cleanup
+  must run whenever `tun` is off, so it cannot depend on an operator
+  remembering a profile. A hook that stops the container on darwin: it races
+  `up`, and `status` reports a service stopped by design as down.
+  `deploy.replicas: ${VAR:-1}`: it needs a platform variable in the first
+  place. Documenting it: it works, at a container per Mac and a paragraph per
+  bundle.
+
+## 3. Current state
+
+Measured on `main` at `06d5d432`, 2026-12-05.
+
+- **The render context has no host and no runtime.** `TemplateData`
+  ([`render.go:42-67`](../internal/ports/render.go)) is `Installation`,
+  `Release`, `Profiles`, `Paths`, `Secrets`, `Domains` and `Parameters`.
+  `templateData` puts the whole installation record in it
+  ([`ops.go:1839`](../internal/lifecycle/ops/ops.go)), but a template reads a
+  view: `installationView` holds `ID`, `Product`, `Profiles`, `Domains`,
+  `Domain` and `URL`, "deliberately less than the installation holds:
+  identity and addressing, not policy, parameters or machine identity"
+  ([`gotemplate/render.go:184-246`](../internal/adapters/render/gotemplate/render.go)).
+  So `.Installation.Runtime` does not resolve today.
+  [`variables.md`](../pages/docs/reference/variables.md) "The render
+  context" (`:115-129`) documents the same names, and says templates have no
+  access to the process environment (`:273-276`). `TemplateFields()` lists
+  the top-level names by reflection, and `tools/docscheck` holds the page to
+  it (`render.go:118-130`).
+- **The runtime is recorded, and empty on old installations.**
+  `Installation.Runtime` arrived in schema 9 and never changes (RFC 0023
+  decision 3). It is empty on an installation created before then, and
+  deliberately not backfilled ([`installation.go:373-398`](../internal/domain/installation.go)).
+  `RuntimeName()` reads empty as `LegacyRuntimeName`, `compose`
+  (`installation.go:319-324`, [`manifest.go:614`](../internal/domain/manifest.go)).
+- **The platform is known, and nothing passes it on.** `Deps.platform()` is
+  `runtime.GOOS` unless a test injects one (`ops.go:188-191`, `:559-566`),
+  and it checks a selection's profiles against their platforms
+  (`ops.go:1612-1618`).
+- **Architecture names are already Go's.** `requirements.architectures` is
+  compared with `runtime.GOARCH` as written, by the fatal
+  `system.architecture` check
+  ([`preflight.go:168-189`](../internal/lifecycle/preflight/preflight.go)),
+  and the manifest reference gives `[amd64, arm64]` as its example.
+  `self-update` builds for `linux/amd64`, `linux/arm64` and `darwin/arm64`
+  ([`self_update.go:82-86`](../internal/lifecycle/ops/self_update.go)).
+- **Compose interpolation has a fixed list.** `runtimeConfig` sets
+  `<PRODUCT>_DATA_DIR`, `_SECRETS_DIR`, `_CONFIG_FILE`, `_RELEASE_DIR`,
+  `_VERSION`, `_PROFILE` and, with a domain, `_DOMAIN` (`ops.go:1672-1687`),
+  and the families `IMAGE_<NAME>`, `PARAM_<NAME>` and `ENV_FILE_<SERVICE>`.
+  The published list is `ComposeVars`
+  ([`compose_abi.go:18-42`](../internal/ports/compose_abi.go)), and
+  docs-check fails when it and `variables.md` disagree in either direction
+  ([`docscheck/main.go:660-690`](../tools/docscheck/main.go)).
+- **`release verify` judges two families in a runtime file.** A variable in
+  the product's namespace that is neither `IMAGE_` nor `PARAM_` "falls back to
+  its default everywhere, which may be what was meant", and is not judged
+  ([`release.go:595-598`, `:632`](../internal/cli/release.go)). So a Compose
+  file that reads `<PRODUCT>_PLATFORM` loads on an older manager, which leaves
+  it unset.
+- **The hook ABI has no platform.** `HookEnv`
+  ([`ports/hooks.go:56-106`](../internal/ports/hooks.go)) and `HookEnvVars`
+  (`:136-183`) set the product, ids, phase, versions, paths, log level,
+  domains, URL, parameters, `DRY_RUN`, `RESULT_FD` and the runtime's own
+  extras. "Adding a variable is a minor change" (`:53-55`). `ServiceEnvVars`
+  strips host paths, parameters, extras and domains for a migrate or task
+  container (`:193-201`).
+- **A runtime's files are plain paths in layering order.** `RuntimeDecl.Files`
+  is a `[]string` (`manifest.go:450-487`). `filesFor` puts the base files
+  first and then each selected profile's, and takes no platform: "which files
+  a selection layers does not depend on where it runs"
+  (`manifest.go:502-520`). `runtimeConfig` checks the selection against no
+  platform, on purpose, so that reading, stopping and removing work whatever
+  the selection is (`ops.go:1649-1658`). Compose gets one `--file` per entry,
+  in order ([`compose.go:88-108`](../internal/adapters/runtime/compose/compose.go)).
+- **A `configuration[]` entry is a template, a target and a mode**
+  (`manifest.go:731-735`), checked at `manifest.go:1957-1966`. Two entries
+  naming one target are refused at render, not at load
+  ([`apply.go:640-646`](../internal/lifecycle/ops/apply.go)). Entries are read
+  in eleven places: render (`apply.go:552`, `:665`), the support bundle
+  (`support.go:1026`), rollback (`rollback.go:484`), drift (`config_diff.go:408`,
+  `:437`), attestation (`attest_verify.go:320`), load (`load.go:329`, `:594`)
+  and verify (`release.go:526`).
+- **Platforms already have a floor and a shape check.** `KnownPlatforms` is
+  `linux` and `darwin`, and "Windows has none until a design gives it one"
+  (`manifest.go:866-868`). `checkPlatforms` refuses an empty list, an unknown
+  value and a duplicate (`manifest.go:2495-2509`). Writing either platforms
+  key needs `PlatformsMinManagerVersion`, 0.18.0 (`manifest.go:878-882`,
+  `:925-936`, `:1868-1875`). `RunsOn()` defaults to `[linux]`
+  (`manifest.go:899-906`).
+- **RFC 0065's floor is checked at load by reading the templates.**
+  `checkDerivedValuesFloor` reads each `configuration[].template` and refuses
+  one calling a derived-value function under a manifest declaring an older
+  manager ([`load.go:310-357`](../internal/release/load.go)). It matches
+  function names only (`manifest_template.go:320-323`). An older manager
+  refuses a bundle declaring a newer floor in the lenient preamble, before the
+  strict decode (`load.go:194-201`).
+- **`release verify` renders only when asked.** It always parses each
+  template and resolves every field chain against a synthetic view by
+  reflection, reporting a field nothing has
+  ([`references.go:26-47`](../internal/adapters/render/gotemplate/references.go),
+  `release.go:571-585`). `--render-check` also renders each template once
+  against `SyntheticData` (`release.go:839-866`), which has no runtime and no
+  platform ([`synthetic.go:31-75`](../internal/adapters/render/gotemplate/synthetic.go)).
+- **The manifest decodes strictly, and the schema is generated.**
+  `ParseManifest` refuses unknown fields (`load.go:203-208`). The JSON Schema
+  comes from the Go types, and `images`, which may be a string or a mapping,
+  needs a hand-written override because reflection cannot say so
+  ([`schema.go:170-175`](../internal/schema/schema.go), `:256-278`). A
+  string-or-mapping field has two precedents: `ImageSpec`
+  ([`image.go:231`](../internal/domain/image.go), `:268`) and `PortSpec`
+  (`manifest.go:701-727`).
+
+## 4. Goals / Non-goals
+
+**Goals**
+
+- A template, a Compose file and a hook can each read the host's platform and
+  architecture, and a template and a hook the installation's runtime.
+- A release can leave a base file or a configuration file out on a platform,
+  in the manifest, without a profile.
+- A template that breaks on one platform or runtime fails `release verify
+  --render-check`.
+- An older manager refuses a release that relies on any of this, rather than
+  failing halfway through `apply`.
+- A release that uses none of it is unchanged.
+
+**Non-goals**
+
+- **Machine identity.** `.Host` is the platform and the architecture, never a
+  hostname, a serial or an OS version. The view excludes machine identity by
+  design (`gotemplate/render.go:187-189`).
+- **Per-platform profiles.** `runtimes.<r>.platforms` narrows a profile
+  already (RFC 0055 decision 3).
+- **The values inside a container** (decision 9).
+- **A platform the manager cannot run on.** The values are what this binary
+  runs on, from `KnownPlatforms`. Windows joins with RFC 0079.
+
+## 5. Design
+
+### 5.1 Templates
+
+```gotemplate
+{{- if eq .Installation.Runtime "launchd" }}
+  "inbounds": [{"protocol": "tun", "settings": {"name": "utun9"}}],
+{{- else if eq .Host.Platform "linux" }}
+  "inbounds": [{"protocol": "tun", "settings": {"name": "xray0"}}],
+{{- end }}
+```
+
+- **`.Host`** is a new top-level field of `TemplateData` and of the view, with
+  `Platform` and `Architecture`. `Platform` is `Deps.platform()`, a value of
+  `KnownPlatforms`. `Architecture` is `runtime.GOARCH`, so `amd64` or `arm64`
+  on every build there is (decision 2).
+- **`.Installation.Runtime`** is a new field of the installation view, set
+  from `RuntimeName()`. An installation created before schema 9 reads
+  `compose`, which is what it runs (`installation.go:319-324`).
+- `TemplateFields()` gains `Host`, and `variables.md` documents the three
+  names. docs-check holds them together as it does now.
+
+### 5.2 Compose files and hooks
+
+- **Compose interpolation** gains `<PRODUCT>_PLATFORM` and
+  `<PRODUCT>_ARCHITECTURE`, set by `runtimeConfig` beside `_VERSION`, and
+  `ComposeVars` lists them, so docs-check requires them in `variables.md`. No
+  `_RUNTIME`: a runtime's files are read by that runtime alone (decision 3).
+- **The hook ABI** gains `PLATFORM`, `ARCHITECTURE` and `RUNTIME`, as
+  `HookEnv` fields that `hookEnv` and the backup adapter's builder both set,
+  under the same names (decision 3). A minor change (`ports/hooks.go:53-55`).
+- **Not in a container.** `ServiceEnvVars` drops all three, as it drops host
+  paths: a migrate or task container's platform is its image's, which on a
+  Mac is still `linux` (decision 9).
+- RFC 0075's boot steps take the hook ABI less what has no meaning at boot,
+  so a step sees `PLATFORM` and `ARCHITECTURE` too, if both RFCs are built.
+
+### 5.3 Files per platform
+
+```yaml
+requirements:
+  platforms: [linux, darwin]
+runtimes:
+  compose:
+    files:
+      - compose/compose.yaml
+      - {file: compose/killswitch.yaml, platforms: [linux]}
+    profiles:
+      tun: [compose/tun.yaml]
+    platforms: {tun: [linux]}
+
+configuration:
+  - template: templates/resolv.conf.tmpl
+    target: /etc/dotdash-client/resolv.conf
+    platforms: [linux]
+```
+
+- **A `files` entry** is a path, or a mapping of `file` and `platforms`
+  (decision 4). The type decodes either, as `ImageSpec` does, and the list
+  keeps its order, which is the order Compose layers files in. The form is
+  accepted in a runtime's base `files` and in each profile's list, for every
+  runtime, since one type serves every `files` key (RFC 0023 decision 10;
+  decision 5).
+- **A `configuration[]` entry** may carry `platforms`.
+- **The checks at load** (decision 12): `platforms` is non-empty, of known
+  values, without duplicates, as `checkPlatforms` has it; each value is one
+  the release runs on (`RunsOn`); and on a profile's file, one that profile
+  runs on when `runtimes.<r>.platforms` narrows it. #528's "a file restricted
+  to a platform the release does not declare is a load error" is the second.
+- **On the host.** `filesFor` takes the host's platform and leaves out an
+  entry that does not name it. Every caller passes it, `runtimeConfig`
+  included: the selection is still checked against no platform there, as
+  today, but the file set is the host's, since a file left out on this
+  platform never made a service here to stop or remove (decision 10).
+- **Configuration entries** are filtered by one domain method, used by every
+  loop that renders, compares or attests them (§3's list less load and
+  verify). Load and `release verify` read every entry, whatever its
+  platforms, so a template for the other platform is still parsed and
+  checked (decision 11).
+- **Two entries may name one target** when no platform is in both, so a
+  release can render `resolv.conf` from one template on Linux and another on
+  a Mac. The render-time check sees only this host's entries, so it holds
+  as it is. Load refuses two entries for one target whose platforms overlap
+  when either carries `platforms`; two without it stay the render-time
+  check's, as today (decision 11).
+
+### 5.4 `release verify`
+
+- **Always:** the reference check resolves `.Host.Platform`,
+  `.Host.Architecture` and `.Installation.Runtime`, and refuses a field
+  neither has, as now. Every runtime file and configuration template is read
+  whatever its platforms.
+- **With `--render-check`** (decision 6): each template is rendered once per
+  pair of a runtime the release declares and a platform it runs on, and per
+  architecture in `requirements.architectures`, or both when it names none.
+  `SyntheticData` sets the runtime and the host for each render, and a
+  failure names the pair. Once RFC 0074's capability says which platforms an
+  adapter runs on, pairs it cannot run are skipped: `quadlet` on `darwin`,
+  `launchd` on `linux`. Until then every pair renders, and a branch for a
+  pair that never runs costs only time.
+- **The floor for Compose files** (decision 7): a runtime file that reads
+  `<PRODUCT>_PLATFORM` or `<PRODUCT>_ARCHITECTURE` under a manifest declaring
+  an older manager is refused, from the variables `checkRuntimeFiles` already
+  reads. Load cannot see this, because it does not read runtime files.
+
+### 5.5 The floor
+
+One constant, `PlatformValuesMinManagerVersion`, the minor that ships P1
+(decision 7). It is required:
+
+- at load, when a `files` entry or a `configuration[]` entry carries
+  `platforms` (P2), by `Validate`, as `declaresPlatforms` does;
+- at load, when a configuration template references `.Host` or
+  `.Installation.Runtime`, by reading the templates as
+  `checkDerivedValuesFloor` does, walking field chains rather than function
+  names;
+- by `release verify`, for a Compose file that reads either variable (§5.4).
+
+A hook that reads one cannot be checked. Its docs say to declare the floor,
+or to read the variable with a fallback (`${DOTDASH_PLATFORM:-linux}`). An
+older manager refuses a bundle declaring the floor in its lenient preamble,
+before it would meet a mapping in `files` it cannot decode.
+
+### 5.6 Schema
+
+A `files` item becomes a string or an object with `file` and `platforms`, by
+a hand-written override as `images` has (`schema.go:170-175`).
+`configuration` items gain `platforms`, which reflection already renders as
+the `KnownPlatforms` enum. `tools/schemagen` regenerates the checked-in
+schema, and its test holds the two together.
+
+### 5.7 Alternatives considered
+
+- **A sibling map, `platform_files: {linux: [...]}`** (#528's other option).
+  It decodes without a mapping form, but it splits one ordered list into two,
+  and Compose layering is order: a rule would be needed for where the
+  platform's files go, and whichever it chose, some release would need the
+  other. It is also a second files key in every runtime block.
+- **The platform as a profile.** A profile is the operator's choice. The kill
+  switch's cleanup must run whenever `tun` is off, so it cannot depend on an
+  operator remembering one (#528).
+- **`.Platform` at the top level, or `.Installation.Platform`.** The platform
+  is a fact about the machine, not about the installation, and `.Host` leaves
+  room for the architecture beside it without growing the installation view.
+- **`<PRODUCT>_RUNTIME` in Compose files.** A Compose file is read only by the
+  Compose runtime, so the value would always be `compose` there.
+- **Rendering every template per platform without `--render-check`.** Today a
+  plain `verify` renders nothing, because rendering with invented values is a
+  smoke test that can fail a correct template. Per-platform rendering belongs
+  where rendering is.
+- **Handing the container the host's platform.** On a Mac a container is a
+  Linux process in a VM. `<PRODUCT>_PLATFORM=darwin` there would be the wrong
+  answer to the question a container's code would ask.
+
+## 6. Tests
+
+- **Templates:** each of the three fields renders on every platform and
+  runtime value, and an installation with an empty `Runtime` reads `compose`.
+  The reference check refuses `.Host.Hostname`.
+- **Compose and hooks:** `runtimeConfig` sets the two variables and
+  `HookEnvVars` the three, and `ServiceEnvVars` drops them. docs-check fails
+  with either page missing one.
+- **Files per platform:** the decoder takes a path, a mapping and a list of
+  both, and refuses an unknown key in the mapping. `filesFor` on `darwin`
+  leaves the `[linux]` entry out and keeps the order of the rest. Load refuses
+  an empty `platforms`, an unknown value, one the release does not run on,
+  and one outside a narrowed profile's platforms.
+- **Configuration per platform:** an entry for the other platform is not
+  rendered, not compared for drift, and not attested, and is still checked at
+  load. Two entries for one target load when their platforms are disjoint and
+  are refused when they overlap.
+- **`--render-check`:** a template that fails only on `darwin` fails the
+  check, naming the pair, and a template that fails only under `launchd` does
+  too.
+- **The floor:** each trigger in §5.5, under a manifest declaring 0.22.0, is
+  refused with the floor in the message, and passes when the floor is
+  declared. A release using none loads as before.
+- **The schema** regenerates, and validates both spellings of a `files`
+  entry.
+- **Sabotage:** drop the platform filter from `filesFor`; render a
+  configuration entry for the other platform; let `ServiceEnvVars` keep
+  `PLATFORM`; skip the floor for a field chain. Each must turn a test red.
+
+## 7. Docs
+
+- [`reference/variables.md`](../pages/docs/reference/variables.md): `.Host`
+  and `.Installation.Runtime` in the render context, the two Compose
+  variables in its table.
+- [`reference/hooks.md`](../pages/docs/reference/hooks.md): the three
+  variables in the environment table, and that a container does not get them.
+- [`reference/manifest.md`](../pages/docs/reference/manifest.md): the mapping
+  form of a `files` entry, `platforms` on `configuration[]`, and the floor.
+- [`authoring/running-on-a-mac.md`](../pages/docs/authoring/running-on-a-mac.md):
+  leaving a service out on a Mac, with the kill switch as the example, and a
+  template that branches on the platform.
+- [`explanation/platforms.md`](../pages/docs/explanation/platforms.md): the
+  difference between a profile narrowed to a platform and a file restricted
+  to one.
+- The changelog, per phase.
+
+## 8. Out of scope
+
+- **Other machine facts.** Hostname, OS version, CPU count. The view keeps
+  machine identity out on purpose, and nothing has asked.
+- **A per-platform `images` entry or parameter default.** An image index
+  already serves every platform, and a parameter's default can branch in the
+  template that reads it.
+- **dotdash's change:** moving `killswitch` to `{file: …, platforms:
+  [linux]}`, and its config template's darwin branch. They belong to dotdash.
+- **The native runtime's service files.** Their environment is interpolated
+  with the Compose variables (RFC 0074 §5.2), so they get the two new ones
+  with no work here.
+
+## 9. Risks
+
+- **A template's branch for a pair that never runs** is rendered by
+  `--render-check` until RFC 0074's capability narrows the pairs. It costs
+  time, and a vendor may write a branch only to satisfy the check. The docs
+  say which pairs render.
+- **A hook reading the variable on an older manager** sees it unset, and
+  nothing can check it. The docs give the fallback form, and the floor.
+- **Misreading `.Host.Platform` inside a container on a Mac** as the
+  container's platform. It is never set there (decision 9), and the docs say
+  why.
+- **`architectures` that a release never declares** render both values. A
+  template that fails on `arm64` only is found, which is the point.
+
+## 10. Unresolved questions
+
+None beyond the `OPEN` rows below, each with a lean. Nothing here needs a
+measurement on a host: every value is already known to the binary.
+
+## 11. Decisions
+
+| # | Grade | Decision |
+| --- | --- | --- |
+| 1 | `OPEN` | **The names** (#528). **Lean:** as #528 has them. Templates: `.Host.Platform`, `.Host.Architecture`, `.Installation.Runtime`. Compose and hooks: `<PRODUCT>_PLATFORM`, `<PRODUCT>_ARCHITECTURE`, under the product's namespace like every other name (`ops.go:1685-1687`). `.Host` is a fact about the machine, not the installation, and holds the architecture beside the platform without growing the installation view, which is identity and addressing (`gotemplate/render.go:187-189`). |
+| 2 | `OPEN` | **The values.** **Lean:** the platform is a value of `KnownPlatforms`, `linux` or `darwin` (and `windows` once RFC 0079 adds it), the same words `requirements.platforms` uses. The architecture is `runtime.GOARCH` as written, `amd64` or `arm64`, the words `requirements.architectures` is already compared in (`preflight.go:168-189`). The runtime is `RuntimeName()`, so an installation from before schema 9 reads `compose`, which it runs. No translation table (`x86_64`, `aarch64`): a second vocabulary would be a second place to keep in step. |
+| 3 | `OPEN` | **The runtime outside templates.** #528 gives hooks the platform and architecture only. **Lean:** hooks also get `<PRODUCT>_RUNTIME`, and Compose files do not. A hook runs under every runtime, and RFC 0074 puts one release under Compose and under launchd on the same Mac, where a hook may need to act differently. A Compose file is read only by the Compose runtime, so the value would always be `compose`. |
+| 4 | `OPEN` | **The shape of a per-platform file** (#528). **Lean:** an entry of the existing list, `{file: …, platforms: […]}` beside plain paths, rather than a sibling `platform_files` map. One list keeps Compose's layering order without a rule for where a platform's files go, and keeps one `files` key per runtime block (RFC 0023 decision 10, `LOCKED`). The cost is a string-or-mapping type and a hand-written schema override, both of which `images` already has (`image.go:231`, `schema.go:170-175`). |
+| 5 | `OPEN` | **Which lists take the form.** #528 names a base Compose file. **Lean:** every `files` list, base and profile, of every runtime, since one type serves them all and refusing it in some would be extra code. On a profile's file, `platforms` must be within the profile's when `runtimes.<r>.platforms` narrows it. A launchd file needs none, since launchd runs on darwin alone, and may still carry it. |
+| 6 | `OPEN` | **What `release verify` renders** (#528: "once per platform the release declares"). **Lean:** under `--render-check`, once per pair of a declared runtime and a platform the release runs on, and per declared architecture (both when none is declared), each failure naming its pair. A plain `verify` renders nothing today, because rendering invented values is a smoke test (`release.go:302-306`). Its always-on reference check learns the new fields. Pairs an adapter cannot run are skipped once RFC 0074's capability names an adapter's platforms. |
+| 7 | `OPEN` | **The floor.** **Lean:** one constant, `PlatformValuesMinManagerVersion`, the minor that ships P1, required at load for a `platforms` key on a `files` or `configuration[]` entry (as `declaresPlatforms`, `manifest.go:925-936`) and for a template referencing `.Host` or `.Installation.Runtime` (as `checkDerivedValuesFloor`, `load.go:310-357`, walking field chains), and by `release verify` for a runtime file reading either Compose variable. A hook cannot be checked; its docs give the floor and a fallback. One floor because the pieces ship together and a vendor using one usually uses another. |
+| 8 | `ASSUMED` | **`.Host` is the platform and the architecture, and nothing else.** No hostname, serial or OS version: the view keeps machine identity out (`gotemplate/render.go:187-189`), and a template that branched on a hostname would render differently on every machine of a fleet. |
+| 9 | `ASSUMED` | **A container does not get them.** `ServiceEnvVars` drops `PLATFORM`, `ARCHITECTURE` and `RUNTIME`, as it drops host paths (`ports/hooks.go:193-201`). On a Mac a container is a Linux process in Docker Desktop's VM, so the host's platform would be the wrong answer there. |
+| 10 | `ASSUMED` | **The file set is the host's.** `filesFor` takes the host's platform, from every caller. `runtimeConfig` keeps checking the selection against no platform (`ops.go:1649-1658`), but layers this host's files: a file left out on this platform never made a service here, so stopping and removing need nothing from it. The comment at `manifest.go:503-505` is rewritten to say so. |
+| 11 | `ASSUMED` | **One filter for configuration entries.** A domain method returns the entries for a platform, and every loop that renders, compares for drift, bundles or attests them uses it (§3's list). Load and `release verify` read every entry. Two entries may name one target when no platform is in both. Load refuses an overlap when either entry carries `platforms`, so a release using none of this loads as before; the render-time check (`apply.go:640-646`) is unchanged, since it sees one host's entries. |
+| 12 | `ASSUMED` | **The checks on `platforms`.** Non-empty, known values, no duplicates (`checkPlatforms`, `manifest.go:2495-2509`), each one the release runs on (`RunsOn`), and on a profile's file, each one that profile runs on. A value the release does not declare is a load error, as #528 asks. |
+| 13 | `ASSUMED` | **No new manifest key for the values.** They are read, never declared. A release that reads them declares the floor and nothing else. |
+
+## 12. Phasing
+
+Each phase is one PR.
+
+- **P1 — the values.** `.Host` and `.Installation.Runtime` in the context
+  and the view, the two Compose variables, the three hook variables, their
+  absence in containers, `--render-check` per pair, the floor for templates
+  and Compose files, and the docs for each. **RFC 0074's P2 waits for this.**
+- **P2 — files per platform.** The `files` entry type and its schema
+  override, `platforms` on `configuration[]`, the checks, `filesFor` and the
+  configuration filter, the floor for both keys, and the manifest and
+  authoring docs. Independent of RFC 0074.
+- **Downstream:** dotdash moves its `killswitch` to a `[linux]` file and drops
+  its docs paragraph once a release carries P2, and writes its config
+  template's darwin branch once it carries P1.
