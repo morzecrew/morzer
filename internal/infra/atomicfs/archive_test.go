@@ -207,6 +207,10 @@ func TestEveryWayAnArchiveCanBeHostileIsRefused(t *testing.T) {
 			[]entry{{name: "a", body: "1"}, {name: "b", body: "2"}, {name: "c", body: "3"}},
 			atomicfs.ExtractLimits{MaxEntries: 2}, "entry limit",
 		},
+		"a file where an entry needs a directory": {
+			[]entry{{name: "a", body: "1"}, {name: "a/b/c", body: "2"}},
+			atomicfs.DefaultExtractLimits(), "cannot create directory a/b",
+		},
 		"one entry declaring more than the per-file limit": {
 			[]entry{{name: "big", body: strings.Repeat("x", 100)}},
 			atomicfs.ExtractLimits{MaxFileSize: 10}, "per-file limit",
