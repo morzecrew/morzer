@@ -220,10 +220,15 @@ func statementFiles(path string) ([]string, error) {
 // readSignature reads the detached signature beside a statement, bounded as
 // `support inspect` bounds its own (RFC 0078 row 20): `--path` reads whatever
 // directory an auditor was handed. None is a statement filed unsigned; one that
-// is there and cannot be read is an error, never "unsigned".
+// is there and cannot be read is an error, never "unsigned" -- a link to
+// nothing included, which the stat reports as not there.
 func readSignature(file string) ([]byte, bool, error) {
-	body, err := readBoundedFile(file+minisigExt, maxInspectSignature)
+	path := file + minisigExt
+	body, err := readBoundedFile(path, maxInspectSignature)
 	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(path); lerr == nil {
+			return nil, false, domain.Usage("%s is a link to nothing", path)
+		}
 		return nil, false, nil
 	}
 	return body, err == nil, err

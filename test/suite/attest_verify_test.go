@@ -455,6 +455,9 @@ func TestASignatureThatCannotBeReadIsNeitherUnsignedNorReadWhole(t *testing.T) {
 		plant func(t *testing.T, path string)
 		want  string
 	}{
+		"a link to nothing": {func(t *testing.T, path string) {
+			require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone"), path))
+		}, "a link to nothing"},
 		"a file larger than its size says": {func(t *testing.T, path string) {
 			if f, err := os.Open("/proc/kallsyms"); err != nil {
 				t.Skip("no /proc/kallsyms to stand in for a file larger than its size says")
