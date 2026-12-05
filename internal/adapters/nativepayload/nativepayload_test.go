@@ -694,6 +694,84 @@ func TestADirectoryAnotherUserCanReplaceIsRefused(t *testing.T) {
 	_, err = store.Pull(context.Background(), refusing{}, "xray", x.ref, darwinArm)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "writable by every user")
+
+	// Nor is it trusted when another index selects the same manifest.
+	next := x.index(entry(x.arm64, darwinArm, true))
+	_, err = store.Pull(context.Background(), x.store, "xray", next, darwinArm)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "writable by every user")
+	assert.NoFileExists(t, recordPath(store, "xray", pinned(next)))
+}
+
+// Something under the payload's name that is not a directory is not a
+// payload, and is neither used nor replaced.
+func TestAFileUnderThePayloadsNameIsRefused(t *testing.T) {
+	x := newXray(t)
+	store := newStore(t)
+	squatter := payloadDir(store, "xray", x.arm64.Digest)
+	require.NoError(t, os.MkdirAll(filepath.Dir(squatter), 0o755))
+	require.NoError(t, os.WriteFile(squatter, []byte("not a payload"), 0o644))
+
+	_, err := store.Pull(context.Background(), x.store, "xray", x.ref, darwinArm)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not a directory")
+	data, err := os.ReadFile(squatter)
+	require.NoError(t, err)
+	assert.Equal(t, "not a payload", string(data))
+	assert.NoFileExists(t, recordPath(store, "xray", pinned(x.ref)))
+}
+
+// A blob the source does not have is a fetch that failed, named by the
+// image's reference, not a digest that did not match.
+func TestALayerTheSourceLacksIsNamedAndLeavesNothing(t *testing.T) {
+	x := newXray(t)
+	x.drop(x.layers[1].Digest)
+	store := newStore(t)
+
+	_, err := store.Pull(context.Background(), x.store, "xray", x.ref, darwinArm)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, domain.ErrDigestMismatch)
+	assert.Contains(t, err.Error(), x.ref)
+	assert.Empty(t, leftovers(t, store, "xray"))
+}
+
+// An index or manifest that does not parse, or a layer declaring a negative
+// size, is refused before any layer is fetched.
+func TestAMalformedDocumentIsRefused(t *testing.T) {
+	t.Run("an index that is not JSON", func(t *testing.T) {
+		l := newLayout(t)
+		// oras parses what it stores as an index, so this one is stored as
+		// a plain blob, which a source may serve under any type.
+		ref := repo + "@" + l.blob("application/octet-stream", []byte("not json")).Digest.String()
+		_, err := newStore(t).Pull(context.Background(), l.store, "xray", ref, darwinArm)
+		require.ErrorIs(t, err, domain.ErrValidation)
+		assert.Contains(t, err.Error(), "is not valid JSON")
+	})
+	t.Run("a layer of a negative size", func(t *testing.T) {
+		l := newLayout(t)
+		layer := l.layer(file{name: "bin/xray", body: "x", mode: 0o755})
+		layer.Size = -1
+		ref := l.index(entry(l.manifest(true, layer), darwinArm, true))
+		_, err := newStore(t).Pull(context.Background(), l.store, "xray", ref, darwinArm)
+		require.ErrorIs(t, err, domain.ErrValidation)
+		assert.Contains(t, err.Error(), "declares a layer of -1 bytes")
+	})
+}
+
+// An index may leave out its own mediaType, as older tools write it; the
+// type the source served it under says what it is then.
+func TestAnIndexWithoutItsOwnMediaTypeIsReadByTheSources(t *testing.T) {
+	x := newXray(t)
+	data, err := json.Marshal(map[string]any{
+		"schemaVersion": 2,
+		"manifests":     []ocispec.Descriptor{entry(x.arm64, darwinArm, true)},
+	})
+	require.NoError(t, err)
+	ref := repo + "@" + x.blob(ocispec.MediaTypeImageIndex, data).Digest.String()
+
+	got, err := newStore(t).Pull(context.Background(), x.store, "xray", ref, darwinArm)
+	require.NoError(t, err)
+	assert.Equal(t, arm64Files, tree(t, got.Root))
 }
 
 // The name and the digest become path segments, so they are refused before
@@ -750,6 +828,7 @@ func TestCollectKeepsEveryPayloadAKeptReleaseNames(t *testing.T) {
 	require.NoError(t, store.Collect([]domain.Manifest{
 		naming(map[string]string{"xray": x.ref}),
 		naming(map[string]string{"xray": previous}),
+		naming(map[string]string{"xray": repo + ":unpinned"}), // names no record
 	}))
 
 	assert.DirExists(t, cur.Root)
