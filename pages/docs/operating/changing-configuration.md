@@ -19,14 +19,32 @@ morzer config unset http_port     # back to the release's default
 
 ```console
 $ morzer config list
-NAME                 TYPE       VALUE            SOURCE
-http_port            port       9000             installation
-log_level            enum       info             release
+demo 1.2.0
+
+  NAME       VALUE  TYPE  SOURCE
+  http_port  9000   port  installation
+  log_level  info   enum  release
 ```
 
 `SOURCE` is the column to read. **installation** means you set it; **release**
 means it is the vendor's default and you have not touched it. That answers
 *what have I changed on this machine* without diffing against the bundle.
+
+What a parameter is for, which values it accepts and what a change to it
+re-creates are beneath the table with `--describe`:
+
+```console
+$ morzer config list --describe
+…
+  http_port
+    Port the application is published on
+    changing it re-creates: app
+
+  log_level
+    Application log verbosity
+    one of: debug, info, warn, error
+    changing it re-creates: app
+```
 
 The release decides what exists. There is no way to set something it does not
 declare, and a typo is refused by name:

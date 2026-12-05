@@ -12,8 +12,14 @@ import (
 
 func init() {
 	ui.Register(ui.View[ops.ConfigReport]{
-		Rich:  func(w io.Writer, t *theme.Theme, r ops.ConfigReport) { emit(w, configDoc(doc(w, t), r)) },
-		Plain: func(w io.Writer, r ops.ConfigReport) { emit(w, configDoc(plainDoc(w), r)) },
+		Rich:  func(w io.Writer, t *theme.Theme, r ops.ConfigReport) { emit(w, configDoc(doc(w, t), r, false)) },
+		Plain: func(w io.Writer, r ops.ConfigReport) { emit(w, configDoc(plainDoc(w), r, false)) },
+	})
+	ui.Register(ui.View[DescribedConfig]{
+		Rich: func(w io.Writer, t *theme.Theme, r DescribedConfig) {
+			emit(w, configDoc(doc(w, t), r.ConfigReport, true))
+		},
+		Plain: func(w io.Writer, r DescribedConfig) { emit(w, configDoc(plainDoc(w), r.ConfigReport, true)) },
 	})
 	// The diffs as they are, in both modes, so grep and a pager read them as
 	// written. Not a patch: the lines are scrubbed of secret values.
@@ -23,13 +29,19 @@ func init() {
 	})
 }
 
+// DescribedConfig is `config list --describe`: the table, and beneath it what
+// the release says about each parameter. A wrapper for the reason Verbose is
+// one, and embedded as it is, so `--json` is the same document either way.
+type DescribedConfig struct{ ops.ConfigReport }
+
 // configDoc draws the release's parameters and their effective values.
 //
-// A table of the values, then the sentences beneath it. The two used to be one
-// four-column printf whose widths were `%-20s %-10s %-16s` -- a 21-character
-// parameter name broke the alignment for every row after it, and a description
-// in a column made every row as tall as the longest sentence in the release.
-func configDoc(d *ui.Doc, report ops.ConfigReport) *ui.Doc {
+// A table of the values, then, when described, the sentences beneath it. The
+// two used to be one four-column printf whose widths were `%-20s %-10s %-16s`
+// -- a 21-character parameter name broke the alignment for every row after it,
+// and a description in a column made every row as tall as the longest sentence
+// in the release.
+func configDoc(d *ui.Doc, report ops.ConfigReport, describe bool) *ui.Doc {
 	t := d.Theme()
 
 	if len(report.Parameters) == 0 {
@@ -73,23 +85,8 @@ func configDoc(d *ui.Doc, report ops.ConfigReport) *ui.Doc {
 		Rows: rows,
 	})
 
-	// The detail goes below the table rather than in it: these are
-	// sentences, and a sentence in a column makes every row as tall as the
-	// longest one in the release.
-	for _, p := range report.Parameters {
-		d.Blank()
-		d.Text(2, "%s", t.Bold(p.Name))
-		if p.Description != "" {
-			d.Text(4, "%s", p.Description)
-		}
-		if len(p.Values) > 0 {
-			d.Text(4, "%s", t.Dim("one of: "+strings.Join(p.Values, ", ")))
-		}
-		if len(p.Services) > 0 {
-			d.Text(4, "%s", t.Dim("changing it re-creates: "+strings.Join(p.Services, ", ")))
-		} else {
-			d.Text(4, "%s", t.Dim("changing it takes effect on the next apply"))
-		}
+	if describe {
+		configDetail(d, report)
 	}
 
 	configPending(d, report)
@@ -102,6 +99,35 @@ func configDoc(d *ui.Doc, report ops.ConfigReport) *ui.Doc {
 		}})
 	}
 	return d
+}
+
+// configDetail is what --describe adds beneath the table: per parameter, what
+// the release says about it, what it accepts and what a change re-creates.
+//
+// Below the table rather than in it: these are sentences, and a sentence in a
+// column makes every row as tall as the longest one in the release. And only
+// when asked for, because a block per parameter is dozens of paragraphs
+// beneath a table an operator reads in one glance.
+func configDetail(d *ui.Doc, report ops.ConfigReport) {
+	t := d.Theme()
+	for _, p := range report.Parameters {
+		d.Blank()
+		d.Text(2, "%s", t.Bold(p.Name))
+		if p.Description != "" {
+			// The release's text, so shown rather than obeyed, as a
+			// value is; trimmed, so a folded block's newline is not
+			// what quotes it.
+			d.Text(4, "%s", shown(strings.TrimSpace(p.Description)))
+		}
+		if len(p.Values) > 0 {
+			d.Text(4, "%s", t.Dim("one of: "+strings.Join(p.Values, ", ")))
+		}
+		if len(p.Services) > 0 {
+			d.Text(4, "%s", t.Dim("changing it re-creates: "+strings.Join(p.Services, ", ")))
+		} else {
+			d.Text(4, "%s", t.Dim("changing it takes effect on the next apply"))
+		}
+	}
 }
 
 // configPending draws what a document left for the staged release, apart from

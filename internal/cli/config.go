@@ -73,7 +73,8 @@ func newConfigDiffCommand(app *App) *cobra.Command {
 }
 
 func newConfigListCommand(app *App) *cobra.Command {
-	return &cobra.Command{
+	var describe bool
+	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "Show every parameter the release declares",
@@ -81,6 +82,9 @@ func newConfigListCommand(app *App) *cobra.Command {
 			"`installation` when an operator set it, `release` when it is the\n" +
 			"declared default. Values are parsed rather than echoed, so what is shown\n" +
 			"is what the deployment will actually receive.\n\n" +
+			"--describe adds, beneath the table, what the release says about each\n" +
+			"parameter, the values it accepts and the services a change re-creates.\n" +
+			"--json carries all of it either way.\n\n" +
 			"A value recorded for a parameter the current release no longer declares\n" +
 			"is reported as stale rather than hidden: dropping a parameter is the\n" +
 			"vendor's decision, and `config unset` is what clears the leftovers.",
@@ -90,10 +94,17 @@ func newConfigListCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
+			// A second view of the same report, as `doctor --verbose`
+			// is: the wrapper embeds it, so --json is unchanged.
+			if describe {
+				return app.render(views.DescribedConfig{ConfigReport: report})
+			}
 			return app.render(report)
 		},
 	}
+	cmd.Flags().BoolVar(&describe, "describe", false,
+		"show what the release says about each parameter beneath the table")
+	return cmd
 }
 
 func newConfigGetCommand(app *App) *cobra.Command {

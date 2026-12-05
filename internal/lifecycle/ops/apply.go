@@ -986,7 +986,7 @@ func stepMigrate(d *Deps, inst domain.Installation, rel domain.Release, opts Opt
 	// itself, so one slow step cannot spend another's time.
 	var budget time.Duration
 	for _, spec := range steps {
-		budget += spec.Timeout.Or(30 * time.Minute)
+		budget += spec.Timeout.Or(domain.DefaultOperationTimeout)
 	}
 
 	return engine.Step{
@@ -1065,7 +1065,7 @@ func (d *Deps) runMigrateStep(
 		st.Set(keyServicesTouched, true)
 		res, err := d.runOneShot(ctx, cfg, spec.Service, ports.RunOptions{
 			Env:     ports.ServiceEnvVars(env),
-			Timeout: spec.Timeout.Or(30 * time.Minute),
+			Timeout: spec.Timeout.Or(domain.DefaultOperationTimeout),
 			Remove:  true,
 		})
 		if err != nil {
@@ -1098,7 +1098,7 @@ func (d *Deps) runMigrateStep(
 
 	case domain.OperationKindHook:
 		outcome, err := d.Hooks.Run(ctx, rel, spec.Command, env,
-			spec.Timeout.Or(30*time.Minute))
+			spec.Timeout.Or(domain.DefaultOperationTimeout))
 		if err != nil {
 			return 0, err
 		}
@@ -1354,7 +1354,7 @@ func stepSmokeTest(d *Deps, inst domain.Installation, rel domain.Release, opts O
 		Description: "smoke test",
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,
-		Timeout:     spec.Timeout.Or(10 * time.Minute),
+		Timeout:     spec.Timeout.Or(domain.DefaultOperationTimeout),
 		Check: func(ctx context.Context, st *engine.State) (bool, error) {
 			return !declared, nil
 		},
@@ -1362,7 +1362,7 @@ func stepSmokeTest(d *Deps, inst domain.Installation, rel domain.Release, opts O
 			env := d.hookEnv(inst, rel, opts.PreviousVersion, st.OpID,
 				st.OpType, ports.PhaseSmokeTest, st.DryRun)
 
-			outcome, err := d.Hooks.Run(ctx, rel, spec.Command, env, spec.Timeout.Or(10*time.Minute))
+			outcome, err := d.Hooks.Run(ctx, rel, spec.Command, env, spec.Timeout.Or(domain.DefaultOperationTimeout))
 			if err != nil {
 				return domain.HealthError(err, "the smoke test failed").
 					WithHint("the product started but does not behave correctly; " +

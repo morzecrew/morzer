@@ -2446,16 +2446,44 @@ func (d *Deps) checkBackupTargetFreshness(inst domain.Installation) preflight.Ch
 }
 
 // backupHoldsStop reports whether ref holds the product as the operator's stop
-// left it: taken since the stop, with the product's own data in it. A
-// `--component config` backup, or one whose manifest cannot be read, does not,
-// and ages as any backup does. So does every backup of a release that keeps no
-// data, which errs towards the warning.
+// left it: taken since the services last went down for the stop, with the
+// product's own data in it. A `--component config` backup, or one whose
+// manifest cannot be read, does not, and ages as any backup does. So does every
+// backup of a release that keeps no data, which errs towards the warning.
 func (d *Deps) backupHoldsStop(ctx context.Context, inst domain.Installation, ref ports.BackupRef) bool {
 	if !inst.BackupSinceStop(ref.At) {
 		return false
 	}
+	since, held := d.downSince(ctx, *inst.Stopped)
+	if !held || ref.At.Before(since) {
+		return false
+	}
 	m, err := d.Backup.Inspect(ctx, ref)
 	return err == nil && m.HoldsProductData()
+}
+
+// downSince is when the services last went down for stop and have stayed down
+// by the journal: the stop itself, or a later `stop` that followed a failed
+// `start`. A `start` that fails keeps the stop and can leave what it started
+// running (start-services has no compensator), so from one begun since the stop
+// until a `stop` succeeds after it, held is false. So is a journal it cannot read.
+func (d *Deps) downSince(ctx context.Context, stop domain.Stop) (since time.Time, held bool) {
+	recs, err := d.State.Operations(ctx, ports.Filter{})
+	if err != nil {
+		return time.Time{}, false
+	}
+	slices.SortFunc(recs, func(a, b domain.OperationRecord) int { return a.StartedAt.Compare(b.StartedAt.Time) })
+	since, held = stop.At.Time, true
+	for _, rec := range recs {
+		switch {
+		case rec.StartedAt.Before(stop.At.Time):
+		case rec.Type == domain.OpTypeStart:
+			held = false
+		case rec.Type == domain.OpTypeStop && rec.Status == domain.StatusSucceeded && !held:
+			since, held = rec.FinishedAt.Time, true
+		}
+	}
+	return since, held
 }
 
 func (d *Deps) checkLastBackup(inst domain.Installation) preflight.Check {
@@ -2507,6 +2535,10 @@ func (d *Deps) checkLastBackup(inst domain.Installation) preflight.Check {
 				if inst.Stopped != nil {
 					remedy = "run `morzer backup`: the backup timer skips a stopped product, " +
 						"and one taken now holds it as it was stopped"
+					if _, held := d.downSince(ctx, *inst.Stopped); !held {
+						remedy = "run `morzer stop`, then `morzer backup`: a `morzer start` since the " +
+							"stop kept it and may have left services running"
+					}
 				}
 				return preflight.Warn(remedy,
 					"the most recent backup is %s old (threshold %s)",
