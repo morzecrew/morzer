@@ -1,0 +1,631 @@
+# RFC 0077 — Secret state and recovery keys on hybrid post-quantum age recipients
+
+- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed 2026-12-05
+  and ruled by the author the same day: rows 4, 6, 7, 8, 12 and 14, each its
+  lean, row 6 resting on a measurement of sops that P1 makes first (§10).
+  Nothing is built. Rows 1–3 are `LOCKED`.
+- **Scope:** Moves every age recipient morzer generates or accepts from
+  X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,
+  identity `AGE-SECRET-KEY-PQ-1…`), and moves an existing installation across
+  without stranding its recovery key. It keeps SOPS, age's format, the
+  `SecretStore` and `RecoverableSecretStore` ports, the three recipient kinds,
+  `atomicfs` and the engine. What changes: one recipient parser for the whole
+  binary, which refuses a set that mixes classical and hybrid keys; a sops
+  floor and a probe; hybrid recovery-key generation and an opt-in for new
+  installations; and one engine operation that replaces an installation's
+  whole recipient set at once, with a plan, a journal, a verification through
+  the new keys and a resumable commit. Backups, the export, support bundles,
+  desired state and facts follow, because they all go through the same parser.
+  **Contract changes:** the `crypto.secrets` section in the installation state
+  ([0076](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md)
+  §5.3, a schema bump), an export `api_version` bump, a fleet row schema bump,
+  and a new secret generator in the manifest behind `min_manager_version`.
+  **Out of scope:** signatures (0078); an encryption format of morzer's own;
+  ML-KEM-1024 or any recipient age does not standardise; SSH, passphrase,
+  plugin and hardware recipients; and rotating the secret values themselves,
+  which this RFC tells the operator to do and does not do for them.
+- **Related:** [`internal/infra/agecrypt/agecrypt.go`](../internal/infra/agecrypt/agecrypt.go)
+  (`Encrypt`, `Decrypt`, `ValidateRecipient`, `parseRecipient`);
+  [`internal/adapters/secrets/sopsage/recipients.go`](../internal/adapters/secrets/sopsage/recipients.go)
+  (`Recipients`, `ReencryptFor`, `ImportState`, `PublicKeyFromIdentityFile`,
+  `GenerateIdentity`, `ValidateRecipient`);
+  [`sopsage.go`](../internal/adapters/secrets/sopsage/sopsage.go)
+  (`sopsEnv`, `saveWithRecipients`, `recipientsForEncrypt`);
+  [`generate.go`](../internal/adapters/secrets/sopsage/generate.go);
+  [`internal/ports/secrets.go`](../internal/ports/secrets.go);
+  [`internal/adapters/backup/hookbackup/backup.go`](../internal/adapters/backup/hookbackup/backup.go)
+  (`captureExport`, `recoveryRecipients`, `encryptComponents`);
+  [`internal/lifecycle/ops/recovery.go`](../internal/lifecycle/ops/recovery.go)
+  (`stepAdoptSecretState`); [`recovery_backup.go`](../internal/lifecycle/ops/recovery_backup.go);
+  [`support.go`](../internal/lifecycle/ops/support.go) (`supportRecipients`);
+  [`state.go`](../internal/lifecycle/ops/state.go); [`facts.go`](../internal/lifecycle/ops/facts.go);
+  [`settings.go`](../internal/lifecycle/ops/settings.go) (`sync.recipient`);
+  [`doctor.go`](../internal/lifecycle/ops/doctor.go) (`sopsToolCheck`);
+  [`internal/cli/secret.go`](../internal/cli/secret.go) (`generate-recovery-key`);
+  [`internal/domain/export.go`](../internal/domain/export.go);
+  [0003](0003-secrets-recovery-and-onboarding.md) (SOPS and age, the offline
+  recovery key); [0017](0017-recovery-artifacts.md) (the export in a backup,
+  decision 11); [0024](0024-the-support-bundle.md) (decision 3a);
+  [0036](0036-generating-a-secret-a-new-release-declares.md);
+  [0057](0057-desired-state-an-installation-pulls-and-applies-to-itself.md)
+  (the age recipient in the fleet row); [0076](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md);
+  [0078](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).
+  Upstream: [age releases](https://github.com/FiloSottile/age/releases),
+  [C2SP age](https://c2sp.org/age), [SOPS changelog](https://github.com/getsops/sops/blob/main/CHANGELOG.md),
+  [draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/).
+- **Origin:** M1, "post-quantum secret encryption and recovery, minimally
+  disruptive migration", from the Morze cryptographic resilience program's
+  proposals of 2026-12-04, written against commit `cf4811b`. None of the files
+  it cites changed between that commit and this one, so its line ranges were
+  checked as written; §3.9 lists where they did not hold.
+
+---
+
+## 1. Summary
+
+Every key morzer makes is X25519, and every key it accepts is parsed as
+X25519, in two parsers that agree by convention. The age module morzer
+already pins, v1.3.2, has the hybrid recipient, so nothing upstream needs to
+move: the change is one parser in `agecrypt` that knows both suites, used by
+`sopsage` too, and a rule that a recipient set is all one suite.
+
+age enforces that rule itself for every archive morzer writes. SOPS does not:
+it wraps its data key to each recipient separately, so a mixed set is readable
+by its weakest key. morzer refuses mixed sets in every write path, which means
+an installation cannot drift across one key at a time. It crosses in one
+operation, `secret recipients migrate` (the name is row 7's), that stages a
+new machine identity, re-encrypts the state to the complete hybrid set with a
+fresh SOPS data key, proves the new state opens with the staged key and that
+the operator holds each new recovery key, journals its intent and commits
+three files and the `crypto.secrets` mode so that a crash leaves either the
+old set or the new one, never a mixture.
+
+Readers ship first (P1): every manager, authority and vendor tool can parse a
+hybrid recipient, and `doctor` checks that the host's sops can round-trip one,
+before any installation writes one.
+
+## 2. Motivation
+
+0076 §2 has the threat. What is specific here:
+
+- **Everything that leaves a machine encrypted is encrypted to these keys.**
+  Backups encrypt every component except `backup.json` to the SOPS recipient
+  set (`hookbackup/backup.go:413-431`), and push it to a target a third party
+  operates. The export inside a backup goes to the recovery keys alone
+  (`:542-616`). Desired-state documents and facts sit in buckets and git
+  repositories (`state.go:218`, `facts.go:344`). Each wraps its file key to
+  X25519 today.
+- **The SOPS document wraps its data key to every recipient.** Anyone who
+  later opens one X25519 stanza in a copied `secrets.sops.yaml` — from an
+  export, an old backup, a laptop — has every value in it.
+- **A recipient set cannot be moved one key at a time.** Once the parser
+  accepts hybrid keys, age refuses to encrypt to a mixed set ("incompatible
+  recipients: can't mix post-quantum and classic recipients", measured
+  against v1.3.2), so every backup of a half-migrated installation would
+  fail; SOPS would accept the same mixture and protect nothing. The move has
+  to be whole and atomic, and recovery has to survive it.
+
+## 3. Current state
+
+### 3.1 Parsing and generating keys
+
+| Site | What it does |
+| --- | --- |
+| `agecrypt.go:142-149` `parseRecipient` | `age.ParseX25519Recipient`; hint "age public keys start with `age1` and are 62 characters long" |
+| `agecrypt.go:137-140` `ValidateRecipient` | the same parse, deliberately, for callers that check before work: `state.go:140`, `:199`; `settings.go:595`; `support.go:685` |
+| `agecrypt.go:103` in `Decrypt` | `age.ParseIdentities`, which at v1.3.2 already returns a `*HybridIdentity` for an `AGE-SECRET-KEY-PQ-1` line (age `parse.go:42-43`) |
+| `recipients.go:460-470` `sopsage.ValidateRecipient` | a second `ParseX25519Recipient`, same hint, used by `AddRecipient` and `ReencryptFor` |
+| `recipients.go:392-426` `PublicKeyFromIdentityFile` | parses the identity, then refuses anything but `*age.X25519Identity` ("is not an X25519 key", `:420-424`) |
+| `recipients.go:434-454` `GenerateIdentity` | `age.GenerateX25519Identity`, written 0400 under a 0700 directory through `atomicfs` |
+| callers of `GenerateIdentity` | `EnsureIdentity` at `init` (`init.go:609`), `secret recipients generate-recovery-key <path>` (`cli/secret.go:397-412`), the init wizard (`init_wizard.go:336`) |
+| callers of `PublicKeyFromIdentityFile`, through `IdentityPublicKey` | `installation import`'s check of the recovery identity before anything is created (`recovery.go:475-483`); `doctor`'s fatal `secrets.identity` (`doctor.go:620`); `BackupRecipients` before the state exists (`recovery.go:183-204`) |
+| `generate.go:47-52` | the `age-key` secret generator (`domain/secret.go:131-133`, schema enum in `schemas/selfhost-v1alpha1-secrets.json`), for applications: `age.GenerateX25519Identity`, private half only |
+| `fleet.go:501`, `:755` | the fleet row's `AgeRecipient`, passed through `boundedText` on write and on read, which cuts at `MaxAttestedText = 300` and appends "… [truncated]" (`attestation.go:343-386`) |
+
+So `Decrypt` reads hybrid archives today, given a hybrid identity file; nothing
+else accepts a hybrid key. A hybrid **recovery** identity is refused by
+`installation import` before it reads anything, so today an operator holding
+one could not rebuild a machine with it. A hybrid **machine** identity fails
+`doctor`'s fatal identity check, leaves no key marked `machine` in
+`Recipients` (the parse error is discarded, `recipients.go:96`), breaks
+`recipientsForEncrypt` on a new file, and makes `EnsureIdentity` refuse to
+replace an identity it cannot parse (`recipients.go:484-501`). And a hybrid
+recipient published in a fleet row arrives at the authority as its first 300
+characters, which `state publish` then rejects as "no age recipient"
+(`state.go:199`).
+
+### 3.2 SOPS
+
+sops runs as an external binary with the identity passed by path in
+`SOPS_AGE_KEY_FILE` (`sopsage.go:169-178`). Encryption is
+`sops --encrypt --age <keys joined by commas> --input-type json --output-type
+yaml … --encrypted-regex ^(values)$ /dev/stdin`, plaintext on stdin, and the
+result written 0600 through `atomicfs.WriteFile` (`sopsage.go:313-352`). Every
+write re-uses the recipient list in the file's own header
+(`recipientsForEncrypt`, `sopsage.go:360-378`), so `secret set` never drops a
+recovery key. Changing recipients decrypts and re-encrypts through this
+package, with a fresh SOPS data key, and deliberately never uses `sops
+updatekeys`, which reads its list from a `.sops.yaml` (`recipients.go:373-382`).
+
+morzer neither ships nor pins sops on a host. `doctor` and preflight accept it
+"at any version" (`doctor.go:1676-1680`). CI installs 3.13.3, checksum-verified
+(`ci.yml:47`, `.github/scripts/install-sops.sh`), and the macOS install guide
+names 3.13.3 (`installation.md:135`); a Linux host brings whatever its
+operator installed.
+
+### 3.3 Recipients and their kinds
+
+The key list comes from the SOPS header, read without a key
+(`recipients.go:20-31`, `:79-126`). A sidecar, `secrets.recipients.yaml`
+(0640, `:51-76`), records each key's kind and comment; a lost or unparsable
+sidecar degrades the display only. The machine's kind is set by comparing with
+its own identity, never from the sidecar (`:111-116`). There are three kinds,
+`machine`, `recovery`, `operator` (`ports/secrets.go:178-188`). The recovery
+kind is the one fact still taken from the sidecar alone: `doctor`'s "no
+recovery recipient" and the export's recovery list
+(`hookbackup/backup.go:609-616`) both depend on it.
+
+### 3.4 Changing the set
+
+`ReencryptFor` (`recipients.go:265-308`) refuses an empty set, validates each
+key, takes the `secrets` lock (`sopsage.go:102`), re-encrypts the state and
+then writes the sidecar: two atomic writes, not one. Its only caller is
+`installation import`'s `adopt-secret-state` step (`recovery.go:775-840`),
+which reads through the recovery identity, re-encrypts for the machine key
+`create-identity` minted (only if none existed, `init.go:605-607`) plus the
+export's non-machine recipients, drops the old machine key, and verifies by
+loading through the new key. It is marked `OnFailure: Compensate` but has no
+`Compensate` function. That step is the pattern this RFC's migration follows,
+with the compensation it lacks. `secret recipients add` and `remove`
+(`cli/secret.go:363`, `:387`) are not engine operations at all: no plan, no
+journal, only the `secrets` lock.
+
+### 3.5 Archives
+
+| Archive | Recipients | Code |
+| --- | --- | --- |
+| backup components | the SOPS set; every component except `backup.json` | `hookbackup/backup.go:413-431`, `:685-705` |
+| the export component | recovery keys named in the export, alone; skipped if none | `:542-616` |
+| support bundle | the vendor's, from the manifest extension `morzer.dev/support`; plaintext and an omission when none are declared; a malformed list is refused | `support.go:640-692`, `support_recipients.go:47` |
+| desired state | the machine's recipient from its fleet row, plus any the authority adds | `state.go:139-143`, `:199-218` |
+| facts | `sync.recipient`, the authority's | `facts.go:344`, `settings.go:591-596` |
+
+An authority that cannot parse a row's recipient refuses with "the row …
+carries no age recipient", hinted "published by a manager older than desired
+state; upgrade that machine" (`state.go:199-202`): true today, and wrong the
+day a newer machine publishes a hybrid recipient to an older authority.
+
+### 3.6 Export and import
+
+The export carries the SOPS document byte for byte and each recipient's kind
+(`export.go:74-99`), under an `api_version` an older manager refuses
+(`:129-134`). `ImportState` checks only that the header names at least one age
+recipient before writing (`recipients.go:346-370`). Restoring from a backup
+decrypts the export with the recovery identity and refuses an unencrypted one
+(`recovery_backup.go:328-350`). `backup verify` checks checksums only; it
+takes no identity (`cli/commands.go:1199-1238`).
+
+### 3.7 State versioning
+
+`InstallationSchemaVersion = 27`, refused when newer (`installation.go:147`,
+`:1287-1293`); fleet rows at schema 7 (`fleet.go:44`), a newer one refused
+(`fleet.go:692-698`); backup manifests at schema 4
+(`hookbackup/backup.go:63`, refused when newer at `:1325`). The SOPS file and
+the sidecar carry no version of morzer's. Objects on a target are bounded at
+1 MiB (`ports/target.go:183`); the fleet row's text fields at 300 characters
+(§3.1).
+
+### 3.8 Upstream, at the pinned versions
+
+- **age v1.3.2** (`go.mod:6`) has `HybridRecipient`, `HybridIdentity`,
+  `ParseHybridRecipient`, `ParseHybridIdentity` and `GenerateHybridIdentity`
+  (`pq.go:28-179` in the module), over `filippo.io/hpke` v0.4.0, already in
+  the module graph (`go.mod:36`), which uses Go's `crypto/mlkem`. The stanza
+  type is `mlkem768x25519`; `WrapWithLabels` returns a `postquantum` label so
+  `age.Encrypt` refuses to mix it with classical recipients (`age.go:91-134`).
+  Measured: a hybrid recipient is 1,959 characters (X25519: 62), a hybrid
+  identity 77 (X25519: 74), and one hybrid stanza puts about 1.5 KiB in an
+  archive's header. No module upgrade is needed.
+- **age v1.4.0** ("post-quantum by default", assets dated 2026-12-01) makes
+  `age-keygen` default to hybrid keys; v1.3.0 introduced them (age releases
+  page, read 2026-12-05). Upgrading is not required for this RFC.
+- **The C2SP age spec** defines the `mlkem768x25519` stanza and says "the
+  same file SHOULD NOT be encrypted to both this recipient type and to other
+  non-quantum-resistant recipient types" (c2sp.org/age, read 2026-12-05). It
+  cites draft-ietf-hpke-pq-03; the draft is at -05, still an Internet-Draft,
+  last updated 2026-07-06 (datatracker, read 2026-12-05).
+- **SOPS** added hybrid age identities in 3.12.0 ("Age: support hybrid
+  post-quantum identities"); 3.12.1 is a re-release of 3.12.0 with no code
+  changes; 3.12.2 has no age item; the newest listed is 3.13.3, which fixes a
+  MAC bug 3.13.2 introduced for YAML sequences carrying a comment (SOPS
+  CHANGELOG, undated entries, read 2026-12-05). **Not confirmed:** that
+  `sops --encrypt --age` accepts `age1pq1` keys and records them under the
+  header's `sops.age[].recipient`, which `Recipients` reads, and what it does
+  with a mixed list. P1's first task is to measure both on 3.13.3.
+
+### 3.9 Where the source proposal did not hold
+
+- **"Upgrade SOPS to a tested patched release ≥ 3.12.2."** morzer ships no
+  sops, and CI already runs 3.13.3. The gap is that preflight and `doctor`
+  accept any version (§3.2). The changelog gives no age reason for 3.12.2
+  over 3.12.0.
+- **agecrypt "X25519-only recipient parser, `age.ParseIdentities`."**
+  Accurate, but it follows that `Decrypt` already reads hybrid archives; the
+  proposal does not say so.
+- **The sidecar as "not trusted evidence".** Already so for the key list and
+  the machine kind (§3.3); the remaining dependence is the recovery kind.
+- **"Distinguish backup encryption coverage of export vs application
+  volumes"; "never promise all app data encrypted until per-volume/hook
+  coverage audited."** Every component, hook artifacts and volume captures
+  included, is age-encrypted except `backup.json` (§3.5). What is not covered
+  is the manifest, which carries checksums and is unauthenticated (0078), and
+  whatever the target itself does.
+- **Support and backup "recipient roles".** There are none. Support
+  recipients are the vendor's, in its manifest; backups use the SOPS set and
+  the export uses the recovery kind.
+- **"`recovery_backup.go`: backup export component is encrypted to recovery
+  recipients only."** The encryption is in `hookbackup/backup.go`;
+  `recovery_backup.go` decrypts it.
+- **`generate-recovery-key --suite age-hybrid`** was proposed as new; the
+  command exists (`cli/secret.go:397`), the flag does not.
+- **Not in the proposal at all:** desired state, facts, `sync.recipient` and
+  the fleet row's age recipient (§3.5), which make every authority a reader
+  that has to upgrade first; the 300-character bound that truncates a hybrid
+  recipient in that row (§3.1); `installation import` refusing a hybrid
+  recovery identity, which makes P1 a precondition of any hybrid recovery key
+  being usable at all; and age's own refusal of mixed sets, which turns a
+  half-migrated installation into one whose backups fail.
+- **"For declared `age` secret generator".** The generator is `age-key`
+  (`domain/secret.go:133`).
+- **Confirmed as written:** `GenerateIdentity` and `ValidateRecipient` are
+  X25519-only; `ReencryptFor` replaces the state in place and the sidecar
+  separately; the re-encrypt is a full one, not `updatekeys`; the export
+  copies ciphertext byte for byte.
+
+## 4. Goals / Non-goals
+
+**Goals**
+
+- An installation whose every active recipient is hybrid, reached from today's
+  state by one planned, journaled, resumable operation.
+- No moment at which the installation's secrets are readable by a mixture, or
+  by nobody.
+- The offline recovery key keeps working across the move: old backups with
+  the old key, new state with the new one, and a proof that the operator holds
+  the new one before the old one stops mattering.
+- Every reader upgraded before any writer: managers, authorities, vendors.
+
+**Non-goals**
+
+- **A format of morzer's own.** age and SOPS are the reviewed formats; an
+  in-house envelope would be the one component nobody else reviews.
+- **ML-KEM-1024, or a second post-quantum family.** age standardises one
+  hybrid recipient at category 3; a stronger one would be a private format.
+  It is classical + post-quantum diversity, not two post-quantum families, and
+  the docs say so.
+- **Forward secrecy.** A static recipient has none; a hybrid one does not
+  change that.
+- **Changing what the `age-key` secret generator produces.** Applications
+  consume that value; its wire meaning is theirs (row 9).
+
+## 5. Design
+
+### 5.1 One parser
+
+`agecrypt` becomes the only place a recipient or identity string is parsed:
+
+```go
+// internal/infra/agecrypt — illustrative
+type Suite string
+
+const (
+	SuiteX25519 Suite = "age-x25519"         // age1…
+	SuiteHybrid Suite = "age-mlkem768x25519" // age1pq1…
+)
+
+func ParseRecipient(key string) (age.Recipient, Suite, error)
+func ValidateSet(keys []string) (Suite, error) // empty, duplicate, mixed: refused
+func PublicKeyFromIdentity(data []byte) (string, Suite, error)
+func GenerateIdentity(s Suite) (identity, recipient string, err error)
+```
+
+`sopsage.ValidateRecipient`, `PublicKeyFromIdentityFile` and
+`GenerateIdentity` call these, and the domain never imports `age`. The suite
+comes from which upstream parser succeeded, never from a prefix test of
+morzer's own, a sidecar or a manifest. SSH, scrypt, plugin and tag recipients
+are refused, as today. Errors never quote an identity (the existing rule,
+`recipients.go:408-416`), abbreviate a recipient as `short` and `truncateKey`
+already do, and stop saying "62 characters".
+
+### 5.2 A set is one suite
+
+`ValidateSet` runs on every write of a recipient set: `AddRecipient`,
+`ReencryptFor`, `saveWithRecipients` (so a `secret set` on a hand-edited
+mixed file refuses rather than re-writes it), backups, support bundles,
+desired-state publish and facts. For archives, age would refuse anyway; the
+check moves the refusal before any work and names the mixture. For SOPS it is
+the only protection there is.
+
+Consequence: `secret recipients add age1pq1…` on a classical installation is
+refused, with a hint naming the migration. There is no path across one key at
+a time, by design.
+
+### 5.3 The sops floor and probe
+
+Preflight and `doctor` hold sops to a minimum version (row 6), and `doctor`
+adds a probe: in a private temporary directory, encrypt a two-value document
+to a throwaway hybrid identity generated for the probe, decrypt it, compare,
+and check the header names only the hybrid recipient; then do the same with
+a mixed list and record what sops did. A probe failure is a `doctor` warning
+under `compatible` and a refusal under `hybrid`, and the migration (§5.5)
+runs the probe as its first step. `--version` alone is not evidence (0076
+§5.1, 5).
+
+### 5.4 New keys
+
+- `secret recipients generate-recovery-key <path>` gains a suite choice
+  (row 7), defaulting to X25519 until 0076 row 9 flips it. It runs on the
+  offline host and prints the public key, as now.
+- `init` on a new installation can be told to start hybrid: machine and
+  recovery keys both hybrid, so the first SOPS write is already one suite.
+  Refused if the probe fails.
+- A new secret generator, `age-hybrid-key` (row 9), emits a hybrid identity
+  for applications that ask for one, behind a `min_manager_version`. The
+  `age-key` generator keeps meaning X25519.
+
+### 5.5 The migration operation
+
+One engine operation on one installation, holding its deployment lock and the
+`secrets` lock for its whole length (the order the existing operations take
+them in; a nested acquisition in the other order is a defect to look for in
+review). While it runs, `secret set`, `edit`, `render`, `backup`, `restore`,
+`update`, `apply` and `config apply` wait or refuse as they do for any held
+lock.
+
+```text
+morzer secret recipients migrate --to hybrid \
+    --recovery age1pq1… [--recovery age1pq1…] [--operator age1pq1…] [--dry-run]
+
+plan
+  probe       sops 3.13.3 round-trips a hybrid fixture         ok
+  recipients  machine  (new, staged)        age-mlkem768x25519
+              recovery age1pq1qy…k3m9 (new) age-mlkem768x25519
+              operator age1pq1xz…p0r2 (new) age-mlkem768x25519
+  dropped     machine  age1v6…8ffq, recovery age1zk…ry2c, operator age1q4…mm0d
+  secrets     14 values re-encrypted with a fresh data key; none printed
+  proof       a challenge is encrypted to each new recovery key; answer with
+              --recovery-answer before commit
+  afterwards  a backup to the new set; old ciphertext elsewhere stays readable
+              by the old keys — rotate: db_password, api_token (generated)
+```
+
+Steps, each journaled with its id and the digests of what it wrote, never a
+value or an identity:
+
+1. **probe** — §5.3. Read-only.
+2. **validate** — the new set is non-empty, one suite, has a machine key and
+   at least one recovery key, no duplicates. Every key *not* being generated
+   by the operation is supplied on the command; nothing is carried across
+   from the old set, since every old key is classical.
+3. **prove recovery** — a random challenge, encrypted to each new recovery
+   key, is printed in the plan; the operator decrypts it on the offline host
+   and passes it back. Without every answer the operation stops before
+   anything is staged (row 5).
+4. **stage identity** — a new hybrid machine identity at a staged path beside
+   the current one, 0400, created exclusively, never over an existing file.
+5. **stage state** — decrypt through the current identity, encrypt to the new
+   set (the existing full re-encrypt, so a fresh SOPS data key), and write the
+   SOPS file and sidecar at staged paths, 0600 and 0640. The values and each
+   `changedAt` are carried as they are.
+6. **verify** — the staged state decrypts through the staged identity and
+   matches what was loaded, compared in memory; its header lists only the new
+   keys, all hybrid; the *current* identity fails to open it. Then render to a
+   private scratch directory and compare file by file, with the render owner.
+7. **commit** — write an intent record (old and new digests, paths), then
+   rename identity, state and sidecar into place, then write
+   `crypto.secrets.mode: hybrid` (0076 §5.3; this is the write that carries
+   the schema bump), then remove the intent. The previous identity and state
+   are kept beside them as `.previous`, 0400 and 0600, until `secret
+   recipients migrate --finish` removes them after a verified backup (row 8).
+8. **after** — take a backup to the new set, and publish the fleet row with
+   the new recipient.
+
+**Undo.** Before commit, compensation removes staged files; the old state was
+never touched. After commit there is no automatic way back to classical: that
+is the floor (0076 rows 3 and 7). An operator who must go back uses the
+`.previous` files through break-glass, which journals and attests it.
+
+### 5.6 After a crash
+
+| Last durable state | On the next run |
+| --- | --- |
+| plan or probe only | nothing staged; the old set is untouched |
+| staged, not verified | staged files removed, or verification resumed on `--resume` |
+| verified, no intent | as above; the intent is what makes a commit resumable |
+| intent written, renames partial | the digests decide: complete the new set, or put the old one back; a set matching neither is refused and named, never guessed |
+| renames done, mode not written | finish the mode write; every write path already refuses a mixed set, and the files are all hybrid |
+| committed | postcommit steps (backup, row) resume; no classical fallback |
+
+Every other operation on the installation refuses while an intent record
+exists, and `doctor` reports it. Same filesystem, `fsync` of files and
+directories before each rename, the existing `atomicfs` rules.
+
+### 5.7 Everything else the parser reaches
+
+- **Backups.** No format change: hybrid stanzas live inside the `.age` files.
+  A backup of a hybrid installation needs a hybrid recovery key for its export
+  component, which the migration guarantees. Old backups keep opening with the
+  old recovery identity through `installation import --from-backup
+  --identity`, because `Decrypt` parses both.
+- **Export and import.** The export gains `crypto.secrets` and each
+  recipient's suite (display only; the suite is re-derived on import). Import
+  of a classical export into a fresh machine stays classical; the operator
+  migrates afterwards. Import into a manager whose state says `hybrid`
+  refuses a classical export unless break-glass names the lowering (0076
+  row 8), and a legacy restore re-encrypts to a hybrid set immediately.
+- **Support bundles.** A vendor may declare hybrid recipients once its
+  supported managers include P1, by raising `min_manager_version`. An older
+  manager meets a key it cannot parse and refuses, which RFC 0024 decision 3a
+  already requires; a mixed declaration is refused.
+- **Desired state and facts.** An authority on P1 encrypts to a hybrid row
+  recipient; extra `--recipient` keys must be the same suite as the row's;
+  the misleading hint at `state.go:199-202` says what it actually found.
+  `sync.recipient` accepts a hybrid key.
+- **Fleet row.** `AgeRecipient` gets a bound of its own, sized by suite
+  (a hybrid recipient is 1,959 characters), instead of the 300 every other
+  text field takes, on read from P1 and on write from P3; and a machine
+  that writes a hybrid recipient writes the next fleet schema, so an authority
+  that predates P1 refuses the row by version (`fleet.go:692-698`) instead of
+  truncating the key and reporting it missing. The same row carries the
+  recipient's suite and the `crypto.secrets` mode (0076 row 10). The whole
+  row stays far inside the 1 MiB object bound.
+
+### 5.8 What the switch does not undo
+
+Every surface that reports `hybrid` also says it: a copy of the old SOPS
+document, an old backup or an old export is as readable as it ever was, by the
+old keys and by anyone who later breaks X25519. The migration's plan lists
+secrets whose `changedAt` predates it, separating generated ones (`secret
+rotate` works) from operator-set ones; credentials worth rotating are the
+operator's call, and docs say which kinds (database passwords, API tokens,
+cloud credentials). Deleting an old key does not delete a recorded
+ciphertext.
+
+### 5.9 Alternatives considered
+
+- **Add hybrid keys one at a time, as `secret recipients add` does for
+  classical ones.** Smallest change, and unsafe: SOPS protects a mixed set at
+  the strength of its weakest key, and age refuses to back it up. Rejected.
+- **Generation directories with an active pointer**, so commit is one rename.
+  One rename cannot cover the identity, the state, the sidecar and the
+  installation state together, and every path that reads them (systemd and
+  launchd units, the render, other tools) would have to go through a resolver
+  that nothing enforces. The intent record over fixed paths needs no new
+  resolver. Rejected: row 4 rules staged files, as leaned.
+- **A dual ciphertext**, old and new documents side by side for a transition.
+  The old one is still the weak one, and it would travel in exports and
+  backups. Rejected.
+- **Replace SOPS with age directly.** Removes a binary and the floor problem,
+  and changes the on-disk format of every installation, `secret edit`'s
+  contract and RFC 0003's design for a gain this RFC does not need.
+
+## 6. Tests
+
+- Real age vectors: X25519 and hybrid recipients and identities parse to the
+  right suite; malformed, oversized, wrong-prefix, SSH and plugin keys are
+  refused; no error text contains an identity.
+- `ValidateSet` refuses empty, duplicate and mixed sets, independently of
+  what sops or age would do.
+- The real-sops contract suite, on the floor version and on CI's: a hybrid
+  set round-trips, the header lists `age1pq1` keys where `Recipients` reads
+  them, and a mixed set is refused by morzer before sops runs.
+- The migration: the plan prints no value or identity; a fault injected at
+  every staged write, `fsync`, rename and the mode write leaves the old set or
+  the new one, never a mixture (the old manager's behaviour after the bump is
+  the existing newer-schema refusal); a concurrent `secret set` or `backup`
+  waits; a symlink at a staged path is refused; disk full before commit
+  leaves the old set.
+- Recovery: a backup taken after migration restores onto a new host with only
+  the new recovery identity, preserving the installation id and minting a
+  fresh machine key; a backup taken before it still restores with only the
+  old one; the old identity fails on the new state.
+- Authorities: a P1 authority encrypts to a hybrid row; a pre-P1 manager's
+  refusal of the same row is asserted, so the readers-first order is tested
+  rather than assumed. A fleet row carrying a hybrid recipient round-trips
+  whole through publish and list.
+- `installation import`, from an export and from a backup, with a hybrid
+  recovery identity; `doctor`'s identity check on a hybrid machine identity.
+- A wrong `--recovery-answer` stops the operation before anything is staged.
+- The fake store's recipient check (`test/fakes/fakes.go`, a prefix test)
+  goes through the real parser, so the suites that use the fake cannot pass on
+  keys the real store refuses.
+
+## 7. Docs
+
+- The secrets explanation: the suites, why a set is one suite, and what a
+  switch does not undo.
+- An operating page: migrating an installation, start to finish, including
+  generating the new recovery key offline, answering the challenge, the
+  backup afterwards, keeping the old recovery key for old backups and until
+  when, and which secrets to rotate.
+- The recovery guide gains the legacy restore: old backup, old key, isolated,
+  re-encrypted straight away.
+- The secret-command and manifest references: the suite flag, `age-hybrid-key`,
+  and the sops floor in the requirements table (`installation.md:281`).
+
+## 8. Out of scope
+
+- **Hardware or plugin recipients** (YubiKey, `age1tag`/`age1tagpq` — v1.4.0
+  changes their stanzas). After a recovery and compatibility proof of their
+  own; not needed to migrate.
+- **Re-encrypting old backups on their targets.** The old ciphertext stays
+  readable by the old keys whatever morzer does with a new copy; the honest
+  answer is retention and rotation of the values, not a rewrite.
+- **Moving off SOPS** (§5.9).
+
+## 9. Risks
+
+- **The hybrid KEM's specification is a draft.** age's stanza rests on
+  draft-ietf-hpke-pq, at -05 and not an RFC; a change to the draft would be a
+  new age stanza, and morzer would follow age. The suite names are immutable
+  so a new construction is a new name (0076 §5.1, 2).
+- **A host's sops cannot read hybrid state.** The floor and the probe refuse
+  before the migration, but a host whose sops is downgraded afterwards fails
+  every secret operation. `doctor` says why; nothing falls back.
+- **The challenge answer is skipped in practice** by an operator who pastes
+  it from the online host. The docs say where to decrypt it; the operation
+  cannot tell.
+- **`.previous` files keep the old identity on the host**, which is what
+  makes break-glass possible and what an attacker on the host would want.
+  Row 8.
+
+## 10. Unresolved questions
+
+- What sops 3.13.3 writes for an `age1pq1` key, and does with a mixed list
+  (§3.8). Measured in P1 before any code depends on it.
+- ~~The sops floor's value (row 6), settled by running the contract suite on
+  each candidate.~~ Ruled 3.13.3 on 2026-12-05; the measurement above is what
+  that rests on.
+- Whether `Recipients`' header parse needs to change at all, which the first
+  question answers.
+
+## 11. Decisions
+
+| # | Grade | Decision |
+| --- | --- | --- |
+| 1 | `LOCKED` | **A recipient set is one suite; morzer refuses a mixed set in every write path, SOPS included** (§5.2). SOPS wraps its data key to each recipient, so a mixture is as weak as its classical key, and age refuses to back one up. The migration (§5.5) is designed around there being no path across one key at a time; allowing mixtures later would reopen it. |
+| 2 | `LOCKED` | **The whole set moves in one operation that commits the identity, state, sidecar and `crypto.secrets` together, resumably** (§5.5, §5.6). A crash leaves the old set or the new one. Every later step (strict mode, export, fleet row) assumes an installation is entirely one suite or entirely the other. |
+| 3 | `LOCKED` | **No new encryption format: age's hybrid recipient inside SOPS and age archives, at the age version already pinned.** ML-KEM-1024 or another construction would be a private format; the existing parser registry takes a future upstream suite as a new name. |
+| 4 | `ASSUMED` | **Staged files with an intent record, or generation directories with a pointer** (the source proposal's choice for maintainers). **Lean:** staged files and an intent record over the existing fixed paths (§5.9): one rename cannot cover four files and the state anyway, and the paths are baked into units and renders that a resolver would have to reach. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 5 | `ASSUMED` | **Proof of each new recovery key is a challenge the operator decrypts offline**, required before anything is staged (§5.5, step 3). It is the cheapest proof that the private half exists where it should; it is what 0076 row 4 means for this purpose. A full restore drill is recommended, reported by `doctor`, and not gating. |
+| 6 | `ASSUMED` | **The sops floor.** **Lean:** 3.13.3, the version CI's real-sops contract suite already runs and the macOS guide already names, enforced by preflight and `doctor` from P1 (warning) and required for the migration. 3.12.0 is the first with hybrid identities; supporting it means running the suite on it, which nobody does today. The source's "≥ 3.12.2" has no age reason in the changelog. Was `OPEN`; ruled by the author 2026-12-05: as leaned. It rests on what sops 3.13.3 writes for an `age1pq1` key and does with a mixed list, unmeasured on 2026-12-05 (§10); P1 measures it before any code depends on it. |
+| 7 | `ASSUMED` | **Command and flag names.** **Lean:** `secret recipients migrate --to hybrid` for the operation; `--suite hybrid` on `generate-recovery-key` and on `init`; suite names as in 0076 row 14 in JSON output. Existing commands keep their meaning. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 8 | `ASSUMED` | **What happens to the old machine identity and state after commit, and old recovery keys** (the source's "old backup retention"). **Lean:** `.previous` files stay until the first backup to the new set has been verified, then are removed by an explicit `secret recipients migrate --finish` that `doctor` nags for; old recovery identities are the operator's, kept offline for as long as old backups are retained, and the `crypto.secrets` section records until when so `doctor` can say when they stop mattering. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 9 | `ASSUMED` | **The `age-key` generator keeps producing X25519; hybrid is a new generator, `age-hybrid-key`, behind `min_manager_version`** (§5.4). An application reads that value, and changing its meaning under it is a breaking change to a contract this RFC does not own. |
+| 10 | `ASSUMED` | **One parser, in `agecrypt`, used by `sopsage`; the domain imports no `age` type** (§5.1). The two parsers agree today by convention (`agecrypt.go:133-136` says why that matters); with two suites they would drift. |
+| 11 | `ASSUMED` | **Readers first, including authorities and vendors** (0076 row 2). P1 ships parsing, set validation, the probe and the fixed hint; no machine writes a hybrid recipient into its row, and no vendor should declare a hybrid support recipient, until the release after. |
+| 12 | `ASSUMED` | **The default for new installations** (0076 row 9). **Lean:** `init` offers hybrid from P2 and defaults to it in a later minor, once the sops floor has been enforced for a release; existing installations are never migrated by an update. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 13 | `ASSUMED` | **Archives encrypted to someone else follow that recipient's suite** (§5.7): support to the vendor's, desired state to the row's, facts to the authority's. This installation's `crypto.secrets` mode governs its own set, not theirs, but a mixture is refused everywhere. |
+| 14 | `ASSUMED` | **Whether a role mismatch between the sidecar and the export blocks anything.** The recovery kind is the one fact taken from the sidecar alone (§3.3). **Lean:** the migration takes the new recovery keys from the command, not the sidecar, and `doctor` reports a recovery key whose kind is missing; no further change in this RFC. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
+| 15 | `ASSUMED` | **The fleet row's `AgeRecipient` is bounded by suite, not by the 300 characters of `boundedText`, and a row carrying a hybrid recipient is the next fleet schema** (§5.7). The bound exists so no amount of text changes what a row is; a key has an exact length per suite, which is a tighter bound than 300 for X25519 and the only workable one for hybrid. The schema bump makes a pre-P1 authority refuse by version rather than truncate and misreport. |
+| 16 | `ASSUMED` | **`installation import` accepts a hybrid recovery identity from P1** (§3.1). Until it does, a hybrid recovery key generated anywhere is a key nothing can recover with; P2's generator is held for it. |
+
+## 12. Phasing
+
+- **P1 — readers and refusals (G2).** One parser with both suites; `ValidateSet`
+  everywhere; `PublicKeyFromIdentityFile` accepts a hybrid identity, so
+  `installation import` takes a hybrid recovery key and `doctor` a hybrid
+  machine key; the fleet row reads `AgeRecipient` under its per-suite bound;
+  the probe and the floor (warning only) in `doctor` and preflight; the fixed
+  hints; the measurement of sops 3.13.3 (§10). No key generation changes. A
+  P1 manager can be an authority for, and a support-bundle writer to, hybrid
+  recipients. Ships in the same release as 0078 P1 if both are ready.
+- **P2 — new keys (G4 for new installations).** `--suite hybrid` on
+  `generate-recovery-key` and `init`; `age-hybrid-key`. In the release after P1.
+- **P3 — the migration (G4, G5 per installation).** §5.5–§5.6, the
+  `crypto.secrets` section and its schema bump, the export and fleet row
+  bumps, `--finish`. Opt-in, one installation at a time.
+- **P4 — the default flips** for new installations, as a release decision
+  (row 12).
+- **P5 — legacy retirement (G6).** The legacy-restore runbook; `doctor`
+  warns when a retained legacy identity passes the date the operator set.
