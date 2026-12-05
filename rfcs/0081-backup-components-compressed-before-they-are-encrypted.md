@@ -77,7 +77,8 @@ manifest somebody else may have written.
 
 `backup list` keeps showing the stored size and adds the logical size in a
 last column. `backup inspect` shows each component. `doctor` judges whether
-the next backup fits by its logical size, since a capture writes everything
+the next backup fits by what the capture will reserve, its logical total plus
+one more copy of its largest component, since a capture writes everything
 uncompressed before it compresses anything. RFC 0009 decision 9 is
 superseded for compression alone.
 
@@ -175,8 +176,11 @@ fetched copy's checks (`targets.go:1290-1310`), and `sameComponents`
 `doctor`'s `backup.growth`
 ([`doctor.go:2705`](../internal/lifecycle/ops/doctor.go)) warns when
 retention will not fit. Its second branch (`:2792`) asks whether the next
-backup alone fits, and measures it by the largest stored backup, which today
-is also the most a capture writes.
+backup alone fits, and measures it by the largest stored backup. A capture
+needs more than that: encryption writes each stored copy beside its
+plaintext, and the capture's own check reserves the largest component a
+second time (`hookbackup/volumes.go:264-275`), so the branch can already say
+ok to a capture that will refuse.
 
 ### 3.3 What is already in the module
 
@@ -445,13 +449,20 @@ is where per-volume sizes are shown, and so which volume made a backup 2 GB.
 
 `backup.growth` asks two questions (`doctor.go:2768-2800`). The first, whether
 the retained set fits, keeps reading stored sizes, which is what retained
-backups occupy. The second, whether the next backup alone fits, now reads the
-largest backup's logical size, falling back to its stored size before schema
-5. A capture writes every component uncompressed before it compresses any
-(`backup.go:339-431`), so the next backup's peak is its logical total, not
-its stored size. Reading stored sizes there would say ok the night before
-the capture refused: the failure the comment at `:2768-2782` says the branch
-exists to catch.
+backups occupy. The second, whether the next backup alone fits, now asks
+for what the capture's own check will ask for. A capture writes every
+component uncompressed before it compresses any (`backup.go:339-431`), and
+encryption then writes each stored copy beside its plaintext, so the capture
+reserves the total plus the largest component once more
+(`hookbackup/volumes.go:264-275`). The branch therefore compares free space
+with the largest backup's logical total plus its largest logical component,
+summed saturating. For a backup before schema 5, its stored total and its
+largest stored component stand in for both, which closes §3.2's gap for
+today's backups too. The figures come from each retained backup's manifest,
+read through `Backup.Inspect` as `volumeSummary` already reads one
+(`ops/backup.go:159`), so P1 needs no new field on `BackupRef`. Reading
+stored sizes there would say ok the night before the capture refused: the
+failure the comment at `:2768-2782` says the branch exists to catch.
 
 ### 5.8 What does not change
 
@@ -549,8 +560,10 @@ exists to catch.
   compressed backup on every adapter. `sameComponents` refuses a listing and
   a copy that disagree on `compression` or `logical_size`.
 - **`doctor`.** With a stored size that fits and a logical size that does
-  not, the next-backup branch warns. With a schema-4 history it reads as it
-  does today.
+  not, the next-backup branch warns. With free space between the logical
+  total and the total plus the largest component, it warns too, as the
+  capture would refuse. A schema-4 history is judged by its stored total and
+  largest stored component.
 - **Surfacing (P2).** `backup list` plain and JSON, with the new column last
   and empty for an old backup; the summary line; `backup inspect` on a mixed
   backup, plain and JSON.
@@ -654,14 +667,14 @@ assertion is about exactly that case.
 | 6 | `ASSUMED` | **Which components.** **Lean:** every component encrypted to the deployment's recipients, meaning hook artifacts, volumes, configuration and the release manifest, which are exactly what `stage` decrypts. The export is never compressed (§5.2). It is kilobytes, its reader decrypts into memory (`recovery_backup.go:343-350`), and an older manager still imports identity from a newer backup through it (`:219`). That reader refuses an export record claiming compression, as it refuses an unencrypted one (`:336-341`). No size threshold: the configuration files gain nothing, and a threshold would be a rule in the format. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 7 | `ASSUMED` | **Always on, no switch, no skip.** **Lean:** every backup compresses, with no vendor opt-out in the manifest, no operator setting and no trial-and-skip. §3.4's assertion holds: data that does not compress grows 0.0023%, and compressing then encrypting it runs at 64% of age alone, 1,336 MiB/s. zstd stores a block it cannot shrink as it is, at 128 KiB granularity, which no per-volume flag could match on a mixed volume. An opt-out would be a manifest key (RFC 0018) bought for nothing measured. What would reopen it: a measured volume where compression is the backup's bottleneck. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 8 | `ASSUMED` | **Stored names.** **Lean:** `.zst` before `.age` (`database.sql.zst.age`, `volumes/pgdata.tar.zst.age`), so a name tells an operator decrypting by hand what `age --decrypt` yields. The record decides, never the name, as for `encryption` (`ports/backup.go:256-262`). One helper derives the staged name from the record, and `decryptComponent` (`backup.go:1089`) and `restoreVolumes` (`hookbackup/volumes.go:679`) both call it. Alternative: keep `.age` alone, with fewer names changed and a by-hand decrypt that yields a zstd stream named `.tar`. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
-| 9 | `ASSUMED` | **Old backups are read unchanged and never rewritten.** A record with no `compression` is restored as today, from schema 1 on. Retention ages the uncompressed backups out, and no migration recompresses them: rewriting a backup in place is a window in which it is neither copy. |
+| 9 | `ASSUMED` | **Old backups are read unchanged and never rewritten.** A record with no `compression` is restored as today, from schema 1 on. Retention ages the uncompressed backups out, and no migration recompresses them: rewriting a backup in place opens a window in which it is neither the old copy nor the new one. |
 | 10 | `LOCKED` | **A restore bounds what it inflates** (§5.5). The decoder's window is capped at 64 MiB, as `archive.go:42` caps archives. A component inflates to exactly `logical_size`: one byte past it refuses, and so does ending short. A `logical_size` below zero, or too large for `logical_size + 1`, is refused by name before it is used. Before staging anything, the sum of what this restore stages (`logical_size`, or for an uncompressed component the stored file's size as found on disk, never the manifest's `size`, which may be 0) is summed saturating and must fit the free space where it stages, or the restore is refused, naming both figures; unmeasurable free space refuses too. The stored size errs high by age's overhead, about 0.02%. `backup.json` is unsigned, a target's copy may be written by somebody else, and anyone holding the public recipients can produce a valid ciphertext, so the bound is the reader's (RFC 0018 decision 7). Locked because a later relaxation would turn every target writer into somebody who can fill this machine's disk. |
 | 11 | `ASSUMED` | **Digests stay over the stored bytes, and no plaintext digest is added** (§5.8). `backup verify` keeps needing no key. Damage to the plaintext is caught by age's authentication and zstd's frame checksum. A plaintext digest in the unsigned manifest would not stop a writer of the manifest who can also encrypt to the public recipients. |
 | 12 | `ASSUMED` | **Targets, retention and verification are unchanged** (§5.8), except that `sameComponents` (`targets.go:1345`) also compares `compression` and `logical_size` between a listing and the copy that arrived. A target carries the stored bytes, so it carries them compressed. Retention counts backups, as before. |
 | 13 | `ASSUMED` | **What SIZE means.** **Lean:** the stored bytes, unchanged, in `backup list`, the console's backups panel and the summary after `backup` (§5.6). That is what the disk holds, what pruning frees and what a target bills. Beside it, `BackupRef` gains `logical_size` (`omitempty`, summed from the manifest `List` already reads), `backup list` gains a last, non-essential column `logical`, empty before schema 5, and the summary reads `(3.7MiB, 177.2MiB before compression)`. Last, because the plain table is parsed and no existing column may move. Alternative: SIZE becomes the logical size, which would make it disagree with `du` and with what pruning frees. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 14 | `ASSUMED` | **Per-component sizes.** **Lean:** a new read-only `backup inspect [backup-id]` over `Engine.Inspect` (`backup.go:837`): one row per component with path, stored size, logical size, compression and, for a volume, its name and consistency, then what was not captured; `--json` emits the manifest. Local only, since `backup list --remote --json` already prints remote manifests. Built in P2. Alternative: widen the summary after `backup`, which is a line about what just happened, and with six volumes stops being read. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
-| 15 | `ASSUMED` | **`doctor`'s next-backup branch reads the logical size** (§5.7). `backup.growth`'s second branch (`doctor.go:2792`) compares free space with the largest backup's `logical_size`, or its stored size before schema 5, because a capture writes everything uncompressed before compressing anything (`backup.go:339-431`). The retained-set branch keeps stored sizes. Shipped with the writer, since that is when the two diverge. |
-| 16 | `ASSUMED` | **The capture is unchanged** (§5.8). Volumes are tarred whole to disk before compression, so a capture's peak and its space check (`hookbackup/volumes.go:243-275`) stay as they are; the check's reservation for encryption is now larger than needed, the direction RFC 0010 errs in. Streaming the helper into the encoder is §8's follow-up. |
+| 15 | `ASSUMED` | **`doctor`'s next-backup branch asks for what the capture will reserve** (§5.7). `backup.growth`'s second branch (`doctor.go:2792`) compares free space with the largest backup's logical total plus its largest logical component, summed saturating, because a capture writes everything uncompressed and then each stored copy beside its plaintext, and its own check reserves the total plus the largest once more (`hookbackup/volumes.go:264-275`). Before schema 5, the stored total and largest stored component stand in, which closes the same gap for today's backups. The figures are read from each retained backup's manifest through `Backup.Inspect`, so P1 needs no field on `BackupRef`. The retained-set branch keeps stored sizes. Shipped with the writer, since that is when stored and logical diverge. |
+| 16 | `ASSUMED` | **The capture is unchanged** (§5.8). Volumes are tarred whole to disk before compression, so a capture's peak and its space check (`hookbackup/volumes.go:243-275`) stay as they are; for data that compresses, the check's reservation for encryption is now larger than needed, the direction RFC 0010 errs in. Streaming the helper into the encoder is §8's follow-up. |
 | 17 | `ASSUMED` | **No sparse-aware `tar`** (§5.9). Compression stores a 100 MiB hole in 11,332 bytes and also stores written zeros, WAL and text, which `tar -S` would not touch. A different `tar` would enlarge the helper RFC 0010 decision 7 pins for being small. A restore still writes holes back as zeros (§8). |
 | 18 | `ASSUMED` | **The engine skips nothing inside a volume** (§5.9). Not `pg_wal`, not index files, not any path it might guess is regenerable: a cold data directory without its WAL does not start, and which paths are safe to drop is the product's knowledge, given through its hook and `exclude`. The engine knows nothing about Postgres by design (`backup.go:4-9`). |
 | 19 | `ASSUMED` | **No dedup and no incremental backups.** RFC 0009 §8's restic conversation stands for both: they need a repository, its key and its retention. Compression is per backup and needs none of them. |
