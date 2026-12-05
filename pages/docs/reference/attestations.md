@@ -171,6 +171,10 @@ outcomes, and the third is the one worth understanding:
 | unverifiable | No key this installation accounts for produced it. This is a finding. |
 | unsigned | There is no signature. The machine had no key when it emitted this, which is ordinary for an installation upgraded into schema 6. |
 
+A signature that is there and cannot be read is none of these: one larger than
+64 KiB is refused without being read, and the statement is reported unreadable,
+which is a problem.
+
 A predecessor match is reported as passing, because a rebuilt or rotated machine
 is a normal history rather than a fault. What it establishes is that the bytes
 came from an **earlier incarnation of this installation** — not that the

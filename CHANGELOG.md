@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Every command that checks a bundle's signature (`release verify`, `init`,
+  `update`, `fetch` among them) and `attest verify` read a signature to 64 KiB,
+  as `self-update` and `support inspect` already did, and refuse a larger one
+  by name rather than reading it whole: a bundle's signature is read before
+  anything vouches for it. `attest verify` reports a statement whose signature
+  is there but cannot be read as unreadable, a problem, where it said
+  unsigned.
+
 ## [0.22.0] - 2026-12-05
 
 `morzer tui` opens a console that observes every installation on the machine
