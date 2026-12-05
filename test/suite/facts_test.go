@@ -897,6 +897,33 @@ func TestAnUnfinishedOperationIsTheRowsFactsProblem(t *testing.T) {
 	assert.Equal(t, "an unfinished operation held the facts task back", row.FactsProblem)
 }
 
+// An operation still running, whose process holds the lock, is not stuck. The
+// gate holds the facts task back, and what it would record waits for the lock,
+// which a publish does not wait for, so the row is published with nothing
+// recorded against its facts.
+func TestARunningOperationIsNotTheRowsFactsProblem(t *testing.T) {
+	f := newFactsRig(t)
+	f.refreshing(t)
+	ctx := context.Background()
+	before := f.state(t).Facts
+	require.NoError(t, f.h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		SchemaVersion: domain.OperationSchemaVersion, ID: "op_live", Type: domain.OpTypeApply,
+		Status: domain.StatusRunning, StartedAt: domain.NewTime(f.h.Deps.Now()),
+	}))
+	release, err := f.h.Deps.Locker.Acquire(ctx, "deployment", ports.LockOptions{
+		Owner: ports.LockOwner{PID: os.Getpid(), OperationID: "op_live", Type: string(domain.OpTypeApply)},
+	})
+	require.NoError(t, err)
+	defer func() { _ = release() }()
+	runs := len(f.h.Runtime.OneShots)
+
+	f.publishRefreshing(t)
+	assert.Len(t, f.h.Runtime.OneShots, runs, "the facts task ran over an operation in flight")
+	row, _ := publishedRow(t, f.offsite, f.inst)
+	assert.Equal(t, before.Digest, row.FactsDigest)
+	assert.Equal(t, before.Problem, row.FactsProblem, "an operation in flight was published as one that is stuck")
+}
+
 // Unasked, a publish runs no facts task: not for a release without the field,
 // and not for a sync's publish, which follows an operation that ran it once.
 func TestAPublishRefreshesNoFactsUnasked(t *testing.T) {
