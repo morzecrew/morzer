@@ -304,8 +304,10 @@ row 10). Nothing in any of it is secret.
 ### 5.5 The order releases land in
 
 The program's gates G0–G6, as morzer releases. Each step names the RFC phase
-that builds it; no step starts before the one above it has shipped in a
-release:
+that builds it, and starts only once the gates it depends on have shipped in a
+release. The two RFCs are separate chains through the table: 0077's later
+phases depend on G2 and on 0077's own earlier phases, never on G3, which is
+0078's alone (row 15); 0078 P3 depends on G3:
 
 | Gate | In morzer | Built by |
 | --- | --- | --- |
