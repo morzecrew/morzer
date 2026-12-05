@@ -158,6 +158,10 @@ setup)
 	no-netgen)
 		systemctl --no-reload mask systemd-network-generator.service 2>&1 || true
 		;;
+	*)
+		echo "unknown setup $2" >&2
+		exit 2
+		;;
 	esac
 	;;
 initrd-facts)
