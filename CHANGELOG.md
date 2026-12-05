@@ -43,17 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   description. The console's configuration panel draws `config list` as it now
   prints, without the paragraphs.
 
-### Fixed
-
-- A command that reads the operation journal holds one record per operation
-  rather than every line, and `status`, the metrics export and the fleet row
-  read it once rather than two or three times. An operation writes about a
-  dozen lines and the journal is never compacted, so every command took more
-  memory the longer the machine had run: on a journal of 3000 five-step
-  operations, `status` peaked at 129 MiB in 706 ms, and now at 46 MiB in
-  250 ms. Each read still parses every line, so its time grows with the
-  journal (#573).
-
 ### Security
 
 - Every command that checks a bundle's signature (`release verify`, `init`,
@@ -71,6 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   could move the cursor or retitle the operator's terminal with one.
 
 ### Fixed
+
+- A command that reads the operation journal holds one record per operation
+  rather than every line, and `status`, the metrics export and the fleet row
+  read it once rather than two or three times. An operation writes about a
+  dozen lines and the journal is never compacted, so every command took more
+  memory the longer the machine had run: on a journal of 3000 five-step
+  operations, `status` peaked at 129 MiB in 706 ms, and now at 46 MiB in
+  250 ms. Each read still parses every line, so its time grows with the
+  journal (#573).
 
 - `state facts` reads a machine's facts again when they and its row disagree,
   up to three reads in all with at most 300 milliseconds of waiting, and
