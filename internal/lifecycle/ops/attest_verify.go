@@ -145,10 +145,16 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 		item.Kind = stmt.Predicate.Operation.Kind
 		item.Outcome = stmt.Predicate.Operation.Outcome
 
-		signature, hasSig := readSignature(file)
-		item.Signature = domain.VerifySignature(inst.Signing, hasSig, func(key string) bool {
-			return d.Checker != nil && d.Checker.Check(body, signature, key)
-		})
+		signature, hasSig, err := readSignature(file)
+		if err != nil {
+			// Still parsed, so it still joins the chain: what could not
+			// be read is the signature, not the statement.
+			item.Unreadable = domain.AsError(err).Message
+		} else {
+			item.Signature = domain.VerifySignature(inst.Signing, hasSig, func(key string) bool {
+				return d.Checker != nil && d.Checker.Check(body, signature, key)
+			})
+		}
 
 		parsed = append(parsed, stmt)
 		report.Statements = append(report.Statements, item)
@@ -211,13 +217,21 @@ func statementFiles(path string) ([]string, error) {
 	return localStatements(path)
 }
 
-// readSignature reads the detached signature beside a statement.
-func readSignature(file string) ([]byte, bool) {
-	body, err := os.ReadFile(file + minisigExt)
-	if err != nil {
-		return nil, false
+// readSignature reads the detached signature beside a statement, bounded as
+// `support inspect` bounds its own (RFC 0078 row 20): `--path` reads whatever
+// directory an auditor was handed. None is a statement filed unsigned; one that
+// is there and cannot be read is an error, never "unsigned" -- a link to
+// nothing included, which the stat reports as not there.
+func readSignature(file string) ([]byte, bool, error) {
+	path := file + minisigExt
+	body, err := readBoundedFile(path, maxInspectSignature)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(path); lerr == nil {
+			return nil, false, domain.Usage("%s is a link to nothing", path)
+		}
+		return nil, false, nil
 	}
-	return body, true
+	return body, err == nil, err
 }
 
 // liveImages asks the runtime what each service is actually running.

@@ -133,10 +133,9 @@ func (v *Verifier) VerifySigned(ctx context.Context, bundle ports.BundlePath, ex
 // signedBy returns the id of the key, among keys, that the signature at sigPath
 // verifies against over sumsPath, or "" when it verifies against none of them.
 func signedBy(keys []gominisign.PublicKey, sigPath, sumsPath string) (string, error) {
-	signature, err := gominisign.NewSignatureFromFile(sigPath)
+	signature, err := readSignature(sigPath)
 	if err != nil {
-		return "", domain.ValidationError(err, "cannot read the signature at %s", sigPath).
-			WithHint("the file should be minisign output; check it downloaded completely")
+		return "", err
 	}
 
 	signed, err := os.ReadFile(sumsPath)
@@ -154,6 +153,41 @@ func signedBy(keys []gominisign.PublicKey, sigPath, sumsPath string) (string, er
 		}
 	}
 	return "", nil
+}
+
+// maxSignatureSize bounds the read of a bundle's signature, which nothing
+// vouches for yet and which an archive's extraction limits let be a gigabyte.
+// minisign writes a few hundred bytes; 64 KiB is what the manager feed and
+// `support inspect` read theirs to (RFC 0078 row 20).
+const maxSignatureSize = 64 << 10
+
+// readSignature reads the signature at path, refusing one past
+// maxSignatureSize rather than reading it whole or checking what fits.
+func readSignature(path string) (gominisign.Signature, error) {
+	f, err := os.Open(path) //nolint:gosec // the bundle's own signature
+	if err != nil {
+		return gominisign.Signature{}, unreadableSignature(err, path)
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, maxSignatureSize+1))
+	switch {
+	case err != nil:
+		return gominisign.Signature{}, unreadableSignature(err, path)
+	case len(raw) > maxSignatureSize:
+		return gominisign.Signature{}, domain.ValidationError(nil,
+			"the signature at %s is larger than %d bytes, which no minisign signature is", path, maxSignatureSize).
+			WithHint("a minisign signature is a few hundred bytes; do not install this bundle")
+	}
+	signature, err := gominisign.DecodeSignature(string(raw))
+	if err != nil {
+		return gominisign.Signature{}, unreadableSignature(err, path)
+	}
+	return signature, nil
+}
+
+func unreadableSignature(err error, path string) error {
+	return domain.ValidationError(err, "cannot read the signature at %s", path).
+		WithHint("the file should be minisign output; check it downloaded completely")
 }
 
 var _ ports.ShippedKeyReader = (*Verifier)(nil)
