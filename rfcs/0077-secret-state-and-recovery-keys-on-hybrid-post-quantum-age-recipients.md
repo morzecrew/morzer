@@ -2,7 +2,8 @@
 
 - **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed 2026-12-05
   and ruled by the author the same day: rows 4, 6, 7, 8, 12 and 14, each its
-  lean, row 6 resting on a measurement of sops that P1 makes first (§10).
+  lean, row 6 resting on a measurement of sops, made the same day (§10).
+  Rows 17–19 were proposed by execution the same day and ruled as leaned.
   Nothing is built. Rows 1–3 are `LOCKED`.
 - **Scope:** Moves every age recipient morzer generates or accepts from
   X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,
@@ -581,13 +582,21 @@ ciphertext.
 
 ## 10. Unresolved questions
 
-- What sops 3.13.3 writes for an `age1pq1` key, and does with a mixed list
-  (§3.8). Measured in P1 before any code depends on it.
+- ~~What sops 3.13.3 writes for an `age1pq1` key, and does with a mixed list
+  (§3.8). Measured in P1 before any code depends on it.~~ Measured
+  2026-12-05. It encrypts to an `age1pq1` key and records the whole key
+  under `sops.age[].recipient`, and it decrypts through a hybrid identity in
+  `SOPS_AGE_KEY_FILE`. It also accepts a list that mixes a hybrid and an
+  X25519 key, with exit 0, so morzer's refusal (row 1) is the only one there
+  is. See logs/rfc-0077.md (decision 6, 2026-12-05T02:48:58Z).
 - ~~The sops floor's value (row 6), settled by running the contract suite on
   each candidate.~~ Ruled 3.13.3 on 2026-12-05; the measurement above is what
   that rests on.
-- Whether `Recipients`' header parse needs to change at all, which the first
-  question answers.
+- ~~Whether `Recipients`' header parse needs to change at all, which the first
+  question answers.~~ It does not: the header names the whole key. What
+  changes is how the machine's own key is recognised, which goes through
+  `PublicKeyFromIdentityFile`; on `main` a hybrid machine key is listed as
+  `operator`.
 
 ## 11. Decisions
 
@@ -609,22 +618,32 @@ ciphertext.
 | 14 | `ASSUMED` | **Whether a role mismatch between the sidecar and the export blocks anything.** The recovery kind is the one fact taken from the sidecar alone (§3.3). **Lean:** the migration takes the new recovery keys from the command, not the sidecar, and `doctor` reports a recovery key whose kind is missing; no further change in this RFC. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 15 | `ASSUMED` | **The fleet row's `AgeRecipient` is bounded by suite, not by the 300 characters of `boundedText`, and a row carrying a hybrid recipient is the next fleet schema** (§5.7). The bound exists so no amount of text changes what a row is; a key has an exact length per suite, which is a tighter bound than 300 for X25519 and the only workable one for hybrid. The schema bump makes a pre-P1 authority refuse by version rather than truncate and misreport. |
 | 16 | `ASSUMED` | **`installation import` accepts a hybrid recovery identity from P1** (§3.1). Until it does, a hybrid recovery key generated anywhere is a key nothing can recover with; P2's generator is held for it. |
+| 17 | `ASSUMED` | **Which suite `installation import` mints the new machine key in.** `adopt-secret-state` keeps the export's non-machine keys beside the machine key `create-identity` just minted, which is always X25519 today (§3.4). A hybrid recovery key would therefore sit in a mixed set, which row 1 refuses, and on `main` an import patched only to accept the identity fails at that step, after the machine key exists. **Lean:** the machine key is minted in the suite of the export's recipient set, from P2, the phase that generates hybrid keys. Until then, a hybrid export is refused before anything is created, naming the manager version that reads it. That refusal is what row 16 amounts to in P1. Proposed by execution 2026-12-05, see logs/rfc-0077.md (decision 16, 2026-12-05T02:48:58Z); ruled by the author the same day: as leaned. |
+| 18 | `ASSUMED` | **The fleet row schema that carries a hybrid recipient is defined, and read, in P1; P3 writes it.** `FleetSchemaVersion` is both the version a manager writes and the newest it reads (`fleet.go:692-699`). A P1 authority left at the current schema would refuse a P3 machine's row by version, exactly as a pre-P1 one does (row 15), and a per-suite read bound would only ever apply to rows nothing writes. **Lean:** P1 defines that schema with every field §5.7 gives it, and reads it under the per-suite bound while still writing the current one; P3 starts writing it. Readers stay first (row 11). Proposed by execution 2026-12-05, see logs/rfc-0077.md (decision 15, 2026-12-05T02:48:58Z, the read ceiling); ruled by the author the same day: as leaned. |
+| 19 | `ASSUMED` | **Until P3, a hybrid machine key is left out of the fleet row, never cut.** Once P1's `PublicKeyFromIdentityFile` accepts a hybrid identity, `Recipients` marks a hybrid machine key as the machine's, and the key reaches `NewFleetRow`. That function cuts it to 300 characters and appends "… [truncated]" (`attestation.go:343-390`), because row 15 bounds the write by suite only from P3. **Lean:** until a row can carry the key whole, a manager writes no `age_recipient` for a hybrid machine key, so a P1 or P2 hybrid machine publishes a signed row with no recipient rather than a cut one. Proposed by execution 2026-12-05, see logs/rfc-0077.md (decision 15, 2026-12-05T02:48:58Z, the write); ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
 - **P1 — readers and refusals (G2).** One parser with both suites; `ValidateSet`
   everywhere; `PublicKeyFromIdentityFile` accepts a hybrid identity, so
-  `installation import` takes a hybrid recovery key and `doctor` a hybrid
-  machine key; the fleet row reads `AgeRecipient` under its per-suite bound;
-  the probe and the floor (warning only) in `doctor` and preflight; the fixed
-  hints; the measurement of sops 3.13.3 (§10). No key generation changes. A
+  `doctor` takes a hybrid machine key and `installation import` a hybrid
+  recovery key, refusing a hybrid export before anything is created until P2
+  (row 17); the fleet row schema that carries a hybrid recipient, defined and
+  read but not written, with `AgeRecipient` under its per-suite bound
+  (row 18); a hybrid machine key left out of the row rather than cut
+  (row 19); the probe and the floor (warning only) in `doctor` and
+  preflight; the fixed hints; §6's contract suite pinning what sops 3.13.3
+  was measured to do (§10). No key generation changes. A
   P1 manager can be an authority for, and a support-bundle writer to, hybrid
   recipients. Ships in the same release as 0078 P1 if both are ready.
 - **P2 — new keys (G4 for new installations).** `--suite hybrid` on
-  `generate-recovery-key` and `init`; `age-hybrid-key`. In the release after P1.
+  `generate-recovery-key` and `init`; `age-hybrid-key`; `installation import`
+  mints the machine key in the suite of the export's set (row 17). In the
+  release after P1.
 - **P3 — the migration (G4, G5 per installation).** §5.5–§5.6, the
-  `crypto.secrets` section and its schema bump, the export and fleet row
-  bumps, `--finish`. Opt-in, one installation at a time.
+  `crypto.secrets` section and its schema bump, the export bump, the fleet
+  row written at the schema P1 defined, with the recipient whole (rows 18
+  and 19), `--finish`. Opt-in, one installation at a time.
 - **P4 — the default flips** for new installations, as a release decision
   (row 12).
 - **P5 — legacy retirement (G6).** The legacy-restore runbook; `doctor`
