@@ -501,7 +501,10 @@ published, beside the `.minisig` CI makes (row 14). A
 new `release sign` command, run on a built bundle, writes `PQSUMS` and
 `PQSUMS.sigs` with the vendor's ML-DSA key, re-lists `SHA256SUMS`, and signs
 it with the minisign key too if given one, so a vendor no longer needs the
-minisign CLI (row 9). `release index` writes `index.json.sigs`. The machine
+minisign CLI (row 9). Without that key it refuses a bundle that already
+carries `SHA256SUMS.minisig`: the rewrite would leave a signature over the old
+bytes, and a manager with any trusted key refuses a signature that does not
+verify, required or not (`verify/minisign/minisign.go:118-130`). `release index` writes `index.json.sigs`. The machine
 gains an ML-DSA key beside its Ed25519 key, minted at `init` and by an `installation
 rotate-signing-key` that stages, records and activates both together; every
 statement it signs gets both. `state key generate` makes an authority both.
@@ -605,6 +608,8 @@ and is named here, not built.
 - Strict refusals: missing, truncated, oversized, duplicate-key, unknown-suite,
   wrong-context and wrong-key `.sigs`; a `.sigs` over different bytes than the
   `.minisig`; a valid ML-DSA signature with an invalid minisign one.
+- `release sign` without the minisign key, on a bundle carrying
+  `SHA256SUMS.minisig`, is refused and leaves every file as it was.
 - The manager root: a release signed with the wrong root, without `.sigs`, or
   from a mirror serving an older signed release, is refused before anything
   executes.
@@ -679,7 +684,7 @@ purpose, whether a post-quantum signature is required yet.
 | 6 | `ASSUMED` | **Parameter sets.** **Lean:** ML-DSA-65 for vendor, machine and authority keys; ML-DSA-87 for the manager root, where signatures are rare and the key is compiled in. Measured sizes (§3.8) fit every bound in §5.2. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 7 | `ASSUMED` | **The SLH-DSA provider and the second root's custody** (shared model §7, third decision). **Lean:** P5 only; verify with circl's `sign/slhdsa` (FIPS 205, in the module graph) once its review is accepted; sign offline with a tool chosen then; until a provider and a second custodian exist, the diverse profile is reported as unavailable, not approximated. Was `OPEN`; ruled by the author 2026-12-05: as leaned. It rests on two things unconfirmed on 2026-12-05: circl's `sign/slhdsa` passing that review, and an offline tool able to make the signatures (§10). |
 | 8 | `ASSUMED` | **The wire format and file names.** **Lean:** a versioned JSON list of standard detached signatures over the signed file's exact bytes, purpose as the ML-DSA context (§5.2), over COSE or JWS (§5.8); named `<file>.sigs` beside an artifact, and `PQSUMS` with `PQSUMS.sigs` inside a bundle. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
-| 9 | `ASSUMED` | **A `release sign` command writes `PQSUMS` and `PQSUMS.sigs`, re-lists `SHA256SUMS`, and signs it with minisign too when given that key** (P3). There is no ML-DSA equivalent of the minisign CLI for vendors to run by hand, the order of the three writes is easy to get wrong by hand, and `release index` already signs in process. |
+| 9 | `ASSUMED` | **A `release sign` command writes `PQSUMS` and `PQSUMS.sigs`, re-lists `SHA256SUMS`, and signs it with minisign too when given that key; without the key it refuses a bundle already carrying `SHA256SUMS.minisig`, which the rewrite would invalidate** (P3). There is no ML-DSA equivalent of the minisign CLI for vendors to run by hand, the order of the three writes is easy to get wrong by hand, and `release index` already signs in process. |
 | 10 | `ASSUMED` | **Where the vendor's `release` policy comes from.** **Lean:** an operator setting, `release.require_pq`, plus an optional `policy_epoch` and required suites in the signed channel index that can raise it and never lower it. Optional fields in schema 1, not a schema 2: today's parser ignores unknown fields but refuses any other schema (`domain/channel_index.go:86-94`), and a refused index leaves an older manager on its previous one until it expires and unattended updates are held. A machine installing from a path has only the operator's setting, as it has only the installed floor today (RFC 0037). Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
 | 11 | `ASSUMED` | **Inside a bundle, a second manifest in `SHA256SUMS`'s own format, required to agree with it on every file but the two `PQSUMS` files it adds; no new digest** (§5.2, §5.8). The completeness rule forces a second listed file; SHA-256 is not the weak link, and one format lets the existing parser read both and compare them. |
 | 12 | `ASSUMED` | **How the manager root's fingerprint is published out of band.** **Lean:** the release notes of the P2 release, the documentation site, and a signed git tag, each independent of the release mirror; docs show how to compare them, and `morzer version --json` prints the compiled-in fingerprint. Was `OPEN`; ruled by the author 2026-12-05: as leaned. |
