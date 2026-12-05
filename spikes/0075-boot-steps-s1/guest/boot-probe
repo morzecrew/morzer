@@ -1,0 +1,64 @@
+#!/bin/sh
+# The boot step's command (ExecStart=), and its undo (ExecStopPost=, argument
+# "undo"). RFC 0075 S1. Installed at /opt/s1demo/releases/1.0.0/hooks/.
+#
+# Every line it prints goes to the journal (stdout) and, in one write, to the
+# serial console, where the host harness timestamps it on the same clock as
+# the frames it captures. Each line carries every non-loopback interface's
+# operstate, kernel flags (bit 0x1 is IFF_UP) and transmit counter: a step
+# that finishes with tx=0 finished before any packet left.
+#
+# Behaviour comes from the step's environment file (EnvironmentFile=):
+#   S1_STEP       the step's name in the lines it prints
+#   S1_SLEEP      seconds to sleep before finishing
+#   S1_EXIT       exit status (2 is the ABI's "nothing to do")
+#   S1_FD3        write to fd 3, which systemd does not open (RFC row 24)
+#   S1_DOCKER     ask the engine for its version (the before-services step)
+#   S1_NFT        an nft ruleset to load (the kill switch); undo deletes it
+#   S1_IGNORE_TERM  ignore SIGTERM, as a hung or careless command might
+#   S1_UNDO_SLEEP seconds the undo sleeps before it reports
+step=${S1_STEP:-probe}
+
+ifaces() {
+	for d in /sys/class/net/*; do
+		n=${d##*/}
+		[ "$n" = lo ] && continue
+		printf '%s:%s:%s:tx=%s ' "$n" "$(cat "$d/operstate")" "$(cat "$d/flags")" \
+			"$(cat "$d/statistics/tx_packets")"
+	done
+	printf 'routes=%s' "$(ip route show default 2>/dev/null | wc -l)"
+}
+
+say() {
+	line="S1 $step $* up=$(cut -d' ' -f1 /proc/uptime) $(ifaces)"
+	echo "$line"
+	printf '\r\n%s\r\n' "$line" >/dev/ttyS0 2>/dev/null || true
+	printf '%s %s\n' "$(cat /proc/sys/kernel/random/boot_id)" "$line" >>/var/lib/s1demo/probe.log
+	sync /var/lib/s1demo/probe.log 2>/dev/null || true
+}
+
+if [ -n "$S1_IGNORE_TERM" ]; then trap '' TERM; fi
+
+if [ "$1" = undo ]; then
+	if [ "${S1_UNDO_SLEEP:-0}" != 0 ]; then sleep "$S1_UNDO_SLEEP"; fi
+	mgr=$(timeout 2 systemctl is-active systemd-networkd.service NetworkManager.service 2>&1 | tr '\n' ,)
+	addr=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $2"="$4}' | tr '\n' ,)
+	say undo "SERVICE_RESULT=${SERVICE_RESULT-unset} EXIT_CODE=${EXIT_CODE-unset}" \
+		"EXIT_STATUS=${EXIT_STATUS-unset} managers=$mgr addr=$addr"
+	[ -n "$S1_NFT" ] && nft delete table inet s1ks 2>/dev/null
+	exit 0
+fi
+
+say start
+if [ -n "$S1_NFT" ]; then
+	if nft -f "$S1_NFT"; then say nft-loaded; else say nft-failed; fi
+fi
+[ "${S1_SLEEP:-0}" != 0 ] && sleep "$S1_SLEEP"
+if [ -n "$S1_FD3" ]; then
+	if (echo probe >&3) 2>/dev/null; then say fd3=written; else say fd3=EBADF; fi
+fi
+if [ -n "$S1_DOCKER" ]; then
+	say "docker=$(timeout 5 docker version --format '{{.Server.Version}}' 2>&1 | head -1 | tr ' ' _)"
+fi
+say "done" "exit=${S1_EXIT:-0}"
+exit "${S1_EXIT:-0}"

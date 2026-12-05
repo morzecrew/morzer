@@ -1,0 +1,140 @@
+# The two hosts, as measured. Images: see the README's Pinning section.
+
+## Versions, and each distribution's own nftables.service (recorded in the guests during run 1)
+
+$ systemctl cat nftables.service | grep -v "^#" | grep -E "^\[|Before|After|Wants|Conflicts|Default|WantedBy|ExecSt"
+== ubuntu
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+systemd 259 (259.9-0ubuntu0.1)
+7.0.0-44-generic
+/usr/bin/cloud-init 26.2-0ubuntu1~26.04.2
+docker.io	29.1.3-0ubuntu4.1
+dracut	110-11ubuntu0.1
+netplan.io	1.2-1ubuntu5.1
+nftables	1.1.6-1
+--- nftables.service
+[Unit]
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+DefaultDependencies=no
+[Service]
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.conf
+ExecStop=/usr/sbin/nft flush ruleset
+[Install]
+WantedBy=sysinit.target
+== fedora
+PRETTY_NAME="Fedora Linux 45 (Cloud Edition)"
+systemd 262 (262-3.fc45)
+7.2.11-300.fc45.x86_64
+/usr/bin/cloud-init 26.2
+NetworkManager 1.58.1-3.fc45
+moby-engine-29.10.1-1.fc45.x86_64
+nftables-1.1.6-4.fc45.x86_64
+dracut-111-4.fc45.x86_64
+NetworkManager-1.58.1-3.fc45.x86_64
+--- nftables.service
+[Unit]
+Wants=network-pre.target
+Before=network-pre.target
+[Service]
+ExecStart=/sbin/nft -f /etc/sysconfig/nftables.conf
+ExecStop=/sbin/nft flush ruleset
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+[Service]
+
+## What wants network-pre.target (systemctl show network-pre.target -p WantedBy)
+
+ubuntu/boot-01-shape-1: WantedBy=s1demo.boot-probe.service ufw.service cloud-init-local.service
+ubuntu/p2-boot-11-nowants-nocloud: WantedBy=cloud-init-local.service
+ubuntu/p2-boot-12-wants-nocloud: WantedBy=s1demo.boot-probe.service cloud-init-local.service
+fedora/boot-01-shape-1: WantedBy=systemd-network-generator.service cloud-init-local.service s1demo.boot-probe.service
+fedora/p2-boot-08-nowants-nocloud: WantedBy=
+fedora/p2-boot-09-wants-nocloud: WantedBy=s1demo.boot-probe.service
+
+## Ubuntu 26.04: networking in the stock initrd (guest.sh initrd-facts, after run 3)
+
+== modules in an initrd built from /usr/lib/dracut/dracut.conf.d alone
+dyn-netconf
+systemd-networkd
+kernel-network-modules
+== network units in it
+usr/lib/dracut/dracut-default.network
+usr/lib/systemd/network/80-6rd-tunnel.network
+usr/lib/systemd/network/80-container-host0.network
+usr/lib/systemd/network/80-container-vb.network
+usr/lib/systemd/network/80-container-ve.network
+usr/lib/systemd/network/80-container-vz.network
+usr/lib/systemd/network/80-vm-vt.network
+usr/lib/systemd/network/80-wifi-adhoc.network
+== usr/lib/dracut/dracut-default.network in it
+[Match]
+Kind=!*
+Type=!loopback
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+ClientIdentifier=mac
+RequestOptions=17
+
+[DHCPv6]
+RequestOptions=59 60
+== where it comes from
+/usr/lib/dracut/modules.d/05dyn-netconf
+/usr/lib/dracut/modules.d/11systemd-networkd
+/usr/lib/dracut/modules.d/11systemd-networkd/networkd-config.sh
+/usr/lib/dracut/modules.d/11systemd-networkd/module-setup.sh
+== /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf (dracut-core)
+# ensure networking is not included in the generated initrd
+# all networking dracut modules either depend on net-lib or systemd-networkd
+omit_dracutmodules+=" net-lib systemd-networkd "
+== /etc/dracut.conf.d
+total 0
+lrwxrwxrwx 1 root root 59 Dec  5 02:25 10-no-network.conf -> /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf
+
+## Ubuntu 26.04: the stock initrd configures the interface (run 1, boot 1, journal)
+
+[    1.272040] localhost systemd[1]: Running in initrd.
+[    1.603807] localhost systemd-networkd[347]: enp0s2: Configuring with /run/systemd/network/zzzz-dracut-default.network.
+[    1.604369] localhost systemd-networkd[347]: enp0s2: Link UP
+[    1.604480] localhost systemd-networkd[347]: enp0s2: Gained carrier
+[    1.619065] localhost systemd-networkd[347]: enp0s2: DHCPv4 address 10.0.2.15/24, gateway 10.0.2.2 acquired from 10.0.2.2
+[    2.395906] localhost systemd[1]: Reached target initrd-switch-root.target - Switch Root.
+[    3.488608] s1-ubuntu systemd[1]: Stopped target initrd-switch-root.target - Switch Root.
+
+## The setups (guest.sh setup NAME), as they printed
+
+### ubuntu/p2-setup.txt
+dracut[E]: Module 'dyn-netconf' depends on module 'systemd-networkd', which can't be installed
+no network module in the initrd
+Synchronizing state of ufw.service with SysV service script with /usr/lib/systemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install disable ufw
+Removed '/etc/systemd/system/multi-user.target.wants/ufw.service'.
+
+### fedora/p2-setup.txt
+Created symlink '/etc/systemd/system/systemd-network-generator.service' → '/dev/null'.
+Package                            Arch   Version      Repository                            Size
+Upgrading:
+ dracut                            x86_64 0:111-5.fc45 updates                            1.6 MiB
+   replacing dracut                x86_64 0:111-4.fc45 18969a41b1dc45d990a773c30caccb12   1.6 MiB
+ dracut-config-generic             x86_64 0:111-5.fc45 updates                           14.0   B
+   replacing dracut-config-generic x86_64 0:111-4.fc45 18969a41b1dc45d990a773c30caccb12  14.0   B
+Installing:
+ dracut-network                    x86_64 0:111-5.fc45 updates                          117.5 KiB
+
+Transaction Summary:
+ Installing:         1 package
+ Upgrading:          2 packages
+ Replacing:          2 packages
+
+network-manager
+args="no_timer_check console=tty1 console=ttyS0,115200n8 systemd.firstboot=off rootflags=subvol=root rd.neednet=1 ip=dhcp"
+
+### fedora/p3-setup.txt
+no network-manager in the initrd
+

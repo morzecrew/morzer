@@ -1,0 +1,61 @@
+# RFC 0075 S1 boots: fedora p3-boot-
+
+### p3-boot-01-slowundo
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 26.903  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 5.488  (its systemd's "Welcome to" line)
+  last before-network step ended  26.806  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
+  network manager starting ...... 26.809  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 26.903  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 501 guest frames (mirror saw 501); first: 1796427190.842575 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 0.3 ms (0.1 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 5.364  active -  result=exit-code status=1 condition=yes
+  network-pre.target reached   25.388
+  NetworkManager.service       starting 25.390  started 25.477
+  docker.service               active 46.605
+  network-online.target        active 45.946
+steps on the serial console (host clock):
+     6.772  S1 probe start up=5.33 enp0s2:down:0x1002:tx=0 routes=0
+     6.780  S1 probe done exit=1 up=5.35 enp0s2:down:0x1002:tx=0 routes=0
+    26.803  S1 probe undo SERVICE_RESULT=exit-code EXIT_CODE=exited EXIT_STATUS=1 managers=inactive,inactive, addr= up=25.37 enp0s2:down:0x1002:tx=0 routes=0
+    26.806  [FAILED] Failed to start s1demo.boot-probe.…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    49.722  [  OK  ] Stopped target network.target - Network.
+    49.744  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    49.745  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    49.971  [   48.646954] reboot: Restarting system
+    49.971  [   48.647154] reboot: machine restart
+    49.783  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0
+
+### p3-boot-02-ignoreterm
+
+initrd: yes; interface traffic before the switch to the real root: 0 frames out
+host clock (s since QEMU start):
+  first frame out ............... 57.037  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  real root reached ............. 5.466  (its systemd's "Welcome to" line)
+  last before-network step ended  56.948  (systemd's status line on the serial console, or the step's own last line where systemd printed none)
+  network manager starting ...... 56.951  Starting NetworkManager.service - Network Manager...
+  first frame out in real root .. 57.037  out ipv4 udp 0.0.0.0:68>255.255.255.255:67 dhcp-request
+  frames out before the step ended: 0
+filter-dump pcap: 488 guest frames (mirror saw 488); first: 1796427270.964283 52:54:00:12:34:56 > ff:ff:ff:ff:ff:ff, ethertype IPv4 (0x0800), length 336: 0.0.0.0.68 > 255; mirror read late by at most 43.2 ms (0.1 ms from the real root to 1 s after the manager started, 0.1 ms from the shutdown on)
+guest clock (s since kernel start, systemctl show):
+  s1demo.boot-probe.service    exit 55.528  active -  result=timeout status=6 condition=yes
+  network-pre.target reached   55.550
+  NetworkManager.service       starting 55.552  started 55.635
+  docker.service               active 76.790
+  network-online.target        active 76.180
+steps on the serial console (host clock):
+     6.738  S1 probe start up=5.32 enp0s2:down:0x1002:tx=0 routes=0
+    56.945  S1 probe undo SERVICE_RESULT=timeout EXIT_CODE=dumped EXIT_STATUS=ABRT managers=inactive,inactive, addr= up=55.54 enp0s2:down:0x1002:tx=0 routes=0
+    56.948  [FAILED] Failed to start s1demo.boot-probe.…oot step probe (managed by morzer).
+shutdown at the end of this boot (host clock):
+    79.631  [  OK  ] Stopped target network.target - Network.
+    79.647  [  OK  ] Stopped NetworkManager.service - Network Manager.
+    79.651  [  OK  ] Stopped target network-pre.target - Preparation for Network.
+    79.876  [   78.570941] reboot: Power down
+    79.688  last frame out: out ipv6 icmp6 mldv2-report fe80::5054:ff:fe12:3456>ff02::16
+  undo lines at shutdown: 0
