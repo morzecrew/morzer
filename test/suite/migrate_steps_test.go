@@ -419,6 +419,24 @@ func TestAStepIsToldWhatIsRunningIt(t *testing.T) {
 		"rollback 1.2.0 migrate\nrollback 1.2.0 smoke-test\n", string(told))
 }
 
+// A migration service is handed what validation found the configuration
+// starts, so the runtime's cleanup after it need not ask again (#575).
+func TestAMigrationServiceIsHandedTheValidatedServices(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	h.Runtime.ValidateResult.Services = []string{"app", "db"}
+
+	src := stageRecoverableUpgradeSource(t, h)
+	withMigrateSteps(t, src, "    - kind: runtime-service\n      service: app\n", nil)
+	_, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+
+	require.Len(t, h.Runtime.OneShots, 1)
+	assert.Equal(t, []string{"app", "db"}, h.Runtime.OneShots[0].Started)
+}
+
 // A migration service gets the hook ABI's variables that mean the same inside
 // a container (#99). Host paths name the manager's filesystem, the result
 // descriptor is not open in there, and parameters reach a service the way the
