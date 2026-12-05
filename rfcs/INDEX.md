@@ -85,7 +85,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0075**. Before creating an RFC, glance at the table
+The next free number is **0077**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -170,6 +170,7 @@ number in the filename in sync.
 | [0072](0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear.md) | A proxy reached over TLS, so its login never crosses in the clear | ✅ Complete | An `https://` proxy scheme: TLS to the proxy itself, with the CONNECT and its login inside, before TLS to the target, so a proxy's login and the target it names never cross the network readable. |
 | [0073](0073-an-interactive-operator-console.md) | An interactive operator console | ✅ Complete | A `morzer tui` that observes a machine's installations, their status, releases, backups and history, through the reports the CLI already draws, with any action handed to a command ruled separately. |
 | [0074](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md) | A native service runtime: launchd on macOS and SCM on Windows | 📝 Draft | Running a release's services natively under the host's service manager, launchd on macOS and SCM on Windows, from verified native payloads in an image index, over one shared runtime layer. |
+| [0076](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md) | A cryptographic policy per purpose, and the order post-quantum changes land in | 📝 Draft | What the post-quantum migrations share: a cryptographic mode and floor per purpose and owner instead of one switch, and the release order that puts every reader before its writer. |
 
 ## Status legend
 

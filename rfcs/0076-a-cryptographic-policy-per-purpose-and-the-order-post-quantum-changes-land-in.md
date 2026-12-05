@@ -1,0 +1,432 @@
+# RFC 0076 — A cryptographic policy per purpose, and the order post-quantum changes land in
+
+- **Status:** 📝 Draft — proposed 2026-12-05. Nothing is built. Rows 1–4 are
+  `LOCKED` because RFCs 0077 and 0078 are written on top of them; every
+  question the source proposals leave to maintainers is an `OPEN` row with a
+  lean.
+- **Scope:** What RFCs [0077](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
+  (encryption) and [0078](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)
+  (signatures) share, so that neither decides it alone and the two do not
+  decide it differently: the threat both answer, as it applies to morzer; the
+  invariants every post-quantum change keeps; **one `crypto` section in the
+  installation state**, holding a mode and a monotonic floor *per purpose*
+  rather than one global switch, and the rules `update`, `rollback`,
+  `self-update`, `installation import` and `restore` follow so none of them
+  lowers it; a report of what each purpose is configured to do against what
+  was actually found and verified; and the order the changes land in across
+  morzer releases, readers before writers. **Contract changes:** an
+  installation schema bump when the section first appears (built by whichever
+  of 0077 or 0078 lands its first writer); no manifest change of its own.
+  **Out of scope:** any algorithm, key format or wire format (0077, 0078);
+  TLS, which is Go's (§3.4); FIPS 140 validation, which is a separate
+  deliverable this program does not imply; and every other repository, which
+  appears here only as a coordination dependency.
+- **Related:** [`internal/domain/installation.go`](../internal/domain/installation.go)
+  (`InstallationSchemaVersion`, `Validate`);
+  [`internal/domain/fleet.go`](../internal/domain/fleet.go)
+  (`FleetSchemaVersion`); [`internal/domain/export.go`](../internal/domain/export.go)
+  (`InstallationExport`, `isSupportedAPIVersion`);
+  [`internal/lifecycle/ops/doctor.go`](../internal/lifecycle/ops/doctor.go)
+  (`sopsToolCheck`); [`internal/infra/agecrypt/agecrypt.go`](../internal/infra/agecrypt/agecrypt.go);
+  [`internal/adapters/secrets/sopsage/`](../internal/adapters/secrets/sopsage/);
+  [`internal/adapters/verify/`](../internal/adapters/verify/);
+  [`internal/adapters/managerfeed/signed/signed.go`](../internal/adapters/managerfeed/signed/signed.go);
+  [0003](0003-secrets-recovery-and-onboarding.md) (SOPS and age chosen);
+  [0004](0004-distribution-and-verification.md) (minisign chosen, decision 7);
+  [0017](0017-recovery-artifacts.md) (the export in a backup);
+  [0026](0026-fleet-as-a-read-model.md) (fleet rows, readers first);
+  [0028](0028-the-machines-signing-identity.md) (the machine's key);
+  [0037](0037-freshness-of-a-signed-release.md) (version floors, the channel
+  index); [0057](0057-desired-state-an-installation-pulls-and-applies-to-itself.md)
+  (an age recipient in the fleet row). NIST [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final),
+  [204](https://csrc.nist.gov/pubs/fips/204/final), [205](https://csrc.nist.gov/pubs/fips/205/final)
+  and [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final).
+- **Origin:** the Morze cryptographic resilience program's proposals of
+  2026-12-04: a shared security model and two morzer proposals (M1,
+  encryption and recovery; M2, release, update and attestation trust). This
+  RFC carries the shared model's decisions that bind morzer; 0077 and 0078
+  carry M1 and M2. Every source reference in them was checked against this
+  checkout (§3), and the places they did not hold are listed in each RFC.
+
+---
+
+## 1. Summary
+
+morzer protects two things with public-key cryptography today: secrets, with
+age X25519 recipients (inside SOPS, and on every archive that leaves a machine),
+and authenticity, with minisign Ed25519 signatures (releases, the manager's own
+releases, attestations, fleet rows, support bundles, desired state). Both are
+broken by a cryptographically relevant quantum computer, and in different ways:
+a recorded ciphertext can be opened later, so encryption has to move **before**
+one exists; a signature can only be forged **once** one exists, so trust has to
+move in time and be bootstrapped from something the attacker does not control.
+
+This RFC fixes what the two migrations share. Policy is per purpose, each
+purpose has one owner, and none of them is a global "post-quantum" flag. The
+installation records, per purpose, a mode and a floor that only an explicit,
+journaled operation raises, and no update, rollback, import or restore lowers.
+`doctor` says what is configured, what was found and what was verified, and
+treats unknown as not passing. Every change ships its reader in one release and
+its writer in a later one, so an older manager or an older authority never
+meets an artifact it cannot read, and no strict mode is entered without a
+recovery proof on that installation.
+
+## 2. Motivation
+
+**The data at risk from recording is already off the machine.** Backups are
+age-encrypted and pushed to targets (RFC 0009) that a third party operates;
+desired-state documents are age-encrypted to a machine and published to a
+bucket or a git repository (RFC 0057, RFC 0069); facts go the same way; an
+installation export carries the SOPS document byte for byte (`export.go:74-87`).
+Every one of those is a ciphertext whose file key is wrapped to an X25519
+recipient, sitting where someone other than the operator can copy it today and
+open it once a quantum computer exists. The secret values inside — database
+passwords, API tokens — often outlive the hardware they were generated on.
+
+**The signatures protect future operations.** An Ed25519 release signature,
+manager-release signature or machine signature cannot be forged today. It can
+be forged by whoever first has a quantum computer, and from then on an
+`update`, a `self-update` or a fleet reader accepts what that party signs.
+What has to exist before then is a second, post-quantum trust root that
+machines learned through a channel the attacker could not already forge.
+
+**Two RFCs would otherwise decide the same things twice.** M1 and M2 each
+propose a "security epoch independent of app version", each propose `doctor`
+output, and each need an installation schema bump and a rule for what
+`installation import` does with an older record. Decided separately they would
+produce two epoch fields with two meanings, and an operator would read two
+vocabularies for one question.
+
+The program's threat model cites a statement by the cryptographic research
+community (CIRG), a Reuters report and an NCSC statement on research published
+2026-11-30, as material to timing but not a practical break of standardised
+ML-KEM or ML-DSA; those sources were not read for this RFC and nothing here
+depends on them. NIST IR 8547 is final (document history: "10/27/26: IR 8547
+(Final)", read 2026-12-05); its transition milestones were not on the page read
+and are not restated.
+
+## 3. Current state
+
+### 3.1 What is protected, by what, and who owns the choice
+
+| Purpose | Today | Who chooses the key | Code |
+| --- | --- | --- | --- |
+| Secret state | SOPS, run as an external binary, with age X25519 recipients; three recipient kinds: `machine`, `recovery`, `operator` | the operator, per installation | `sopsage/sopsage.go:313-352`, `ports/secrets.go:178-188` |
+| Backups | every component age-encrypted except `backup.json`; the export component to recovery keys alone | follows the secret state's recipients | `hookbackup/backup.go:403-431`, `:603-616` |
+| Support bundle | age, to recipients the vendor's manifest declares; plaintext when it declares none | the vendor | `ops/support.go:672-692`, `domain/support_recipients.go:47` |
+| Desired state, facts | age, to the machine's recipient in its fleet row, and to `sync.recipient` | the authority, the machine | `ops/state.go:199-218`, `ops/facts.go:344`, `ops/settings.go:591-596` |
+| Vendor releases, channel index | minisign Ed25519 over `SHA256SUMS`, keys the installation trusts | the vendor | RFC 0004 §5.5, RFC 0037, RFC 0052 |
+| Manager releases | minisign, key embedded in the binary | the morzer project | `managerfeed/signed/signed.go`, RFC 0046 |
+| Machine statements | minisign Ed25519, one key per installation: attestations, fleet rows, facts, support bundles | the machine | RFC 0028 |
+| Desired state | minisign Ed25519, the authority's key; a machine pins one (`sync.authority`) | the authority | RFC 0057, `domain/sync.go:35-36` |
+| Transport | Go's `crypto/tls` | Go | §3.4 |
+
+Every age recipient morzer itself parses goes through `age.ParseX25519Recipient`
+(`agecrypt.go:142-149`, `sopsage/recipients.go:460-470`); every key morzer
+generates comes from `age.GenerateX25519Identity` (`recipients.go:434-454`,
+`generate.go:47-52`). Signatures go through `jedisct1/go-minisign`, which knows
+only Ed25519 (its `Verify` refuses any public key whose algorithm is not `Ed`).
+
+### 3.2 Versioned contracts and the readers-first rule
+
+The installation state carries `InstallationSchemaVersion = 27`
+(`installation.go:147`), and a manager refuses state written by a newer one
+(`installation.go:1287-1293`: "installation was written by a newer manager …
+upgrade the manager; state migrations only run forward"). The export has an
+`api_version` an older manager refuses (`export.go:129-134`). Fleet rows carry
+`FleetSchemaVersion = 7` (`fleet.go:44`), and the comment above it states the
+rule this RFC generalises: a new field goes out in a schema bump "so a schema 2
+reader refuses a row from a manager that has them, as it should: **the
+authority reading the fleet is upgraded first**" (`fleet.go:34-36`). The
+roster is `FleetRosterSchemaVersion = 1` (`fleet_roster.go:39`).
+
+### 3.3 Floors that exist
+
+RFC 0037 gives version floors per installation and per channel, and a signed
+channel index with a sequence and an expiry. They are **release-version**
+floors: a rollback with `--allow-older` lowers what the installation runs on
+purpose. Nothing records a floor on *cryptography*: no field says "this
+installation's secret state is hybrid and may not be written classically
+again", or "this installation requires a post-quantum release signature".
+
+### 3.4 Transport
+
+morzer sets no `CurvePreferences` on any `tls.Config` it builds
+(`dnshint.go:167`, `proxydial.go:130`, `gitrepo/remote.go:109`,
+`s3/proxy.go:64`), so its TLS clients offer Go's default key-exchange groups.
+On the Go 1.27.4 toolchain read here that default list begins with
+`X25519MLKEM768` (`crypto/tls/defaults.go:40`); release builds use the
+toolchain the `go` directive names (`release.yaml:61`, `go-version-file:
+go.mod`), which is 1.26.0 (`go.mod:3`), and that toolchain's default was not
+read for this RFC. Whether the far end negotiates a hybrid group is the
+server's choice and is not recorded anywhere.
+
+### 3.5 What `doctor` says today
+
+`sopsToolCheck` accepts `sops` "at any version: the secret state is written
+with it, and morzer asks for no minimum" (`doctor.go:1676-1680`). No check
+names a key type, and nothing reports which recipients or signatures are
+classical.
+
+## 4. Goals / Non-goals
+
+**Goals**
+
+- One vocabulary for "what protects this, and what is required", shared by
+  0077 and 0078, `doctor`, the fleet row and the docs.
+- A floor that no routine operation lowers, recorded where the existing
+  compatibility machinery already makes an older manager refuse it.
+- An order of releases in which no machine, authority or vendor tool meets an
+  artifact it cannot read.
+
+**Non-goals**
+
+- **A global "post-quantum" setting or score.** Each purpose has a different
+  owner and different readers (§3.1); one switch would either wait for the
+  slowest of them or claim what is not true of some.
+- **A crypto service or shared library across repositories.** morzer stays a
+  Go binary that calls age, SOPS and Go's `crypto` packages; what is shared
+  with other repositories is suite names and, if wanted, an evidence schema
+  version (row 14).
+- **Saying anything is "quantum-safe".** Docs and output name the suite and
+  what was verified, never a badge.
+
+## 5. Design
+
+### 5.1 Invariants
+
+Every change under 0077 and 0078 keeps these. They are the source proposals'
+common invariants, kept where they bind code in this repository:
+
+1. **Purpose-specific.** Encryption to a recipient, release signatures,
+   machine signatures, manager signatures and transport are separate
+   capabilities with separate keys. A signing key is never an encryption key
+   (RFC 0028's scope already says "not a second encryption identity").
+2. **Algorithm from trusted policy and the parsed key, never from a header
+   alone.** A suite is derived by parsing the key or the stanza with the
+   upstream parser. A sidecar, a manifest field or a trusted comment may
+   *display* a suite; it never selects one. Unknown identifiers and
+   unsupported combinations are refused. A suite name stands for immutable
+   wire semantics: a new construction gets a new name, never a new meaning
+   for an old one.
+3. **No weaker retry.** A verification or decryption that fails is never
+   retried with a weaker algorithm or a different key set. Unknown format is
+   not plaintext. The codebase already behaves this way in each place it
+   could fall back: an empty recipient list is refused rather than written in
+   the clear (`agecrypt.go:48-51`), a declared but unusable support
+   recipient is a refusal (RFC 0024 decision 3a, `LOCKED`), and an
+   unencrypted export inside a backup is refused (`recovery_backup.go:328-341`).
+4. **Readers before writers** (row 2).
+5. **Configured, found, verified are different words.** `unknown` is not
+   `pass`, and a strict mode refuses unknown evidence on a path it requires.
+6. **Recovery before enforcement** (row 4).
+7. **Re-encryption does not undo capture; re-signing does not rehabilitate.**
+   A ciphertext copied before a switch stays as weak as it was; docs say so,
+   and 0077 tells the operator which secrets to rotate. A statement signed by
+   a key later found compromised is re-issued only from an independent
+   record, never by re-signing what that key signed.
+8. **No secret material in output.** Inventories, logs, the journal, fleet
+   rows and attestations carry key kinds, counts and public fingerprints,
+   never an identity.
+
+### 5.2 Purposes, owners and modes
+
+A **purpose** is a row of §3.1. Each has exactly one owner, and only that owner
+raises its floor:
+
+| Purpose | Owner | Modes (illustrative names, row 6) |
+| --- | --- | --- |
+| `secrets` — the SOPS state and everything encrypted to its recipients (backups, export) | operator | `compatible` → `hybrid` → (`legacy` restore only, never active) |
+| `release` — vendor release and channel-index signatures | vendor, through signed policy | `compatible` → `required` |
+| `manager` — manager release signatures | morzer project, compiled in | `compatible` → `required` |
+| `machine` — this installation's own statements | operator | `compatible` → `dual` → `required` |
+| `authority` — desired-state documents a machine applies | the authority, pinned by the machine's operator | `compatible` → `required` |
+
+Archives encrypted to *someone else's* recipients — a support bundle to the
+vendor, desired state to a machine, facts to an authority — follow the
+recipient's kind: morzer parses what it is given and refuses mixtures (0077),
+but the floor is the recipient owner's, not this installation's.
+
+### 5.3 One `crypto` section in the installation state
+
+```yaml
+# installation.yaml, illustrative; fields are owned by 0077 and 0078
+crypto:
+  secrets:
+    mode: hybrid
+    since: 2027-02-01T10:00:00Z
+    recovery_proved: 2027-02-01T09:40:00Z   # 0077 §5.5, step 3
+  release:
+    policy_epoch: 3      # highest signed vendor policy accepted, 0078 §5.5
+  machine:
+    mode: dual
+```
+
+Rules, whoever adds the first field:
+
+- **The first writer bumps `InstallationSchemaVersion`**, so an older manager
+  refuses the state (`installation.go:1289`) instead of reading past the
+  section and writing classically. That refusal is the mechanism for "an
+  older manager may not run after the cutover"; nothing else is needed for an
+  installation's own operations.
+- **A floor is raised only by a named, journaled operation** with a
+  `--dry-run` plan (0077's migration, 0078's trust activation), never as a
+  side effect of `update` or `apply`.
+- **Nothing routine lowers a floor.** `update`, `rollback --allow-older`,
+  `self-update` and `restore` carry the section through unchanged; RFC 0037's
+  version floors keep their own meaning, and a rollback to an older release
+  is allowed only if that release meets the current floors.
+- **Import carries the floor.** The export gains the section (an `api_version`
+  bump, refused by older managers, `export.go:129-134`), and import writes it
+  as found. An export with a *lower* floor than the installation it replaces
+  is refused unless the operator names the lowering (row 8).
+- **Lowering is break-glass:** one explicit operation, never an environment
+  variable or a flag on a routine command, that journals itself, emits an
+  attestation and shows in the fleet row.
+
+### 5.4 What `doctor` and a status report say
+
+Per purpose, three columns, and a fourth for the one fact that gates
+enforcement:
+
+| Column | Example (secrets) | Source |
+| --- | --- | --- |
+| configured | `compatible` | the `crypto` section |
+| found | 3 recipients: 1 machine, 1 recovery, 1 operator, all `age-x25519` | parsed from the SOPS header (`recipients.go:79-126`), never the sidecar alone |
+| verified | sops 3.13.3 round-tripped a hybrid fixture | a probe, not `--version` |
+| recovery proved | never / 2027-02-01 | the `crypto` section |
+
+`unknown` is reported as a problem on any purpose whose mode requires it. The
+fleet row carries the configured mode and the found suites per purpose, so an
+authority sees a fleet's migration without logging in (a fleet schema bump,
+row 10). Nothing in any of it is secret.
+
+### 5.5 The order releases land in
+
+The program's gates G0–G6, as morzer releases. Each step names the RFC phase
+that builds it; no step starts before the one above it has shipped in a
+release:
+
+| Gate | In morzer | Built by |
+| --- | --- | --- |
+| G0 baseline | the §5.4 report, read-only, in `doctor` | this RFC, P1 |
+| G2 readers | parse and decrypt hybrid age everywhere morzer reads; verify ML-DSA where present; refuse mixtures; sops floor checked | 0077 P1, 0078 P1 |
+| G3 trust bootstrap | a post-quantum manager root provisioned out of band; vendor tooling able to publish dual signatures | 0078 P2 |
+| G4 new writes | hybrid keys for new installations (opt-in, then default); the migration operation; dual signatures published | 0077 P2–P4, 0078 P3 |
+| G5 enforcement | strict modes, opt-in per installation, never flipped by an update | 0077 P3 (the migration's commit is the floor for that installation), 0078 P4 |
+| G6 retirement | legacy only as an explicit, isolated restore path | 0077 P5, 0078 P5 |
+
+G1 (runtime images) belongs to another repository and gates nothing here:
+morzer distributes images, it does not build them.
+
+### 5.6 Coordination outside this repository
+
+Named so they are not mistaken for work here: **platform-images** builds
+capable images and can do so without morzer; **Forze** tests its own runtime's
+algorithms without morzer; **vendor bundle tooling** (the CI that signs a
+vendor's bundle) must publish 0078's dual signatures before a vendor raises its
+release floor; **authorities** that read fleet rows and publish desired state
+upgrade to 0077 P1 before any machine they manage writes a hybrid recipient
+into its row. morzer shares suite names and nothing at runtime.
+
+### 5.7 Alternatives considered
+
+- **One global profile** (`COMPATIBLE`, `PQ_STANDARD`, `PQ_HIGH`,
+  `PQ_DIVERSE`, as the shared model proposes). It reads well and is wrong for
+  morzer: the vendor, the operator and the morzer project each own a purpose,
+  and a profile flipped by one cannot honestly describe another's. The
+  profiles survive as a docs table mapping to per-purpose modes.
+- **One security epoch for everything.** Both source proposals say "an epoch
+  independent of app version", and they mean two things: M1's is a mode the
+  operator chose; M2's is the highest *vendor-signed* policy accepted. One
+  number would let a vendor's policy bump read as the operator's migration,
+  or the reverse.
+- **No shared RFC; each of 0077 and 0078 decides its own.** Viable, and
+  cheaper by one document. It loses on the schema bump, the import rule and
+  the `doctor` vocabulary, each of which would then be decided twice, by
+  whichever RFC landed first, without the other in view.
+
+## 6. Tests
+
+- A state with the `crypto` section is refused by the previous release's
+  manager (the existing newer-schema refusal, asserted with a fixture).
+- `update`, `rollback --allow-older`, `restore` and `self-update` leave every
+  floor unchanged; a rollback to a release below the `release` floor is
+  refused.
+- Import: an export with a lower floor is refused without the named
+  lowering; with it, the lowering is journaled and attested.
+- `doctor` on a state whose found suites contradict its mode reports it; an
+  `unknown` on a required path is a failure, not a pass.
+- No identity, private key or secret value appears in the report, the fleet
+  row or the journal (the existing leak scans, extended to the new fields).
+
+## 7. Docs
+
+An explanation page, "Post-quantum cryptography in morzer": what each purpose
+uses, what moves first and why (recording now versus forgery later), what a
+re-encryption does not undo, and what morzer does not claim (FIPS validation,
+endpoint compromise, "quantum-safe"). The `doctor` reference gains the report.
+The security model page's known gaps gain one line per purpose until its
+strict mode exists.
+
+## 8. Out of scope
+
+- **TLS policy.** Go's default groups already include a hybrid ML-KEM group
+  on the toolchain read (§3.4); pinning or reporting negotiated groups is a
+  separate design, opened if an operator needs proof of what was negotiated.
+- **FIPS 140 validation.** Go's `crypto/mldsa` is unavailable under the Go
+  FIPS module v1.0.0 (its package doc says so); a validated build is its own
+  deliverable.
+- **A second post-quantum KEM family.** HQC is selected by NIST but has no
+  standard age recipient; age's hybrid recipient is the only post-quantum
+  KEM morzer can use without a format of its own (0077).
+
+## 9. Risks
+
+- **Read as security theatre.** A `hybrid` mode on secrets whose old
+  ciphertext sits in last year's backups protects new captures only. Every
+  surface that shows the mode also says what it does not undo.
+- **The floor as a trap.** A floor nobody can lower can strand an
+  installation whose new key is lost. That is why row 4 refuses enforcement
+  before a recovery proof, and why break-glass exists and is loud.
+- **Two releases per change slows everything.** Accepted: the alternative is
+  a release whose new artifacts an older authority refuses in production,
+  which the fleet rule (§3.2) exists to prevent.
+
+## 10. Unresolved questions
+
+- The rows marked `OPEN` below, each with a lean.
+- Go 1.26's default TLS groups, which this RFC did not read (§3.4): settled
+  by reading `crypto/tls/defaults.go` at 1.26.0, if row 13 goes beyond
+  "Go's default".
+
+## 11. Decisions
+
+| # | Grade | Decision |
+| --- | --- | --- |
+| 1 | `LOCKED` | **Policy is per purpose, each purpose has one owner, and there is no global post-quantum switch or level** (§5.2). The owners differ (operator, vendor, morzer project, machine) and so do the readers, so a single flag would either wait on the slowest or describe one owner's choice as another's. 0077 and 0078 are each written against one purpose; merging them later means re-deciding both. |
+| 2 | `LOCKED` | **Readers ship before writers, in an earlier release.** A manager, an authority or a vendor tool that may receive a new-form artifact (a hybrid recipient, a hybrid stanza, an ML-DSA signature, a new section in state, an export or a row) can read it, or refuses it by version, before any writer emits it. This is the fleet rule (`fleet.go:34-36`) applied to every artifact. Consequence: every change is at least two releases, and a writer that lands with its reader is a defect. |
+| 3 | `LOCKED` | **No weaker retry, no silent downgrade, unknown is not plaintext or pass** (§5.1, 3 and 5). A failed decryption or verification is never retried under a weaker suite; a strict mode refuses unknown evidence. The codebase already refuses each fallback it could take (§5.1); new code inherits the rule rather than re-arguing it. |
+| 4 | `LOCKED` | **No strict mode without a recovery proof on that installation.** Entering a strict secrets mode needs proof, recorded, that the operator holds each new offline recovery identity (0077 row 5); entering a strict trust mode needs a root provisioned out of band (0078). RFC 0003's contract is that the offline key rebuilds a machine, and a cutover that strands it breaks that contract for good. |
+| 5 | `ASSUMED` | **One `crypto` section in `installation.yaml`, added with a schema bump by its first writer** (§5.3). The bump is what makes an older manager refuse; a separate file would need its own refusal. |
+| 6 | `OPEN` | **Mode names, and whether profiles exist at all.** **Lean:** per-purpose modes with plain names (`compatible`, `hybrid`, `required`, `dual`), and the shared model's profiles only as a docs table mapping each to modes. A profile setting would need a precedence rule against per-purpose modes, and morzer has four purposes, not forty. |
+| 7 | `ASSUMED` | **Floors are raised only by a named, journaled, dry-runnable operation, and lowered only by break-glass** (§5.3). Matches the engine's plan, journal and verify steps; a floor changed as a side effect of `update` could not be planned. |
+| 8 | `OPEN` | **Import of an export whose floor is lower than the installation it replaces.** **Lean:** refused unless the operator names the lowering on the command, which journals and attests it. On a fresh machine there is nothing local to compare with, so import writes the export's floor as found, and the fleet row makes a lowered floor visible to an authority. An independent anchor for a fresh machine (the newest backup's manifest on the target) is a later refinement, not v1. |
+| 9 | `OPEN` | **The default change** (shared model §7, first decision). **Lean:** readers in release N; hybrid opt-in for new installations in N+1; the default for new installations flips in a later minor, once the sops floor (0077) has been enforced for a release; strict modes stay opt-in per installation and are never flipped by an update. Each step is a deliberate release decision recorded in the CHANGELOG. |
+| 10 | `ASSUMED` | **The fleet row reports mode and found suites per purpose**, in a fleet schema bump under the readers-first rule. An authority managing a fleet needs the migration's progress without a login per machine (RFC 0026's reason for rows). |
+| 11 | `OPEN` | **Retention and regulatory requirements, and FIPS** (shared model §7, second). **Lean:** per deployment and outside morzer; morzer records only which legacy keys an installation still holds for old backups and until when, and docs state that implementing a FIPS algorithm is not a validated-module claim. |
+| 12 | `OPEN` | **Who owns cutover, exception expiry and break-glass** (shared model §7, fifth). **Lean:** the operator owns `secrets` and `machine`, the vendor `release` (through signed policy), the morzer maintainers `manager`. An exception carries an expiry date in the `crypto` section, and `doctor` warns once it passes. Break-glass is a command, journaled and attested, never an environment variable. |
+| 13 | `ASSUMED` | **TLS stays Go's default** (§3.4, §8). morzer sets no curve preferences and adds none; a hybrid group is offered wherever the toolchain's default includes one. |
+| 14 | `OPEN` | **Cross-repository sharing and private formats** (shared model §7, fourth). **Lean:** share suite names only (`age-x25519`, `age-mlkem768x25519`, `minisign-ed25519`, `mldsa65`, `mldsa87`, `slhdsa-sha2-256s`), and an evidence schema version if platform-images or Forze asks for one. No private encryption format (age and SOPS stay); a signature bundle only as thin as 0078 needs, and the morzer binary is its reference reader unless a vendor needs another language. |
+| 15 | `ASSUMED` | **Encryption moves first.** Recording today is the threat to secrets; forgery needs a quantum computer at the time of the attack. 0077 P1 and 0078 P1 can ship in one release, but 0077's migration is not held for 0078's trust bootstrap. |
+
+## 12. Phasing
+
+- **P1 — the report (G0).** The §5.4 columns in `doctor`, read-only, from
+  what exists today: recipient kinds and suites from the SOPS header, the
+  sops version, signature algorithms of trusted keys. No state change, no
+  schema bump. Can ship before either 0077 or 0078.
+- **P2 — the section.** Lands with the first writer of 0077 P3 or 0078 P3,
+  not alone: a section with no field in it is a schema bump that buys
+  nothing.
+- Everything else is 0077's and 0078's, ordered by §5.5.
