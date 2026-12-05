@@ -405,13 +405,16 @@ its own digest; unlisted, it makes every installed manager refuse the bundle.
   signature files; `PQSUMS.sigs` carries the ML-DSA signatures over `PQSUMS`'s
   bytes; and `SHA256SUMS`, written last, lists both. An old manager checksums
   them like any other file and signs nothing new. A new manager verifies each
-  manifest against the files on its own, each complete, and requires the two
-  to name the same files with the same digests, so neither can vouch for a
-  file the other does not. `release sign` (P3) writes them in that order.
+  manifest against the files on its own, each complete, and requires
+  `SHA256SUMS` with its `PQSUMS` and `PQSUMS.sigs` lines set aside to name
+  exactly `PQSUMS`'s files with the same digests, so neither can vouch for a
+  file the other does not. Those two lines are the only difference allowed.
+  `release sign` (P3) writes them in that order.
 - **Everywhere else: a sibling `<file>.sigs`** — beside a manager release's
-  `SHA256SUMS` (a release asset `install.sh` and the manager feed never
-  fetch), the channel index (a third OCI layer, which today's reader skips by
-  media type, `source/oci/index.go:72-80`), attestations, fleet rows, facts,
+  `SHA256SUMS` (a release asset today's `install.sh` and manager feed never
+  fetch, so it costs them nothing; the P1 feed fetches it), the channel index
+  (a third OCI layer, which today's reader skips by media type,
+  `source/oci/index.go:72-80`), attestations, fleet rows, facts,
   support archives and desired-state documents. Not every pre-P1 reader
   ignores an extra object: `fleet list` fetches every key not ending in
   `.minisig` as a row (`fleet_list.go:505-520`) and would report each `.sigs`
@@ -472,7 +475,13 @@ morzer's own, ever (row 3).
 **P1 — readers.** Typed keys parse wherever a key is accepted
 (`release trust add`, `--signing-key`, the roster, `sync.authority`); a
 `.sigs` file beside an artifact, or `PQSUMS` in a bundle, is verified when
-present;
+present. The manager feed, which downloads exactly `SHA256SUMS`, its
+`.minisig` and the archive today (`managerfeed/github/github.go:101-119`),
+also asks for `SHA256SUMS.sigs` and records a missing one as absent, not as an
+error; `self-update --from` reads it from the directory when it is there
+(`cli/commands.go:1387`, `:1407`); `managerfeed/signed` bounds it at 64 KiB,
+as it bounds the minisign signature (`signed.go:47-51`). Without that fetch
+the `manager` row of P4 could never be met.
 `doctor`, `release verify`, `attest verify`, `fleet list` and `support inspect`
 report per-suite coverage (`minisign ✓, mldsa65 ✓`, or `mldsa65 absent`).
 Nothing is required yet; a missing `.sigs` changes no outcome. The read bounds
@@ -565,9 +574,9 @@ and is named here, not built.
   A second manifest is needed inside a bundle anyway, for the completeness
   rule (§5.2), but not a new digest: SHA-256's preimage resistance is not the
   weak link against a quantum adversary, and `PQSUMS` in `SHA256SUMS`'s own
-  format is read by the parser that exists and compared line for line with
-  it. A different digest would make the two manifests impossible to compare
-  that way (row 11).
+  format is read by the parser that exists and compared entry for entry with
+  it, `SHA256SUMS`'s lines for the two `PQSUMS` files aside. A different digest would make the two
+  manifests impossible to compare that way (row 11).
 - **A sibling `SHA256SUMS.sigs` inside the bundle**, as everywhere else.
   Every installed manager would refuse the bundle for carrying an unlisted
   file (§5.2). Rejected.
@@ -588,7 +597,8 @@ and is named here, not built.
   a release carrying `SHA256SUMS.sigs`, unchanged.
 - Two manifests that disagree — a file in one and not the other, or one
   digest different — are refused by a new manager in every mode once
-  `PQSUMS` is present.
+  `PQSUMS` is present; a bundle `release sign` wrote, whose `SHA256SUMS` has
+  exactly the two extra lines for `PQSUMS` and `PQSUMS.sigs`, is accepted.
 - New manager, old artifacts: no `.sigs`, every mode below `required`
   behaves as today; under `required`, refused.
 - Strict refusals: missing, truncated, oversized, duplicate-key, unknown-suite,
@@ -669,7 +679,7 @@ purpose, whether a post-quantum signature is required yet.
 | 8 | `OPEN` | **The wire format and file names.** **Lean:** a versioned JSON list of standard detached signatures over the signed file's exact bytes, purpose as the ML-DSA context (§5.2), over COSE or JWS (§5.8); named `<file>.sigs` beside an artifact, and `PQSUMS` with `PQSUMS.sigs` inside a bundle. |
 | 9 | `ASSUMED` | **A `release sign` command writes `PQSUMS` and `PQSUMS.sigs`, re-lists `SHA256SUMS`, and signs it with minisign too when given that key** (P3). There is no ML-DSA equivalent of the minisign CLI for vendors to run by hand, the order of the three writes is easy to get wrong by hand, and `release index` already signs in process. |
 | 10 | `OPEN` | **Where the vendor's `release` policy comes from.** **Lean:** an operator setting, `release.require_pq`, plus an optional `policy_epoch` and required suites in the signed channel index that can raise it and never lower it. Optional fields in schema 1, not a schema 2: today's parser ignores unknown fields but refuses any other schema (`domain/channel_index.go:86-94`), and a refused index leaves an older manager on its previous one until it expires and unattended updates are held. A machine installing from a path has only the operator's setting, as it has only the installed floor today (RFC 0037). |
-| 11 | `ASSUMED` | **Inside a bundle, a second manifest in `SHA256SUMS`'s own format, required to agree with it line for line; no new digest** (§5.2, §5.8). The completeness rule forces a second listed file; SHA-256 is not the weak link, and one format lets the existing parser read both and compare them. |
+| 11 | `ASSUMED` | **Inside a bundle, a second manifest in `SHA256SUMS`'s own format, required to agree with it on every file but the two `PQSUMS` files it adds; no new digest** (§5.2, §5.8). The completeness rule forces a second listed file; SHA-256 is not the weak link, and one format lets the existing parser read both and compare them. |
 | 12 | `OPEN` | **How the manager root's fingerprint is published out of band.** **Lean:** the release notes of the P2 release, the documentation site, and a signed git tag, each independent of the release mirror; docs show how to compare them, and `morzer version --json` prints the compiled-in fingerprint. |
 | 13 | `OPEN` | **Strict bootstrap for a new machine** (`install.sh`). **Lean:** `install.sh` stays minisign and is labelled compatible; a new machine's post-quantum assurance starts with the manager it installs, whose release can be checked by digest against the out-of-band channels of row 12, and every `self-update` after is verified post-quantum. `curl | sh` is not presented as independent trust. |
 | 14 | `OPEN` | **Release signing custody** (shared model §7, third and fifth decisions, in part). **Lean:** the ML-DSA manager root never enters CI. Releases are already drafts published by hand (`.goreleaser.yaml:132`, `:140`), so a maintainer signs `SHA256SUMS` offline and attaches `SHA256SUMS.sigs` before publishing; and the minisign job moves behind a GitHub environment with required reviewers, which it lacks today (§3.4). Repository settings are the maintainers'. |
