@@ -338,7 +338,8 @@ func TestDoctorWarnsWhenTheNextBackupWillNotFitEvenThoughRetentionIsFull(t *test
 }
 
 // seedManifests points the deps at backups holding the given components, one
-// backup per list, each stored at the sum of its records' stored sizes.
+// backup per list, each stored at the sum of its records' stored sizes that
+// are not below zero.
 func seedManifests(t *testing.T, h *harness, keep int, backups ...[]ports.ComponentRecord) {
 	t.Helper()
 	seedBackups(t, h, keep)
@@ -348,7 +349,7 @@ func seedManifests(t *testing.T, h *harness, keep int, backups ...[]ports.Compon
 		id := "backup-" + string(rune('a'+i))
 		var stored int64
 		for _, c := range components {
-			stored += c.Size
+			stored += max(c.Size, 0)
 		}
 		fake.refs = append(fake.refs, ports.BackupRef{ID: id, At: domain.NewTime(h.Deps.Now()), Size: stored})
 		fake.manifests[id] = ports.BackupManifest{SchemaVersion: 5, ID: id, Components: components}
@@ -433,28 +434,34 @@ func TestDoctorJudgesAnUncompressedHistoryByItsStoredComponents(t *testing.T) {
 // The figures come from manifests, which are files anybody with access to the
 // disk can edit, so each one that cannot be what a capture wrote must still
 // leave the reservation erring high: a manifest that will not read counts its
-// stored size twice, a logical size below zero counts the stored size instead,
-// and a sum past the integer range stays at its top rather than wrapping below
-// any free space.
+// stored size twice, a logical size below zero counts the stored size instead
+// and a stored size below zero counts nothing, and a sum past the integer range
+// stays at its top rather than wrapping below any free space. Where the figure
+// is known, the warning names it.
 func TestDoctorReservesWhatAManifestCannotSayAsMuchAsItCould(t *testing.T) {
 	const mib = int64(1) << 20
 	half := int64(math.MaxInt64/2 + 1)
 	for name, tc := range map[string]struct {
 		seed func(*harness)
 		free int64
+		next int64
 	}{
 		"a manifest that will not read": {
 			seed: func(h *harness) { seedBackups(t, h, 1, 600*mib) },
 			free: 1000 * mib,
+			next: 1200 * mib,
 		},
-		"a logical size below zero": {
+		"sizes below zero": {
 			seed: func(h *harness) {
 				seedManifests(t, h, 1, []ports.ComponentRecord{
 					compressedRecord("volumes/pgdata.tar.zst.age", 600*mib, -(1 << 40)),
 					compressedRecord("volumes/uploads.tar.zst.age", 5*mib, 400*mib),
+					{Component: ports.ComponentFiles, Path: "files.tar.age", Size: -(1 << 40),
+						Encryption: ports.EncryptionAge},
 				})
 			},
 			free: 1200 * mib,
+			next: 1600 * mib,
 		},
 		"logical sizes whose sum overflows": {
 			seed: func(h *harness) {
@@ -478,6 +485,9 @@ func TestDoctorReservesWhatAManifestCannotSayAsMuchAsItCould(t *testing.T) {
 			assert.Equal(t, "warn", found.Status,
 				"with %s free, the next backup was said to fit: %s", domain.ByteSize(tc.free), found.Message)
 			assert.Contains(t, found.Message, "the next backup")
+			if tc.next > 0 {
+				assert.Contains(t, found.Message, "needs about "+domain.ByteSize(tc.next).String())
+			}
 		})
 	}
 }

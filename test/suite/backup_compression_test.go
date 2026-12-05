@@ -594,3 +594,23 @@ func TestADamagedRecordOnAnExcludedComponentDoesNotBlockTheRest(t *testing.T) {
 	}))
 	assert.Equal(t, compressibleDump, f.hook.restored)
 }
+
+// A compressed component opened with a key that was never a recipient fails at
+// age, before the decoder has a byte: the operator is told what age says, and
+// pointed at the recovery key, not told the backup is damaged.
+func TestACompressedComponentOpenedWithTheWrongKeySaysSo(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	stranger := filepath.Join(t.TempDir(), "stranger.key")
+	_, err := sopsage.GenerateIdentity(stranger)
+	require.NoError(t, err)
+	f.identity = stranger
+
+	err = f.restore(t, ref)
+	require.Error(t, err, "a backup opened with a key it was never encrypted to restored")
+	assert.Contains(t, err.Error(), "no identity in")
+	assert.NotContains(t, err.Error(), "cannot decompress",
+		"a wrong key was reported as a damaged backup")
+	assert.Contains(t, domain.AsError(err).Hint, "--identity")
+	f.assertNothingRestored(t, ref)
+}
