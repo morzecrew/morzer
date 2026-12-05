@@ -337,7 +337,13 @@ configuration:
 - **The floor for Compose files** (decision 7): a runtime file that reads
   `<PRODUCT>_PLATFORM` or `<PRODUCT>_ARCHITECTURE` under a manifest declaring
   an older manager is refused, from the variables `checkRuntimeFiles` already
-  reads. Load cannot see this, because it does not read runtime files.
+  reads. That runs in every command that blesses a bundle, `verify`, `build`,
+  `pack`, `push` and `archive` (`checkBundleIntegrity`, `release.go:451-459`).
+  Load does not read runtime files, and stays out of it on purpose, since it
+  also runs during an operator's `apply` (`release.go:464-467`). A bundle
+  assembled by hand past all five reaches an older manager without the
+  floor, which leaves the variable unset, so the docs give the fallback
+  form, as for a hook.
 
 ### 5.5 The floor
 
@@ -350,7 +356,8 @@ One constant, `PlatformValuesMinManagerVersion`, the minor that ships P1
   `.Installation.Runtime`, by reading the templates as
   `checkDerivedValuesFloor` does, walking field chains rather than function
   names;
-- by `release verify`, for a Compose file that reads either variable (§5.4).
+- by every command that blesses a bundle, for a Compose file that reads
+  either variable (§5.4).
 
 A hook that reads one cannot be checked. Its docs say to declare the floor,
 or to read the variable with a fallback (`${DOTDASH_PLATFORM:-linux}`). An
@@ -479,7 +486,7 @@ measurement on a host: every value is already known to the binary.
 | 4 | `OPEN` | **The shape of a per-platform file** (#528). **Lean:** an entry of the existing list, `{file: …, platforms: […]}` beside plain paths, rather than a sibling `platform_files` map. One list keeps Compose's layering order without a rule for where a platform's files go, and keeps one `files` key per runtime block (RFC 0023 decision 10, `LOCKED`). The cost is a string-or-mapping type and a hand-written schema override, both of which `images` already has (`image.go:231`, `schema.go:170-175`). |
 | 5 | `OPEN` | **Which lists take the form.** #528 names a base Compose file. **Lean:** every `files` list, base and profile, of every runtime, since one type serves them all and refusing it in some would be extra code. On a profile's file, `platforms` must be within the profile's when `runtimes.<r>.platforms` narrows it. A launchd file needs none, since launchd runs on darwin alone, and may still carry it. |
 | 6 | `OPEN` | **What `release verify` renders** (#528: "once per platform the release declares"). **Lean:** under `--render-check`, once per pair of a declared runtime and a platform the release runs on, and per declared architecture (both when none is declared), less `darwin/amd64`, which no manager is built for (RFC 0055 decision 12), each failure naming its pair. A plain `verify` renders nothing today, because rendering invented values is a smoke test (`release.go:302-306`). Its always-on reference check learns the new fields. Pairs an adapter cannot run are skipped once RFC 0074's capability names an adapter's platforms. |
-| 7 | `OPEN` | **The floor.** **Lean:** one constant, `PlatformValuesMinManagerVersion`, the minor that ships P1, required at load for a `platforms` key on a `files` or `configuration[]` entry (as `declaresPlatforms`, `manifest.go:925-936`) and for a template referencing `.Host` or `.Installation.Runtime` (as `checkDerivedValuesFloor`, `load.go:310-357`, walking field chains), and by `release verify` for a runtime file reading either Compose variable. A hook cannot be checked; its docs give the floor and a fallback. One floor because the pieces ship together and a vendor using one usually uses another. |
+| 7 | `OPEN` | **The floor.** **Lean:** one constant, `PlatformValuesMinManagerVersion`, the minor that ships P1, required at load for a `platforms` key on a `files` or `configuration[]` entry (as `declaresPlatforms`, `manifest.go:925-936`) and for a template referencing `.Host` or `.Installation.Runtime` (as `checkDerivedValuesFloor`, `load.go:310-357`, walking field chains), and by every command that blesses a bundle (`checkBundleIntegrity`: `verify`, `build`, `pack`, `push`, `archive`) for a runtime file reading either Compose variable. A hook cannot be checked; its docs give the floor and a fallback. One floor because the pieces ship together and a vendor using one usually uses another. |
 | 8 | `ASSUMED` | **`.Host` is the platform and the architecture, and nothing else.** No hostname, serial or OS version: the view keeps machine identity out (`gotemplate/render.go:187-189`), and a template that branched on a hostname would render differently on every machine of a fleet. |
 | 9 | `ASSUMED` | **A container does not get them.** `ServiceEnvVars` drops `PLATFORM`, `ARCHITECTURE` and `RUNTIME`, as it drops host paths (`ports/hooks.go:193-201`). On a Mac a container is a Linux process in Docker Desktop's VM, so the host's platform would be the wrong answer there. |
 | 10 | `ASSUMED` | **The file set is the host's.** `filesFor` takes the host's platform, from every caller. `runtimeConfig` keeps checking the selection against no platform (`ops.go:1649-1658`), but layers this host's files: a file left out on this platform never made a service here, so stopping and removing need nothing from it. The comment at `manifest.go:503-505` is rewritten to say so. |
