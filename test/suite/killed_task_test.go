@@ -267,6 +267,12 @@ func TestATaskIsInterruptedOnlyForTheHolderThatRanIt(t *testing.T) {
 			_, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
 			require.Error(t, err, "a task was let past a record its holder did not name")
 			assert.Contains(t, domain.AsError(err).Message, "(task) did not finish", "refused for something other than the record")
+			// Refused before the lock: what the dead holder left is still
+			// there for a command it does name.
+			left, held, err := lock.ForLayout(h.Paths).Owner(context.Background(), "deployment")
+			require.NoError(t, err)
+			assert.False(t, held)
+			assert.NotZero(t, left.PID, "the refusal took the lock and spent the dead holder's record")
 			// By hand: a filter on no ID selects every record.
 			recs, err := h.Deps.State.Operations(context.Background(), ports.Filter{Type: domain.OpTypeTask})
 			require.NoError(t, err)
