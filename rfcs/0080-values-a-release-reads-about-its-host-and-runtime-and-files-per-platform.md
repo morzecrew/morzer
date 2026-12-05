@@ -329,7 +329,9 @@ configuration:
 - **Always:** the reference check resolves `.Host.Platform`,
   `.Host.Architecture` and `.Installation.Runtime`, and refuses a field
   neither has, as now. Every runtime file and configuration template is read
-  whatever its platforms.
+  whatever its platforms. `checkRuntimeFiles` judges the files each platform
+  keeps apart, so a file left out on one platform satisfies no check there
+  (decision 18).
 - **With `--render-check`** (decision 6): each template is rendered once per
   pair of a runtime the release declares and a platform it runs on, and per
   architecture in `requirements.architectures`, or both when it names none.
@@ -423,7 +425,8 @@ schema, and its test holds the two together.
   an empty `platforms`, an unknown value, one the release does not run on,
   and one outside a narrowed profile's platforms. Load refuses a base list
   whose only file is `[linux]` in a release that runs on `darwin`, naming
-  the platform.
+  the platform. A secret's env file named only by a `[darwin]` file, for a
+  service a file on both platforms defines, is refused for `linux`.
 - **Configuration per platform:** an entry for the other platform is not
   rendered, not compared for drift, and not attested, and is still checked at
   load. An operator's file at a target the installed release declared only
@@ -515,6 +518,7 @@ a measurement on a host: every value is already known to the binary.
 | 15 | `ASSUMED` | **The Compose floor and files `release verify` cannot read.** Decision 7's check reads the variables the Compose reader collects, and that reader does not follow an `include` that is interpolated, remote, absolute or outside the bundle ([`compose/bundle.go:293-329`](../internal/adapters/runtime/compose/bundle.go)), nor an `extends` whose `file:` is interpolated, absolute or outside it (`bundle.go:179`). It marks the first `ServicesPartial` and the second `ExtendsUnread`. A file behind either may read `<PRODUCT>_PLATFORM` unseen. **Lean:** the check judges only what was read, and says so. When either mark is set, each command that blesses the bundle warns that the files it could not follow were not checked against the floor, and does not refuse: such a file may read neither variable, and refusing would refuse a correct bundle, which is why `ServicesPartial` already skips the services check (`release.go:639-641`). The docs give the fallback form and the floor, as for a hook (§5.5). A file read only because a service extends it has its variables collected too, which the reader does not do today (`bundle.go:144-166`). Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 | 16 | `ASSUMED` | **A floor per phase.** Decision 7 names one constant, the minor that ships P1, and requires it for P2's `platforms` keys too, because the pieces ship together. They are two PRs (§12), and P2 may land in a later minor. A P2 bundle would then declare P1's minor, which a P1 manager accepts, and that manager fails the strict decode on a `files` mapping or `configuration[].platforms` (`load.go:203-208`) instead of refusing by the floor in its lenient preamble (§5.5). **Lean:** P2's keys need `PlatformFilesMinManagerVersion`, the minor that ships P2. `PlatformValuesMinManagerVersion` stays P1's, for the template fields and the Compose variables. When both phases ship in one minor, the two constants name the same version. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 | 17 | `ASSUMED` | **A platform never empties a file set.** Load requires a runtime's base `files`, and each profile's list, to name at least one file (`manifest.go:1795-1804`), but counts entries whatever their platforms. A base list whose only file is `{file: compose.yaml, platforms: [linux]}` loads, and `filesFor` leaves it empty on `darwin`. The Compose adapter passes each file as `--file`, and none for an empty list (`compose.go:88-103`), so Compose would look for a file of its own in the project directory and could load the very `compose.yaml` left out. **Lean:** that rule is read per platform. Load refuses a base list that keeps no file on a platform the release runs on, and a profile's list that keeps none on a platform that profile runs on, naming the platform: a profile that adds nothing on a host would deploy the base topology quietly, which `filesFor` already refuses to do for an unknown profile (`manifest.go:495-497`). Load runs in every manager that reads the key, during `apply` too, and an older one refuses by the floor (decision 16), so no host meets an empty set. Built with P2. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
+| 18 | `ASSUMED` | **The runtime files are judged per platform.** §5.4 reads every runtime file whatever its platforms, and `checkRuntimeFiles` joins a runtime's base and profile files into one read before judging it (`release.go:614-622`). A service defined by a file both platforms keep, whose secret's env file only a `[darwin]` file names, therefore passes, and on `linux`, where that file is left out, the service starts without the secret. **Lean:** the checks run once per platform the release runs on, over the files that platform keeps, with profiles joined within it as today, and each problem names its platform when the release runs on more than one. Every file is still read, since each `platforms` value is one the release runs on (decision 12), so every file is in some platform's set. A release that uses no `platforms` keeps one set, checked once, as now. Built with P2. Proposed by review 2026-12-05, see #553; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
@@ -527,6 +531,7 @@ Each phase is one PR.
 - **P2 — files per platform.** The `files` entry type and its schema
   override, `platforms` on `configuration[]`, the checks, `filesFor` and the
   configuration filter, a file set no platform leaves empty (decision 17),
+  runtime files judged per platform (decision 18),
   the floor for both keys, `--render-check` rendering
   an entry's template for its platforms alone (decision 14), and the
   manifest and authoring docs. Independent of RFC 0074.
