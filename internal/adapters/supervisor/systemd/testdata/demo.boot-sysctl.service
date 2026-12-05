@@ -1,0 +1,22 @@
+[Unit]
+Description=demo boot step sysctl (managed by morzer)
+After=network-online.target docker.service demo.boot-modules.service
+Wants=network-online.target
+Before=demo.service
+ConditionPathExists=!/var/lib/demo/boot/stopped
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/demo/releases/1.4.0
+EnvironmentFile=/var/lib/demo/boot/sysctl.env
+ExecStart=/opt/demo/releases/1.4.0/hooks/sysctl
+SuccessExitStatus=2
+TimeoutStartSec=120
+TimeoutStopSec=120
+WatchdogSignal=SIGKILL
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

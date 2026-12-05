@@ -18,8 +18,8 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only 0074's P1, **0075**, **0076–0078**, **0080**, **0081** and 0079's spikes
-have work anybody can pick up: each is ruled, though not scheduled for a
+only 0074's P1, **0075**, **0076–0078**, **0080**, **0081**, **0082** and
+0079's spikes have work anybody can pick up: each is ruled, though not scheduled for a
 release, and 0075's P1 builds its rendering. 0071 waits for a release ready to
 declare its mark, and the rest of 0074 waits on its P1, on RFC 0080's values
 or, for Windows, on RFC 0079 alone.
@@ -82,6 +82,11 @@ phase shipped, and a reader deciding what to work on needs the other half.
   21 as leaned, with its measurements folded in. Not scheduled. P1, writing,
   reading and bounding compressed components, can start; P2, the sizes an
   operator sees, waits only for P1.
+- **[0082 — Pruning the attestations a machine pushes to its backup targets](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md).**
+  📝 Proposed 2026-12-05 for #567 and ruled the same day, decisions 5, 9, 12,
+  14 and 16 as leaned; decision 18 waits for spike S1. Not scheduled. P1, the
+  layout and both readings, can start; P2, the remote bound, needs P1, and
+  P3, the fleet row, needs P2.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -113,7 +118,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0082**. Before creating an RFC, glance at the table
+The next free number is **0083**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -205,6 +210,7 @@ number in the filename in sync.
 | [0079](0079-windows-as-a-host-for-an-installation.md) | Windows as a host for an installation | 📝 Draft | Making Windows a host morzer builds for and runs on as an elevated manager, with POSIX primitives replaced, secrets under BitLocker and Task Scheduler as supervisor, for RFC 0074's SCM runtime. |
 | [0080](0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform.md) | Values a release reads about its host and runtime, and files per platform | 📝 Draft | Letting a release read its host's platform and architecture in templates, Compose files and hooks, and its runtime in templates and hooks, and leave a file out on a platform. |
 | [0081](0081-backup-components-compressed-before-they-are-encrypted.md) | Backup components compressed before they are encrypted | 📝 Draft | Compressing each backup component before it is encrypted, so a backup costs what its contents compress to, and what a restore bounds when it inflates a component somebody else wrote. |
+| [0082](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md) | Pruning the attestations a machine pushes to its backup targets | 📝 Draft | Bounding the statements a machine pushes to its backup targets: a prefix per installation so it can tell and delete its own, a count it sets, and which side decides what is missing. |
 
 ## Status legend
 

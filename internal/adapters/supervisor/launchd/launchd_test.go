@@ -153,6 +153,22 @@ func TestAStoredScheduleLaunchdCannotRunFailsTheRender(t *testing.T) {
 	assert.Contains(t, err.Error(), "the backup schedule cannot be a launchd schedule")
 }
 
+// launchd has no ordering against the network or the engine, so a boot step
+// has no stage here (RFC 0075 decision 31). A release cannot name darwin for
+// a step, and this refuses one that reaches it anyway rather than dropping it.
+func TestABootStepFailsTheRender(t *testing.T) {
+	f := newFixture(t)
+	p := every(t)
+	p.BootStopMarker = "/var/lib/demo/boot/stopped"
+	p.BootSteps = []ports.BootStep{{
+		Name: "killswitch", Stage: domain.BootBeforeNetwork, Dir: "/opt/demo/releases/1.4.0",
+		Command: []string{"hooks/boot-killswitch"}, Timeout: 10 * time.Second, EnvFile: "/var/lib/demo/boot/killswitch.env",
+	}}
+	_, err := f.s.Units(p)
+	require.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Contains(t, err.Error(), "killswitch")
+}
+
 func TestValidateScheduleNamesTheFormsLaunchdTakes(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
