@@ -384,9 +384,35 @@ func TestATimerRunFromAUnitWithoutTheFlagBacksUpWhatNobodyStopped(t *testing.T) 
 	assert.True(t, stamped(h, domain.StampBackup), "the unit's run was not taken for the timer's")
 }
 
+// oneBackup is an engine holding one backup, whose manifest names components;
+// none is a manifest that cannot be read.
+type oneBackup struct {
+	*fakes.Backup
+	ref        ports.BackupRef
+	components []ports.Component
+}
+
+func (b oneBackup) List(context.Context) ([]ports.BackupRef, error) {
+	return []ports.BackupRef{b.ref}, nil
+}
+
+func (b oneBackup) Inspect(_ context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	if len(b.components) == 0 || ref.ID != b.ref.ID {
+		return ports.BackupManifest{}, domain.BackupError(domain.ErrNotFound, "no manifest for %q", ref.ID)
+	}
+	m := ports.BackupManifest{ID: ref.ID, CreatedAt: ref.At}
+	for _, c := range b.components {
+		m.Components = append(m.Components, ports.ComponentRecord{Component: c})
+	}
+	return m, nil
+}
+
+// fullBackup is what a backup of the default scope holds.
+var fullBackup = []ports.Component{ports.ComponentDatabase, ports.ComponentConfig, ports.ComponentManifest}
+
 // stoppedAgo is a stopped installation whose stop was 30 days ago and whose
-// only backup was taken at the offset given from it.
-func stoppedAgo(t *testing.T, sinceStop time.Duration) *harness {
+// only backup was taken at the offset given from it, holding components.
+func stoppedAgo(t *testing.T, sinceStop time.Duration, components ...ports.Component) *harness {
 	t.Helper()
 	h := newHarness(t)
 	inst := h.install()
@@ -395,9 +421,9 @@ func stoppedAgo(t *testing.T, sinceStop time.Duration) *harness {
 	inst.Stopped = &domain.Stop{At: domain.NewTime(stop), OperationID: "op_stop"}
 	inst.Policy.StaleBackupAfter = 0
 	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
-	h.Deps.Backup = backupsOfSize{Backup: h.Backup, refs: []ports.BackupRef{{
+	h.Deps.Backup = oneBackup{Backup: h.Backup, components: components, ref: ports.BackupRef{
 		ID: "backup-1", At: domain.NewTime(stop.Add(sinceStop)), Size: 1024,
-	}}}
+	}}
 	return h
 }
 
@@ -407,7 +433,7 @@ func stoppedAgo(t *testing.T, sinceStop time.Duration) *harness {
 func TestABackupTakenSinceTheStopIsNotStale(t *testing.T) {
 	for name, since := range map[string]time.Duration{"after": time.Hour, "at": 0} {
 		t.Run(name, func(t *testing.T) {
-			h := stoppedAgo(t, since)
+			h := stoppedAgo(t, since, fullBackup...)
 			ctx := context.Background()
 
 			report, err := ops.Doctor(ctx, h.Deps)
@@ -431,7 +457,7 @@ func TestABackupTakenSinceTheStopIsNotStale(t *testing.T) {
 // so it still ages into a warning -- whose remedy is a backup by hand, since
 // the timer skips a stopped product.
 func TestABackupFromBeforeTheStopStillGoesStale(t *testing.T) {
-	h := stoppedAgo(t, -time.Second)
+	h := stoppedAgo(t, -time.Second, fullBackup...)
 	ctx := context.Background()
 
 	report, err := ops.Doctor(ctx, h.Deps)
@@ -444,6 +470,32 @@ func TestABackupFromBeforeTheStopStillGoesStale(t *testing.T) {
 	status, err := ops.GetStatus(ctx, h.Deps)
 	require.NoError(t, err)
 	assert.Contains(t, status.Problems, "the most recent backup is 720h0m0s old")
+}
+
+// A backup since the stop that holds none of the product's data --
+// `backup --component config` -- does not hold the product as it was stopped,
+// and nor does one whose manifest cannot be read: both still age into the
+// warning, as before the stop counted.
+func TestABackupSinceTheStopWithoutTheProductsDataStillGoesStale(t *testing.T) {
+	for name, components := range map[string][]ports.Component{
+		"config only":         {ports.ComponentConfig},
+		"unreadable manifest": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := stoppedAgo(t, time.Hour, components...)
+			ctx := context.Background()
+
+			report, err := ops.Doctor(ctx, h.Deps)
+			require.NoError(t, err)
+			got := findResult(t, report, "backup.freshness")
+			assert.Equal(t, string(events.CheckWarn), got.Status,
+				"a backup without the product's data silenced the check for the whole stop: %s", got.Message)
+
+			status, err := ops.GetStatus(ctx, h.Deps)
+			require.NoError(t, err)
+			assert.Contains(t, status.Problems, "the most recent backup is 719h0m0s old")
+		})
+	}
 }
 
 // recoverableUpdate makes the channel's 1.3.0 one the unattended gate may
