@@ -2,7 +2,8 @@
 
 - **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed
   2026-12-05 for #534 and ruled by the author the same day: decisions 1 and
-  3–14, each its lean. Decision 2 is `LOCKED`. Nothing is built. Spikes S1–S5
+  3–14, each its lean. Decision 2 is `LOCKED`. Rows from 24 on were proposed
+  by review of #554 and ruled as leaned. Nothing is built. Spikes S1–S5
   (§10) run on a Windows runner before P1. A Windows machine runs a release only once RFC
   0074's P5, the SCM adapter, is built on top of this.
 - **Scope:** Makes Windows a host morzer runs on, as RFC 0055 did for macOS:
@@ -394,6 +395,9 @@ never runs sudo. There is no user layout on Windows.
 
 - **sops** runs as it does elsewhere: `sops.exe` on `PATH`, found through
   `PATHEXT`, with the identity through `SOPS_AGE_KEY_FILE`. age needs nothing.
+  The manager's own directory is first on that `PATH`, so the `sops.exe`
+  the docs put beside `morzer.exe` is found by a task running as SYSTEM too
+  (decision 24).
 - **Rendered secrets** go to `RunDir\secrets`, under the private template.
   Each file is also readable by the virtual accounts (RFC 0074 decision 11)
   of the services its declaration's `services` names
@@ -603,7 +607,8 @@ None is skipped silently (decision 18):
   system's language. The adapter reads XML and numeric fields, never text.
 - **A task's environment is SYSTEM's,** not an administrator's. A sops
   installed under one user's profile is not found by the boot task. The docs
-  put it beside `morzer.exe`, and `doctor` checks it as SYSTEM sees it.
+  put it beside `morzer.exe`, where the manager's `PATH` finds it (decision
+  24), and `doctor` checks it as SYSTEM sees it.
 - **Readers expect containers on Windows.** The docs say plainly that only
   native services run there.
 
@@ -625,8 +630,9 @@ None is skipped silently (decision 18):
   unprotected one, and Windows Home.
 - **S5, Task Scheduler:** a boot trigger runs before logon as SYSTEM; the
   boot task's catch-up runs overdue backup and update jobs one after the
-  other, both succeeding; and a `CTRL_BREAK` reaches a
-  console child of a task.
+  other, both succeeding; a `CTRL_BREAK` reaches a
+  console child of a task; and the boot task finds the `sops.exe` beside
+  `morzer.exe` (decision 24).
 - **Where a task's output goes.** Task Scheduler keeps none. Each command
   could write its own log under `VarDir\logs` when the supervisor asks it
   to, rotated as launchd's logs are. P3 settles it.
@@ -658,6 +664,7 @@ None is skipped silently (decision 18):
 | 21 | `ASSUMED` | **CI and publishing.** `just windows-check` cross-builds and vets every tag combination in `just ci`, and a `windows-latest` lane runs the host packages' tests. The Windows archive is published only with an acceptance record from a real Windows machine, as the darwin archive is (`release.yaml:82-95`). windows/amd64 first, and arm64 later (#534). |
 | 22 | `ASSUMED` | **Paths in the manifest stay bundle-relative with forward slashes,** checked by `checkRelPath`, and become Windows paths through `filepath` where they are used. A release's own layout does not change for Windows. |
 | 23 | `ASSUMED` | **Release extraction refuses on Windows what RFC 0074 §5.3 refuses for payloads:** reparse points, reserved device names, alternate data streams, and names that collide under case folding. A release that unpacks on Linux may not unpack here, and says which entry stopped it. |
+| 24 | `ASSUMED` | **Where the manager finds sops.** §5.6 finds `sops.exe` on `PATH`, and the docs put it beside `morzer.exe` (§9), but no `PATH` the installer sets names `%ProgramFiles%\morzer`, so the boot task, running as SYSTEM, would not find it there and could not render. **Lean:** the manager puts its own executable's directory first on the `PATH` it searches and passes to what it starts, as RFC 0055 decision 22 puts a checked directory first on a Mac, so the `sops.exe` beside `morzer.exe` is found whoever runs the command. The installer changes no machine `PATH`. Only SYSTEM and Administrators can write that directory, and it is on the replaceability walk that guards `morzer.exe` (§5.3). S5 checks that the boot task finds it. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. |
 
 ## 12. Phasing
 
