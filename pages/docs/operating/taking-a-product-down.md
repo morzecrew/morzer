@@ -47,7 +47,7 @@ finishes it, and the next boot leaves the product alone either way.
 | `config set`, `secret set`, `secret generate`, `secret rotate`, `secret edit` | Store the change and restart nothing. It takes effect at `morzer start`. |
 | `exec` | Refused, as for any service that is not running. |
 | `status` | Shows the stop above the services, and `--json` has a `stopped` object. |
-| `doctor` | `runtime.services` reports the stop as information, however long ago it was, and the health endpoints are not probed. A Docker daemon that cannot be reached still fails, because `start` needs it. `backup.freshness`, and `status`, stop calling the newest backup old once one holding the product's data was taken at or after the stop; until then they warn as usual, and a `morzer backup` settles it. |
+| `doctor` | `runtime.services` reports the stop as information, however long ago it was, and the health endpoints are not probed. A Docker daemon that cannot be reached still fails, because `start` needs it. `backup.freshness`, and `status`, stop calling the newest backup old once one holding the product's data was taken since the services went down. Until then they warn as usual, and a `morzer backup` settles it. It cannot for a release that keeps no data, and after a `start` that failed it settles it only once `morzer stop` has run again, because a failed `start` keeps the stop and can leave services running. |
 | `ls` | Adds a `stopped` column with the time it stopped, and `stopped` in `--json`. |
 
 `installation import` does not carry a stop to the machine it rebuilds: the stop

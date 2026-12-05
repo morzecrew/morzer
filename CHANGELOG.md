@@ -53,11 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a shell still runs while stopped.
 
 - `doctor`'s `backup.freshness` and `status` no longer call a stopped
-  product's newest backup old when it was taken at or after the stop and holds
-  the product's data: the timer skips a stopped product, and nothing it
-  captures has run since. A backup from before the stop, or one of
-  `--component config` alone, still goes stale, and the remedy now says to
-  take one by hand rather than to check the timer.
+  product's newest backup old when it holds the product's data and was taken
+  since the services last went down for the stop: the timer skips a stopped
+  product, and nothing it captures has run since. A `morzer start` that fails
+  keeps the stop and can leave services running, so a backup counts again
+  only once a `morzer stop` has followed it. A backup from before then, one of
+  `--component config` alone, or any backup of a release that keeps no data
+  still goes stale, and the remedy now says to take one by hand rather than to
+  check the timer.
 
 ## [0.22.0] - 2026-12-05
 
