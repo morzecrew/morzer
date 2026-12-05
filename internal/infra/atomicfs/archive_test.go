@@ -651,3 +651,77 @@ func TestABundleStillLetsALaterEntryReplaceAnEarlierOne(t *testing.T) {
 		t.Errorf("a bundle's .wh. file was not extracted: %v", err)
 	}
 }
+
+// extractors runs one archive's entries through both extractors, which share
+// their rules: a release bundle's, and a native payload's single layer.
+var extractors = map[string]func(t *testing.T, dst string, limits atomicfs.ExtractLimits, entries ...entry) error{
+	"a release bundle": func(t *testing.T, dst string, limits atomicfs.ExtractLimits, entries ...entry) error {
+		return atomicfs.ExtractTarZst(archive(t, entries...), dst, limits)
+	},
+	"a native payload": func(t *testing.T, dst string, limits atomicfs.ExtractLimits, entries ...entry) error {
+		return atomicfs.ExtractTarGzLayers([]string{layer(t, entries...)}, dst, limits)
+	},
+}
+
+// assertNothingUnder fails when a refusal left anything under dst.
+func assertNothingUnder(t *testing.T, dst string) {
+	t.Helper()
+	left, err := os.ReadDir(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		t.Errorf("the refusal left %s under the destination", e.Name())
+	}
+}
+
+// The parents an entry implies are directories the extractor makes, so they
+// count against MaxEntries as a listed directory does (#577). One header ten
+// levels deep is eleven entries, and a limit of ten refuses it before making
+// any of them.
+func TestTheDirectoriesAnEntryImpliesCountAgainstTheEntryLimit(t *testing.T) {
+	deep := entry{name: strings.Repeat("d/", 10) + "f", body: "x"}
+	for name, extract := range extractors {
+		t.Run(name, func(t *testing.T) {
+			dst := filepath.Join(t.TempDir(), "out")
+			err := extract(t, dst, atomicfs.ExtractLimits{MaxEntries: 10}, deep)
+			if err == nil {
+				t.Fatal("ten directories and a file were made under a limit of ten entries")
+			}
+			if !strings.Contains(err.Error(), "needs 10 more directories") {
+				t.Errorf("not refused for the directories the entry needs: %v", err)
+			}
+			assertNothingUnder(t, dst)
+
+			if err := extract(t, filepath.Join(t.TempDir(), "out"),
+				atomicfs.ExtractLimits{MaxEntries: 11}, deep); err != nil {
+				t.Errorf("eleven entries were refused under a limit of eleven: %v", err)
+			}
+		})
+	}
+}
+
+// A path deeper than any bundle or image has is refused, since the work of
+// making its directories grows with the square of its depth however few of
+// them there are.
+func TestAPathDeeperThanTheDepthLimitIsRefused(t *testing.T) {
+	for name, extract := range extractors {
+		t.Run(name, func(t *testing.T) {
+			dst := filepath.Join(t.TempDir(), "out")
+			err := extract(t, dst, atomicfs.DefaultExtractLimits(),
+				entry{name: strings.Repeat("d/", 64) + "f", body: "x"})
+			if err == nil {
+				t.Fatal("a path 65 deep was extracted")
+			}
+			if !strings.Contains(err.Error(), "65 deep, past the limit of 64") {
+				t.Errorf("not refused for its depth: %v", err)
+			}
+			assertNothingUnder(t, dst)
+
+			if err := extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.DefaultExtractLimits(),
+				entry{name: strings.Repeat("d/", 63) + "f", body: "x"}); err != nil {
+				t.Errorf("a path 64 deep was refused: %v", err)
+			}
+		})
+	}
+}
