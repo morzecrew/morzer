@@ -122,7 +122,8 @@ func TestARowThatNeedsANewerSchemaSaysWhy(t *testing.T) {
 	ctx := context.Background()
 	a := olderAuthority(t, 6)
 	interval := func(every string) {
-		inst := installation(t, a.h)
+		inst, err := a.h.Deps.State.LoadInstallation(ctx)
+		require.NoError(t, err)
 		inst.Policy.FleetInterval = every
 		require.NoError(t, a.h.Deps.State.SaveInstallation(ctx, inst))
 	}

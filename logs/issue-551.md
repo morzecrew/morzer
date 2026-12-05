@@ -302,3 +302,13 @@ statement is stamped, recorded and written.
   as a place to look, not a change.
 - `TestEverySupportedSchemaMigratesForwardAndTerminates` covers the 27 -> 28
   case without a test of its own.
+
+**Sabotage, on 07148b50.** 34 mutants over the new branches, each built and
+vetted before its tests ran; none failed to compile. 33 killed. The one
+survivor, `schema >= r.Schema` weakened to `>` in `InSchema`, is equivalent:
+at an equal schema the loop runs no step and the row comes back with the same
+fields and schema. Two kills were rechecked with port 18080 free, after
+another lane held it during the sweep and a suite test failed at the ports
+preflight instead: `if readsFleetSchema(...)` forced true is killed by
+`TestAMachineWhoseAuthorityStatesNothingWritesItsNewest`, and `Validate`
+reading one schema further by `TestARowFromANewerManagerIsRefusedWhole`.
