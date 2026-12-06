@@ -464,3 +464,27 @@ func TestAnOldPolicyOnAPrefixOnlyTargetIsToldTheLineToAdd(t *testing.T) {
 	assert.Empty(t, report.Hint())
 	assert.NotContains(t, pushedCheck(t, h).Remedy, own)
 }
+
+// TestTheLineToAddIsWhereTheStoreSeesIt. A policy's `s3:prefix` starts below
+// the bucket, so on s3://bucket/prod the line is prod/attestations/<product>/<id>
+// (objects-on-a-target.md: "put `prod/` before every key and pattern"). Named
+// relative to the target, it would be a line that lists nothing.
+func TestTheLineToAddIsWhereTheStoreSeesIt(t *testing.T) {
+	h := verifyHarness(t)
+	fake := fakes.NewBackupTarget()
+	fake.Scheme = "s3"
+	h.Deps.Targets, h.Deps.Objects = fake, fake
+	inst := signingInstallation(t, h)
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "s3://bucket/prod", PrefixOnly: true}}
+	attestedWithoutTarget(t, h, inst, 1)
+	own := ownPrefix(t, inst)
+	fake.ListablePrefixes = []string{"bucket/prod/attestations"}
+
+	result, err := ops.AttestPush(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+	report, ok := result.Data.(ops.AttestPushReport)
+	require.True(t, ok)
+	require.True(t, report.Unreachable())
+	assert.Contains(t, report.Hint(), "list prod/"+own+" ")
+	assert.Contains(t, pushedCheck(t, h).Remedy, "list prod/"+own+" ")
+}

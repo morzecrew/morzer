@@ -338,8 +338,14 @@ func (d *Deps) attestationPushState(
 		if err != nil {
 			status.Error = domain.AsError(err).Message
 			if cfg.PrefixOnly {
+				// Named as a policy writes it: an s3:// target's path
+				// below the bucket comes first.
+				line := prefix
+				if _, under := target.Bucket(); target.Scheme == "s3" && under != "" {
+					line = path.Join(under, prefix)
+				}
 				status.hint = fmt.Sprintf("run `morzer attest push` once it is reachable; if its "+
-					"credential is limited to this installation's prefixes, let it list %s as well", prefix)
+					"credential is limited to this installation's prefixes, let it list %s as well", line)
 			}
 			report.Targets = append(report.Targets, status)
 			continue

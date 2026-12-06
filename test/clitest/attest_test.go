@@ -102,5 +102,5 @@ func TestAttestPushNamesThePrefixAPrefixOnlyTargetCouldNotList(t *testing.T) {
 	require.NoError(t, os.WriteFile(offsite, []byte("not a directory"), 0o600))
 
 	r.Run("attest", "push").ExitCode(domain.ExitPreflight).
-		StderrContains("some targets did not answer", "attestations/demo/")
+		StderrContains("some targets did not answer", "let it list attestations/demo/")
 }
