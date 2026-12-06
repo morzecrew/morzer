@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -2096,6 +2097,7 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			// warning that fires always and cannot be fixed is a warning
 			// nobody reads on the run that meant something.
 			var problems []string
+			differs := 0 // of problems, the units that only differ
 
 			// launchd starts the boot job again after an exit 12, which
 			// then exits 0 on the record, so the job itself reads as fine.
@@ -2189,6 +2191,20 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 					continue
 				}
 
+				// Present and not what this manager writes: an older
+				// manager's, one a package or a hand edit left (#580).
+				// Not while a document's intervals wait to be written,
+				// which is said above with the command that writes them.
+				if reader, ok := d.Supervisor.(ports.UnitReader); ok && wanted && !inst.Sync.UnitsPending {
+					switch data, present, err := reader.InstalledUnit(name); {
+					case err != nil:
+						problems = append(problems, name+": cannot read")
+					case present && !bytes.Equal(data, want.Contents):
+						problems = append(problems, name+": differs from what this manager writes")
+						differs++
+					}
+				}
+
 				// Present and switched off. `systemctl disable` leaves
 				// the unit loaded, so a timer that has stopped firing
 				// looks identical to a healthy one to any check that
@@ -2263,6 +2279,16 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				}
 				if inst.Sync.UnitsPending && len(problems) == 1 {
 					remedy = "run " + d.syncNowCommand()
+				}
+				// A unit that only differs needs no repair that
+				// re-enables what an operator switched off: the
+				// next converge rewrites it, and a stop again does
+				// while the product is stopped (#580).
+				if differs == len(problems) {
+					remedy = "run `morzer apply`, which rewrites them"
+					if inst.Stopped != nil {
+						remedy = "run `morzer stop` again, which rewrites them and keeps the product down"
+					}
 				}
 				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
 			}
