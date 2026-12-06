@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A release can run boot steps: commands of its own at a named stage of
+  every boot of a Linux host.** A manifest's new `boot` list names each step's
+  command from the bundle, its stage, `before-network` or `before-services`,
+  and optionally the profiles and platforms it is for and a timeout of at most
+  `2m`. Each becomes a unit of the system's systemd,
+  `<installation>.boot-<step>.service`, which `apply`, `update`, `rollback` and
+  a profile change write and take away with the applied release, and
+  `installation remove` takes with the installation. A step runs as root under
+  the hook ABI less what has no meaning at boot, with `PHASE` `boot` and a new
+  `BOOT_STAGE`, and is told no secret. A failure is logged and boot goes on.
+  Writing a step never runs it: `update` says which steps run from the next
+  boot, and `release show`, `release diff` and `update --dry-run` list them.
+  `stop` keeps them from running at boot until `start`. A user installation,
+  every Podman one among them, refuses a release whose profiles would install
+  one. `before-network` runs before the host's own network stack configures an
+  interface; one the initrd brings up is already up, as on Ubuntu 26.04's cloud
+  images, and the authoring guide says how to turn that off. `on_failure:
+  hold-services` is refused until a later release enforces it (RFC 0075, #545).
+
 - **The contract for a native payload, for image publishers.** A manifest in
   an image index is a program to run without a container only when it carries
   `dev.morzer.payload: native`, on the manifest and on its entry in the index.

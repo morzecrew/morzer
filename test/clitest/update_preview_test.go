@@ -111,3 +111,29 @@ func rewrite(t *testing.T, path, old, replacement string) {
 		t.Fatal(err)
 	}
 }
+
+// A plan for an update names each boot step it adds, drops or changes, and the
+// stage it runs at (RFC 0075 decision 35).
+func TestAPlannedUpdateNamesItsBootSteps(t *testing.T) {
+	r := clitest.NewInstalled(t)
+
+	next := r.BundleAt("1.3.0")
+	manifest := filepath.Join(next, "manifest.yaml")
+	raw, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := "\nboot:\n  - name: killswitch\n    stage: before-network\n    command: [hooks/boot-step]\n"
+	if err := os.WriteFile(manifest, append(raw, steps...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(next, "hooks", "boot-step"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.Run("update", next, "--dry-run").ExitCode(0).OutputContains(
+		"boot steps:\n  killswitch  added at before-network, runs from the next boot\n")
+	r.Run("update", next, "--dry-run", "--json").ExitCode(0).
+		FieldEquals("data.preview.boot_steps.0.name", "killswitch").
+		FieldEquals("data.preview.boot_steps.0.stage", "before-network").
+		FieldEquals("data.preview.boot_steps.0.change", "added")
+}

@@ -769,6 +769,20 @@ func (a *App) printUpdatePreview(result ops.Result) {
 		}
 	}
 
+	// Each boot step the update adds, drops or changes, with its stage. None
+	// runs during the update: a step it writes runs from the next boot (RFC
+	// 0075 decisions 2 and 35).
+	if len(preview.BootSteps) > 0 {
+		fmt.Fprintln(w, "boot steps:")
+		for _, s := range preview.BootSteps {
+			if s.Change == ops.ChangeRemoved {
+				fmt.Fprintf(w, "  %s  removed from %s\n", s.Name, s.Stage)
+				continue
+			}
+			fmt.Fprintf(w, "  %s  %s at %s, runs from the next boot\n", s.Name, s.Change, s.Stage)
+		}
+	}
+
 	// As `update --check` prints them, and for the same reason: they are
 	// what an operator reads to decide.
 	if notes := strings.TrimSpace(preview.Notes); notes != "" {

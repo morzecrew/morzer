@@ -162,6 +162,60 @@ pointer goes back. Make it check something that would actually be broken by a
 bad deployment — a rendered config that is missing, a secret that did not
 render — rather than something that is true whenever the process started.
 
+## Boot steps
+
+A [boot step](../reference/manifest.md#boot) is a command from your bundle that
+systemd runs at every boot of a Linux host, at the stage it names, with no
+manager process around it. Its environment is the [hook
+ABI](../reference/hooks.md#a-boot-step) less what has no meaning at boot, read
+from a file. Write it to these rules:
+
+- **Idempotent.** It runs at every boot, and again on `systemctl restart`,
+  which is how you reproduce the second run. Adding a rule that is already
+  there, or loading a module already loaded, must succeed.
+- **No network at `before-network`.** Nothing is configured yet: no DNS, no
+  route, no address of the host's own. Read what you need from your release and
+  the environment file.
+- **No secrets.** None is delivered, since they are rendered only when the
+  installation starts. A step that needs one belongs in your services.
+- **Inside its timeout.** The `timeout` bounds the run and the stop each, and a
+  step that ignores `SIGTERM` is killed. A `before-network` step holds the
+  whole host's network while it runs; a wait longer than `2m` belongs in a
+  service.
+- **Its effect stays until the next boot.** Taking the step away, by a profile
+  change, an update that drops it, a rollback or `installation remove`, removes
+  its unit and does not undo what it did: a rule it added is there until the
+  host reboots.
+- **Exit 2 for nothing to do**, as a hook does. There is no result descriptor.
+
+The steps a release adds run at the next boot, not during the update that
+installs them, and the update's summary says so. Make your services cover the
+running host meanwhile.
+
+### What a kill switch does not stop
+
+A firewall rule in an nftables `output` chain does not stop DHCP or ARP: both
+leave through packet sockets, which bypass the inet hooks. A step that must stop
+them needs a `netdev` egress hook. What your rules are is yours; the manager
+runs the command at the right moment and knows nothing about what it does.
+
+### The gap before-network cannot close
+
+`before-network` runs before the host's own network stack configures an
+interface: systemd-networkd and NetworkManager wait for it. It cannot run
+before the initrd, and an interface the initrd brings up is already up when the
+step starts. Ubuntu 26.04's cloud images do this by default; Ubuntu ships an
+opt-out that is not linked by default:
+
+```sh
+sudo ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/
+sudo dracut -f
+```
+
+Fedora brings the network up in the initrd only when asked, with `rd.neednet`.
+A host booted from the network needs it, and there a `before-network` step
+cannot be first.
+
 ## Timeouts and signals
 
 Timeouts come from your manifest, and default to `10m`, a backup's and a

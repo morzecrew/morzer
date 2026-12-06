@@ -162,6 +162,28 @@ func releaseDoc(d *ui.Doc, r Release) *ui.Doc {
 		}
 	}
 
+	// In the release's order, which is the order each stage runs them in
+	// (RFC 0075 decision 35).
+	if len(m.Boot) > 0 {
+		d.Heading("boot")
+		for _, step := range m.Boot {
+			fields := []ui.Field{
+				{Label: "stage", Value: string(step.Stage)},
+				{Label: "command", Value: step.CommandLine()},
+				{Label: "timeout", Value: step.EffectiveTimeout().String()},
+				{Label: "on failure", Value: string(step.EffectiveOnFailure())},
+			}
+			if step.Profiles != nil {
+				fields = append(fields, ui.Field{Label: "profiles", Value: strings.Join(step.Profiles, ", ")})
+			}
+			if step.Platforms != nil {
+				fields = append(fields, ui.Field{Label: "platforms", Value: domain.JoinPlatforms(step.Platforms)})
+			}
+			d.Text(4, "%s", step.Name)
+			d.Fields(6, fields)
+		}
+	}
+
 	d.Heading("compatibility")
 	fields := []ui.Field{
 		{Label: "platforms", Value: domain.JoinPlatforms(m.Requirements.RunsOn())},
@@ -349,6 +371,7 @@ func releaseDiffDoc(d *ui.Doc, r ops.ReleaseDiff) *ui.Doc {
 		{"compatibility", r.Compatibility, true},
 		{"tasks", r.Tasks, true},
 		{"preflight", r.Preflight, true},
+		{"boot", r.Boot, true},
 		{"profiles", r.Profiles, true},
 		{"files", r.Files, false},
 	} {

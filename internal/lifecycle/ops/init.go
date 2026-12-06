@@ -851,9 +851,16 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 	// `config set` stores it (RFC 0053 decisions 3 and 15). Until now a
 	// selection was recorded unchecked and refused by the first `apply`;
 	// refused here, no installation state is written.
-	if rel, ok := st.Get(engine.KeyRelease); ok && len(inst.Profiles) > 0 {
+	if rel, ok := st.Get(engine.KeyRelease); ok {
 		if r, ok := rel.(domain.Release); ok {
-			if inst.Profiles, err = r.Selection(inst.RuntimeName(), inst.Profiles, d.platform()); err != nil {
+			if len(inst.Profiles) > 0 {
+				if inst.Profiles, err = r.Selection(inst.RuntimeName(), inst.Profiles, d.platform()); err != nil {
+					return domain.Installation{}, err
+				}
+			}
+			// Before any state is written, as the selection is
+			// (RFC 0075 decision 4).
+			if err := d.refuseUnrunnableBootSteps(r, inst.Profiles); err != nil {
 				return domain.Installation{}, err
 			}
 		}
@@ -1682,13 +1689,11 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 				return err
 			}
 			inst := engine.MustGet[domain.Installation](st, engine.KeyInstallation)
-			units, err := d.Supervisor.Units(d.unitParams(ctx, inst))
-			if err != nil {
-				return err
-			}
 			// The scope is the caller's: see initSteps and
-			// importSteps for why they differ.
-			if err := d.Supervisor.InstallUnits(ctx, units, scope); err != nil {
+			// importSteps for why they differ. The release's boot
+			// steps are among the units (RFC 0075 §5.5).
+			units, _, err := d.installUnits(ctx, inst, scope)
+			if err != nil {
 				return err
 			}
 			st.Set(keyUnitsInstalled, true)
@@ -1703,7 +1708,10 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 			if _, done := st.Get(keyUnitsInstalled); !done || d.Supervisor == nil {
 				return nil
 			}
-			return d.Supervisor.RemoveUnits(ctx, d.Supervisor.ManagedUnitNames(product))
+			if err := d.Supervisor.RemoveUnits(ctx, d.Supervisor.ManagedUnitNames(product)); err != nil {
+				return err
+			}
+			return d.removeAllStepUnits(ctx)
 		},
 	}
 }

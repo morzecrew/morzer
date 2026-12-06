@@ -188,6 +188,10 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		// Going back is deliberate, so the followed channel's history
 		// restarts at the release returned to; see lowerFollowedMark.
 		if err == nil && result.Record.Status == domain.StatusSucceeded && !opts.DryRun {
+			// The release returned to may declare other boot steps
+			// than the one left, so its units are rewritten as after
+			// an apply or an update (RFC 0075 decision 11).
+			d.reconcileUnitsAfterConverge(ctx)
 			d.lowerFollowedMarkOrWarn(ctx, previous.Version)
 		}
 		return err

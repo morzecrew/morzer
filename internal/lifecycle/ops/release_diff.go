@@ -28,6 +28,7 @@ type ReleaseDiff struct {
 	Compatibility []Change `json:"compatibility,omitempty"`
 	Tasks         []Change `json:"tasks,omitempty"`
 	Preflight     []Change `json:"preflight,omitempty"`
+	Boot          []Change `json:"boot,omitempty"`
 	Profiles      []Change `json:"profiles,omitempty"`
 	Files         []Change `json:"files,omitempty"`
 }
@@ -35,7 +36,7 @@ type ReleaseDiff struct {
 // Same says whether the two releases declare the same and hold the same files.
 func (d ReleaseDiff) Same() bool {
 	for _, list := range [][]Change{
-		d.Images, d.Parameters, d.Secrets, d.Compatibility, d.Tasks, d.Preflight, d.Profiles, d.Files,
+		d.Images, d.Parameters, d.Secrets, d.Compatibility, d.Tasks, d.Preflight, d.Boot, d.Profiles, d.Files,
 	} {
 		if len(list) > 0 {
 			return false
@@ -93,6 +94,7 @@ func DiffReleases(from, to domain.Release) (ReleaseDiff, error) {
 		Compatibility: changes(compatibility(a.Compatibility, a.Requirements), compatibility(b.Compatibility, b.Requirements), identity),
 		Tasks:         changes(a.Tasks, b.Tasks, func(domain.TaskSpec) string { return "" }),
 		Preflight:     changes(a.Preflight, b.Preflight, describePreflight),
+		Boot:          changes(describeBootSteps(a.Boot), describeBootSteps(b.Boot), identity),
 		Profiles:      profileChanges(a, b),
 		Files:         changes(fromFiles, toFiles, identity),
 	}, nil
@@ -162,6 +164,31 @@ func describePreflight(c domain.PreflightCheck) string {
 		": " + strconv.Quote(c.Description)
 	if c.Remedy != "" {
 		out += ", remedy " + strconv.Quote(c.Remedy)
+	}
+	return out
+}
+
+// describeBootSteps is each boot step's whole declaration by name, so a change to any
+// field is listed (RFC 0075 decision 35), with the step before it at its
+// stage: the order is rendered as After= (decision 6), so a reordering is a
+// change too.
+func describeBootSteps(steps []domain.BootStepSpec) map[string]string {
+	out := make(map[string]string, len(steps))
+	previous := map[domain.BootStage]string{}
+	for _, step := range steps {
+		desc := string(step.Stage)
+		if before := previous[step.Stage]; before != "" {
+			desc += " after " + before
+		}
+		desc += ", " + string(step.EffectiveOnFailure()) + ", " + step.EffectiveTimeout().String() + ", " + step.CommandLine()
+		if step.Profiles != nil {
+			desc += ", profiles " + strings.Join(step.Profiles, " ")
+		}
+		if step.Platforms != nil {
+			desc += ", platforms " + domain.JoinPlatforms(step.Platforms)
+		}
+		out[step.Name] = desc
+		previous[step.Stage] = step.Name
 	}
 	return out
 }

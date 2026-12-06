@@ -4,8 +4,11 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -604,7 +607,21 @@ type Supervisor struct {
 	Periods    map[string]time.Duration
 	PeriodAsks int
 
+	// Activating counts how many more times Status reports a unit as
+	// activating before it is active: a boot step still running. Removed
+	// records what RemoveUnits removed, and whether each was still
+	// activating when it did; Stopped, what Stop was asked to stop.
+	Activating map[string]int
+	Removed    []RemovedUnit
+	Stopped    []string
+
 	Fail map[string]error
+}
+
+// RemovedUnit is one unit RemoveUnits removed.
+type RemovedUnit struct {
+	Name       string
+	Activating bool
 }
 
 func NewSupervisor() *Supervisor {
@@ -614,11 +631,15 @@ func NewSupervisor() *Supervisor {
 		Present:      true,
 		ManagerPaths: map[string][]string{},
 		Periods:      map[string]time.Duration{},
+		Activating:   map[string]int{},
 		Fail:         map[string]error{},
 	}
 }
 
-var _ ports.Supervisor = (*Supervisor)(nil)
+var (
+	_ ports.Supervisor  = (*Supervisor)(nil)
+	_ ports.BootStepper = (*Supervisor)(nil)
+)
 
 func (s *Supervisor) Available(ctx context.Context) bool { return s.Present }
 
@@ -692,6 +713,7 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 		return err
 	}
 	for _, n := range names {
+		s.Removed = append(s.Removed, RemovedUnit{Name: n, Activating: s.Activating[n] > 0})
 		delete(s.Installed, n)
 		delete(s.States, n)
 	}
@@ -720,6 +742,13 @@ func (s *Supervisor) Start(ctx context.Context, unit string) error {
 }
 
 func (s *Supervisor) Stop(ctx context.Context, unit string) error {
+	s.mu.Lock()
+	s.Stopped = append(s.Stopped, unit)
+	err := s.Fail["Stop"]
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	return s.setActive(unit, "inactive")
 }
 
@@ -752,6 +781,13 @@ func (s *Supervisor) Status(ctx context.Context, unit string) (ports.UnitState, 
 		return ports.UnitState{}, err
 	}
 	if st, ok := s.States[unit]; ok {
+		if s.Activating[unit] > 0 {
+			s.Activating[unit]--
+			st.Active = "activating"
+			if s.Activating[unit] == 0 {
+				s.States[unit] = ports.UnitState{Name: st.Name, Loaded: true, Active: "active", Enabled: st.Enabled}
+			}
+		}
 		return st, nil
 	}
 	// An unknown unit is a state to report, not an error: doctor asks about
@@ -808,6 +844,38 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 				name == params.Product+".service",
 		})
 	}
+	// A unit for each boot step, by the real adapter's name, whose contents
+	// say what the lifecycle layer decided for it (RFC 0075 §5.2), and the
+	// real adapter's refusal of a step list with no stop marker.
+	if len(params.BootSteps) > 0 && params.BootStopMarker == "" {
+		return nil, errors.New("boot steps with no stop marker")
+	}
+	for _, step := range params.BootSteps {
+		out = append(out, ports.Unit{
+			Name: params.Product + ".boot-" + step.Name + ".service",
+			Contents: []byte(fmt.Sprintf("stage=%s\ndir=%s\ncommand=%s\nenv=%s\nmarker=%s\ntimeout=%s\n",
+				step.Stage, step.Dir, strings.Join(step.Command, " "), step.EnvFile, params.BootStopMarker, step.Timeout)),
+			Enable: true,
+		})
+	}
+	return out, nil
+}
+
+// BootStepUnits lists the installed units carrying the product's step prefix,
+// as the real adapter lists the files in its directory.
+func (s *Supervisor) BootStepUnits(ctx context.Context, product string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.Fail["BootStepUnits"]; err != nil {
+		return nil, err
+	}
+	var out []string
+	for name := range s.Installed {
+		if strings.HasPrefix(name, product+".boot-") && strings.HasSuffix(name, ".service") {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
 	return out, nil
 }
 

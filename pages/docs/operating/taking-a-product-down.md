@@ -48,6 +48,7 @@ installed during the stop leaves them as they are until the next `stop` or
 | What | While stopped |
 | --- | --- |
 | A reboot | Leaves the product down. The unit exits 0 and logs `stopped by the operator since <time>: <reason>`. |
+| The release's [boot steps](../reference/manifest.md#boot) | Skipped at boot: `stop` writes `/var/lib/<product>/boot/stopped`, which each step's unit checks, and stops the steps running now. Their units stay, and a step you disabled stays disabled. `start` removes the marker, and the steps run again from the next boot. |
 | The update timer | Fetches, verifies and stages a new release, and never installs it, whatever `update.auto_apply` says. |
 | `apply`, `update`, `rollback`, `restart`, `task run` | Refused with [exit 2](../reference/exit-codes.md) and a hint to run `morzer start`: each would start the product. |
 | `restore` | Runs, and leaves the product stopped. `morzer start` applies the release over the restored data. |

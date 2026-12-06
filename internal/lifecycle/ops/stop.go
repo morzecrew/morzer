@@ -182,6 +182,20 @@ func stopSteps(d *Deps, inst domain.Installation, rel domain.Release, opID, reas
 				return d.Runtime.Stop(ctx, cfg, nil, stopTimeout)
 			},
 		},
+		{
+			// After the services: a kill switch outlasts the tunnel it
+			// guards, and the marker the stop recorded skips the steps
+			// at the next boot (RFC 0075 decision 12).
+			ID:          "stop-boot-steps",
+			Description: "stop the boot steps running",
+			Idempotent:  true,
+			OnFailure:   engine.Abort,
+			Timeout:     2*domain.MaxBootTimeout + time.Minute,
+			Execute: func(ctx context.Context, st *engine.State) error {
+				d.stopRunningSteps(ctx, st.Warn)
+				return nil
+			},
+		},
 	}
 }
 
@@ -219,7 +233,12 @@ func (d *Deps) setStopped(ctx context.Context, stop *domain.Stop) error {
 		return err
 	}
 	inst.Stopped = stop
-	return d.State.SaveInstallation(ctx, inst)
+	if err := d.State.SaveInstallation(ctx, inst); err != nil {
+		return err
+	}
+	// The record's copy a boot step's unit can read, since no manager runs
+	// at boot to read the state (RFC 0075 decision 12).
+	return d.syncStopMarker(stop != nil)
 }
 
 // refuseWhileStopped is decisions 3 and 5: an operation that would start the

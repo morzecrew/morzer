@@ -44,7 +44,15 @@ const (
 	// PhaseTask is a release-declared task. No hook runs in it: a task is a
 	// container, and this is what its PHASE says (RFC 0035).
 	PhaseTask HookPhase = "task"
+
+	// PhaseBoot is a boot step, which systemd runs at host boot with no
+	// manager process as its parent (RFC 0075 decision 24).
+	PhaseBoot HookPhase = "boot"
 )
+
+// HookOperationBoot is what OPERATION_TYPE says to a boot step: no operation,
+// as `doctor`'s is none (RFC 0075 decision 24).
+const HookOperationBoot = "boot"
 
 // HookOperationDoctor is what OPERATION_TYPE says when `doctor` runs a preflight
 // check (RFC 0045 decision 10), so a check can tell a diagnosis from an
@@ -90,6 +98,10 @@ type HookEnv struct {
 
 	DryRun   bool
 	LogLevel string
+
+	// BootStage is the stage a boot step runs at, and empty for anything
+	// else (RFC 0075 decision 24).
+	BootStage domain.BootStage
 
 	// Parameters are the release's declared knobs, resolved for this
 	// installation. Delivered as <PRODUCT>_PARAM_<NAME>, the same names the
@@ -162,6 +174,7 @@ func HookEnvVars(e HookEnv) map[string]string {
 		set("DOMAINS", strings.Join(e.Domains, ","))
 	}
 	set("URL", e.URL)
+	set("BOOT_STAGE", string(e.BootStage))
 
 	// Every declared parameter, an empty one too, as Compose gets them: a
 	// hook under `set -u` must find one that defaults to empty.

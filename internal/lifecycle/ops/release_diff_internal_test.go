@@ -194,3 +194,46 @@ func TestADiffShowsADeclarationOfNoDatabase(t *testing.T) {
 	assert.Equal(t, "none", compatibility(domain.Compatibility{Database: domain.DatabaseNone}, domain.Requirements{})["database"])
 	assert.NotContains(t, compatibility(domain.Compatibility{}, domain.Requirements{}), "database")
 }
+
+// A step is compared over its whole declaration and the step before it at its
+// stage (RFC 0075 decision 35): a change to any field, or to the order a stage
+// runs its steps in, is listed, and the stage is named.
+func TestADiffListsAChangeToAnyFieldOfAStepAndItsOrder(t *testing.T) {
+	ks := domain.BootStepSpec{Name: "killswitch", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/ks"}}
+	mods := domain.BootStepSpec{Name: "modules", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/mods"}}
+	of := func(steps ...domain.BootStepSpec) []domain.BootStepSpec { return steps }
+
+	assert.Equal(t, map[string]string{
+		"killswitch": "before-network, continue, 30s, hooks/ks",
+		"modules":    "before-network after killswitch, continue, 30s, hooks/mods",
+	}, describeBootSteps(of(ks, mods)))
+
+	for field, edit := range map[string]func(*domain.BootStepSpec){
+		"stage":      func(s *domain.BootStepSpec) { s.Stage = domain.BootBeforeServices },
+		"command":    func(s *domain.BootStepSpec) { s.Command = []string{"hooks/ks", "--strict"} },
+		"timeout":    func(s *domain.BootStepSpec) { s.Timeout = domain.Duration(10 * time.Second) },
+		"on_failure": func(s *domain.BootStepSpec) { s.OnFailure = domain.BootHoldServices },
+		"profiles":   func(s *domain.BootStepSpec) { s.Profiles = []string{"tun"} },
+		"platforms":  func(s *domain.BootStepSpec) { s.Platforms = []domain.Platform{domain.PlatformLinux} },
+	} {
+		changed := ks
+		edit(&changed)
+		got := changes(describeBootSteps(of(ks)), describeBootSteps(of(changed)), identity)
+		require.Len(t, got, 1, "a changed %s is not listed", field)
+		assert.Equal(t, ChangeChanged, got[0].Kind, field)
+	}
+
+	reordered := changes(describeBootSteps(of(ks, mods)), describeBootSteps(of(mods, ks)), identity)
+	require.Len(t, reordered, 2, "a stage's order changed and the diff did not say")
+
+	added := changes(describeBootSteps(of(ks)), describeBootSteps(of(ks, mods)), identity)
+	require.Len(t, added, 1)
+	assert.Equal(t, Change{Name: "modules", Kind: ChangeAdded, To: "before-network after killswitch, continue, 30s, hooks/mods"}, added[0])
+
+	assert.False(t, ReleaseDiff{Boot: added}.Same(), "a release whose steps alone differ is the same")
+
+	spelled := ks
+	spelled.Timeout, spelled.OnFailure = domain.Duration(domain.DefaultBootTimeout), domain.BootContinue
+	assert.Empty(t, changes(describeBootSteps(of(ks)), describeBootSteps(of(spelled)), identity),
+		"the defaults spelled out read as a change")
+}

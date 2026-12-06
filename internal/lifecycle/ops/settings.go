@@ -990,7 +990,11 @@ func (d *Deps) checkProfileDeclared(ctx context.Context, inst domain.Installatio
 	if err != nil {
 		return nil, err
 	}
-	return rel.Selection(inst.RuntimeName(), profiles, d.platform())
+	selection, err := rel.Selection(inst.RuntimeName(), profiles, d.platform())
+	if err != nil {
+		return nil, err
+	}
+	return selection, d.refuseUnrunnableBootSteps(rel, selection)
 }
 
 // checkChannelIsFollowable refuses a reference this manager could never watch.
@@ -1711,6 +1715,7 @@ func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error
 
 func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 	if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
+		d.warnBootStepsNotInstalled(ctx, inst)
 		return nil
 	}
 
@@ -1719,14 +1724,30 @@ func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 	// where this does not run as root -- and installing units into it now
 	// would be the manager overruling a decision somebody already made.
 	installed, err := d.Supervisor.InstalledUnits(ctx, inst.Product)
-	if err != nil || len(installed) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(installed) == 0 {
+		d.warnBootStepsNotInstalled(ctx, inst)
+		// A step unit left from when it did would run at every boot with
+		// nothing reconciling it (decision 32).
+		return d.removeAllStepUnits(ctx)
 	}
 
 	if err := d.checkManagerBinary(); err != nil {
 		return err
 	}
-	units, err := d.Supervisor.Units(d.unitParams(ctx, inst))
+
+	// EnableNew, and this is the line RFC 0030 row 1 is about.
+	//
+	// A reconciliation runs because a *setting* changed -- a channel, a
+	// schedule, a backup target -- and it is here to make unit contents and
+	// unit existence match that. Enablement travelled on the same call, so
+	// `systemctl disable demo-backup.timer` held until the next unrelated
+	// `config set` and was then undone with no message. A unit this call
+	// creates is still enabled, because a timer nobody has seen yet is not
+	// a decision anybody has made.
+	units, envFiles, err := d.installUnits(ctx, inst, ports.EnableNew)
 	if err != nil {
 		return err
 	}
@@ -1741,23 +1762,23 @@ func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 			stale = append(stale, name)
 		}
 	}
+	if len(stale) > 0 {
+		if err := d.Supervisor.RemoveUnits(ctx, stale); err != nil {
+			return err
+		}
+	}
 
-	// EnableNew, and this is the line RFC 0030 row 1 is about.
-	//
-	// A reconciliation runs because a *setting* changed -- a channel, a
-	// schedule, a backup target -- and it is here to make unit contents and
-	// unit existence match that. Enablement travelled on the same call, so
-	// `systemctl disable demo-backup.timer` held until the next unrelated
-	// `config set` and was then undone with no message. A unit this call
-	// creates is still enabled, because a timer nobody has seen yet is not
-	// a decision anybody has made.
-	if err := d.Supervisor.InstallUnits(ctx, units, ports.EnableNew); err != nil {
+	// The step units by their prefix, which only this installation's steps
+	// carry (RFC 0075 decision 5): whatever the applied release and profiles
+	// no longer declare goes, and its environment file after it (§5.8).
+	present, err := d.stepUnitsPresent(ctx)
+	if err != nil {
 		return err
 	}
-	if len(stale) == 0 {
-		return nil
+	if err := d.removeStepUnits(ctx, slices.DeleteFunc(present, func(name string) bool { return wanted[name] })); err != nil {
+		return err
 	}
-	return d.Supervisor.RemoveUnits(ctx, stale)
+	return d.pruneBootFiles(envFiles)
 }
 
 func (s setting) stored(inst domain.Installation) string {

@@ -34,7 +34,7 @@ is the release's name whatever the installation is called, so an installation
 | `<PRODUCT>_PRODUCT` | The installation's name, which its paths and units take. The release's name, unless `init --product` gave it another. |
 | `<PRODUCT>_INSTALLATION_ID` | Identifies this deployment on this machine. |
 | `<PRODUCT>_OPERATION_ID` | The operation the hook is running inside. Appears in the journal and in error output. |
-| `<PRODUCT>_OPERATION_TYPE` | `apply`, `start`, `update`, `rollback`, `restart`, `config`, `backup`, `restore`: the operation running the hook. A first install is `apply`, as every re-apply is, a boot's included. `restore` runs the migrate steps and the smoke test once the data is back, unless the product was stopped, when `start` runs them. `restart` runs only the health checks. `config` is a [profile change](parameters.md#changing-the-profile), which runs apply's hooks under the new profile. `init` is reserved: no hook runs under it. A [task's container](#a-task) sees `task`, and a [preflight check](#a-preflight-check) that `doctor` runs sees `doctor`. |
+| `<PRODUCT>_OPERATION_TYPE` | `apply`, `start`, `update`, `rollback`, `restart`, `config`, `backup`, `restore`: the operation running the hook. A first install is `apply`, as every re-apply is, a boot's included. `restore` runs the migrate steps and the smoke test once the data is back, unless the product was stopped, when `start` runs them. `restart` runs only the health checks. `config` is a [profile change](parameters.md#changing-the-profile), which runs apply's hooks under the new profile. `init` is reserved: no hook runs under it. A [task's container](#a-task) sees `task`, a [preflight check](#a-preflight-check) that `doctor` runs sees `doctor`, and a [boot step](#a-boot-step) sees `boot`. |
 | `<PRODUCT>_PHASE` | Where in the lifecycle this invocation sits — see below. |
 | `<PRODUCT>_RELEASE_VERSION` | Version of the release the hook belongs to. |
 | `<PRODUCT>_RELEASE_DIR` | Absolute path to the release root. Same as the working directory. |
@@ -49,6 +49,7 @@ is the release's name whatever the installation is called, so an installation
 | `<PRODUCT>_LOG_LEVEL` | The manager's current log level. |
 | `<PRODUCT>_DRY_RUN` | `1` during a plan, `0` otherwise. |
 | `<PRODUCT>_RESULT_FD` | The descriptor to write the structured result to. Always `3`. |
+| `<PRODUCT>_BOOT_STAGE` | The stage a [boot step](#a-boot-step) runs at, `before-network` or `before-services`. Absent from every hook. |
 
 `DRY_RUN` is **always present**, including as `0`. A hook that tested for the
 variable's existence rather than its value would otherwise mutate during a plan.
@@ -183,11 +184,37 @@ operator reads; without one, a failure quotes the end of stderr, then stdout.
 A check must not change the machine: `doctor` runs it without the deployment
 lock.
 
+### A boot step
+
+A [boot step](manifest.md#boot) runs on the host at every boot, started by
+systemd from a unit the manager wrote, with no manager process as its parent and
+no operation around it. It runs as root, with the release's own directory as its
+working directory, and reads its variables from a file the manager writes
+`0600` beside the installation's state, in
+`/var/lib/<installation>/boot/<step>.env`, rewritten whenever the units or a
+parameter change. So it gets the table above with these differences:
+
+- `PHASE` and `OPERATION_TYPE` are both `boot`, and `BOOT_STAGE` names its
+  stage.
+- `OPERATION_ID` is absent: nothing is journaled. So is `PREVIOUS_VERSION`.
+- `SECRETS_DIR` is absent, and no secret is delivered: at boot the secrets are
+  not rendered until the installation's own start. A step that needs one
+  belongs in the release's services.
+- `RESULT_FD` is absent: systemd opens no descriptor 3, so a step that writes
+  to it gets `EBADF`. Don't.
+- The runtime's variables, `COMPOSE_PROJECT` among them, are absent.
+- `DRY_RUN` is always `0`.
+
+The exit status is the result: `0` succeeds, `2` succeeds as nothing to do,
+and anything else fails, as does running past the step's `timeout`. Output goes
+to the journal under the step's unit, `journalctl -b -u
+<installation>.boot-<step>.service`.
+
 ### Phases
 
 `PHASE` is one of `migrate`, `smoke-test`, `backup`, `restore`, `health-check`
-or `preflight`, and `task` in a [task's container](#a-task), where no hook
-runs.
+or `preflight`, `task` in a [task's container](#a-task), where no hook runs,
+and `boot` for a [boot step](#a-boot-step).
 
 `pre-update` and `post-update` are reserved. The ABI names them, but no release
 of the manager runs a hook in them, so a hook may branch on them and nothing

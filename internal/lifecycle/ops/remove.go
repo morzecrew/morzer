@@ -507,7 +507,12 @@ func stepRemoveUnits(d *Deps) engine.Step {
 		if d.Supervisor == nil {
 			return nil, nil
 		}
-		return d.Supervisor.InstalledUnits(ctx, d.Paths.Product)
+		units, err := d.Supervisor.InstalledUnits(ctx, d.Paths.Product)
+		if err != nil {
+			return nil, err
+		}
+		steps, err := d.stepUnitsPresent(ctx)
+		return append(units, steps...), err
 	}
 	return engine.Step{
 		ID:          "remove-units",
@@ -537,7 +542,14 @@ func stepRemoveUnits(d *Deps) engine.Step {
 			// Every managed name rather than the installed ones, as
 			// init's compensation does: RemoveUnits tolerates a name
 			// with no file, and stopping it costs nothing.
-			return d.Supervisor.RemoveUnits(ctx, d.Supervisor.ManagedUnitNames(d.Paths.Product))
+			if err := d.Supervisor.RemoveUnits(ctx, d.Supervisor.ManagedUnitNames(d.Paths.Product)); err != nil {
+				return err
+			}
+			// And the boot steps', by the prefix only this
+			// installation's carry, with their environment files: a
+			// step left behind is the damage RFC 0075 exists to
+			// prevent (decision 16).
+			return d.removeAllStepUnits(ctx)
 		},
 		PlanDetail: func(ctx context.Context, st *engine.State) (string, string) {
 			units, err := installed(ctx)

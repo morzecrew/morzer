@@ -155,6 +155,18 @@ func (p Paths) AttestationsDir() string { return filepath.Join(p.VarDir, "attest
 
 // Persistent state.
 
+// BootDir holds what a release's boot step units read at boot, beside the
+// release: each step's environment file and the stop marker (RFC 0075
+// decisions 8 and 12). On disk, since the steps run before anything renders.
+func (p Paths) BootDir() string { return filepath.Join(p.VarDir, "boot") }
+
+// BootEnvFile is the environment file a boot step's unit names.
+func (p Paths) BootEnvFile(step string) string { return filepath.Join(p.BootDir(), step+".env") }
+
+// BootStopMarker is present while the product is kept down, and skips every
+// boot step at boot.
+func (p Paths) BootStopMarker() string { return filepath.Join(p.BootDir(), "stopped") }
+
 func (p Paths) DataDir() string    { return filepath.Join(p.VarDir, "data") }
 func (p Paths) BackupsDir() string { return filepath.Join(p.VarDir, "backups") }
 func (p Paths) ManagerDir() string { return filepath.Join(p.VarDir, "manager") }

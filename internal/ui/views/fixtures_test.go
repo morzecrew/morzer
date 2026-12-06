@@ -191,6 +191,8 @@ func listFixtures() []fixture {
 					From: `warns, 30s, hooks/preflight max-map-count: "the kernel allows enough memory maps"`,
 					To:   `fatal, 30s, hooks/preflight max-map-count: "the kernel allows enough memory maps"`}},
 				Profiles: []ops.Change{{Name: "external-db", Kind: ops.ChangeRemoved}},
+				Boot: []ops.Change{{Name: "killswitch", Kind: ops.ChangeAdded,
+					To: "before-network, continue, 30s, hooks/boot-killswitch, profiles tun"}},
 				Files: []ops.Change{
 					// In the byte order DiffReleases sorts by.
 					//
@@ -205,7 +207,8 @@ func listFixtures() []fixture {
 				},
 			},
 			fields: []string{"demo 1.3.0 -> demo 1.4.0", "sha256:9e7d3a6c1f04", "worker", "port, default 8080",
-				"smtp_password", "removed", "0.11.0", "hooks/seed", "added", `"hooks/\x1b]0;owned\a"`, `"string, default \x1b[2Jhello"`, `"hooks/\x9b2J"`, "seed", "external-db", "max-map-count", "fatal, 30s"},
+				"smtp_password", "removed", "0.11.0", "hooks/seed", "added", `"hooks/\x1b]0;owned\a"`, `"string, default \x1b[2Jhello"`, `"hooks/\x9b2J"`, "seed", "external-db", "max-map-count", "fatal, 30s",
+				"killswitch", "before-network, continue, 30s, hooks/boot-killswitch, profiles tun"},
 		},
 		{
 			name:   "release-diff-same",
