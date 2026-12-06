@@ -129,8 +129,8 @@ func TestAStepsUndoIsInItsUnit(t *testing.T) {
 // RemoveUnits ignores what the stop returns, so the unit's state after the stop
 // is read: an undo that failed leaves it failed, and is reported naming the
 // step and its journal. The unit still goes, and what the step did stays until
-// the next boot. A step that failed at boot ran its undo then, and is not
-// reported again.
+// the next boot. One whose undo succeeds is not reported, nor one that failed
+// at boot, which ran its undo then.
 func TestAnUndoThatFailsWhenItsStepIsRemovedWarns(t *testing.T) {
 	ctx := context.Background()
 	h := withSteps(t, "demo", twoBootSteps)
@@ -144,6 +144,15 @@ func TestAnUndoThatFailsWhenItsStepIsRemovedWarns(t *testing.T) {
 	assert.Contains(t, bootWarnings(h), "the undo of boot step killswitch failed when its unit stopped, "+
 		"so what it did stays until the next boot; `journalctl -u demo.boot-killswitch.service` says why")
 	assert.Contains(t, h.Supervisor.Stopped, "demo.boot-killswitch.service", "the unit was not stopped before it went")
+
+	// An undo that succeeds is not reported.
+	h = withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	require.NoError(t, h.Supervisor.Start(ctx, "demo.boot-killswitch.service"))
+	_, err = setSetting(t, h, false, map[string]string{"installation.profile": "external-db"})
+	require.NoError(t, err)
+	assert.Contains(t, h.Supervisor.Stopped, "demo.boot-killswitch.service")
+	assert.NotContains(t, bootWarnings(h), "the undo of boot step killswitch failed")
 
 	// Failed at boot: its undo ran then.
 	h = withSteps(t, "demo", twoBootSteps)
@@ -246,6 +255,13 @@ func TestDoctorSaysTheStepsAreNotInstalledWhereNoUnitsAre(t *testing.T) {
 	h.Supervisor.Present = false
 	applyBaseline(t, h)
 	got := doctorCheck(t, h, "system.boot-steps")
+	assert.Equal(t, events.CheckWarn, got.Status, got.Message)
+	assert.Contains(t, got.Message, "the release's boot steps killswitch, modules are not installed")
+
+	h = withSteps(t, "demo", twoBootSteps)
+	delete(h.Supervisor.Installed, "demo.service")
+	applyBaseline(t, h)
+	got = doctorCheck(t, h, "system.boot-steps")
 	assert.Equal(t, events.CheckWarn, got.Status, got.Message)
 	assert.Contains(t, got.Message, "the release's boot steps killswitch, modules are not installed")
 

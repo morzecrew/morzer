@@ -793,6 +793,14 @@ func TestLoadRefusesAStepThatCannotRun(t *testing.T) {
 				return strings.Replace(s, "timeout: 10s\n", "timeout: 10s\n    undo: [hooks/boot-undo]\n", 1)
 			})
 		},
+		"undo not executable": func(t *testing.T, d string) {
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "timeout: 10s\n", "timeout: 10s\n    undo: [hooks/boot-undo]\n", 1)
+			})
+			if err := os.WriteFile(filepath.Join(d, "hooks", "boot-undo"), []byte("#!/bin/sh\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
 		// "." is local, and would render the release's directory as the
 		// unit's ExecStart=.
 		"the release directory": func(t *testing.T, d string) {

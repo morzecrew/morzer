@@ -35,6 +35,7 @@ func TestInitrdNetworkReadsTheModulesAndTheCommandLine(t *testing.T) {
 		cmdline  string
 		lsinitrd string
 		missing  bool
+		partial  bool
 		want     string
 	}{
 		"ubuntu's default": {cmdline: "BOOT_IMAGE=/vmlinuz root=LABEL=cloudimg-rootfs ro", lsinitrd: lsinitrdUbuntu,
@@ -43,13 +44,15 @@ func TestInitrdNetworkReadsTheModulesAndTheCommandLine(t *testing.T) {
 			want: "the kernel command line sets rd.neednet=1"},
 		"rd.neednet bare": {cmdline: "root=/dev/vda1 rd.neednet",
 			want: "the kernel command line sets rd.neednet"},
-		"ip=dhcp": {cmdline: "root=/dev/vda1 ip=dhcp", want: "the kernel command line sets ip=dhcp"},
-		"ip=off":  {cmdline: "root=/dev/vda1 ip=off rd.neednet=0"},
-		"ip=none": {cmdline: "root=/dev/vda1 ip=none"},
+		"ip=dhcp":           {cmdline: "root=/dev/vda1 ip=dhcp", want: "the kernel command line sets ip=dhcp"},
+		"ip=off":            {cmdline: "root=/dev/vda1 ip=off rd.neednet=0"},
+		"ip=none":           {cmdline: "root=/dev/vda1 ip=none"},
 		"no network module": {cmdline: "root=/dev/vda1", lsinitrd: "dracut modules:\nsystemd\nnetwork-legacy-not\n"},
 		"the command line goes first": {cmdline: "ip=dhcp", lsinitrd: lsinitrdUbuntu,
 			want: "the kernel command line sets ip=dhcp"},
-		"no lsinitrd": {cmdline: "root=/dev/vda1", missing: true},
+		"no lsinitrd": {cmdline: "root=/dev/vda1", lsinitrd: lsinitrdUbuntu, missing: true},
+		// Not root, say: what it printed before it failed is not the list.
+		"lsinitrd failed": {cmdline: "root=/dev/vda1", lsinitrd: lsinitrdUbuntu, partial: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cmdline := filepath.Join(t.TempDir(), "cmdline")
@@ -57,10 +60,13 @@ func TestInitrdNetworkReadsTheModulesAndTheCommandLine(t *testing.T) {
 				t.Fatal(err)
 			}
 			runner := fakes.NewScripted()
-			runner.On("lsinitrd -m", exec.Result{Stdout: tc.lsinitrd})
 			if tc.missing {
-				runner.LookErr = errors.New("lsinitrd not found")
+				runner.OnError("lsinitrd -m", errors.New("lsinitrd not found"))
 			}
+			if tc.partial {
+				runner.OnPartial("lsinitrd -m", 1, tc.lsinitrd, "cannot read the image")
+			}
+			runner.On("lsinitrd -m", exec.Result{Stdout: tc.lsinitrd})
 			if got := systemd.InitrdNetwork(runner, cmdline)(context.Background()); got != tc.want {
 				t.Errorf("InitrdNetwork = %q; want %q", got, tc.want)
 			}

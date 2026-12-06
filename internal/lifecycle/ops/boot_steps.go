@@ -184,7 +184,9 @@ func (d *Deps) reportFailedUndo(ctx context.Context, unit string, warn func(stri
 
 // stepUnitName is a step's unit: row 5's name, which no other installation's
 // unit can carry.
-func (d *Deps) stepUnitName(step string) string { return d.Paths.Product + ".boot-" + step + ".service" }
+func (d *Deps) stepUnitName(step string) string {
+	return d.Paths.Product + ".boot-" + step + ".service"
+}
 
 // stepWaitPoll is how often a wait for a running step asks again.
 const stepWaitPoll = time.Second
