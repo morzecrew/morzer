@@ -81,6 +81,63 @@ func TestAnAttestationCredentialLimitedToItsPrefix(t *testing.T) {
 		"a statement was written flat, so the grant was never limited to the prefix")
 }
 
+// RFC 0082 decisions 2 and 19: with `s3:DeleteObject` beside `s3:PutObject` on
+// its own prefix, as the example policy has it, the remote prune removes this
+// installation's oldest statements, and is never refused, because it asks for
+// nothing outside the prefix. A neighbour whose id extends this one's, which
+// the listing of the prefix without its slash returns, keeps its key.
+func TestAnAttestationCredentialPrunesItsPrefixAlone(t *testing.T) {
+	root, container := startS3Container(t)
+	const bucket = "attestations-pruned"
+	createBucket(t, root, bucket)
+
+	h := retentionHarness(t)
+	ctx := context.Background()
+	registry, err := target.NewRegistry(localdir.New(), s3.New())
+	require.NoError(t, err)
+	h.Deps.Targets, h.Deps.Objects = registry, registry
+
+	inst := signingInstallation(t, h)
+	backups, err := domain.BackupPrefix(inst.Product, inst.ID)
+	require.NoError(t, err)
+	own, err := domain.AttestationPrefix(inst.Product, inst.ID)
+	require.NoError(t, err)
+	policy := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[`+
+		`{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::%[1]s",`+
+		`"Condition":{"StringLike":{"s3:prefix":["%[2]s","%[2]s/*","%[3]s"]}}},`+
+		`{"Effect":"Allow","Action":["s3:PutObject","s3:DeleteObject"],"Resource":"arn:aws:s3:::%[1]s/%[3]s/*"}]}`,
+		bucket, backups, own)
+	scoped := userWithPolicy(t, container, root, "pruner", policy)
+
+	h.Secrets.Seed(map[string]string{"att_s3": credentialDocument(scoped)})
+	inst.Backup.Targets = []domain.BackupTargetConfig{
+		{URL: "s3://" + bucket + "/", Credentials: "att_s3", PrefixOnly: true},
+	}
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+
+	rootRef, err := ports.TargetURL("s3://" + bucket + "/")
+	require.NoError(t, err)
+	rootRef = rootRef.WithCredentials(root)
+	neighbour := own + "2/op_00000000000000000000000001.json"
+	require.NoError(t, s3.New().PutObject(ctx, rootRef, neighbour, []byte("{}")))
+
+	applyOnce(t, h)
+	applyOnce(t, h)
+	setBound(t, h, 1)
+	warned := messages(h, events.LevelWarn)
+	applyOnce(t, h)
+	assert.Empty(t, containing(*warned, "retention.attestations_remote"), "the store refused a delete the policy grants")
+
+	filed := filedNames(t, h)
+	require.Len(t, filed, 3)
+	keys := listBucket(t, root, rootRef)
+	assert.Contains(t, keys, neighbour, "a neighbour's statement was removed")
+	assert.ElementsMatch(t, pairs(filed[2]), underPrefix(keys, own))
+
+	check := retainedCheck(t, h)
+	assert.Equal(t, string(events.CheckOK), check.Status, "%s: %s", check.Message, check.Remedy)
+}
+
 // No listing is capped (decision 13), and S3 returns at most 1,000 keys a
 // page: a prefix holding more comes back whole.
 func TestAnS3ListingPastOnePageIsWhole(t *testing.T) {
