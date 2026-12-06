@@ -744,12 +744,6 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// while the restore has stopped nothing, as a fresh one is, and
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
-			// Its check-space done, a resume skips it, and space can go
-			// while a restore waits: asked again while nothing is stopped,
-			// not found missing by the data step with the services down.
-			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
-				return Result{}, err
-			}
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
 				_, declared := rel.Manifest.Operation(domain.OpRestore)
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
@@ -803,6 +797,17 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		}
 		if prior != nil {
 			if err := d.refuseStaleRestore(ctx, *prior, current, inst.ID); err != nil {
+				return err
+			}
+		}
+		// Its check-space done, a resume skips it, and space can go while a
+		// restore waits: asked again while nothing is stopped, not found
+		// missing by the data step with the services down. Under the lock,
+		// since the check sweeps what a killed restore staged, and before
+		// it that could be the staging of a restore still running (RFC 0081
+		// decision 36). Not in a dry run, which runs no step's check either.
+		if prior != nil && stoppedNothing(*prior) && !opts.DryRun {
+			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
 				return err
 			}
 		}

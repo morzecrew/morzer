@@ -680,3 +680,37 @@ func backupIDs(t *testing.T, h *harness) []string {
 	}
 	return ids
 }
+
+// The check a resume makes again sweeps what a killed restore staged, so it
+// runs under the deployment lock: before the lock, a resume started while
+// another restore runs would remove that restore's staging and only then be
+// refused (RFC 0081 decision 36).
+func TestAResumeChecksTheSpaceOnlyOnceItHoldsTheLock(t *testing.T) {
+	ctx := context.Background()
+	h, inst, ref := restoreHarness(t)
+	var steps []domain.StepRecord
+	for _, id := range []string{"verify-backup", "check-compatibility", "check-space"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepSucceeded})
+	}
+	for _, id := range []string{"stop-services", "restore-volumes", "restore-data", "reapply-release", "smoke-test"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending})
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": ref.ID}, Steps: steps,
+	}))
+	// The check reached at all is the failure: it is what sweeps.
+	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(nil, "injected: the check ran")
+	release, err := h.Locker.Acquire(ctx, "deployment", ports.LockOptions{
+		Owner: ports.LockOwner{PID: 4321, Type: "restore"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = release() })
+
+	_, err = resumeRestore(h, inst)
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "injected: the check ran",
+		"the resume swept the staging of an operation holding the lock")
+}
