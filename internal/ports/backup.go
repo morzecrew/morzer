@@ -247,7 +247,7 @@ func (m BackupManifest) CheckVolumeRecords() error {
 
 // CheckStorage refuses a manifest that records a component the way no manager
 // writes one (RFC 0081 decision 2): a compression outside the closed set,
-// compression without encryption, or compression with no logical size or one
+// compression outside age encryption, or compression with no logical size or one
 // no restore can bound. include selects the components the caller reads, as
 // the filter verifyComponents takes does; nil reads them all, which is what
 // `backup verify`, and so the step before every restore, asks for.
@@ -266,9 +266,12 @@ func (m BackupManifest) CheckStorage(include func(Component) bool) error {
 		case c.Compression != CompressionZstd:
 			problem = fmt.Sprintf("records %s compressed as %q, which this manager does not read",
 				c.Path, c.Compression)
-		case c.Encryption == EncryptionNone:
-			problem = fmt.Sprintf("records %s as compressed but not encrypted, and a manager "+
-				"only ever compresses inside encryption", c.Path)
+		// Not only "none": stage reads age alone and skips any other value,
+		// so a compressed record under an encryption it does not know would
+		// restore as though the component were not in the backup.
+		case c.Encryption != EncryptionAge:
+			problem = fmt.Sprintf("records %s as compressed but not encrypted with age, and a "+
+				"manager only ever compresses inside age", c.Path)
 		case c.LogicalSize == nil:
 			problem = fmt.Sprintf("records %s as compressed with no logical_size", c.Path)
 		case *c.LogicalSize < 0 || *c.LogicalSize == math.MaxInt64:

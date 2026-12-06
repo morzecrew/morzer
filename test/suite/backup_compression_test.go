@@ -554,7 +554,13 @@ func TestARecordThisManagerCannotReadIsRefusedByName(t *testing.T) {
 		},
 		"zstd on an unencrypted record": {
 			edit: func(c *ports.ComponentRecord) { c.Encryption = ports.EncryptionNone },
-			want: "not encrypted",
+			want: "not encrypted with age",
+		},
+		// age is the only encryption a manager compresses inside; a value
+		// it does not know is not staged at all, so it must not pass either.
+		"zstd inside an encryption this manager does not know": {
+			edit: func(c *ports.ComponentRecord) { c.Encryption = "rot13" },
+			want: "not encrypted with age",
 		},
 		"zstd without a logical size": {
 			edit: func(c *ports.ComponentRecord) { c.LogicalSize = nil },
