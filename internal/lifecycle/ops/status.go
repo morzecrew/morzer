@@ -241,14 +241,20 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 		out.LockHeldBy = &owner
 	}
 
-	if rec, ok, err := d.State.LastOperation(ctx); err == nil && ok {
-		out.LastOperation = &rec
+	// One read of the journal for all status shows from it: the file is
+	// never compacted, so each read costs more the longer the machine has
+	// run (#573). One that cannot be read shows none of it, as before.
+	recs, err := d.State.Operations(ctx, ports.Filter{})
+	if err != nil {
+		recs = nil
 	}
-	if unfinished, err := d.State.UnfinishedOperations(ctx); err == nil {
-		for _, rec := range unfinished {
-			if rec.Status.NeedsAttention() {
-				out.NeedsAttention = append(out.NeedsAttention, rec)
-			}
+	if len(recs) > 0 {
+		last := recs[0]
+		out.LastOperation = &last
+	}
+	for _, rec := range recs {
+		if rec.Status.NeedsAttention() {
+			out.NeedsAttention = append(out.NeedsAttention, rec)
 		}
 	}
 
@@ -262,7 +268,7 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 			// Not asked before the first apply: the runtime has no rendered
 			// project to describe, and "cannot read service status" was all an
 			// operator who had just run `init` got back.
-			if d.neverApplied(ctx) {
+			if neverAppliedIn(recs) {
 				out.Next = fmt.Sprintf("`morzer --product %[1]s apply --dry-run` shows what would happen, "+
 					"`morzer --product %[1]s apply` starts it", inst.Product)
 			} else {
@@ -296,7 +302,12 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 // or unreadable journal is not that answer, so the runtime is asked as before.
 func (d *Deps) neverApplied(ctx context.Context) bool {
 	recs, err := d.State.Operations(ctx, ports.Filter{})
-	if err != nil || len(recs) == 0 {
+	return err == nil && neverAppliedIn(recs)
+}
+
+// neverAppliedIn is neverApplied for a journal already read.
+func neverAppliedIn(recs []domain.OperationRecord) bool {
+	if len(recs) == 0 {
 		return false
 	}
 	for _, rec := range recs {

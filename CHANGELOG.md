@@ -126,6 +126,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the limit cannot hold is refused before any of its directories is made. An
   image's layers list their directories, and a release archive implies only
   the few its files sit in, so neither comes near either limit (#577).
+
+- A command that reads the operation journal holds one record per operation
+  rather than every line, and `status`, the metrics export and the fleet row
+  read it once rather than two or three times. An operation writes about a
+  dozen lines and the journal is never compacted, so every command took more
+  memory the longer the machine had run: on a journal of 3000 five-step
+  operations, `status` peaked at 129 MiB in 706 ms, and now at 46 MiB in
+  250 ms. Each read still parses every line, so its time grows with the
+  journal (#573).
   
 - `config list` reports values recorded for parameters the release no longer
   declares even when the release declares none at all. It printed only that
