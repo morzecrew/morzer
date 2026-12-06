@@ -1194,8 +1194,14 @@ func (e *Engine) resolve(ref ports.BackupRef) (string, error) {
 // runtime's variables, and the operation's own, named by suffix and added to
 // the runtime's rather than put in their place. Replacing them is how neither
 // hook was ever told `<PRODUCT>_COMPOSE_PROJECT`. The operation's take the
-// release's prefix, as every other variable does (#298), not the
-// installation's.
+// release's prefix, as every other variable does (#298).
+//
+// And the installation's, deprecated, when it differs: managers to 0.22.0
+// named them after the installation, so a hook written then for one `init
+// --product` named otherwise reads them there. Only where the ABI leaves the
+// name free: a release `demo-backup` installed as `demo` has its own
+// DEMO_BACKUP_RELEASE_VERSION, which a restore's would replace with the
+// backup's.
 func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, own map[string]string) ports.HookEnv {
 	env := ports.HookEnv{
 		Product:        e.installation.Product,
@@ -1217,6 +1223,14 @@ func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, own map[string
 	}
 	for suffix, value := range own {
 		env.Extra[env.Var(suffix)] = value
+	}
+	if old := (ports.HookEnv{Product: e.installation.Product}); old.Prefix() != env.Prefix() {
+		taken := ports.HookEnvVars(env)
+		for suffix, value := range own {
+			if _, ok := taken[old.Var(suffix)]; !ok {
+				env.Extra[old.Var(suffix)] = value
+			}
+		}
 	}
 	return env
 }
