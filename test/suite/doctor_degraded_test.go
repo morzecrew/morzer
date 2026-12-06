@@ -464,6 +464,19 @@ func TestDoctorReservesWhatAManifestCannotSayAsMuchAsItCould(t *testing.T) {
 			free: 1200 * mib,
 			next: 1600 * mib,
 		},
+		// A manifest that names no component still has its stored bytes, and
+		// a capture of the same data needs at least those.
+		"a manifest that names no component": {
+			seed: func(h *harness) {
+				seedManifests(t, h, 1, []ports.ComponentRecord{})
+				fake, ok := h.Deps.Backup.(backupsOfSize)
+				require.True(t, ok)
+				fake.refs[0].Size = 600 * mib
+				h.Deps.Backup = fake
+			},
+			free: 500 * mib,
+			next: 600 * mib,
+		},
 		"logical sizes whose sum overflows": {
 			seed: func(h *harness) {
 				seedManifests(t, h, 1, []ports.ComponentRecord{

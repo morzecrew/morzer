@@ -2899,8 +2899,14 @@ func (d *Deps) checkBackupGrowth(inst domain.Installation, rel domain.Release) p
 // A record counts at its logical size when it is compressed and at its stored
 // size otherwise, which is all a backup from before schema 5 has to offer, or
 // when the logical size is below zero, which no capture wrote. Summed
-// saturating, like the figures beside it. A manifest that no longer reads
-// stands in at its stored size for both, which errs towards the warning.
+// saturating, like the figures beside it.
+//
+// Never less than the backup's stored size, which is what this check compared
+// before compression and what a manifest naming fewer components than its
+// directory holds would otherwise talk it out of. `List` offers only backups
+// whose manifest reads, so one that no longer reads went in between; its
+// stored size stands in for both figures then, the most it can say, and for a
+// compressed backup less than the capture would reserve.
 func (d *Deps) captureReservation(ctx context.Context, b ports.BackupRef) int64 {
 	add := func(a, b int64) int64 {
 		if a > math.MaxInt64-b {
@@ -2921,7 +2927,7 @@ func (d *Deps) captureReservation(ctx context.Context, b ports.BackupRef) int64 
 		total = add(total, size)
 		largest = max(largest, size)
 	}
-	return add(total, largest)
+	return max(add(total, largest), b.Size)
 }
 
 // checkStagedInputs names the copies of task inputs a killed task left behind
