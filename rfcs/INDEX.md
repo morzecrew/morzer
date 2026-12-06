@@ -18,7 +18,7 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only 0074's P1, **0076–0078**, **0080**, **0082** and 0079's spikes have
+only 0074's P1, **0076–0078**, **0080** and 0079's spikes have
 work anybody can pick up: each is ruled, though not scheduled for a release.
 0071 waits for a release ready to
 declare its mark, and the rest of 0074 waits on its P1, on RFC 0080's values
@@ -73,11 +73,6 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-05 for #528 and ruled the same day, decisions 1–7 as
   leaned. Not scheduled. P1, the values, can start, and RFC 0074's P2 waits
   for it. P2, files per platform, needs nothing else.
-- **[0082 — Pruning the attestations a machine pushes to its backup targets](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md).**
-  📝 Proposed 2026-12-05 for #567 and ruled the same day, decisions 5, 9, 12,
-  14 and 16 as leaned; decision 18 waits for spike S1. Not scheduled. P1, the
-  layout and both readings, can start; P2, the remote bound, needs P1, and
-  P3, the fleet row, needs P2.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
@@ -201,7 +196,7 @@ number in the filename in sync.
 | [0079](0079-windows-as-a-host-for-an-installation.md) | Windows as a host for an installation | 📝 Draft | Making Windows a host morzer builds for and runs on as an elevated manager, with POSIX primitives replaced, secrets under BitLocker and Task Scheduler as supervisor, for RFC 0074's SCM runtime. |
 | [0080](0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform.md) | Values a release reads about its host and runtime, and files per platform | 📝 Draft | Letting a release read its host's platform and architecture in templates, Compose files and hooks, and its runtime in templates and hooks, and leave a file out on a platform. |
 | [0081](0081-backup-components-compressed-before-they-are-encrypted.md) | Backup components compressed before they are encrypted | ✅ Complete | Compressing each backup component before it is encrypted, so a backup costs what its contents compress to, and what a restore bounds when it inflates a component somebody else wrote. |
-| [0082](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md) | Pruning the attestations a machine pushes to its backup targets | 📝 Draft | Bounding the statements a machine pushes to its backup targets: a prefix per installation so it can tell and delete its own, a count it sets, and which side decides what is missing. |
+| [0082](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md) | Pruning the attestations a machine pushes to its backup targets | ✅ Complete | Bounding the statements a machine pushes to its backup targets: a prefix per installation so it can tell and delete its own, a count it sets, and which side decides what is missing. |
 | [0083](0083-a-redesigned-console-that-bare-morzer-opens.md) | A redesigned console that bare morzer opens | 📝 Draft | Make the operator console the front door: bare `morzer` opens it on a terminal, rebuilt on Bubble Tea v2 with working focus and scrolling, an actions palette and a first-run setup through `init`. |
 
 ## Status legend

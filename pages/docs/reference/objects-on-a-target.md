@@ -180,8 +180,10 @@ user holding exactly those on RustFS pushes, lists, verifies, fetches and
 removes its backups, and cannot list the root. So are `List` and
 `Attestations`: a machine holding exactly those pushes each statement under its
 prefix, `attest push` and `doctor` read them there, and it can neither list
-`attestations/` nor write a statement outside its prefix. Neither whole policy has been
-measured as written against AWS. Read them as the grants each command's
+`attestations/` nor write a statement outside its prefix. With the same two,
+the prune `retention.attestations_remote` asks for removes the statements past
+the bound under its prefix, unrefused, and leaves a neighbour's prefix alone.
+Neither whole policy has been measured as written against AWS. Read them as the grants each command's
 requests need, and try one against your store before you rely on it.
 
 ### The machine
