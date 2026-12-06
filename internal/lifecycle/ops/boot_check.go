@@ -74,15 +74,24 @@ func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installatio
 // shutdown (#611). They are stopped as `stop` stops them, with no stop
 // recorded, since a hold is not an operator's and its remedies bring them
 // back. A dry run, and an operator's refusal, take nothing down (RFC 0075 row
-// 64). Unlocked when the check before the lock refuses, which at boot is safe:
-// every timer service of the manager's is ordered after the boot job.
-func (d *Deps) refuseHeldAtApply(ctx context.Context, inst domain.Installation, rel domain.Release, opts Options) error {
+// 64). The take-down is made under the deployment lock, locked saying whether
+// the caller holds it, and only once the hold has been asked again there: an
+// operator who reset the step and ran `apply` while this waited has brought
+// the services up, and they stay up (row 69).
+func (d *Deps) refuseHeldAtApply(ctx context.Context, inst domain.Installation, rel domain.Release, opts Options, locked bool) error {
 	err := d.refuseHeldByBootStep(ctx, inst, rel, opts.Startup)
 	// Exit 12 is the boot job's refusal for a failed step alone: an
 	// operator's is a precondition, and so is a step still running, which
 	// may yet succeed (row 63).
 	if err == nil || opts.DryRun || domain.ExitCode(err) != domain.ExitManualIntervention {
 		return err
+	}
+	if !locked {
+		// A hold released meanwhile returns nil, and the boot job goes
+		// on to bring the services up.
+		return d.withLock(ctx, d.newOpID(), domain.OpTypeApply, opts, func(ctx context.Context) error {
+			return d.refuseHeldAtApply(ctx, inst, rel, opts, true)
+		})
 	}
 	held := domain.AsError(err)
 	cfg, stopErr := d.runtimeConfig(rel, inst, nil)

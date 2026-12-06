@@ -197,6 +197,26 @@ func TestAHoldFoundUnderTheLockAtBootTakesTheServicesDown(t *testing.T) {
 	assert.Empty(t, runningServices(h), "services still ran after the hold found under the lock")
 }
 
+// An operator's recovery that lands while the boot job waits for the lock is
+// never undone: the take-down is made under the lock, once the hold has been
+// asked again, so a hold released meanwhile takes nothing down and the boot
+// job brings the services up (RFC 0075 row 69).
+func TestAHoldReleasedWhileTheBootJobWaitsTakesNothingDown(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+	h.Locker.BeforeAcquire = func() {
+		h.Locker.BeforeAcquire = nil
+		resetFailed(h, "demo.boot-modules.service")
+	}
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true})
+	require.NoError(t, err, "the boot job refused a hold released while it waited for the lock")
+	assert.Empty(t, h.Runtime.CallsMatching("Stop"), "the boot job took down services an operator's recovery brought up")
+	assert.NotEmpty(t, runningServices(h), "no service runs after the hold was released")
+}
+
 // An operator's apply and start refuse while the unit is failed, naming both
 // remedies, and go ahead once it is not: restarted, or reset to go on without
 // the step at this boot.
