@@ -103,10 +103,11 @@ is yours. `morzer ls` says which you are looking at: each row carries
 - **Hooks run as you**, with your permissions and nobody else's.
 - **A release's boot steps are refused.** A [boot
   step](../reference/manifest.md#boot) runs as root under the system's systemd,
-  before the network or the services, and your manager starts after both. So
-  `init`, `apply`, `update`, `rollback` and a profile change refuse a release
-  whose steps your profiles would install, naming them. Choose profiles
-  without them, or install the release as a system installation.
+  before the network or the services, and your own manager has no order
+  against either. So `init`, `apply`, `update`, `rollback` and a profile
+  change refuse a release whose steps your profiles would install, naming
+  them. Choose profiles without them, or install the release as a system
+  installation.
 - **Secrets reach the bundle** through `<PRODUCT>_SECRETS_DIR`, as they do in
   any installation (see [Variables](../reference/variables.md)), so a bundle
   that names no `/run` path runs unchanged. A secret that declares an

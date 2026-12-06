@@ -263,7 +263,7 @@ func (d *Deps) refuseUnrunnableBootSteps(rel domain.Release, selection []string)
 		return domain.IncompatibleError(nil, "release %s runs the boot steps %s under this selection, "+
 			"and a user installation cannot run them", rel.Version(), strings.Join(names, ", ")).
 			WithHint("a boot step runs as root under the system's systemd, before the network or the services; " +
-				"a user's own manager starts after both. Choose profiles without them, or install the release " +
+				"a user's own manager has no order against either. Choose profiles without them, or install the release " +
 				"as a system installation")
 	}
 	if len(hold) > 0 {
