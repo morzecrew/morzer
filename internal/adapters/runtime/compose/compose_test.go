@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -1162,4 +1165,71 @@ func TestValidateUndoesComposesDollarEscaping(t *testing.T) {
 	assert.Equal(t, sha256.Sum256([]byte("a$b $$c")), got["PW"].Digest)
 	assert.Equal(t, sha256.Sum256([]byte("p$q")), got["LIT"].Digest)
 	assert.Contains(t, string(rendered.Config), "sha256:"+got["PW"].Fingerprint())
+}
+
+// An env file lives on tmpfs, so after a reboot it is gone until an apply
+// renders it again (RFC 0064). A command that acts on containers that already
+// exist needs none of its values, and an older Compose may still load the
+// file and fail on it (#616): those commands name the null device in its
+// place. A command that creates a container keeps the path, so a missing
+// file fails it rather than starting a service without its secrets.
+func TestOnlyCommandsOnExistingContainersReplaceAMissingEnvFile(t *testing.T) {
+	present := filepath.Join(t.TempDir(), "api.env")
+	if err := os.WriteFile(present, nil, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "web.env")
+	c := cfg()
+	c.Env["DEMO_ENV_FILE_WEB"] = missing
+	c.Env["DEMO_ENV_FILE_API"] = present
+	c.EnvFiles = map[string]string{"web": missing, "api": present}
+
+	r, runner := newRuntime()
+	runner.OnOutput("ps", "[]")
+	ctx := context.Background()
+	steps := []struct {
+		name string
+		call func() error
+		null bool
+	}{
+		{"stop", func() error { return r.Stop(ctx, c, nil, time.Second) }, true},
+		{"down", func() error { return r.Down(ctx, c, ports.DownOptions{}) }, true},
+		{"start", func() error { return r.Start(ctx, c, nil) }, true},
+		{"restart", func() error { return r.Restart(ctx, c, []string{"web"}) }, true},
+		{"ps", func() error { _, err := r.Status(ctx, c); return err }, true},
+		{"exec", func() error { _, err := r.Exec(ctx, c, "web", []string{"true"}); return err }, true},
+		{"up", func() error { return r.Up(ctx, c, ports.UpOptions{}) }, false},
+	}
+	for i, step := range steps {
+		if err := step.call(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		calls := runner.Calls()
+		env := calls[len(calls)-1].Env
+		if !slices.Contains(calls[len(calls)-1].Argv, step.name) {
+			t.Fatalf("step %d ran %v, not %s", i, calls[len(calls)-1].Argv, step.name)
+		}
+		want := missing
+		if step.null {
+			want = os.DevNull
+		}
+		if got := lookup(env, "DEMO_ENV_FILE_WEB"); got != want {
+			t.Errorf("%s: the missing env file reached compose as %q, want %q", step.name, got, want)
+		}
+		if got := lookup(env, "DEMO_ENV_FILE_API"); got != present {
+			t.Errorf("%s: an env file on disk reached compose as %q", step.name, got)
+		}
+	}
+	if c.Env["DEMO_ENV_FILE_WEB"] != missing {
+		t.Error("the caller's configuration was changed")
+	}
+}
+
+func lookup(env []string, name string) string {
+	for _, kv := range env {
+		if value, ok := strings.CutPrefix(kv, name+"="); ok {
+			return value
+		}
+	}
+	return ""
 }

@@ -49,6 +49,14 @@ whose authority reads 7 does not write.
   <installation>.service`, which brings the services up and clears the boot
   job's failure, where `morzer apply` left it failed (#611).
 
+- Under Compose, what acts on containers that already exist no longer needs
+  a service's env file, which is gone after a reboot until an apply renders
+  it: `morzer stop`, `status`, `logs` and `exec`, `installation remove`,
+  restore's take-down and the boot job's hold. Compose 5.7 ignores a missing
+  file for these commands; an older Compose may load it and fail, so each
+  missing one is now passed as `/dev/null`. Creating a container still fails
+  on a missing file, so a service never starts without its secrets (#616).
+
 - Removing a unit, by `installation remove` or by any change that takes one
   away, no longer leaves one that had failed loaded as `not-found failed` until
   the next reboot. One systemd will not reset is named, with the command that

@@ -15,7 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -120,6 +122,34 @@ func (r *Runtime) command(cfg ports.RuntimeConfig, timeout time.Duration, argv .
 		OnLine:        r.onLine,
 		CaptureOutput: true,
 	}
+}
+
+// existing is cfg for a command that acts on containers that already exist:
+// stop, down, start, restart, ps, logs and exec. None of them needs an env
+// file's values, which a container has had since it was created, but an
+// older Compose may still load the file and fail when it is missing (#616).
+// An env file lives on tmpfs (RFC 0064), so after a reboot it is gone until
+// an apply renders it again; each missing one is named as the null device
+// instead. Up and run keep the path: a container they created without its
+// file would start without its secrets, so they fail instead.
+func existing(cfg ports.RuntimeConfig) ports.RuntimeConfig {
+	missing := map[string]bool{}
+	for _, path := range cfg.EnvFiles {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			missing[path] = true
+		}
+	}
+	if len(missing) == 0 {
+		return cfg
+	}
+	env := maps.Clone(cfg.Env)
+	for name, value := range env {
+		if missing[value] {
+			env[name] = os.DevNull
+		}
+	}
+	cfg.Env = env
+	return cfg
 }
 
 // Name is the key a manifest declares this runtime under.
@@ -627,6 +657,7 @@ func (r *Runtime) up(ctx context.Context, cfg ports.RuntimeConfig, timeout time.
 // sets it on its own, because a compensation that deletes application data
 // would be worse than the failure it is undoing.
 func (r *Runtime) Down(ctx context.Context, cfg ports.RuntimeConfig, opts ports.DownOptions) error {
+	cfg = existing(cfg)
 	argv := r.args(cfg, "down")
 	if opts.Volumes {
 		argv = append(argv, "--volumes")
@@ -645,6 +676,7 @@ func (r *Runtime) Down(ctx context.Context, cfg ports.RuntimeConfig, opts ports.
 }
 
 func (r *Runtime) Restart(ctx context.Context, cfg ports.RuntimeConfig, services []string) error {
+	cfg = existing(cfg)
 	argv := append(r.args(cfg, "restart"), services...)
 	if _, err := r.runner.Run(ctx, r.command(cfg, 10*time.Minute, argv...)); err != nil {
 		return wrapExit(err, "cannot restart services", "")
@@ -657,6 +689,7 @@ func (r *Runtime) Restart(ctx context.Context, cfg ports.RuntimeConfig, services
 // `compose stop` rather than `compose down`: down removes containers and
 // networks, and the caller here means to put back exactly what it took away.
 func (r *Runtime) Stop(ctx context.Context, cfg ports.RuntimeConfig, services []string, timeout time.Duration) error {
+	cfg = existing(cfg)
 	argv := r.args(cfg, "stop")
 	if timeout > 0 {
 		// Rounded up, never down to zero. Compose takes whole seconds,
@@ -692,6 +725,7 @@ func (r *Runtime) Stop(ctx context.Context, cfg ports.RuntimeConfig, services []
 // drifted. Resuming a stack after a backup must not be the thing that applies a
 // change nobody asked for.
 func (r *Runtime) Start(ctx context.Context, cfg ports.RuntimeConfig, services []string) error {
+	cfg = existing(cfg)
 	argv := append(r.args(cfg, "start"), services...)
 	if _, err := r.runner.Run(ctx, r.command(cfg, 15*time.Minute, argv...)); err != nil {
 		return wrapExit(err, "cannot start services",
@@ -889,6 +923,7 @@ func (r *Runtime) configServices(ctx context.Context, cfg ports.RuntimeConfig, n
 }
 
 func (r *Runtime) Exec(ctx context.Context, cfg ports.RuntimeConfig, service string, argv []string) (ports.ExitResult, error) {
+	cfg = existing(cfg)
 	full := append(r.args(cfg, "exec", "--no-TTY", service), argv...)
 
 	cmd, tail := withOutputTail(r.command(cfg, 5*time.Minute, full...))
@@ -979,6 +1014,7 @@ type psEntry struct {
 
 // Status reports the state of every service.
 func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceState, error) {
+	cfg = existing(cfg)
 	argv := r.args(cfg, "ps", "--all", "--format", "json")
 	cmd := r.command(cfg, 60*time.Second, argv...)
 	cmd.OnLine = nil
@@ -1086,6 +1122,7 @@ func normaliseHealth(s string) ports.ServiceHealth {
 // caller wants a live stream it closes itself, and the runner's model is
 // run-to-completion.
 func (r *Runtime) Logs(ctx context.Context, cfg ports.RuntimeConfig, opts ports.LogOptions) (io.ReadCloser, error) {
+	cfg = existing(cfg)
 	argv := r.args(cfg, "logs", "--no-color")
 	if opts.Timestamps {
 		argv = append(argv, "--timestamps")
