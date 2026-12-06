@@ -289,8 +289,8 @@ A manager of 0.22.0 or older pushed each statement directly below
 statement there counts as on the target when this machine holds one of the same
 name, so an upgrade sends nothing again. A prefix-only target is read only under
 the installation's prefix: after an upgrade, run `morzer attest push` once to
-copy there the statements this machine holds. The flat copies are never moved
-or removed.
+copy there the statements this machine holds. No command moves or removes the
+flat copies.
 
 !!! warning "A failed push does not fail the operation — the opposite of a backup"
 

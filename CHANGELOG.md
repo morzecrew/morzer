@@ -31,8 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read only under the installation's prefix: add
   `attestations/<product>/<installation-id>` to its credential's `List`, then run
   `morzer attest push` once to copy the statements the machine holds under it.
-  Until then `doctor` reports them as not pushed and names the line to add. No
-  manager moves or removes the flat copies (RFC 0082, #567).
+  Until then `doctor` warns, and names the line to add when the listing is
+  refused. Nothing is moved or removed from a target (RFC 0082, #567).
 
 - **A machine writes its fleet row in the schema its authority reads.** `state
   publish` states in each document the newest fleet row schema its manager

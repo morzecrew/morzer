@@ -132,9 +132,11 @@ the units would go on running the old one. `doctor`'s remedy and
   [the machine's policy](../reference/objects-on-a-target.md#the-machine)
   does, then run `morzer attest push` once; until then `doctor` reports the
   statements as not pushed. The flat copies stay, and no manager removes
-  them. Before removing them with the store's own tools, note that a
-  statement a machine no longer holds, because `retention.attestations`
-  removed it there, has its only copy among them.
+  them. They are the objects directly below `attestations/`; everything one
+  level deeper is an installation's prefix. Before removing them with the
+  store's own tools, note that a statement a machine no longer holds, because
+  `retention.attestations` removed it there, has its only copy among them,
+  and run `morzer attest push` on each machine afterwards.
 - **A machine that follows an authority keeps its fleet row readable.** It
   writes the row in the schema the authority's documents say it reads, until
   the row needs a newer one. Update the authority's manager first all the

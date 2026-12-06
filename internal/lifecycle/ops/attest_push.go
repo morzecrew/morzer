@@ -368,8 +368,8 @@ func (d *Deps) attestationPushState(
 			// one and its signature in the other is missing: a reader
 			// of either could not check it. A flat key is looked up
 			// only by the name of a statement this machine holds,
-			// which is what proves it this installation's (decision
-			// 3); on a prefix-only target the listing holds none.
+			// decision 3's local half, which proves it this
+			// installation's; on a prefix-only target none is listed.
 			name := filepath.Base(file)
 			whole := func(key string) bool { return there[key] && (!signed[file] || there[key+minisigExt]) }
 			if !whole(objectKeyFor(prefix, file)) && !whole(objectKeyFor(domain.AttestationsPrefix, file)) {
