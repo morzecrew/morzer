@@ -4918,17 +4918,24 @@ say the initrd brings up the network.</p>
 <h3 id="holding-the-services">Holding the services<a class="headerlink" href="#holding-the-services" title="Permanent link">&para;</a></h3>
 <p>A <code>before-services</code> step with <code>on_failure: hold-services</code> keeps the
 installation's services down while it has failed at this boot. The boot job
-exits <code>12</code> naming the step, and systemd does not start it again. An operator's
-<code>apply</code>, <code>start</code> or <code>restart</code>, an <code>update</code> and a <code>rollback</code> refuse while the
-step's unit is failed.
+stops the services and exits <code>12</code> naming the step, and systemd does not start
+it again. It stops them because the engine may already have started some: a
+service it restarts on its own, as it does one with <code>restart: unless-stopped</code>,
+starts with the engine, before the step runs, and runs until the boot job
+stops it. A service with <code>restart: on-failure</code> starts with the engine only
+when it last exited with an error, and one with no restart policy is never
+started before the step. The boot job records no stop, so <code>apply</code> is not refused for one. An
+operator's <code>apply</code>, <code>start</code> or <code>restart</code>, an <code>update</code> and a <code>rollback</code> refuse
+while the step's unit is failed.
 The remedies are the step's own:</p>
 <ul>
-<li><code>systemctl restart &lt;unit&gt;</code> runs the step again, and <code>apply</code> then brings the
-  services up;</li>
+<li><code>systemctl restart &lt;unit&gt;</code> runs the step again;</li>
 <li><code>systemctl reset-failed &lt;unit&gt;</code> goes on without the step at this boot, which
   is how a broken step's fixed release is installed: the update that fixes it
   refuses until the unit is reset.</li>
 </ul>
+<p>Then <code>systemctl restart &lt;installation&gt;.service</code> runs the boot job again, which
+brings the services up and clears its own failure.</p>
 <p>A step that has not run, as one an update just added has not, holds nothing.
 Nothing unattended resets a failed step. <code>morzer doctor</code> fails while a step
 holds the services.</p>

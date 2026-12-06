@@ -2984,13 +2984,30 @@ run that did nothing, too.</p>
 services must not start, such as one preparing a device they bind. While it has
 failed at this boot, the boot job does not bring the services up, and neither
 does an operator's <code>apply</code>. Its unit is the operator's way out: <code>systemctl
-restart</code> runs it again, <code>systemctl reset-failed</code> goes on without it. Say in
+restart</code> runs it again, <code>systemctl reset-failed</code> goes on without it, and
+<code>systemctl restart &lt;installation&gt;.service</code> then brings the services up. Say in
 your own docs which of the two is safe for your product.</p>
+<p>The engine starts a service it restarts on its own, as it does one with
+<code>restart: unless-stopped</code>, when the engine starts, which is before the step
+runs. The boot job stops such a service when it finds the step failed, so it
+runs for that moment. A service that must never run without the step needs no
+restart policy at all.</p>
 <h3 id="what-a-kill-switch-does-not-stop">What a kill switch does not stop<a class="headerlink" href="#what-a-kill-switch-does-not-stop" title="Permanent link">&para;</a></h3>
 <p>A firewall rule in an nftables <code>output</code> chain does not stop DHCP or ARP: both
 leave through packet sockets, which bypass the inet hooks. A step that must stop
 them needs a <code>netdev</code> egress hook. What your rules are is yours; the manager
 runs the command at the right moment and knows nothing about what it does.</p>
+<p>systemd-networkd deletes routing policy rules it did not configure when it
+starts, since <code>ManageForeignRoutingPolicyRules=</code> defaults to <code>yes</code>
+(<code>networkd.conf(5)</code>), so <code>ip rule</code>s a <code>before-network</code> step adds are gone once
+the network is up. A drop-in keeps them:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># /etc/systemd/networkd.conf.d/50-keep-foreign-rules.conf</span>
+<span class="k">[Network]</span>
+<span class="na">ManageForeignRoutingPolicyRules</span><span class="o">=</span><span class="s">no</span>
+</code></pre></div>
+<p>NetworkManager leaves them alone, and an nftables table is not touched by
+either. Writing the drop-in changes the host for every rule on it, so your
+docs or your step's <code>undo</code> say what happens to it when the step goes.</p>
 <h3 id="the-gap-before-network-cannot-close">The gap before-network cannot close<a class="headerlink" href="#the-gap-before-network-cannot-close" title="Permanent link">&para;</a></h3>
 <p><code>before-network</code> runs before the host's own network stack configures an
 interface: systemd-networkd and NetworkManager wait for it. It cannot run
@@ -2998,8 +3015,15 @@ before the initrd, and an interface the initrd brings up is already up when the
 step starts. Ubuntu 26.04's cloud images do this by default; Ubuntu ships an
 opt-out that is not linked by default:</p>
 <div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>ln<span class="w"> </span>-s<span class="w"> </span>/usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf<span class="w"> </span>/etc/dracut.conf.d/
-sudo<span class="w"> </span>dracut<span class="w"> </span>-f
+sudo<span class="w"> </span>dracut<span class="w"> </span>-f<span class="w"> </span>--no-hostonly
 </code></pre></div>
+<p><code>--no-hostonly</code> keeps the initrd generic, as Ubuntu ships it. A plain <code>dracut
+-f</code> rebuilds it for this host alone, without the modules for LVM, encrypted
+disks, software RAID, multipath or iSCSI.</p>
+<p>dracut then prints three <code>dracut[E]</code> lines, for <code>dyn-netconf</code>, <code>network</code> and
+<code>iscsi</code>, each depending on a network module the drop-in leaves out. They are
+expected: dracut exits 0, and the initrd drops only the network modules and
+iSCSI, which needs them. LVM, encrypted disks and software RAID stay.</p>
 <p>Fedora brings the network up in the initrd only when asked, with <code>rd.neednet</code>.
 A host booted from the network needs it, and there a <code>before-network</code> step
 cannot be first.</p>

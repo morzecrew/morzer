@@ -2573,10 +2573,13 @@ not spin. The failed operation keeps surfacing in <code>status</code> and <code>
 operator clears it with <code>morzer status --clear-intervention</code>.</p>
 <p>The boot job also exits 12 when a <a href="../manifest/#holding-the-services">boot step</a>
 that holds the services failed at this boot, so that it does not spin either.
-morzer changes nothing and records nothing, though the step may have changed the
-host before it failed and its <code>undo</code>, if it has one, may have failed too. The
-step's own unit is what to look at, and <code>systemctl restart</code> or <code>systemctl
-reset-failed</code> on it is the remedy.</p>
+morzer stops the services the engine has started and records nothing, though the
+step may have changed the host before it failed and its <code>undo</code>, if it has one,
+may have failed too. If the services cannot be stopped, it still exits 12 and
+says so. The step's own unit is what to look at, and <code>systemctl restart</code> or
+<code>systemctl reset-failed</code> on it is the remedy; <code>systemctl restart
+&lt;installation&gt;.service</code> then brings the services up and clears the boot job's
+failure, unless <code>morzer stop</code> stopped the installation, which keeps them down.</p>
 <p>Steps declare this explicitly rather than having it inferred from the absence of
 a compensator. Most steps without one are simply read-only, and inferring would
 flag every failed health check for human acknowledgement — which trains people
