@@ -148,3 +148,26 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 		assert.Contains(t, render(domain.Manifest{Metadata: base}), "none declared")
 	})
 }
+
+// `release show` lists a release's boot steps in its order, with each stage and
+// what its failure does, before any of them lands (RFC 0075 decision 35).
+func TestReleaseShowListsTheBootSteps(t *testing.T) {
+	var b bytes.Buffer
+	require.NoError(t, ui.Render(&b, ui.ModePlain, nil, views.Release{
+		Manifest: domain.Manifest{
+			Metadata: domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.2.0")},
+			Runtimes: domain.Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+			Boot: []domain.BootStepSpec{
+				{Name: "killswitch", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/ks", "--dns", "1.1.1.1"},
+					Profiles: []string{"tun"}, Platforms: []domain.Platform{domain.PlatformLinux}},
+				{Name: "modules", Stage: domain.BootBeforeServices, Command: []string{"hooks/mods"},
+					OnFailure: domain.BootHoldServices},
+			},
+		},
+		Root: "/opt/demo/releases/1.2.0", Digest: "sha256:abc",
+	}))
+	out := flatten(b.String())
+	assert.Regexp(t, `boot killswitch stage before-network command hooks/ks --dns 1\.1\.1\.1 timeout 30s `+
+		`on failure continue profiles tun platforms linux modules stage before-services command hooks/mods `+
+		`timeout 30s on failure hold-services`, out)
+}

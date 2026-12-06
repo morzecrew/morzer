@@ -172,6 +172,7 @@ func manifestSchema() map[string]any {
 	props["operations"] = operationsSchema(props["operations"])
 	props["tasks"] = tasksSchema(props["tasks"])
 	props["preflight"] = preflightSchema(props["preflight"])
+	props["boot"] = bootSchema(props["boot"])
 
 	// `runtime:` is still a field so the loader can refuse it by name
 	// (RFC 0023 decision 23), and a refused field is not one to offer. Kept
@@ -380,6 +381,37 @@ func preflightSchema(generated any) any {
 	check["required"] = []string{"description", "command"}
 	mapping["propertyNames"] = map[string]any{"pattern": domain.TaskNamePattern}
 	return mapping
+}
+
+// bootSchema closes what Validate closes about a boot step and reflection
+// cannot see: the name's shape, the two vocabularies and the fields every step
+// needs (RFC 0075 §5.1). The timeout ceilings, the platforms a step may name and
+// hold-services' stage stay with Validate.
+func bootSchema(generated any) any {
+	list, ok := generated.(map[string]any)
+	if !ok {
+		panic(fmt.Sprintf("bootSchema: %T is not a schema object", generated))
+	}
+	step, ok := list["items"].(map[string]any)
+	if !ok {
+		panic("bootSchema: a step is not a schema object")
+	}
+	fields, _ := step["properties"].(map[string]any)
+	if name, ok := fields["name"].(map[string]any); ok {
+		name["pattern"] = domain.TaskNamePattern
+	}
+	stages := make([]string, len(domain.BootStages))
+	for i, stage := range domain.BootStages {
+		stages[i] = string(stage)
+	}
+	fields["stage"] = withEnum(fields["stage"], stages)
+	fields["on_failure"] = withEnum(fields["on_failure"],
+		[]string{string(domain.BootContinue), string(domain.BootHoldServices)})
+	atLeastOne(fields["command"], "minItems")
+	atLeastOne(fields["profiles"], "minItems")
+	atLeastOne(fields["platforms"], "minItems")
+	step["required"] = []string{"name", "stage", "command"}
+	return list
 }
 
 // scalarSchemas maps the domain's wrapper types onto what they serialise as.

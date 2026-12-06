@@ -742,3 +742,71 @@ func TestManifestAtReadsADirectoryNamedLikeAnArchive(t *testing.T) {
 		t.Errorf("product = %q, want demo", m.Metadata.Name)
 	}
 }
+
+// withAStep is the example bundle declaring one boot step, from the YAML a
+// vendor writes, whose executable mutate may then break (RFC 0075 §5.1).
+func withAStep(t *testing.T, mutate func(t *testing.T, dir string)) string {
+	t.Helper()
+	return bundle(t, func(d string) {
+		edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+			return s + "\nboot:\n  - name: killswitch\n    stage: before-network\n" +
+				"    command: [hooks/boot-killswitch, --strict]\n    timeout: 10s\n" +
+				"  - name: modules\n    stage: before-services\n    command: [hooks/boot-killswitch]\n" +
+				"    profiles: [embedded]\n    platforms: [linux]\n    on_failure: continue\n"
+		})
+		if err := os.WriteFile(filepath.Join(d, "hooks", "boot-killswitch"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if mutate != nil {
+			mutate(t, d)
+		}
+	})
+}
+
+// A step's command is held to what a hook's is, at load, which `release
+// verify` runs (decision 22): root runs it at every boot with nobody watching.
+func TestLoadRefusesAStepThatCannotRun(t *testing.T) {
+	rel, err := release.Load(withAStep(t, nil))
+	if err != nil {
+		t.Fatalf("a bundle with well-formed steps was refused: %v", err)
+	}
+	if len(rel.Manifest.Boot) != 2 || rel.Manifest.Boot[0].Name != "killswitch" ||
+		rel.Manifest.Boot[0].EffectiveTimeout() != 10*time.Second ||
+		rel.Manifest.Boot[1].Profiles[0] != "embedded" {
+		t.Errorf("the steps were not read as written: %+v", rel.Manifest.Boot)
+	}
+
+	for name, mutate := range map[string]func(*testing.T, string){
+		"missing": func(t *testing.T, d string) {
+			if err := os.Remove(filepath.Join(d, "hooks", "boot-killswitch")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"not executable": func(t *testing.T, d string) {
+			if err := os.Chmod(filepath.Join(d, "hooks", "boot-killswitch"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := release.Load(withAStep(t, mutate))
+			if err == nil {
+				t.Fatal("the bundle loaded with a step that cannot run")
+			}
+			if !strings.Contains(err.Error(), "boot[0]") {
+				t.Errorf("the error does not name the step: %v", err)
+			}
+		})
+	}
+
+	// A key the vocabulary does not have is refused by strict decoding, so a
+	// directive cannot ride in under a misspelling (decision 15).
+	_, err = release.Load(bundle(t, func(d string) {
+		edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+			return s + "\nboot:\n  - name: x\n    stage: before-network\n    command: [hooks/x]\n    after: [network.target]\n"
+		})
+	}))
+	if err == nil || !strings.Contains(err.Error(), "after") {
+		t.Errorf("an unknown key in a step was not refused by name: %v", err)
+	}
+}

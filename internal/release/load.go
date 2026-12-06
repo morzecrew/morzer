@@ -621,6 +621,16 @@ func checkReferencedFiles(rel domain.Release) error {
 			checkExecutable(rel, c.Command[0], "preflight."+name, &missing)
 		}
 	}
+	// Root runs a boot step at every boot with nobody watching, so the file
+	// is checked here rather than found missing in the journal (RFC 0075
+	// decision 22).
+	for i, step := range rel.Manifest.Boot {
+		if len(step.Command) > 0 {
+			field := fmt.Sprintf("boot[%d]", i)
+			check(field+".command", step.Command[0])
+			checkExecutable(rel, step.Command[0], field, &missing)
+		}
+	}
 
 	if len(missing) > 0 {
 		return domain.ValidationError(domain.ErrNotFound,

@@ -222,6 +222,11 @@ type Manifest struct {
 	// before an operation changes the deployment, and in `doctor` (RFC 0045).
 	Preflight map[string]PreflightCheck `yaml:"preflight" json:"preflight,omitempty"`
 
+	// Boot are commands the release runs at a named stage of host boot, in
+	// the order each stage runs them (RFC 0075). A list, since that order
+	// means something (decision 6).
+	Boot []BootStepSpec `yaml:"boot" json:"boot,omitempty"`
+
 	// omitzero rather than omitempty: omitempty does not omit an empty
 	// struct, so every release -- including the ones written before this
 	// section existed -- grew a `"backup": {}` in `release show --json`,
@@ -1238,6 +1243,88 @@ const (
 	BootBeforeServices BootStage = "before-services"
 )
 
+// BootStages is every stage a step may name, in the order a boot reaches them.
+var BootStages = []BootStage{BootBeforeNetwork, BootBeforeServices}
+
+// BootOnFailure is what a boot step's failure does (RFC 0075 §5.4).
+type BootOnFailure string
+
+const (
+	// BootContinue logs the failure and lets boot go on: the default
+	// (decision 26).
+	BootContinue BootOnFailure = "continue"
+
+	// BootHoldServices keeps the release's own services down while the step
+	// has failed at this boot, at before-services alone (decision 28).
+	BootHoldServices BootOnFailure = "hold-services"
+)
+
+// BootStepSpec is one boot step a release declares (RFC 0075 §5.1): a command
+// from the release, run once per boot at the stage it names.
+type BootStepSpec struct {
+	Name    string    `yaml:"name" json:"name"`
+	Stage   BootStage `yaml:"stage" json:"stage"`
+	Command []string  `yaml:"command" json:"command"`
+
+	// Profiles installs the step only while the selection holds one of
+	// them; absent, under every selection (decision 27).
+	Profiles []string `yaml:"profiles" json:"profiles,omitempty"`
+
+	// Platforms narrows the release's platforms for the step; absent, the
+	// release's own. Linux is the only one a step can run on today.
+	Platforms []Platform `yaml:"platforms" json:"platforms,omitempty"`
+
+	Timeout   Duration      `yaml:"timeout" json:"timeout,omitempty"`
+	OnFailure BootOnFailure `yaml:"on_failure" json:"on_failure,omitempty"`
+}
+
+// A step's timeout, and what one stage's steps may declare between them,
+// counting each step's twice: its start and its stop are each bounded by it
+// (decisions 7 and 39). Preflight's numbers: a before-network step holds the
+// whole host's network for as long as it runs, at every boot.
+const (
+	DefaultBootTimeout = 30 * time.Second
+	MaxBootTimeout     = 2 * time.Minute
+	MaxBootStageTotal  = 5 * time.Minute
+)
+
+// EffectiveTimeout is the step's declared timeout, or the default.
+func (s BootStepSpec) EffectiveTimeout() time.Duration { return s.Timeout.Or(DefaultBootTimeout) }
+
+// EffectiveOnFailure is the step's declared on_failure, or continue.
+func (s BootStepSpec) EffectiveOnFailure() BootOnFailure {
+	if s.OnFailure == "" {
+		return BootContinue
+	}
+	return s.OnFailure
+}
+
+// CommandLine is the command as one line that keeps its argument boundaries.
+func (s BootStepSpec) CommandLine() string { return PreflightCheck{Command: s.Command}.CommandLine() }
+
+// BootStepsFor is the steps installed for selection on platform, in the
+// release's order: those whose platforms, or the release's when it names
+// none, hold platform, and whose profiles meet selection, or that name none.
+func (m Manifest) BootStepsFor(selection []string, platform string) []BootStepSpec {
+	var out []BootStepSpec
+	for _, step := range m.Boot {
+		platforms := step.Platforms
+		if platforms == nil {
+			platforms = m.Requirements.RunsOn()
+		}
+		if !slices.Contains(platforms, Platform(platform)) {
+			continue
+		}
+		if step.Profiles != nil && !slices.ContainsFunc(step.Profiles, func(p string) bool {
+			return slices.Contains(selection, p)
+		}) {
+			continue
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
 // PreflightCheck is one check a release ships: an executable in the bundle,
 // run under the hook ABI's `preflight` phase beside the manager's own checks
 // (RFC 0045). It must not change the machine: `doctor` runs it without the
@@ -2076,6 +2163,19 @@ func (m *Manifest) Validate() error {
 				"older manager cannot read them", minimum)
 	}
 
+	// boot
+	stageTotal := map[BootStage]time.Duration{}
+	for i, step := range m.Boot {
+		v.checkBootStep(fmt.Sprintf("boot[%d]", i), step, m, m.Boot[:i])
+		stageTotal[step.Stage] += 2 * step.EffectiveTimeout()
+	}
+	for _, stage := range BootStages {
+		if total := stageTotal[stage]; total > MaxBootStageTotal {
+			v.add("boot", "may take at most %s at %s, each step's timeout counted twice for its start and "+
+				"its stop, and its steps there add up to %s", MaxBootStageTotal, stage, total)
+		}
+	}
+
 	// backup.volumes
 	//
 	// A misspelled consistency is refused here rather than defaulted. The
@@ -2404,6 +2504,86 @@ func (v *validationErrors) checkPreflight(field, name string, c PreflightCheck) 
 		v.add(field+".timeout", "must be positive")
 	case c.Timeout.Duration() > MaxPreflightTimeout:
 		v.add(field+".timeout", "must be at most %s", MaxPreflightTimeout)
+	}
+}
+
+// checkBootStep validates one declared boot step against the release that
+// declares it and the steps listed before it.
+func (v *validationErrors) checkBootStep(field string, s BootStepSpec, m *Manifest, before []BootStepSpec) {
+	switch {
+	case !taskName.MatchString(s.Name):
+		v.add(field+".name", "%q is not a valid step name; names are lowercase alphanumeric "+
+			"with dashes, 1-63 characters, starting with a letter", s.Name)
+	case slices.ContainsFunc(before, func(b BootStepSpec) bool { return b.Name == s.Name }):
+		v.add(field+".name", "repeats the step %q; each step's name is its unit's, so it must be unique", s.Name)
+	}
+	switch s.Stage {
+	case BootBeforeNetwork, BootBeforeServices:
+	case "":
+		v.add(field+".stage", "is required (%s or %s)", BootBeforeNetwork, BootBeforeServices)
+	default:
+		v.add(field+".stage", "must be %s or %s, got %q", BootBeforeNetwork, BootBeforeServices, s.Stage)
+	}
+	if len(s.Command) == 0 {
+		v.add(field+".command", "is required")
+	} else {
+		v.checkRelPath(field+".command[0]", s.Command[0])
+		// What systemd would refuse in the unit's command, refused where
+		// the vendor sees it rather than on the host.
+		if strings.ContainsFunc(s.Command[0], func(r rune) bool { return unicode.IsControl(r) || strings.ContainsRune(`"'\`, r) }) {
+			v.add(field+".command[0]", "must not hold a quote, a backslash or a control character, "+
+				"which systemd refuses in a unit's command")
+		}
+		for i, arg := range s.Command[1:] {
+			if strings.ContainsRune(arg, 0) {
+				v.add(fmt.Sprintf("%s.command[%d]", field, i+1), "holds a NUL, which no command's argument can carry")
+			}
+		}
+	}
+	if s.Profiles != nil && len(s.Profiles) == 0 {
+		v.add(field+".profiles", "must list at least one profile; omit it for every selection")
+	}
+	declared := m.ProfileNames()
+	for i, p := range s.Profiles {
+		switch {
+		case slices.Contains(s.Profiles[:i], p):
+			v.add(field+".profiles", "lists %q twice", p)
+		case !slices.Contains(declared, p):
+			v.add(field+".profiles", "names %q, which no runtime's profiles declare", p)
+		}
+	}
+	platforms := m.Requirements.RunsOn()
+	if s.Platforms != nil {
+		v.checkPlatforms(field+".platforms", s.Platforms)
+		for _, p := range s.Platforms {
+			if slices.Contains(KnownPlatforms, p) && !slices.Contains(platforms, p) {
+				v.add(field+".platforms", "lists %s, which requirements.platforms does not", p)
+			}
+		}
+		platforms = s.Platforms
+	}
+	// The permissive side enumerated (RFC 0010): a step runs under the
+	// system's systemd, so linux is the only platform it can name, and that
+	// is also what keeps it away from a native runtime (§5.1).
+	if slices.ContainsFunc(platforms, func(p Platform) bool { return p != PlatformLinux }) {
+		v.add(field+".platforms", "may name %s alone, since a boot step runs under systemd's system manager; "+
+			"the step is for %s, so narrow it with `platforms: [%s]`", PlatformLinux, JoinPlatforms(platforms), PlatformLinux)
+	}
+	switch {
+	case s.Timeout < 0:
+		v.add(field+".timeout", "must be positive")
+	case s.Timeout.Duration() > MaxBootTimeout:
+		v.add(field+".timeout", "must be at most %s; a longer wait belongs in a service", MaxBootTimeout)
+	}
+	switch s.OnFailure {
+	case "", BootContinue:
+	case BootHoldServices:
+		if s.Stage == BootBeforeNetwork {
+			v.add(field+".on_failure", "may be %s only at %s: a %s step never blocks boot",
+				BootHoldServices, BootBeforeServices, BootBeforeNetwork)
+		}
+	default:
+		v.add(field+".on_failure", "must be %s or %s, got %q", BootContinue, BootHoldServices, s.OnFailure)
 	}
 }
 

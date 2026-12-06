@@ -603,6 +603,7 @@ func checkHookEnv(rep *report, pages []page) {
 		SecretsDir:      "secrets",
 		ConfigFile:      "config",
 		LogLevel:        "info",
+		BootStage:       domain.BootBeforeNetwork,
 	})
 
 	keys := make([]string, 0, len(vars))

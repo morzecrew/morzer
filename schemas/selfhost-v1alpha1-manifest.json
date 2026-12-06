@@ -51,6 +51,72 @@
       },
       "type": "object"
     },
+    "boot": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$",
+            "type": "string"
+          },
+          "on_failure": {
+            "enum": [
+              "continue",
+              "hold-services"
+            ],
+            "type": "string"
+          },
+          "platforms": {
+            "items": {
+              "enum": [
+                "linux",
+                "darwin"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "profiles": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "stage": {
+            "enum": [
+              "before-network",
+              "before-services"
+            ],
+            "type": "string"
+          },
+          "timeout": {
+            "description": "A duration, e.g. 30s or 10m.",
+            "examples": [
+              "30s",
+              "10m"
+            ],
+            "pattern": "^\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h)(?:\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h))*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "stage",
+          "command"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "bundle": {
       "additionalProperties": false,
       "properties": {
