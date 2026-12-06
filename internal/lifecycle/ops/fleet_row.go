@@ -95,7 +95,9 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 // rel is the installed release, zero when none is; relErr is why it could not
 // be read.
 func (d *Deps) fleetBackup(ctx context.Context, inst domain.Installation, rel domain.Release, relErr error) *domain.FleetBackup {
-	block := &domain.FleetBackup{Targets: len(inst.Backup.Targets)}
+	block := &domain.FleetBackup{Targets: len(inst.Backup.Targets), Attestations: &domain.FleetAttestations{
+		Kept: keptCount(inst.Policy.RetainAttestations), KeptRemote: keptCount(inst.Policy.RetainAttestationsRemote),
+	}}
 	var problems []string
 
 	if inst.Policy.SkipScheduledBackups {
@@ -142,6 +144,15 @@ func (d *Deps) fleetBackup(ctx context.Context, inst domain.Installation, rel do
 
 	block.Problem = strings.Join(problems, "; ")
 	return block
+}
+
+// keptCount is a retention count as the row reports it: nil when unset, which
+// keeps everything (RFC 0082 decision 14).
+func keptCount(n int) *int {
+	if n <= 0 {
+		return nil
+	}
+	return &n
 }
 
 // configuredPushKeys names the configured targets as the push record does. A
