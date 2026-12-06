@@ -3039,6 +3039,14 @@ asserted by <em>which</em> refusal fires — not merely that something failed.</
 <td><code>TestAStaleRecordIsNotReportedAsAHolder</code></td>
 </tr>
 <tr>
+<td>A facts run whose process was killed with SIGKILL is recorded as interrupted by the next operation that takes the lock, and holds nothing back</td>
+<td><code>TestATaskKilledMidRunIsInterruptedWhenTheLockIsNextTaken</code></td>
+</tr>
+<tr>
+<td>A running task is left alone while its process may still be alive, and so is an operator's task, whose container may outlive it, and any operation that is not a task</td>
+<td><code>TestARunningTaskWhoseHolderMayBeAliveStillRefuses</code>, <code>TestAnOperatorsTaskIsNotInterruptedForItsKilledHolder</code>, <code>TestOnlyATaskIsInterruptedForItsKilledHolder</code></td>
+</tr>
+<tr>
 <td>Removing the last recipient, or this machine's own, is refused</td>
 <td><code>TestReencryptForRefusesAnEmptyRecipientSet</code></td>
 </tr>

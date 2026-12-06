@@ -2122,6 +2122,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Memory
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-complete-example" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2684,6 +2695,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Memory
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-complete-example" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3185,6 +3207,13 @@ database takes longer: declare its timeout.</p>
 The group, not the process: a hook that is a shell script has almost certainly
 started children, and signalling only the shell leaves them running against a
 database the manager is about to declare untouched.</p>
+<h2 id="memory">Memory<a class="headerlink" href="#memory" title="Permanent link">&para;</a></h2>
+<p>Where systemd runs the manager as a system service, a hook inherits the
+manager's <code>OOMScoreAdjust=-500</code>, the same score dockerd runs with. When the
+out-of-memory killer chooses, that score takes half of the machine's memory and
+swap off the hook's weight. So the killer takes a container first, unless the
+hook uses that much more memory than the container does. A hook that can grow
+large should keep its work inside a container.</p>
 <h2 id="a-complete-example">A complete example<a class="headerlink" href="#a-complete-example" title="Permanent link">&para;</a></h2>
 <p>The migrate hook from the example bundle. It reports its schema version on the
 result descriptor and uses exit 2 to say the schema was already current:</p>
