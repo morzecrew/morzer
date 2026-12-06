@@ -111,6 +111,16 @@ func Stop(ctx context.Context, d *Deps, opts StopOptions) (Result, error) {
 			return err
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, inst.ID, prior))
+		// The units too, as a converge rewrites them: nothing else can
+		// while the product is stopped, since apply and update refuse and
+		// start ends the stop, so a unit an older manager wrote would stay
+		// for the whole stop (#580). The templates are this process's own.
+		// It starts no service the product runs: InstallUnits starts only
+		// a timer it creates, and no timer's run starts the product while
+		// it is stopped (the backup is skipped, the update only stages).
+		if err == nil && result.Record.Status == domain.StatusSucceeded && !opts.DryRun {
+			d.reconcileUnitsAfterConverge(ctx)
+		}
 		return err
 	})
 	d.notifyFinished(ctx, opID, domain.OpTypeStop, result.Record, runErr)

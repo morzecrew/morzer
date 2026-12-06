@@ -139,6 +139,11 @@ func WriteArchive(dir, out string, modTime time.Time) error {
 	if err != nil {
 		return err
 	}
+	// Against the limits every install applies (#599). A bundle cannot
+	// raise the entry limit or the depth by declaring a size.
+	if err := atomicfs.CheckEntries(entries, atomicfs.DefaultExtractLimits()); err != nil {
+		return err
+	}
 	return atomicfs.WriteTarZst(out, dir, entries, modTime)
 }
 

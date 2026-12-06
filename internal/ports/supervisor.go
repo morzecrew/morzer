@@ -108,6 +108,15 @@ type BackupUnit interface {
 	RunsAsBackupUnit(product string) bool
 }
 
+// UnitReader is a supervisor that can read back a unit it installed, so doctor
+// can tell a unit an older manager, a package or a hand edit left from the one
+// this manager writes (#580).
+type UnitReader interface {
+	// InstalledUnit is the named unit's file as installed, and false when
+	// there is none.
+	InstalledUnit(name string) ([]byte, bool, error)
+}
+
 // EnableScope says which of the units in an InstallUnits call may be enabled
 // (RFC 0030 §8.1).
 //

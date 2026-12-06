@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -482,6 +483,50 @@ func TestOperationsOrderOneSecondByTheFirstRecord(t *testing.T) {
 	}
 	if len(all) != 2 || all[0].ID != "op-1" || all[1].ID != "op-2" {
 		t.Fatalf("want op-1 (first written second) before op-2, newest first; got %+v", all)
+	}
+}
+
+// LastRun orders by each operation's last record, which a resume moves and its
+// start time does not (#600): op-1 started an hour before op-2 and was resumed
+// after it.
+func TestOperationsLastRunOrdersByTheLastRecord(t *testing.T) {
+	s, _ := store(t)
+	ctx := context.Background()
+
+	base := time.Now()
+	for _, rec := range []domain.OperationRecord{
+		{ID: "op-1", Type: domain.OpTypeApply, Status: domain.StatusFailed, StartedAt: domain.NewTime(base)},
+		{ID: "op-2", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+			StartedAt: domain.NewTime(base.Add(time.Hour))},
+		{ID: "op-3", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded,
+			StartedAt: domain.NewTime(base.Add(2 * time.Hour))},
+		{ID: "op-1", Type: domain.OpTypeApply, Status: domain.StatusFailed, StartedAt: domain.NewTime(base)},
+	} {
+		if err := s.AppendOperation(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		filter ports.Filter
+		want   []string
+	}{
+		{ports.Filter{}, []string{"op-3", "op-2", "op-1"}},
+		{ports.Filter{LastRun: true}, []string{"op-1", "op-3", "op-2"}},
+		{ports.Filter{LastRun: true, Type: domain.OpTypeRestore}, []string{"op-2"}},
+		{ports.Filter{LastRun: true, Limit: 2}, []string{"op-1", "op-3"}},
+	} {
+		all, err := s.Operations(ctx, tc.filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, rec := range all {
+			got = append(got, rec.ID)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%+v: got %v, want %v", tc.filter, got, tc.want)
+		}
 	}
 }
 

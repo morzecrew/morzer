@@ -256,6 +256,23 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 	return nil
 }
 
+// InstalledUnit reads a unit this adapter wrote, without its drop-ins: the
+// file is what InstallUnits writes (ports.UnitReader).
+func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
+	if err := validateUnitName(name); err != nil {
+		return nil, false, err
+	}
+	path := filepath.Join(s.unitDir, name)
+	data, err := os.ReadFile(path) //nolint:gosec // a unit this adapter names, in its own directory
+	switch {
+	case os.IsNotExist(err):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, domain.Internal(err, "cannot read unit %s", path)
+	}
+	return data, true, nil
+}
+
 func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 	for _, name := range names {
 		if err := validateUnitName(name); err != nil {

@@ -169,6 +169,8 @@ func RunBackupEngineSuite(t *testing.T, newEngine BackupEngineFactory) {
 				"one answer that must never be given about a backup")
 		require.Error(t, h.Engine.Restore(ctx, unknown, ports.RestoreOptions{}),
 			"restoring a backup that does not exist reported success")
+		require.Error(t, h.Engine.CheckStagingSpace(ctx, unknown, ports.RestoreOptions{}),
+			"a backup that does not exist was found to fit")
 	})
 
 	t.Run("the list is newest first", func(t *testing.T) {

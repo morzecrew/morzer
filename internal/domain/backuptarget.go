@@ -213,14 +213,13 @@ func BackupPrefix(product, installationID string) (string, error) {
 }
 
 // installationPrefix is `<kind>/<product>/<installation-id>`, refused when
-// either part is not one path segment.
+// either part is not one path segment. The id by the allowlist the fleet row
+// uses (#596): a denylist let a NUL or a newline through into a key.
 func installationPrefix(kind, product, installationID string) (string, error) {
-	for _, part := range []string{product, installationID} {
-		if !isPathSegment(part) {
-			return "", ValidationError(nil,
-				"cannot place %s for installation %q of %q on a target: "+
-					"each must be one path segment", kind, installationID, product)
-		}
+	if !isPathSegment(product) || ValidateInstallationID(installationID) != nil {
+		return "", ValidationError(nil,
+			"cannot place %s for installation %q of %q on a target: "+
+				"each must be one path segment", kind, installationID, product)
 	}
 	return kind + "/" + product + "/" + installationID, nil
 }

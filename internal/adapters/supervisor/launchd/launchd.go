@@ -367,6 +367,22 @@ func (s *Supervisor) plistPath(label string) string {
 	return filepath.Join(s.daemonDir, label+".plist")
 }
 
+// InstalledUnit reads a job's plist as InstallUnits wrote it
+// (ports.UnitReader).
+func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
+	if err := validateLabel(name); err != nil {
+		return nil, false, err
+	}
+	data, err := os.ReadFile(s.plistPath(name)) //nolint:gosec // a job this adapter names, in its own directory
+	switch {
+	case os.IsNotExist(err):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, domain.Internal(err, "cannot read job %s", s.plistPath(name))
+	}
+	return data, true, nil
+}
+
 // newsyslogConf is the file that rotates this installation's job logs.
 func (s *Supervisor) newsyslogConf() string {
 	return filepath.Join(s.newsyslogDir, Label(s.product)+".conf")
