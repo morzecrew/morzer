@@ -45,6 +45,7 @@ published version stays readable until it is explicitly deprecated.
 | `secrets` | table | | Where the encrypted state lives and where it renders. |
 | `operations` | map | | Named lifecycle operations: migrate, smoke test, backup, restore. |
 | `tasks` | map | | Commands an operator runs by name with `morzer task run`. |
+| `boot` | list | | Commands from the bundle run at a named stage of every host boot, on Linux. |
 | `backup` | table | | What the manager may do about the project's volumes. |
 | `bundle` | table | | What the release says about its own packaging, as distinct from what it needs of the host. |
 | `health` | table | | How to tell whether the product is working. |
@@ -882,6 +883,71 @@ machine with a [scheduled doctor](../operating/notifications.md#the-scheduled-do
 tasks need 0.8.0: a manager older than 0.12.0 cannot read `preflight`. It has to
 refuse the bundle rather than skip the checks, since one that skipped them would
 install onto the machine they exist to refuse.
+
+## boot
+
+A list of commands the bundle ships, each run once at every boot of the host,
+at a stage it names. It is for what has to happen before the release's own
+services exist: loading a kernel module, setting a sysctl, preparing a device
+the containers bind, or a firewall rule that must be in place before the
+network comes up.
+
+```yaml
+boot:
+  - name: killswitch
+    stage: before-network
+    command: [hooks/boot-killswitch]
+    profiles: [tun]
+    timeout: 10s
+  - name: modules
+    stage: before-services
+    command: [hooks/load-modules, --wait]
+```
+
+| Field | Type | Required | Meaning |
+| --- | --- | :---: | --- |
+| `name` | string | ✅ | The step's name, unique in the list. Names follow the rule for task names. |
+| `stage` | string | ✅ | When the step runs: `before-network` or `before-services`. Anything else is refused when the bundle loads. |
+| `command` | list | ✅ | An executable in the bundle and its arguments, resolved against the release root as every hook is. A missing file, or one without the executable bit, is refused when the bundle loads. |
+| `profiles` | list | | The step is installed while the installation's profiles include one of these. Absent, under every selection. Each must be a profile the release declares. |
+| `platforms` | list | | The platforms the step is for, out of `requirements.platforms`. Absent, the release's own. `linux` is the only one a step can name. |
+| `timeout` | duration | | Bounds the step's run and its stop, each. Default `30s`, at most `2m`. |
+| `on_failure` | string | | `continue`, the default: the failure is logged and boot goes on. `hold-services` is refused at `before-network`, and by a manager that does not yet enforce it. |
+
+The stages:
+
+| Stage | When the step runs |
+| --- | --- |
+| `before-network` | Before the host's own network stack configures an interface. A step there never holds boot back: a host that cannot reach the network cannot be reached to fix. |
+| `before-services` | After the network and the container engine are up, before the installation's own start at boot. |
+
+Steps at one stage run in the order the list gives, each after the one before
+it, and one that fails does not stop the next. Each stage's steps may declare
+at most `5m` between them, each step's timeout counted twice, since its run and
+its stop are each bounded by it. A step is installed as a unit of the system's
+systemd, named `<installation>.boot-<name>.service`, beside the installation's
+own units, and it follows the applied release and profiles: `apply`, `update`,
+`rollback` and a profile change write the steps the new state declares and take
+away the rest, and `installation remove` takes them all. Writing a step never
+runs it; it first runs at the next boot.
+
+A step runs as root, from the release's own directory, under the [hook
+ABI](hooks.md#a-boot-step) less what has no meaning at boot, and is told no
+secret. Its exit status is its result: `0` and `2` succeed. Nothing changes for
+a release that declares no step.
+
+**Steps run on Linux under the system's systemd alone.** A release made for
+Linux and macOS narrows each step with `platforms: [linux]`, a [user
+installation](../operating/running-as-your-own-user.md) refuses a selection
+that would install one, and on a machine that manages no units (no systemd, or
+`init --install-units=false`) the steps are not installed and `apply` says so.
+How to write one is in the [authoring guide](../authoring/hooks.md#boot-steps).
+
+**`before-network` is only as early as the host's network stack allows.** It
+holds back systemd-networkd and NetworkManager, which order themselves after
+`network-pre.target`. An interface the initrd brings up is up before any step
+runs: Ubuntu 26.04's cloud images do this by default. See the [authoring
+guide](../authoring/hooks.md#the-gap-before-network-cannot-close).
 
 ## backup
 

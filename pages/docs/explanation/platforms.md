@@ -168,7 +168,7 @@ answered, as systemd catches up a missed run. A start that ends needing a human,
 at boot, and `doctor` says so under `system.units`, until `sudo morzer apply`
 succeeds.
 
-Three things are weaker than under systemd:
+Four things are weaker than under systemd:
 
 - **A schedule runs at the time it names.** systemd delays each run, by a
   different amount on each machine, so machines that share a registry or a
@@ -176,6 +176,12 @@ Three things are weaker than under systemd:
 - **A job has no time limit, and no order.** A schedule that fires while the
   start at boot runs is refused the lock, exit 4, as a command of yours would
   be.
+- **A release's boot steps do not run.** launchd has no order against the
+  network, and the containers' host is Docker Desktop's VM, so a [boot
+  step](../reference/manifest.md#boot) names Linux alone and a release made for
+  both narrows each step to it. On Linux, steps run under the system's systemd
+  only: a [user installation](../operating/running-as-your-own-user.md) refuses
+  them too.
 - **A schedule that fires before the engine answers waits for it.** A backup,
   an update, a fleet publish or a scheduled `doctor` that cannot reach the
   engine exits 7, and the start at boot runs it once the engine answers. A

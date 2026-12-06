@@ -98,6 +98,14 @@ The other way round, a file at a target the older release renders and the newer
 one does not is treated as an update treats one: the rollback keeps a copy
 before replacing it, and its summary says where.
 
+## Boot steps
+
+A rollback rewrites the installation's units once it succeeds, as `apply` and
+`update` do, so the [boot steps](../reference/manifest.md#boot) on the machine
+are the older release's. A step the newer release added is removed, and what it
+did stays until the next boot. One the older release declares and the newer
+dropped is written back, and runs at the next boot.
+
 ## When rollback is not the answer
 
 If the rollback is refused, the sequence is a restore:
