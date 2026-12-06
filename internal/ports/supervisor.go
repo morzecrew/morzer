@@ -27,7 +27,8 @@ type Supervisor interface {
 	InstallUnits(ctx context.Context, units []Unit, scope EnableScope) error
 
 	// RemoveUnits deletes previously installed units and reloads. Each goes
-	// with any failed state it had, so a removal leaves nothing loaded.
+	// with any failed state it had, so a removal leaves nothing loaded; one
+	// the supervisor would not reset is reported once every file is gone.
 	RemoveUnits(ctx context.Context, names []string) error
 
 	Enable(ctx context.Context, unit string) error
