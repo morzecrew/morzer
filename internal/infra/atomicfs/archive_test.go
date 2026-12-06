@@ -829,11 +829,11 @@ func TestARefusalClipsTheEntryName(t *testing.T) {
 	long := strings.TrimSuffix(strings.Repeat(strings.Repeat("n", 250)+"/", 15), "/")
 	cases := map[string][]entry{
 		"a name no filesystem takes": {{name: strings.Repeat("n", 4000), body: "x"}},
-		"a link":              {{name: long, typ: tar.TypeSymlink, link: "x"}},
-		"a non-regular entry": {{name: long, typ: tar.TypeFifo}},
-		"an absolute path":    {{name: "/" + long, body: "x"}},
-		"an escaping path":    {{name: "../" + long, body: "x"}},
-		"an oversized file":   {{name: long, body: "xx"}},
+		"a link":                     {{name: long, typ: tar.TypeSymlink, link: "x"}},
+		"a non-regular entry":        {{name: long, typ: tar.TypeFifo}},
+		"an absolute path":           {{name: "/" + long, body: "x"}},
+		"an escaping path":           {{name: "../" + long, body: "x"}},
+		"an oversized file":          {{name: long, body: "xx"}},
 		"a directory over a file": {
 			{name: long, body: "x"}, {name: long + "/", typ: tar.TypeDir},
 		},

@@ -357,7 +357,7 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	}
 
 	if hasHook {
-		env := e.hookEnv(ports.PhaseBackup, dir, map[string]string{
+		env := e.hookEnv(ports.PhaseBackup, dir, scope.Hook, map[string]string{
 			"BACKUP_ID":         id,
 			"BACKUP_COMPONENTS": joinComponents(components),
 			"BACKUP_REASON":     scope.Reason,
@@ -1119,7 +1119,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 		return nil
 	}
 
-	env := e.hookEnv(ports.PhaseRestore, staged, map[string]string{
+	env := e.hookEnv(ports.PhaseRestore, staged, opts.Hook, map[string]string{
 		"BACKUP_ID":              manifest.ID,
 		"BACKUP_RELEASE_VERSION": manifest.ReleaseVersion.String(),
 		"BACKUP_COMPONENTS":      joinComponents(opts.Components),
@@ -1426,7 +1426,9 @@ func (e *Engine) resolve(ref ports.BackupRef) (string, error) {
 // runtime's variables, and the operation's own, named by suffix and added to
 // the runtime's rather than put in their place. Replacing them is how neither
 // hook was ever told `<PRODUCT>_COMPOSE_PROJECT`. The operation's take the
-// release's prefix, as every other variable does (#298).
+// release's prefix, as every other variable does (#298). What only the
+// operation knows, its id, its type and the release's parameters, comes in
+// with the call (#598).
 //
 // And the installation's, deprecated, when it differs: managers to 0.22.0
 // named them after the installation, so a hook written then for one `init
@@ -1434,11 +1436,15 @@ func (e *Engine) resolve(ref ports.BackupRef) (string, error) {
 // name free: a release `demo-backup` installed as `demo` has its own
 // DEMO_BACKUP_RELEASE_VERSION, which a restore's would replace with the
 // backup's.
-func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, own map[string]string) ports.HookEnv {
+func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, hook ports.HookContext, own map[string]string) ports.HookEnv {
 	env := ports.HookEnv{
 		Product:        e.installation.Product,
 		Namespace:      e.release.Name(),
 		InstallationID: e.installation.ID,
+		OperationID:    hook.OperationID,
+		OperationType:  hook.OperationType,
+		Parameters:     hook.Parameters,
+		LogLevel:       hook.LogLevel,
 		Phase:          phase,
 		ReleaseVersion: e.release.Version(),
 		ReleaseDir:     e.release.Root,

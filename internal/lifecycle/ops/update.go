@@ -1203,17 +1203,25 @@ func stepPreUpdateBackup(
 			// rather than refused for below. The pull step comes too late:
 			// a machine installed before apply pulled the helper, or one
 			// whose unused busybox `docker image prune -a` removed, has none.
-			if len(staged.Manifest.PulledImageRefs()) > 0 {
-				if current, err := d.currentReleaseFor(ctx); err == nil {
-					if cfg, err := d.runtimeConfig(current, inst, nil); err == nil {
-						d.pullVolumeHelper(ctx, st, cfg)
-					}
+			current, currentErr := d.currentReleaseFor(ctx)
+			if len(staged.Manifest.PulledImageRefs()) > 0 && currentErr == nil {
+				if cfg, err := d.runtimeConfig(current, inst, nil); err == nil {
+					d.pullVolumeHelper(ctx, st, cfg)
 				}
+			}
+			// The installed release's hook takes this backup, so its
+			// parameters, as for any backup; none when it cannot be
+			// read, as hookEnv gives none for a parameter that cannot
+			// resolve.
+			hook := ports.HookContext{OperationID: st.OpID, OperationType: st.OpType, LogLevel: "info"}
+			if currentErr == nil {
+				hook = d.backupHook(st, current, inst)
 			}
 
 			ref, err := d.Backup.Create(ctx, ports.Scope{
 				Components: ports.AllComponents,
 				Reason:     ports.ReasonPreUpdate,
+				Hook:       hook,
 			}, map[string]string{
 				"from": from.Version.String(),
 				"to":   staged.Version().String(),

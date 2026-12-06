@@ -526,6 +526,7 @@ func stepCreateBackup(d *Deps, inst domain.Installation, rel domain.Release, opt
 			ref, err := d.Backup.Create(ctx, ports.Scope{
 				Components: opts.Components,
 				Reason:     opts.Reason,
+				Hook:       d.backupHook(st, rel, inst),
 			}, opts.Labels)
 			if err != nil {
 				return err
@@ -1231,8 +1232,22 @@ func stepRunRestore(
 			return !ports.SelectsHookData(opts.Components), nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreHook))
+			part := restorePart(inst, opts, ports.RestoreHook)
+			part.Hook = d.backupHook(st, rel, inst)
+			return d.Backup.Restore(ctx, ref, part)
 		},
+	}
+}
+
+// backupHook is what a backup or restore hook is told that only this operation
+// knows, as hookEnv tells every other hook (#598): rel is the release whose
+// hook runs.
+func (d *Deps) backupHook(st *engine.State, rel domain.Release, inst domain.Installation) ports.HookContext {
+	return ports.HookContext{
+		OperationID:   st.OpID,
+		OperationType: st.OpType,
+		Parameters:    d.parametersOrEmpty(rel, inst),
+		LogLevel:      "info",
 	}
 }
 

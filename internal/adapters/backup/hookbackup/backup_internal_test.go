@@ -248,7 +248,7 @@ func TestBackupHooksGetTheRuntimesOwnVariables(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "myapp"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one", nil)
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", ports.HookContext{}, nil)
 	if got := env.Extra["DEMO_COMPOSE_PROJECT"]; got != "myapp" {
 		t.Errorf("hook env carries %q, want the runtime's project namespaced for the product", got)
 	}
@@ -257,7 +257,7 @@ func TestBackupHooksGetTheRuntimesOwnVariables(t *testing.T) {
 		Paths:        domain.PathsUnder(t.TempDir(), "demo"),
 		Installation: domain.Installation{Product: "demo", ID: "inst_01"},
 	})
-	if len(quiet.hookEnv(ports.PhaseBackup, "/backups/one", nil).Extra) != 0 {
+	if len(quiet.hookEnv(ports.PhaseBackup, "/backups/one", ports.HookContext{}, nil).Extra) != 0 {
 		t.Error("with no runtime wired there is nothing to supply, and nothing may be invented")
 	}
 }
@@ -270,7 +270,7 @@ func TestBackupHooksAreToldTheDomains(t *testing.T) {
 		Installation: domain.Installation{Product: "demo", ID: "inst_01", Domains: []string{"a.test", "b.test"}},
 	})
 
-	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", nil))
+	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", ports.HookContext{}, nil))
 	if vars["DEMO_DOMAINS"] != "a.test,b.test" || vars["DEMO_URL"] != "https://a.test" {
 		t.Errorf("a restore hook is told %q and %q", vars["DEMO_DOMAINS"], vars["DEMO_URL"])
 	}
@@ -286,7 +286,7 @@ func TestBackupHooksReadTheReleasesPrefix(t *testing.T) {
 		Runtime:      hookVarRuntime{project: "sandbox"},
 	})
 
-	env := e.hookEnv(ports.PhaseBackup, "/backups/one", map[string]string{"BACKUP_COMPONENTS": "volumes"})
+	env := e.hookEnv(ports.PhaseBackup, "/backups/one", ports.HookContext{}, map[string]string{"BACKUP_COMPONENTS": "volumes"})
 	vars := ports.HookEnvVars(env)
 	if vars["DEMO_BACKUP_COMPONENTS"] != "volumes" {
 		t.Errorf("the backup's own variables are %v, want them under the release's prefix", env.Extra)
@@ -316,7 +316,7 @@ func TestTheInstallationsBackupNamesNeverReplaceTheReleases(t *testing.T) {
 		}}},
 	})
 
-	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", map[string]string{
+	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", ports.HookContext{}, map[string]string{
 		"BACKUP_ID": "b1", "BACKUP_RELEASE_VERSION": "1.1.0",
 	}))
 	if vars["DEMO_BACKUP_RELEASE_VERSION"] != "1.2.0" {
