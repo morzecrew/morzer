@@ -2643,6 +2643,10 @@ possible: the journal says where to pick up, rather than the operation guessing.
 <p>It is append-only and the ids are ULIDs — lexicographically sortable and
 timestamp-prefixed — so reading the file in order is reading the history in
 order.</p>
+<p>Each line is the whole record, so an operation's last line is its state. A
+command that reads the journal keeps only that one per operation, so the memory
+it takes follows how many operations the machine has run, not the dozen or so
+lines each of them wrote.</p>
 <h2 id="reuse-rather-than-duplication">Reuse rather than duplication<a class="headerlink" href="#reuse-rather-than-duplication" title="Permanent link">&para;</a></h2>
 <p><code>update</code> is four steps of its own followed by <code>apply</code>'s eleven:</p>
 <pre class="mermaid"><code>flowchart LR
