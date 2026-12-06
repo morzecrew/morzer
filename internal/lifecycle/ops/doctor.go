@@ -2489,7 +2489,8 @@ func (d *Deps) downSince(ctx context.Context, stop domain.Stop) (since time.Time
 	}
 	// Oldest first. The journal keeps whole seconds, so a sort by start time
 	// alone can put a `stop` before the failed `start` it followed within one;
-	// the store's order already breaks those ties by ID, a ULID.
+	// the store's order already breaks those ties by when each operation
+	// first reached the journal, which is when it took the lock.
 	slices.Reverse(recs)
 	since, held = stop.At.Time, true
 	for _, rec := range recs {
