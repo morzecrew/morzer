@@ -678,9 +678,11 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 
 	// Newest first, by start time, and within one second by when the
 	// operation first reached the journal. Not by ID: an ID is minted before
-	// the lock is taken, so one minted first can run second, and the first
-	// record is written once the operation holds the lock, in the order the
-	// lock was taken.
+	// the deployment lock is taken, so one minted first can run second. An
+	// operation the engine runs writes its first record once it holds that
+	// lock, so for those the journal's order is the order the lock was taken.
+	// A record written whole after the fact, as `exec` and `self-update`
+	// write theirs, takes its place from that write instead.
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].StartedAt.Equal(out[j].StartedAt.Time) {
 			return first[out[i].ID] > first[out[j].ID]
