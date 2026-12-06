@@ -2858,11 +2858,11 @@ new release whatever it was created from, and loses nothing on disk.</p>
 waits for <code>config set</code> — or drop one. The update retires a value you recorded
 for a dropped parameter, and says so. An operation that stops before it gets
 there can leave the value bound to nothing, which <code>config list</code> reports as
-<strong>stale</strong>:</p>
+<strong>stale</strong>, beneath its table:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>morzer<span class="w"> </span>config<span class="w"> </span>list
 <span class="go">…</span>
-<span class="go">stale (recorded, but 2.0.0 declares no such parameter): legacy_flag</span>
-<span class="go">clear with: morzer config unset legacy_flag</span>
+<span class="go">  ! recorded but no longer declared: legacy_flag</span>
+<span class="go">    clear with: morzer config unset legacy_flag</span>
 </code></pre></div>
 <p>Nothing is blocked over it. Dropping a parameter is the vendor's decision, and
 refusing every command until you tidy up would help nobody. <code>config unset</code>
