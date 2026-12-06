@@ -1168,60 +1168,76 @@ func TestValidateUndoesComposesDollarEscaping(t *testing.T) {
 }
 
 // An env file lives on tmpfs, so after a reboot it is gone until an apply
-// renders it again (RFC 0064). A command that acts on containers that already
-// exist needs none of its values, and an older Compose may still load the
-// file and fail on it (#616): those commands name the null device in its
-// place. A command that creates a container keeps the path, so a missing
-// file fails it rather than starting a service without its secrets.
+// renders it again (RFC 0064). A subcommand that acts on containers that
+// already exist needs none of its values, and an older Compose may still load
+// the file and fail on it (#616): those subcommands name the null device in
+// its place, whichever method runs them. A subcommand that creates or
+// describes a container keeps the path, so a missing file fails it rather
+// than starting a service without its secrets.
 func TestOnlyCommandsOnExistingContainersReplaceAMissingEnvFile(t *testing.T) {
-	present := filepath.Join(t.TempDir(), "api.env")
-	if err := os.WriteFile(present, nil, 0o400); err != nil {
-		t.Fatal(err)
-	}
-	missing := filepath.Join(t.TempDir(), "web.env")
-	c := cfg()
-	c.Env["DEMO_ENV_FILE_WEB"] = missing
-	c.Env["DEMO_ENV_FILE_API"] = present
-	c.EnvFiles = map[string]string{"web": missing, "api": present}
-
-	r, runner := newRuntime()
-	runner.OnOutput("ps", "[]")
 	ctx := context.Background()
-	steps := []struct {
-		name string
-		call func() error
-		null bool
+	cases := []struct {
+		name   string
+		call   func(*compose.Runtime, ports.RuntimeConfig) error
+		null   []string // subcommands that get the null device
+		strict []string // subcommands that keep the missing path
 	}{
-		{"stop", func() error { return r.Stop(ctx, c, nil, time.Second) }, true},
-		{"down", func() error { return r.Down(ctx, c, ports.DownOptions{}) }, true},
-		{"start", func() error { return r.Start(ctx, c, nil) }, true},
-		{"restart", func() error { return r.Restart(ctx, c, []string{"web"}) }, true},
-		{"ps", func() error { _, err := r.Status(ctx, c); return err }, true},
-		{"exec", func() error { _, err := r.Exec(ctx, c, "web", []string{"true"}); return err }, true},
-		{"up", func() error { return r.Up(ctx, c, ports.UpOptions{}) }, false},
+		{"stop", func(r *compose.Runtime, c ports.RuntimeConfig) error { return r.Stop(ctx, c, nil, time.Second) }, []string{"stop"}, nil},
+		{"down", func(r *compose.Runtime, c ports.RuntimeConfig) error { return r.Down(ctx, c, ports.DownOptions{}) }, []string{"down"}, nil},
+		{"start", func(r *compose.Runtime, c ports.RuntimeConfig) error { return r.Start(ctx, c, nil) }, []string{"start"}, nil},
+		{"restart", func(r *compose.Runtime, c ports.RuntimeConfig) error { return r.Restart(ctx, c, []string{"web"}) }, []string{"restart"}, nil},
+		{"status", func(r *compose.Runtime, c ports.RuntimeConfig) error { _, err := r.Status(ctx, c); return err }, []string{"ps"}, nil},
+		{"stats", func(r *compose.Runtime, c ports.RuntimeConfig) error { _, err := r.Stats(ctx, c); return err }, []string{"ps"}, nil},
+		{"exec", func(r *compose.Runtime, c ports.RuntimeConfig) error {
+			_, err := r.Exec(ctx, c, "web", []string{"true"})
+			return err
+		}, []string{"exec"}, nil},
+		{"drift", func(r *compose.Runtime, c ports.RuntimeConfig) error { _, err := r.DefinitionDrift(ctx, c); return err }, []string{"ps"}, []string{"config"}},
+		{"up", func(r *compose.Runtime, c ports.RuntimeConfig) error { return r.Up(ctx, c, ports.UpOptions{}) }, nil, []string{"up"}},
 	}
-	for i, step := range steps {
-		if err := step.call(); err != nil {
-			t.Fatalf("%s: %v", step.name, err)
-		}
-		calls := runner.Calls()
-		env := calls[len(calls)-1].Env
-		if !slices.Contains(calls[len(calls)-1].Argv, step.name) {
-			t.Fatalf("step %d ran %v, not %s", i, calls[len(calls)-1].Argv, step.name)
-		}
-		want := missing
-		if step.null {
-			want = os.DevNull
-		}
-		if got := lookup(env, "DEMO_ENV_FILE_WEB"); got != want {
-			t.Errorf("%s: the missing env file reached compose as %q, want %q", step.name, got, want)
-		}
-		if got := lookup(env, "DEMO_ENV_FILE_API"); got != present {
-			t.Errorf("%s: an env file on disk reached compose as %q", step.name, got)
-		}
-	}
-	if c.Env["DEMO_ENV_FILE_WEB"] != missing {
-		t.Error("the caller's configuration was changed")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			present := filepath.Join(t.TempDir(), "api.env")
+			if err := os.WriteFile(present, nil, 0o400); err != nil {
+				t.Fatal(err)
+			}
+			missing := filepath.Join(t.TempDir(), "web.env")
+			c := cfg()
+			c.Env["DEMO_ENV_FILE_WEB"] = missing
+			c.Env["DEMO_ENV_FILE_API"] = present
+			c.EnvFiles = map[string]string{"web": missing, "api": present}
+			r, runner := newRuntime()
+			runner.OnOutput("ps", "[]")
+			runner.OnOutput("config", "")
+
+			if err := tc.call(r, c); err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			for _, sub := range append(append([]string{}, tc.null...), tc.strict...) {
+				want := missing
+				if slices.Contains(tc.null, sub) {
+					want = os.DevNull
+				}
+				var env []string
+				for _, call := range runner.Calls() {
+					if slices.Contains(call.Argv, sub) {
+						env = call.Env
+					}
+				}
+				if env == nil {
+					t.Fatalf("no %s ran:\n%s", sub, runner.CommandLines())
+				}
+				if got := lookup(env, "DEMO_ENV_FILE_WEB"); got != want {
+					t.Errorf("%s: the missing env file reached compose as %q, want %q", sub, got, want)
+				}
+				if got := lookup(env, "DEMO_ENV_FILE_API"); got != present {
+					t.Errorf("%s: an env file on disk reached compose as %q", sub, got)
+				}
+			}
+			if c.Env["DEMO_ENV_FILE_WEB"] != missing {
+				t.Error("the caller's configuration was changed")
+			}
+		})
 	}
 }
 
