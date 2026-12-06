@@ -142,6 +142,7 @@ func TestAResumeAfterTheDataWentBackDoesNotRestoreItAgain(t *testing.T) {
 	// gone since must not fail a resume that no longer reads it.
 	h.Backup.Fail["Verify"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
 	h.Backup.Fail["Inspect"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
+	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
 	resumed, err := resumeRestore(h, inst)
 
 	require.NoError(t, err)
