@@ -273,10 +273,10 @@ A template can branch on the machine and the runtime, so one release can carry
 what differs between them:
 
 ```gotemplate
-{{- if eq .Installation.Runtime "launchd" }}
-  "inbounds": [{"protocol": "tun", "settings": {"name": "utun9"}}],
-{{- else if eq .Host.Platform "linux" }}
+{{- if eq .Host.Platform "linux" }}
   "inbounds": [{"protocol": "tun", "settings": {"name": "xray0"}}],
+{{- else }}
+  "inbounds": [{"protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
 {{- end }}
 ```
 
