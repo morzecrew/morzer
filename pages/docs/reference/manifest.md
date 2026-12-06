@@ -965,8 +965,9 @@ stops the services and exits `12` naming the step, and systemd does not start
 it again. It stops them because the engine may already have started some: a
 service it restarts on its own, as it does one with `restart: unless-stopped`,
 starts with the engine, before the step runs, and runs until the boot job
-stops it. Only a service with no restart policy is never started before the
-step. The boot job records no stop, so `apply` is not refused for one. An
+stops it. A service with `restart: on-failure` starts with the engine only
+when it last exited with an error, and one with no restart policy is never
+started before the step. The boot job records no stop, so `apply` is not refused for one. An
 operator's `apply`, `start` or `restart`, an `update` and a `rollback` refuse
 while the step's unit is failed.
 The remedies are the step's own:

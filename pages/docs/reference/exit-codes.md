@@ -48,7 +48,7 @@ may have failed too. If the services cannot be stopped, it still exits 12 and
 says so. The step's own unit is what to look at, and `systemctl restart` or
 `systemctl reset-failed` on it is the remedy; `systemctl restart
 <installation>.service` then brings the services up and clears the boot job's
-failure.
+failure, unless `morzer stop` stopped the installation, which keeps them down.
 
 Steps declare this explicitly rather than having it inferred from the absence of
 a compensator. Most steps without one are simply read-only, and inferring would
