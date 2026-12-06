@@ -276,7 +276,9 @@ func TestTheUnitCheckDoesNotWantAnUndeclaredTimer(t *testing.T) {
 	// the *machine's* unit set, so that a `doctor` which still wants a backup
 	// timer reports one that is missing.
 	require.NoError(t, h.Supervisor.InstallUnits(ctx, []ports.Unit{
-		{Name: "demo.service", Contents: []byte("x"), Enable: true},
+		// What the supervisor writes for it, so the unit does not
+		// also differ from what this manager writes.
+		{Name: "demo.service", Contents: []byte("# fake unit for demo\n"), Enable: true},
 	}, ports.EnableAll))
 
 	report, err := ops.Doctor(ctx, h.Deps)
