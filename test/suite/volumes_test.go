@@ -61,7 +61,9 @@ type recordingHooks struct {
 	ran int
 
 	// restored is what the restore hook found at $BACKUP_DIR/database.sql,
-	// so a test can compare it with what the backup hook wrote.
+	// so a test can compare it with what the backup hook wrote. Never nil
+	// once the restore hook has run, even with nothing there to read: nil is
+	// how a test tells that it never ran.
 	restored []byte
 
 	// dump is how many bytes of database to write. Zero writes a token one;
@@ -76,7 +78,11 @@ func (h *recordingHooks) Run(
 	h.ran++
 
 	if env.Phase == ports.PhaseRestore {
-		h.restored, _ = os.ReadFile(filepath.Join(env.BackupDir, "database.sql"))
+		data, err := os.ReadFile(filepath.Join(env.BackupDir, "database.sql"))
+		if err != nil {
+			data = []byte("the restore hook ran and could not read database.sql: " + err.Error())
+		}
+		h.restored = data
 		return ports.HookOutcome{}, nil
 	}
 

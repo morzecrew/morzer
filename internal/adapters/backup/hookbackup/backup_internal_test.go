@@ -392,9 +392,9 @@ func TestBackupAndRestoreHooksGetTheDocumentedDefaultTimeout(t *testing.T) {
 	}
 }
 
-// roundTrip compresses and encrypts a file of size zero bytes, then stages it
-// back through the restore's own reader, returning the record and what was
-// staged.
+// roundTrip compresses and encrypts a file of size bytes, all of them zeros,
+// then stages it back through the restore's own reader, returning the record
+// and what was staged.
 func roundTrip(t *testing.T, size int64) (ports.ComponentRecord, os.FileInfo) {
 	t.Helper()
 	dir := t.TempDir()
