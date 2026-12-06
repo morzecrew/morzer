@@ -830,9 +830,15 @@ func (d *Deps) checkAttestationsPushed(inst domain.Installation) preflight.Check
 			// statement can be on one and not another, so the claim
 			// is narrowed to what was counted.
 			missing := report.Missing()
+			// What the bound retired is not on a target by design, and
+			// not pushed either, so "all pushed" says so.
+			pushed := "all pushed"
+			if n := report.Retired(); n > 0 {
+				pushed = fmt.Sprintf("all pushed but the %d past retention.attestations_remote", n)
+			}
 			switch {
 			case missing == 0:
-				return preflight.OK("%d attestation(s), all pushed%s", report.Local, bound)
+				return preflight.OK("%d attestation(s), %s%s", report.Local, pushed, bound)
 			case len(report.Targets) == 1:
 				return preflight.Warn(
 					"run `morzer attest push`",
@@ -899,16 +905,19 @@ func (d *Deps) checkAttestationsRetained(inst domain.Installation) preflight.Che
 				setting = fmt.Sprintf("retention.attestations_remote keeps %d", bound)
 			}
 			message := strings.Join(append(parts, setting), "; ")
-			switch {
-			case remedy != "":
-				return preflight.Warn(remedy, "%s", message)
 			// Unset, nothing is due anywhere, so a target that did not
 			// answer changes nothing here; backup.attestations-pushed
-			// says it did not.
-			case bound > 0 && len(unreachable) > 0:
-				return preflight.Warn("run `morzer doctor` again once it is reachable",
-					"cannot tell what %s holds, so retention.attestations_remote is not applied there; %s",
+			// says it did not. Set, it is named whatever another target
+			// holds.
+			if bound > 0 && len(unreachable) > 0 {
+				message = fmt.Sprintf("cannot tell what %s holds, so retention.attestations_remote is not applied there; %s",
 					strings.Join(unreachable, ", "), message)
+				if remedy == "" {
+					remedy = "run `morzer doctor` again once it is reachable"
+				}
+			}
+			if remedy != "" {
+				return preflight.Warn(remedy, "%s", message)
 			}
 			return preflight.OK("%s", message)
 		},

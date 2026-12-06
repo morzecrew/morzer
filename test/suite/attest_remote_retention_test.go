@@ -226,6 +226,9 @@ func TestARetiredStatementIsNotSentBackOnTheSecondRun(t *testing.T) {
 	again, err = ops.AttestPush(ctx, h.Deps, ops.Options{DryRun: true})
 	require.NoError(t, err)
 	assert.Equal(t, "nothing to push to 1 target; would leave 2 past retention.attestations_remote unsent", again.Summary)
+	// Nor is doctor's "all pushed", of the statements the bound retired.
+	assert.Contains(t, pushedCheck(t, h).Message,
+		"4 attestation(s), all pushed but the 2 past retention.attestations_remote;")
 
 	// The second run: the window moves on, the prune removes the third,
 	// nothing comes back, and the local prune removes what the target
@@ -616,6 +619,41 @@ func TestDoctorCannotTellWhatAnUnreachableTargetHolds(t *testing.T) {
 	assert.Equal(t, string(events.CheckWarn), check.Status, check.Message)
 	assert.Contains(t, check.Message,
 		"cannot tell what memory:///offsite holds, so retention.attestations_remote is not applied there")
+}
+
+// downAt fails the listing of one target and answers for the rest.
+type downAt struct {
+	*fakes.BackupTarget
+	path string
+}
+
+func (d downAt) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix string) ([]string, error) {
+	if strings.Trim(ref.Path, "/") == d.path {
+		return nil, domain.BackupError(nil, "the target is down")
+	}
+	return d.BackupTarget.ObjectKeys(ctx, ref, prefix)
+}
+
+// TestDoctorNamesAnUnreachableTargetBesideOneToPrune. A target with
+// statements past the bound does not hide another the bound cannot reach.
+func TestDoctorNamesAnUnreachableTargetBesideOneToPrune(t *testing.T) {
+	h := retentionHarness(t)
+	_, fake, _ := onFakeTarget(t, h, true)
+	for range 3 {
+		applyOnce(t, h)
+	}
+	inst := installation(t, h)
+	inst.Backup.Targets = append(inst.Backup.Targets, domain.BackupTargetConfig{URL: "memory:///down", PrefixOnly: true})
+	inst.Policy.RetainAttestationsRemote = 1
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	h.Deps.Objects = downAt{BackupTarget: fake, path: "down"}
+
+	check := retainedCheck(t, h)
+	assert.Equal(t, string(events.CheckWarn), check.Status, check.Message)
+	assert.Contains(t, check.Message, "past retention.attestations_remote=1")
+	assert.Contains(t, check.Message,
+		"cannot tell what memory:///down holds, so retention.attestations_remote is not applied there")
+	assert.Contains(t, check.Remedy, "the next operation removes them")
 }
 
 // TestDoctorOrdersWithoutWritingTheIndex. The window orders statements through
