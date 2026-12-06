@@ -260,13 +260,13 @@ An update can add a parameter — it takes its default, and one with no default
 waits for `config set` — or drop one. The update retires a value you recorded
 for a dropped parameter, and says so. An operation that stops before it gets
 there can leave the value bound to nothing, which `config list` reports as
-**stale**:
+**stale**, beneath its table:
 
 ```console
 $ morzer config list
 …
-stale (recorded, but 2.0.0 declares no such parameter): legacy_flag
-clear with: morzer config unset legacy_flag
+  ! recorded but no longer declared: legacy_flag
+    clear with: morzer config unset legacy_flag
 ```
 
 Nothing is blocked over it. Dropping a parameter is the vendor's decision, and

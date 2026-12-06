@@ -537,6 +537,12 @@ func TestAFailedStartEndsWhatABackupHolds(t *testing.T) {
 		{"a backup between it and a stop again", 3 * hour, failedStartRestopped(domain.StatusSucceeded), false, false},
 		{"a backup after the stop again", 5 * hour, failedStartRestopped(domain.StatusSucceeded), true, false},
 		{"a backup after a stop again that failed", 5 * hour, failedStartRestopped(domain.StatusFailed), false, true},
+		// The journal keeps whole seconds; the IDs, ULIDs, keep the order.
+		{"a backup after a stop again begun the second the start was", 5 * hour, func(t *testing.T, h *harness, stop time.Time) {
+			journal(t, h, "op_01A", domain.OpTypeStop, domain.StatusSucceeded, stop)
+			journal(t, h, "op_01B", domain.OpTypeStart, domain.StatusFailed, stop.Add(2*hour))
+			journal(t, h, "op_01C", domain.OpTypeStop, domain.StatusSucceeded, stop.Add(2*hour))
+		}, true, false},
 		{"a start from before the stop", hour, func(t *testing.T, h *harness, stop time.Time) {
 			journal(t, h, "op_start0", domain.OpTypeStart, domain.StatusSucceeded, stop.Add(-48*hour))
 			journal(t, h, "op_stop", domain.OpTypeStop, domain.StatusSucceeded, stop)
