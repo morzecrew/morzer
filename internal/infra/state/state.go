@@ -652,8 +652,10 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 
 	latest := make(map[string]domain.OperationRecord, len(records))
 	order := make([]string, 0, len(records))
+	first := make(map[string]int, len(records))
 	for _, rec := range records {
 		if _, seen := latest[rec.ID]; !seen {
+			first[rec.ID] = len(order)
 			order = append(order, rec.ID)
 		}
 		latest[rec.ID] = rec
@@ -674,12 +676,14 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 		out = append(out, rec)
 	}
 
-	// Newest first, by start time then ID. ULIDs are already
-	// lexicographically time-ordered, which makes the tiebreak meaningful
-	// for records written within the same second.
+	// Newest first, by start time, and within one second by when the
+	// operation first reached the journal. Not by ID: an ID is minted before
+	// the lock is taken, so one minted first can run second, and the first
+	// record is written once the operation holds the lock, in the order the
+	// lock was taken.
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].StartedAt.Equal(out[j].StartedAt.Time) {
-			return out[i].ID > out[j].ID
+			return first[out[i].ID] > first[out[j].ID]
 		}
 		return out[i].StartedAt.After(out[j].StartedAt.Time)
 	})
