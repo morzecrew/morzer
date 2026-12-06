@@ -61,6 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `config list` reports values recorded for parameters the release no longer
+  declares even when the release declares none at all. It printed only that
+  the release declares no parameters, so a release that dropped every
+  parameter hid the values it left behind and the `config unset` that clears
+  them.
+
 - A task killed mid-run, by the out-of-memory killer or by systemd after a stop
   timed out, no longer holds back every later operation until someone clears it
   by hand. That included the facts refresh before each fleet publish. The next

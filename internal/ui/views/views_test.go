@@ -228,6 +228,30 @@ func TestTheConfigViewShowsPendingValuesApart(t *testing.T) {
 	}
 }
 
+// A value recorded for a parameter the release no longer declares is reported
+// beneath the table, with the command that clears it, rather than hidden.
+func TestTheConfigViewReportsStaleValues(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	declaring := configReport()
+	declaring.Stale = []string{"legacy_flag", "old_mode"}
+	// A release that dropped every parameter leaves only stale values; they
+	// are the one thing left to report, not hidden behind "declares none".
+	none := declaring
+	none.Parameters = nil
+
+	for name, report := range map[string]ops.ConfigReport{"declaring": declaring, "declaring none": none} {
+		for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+			t.Run(name+"/"+string(mode), func(t *testing.T) {
+				var b bytes.Buffer
+				require.NoError(t, ui.Render(&b, mode, theme.New(false, false), report))
+				out := flatten(b.String())
+				require.Contains(t, out, "recorded but no longer declared: legacy_flag, old_mode")
+				require.Contains(t, out, "clear with: morzer config unset legacy_flag old_mode")
+			})
+		}
+	}
+}
+
 // A value a release or an operator chose is shown as what it holds, so an
 // escape sequence in it is printed, not obeyed by the terminal.
 func TestTheConfigViewQuotesWhatATerminalWouldObey(t *testing.T) {
@@ -332,22 +356,25 @@ func TestTheDescriptionsQuoteWhatATerminalWouldObey(t *testing.T) {
 		}},
 	}
 
-	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
-		for _, c := range []struct {
-			value  any
-			quoted string
-		}{
-			{views.DescribedConfig{ConfigReport: config}, `"\x1b]0;owned\atitle"`},
-			{secrets, `"\x1b[2Jcleared"`},
-		} {
-			var b bytes.Buffer
-			require.NoError(t, ui.Render(&b, mode, theme.New(false, false), c.value))
-			out := b.String()
-			require.NotContainsf(t, out, "\x1b]0;", "%s printed an escape sequence raw:\n%q", mode, out)
-			require.NotContainsf(t, out, "\x1b[2J", "%s printed an escape sequence raw:\n%q", mode, out)
-			require.Containsf(t, out, c.quoted, "%s:\n%s", mode, out)
-			require.NotContainsf(t, out, `"shown in the page header`,
-				"%s quoted a description for its trailing newline:\n%s", mode, out)
+	for _, c := range []struct {
+		name   string
+		value  any
+		quoted string
+	}{
+		{"config", views.DescribedConfig{ConfigReport: config}, `"\x1b]0;owned\atitle"`},
+		{"secrets", secrets, `"\x1b[2Jcleared"`},
+	} {
+		for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+			t.Run(c.name+"/"+string(mode), func(t *testing.T) {
+				var b bytes.Buffer
+				require.NoError(t, ui.Render(&b, mode, theme.New(false, false), c.value))
+				out := b.String()
+				require.NotContainsf(t, out, "\x1b]0;", "an escape sequence was printed raw:\n%q", out)
+				require.NotContainsf(t, out, "\x1b[2J", "an escape sequence was printed raw:\n%q", out)
+				require.Contains(t, out, c.quoted)
+				require.NotContainsf(t, out, `"shown in the page header`,
+					"a description was quoted for its trailing newline:\n%s", out)
+			})
 		}
 	}
 }
