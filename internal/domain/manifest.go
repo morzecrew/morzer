@@ -892,6 +892,19 @@ const PlatformsMinManagerVersion = "0.18.0"
 // the bundle as too new instead.
 const DerivedValuesMinManagerVersion = "0.20.0"
 
+// PlatformValuesMinManagerVersion is the manager release that gives a release
+// the host's platform and architecture and the installation's runtime: in a
+// configuration template, as `.Host` and `.Installation.Runtime`, and in a
+// runtime file, as <PRODUCT>_PLATFORM and <PRODUCT>_ARCHITECTURE (RFC 0080
+// decision 7). An older one fails a template at the render and leaves a
+// variable unset; the floor makes it refuse the bundle as too new instead.
+const PlatformValuesMinManagerVersion = "0.24.0"
+
+// ManagerBuilds is every platform/architecture a manager is released for: what
+// `self-update` can fetch, and what `release verify --render-check` renders a
+// template for (RFC 0080 decision 6). No Intel Mac (RFC 0055 decision 12).
+var ManagerBuilds = []string{"linux/amd64", "linux/arm64", "darwin/arm64"}
+
 // JoinPlatforms names platforms in a sentence, in the order given.
 func JoinPlatforms(platforms []Platform) string {
 	names := make([]string, len(platforms))

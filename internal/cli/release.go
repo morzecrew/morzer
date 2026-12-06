@@ -836,6 +836,11 @@ func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
 // The bundle's own declarations are not invented: the secret names come from the
 // schema the manifest points at, so `{{ secretFile .Secrets "typo" }}` fails
 // here. That is the half of this check that carries information a parse cannot.
+//
+// Each template renders once per runtime, platform and architecture a manager
+// runs the release on (RFC 0080 decision 6). A template's failures with the
+// same message are one line naming every pair they happened on, and a release
+// rendered for one pair has no label at all (logs/rfc-0080.md).
 func checkTemplatesRender(rel domain.Release) error {
 	// A declared-but-broken schema is this function's failure to report,
 	// not a reason to render against an empty secret map: every
@@ -845,10 +850,38 @@ func checkTemplatesRender(rel domain.Release) error {
 	if err != nil {
 		return err
 	}
+	pairs, err := renderPairs(rel)
+	if err != nil {
+		return err
+	}
 
-	problems := checkEveryTemplate(rel, func(name string, raw []byte) error {
-		return gotemplate.CheckRender(rel, schema, name, raw)
-	})
+	var problems []string
+	for i, c := range rel.Manifest.Configuration {
+		field := fmt.Sprintf("configuration[%d].template", i)
+		raw, err := gotemplate.ReadTemplate(rel.Root, c.Template)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %s", field, domain.AsError(err).Message))
+			continue
+		}
+		var messages []string
+		failedOn := map[string][]string{}
+		for _, pair := range pairs {
+			if err := gotemplate.CheckRender(rel, schema, pair, c.Template, raw); err != nil {
+				msg := domain.AsError(err).Message
+				if failedOn[msg] == nil {
+					messages = append(messages, msg)
+				}
+				failedOn[msg] = append(failedOn[msg], pair.String())
+			}
+		}
+		for _, msg := range messages {
+			label := field
+			if len(pairs) > 1 {
+				label += " (" + strings.Join(failedOn[msg], ", ") + ")"
+			}
+			problems = append(problems, fmt.Sprintf("%s: %s", label, msg))
+		}
+	}
 
 	if len(problems) > 0 {
 		// The field list is derived from the render context rather than

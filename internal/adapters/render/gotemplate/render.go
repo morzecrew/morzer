@@ -151,7 +151,7 @@ func renderHint(err error) string {
 	switch {
 	case strings.Contains(msg, "map has no entry for key"):
 		return "the template referenced a key that the render context does not define. " +
-			"Available top-level fields: Installation, Release, Profile, Profiles, Paths, Secrets, Domains, Parameters"
+			"Available top-level fields: " + strings.Join(ports.TemplateFields(), ", ")
 	case strings.Contains(msg, "can't evaluate field"):
 		return "the template referenced a field that does not exist on that type; " +
 			"check the field name and its capitalisation"
@@ -182,6 +182,10 @@ type view struct {
 
 	Domains    []string
 	Parameters domain.Parameters
+
+	// Host is the platform and the architecture, and nothing else: the view
+	// keeps machine identity out (RFC 0080 decision 8).
+	Host ports.HostInfo
 }
 
 // installationView exposes what a template may read of the installation, which
@@ -197,6 +201,11 @@ type installationView struct {
 	// it saves every template writing `index .Installation.Domains 0`.
 	Domain string
 	URL    string
+
+	// Runtime is the runtime the installation was created on, which never
+	// changes; one from before schema 9 reads the one there was (RFC 0080
+	// decision 2).
+	Runtime string
 }
 
 // Profile is the effective profile when there is at most one, and fails the
@@ -236,6 +245,7 @@ func newView(d ports.TemplateData) view {
 			Domains:  d.Installation.Domains,
 			Domain:   domain0,
 			URL:      d.Installation.PublicURL(),
+			Runtime:  d.Installation.RuntimeName(),
 		},
 		Release:    d.Release,
 		Profiles:   orEmpty(d.Profiles),
@@ -243,6 +253,7 @@ func newView(d ports.TemplateData) view {
 		Secrets:    secrets,
 		Domains:    d.Domains,
 		Parameters: params,
+		Host:       d.Host,
 	}
 }
 

@@ -137,12 +137,13 @@ func TestTheChecksAcceptDerivedValues(t *testing.T) {
 	require.NoError(t, gotemplate.CheckSyntax("t.tmpl", raw))
 	rel := domain.Release{Manifest: domain.Manifest{}}
 	require.NoError(t, gotemplate.CheckReferences(rel, domain.SecretSchema{}, "t.tmpl", raw))
-	require.NoError(t, gotemplate.CheckRender(rel, domain.SecretSchema{}, "t.tmpl", raw))
+	pair := ports.RenderPair{Runtime: "compose", Host: ports.HostInfo{Platform: "linux", Architecture: "amd64"}}
+	require.NoError(t, gotemplate.CheckRender(rel, domain.SecretSchema{}, pair, "t.tmpl", raw))
 
-	data := gotemplate.SyntheticData(rel, domain.SecretSchema{})
+	data := gotemplate.SyntheticData(rel, domain.SecretSchema{}, pair)
 	first, err := render(t, string(raw), data)
 	require.NoError(t, err)
-	second, err := render(t, string(raw), gotemplate.SyntheticData(rel, domain.SecretSchema{}))
+	second, err := render(t, string(raw), gotemplate.SyntheticData(rel, domain.SecretSchema{}, pair))
 	require.NoError(t, err)
 	assert.Equal(t, string(first), string(second))
 	_, err = strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(string(first), "minute:")))

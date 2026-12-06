@@ -1,0 +1,89 @@
+package clitest_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/test/clitest"
+)
+
+// RFC 0080 P1 through `release verify`: what `--render-check` renders a
+// template for, now that a template can tell where it runs.
+
+// editBundle replaces old with new, once, in the bundle's file rel.
+func editBundle(t *testing.T, r *clitest.Runner, rel, old, new string) {
+	t.Helper()
+	path := filepath.Join(r.Bundle, rel)
+	original, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(original), old)
+	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(original), old, new, 1)), 0o600))
+}
+
+// onBothPlatforms makes the example bundle declare quadlet beside compose and
+// both platforms, at the floor that reads the host.
+func onBothPlatforms(t *testing.T) *clitest.Runner {
+	t.Helper()
+	r := clitest.New(t)
+	dir := filepath.Join(r.Bundle, "quadlet")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-app.container"), []byte("[Container]\nImage=${DEMO_IMAGE_APP}\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-db.container"), []byte("[Container]\nImage=${DEMO_IMAGE_DB}\n"), 0o600))
+	editBundle(t, r, "manifest.yaml", "runtimes:\n",
+		"runtimes:\n  quadlet:\n    files: [quadlet/demo-app.container, quadlet/demo-db.container]\n")
+	editBundle(t, r, "manifest.yaml", "requirements:\n", "requirements:\n  platforms: [linux, darwin]\n")
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.0.0"`,
+		`min_manager_version: "`+domain.PlatformValuesMinManagerVersion+`"`)
+	return r
+}
+
+func withTemplate(t *testing.T, r *clitest.Runner, body string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(r.Bundle, "templates", "application.yaml.tmpl"), []byte(body), 0o600))
+}
+
+// Each template renders for every runtime, platform and architecture a manager
+// runs the release on, and a failure names where it failed (decisions 6 and
+// 19, logs/rfc-0080.md).
+func TestRenderCheckRendersEachPairARealHostRuns(t *testing.T) {
+	r := onBothPlatforms(t)
+	r.Run("release", "verify", r.Bundle, "--render-check").ExitCode(0)
+
+	withTemplate(t, r, `{{ if eq .Host.Platform "darwin" }}{{ required "not on a Mac" "" }}{{ end }}`+"\n")
+	r.Run("release", "verify", r.Bundle, "--render-check").Failed().
+		OutputContains("configuration[0].template (compose darwin/arm64): ", "not on a Mac")
+
+	// No manager runs Quadlet on a Mac, so nothing renders for it there.
+	withTemplate(t, r, `{{ if and (eq .Installation.Runtime "quadlet") (eq .Host.Platform "darwin") }}`+
+		`{{ required "quadlet on a Mac" "" }}{{ end }}`+"\n")
+	r.Run("release", "verify", r.Bundle, "--render-check").ExitCode(0)
+
+	// One failure on every pair is one line naming each.
+	withTemplate(t, r, "{{ with .Host }}{{ .Hostname }}{{ end }}\n")
+	failed := r.Run("release", "verify", r.Bundle, "--render-check").Failed().
+		OutputContains("(compose linux/amd64, compose linux/arm64, compose darwin/arm64, quadlet linux/amd64, quadlet linux/arm64)")
+	assert.Equal(t, 1, strings.Count(failed.Stderr+failed.Stdout, "application.yaml.tmpl does not render"))
+}
+
+// A pair renders with the selection its runtime deploys on its platform, so a
+// profile narrowed to Linux is not rendered on a Mac (logs/rfc-0080.md, the
+// selection each pair renders with).
+func TestEachPairRendersWithItsOwnSelection(t *testing.T) {
+	r := onBothPlatforms(t)
+	require.NoError(t, os.WriteFile(filepath.Join(r.Bundle, "compose", "compose.tun.yaml"),
+		[]byte("services:\n  app:\n    labels:\n      tun: \"on\"\n"), 0o600))
+	editBundle(t, r, "manifest.yaml", "      external-db: [compose/compose.external-db.yaml]\n",
+		"      external-db: [compose/compose.external-db.yaml]\n      tun: [compose/compose.tun.yaml]\n"+
+			"    combinable: [tun]\n    platforms:\n      tun: [linux]\n")
+	withTemplate(t, r, `{{ if and (eq .Host.Platform "darwin") (has "tun" .Profiles) }}`+
+		`{{ required "tun never runs on a Mac" "" }}{{ end }}`+
+		`{{ if and (eq .Installation.Runtime "quadlet") .Profiles }}{{ required "quadlet declares no profile" "" }}{{ end }}`+"\n")
+
+	r.Run("release", "verify", r.Bundle, "--render-check").ExitCode(0)
+}

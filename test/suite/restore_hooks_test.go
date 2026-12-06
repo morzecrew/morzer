@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -134,6 +135,28 @@ func TestBackupAndRestoreHooksAreToldTheComposeProject(t *testing.T) {
 
 	require.Equal(t, "demo", probed(t, h, ".project-backup"), "the backup hook was not told the Compose project")
 	require.Equal(t, "demo", probed(t, h, ".project-restore"), "the restore hook was not told the Compose project")
+}
+
+// The backup engine builds its hooks' environment itself, so it is told the
+// host with each call and reads the runtime from its installation
+// (logs/rfc-0080.md, where the backup engine gets the platform).
+func TestABackupAndARestoreHookAreToldTheHost(t *testing.T) {
+	const host = `printf '%s/%s/%s' "${DEMO_PLATFORM:-unset}" "${DEMO_ARCHITECTURE:-unset}" "${DEMO_RUNTIME:-unset}"`
+	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
+		madeForDarwin(t, dir)
+		probeHook(t, dir, "backup", ".host-backup", host)
+		probeHook(t, dir, "restore", ".host-restore", host)
+	})
+	h.Deps.Platform = "darwin"
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	_, err = restoreAll(h, inst)
+	require.NoError(t, err)
+
+	want := "darwin/" + runtime.GOARCH + "/compose"
+	assert.Equal(t, want, probed(t, h, ".host-backup"), "the backup hook")
+	assert.Equal(t, want, probed(t, h, ".host-restore"), "the restore hook")
 }
 
 // backupVarsProbe writes every backup or restore variable the hook process

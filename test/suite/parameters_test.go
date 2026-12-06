@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -254,6 +255,23 @@ func TestTheComposeABIMatchesItsDeclaration(t *testing.T) {
 	}
 }
 
+// A runtime file is told the host's platform and architecture, the platform
+// the manager compares a release with rather than the one it was built for, and
+// not the runtime, which a file read by one runtime always knows (RFC 0080
+// decisions 1 to 3).
+func TestRuntimeFilesAreToldThePlatformAndArchitecture(t *testing.T) {
+	h := newHarness(t)
+	inst := h.install()
+	h.Deps.Platform = "darwin"
+
+	cfg, err := h.Deps.RuntimeConfigFor(h.Release, inst)
+	require.NoError(t, err)
+
+	assert.Equal(t, "darwin", cfg.Env["DEMO_PLATFORM"])
+	assert.Equal(t, runtime.GOARCH, cfg.Env["DEMO_ARCHITECTURE"])
+	assert.NotContains(t, cfg.Env, "DEMO_RUNTIME")
+}
+
 // TestTheTemplateContextMatchesItsDocumentation gates the other ABI. The render
 // context is what a vendor writes `{{ .Paths.Data }}` against, and it appeared
 // in no page at all until this landed.
@@ -264,7 +282,7 @@ func TestTheTemplateContextMatchesItsDocumentation(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"Installation", "Release", "Profile", "Profiles", "Paths", "Secrets", "Domains", "Parameters",
+		"Installation", "Release", "Profile", "Profiles", "Paths", "Secrets", "Domains", "Parameters", "Host",
 	} {
 		assert.Contains(t, fields, want)
 	}

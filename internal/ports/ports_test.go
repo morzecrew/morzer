@@ -431,6 +431,40 @@ func TestHookEnvVarsCarriesTheDomains(t *testing.T) {
 	}
 }
 
+// A hook is told the platform and architecture it runs on, and the runtime
+// the installation runs under (RFC 0080 decision 3).
+func TestHookEnvVarsCarriesTheHostAndTheRuntime(t *testing.T) {
+	vars := ports.HookEnvVars(ports.HookEnv{
+		Product: "demo", Platform: "darwin", Architecture: "arm64", Runtime: "compose",
+	})
+	for name, want := range map[string]string{
+		"DEMO_PLATFORM": "darwin", "DEMO_ARCHITECTURE": "arm64", "DEMO_RUNTIME": "compose",
+	} {
+		if vars[name] != want {
+			t.Errorf("%s = %q, want %q", name, vars[name], want)
+		}
+	}
+}
+
+// A container is not told the host: on a Mac it is a Linux process in Docker
+// Desktop's VM, so the host's platform is the wrong answer in there (RFC 0080
+// decision 9). Nor is the set a migration service may receive any wider.
+func TestAServiceIsNotToldTheHost(t *testing.T) {
+	service := ports.ServiceEnvVars(ports.HookEnv{
+		Product: "demo", Platform: "darwin", Architecture: "arm64", Runtime: "compose",
+	})
+	for _, name := range []string{"DEMO_PLATFORM", "DEMO_ARCHITECTURE", "DEMO_RUNTIME"} {
+		if _, ok := service[name]; ok {
+			t.Errorf("%s reached a migration service", name)
+		}
+	}
+	for _, name := range ports.ServiceEnvNames("demo") {
+		if strings.HasSuffix(name, "_PLATFORM") || strings.HasSuffix(name, "_ARCHITECTURE") || strings.HasSuffix(name, "_RUNTIME") {
+			t.Errorf("a migration service may receive %s", name)
+		}
+	}
+}
+
 // The two service-state predicates are conservative in opposite directions, and
 // that is the point rather than an inconsistency.
 //

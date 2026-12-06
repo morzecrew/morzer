@@ -2,6 +2,7 @@ package gotemplate
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -28,7 +29,11 @@ import (
 // specs, so `{{ secretFile .Secrets "typo" }}` and `{{ .Parameters.htpp_port }}`
 // fail here rather than at an operator's apply -- which is the half of this
 // check that carries real information.
-func SyntheticData(rel domain.Release, schema domain.SecretSchema) ports.TemplateData {
+//
+// pair is the runtime and the host it renders for (RFC 0080 decision 6). The
+// runtime, the host and the selection follow it; the paths are this build's
+// (logs/rfc-0080.md).
+func SyntheticData(rel domain.Release, schema domain.SecretSchema, pair ports.RenderPair) ports.TemplateData {
 	product := rel.Name()
 	if product == "" {
 		product = "product"
@@ -39,8 +44,9 @@ func SyntheticData(rel domain.Release, schema domain.SecretSchema) ports.Templat
 		SchemaVersion: domain.InstallationSchemaVersion,
 		ID:            syntheticInstallationID,
 		Product:       product,
-		Profiles:      syntheticProfiles(rel),
+		Profiles:      syntheticProfiles(rel, pair),
 		Domains:       []string{product + ".example"},
+		Runtime:       pair.Runtime,
 	}
 
 	secretPaths := make(map[string]string, len(schema.Secrets))
@@ -71,6 +77,7 @@ func SyntheticData(rel domain.Release, schema domain.SecretSchema) ports.Templat
 		Secrets:    secretPaths,
 		Domains:    inst.Domains,
 		Parameters: syntheticParameters(rel.Manifest.Parameters),
+		Host:       pair.Host,
 	}
 }
 
@@ -90,19 +97,32 @@ func SyntheticData(rel domain.Release, schema domain.SecretSchema) ports.Templat
 // rather than whatever the map yields, so the same branch is exercised on every
 // run: a check that rendered a different profile each time would report a
 // failure that disappears when someone looks into it.
-func syntheticProfiles(rel domain.Release) []string {
-	combinable := rel.Manifest.CombinableNames()
+//
+// From the pair's runtime alone, less what it narrows away from the pair's
+// platform: a selection no host deploys, a Linux-only profile on a Mac, would
+// fail a template asserting it never runs there (logs/rfc-0080.md).
+func syntheticProfiles(rel domain.Release, pair ports.RenderPair) []string {
+	decl := rel.Manifest.DeclaredRuntimes()[pair.Runtime]
+	runs := func(name string) bool {
+		ok, _ := decl.ProfileRunsOn(name, pair.Host.Platform)
+		return ok
+	}
 	// A release declaring no profiles installs with none, so nil is the
 	// honest value rather than a placeholder -- and the empty string is what
 	// such a template sees in `.Profile`.
 	var out []string
-	for _, name := range rel.Manifest.ProfileNames() {
-		if !slices.Contains(combinable, name) {
+	for _, name := range slices.Sorted(maps.Keys(decl.Profiles)) {
+		if runs(name) && !slices.Contains(decl.Combinable, name) {
 			out = append(out, name)
 			break
 		}
 	}
-	return append(out, combinable...)
+	for _, name := range decl.Combinable {
+		if runs(name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func syntheticVendor(rel domain.Release) string {
@@ -190,14 +210,14 @@ func syntheticValue(spec domain.ParameterSpec) string {
 // to look at and nothing about where. describe restates text/template's error in
 // the template's terms, and it is the same text an operator meets at apply,
 // which is the point of moving it earlier.
-func CheckRender(rel domain.Release, schema domain.SecretSchema, name string, raw []byte) error {
+func CheckRender(rel domain.Release, schema domain.SecretSchema, pair ports.RenderPair, name string, raw []byte) error {
 	tmpl, err := parse(name, raw, syntheticInstallationID)
 	if err != nil {
 		return err
 	}
 
 	var sb strings.Builder
-	v := newView(SyntheticData(rel, schema))
+	v := newView(SyntheticData(rel, schema, pair))
 	if err := tmpl.Execute(&sb, v); err != nil {
 		return domain.ValidationError(fmt.Errorf("%w: %w", domain.ErrTemplateRender, err),
 			"%s does not render: %s", name, describe(name, err, v)).

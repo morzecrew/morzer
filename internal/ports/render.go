@@ -64,6 +64,33 @@ type TemplateData struct {
 	// installation: every declared name is present, holding either the
 	// operator's value or the release's default.
 	Parameters domain.Parameters `json:"parameters"`
+
+	// Host is the machine the template renders on: its platform and
+	// architecture (RFC 0080).
+	Host HostInfo `json:"host"`
+}
+
+// HostInfo is what a release may read about the machine it runs on: the
+// platform and the architecture, by the names Go gives them, and nothing that
+// tells one machine of a fleet from another (RFC 0080 decision 8).
+type HostInfo struct {
+	// Platform is a value of domain.KnownPlatforms: linux or darwin.
+	Platform string `json:"platform"`
+
+	// Architecture is runtime.GOARCH as written: amd64 or arm64.
+	Architecture string `json:"architecture"`
+}
+
+// RenderPair is a runtime on a host: what `release verify --render-check`
+// renders each template for, once a pair (RFC 0080 decision 6).
+type RenderPair struct {
+	Runtime string
+	Host    HostInfo
+}
+
+// String names the pair as a failure does: `compose darwin/arm64`.
+func (p RenderPair) String() string {
+	return p.Runtime + " " + p.Host.Platform + "/" + p.Host.Architecture
 }
 
 // Profile is the active deployment profile when there is at most one: its

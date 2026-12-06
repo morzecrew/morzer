@@ -103,6 +103,14 @@ type HookEnv struct {
 	// else (RFC 0075 decision 24).
 	BootStage domain.BootStage
 
+	// Platform and Architecture are the host's, as a template reads them in
+	// `.Host`, and Runtime the one the installation runs under (RFC 0080
+	// decisions 1 to 3). A hook runs under every runtime, so it is told
+	// which; a Compose file is read by one, and is not.
+	Platform     string
+	Architecture string
+	Runtime      string
+
 	// Parameters are the release's declared knobs, resolved for this
 	// installation. Delivered as <PRODUCT>_PARAM_<NAME>, the same names the
 	// Compose files interpolate, so a hook and a topology file refer to a
@@ -175,6 +183,9 @@ func HookEnvVars(e HookEnv) map[string]string {
 	}
 	set("URL", e.URL)
 	set("BOOT_STAGE", string(e.BootStage))
+	set("PLATFORM", e.Platform)
+	set("ARCHITECTURE", e.Architecture)
+	set("RUNTIME", e.Runtime)
 
 	// Every declared parameter, an empty one too, as Compose gets them: a
 	// hook under `set -u` must find one that defaults to empty.
@@ -245,10 +256,15 @@ func isNoncharacter(r rune) bool { return unicode.Is(unicode.Noncharacter_Code_P
 // The domains are left out too, though they mean the same in there: the set a
 // container receives is RFC 0018 decision 18's, and a service reads the domain
 // through its Compose file already.
+//
+// So are the host and the runtime: on a Mac a container is a Linux process in
+// Docker Desktop's VM, where the host's platform is the wrong answer (RFC 0080
+// decision 9).
 func ServiceEnvVars(e HookEnv) map[string]string {
 	e.ReleaseDir, e.DataDir, e.BackupDir, e.SecretsDir, e.ConfigFile = "", "", "", "", ""
 	e.Parameters, e.Extra = nil, nil
 	e.Domains, e.URL = nil, ""
+	e.Platform, e.Architecture, e.Runtime = "", "", ""
 	out := HookEnvVars(e)
 	delete(out, e.Var("RESULT_FD"))
 	return out

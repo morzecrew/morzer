@@ -155,11 +155,16 @@ type Scope struct {
 // release's parameters resolved for this installation. Every other hook gets
 // them (HookEnv), and a backup hook reading a port or a database name from a
 // parameter needs them as much (#598).
+//
+// Host is the machine's platform and architecture, which the engine cannot
+// read: a test injects the platform into the lifecycle layer, and every hook
+// must be told the same one (RFC 0080 decision 3; logs/rfc-0080.md).
 type HookContext struct {
 	OperationID   string
 	OperationType domain.OperationType
 	Parameters    map[string]string
 	LogLevel      string
+	Host          HostInfo
 }
 
 // ReasonPreUpdate is the reason of the backup an update takes before it
