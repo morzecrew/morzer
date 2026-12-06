@@ -154,6 +154,12 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		if err := d.refuseIfStoppedNow(ctx, "`morzer rollback`"); err != nil {
 			return err
 		}
+		// It starts the previous release's services, so a failed hold
+		// step refuses it as it refuses an update: the running release's
+		// step, whose failed unit is the one on disk (RFC 0075 decision 23).
+		if err := d.refuseHeldByBootStep(ctx, inst, currentRel, false); err != nil {
+			return err
+		}
 		// Under the lock, because it is a read-modify-write of a record
 		// `config set` and `init --repair` also write.
 		if !opts.DryRun {

@@ -1,8 +1,11 @@
 # RFC 0081 — Backup components compressed before they are encrypted
 
-- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed
-  2026-12-05 and ruled by the author the same day: decisions 4–8, 13, 14 and
-  21, each its lean, with §3.4's measurements. Nothing is built.
+- **Status:** ✅ Complete — P1 shipped in #588 and P2 in #602, for 0.23.0.
+  Proposed 2026-12-05 and ruled by the author the same day: decisions 4–8,
+  13, 14 and 21, each its lean, with §3.4's measurements. Decisions 22 to 37
+  record what the builds and reviews added, from
+  [logs/rfc-0081.md](../logs/rfc-0081.md), accepted by the author in #597 and
+  #607.
 - **Scope:** Makes the backup engine compress each component with zstd
   before it encrypts it, and read such a component back, so a backup costs
   what its contents compress to rather than what `tar` writes. It covers the

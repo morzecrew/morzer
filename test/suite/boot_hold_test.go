@@ -3,6 +3,9 @@ package suite
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -119,6 +122,116 @@ func TestAnUpdateGoesThroughAfterResetFailed(t *testing.T) {
 
 	_, err = ops.Apply(ctx, h.Deps, ops.Options{Startup: true})
 	require.NoError(t, err, "a step not yet run held the start at boot")
+}
+
+// A rollback re-applies the previous release and starts its services, so it is
+// refused while the running release's hold step has failed, as an update is,
+// and goes through after reset-failed (RFC 0075 decision 23).
+func TestARollbackRefusesWhileAHoldStepHasFailed(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, holdStep)
+	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	setSchema(t, h, 12) // what 1.2.0 can still read, so only the hold refuses
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err, "a rollback brought the services up past the hold")
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up past the hold")
+
+	resetFailed(h, "demo.boot-modules.service")
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.NoError(t, err)
+}
+
+// A step an operator restarted is still running, and may yet fail: it holds
+// the services until it has finished, rather than letting an operation that
+// started meanwhile bring them up before it does.
+func TestAHoldStepStillRunningHoldsTheServices(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	unit := "demo.boot-modules.service"
+	resetFailed(h, unit)
+	h.Supervisor.Activating[unit] = 1000
+	h.Runtime.Calls = nil
+
+	_, err := ops.Apply(ctx, h.Deps, ops.Options{})
+	require.Error(t, err, "an apply brought the services up while the hold step ran")
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules is activating")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up while the hold step ran")
+
+	h.Supervisor.Activating[unit] = 0
+	applyBaseline(t, h)
+}
+
+// An import with --force records profiles unchecked, so the running release
+// may not declare the selection a rollback goes back to. The hold check reads
+// the running release's steps without refusing that selection: rollback is the
+// way back to a release that declares it.
+func TestARollbackChecksTheHoldUnderASelectionTheRunningReleaseDoesNotDeclare(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, holdStep)
+	manifest := filepath.Join(src, "manifest.yaml")
+	raw, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	dropped := strings.Replace(string(raw), "      external-db: [compose/compose.external-db.yaml]\n", "", 1)
+	require.NotEqual(t, string(raw), dropped, "the fixture no longer declares external-db")
+	require.NoError(t, os.WriteFile(manifest, []byte(dropped), 0o644))
+	_, err = ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	setSchema(t, h, 12)
+	imported := func(profiles ...string) {
+		inst, err := h.Deps.State.LoadInstallation(ctx)
+		require.NoError(t, err)
+		inst.Profiles = profiles
+		require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+	}
+	imported("external-db")
+
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.NoError(t, err, "the hold check refused a selection the release rolled back to declares")
+
+	// And a failed hold step still holds under it.
+	imported()
+	_, err = ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	setSchema(t, h, 12)
+	imported("external-db")
+	failAtBoot(h, "demo.boot-modules.service")
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err, "a rollback brought the services up past the hold")
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+}
+
+// A restart re-creates the services it names, which starts one the hold keeps
+// down, so it is refused as an update is.
+func TestARestartRefusesWhileAHoldStepHasFailed(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+
+	_, err := ops.Restart(ctx, h.Deps, ops.RestartOptions{Services: []string{"app"}})
+	require.Error(t, err, "a restart brought a service up past the hold")
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "a service was brought up past the hold")
+
+	resetFailed(h, "demo.boot-modules.service")
+	_, err = ops.Restart(ctx, h.Deps, ops.RestartOptions{Services: []string{"app"}})
+	require.NoError(t, err)
 }
 
 // A continue step that failed holds nothing: doctor warns of it instead.
