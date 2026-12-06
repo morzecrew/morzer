@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A boot step with `on_failure: hold-services` keeps the services down when it
+  fails at boot. The engine starts a service it restarts on its own, such as
+  one with `restart: unless-stopped`, before the step runs, so the hold left it
+  up; the boot job now stops the installation's services before it exits 12,
+  without recording a stop, and exits 12 naming both if they cannot be
+  stopped. The hold's remedies end with `systemctl restart
+  <installation>.service`, which brings the services up and clears the boot
+  job's failure, where `morzer apply` left it failed (#611).
+
+- Removing a unit, by `installation remove` or by any change that takes one
+  away, no longer leaves one that had failed loaded as `not-found failed` until
+  the next reboot (#611).
+
+- `doctor`'s remedy for an initrd that brings up the network keeps Ubuntu's
+  initrd generic, as it ships. The `dracut -f` it named rebuilt it for that
+  host alone, without the modules for LVM, encrypted disks or software RAID
+  (#611).
+
+- The authoring guide says systemd-networkd deletes the `ip rule`s a
+  `before-network` step adds when it starts, and which drop-in keeps them
+  (#611).
+
 ## [0.23.0] - 2026-12-06
 
 A release can run boot steps, commands of its own that the host's systemd runs
