@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -664,13 +665,17 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 		out = append(out, rec)
 	}
 
-	// Newest first, by start time then ID. ULIDs are already
-	// lexicographically time-ordered, which makes the tiebreak meaningful
-	// for records written within the same second.
+	// Newest first, by start time, and within one second by when the
+	// operation first reached the journal. Not by ID: an ID is minted before
+	// the deployment lock is taken, so one minted first can run second. An
+	// operation the engine runs writes its first record once it holds that
+	// lock, so for those the journal's order is the order the lock was taken.
+	// A record written whole after the fact, as `exec` and `self-update`
+	// write theirs, takes its place from that write instead. readJournal
+	// keeps each operation where its first record was, so reversed and then
+	// sorted stably, the one that came later wins a tie.
+	slices.Reverse(out)
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].StartedAt.Equal(out[j].StartedAt.Time) {
-			return out[i].ID > out[j].ID
-		}
 		return out[i].StartedAt.After(out[j].StartedAt.Time)
 	})
 
