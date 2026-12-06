@@ -239,6 +239,21 @@ leave through packet sockets, which bypass the inet hooks. A step that must stop
 them needs a `netdev` egress hook. What your rules are is yours; the manager
 runs the command at the right moment and knows nothing about what it does.
 
+systemd-networkd deletes routing policy rules it did not configure when it
+starts, since `ManageForeignRoutingPolicyRules=` defaults to `yes`
+(`networkd.conf(5)`), so `ip rule`s a `before-network` step adds are gone once
+the network is up. A drop-in keeps them:
+
+```ini
+# /etc/systemd/networkd.conf.d/50-keep-foreign-rules.conf
+[Network]
+ManageForeignRoutingPolicyRules=no
+```
+
+NetworkManager leaves them alone, and an nftables table is not touched by
+either. Writing the drop-in changes the host for every rule on it, so your
+docs or your step's `undo` say what happens to it when the step goes.
+
 ### The gap before-network cannot close
 
 `before-network` runs before the host's own network stack configures an
@@ -249,8 +264,12 @@ opt-out that is not linked by default:
 
 ```sh
 sudo ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/
-sudo dracut -f
+sudo dracut -f --no-hostonly
 ```
+
+`--no-hostonly` keeps the initrd generic, as Ubuntu ships it. A plain `dracut
+-f` rebuilds it for this host alone, without the modules for LVM, encrypted
+disks, software RAID, multipath or iSCSI.
 
 Fedora brings the network up in the initrd only when asked, with `rd.neednet`.
 A host booted from the network needs it, and there a `before-network` step

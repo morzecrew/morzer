@@ -589,6 +589,9 @@ func TestDoctorWarnsOfAnInitrdThatBringsUpTheNetwork(t *testing.T) {
 	assert.Contains(t, got.Message, "boot step killswitch (before-network, demo.boot-killswitch.service): "+
 		"the initrd brings up the network before it runs (the kernel command line sets rd.neednet=1)")
 	assert.Contains(t, got.Remedy, "10-no-network.conf")
+	// A plain `dracut -f` rebuilds Ubuntu's generic initrd as a host-only one,
+	// without lvm, crypt or mdraid (#611).
+	assert.Contains(t, got.Remedy, "`dracut -f --no-hostonly`")
 
 	// No before-network step, nothing to warn of.
 	h = withSteps(t, "demo", holdStep)

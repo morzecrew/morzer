@@ -116,8 +116,11 @@ const (
 	bootRemedyReboot  = "a reboot runs a step that has not run"
 	bootRemedyRepair  = "`morzer init --repair --install-units` writes the units the applied release declares"
 	bootRemedyVerify  = "run `morzer release verify` on the applied release"
-	bootRemedyInitrd  = "where the root is not on the network, turn the initrd's network off: on Ubuntu, " +
-		"`ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/` and `dracut -f`"
+	// --no-hostonly keeps Ubuntu's initrd generic, as it ships: a plain
+	// `dracut -f` rebuilds it host-only, without lvm, crypt or mdraid (#611).
+	bootRemedyInitrd = "where the root is not on the network, turn the initrd's network off: on Ubuntu, " +
+		"`ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/` and " +
+		"`dracut -f --no-hostonly`"
 )
 
 // checkBootSteps is system.boot-steps (RFC 0075 §5.7, decision 9): a check of
