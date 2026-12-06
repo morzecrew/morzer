@@ -201,7 +201,7 @@ func TestADiffShowsADeclarationOfNoDatabase(t *testing.T) {
 func TestADiffListsAChangeToAnyFieldOfAStepAndItsOrder(t *testing.T) {
 	ks := domain.BootStepSpec{Name: "killswitch", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/ks"}}
 	mods := domain.BootStepSpec{Name: "modules", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/mods"}}
-	of := func(steps ...domain.BootStepSpec) domain.Manifest { return domain.Manifest{Boot: steps} }
+	of := func(steps ...domain.BootStepSpec) []domain.BootStepSpec { return steps }
 
 	assert.Equal(t, map[string]string{
 		"killswitch": "before-network, continue, 30s, hooks/ks",

@@ -743,7 +743,7 @@ func TestManifestAtReadsADirectoryNamedLikeAnArchive(t *testing.T) {
 	}
 }
 
-// withAStep is the example bundle declaring one boot step, from the YAML a
+// withAStep is the example bundle declaring two boot steps, from the YAML a
 // vendor writes, whose executable mutate may then break (RFC 0075 §5.1).
 func withAStep(t *testing.T, mutate func(t *testing.T, dir string)) string {
 	t.Helper()

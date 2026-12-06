@@ -74,7 +74,8 @@ func installedWithSteps(t *testing.T, h *harness, steps string) *harness {
 }
 
 func stepUnits(h *harness) []string {
-	units, _ := h.Supervisor.BootStepUnits(context.Background(), h.Paths.Product)
+	units, err := h.Supervisor.BootStepUnits(context.Background(), h.Paths.Product)
+	require.NoError(h.t, err)
 	return units
 }
 
@@ -532,4 +533,110 @@ func TestAnUpdateWithNoUnitsClaimsNoStep(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, done.Summary, "boot step")
 	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
+}
+
+// A machine whose own units are gone manages none (decision 32), so a step unit
+// left from when it did is taken, rather than left to run at every boot with
+// nothing reconciling it.
+func TestAMachineThatManagesNoUnitsKeepsNoStepUnit(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	require.NotEmpty(t, stepUnits(h))
+	for name := range h.Supervisor.Installed {
+		if !strings.HasPrefix(name, "demo.boot-") {
+			delete(h.Supervisor.Installed, name)
+		}
+	}
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, twoBootSteps)
+
+	_, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	assert.Empty(t, stepUnits(h))
+	assert.NoDirExists(t, h.Paths.BootDir())
+	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
+}
+
+// A step unit systemd cannot be asked about may be running: stop says so
+// rather than reporting it stopped by saying nothing.
+func TestAStepStopCannotAskAboutWarns(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	require.NoError(t, h.Supervisor.Start(ctx, "demo.boot-killswitch.service"))
+	h.Supervisor.Fail["Status"] = errors.New("the bus is gone")
+
+	_, err := ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	assert.Contains(t, bootWarnings(h), "demo.boot-killswitch.service could not be asked whether it runs: the bus is gone; "+
+		"`systemctl stop demo.boot-killswitch.service` stops it")
+}
+
+// A parameter change whose step units cannot be listed says the files were not
+// rewritten, as one that cannot write them does.
+func TestAParameterChangeThatCannotListTheStepsWarns(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["BootStepUnits"] = errors.New("the unit directory is unreadable")
+
+	_, err := ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{Set: map[string]string{"log_level": "debug"}})
+	require.NoError(t, err)
+	assert.Contains(t, bootWarnings(h), "the boot steps' environment files were not rewritten: the unit directory is unreadable")
+}
+
+// An update's plan compares each selected step as it renders, after the
+// selected step before it: a step the selection leaves out changes nothing a
+// selected one runs after (decision 35).
+func TestAPlannedUpdateIgnoresAStepTheSelectionLeavesOut(t *testing.T) {
+	h := withSteps(t, "demo", `  - name: tun
+    stage: before-services
+    command: [hooks/boot-step]
+    profiles: [external-db]
+  - name: modules
+    stage: before-services
+    command: [hooks/boot-step]
+`)
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, `  - name: tunnel
+    stage: before-services
+    command: [hooks/boot-step]
+    profiles: [external-db]
+  - name: modules
+    stage: before-services
+    command: [hooks/boot-step]
+`)
+	plan, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src, Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	preview, ok := plan.Data.(map[string]any)["preview"].(ops.UpdatePreview)
+	require.True(t, ok)
+	assert.Empty(t, preview.BootSteps)
+}
+
+// `release diff` lists each step added, dropped or declared differently
+// between two bundles, over the whole manifest: no installation selects
+// (decision 35).
+func TestReleaseDiffListsTheBootSteps(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, `  - name: modules
+    stage: before-services
+    command: [hooks/boot-step]
+    timeout: 20s
+  - name: added
+    stage: before-services
+    command: [hooks/boot-step]
+`)
+	next, err := release.Load(src)
+	require.NoError(t, err)
+
+	diff, err := ops.DiffReleases(h.Release, next)
+	require.NoError(t, err)
+	kinds := map[string]ops.ChangeKind{}
+	for _, c := range diff.Boot {
+		kinds[c.Name] = c.Kind
+	}
+	assert.Equal(t, map[string]ops.ChangeKind{
+		"killswitch": ops.ChangeRemoved, "modules": ops.ChangeChanged, "added": ops.ChangeAdded,
+	}, kinds)
 }
