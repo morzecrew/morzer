@@ -788,8 +788,14 @@ func (d *Deps) checkAttestationsPushed(inst domain.Installation) preflight.Check
 				}
 			}
 			if len(unreachable) > 0 {
-				return preflight.Warn(
-					"run `morzer attest push` once it is reachable",
+				// A prefix-only target refusing its listing may be
+				// a credential written before RFC 0082, which lists
+				// attestations/ and not this installation's prefix.
+				remedy := report.Hint()
+				if remedy == "" {
+					remedy = "run `morzer attest push` once it is reachable"
+				}
+				return preflight.Warn(remedy,
 					"cannot tell whether attestations have reached %s",
 					strings.Join(unreachable, ", "))
 			}

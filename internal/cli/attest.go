@@ -93,7 +93,11 @@ func newAttestPushCommand(app *App) *cobra.Command {
 			// could, and `doctor` is what keeps saying so.
 			report, ok := result.Data.(ops.AttestPushReport)
 			if ok && report.Unreachable() {
-				return domain.Preflight(nil, "some targets did not answer")
+				refused := domain.Preflight(nil, "some targets did not answer")
+				if hint := report.Hint(); hint != "" {
+					refused = refused.WithHint("%s", hint)
+				}
+				return refused
 			}
 			return nil
 		},

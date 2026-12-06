@@ -44,11 +44,14 @@ type BackupTarget struct {
 	// separates "the backup is safe" from "the disk is tidy".
 	FailRemoveWith error
 
-	// ListableUnder refuses a listing of anything not under this path, as a
-	// credential limited to one installation's prefix does (RFC 0062).
-	// Reads and writes of a key are not refused, so a test sees exactly
-	// which listings a command made.
-	ListableUnder string
+	// ListablePrefixes, when set, refuses a listing whose prefix matches
+	// none of them, as a credential limited to one installation's prefixes
+	// does (RFC 0062, RFC 0082). Each is an `s3:prefix` pattern: a listing
+	// matches it when its prefix is the pattern, or when the pattern ends
+	// in `*` and the prefix starts with the rest. Keys are relative to the
+	// fake, so they carry the target's path. Reads and writes of a key are
+	// not refused, so a test sees exactly which listings a command made.
+	ListablePrefixes []string
 
 	// Routes are the proxies the last request came with, none for a
 	// direct one, logins resolved, as the adapter would be handed them
@@ -270,9 +273,14 @@ func (s *memStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 	s.target.mu.Lock()
 	defer s.target.mu.Unlock()
 
-	if under := strings.Trim(s.target.ListableUnder, "/"); under != "" &&
-		!strings.HasPrefix(s.prefix+prefix, under+"/") {
-		return nil, domain.BackupError(nil, "access denied listing %s", s.prefix+prefix)
+	if listed := s.prefix + prefix; s.target.ListablePrefixes != nil &&
+		!slices.ContainsFunc(s.target.ListablePrefixes, func(pattern string) bool {
+			if rest, wild := strings.CutSuffix(pattern, "*"); wild {
+				return strings.HasPrefix(listed, rest)
+			}
+			return listed == pattern
+		}) {
+		return nil, domain.BackupError(nil, "access denied listing %s", listed)
 	}
 
 	var out []string

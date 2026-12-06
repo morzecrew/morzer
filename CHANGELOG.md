@@ -20,6 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Each installation's attestations go under a prefix of their own on a
+  target**, `attestations/<product>/<installation-id>/`, the shape backups,
+  desired state and fleet rows have. So the machine's credential can be limited
+  to it: the example policy on the objects-on-a-target page now lists and writes
+  that prefix alone, and no longer lets a machine overwrite another
+  installation's statement. Statements a manager of 0.22.0 or older pushed
+  directly below `attestations/` are still read on a target not marked
+  prefix-only, so the upgrade sends nothing again there. A prefix-only target is
+  read only under the installation's prefix: add
+  `attestations/<product>/<installation-id>` to its credential's `List`, then run
+  `morzer attest push` once to copy the statements the machine holds under it.
+  Until then `doctor` warns, and names the line to add when the listing is
+  refused. Nothing is moved or removed from a target (RFC 0082, #567).
+
 - **A machine writes its fleet row in the schema its authority reads.** `state
   publish` states in each document the newest fleet row schema its manager
   reads, as `fleet_schema`, and a machine that applied one writes its row in
@@ -32,6 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuse a document carrying it whole. A machine writes no schema older than 6.
   Installation state moves to schema 28 to keep the schema stated, so a 0.22
   manager refuses a machine this release has run on (#551).
+- **The prune `retention.attestations` asks for reads only the statements it
+  has not read.** It used to read every statement this machine keeps after
+  each operation, to find the oldest. It now keeps each statement's place in
+  `/var/lib/<product>/manager/attestation-order.json`, and reads a statement
+  again only when its size or modification time changed. At 3,000 statements
+  an operation's prune takes about a fifth of the time it did. The order is
+  unchanged: when each operation started, then its id (#576).
 
 - **`config list` is its table, and `--describe` adds what the release says
   about each parameter.** The paragraph it printed beneath the table for every
@@ -60,6 +81,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   could move the cursor or retitle the operator's terminal with one.
 
 ### Fixed
+
+- Unpacking a release archive or a native payload counts every directory it
+  makes against the limit of 20,000 entries, including the parents a path
+  implies without listing them, and refuses a path more than 64 components
+  deep. Only listed entries counted before, so one file 50 levels deep made 51
+  directories under a limit of 2, and making a path's parents costs the square
+  of its depth: one file 16,000 deep took over two minutes to unpack. An entry
+  the limit cannot hold is refused before any of its directories is made. An
+  image's layers list their directories, and a release archive implies only
+  the few its files sit in, so neither comes near either limit (#577).
 
 - A command that reads the operation journal holds one record per operation
   rather than every line, and `status`, the metrics export and the fleet row
@@ -129,6 +160,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or restore hook is told, `<PRODUCT>_BACKUP_COMPONENTS` among them, and they
   take the release's prefix as every other variable does: an installation
   `init --product` named otherwise got them under its own name.
+
+- A backup or restore hook of an installation `init --product` named other
+  than its release keeps the backup's variables under the installation's
+  name, as 0.22.0 named them, beside the release's they take now, with the
+  same values: `OTHER_BACKUP_ID` and `DEMO_BACKUP_ID` for a `demo` release
+  installed as `other`. The release's name alone left a hook that reads the
+  old one with nothing, in a restore too. The installation's names are
+  deprecated: read the release's. 0.23 keeps them, and a release from 0.24.0
+  on may drop them. One that is a name the hook ABI already sets keeps the
+  ABI's value.
 
 - `morzer restore` runs the release's migrations once the data is back and
   before it starts the services, as `apply` does. A backup taken on an older

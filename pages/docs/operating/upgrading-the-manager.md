@@ -123,6 +123,20 @@ the units would go on running the old one. `doctor`'s remedy and
   next time it writes it. From then on an older manager refuses that state at
   exit 9, "written by a newer manager", rather than misreading it. The
   changelog's upgrade notes say when the schema changes.
+- **Statements go under each installation's prefix after 0.22.0.** A newer
+  manager pushes each statement to
+  `attestations/<product>/<installation-id>/` on a target, and still reads
+  those an older one pushed directly below `attestations/`, so a target not
+  marked prefix-only needs nothing. On a target marked prefix-only, give its
+  credential `List` on `attestations/<product>/<installation-id>`, as
+  [the machine's policy](../reference/objects-on-a-target.md#the-machine)
+  does, then run `morzer attest push` once; until then `doctor` reports the
+  statements as not pushed. The flat copies stay, and no manager removes
+  them. They are the objects directly below `attestations/`; everything one
+  level deeper is an installation's prefix. Before removing them with the
+  store's own tools, note that a statement a machine no longer holds, because
+  `retention.attestations` removed it there, has its only copy among them,
+  and run `morzer attest push` on each machine afterwards.
 - **A machine that follows an authority keeps its fleet row readable.** It
   writes the row in the schema the authority's documents say it reads, until
   the row needs a newer one. Update the authority's manager first all the
