@@ -238,6 +238,13 @@ func TestNoUnitsMeansNoStepUnitsAndAWarning(t *testing.T) {
 	assert.Empty(t, h.Supervisor.Installed)
 	assert.NoDirExists(t, h.Paths.BootDir())
 	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
+
+	// And a machine with no systemd running, whatever its unit files.
+	h = withSteps(t, "demo", twoBootSteps)
+	h.Supervisor.Present = false
+	applyBaseline(t, h)
+	assert.Empty(t, stepUnits(h))
+	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
 }
 
 // Enablement is the operator's (decision 33): a step unit they disabled stays
@@ -257,6 +264,12 @@ func TestAnOperatorsDisableOfAStepSurvivesReconcileStopAndStart(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, h.Supervisor.States["demo.boot-killswitch.service"].Enabled, "a stop and a start re-enabled it")
 	assert.True(t, h.Supervisor.States["demo.boot-modules.service"].Enabled)
+
+	// init --repair --install-units is the one command that re-asserts it.
+	realIdentity(t, h)
+	_, err = ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true})
+	require.NoError(t, err)
+	assert.True(t, h.Supervisor.States["demo.boot-killswitch.service"].Enabled, "a repair left the step disabled")
 }
 
 // A step unit still running when its removal comes is let finish first, so no
@@ -299,6 +312,36 @@ func TestStopSkipsTheStepsAtBootAndStartRunsThemAgain(t *testing.T) {
 	assert.NoFileExists(t, h.Paths.BootStopMarker())
 }
 
+// A step still running at this boot when stop comes is let finish, then
+// stopped, so its effect ends with the product's rather than outlasting it.
+func TestStopLetsAStepStillRunningFinishThenStopsIt(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	h.Deps.Sleep = func(context.Context, time.Duration) error { return nil }
+	h.Supervisor.Activating["demo.boot-killswitch.service"] = 2
+
+	_, err := ops.Stop(context.Background(), h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"demo.boot-killswitch.service"}, h.Supervisor.Stopped)
+}
+
+// An installation stopped before its step units were first written, by a
+// manager that wrote none, gets the marker with them: otherwise its steps would
+// run at the next boot of an installation kept down (decision 12).
+func TestStepUnitsFirstWrittenWhileStoppedCarryTheMarker(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", twoBootSteps)
+	_, err := ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	require.Empty(t, stepUnits(h))
+	assert.NoDirExists(t, h.Paths.BootDir(), "a stop wrote a boot directory for no step unit")
+
+	_, err = setSetting(t, h, false, map[string]string{"installation.domains": "a.test"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+	assert.FileExists(t, h.Paths.BootStopMarker())
+}
+
 // A user installation has no system boot to run a step in, so a selection that
 // would install one is refused, naming it (decision 4).
 func TestAUserInstallationRefusesASelectionThatDeclaresAStep(t *testing.T) {
@@ -314,6 +357,57 @@ func TestAUserInstallationRefusesASelectionThatDeclaresAStep(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a user installation cannot run")
 	assert.Contains(t, err.Error(), "killswitch, modules")
+}
+
+// init refuses it too, in its plan and before it writes the installation.
+func TestInitOfAUserInstallationRefusesAReleaseWhoseSelectionDeclaresAStep(t *testing.T) {
+	ctx := context.Background()
+	h := newHarnessAt(t, "demo", userLayout)
+	h.setHookEnv()
+	realIdentity(t, h)
+	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
+	copyBundle(t, testBundlePath(t), src)
+	retargetManifest(t, src, h.Root)
+	declareSteps(t, src, twoBootSteps)
+	opts := ops.InitOptions{Product: "demo", NoRecoveryKey: true, GenerateSecrets: true, ReleasePath: src}
+
+	plan := opts
+	plan.DryRun = true
+	_, err := ops.Init(ctx, h.Deps, plan)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "runs the boot steps modules under this selection")
+
+	_, err = ops.Init(ctx, h.Deps, opts)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "runs the boot steps modules under this selection")
+	exists, err := h.Deps.State.InstallationExists(ctx)
+	require.NoError(t, err)
+	assert.False(t, exists, "the refused init left an installation")
+}
+
+// The profile change is refused before it is stored, not by the apply it runs:
+// a user installation whose release declares a step only under a profile it has
+// not selected runs, and keeps its profile when asked for that one.
+func TestAUserInstallationRefusesTheProfileThatWouldInstallAStep(t *testing.T) {
+	h := newHarnessAt(t, "demo", userLayout)
+	declareSteps(t, h.Release.Root, `  - name: tunnel
+    stage: before-services
+    command: [hooks/boot-step]
+    profiles: [external-db]
+`)
+	rel, err := release.Load(h.Release.Root)
+	require.NoError(t, err)
+	h.Release = rel
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	before := installation(t, h).Profiles
+
+	_, err = setSetting(t, h, false, map[string]string{"installation.profile": "external-db"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "runs the boot steps tunnel under this selection")
+	assert.Equal(t, before, installation(t, h).Profiles)
+	assert.Empty(t, configRecords(t, h), "the refused change was journaled")
 }
 
 // hold-services is P4's, and until this manager enforces it a release whose
@@ -344,6 +438,15 @@ func TestAParameterChangeRewritesTheEnvironmentFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(env), `DEMO_PARAM_LOG_LEVEL="debug"`+"\n")
 	assert.Equal(t, before, string(h.Supervisor.Installed["demo.boot-killswitch.service"]))
+
+	// Only the files of step units present: a machine that manages no
+	// units gets none for a step it never installed.
+	h = withSteps(t, "demo", twoBootSteps)
+	delete(h.Supervisor.Installed, "demo.service")
+	applyBaseline(t, h)
+	_, err = ops.ConfigSet(context.Background(), h.Deps, ops.ConfigSetOptions{Set: map[string]string{"log_level": "debug"}})
+	require.NoError(t, err)
+	assert.NoDirExists(t, h.Paths.BootDir())
 }
 
 // update --dry-run names each step it adds, drops or changes and its stage,
@@ -351,16 +454,21 @@ func TestAParameterChangeRewritesTheEnvironmentFile(t *testing.T) {
 // (decisions 2, 35 and 37).
 func TestAnUpdateNamesTheStepsItAdds(t *testing.T) {
 	ctx := context.Background()
-	h := withSteps(t, "demo", `  - name: modules
+	kept := `  - name: kept
+    stage: before-network
+    command: [hooks/boot-step]
+`
+	h := withSteps(t, "demo", kept+`  - name: modules
     stage: before-services
     command: [hooks/boot-step, modules]
+    timeout: 20s
   - name: gone
     stage: before-services
     command: [hooks/boot-step]
 `)
 	applyBaseline(t, h)
 	src := stageUpgradeSource(t, h)
-	declareSteps(t, src, twoBootSteps)
+	declareSteps(t, src, kept+twoBootSteps)
 
 	plan, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src, Options: ops.Options{DryRun: true}})
 	require.NoError(t, err)
@@ -369,7 +477,8 @@ func TestAnUpdateNamesTheStepsItAdds(t *testing.T) {
 	assert.Equal(t, []ops.BootStepChange{
 		{Name: "gone", Stage: domain.BootBeforeServices, Change: ops.ChangeRemoved},
 		{Name: "killswitch", Stage: domain.BootBeforeNetwork, Change: ops.ChangeAdded},
-	}, preview.BootSteps)
+		{Name: "modules", Stage: domain.BootBeforeServices, Change: ops.ChangeChanged},
+	}, preview.BootSteps, "kept is declared the same, and is not listed")
 
 	done, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
 	require.NoError(t, err)

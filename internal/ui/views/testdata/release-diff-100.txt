@@ -23,6 +23,9 @@ demo 1.3.0 -> demo 1.4.0
                    memory maps" -> fatal, 30s, hooks/preflight max-map-count: "the kernel allows
                    enough memory maps"
 
+  boot
+    killswitch  added: before-network, continue, 30s, hooks/boot-killswitch, profiles tun
+
   profiles
     external-db  removed
 
