@@ -172,10 +172,14 @@ func TestTheRemoteBoundRemovesTheOldestCompanionsFirst(t *testing.T) {
 				applyOnce(t, h)
 			}
 			setBound(t, h, 2)
+			told := messages(h, events.LevelInfo)
 			applyOnce(t, h)
 
 			filed := filedNames(t, h)
 			require.Len(t, filed, 4, "the remote bound removed a statement from this machine")
+			assert.Len(t, containing(*told, "removed the 2 oldest attestation(s) from "), 1,
+				"the prune did not say once how many it removed: %q", *told)
+			assert.NotEmpty(t, containing(*told, "retention.attestations_remote keeps 2"))
 			own := ownPrefix(t, inst)
 			assert.ElementsMatch(t, pairs(filed[2:]...), underPrefix(store.keys(t), own))
 			if fake != nil {
@@ -323,7 +327,7 @@ func TestARefusedDeleteStopsOneTargetAndFailsNothing(t *testing.T) {
 	applyOnce(t, h)
 	applyOnce(t, h)
 
-	refusing.FailDeleteWith = domain.BackupError(nil, "AccessDenied: deletes are not allowed here")
+	refusing.FailDeleteWith = domain.BackupError(nil, "AccessDenied: deletes are not allowed here\x1b[2J")
 	setBound(t, h, 1)
 	warned := messages(h, events.LevelWarn)
 	_, applyErr := ops.Apply(ctx, h.Deps, ops.Options{})
@@ -336,6 +340,7 @@ func TestARefusedDeleteStopsOneTargetAndFailsNothing(t *testing.T) {
 	require.Len(t, about, 1, "the refused delete was not warned about exactly once: %q", *warned)
 	assert.Contains(t, about[0], "memory:///offsite")
 	assert.Contains(t, about[0], "AccessDenied")
+	assert.NotContains(t, about[0], "\x1b", "the store's words reached the terminal unbounded")
 	assert.Contains(t, about[0], "let its credential delete under attestations/demo/inst_01TESTINSTALLATION")
 	assert.ElementsMatch(t, pairs(filed[2]), pushedStatements(t, offsite), "the second target did not prune")
 	assert.NoError(t, applyErr, "a refused delete failed the operation")
@@ -466,9 +471,13 @@ func TestANeighbourWhoseIdExtendsOursIsNeverPruned(t *testing.T) {
 			own := ownPrefix(t, inst)
 			applyOnce(t, h)
 			applyOnce(t, h)
+			// And under the prefix, a key one level too deep and one
+			// that is neither a statement nor a companion.
 			neighbour := []string{
 				own + "2/op_00000000000000000000000001.json",
 				own + "2/op_00000000000000000000000001.json.minisig",
+				own + "/deeper/op_00000000000000000000000001.json",
+				own + "/notes.txt",
 			}
 			for _, key := range neighbour {
 				store.put(t, key, []byte("{}"))
@@ -478,8 +487,11 @@ func TestANeighbourWhoseIdExtendsOursIsNeverPruned(t *testing.T) {
 			applyOnce(t, h)
 			filed := filedNames(t, h)
 			keys := store.keys(t)
-			assert.Subset(t, keys, neighbour, "a neighbour's statement was removed")
-			assert.ElementsMatch(t, pairs(filed[2]), underPrefix(keys, own))
+			assert.Subset(t, keys, neighbour, "a key that is not this installation's statement was removed")
+			assert.ElementsMatch(t, append(pairs(filed[2]), "deeper/op_00000000000000000000000001.json", "notes.txt"),
+				underPrefix(keys, own))
+			assert.True(t, strings.HasPrefix(retainedCheck(t, h).Message, "1 attestation(s) on "),
+				"a key that is not this installation's statement was counted")
 		})
 	}
 }
@@ -566,6 +578,25 @@ func TestDoctorSaysWhatTheBoundWouldRemove(t *testing.T) {
 		assert.Contains(t, check.Remedy, "delete under "+ownPrefix(t, inst))
 		assert.NotContains(t, check.Message, "directly below attestations/", "a prefix-only target has no flat statements to count")
 	})
+}
+
+// TestDoctorCannotTellWhatAnUnreachableTargetHolds. With the bound set, a
+// target that cannot be listed is not pruned, so backup.attestations-retained
+// warns that the bound is not applied there; unset, nothing is due anywhere and
+// it stays OK (decision 17, as built).
+func TestDoctorCannotTellWhatAnUnreachableTargetHolds(t *testing.T) {
+	h := retentionHarness(t)
+	_, fake, _ := onFakeTarget(t, h, false)
+	applyOnce(t, h)
+	fake.FailWith = domain.BackupError(nil, "the target is down")
+
+	check := retainedCheck(t, h)
+	assert.Equal(t, string(events.CheckOK), check.Status, check.Message)
+	setBound(t, h, 1)
+	check = retainedCheck(t, h)
+	assert.Equal(t, string(events.CheckWarn), check.Status, check.Message)
+	assert.Contains(t, check.Message,
+		"cannot tell what memory:///offsite holds, so retention.attestations_remote is not applied there")
 }
 
 // TestDoctorOrdersWithoutWritingTheIndex. The window orders statements through
