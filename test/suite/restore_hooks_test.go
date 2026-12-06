@@ -547,11 +547,15 @@ func TestBackupAndRestoreHooksGetTheParametersAndTheOperation(t *testing.T) {
 	}
 
 	// The backup an update takes first runs the installed release's hook,
-	// with that release's parameters.
-	update, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: stageUpgradeSource(t, h)})
+	// with that release's parameters as recorded: not a value the update
+	// sets for the release it installs, which nothing has saved yet.
+	update, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{
+		Ref:        stageUpgradeSource(t, h),
+		Parameters: map[string]string{"http_port": "18081"},
+	})
 	require.NoError(t, err)
 	vars := backupVars(t, h, ".env-backup")
 	assert.Equal(t, update.Record.ID, vars["DEMO_OPERATION_ID"])
 	assert.Equal(t, string(domain.OpTypeUpdate), vars["DEMO_OPERATION_TYPE"])
-	assert.Equal(t, "18080", vars["DEMO_PARAM_HTTP_PORT"])
+	assert.Equal(t, "18080", vars["DEMO_PARAM_HTTP_PORT"], "the installed release's hook got the update's value")
 }

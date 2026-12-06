@@ -1212,10 +1212,12 @@ func stepPreUpdateBackup(
 			// The installed release's hook takes this backup, so its
 			// parameters, as for any backup; none when it cannot be
 			// read, as hookEnv gives none for a parameter that cannot
-			// resolve.
+			// resolve. From the installation as recorded, as the restore
+			// point reads it: `inst` has this update's values for the
+			// release it installs, and has lost those it retires.
 			hook := ports.HookContext{OperationID: st.OpID, OperationType: st.OpType, LogLevel: "info"}
-			if currentErr == nil {
-				hook = d.backupHook(st, current, inst)
+			if recorded, err := d.State.LoadInstallation(ctx); err == nil && currentErr == nil {
+				hook = d.backupHook(st, current, recorded)
 			}
 
 			ref, err := d.Backup.Create(ctx, ports.Scope{
