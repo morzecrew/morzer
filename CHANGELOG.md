@@ -28,8 +28,10 @@ whose authority reads 7 does not write.
   delete gets one warning per operation and the operation succeeds.
   `doctor`'s new `backup.attestations-retained` says how many statements each
   target holds and how many the next operation would remove. The first
-  operation after the bound is set removes everything past it at once. Unset,
-  nothing is removed from a target, as before.
+  operation after the bound is set removes everything past it at once, unless
+  the target refuses a delete: it then stops at that statement, and the next
+  operation starts again from the oldest. Unset, nothing is removed from a
+  target, as before.
 
 - **The fleet row reports both attestation bounds.** The `backup` block gains
   `attestations`, with `kept` and `kept_remote`, each a count or `null` when

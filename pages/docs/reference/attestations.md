@@ -400,17 +400,17 @@ directly below `attestations/`. It keeps the newest one that succeeded as well,
 and everything newer than the oldest it keeps. After each operation files and
 pushes its statement, the rest are removed from every target the machine could
 list, oldest first, each signature before its statement; the operation says how
-many for each target. `config unset retention.attestations_remote` removes
+many it removed from each target it removed any from. `config unset retention.attestations_remote` removes
 nothing from any target again. There is no default, and the release cannot set
 one.
 
 The two bounds are independent. A statement older than everything a target
 keeps is *retired* from that target: `morzer attest push` does not send it
-there and says how many it left, `doctor` does not count it as missing, and the
-prune on this machine is not held back by it. So a statement that never reached
-a target which was unreachable for longer than the bound is retired without
-being sent. Raising the bound makes the statements this machine still holds
-expected again, and `attest push` sends them.
+there and says how many it left, `doctor` does not count it as missing but says
+how many there are, and the prune on this machine is not held back by it. So a
+statement that never reached a target which was unreachable for longer than the
+bound is retired without being sent. Raising the bound makes the statements this
+machine still holds expected again, and `attest push` sends them.
 
 What it removes, and what it never touches:
 

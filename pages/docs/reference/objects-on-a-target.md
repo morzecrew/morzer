@@ -266,7 +266,7 @@ morzer config set sync.credentials=backup_s3
   the line to add, and `retention.attestations` keeps every statement.
   `s3:DeleteObject` is the prune `retention.attestations_remote` asks for,
   and nothing else. Without it, leave that setting unset, or each operation
-  warns that the target refused.
+  with a statement to remove from the target warns that it refused.
 
 Before each backup operation, a push, a listing, a fetch, a verify or a
 removal, the `s3://` adapter checks that the bucket exists by listing one key
