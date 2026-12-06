@@ -743,6 +743,12 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// while the restore has stopped nothing, as a fresh one is, and
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
+			// Its check-space done, a resume skips it, and space can go
+			// while a restore waits: asked again while nothing is stopped,
+			// not found missing by the data step with the services down.
+			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
+				return Result{}, err
+			}
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
 				_, declared := rel.Manifest.Operation(domain.OpRestore)
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
@@ -1174,14 +1180,20 @@ func stepCheckStagingSpace(d *Deps, inst domain.Installation, ref ports.BackupRe
 		OnFailure:   engine.Abort,
 		Timeout:     time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
-			for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
-				if err := d.Backup.CheckStagingSpace(ctx, ref, restorePart(inst, opts, part)); err != nil {
-					return err
-				}
-			}
-			return nil
+			return checkStagingSpace(ctx, d, inst, ref, opts)
 		},
 	}
+}
+
+// checkStagingSpace asks the engine whether each part a restore stages fits, on
+// its own, since each part's staging is removed before the next begins.
+func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) error {
+	for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
+		if err := d.Backup.CheckStagingSpace(ctx, ref, restorePart(inst, opts, part)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stepStopServices takes the product down so nothing writes during the
