@@ -46,14 +46,6 @@ func setBound(t *testing.T, h *harness, n int) {
 	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
 }
 
-// keepLocal records retention.attestations.
-func keepLocal(t *testing.T, h *harness, n int) {
-	t.Helper()
-	inst := installation(t, h)
-	inst.Policy.RetainAttestations = n
-	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
-}
-
 // filedNames are the statements on this machine, oldest first: each name is
 // its operation's id, minted from a clock that moves.
 func filedNames(t *testing.T, h *harness) []string {
@@ -238,7 +230,7 @@ func TestARetiredStatementIsNotSentBackOnTheSecondRun(t *testing.T) {
 	// The second run: the window moves on, the prune removes the third,
 	// nothing comes back, and the local prune removes what the target
 	// retired.
-	keepLocal(t, h, 2)
+	keepAttestations(t, h, installation(t, h), 2)
 	applyOnce(t, h)
 	now := filedNames(t, h)
 	assert.Equal(t, []string{filed[3]}, now[:1], "the local prune was held back by statements the target retired")
@@ -437,7 +429,7 @@ func TestAnUnreadableJournalPrunesNothing(t *testing.T) {
 	filed := filedNames(t, h)
 	removeLocal(t, h, filed[0])
 	setBound(t, h, 1)
-	keepLocal(t, h, 1)
+	keepAttestations(t, h, installation(t, h), 1)
 
 	spy := spyJournal(t, h)
 	h.Deps.Signer = armingSigner{Signer: h.Deps.Signer, armed: spy.armed}
@@ -550,7 +542,7 @@ func TestAPrefixOnlyTargetPrunesOnlyItsPrefix(t *testing.T) {
 func TestUnsetRemovesNothingFromATarget(t *testing.T) {
 	h := retentionHarness(t)
 	inst, fake, store := onFakeTarget(t, h, false)
-	keepLocal(t, h, 1)
+	keepAttestations(t, h, installation(t, h), 1)
 	for range 4 {
 		applyOnce(t, h)
 	}
