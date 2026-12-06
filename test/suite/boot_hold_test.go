@@ -75,6 +75,24 @@ func TestAnOperatorsApplyRefusesWhileAHoldStepHasFailed(t *testing.T) {
 	applyBaseline(t, h)
 }
 
+// A hold step restarted while an apply waits for the lock, and failed, holds
+// that apply too: the check is made again once the lock is held.
+func TestAHoldStepThatFailsWhileApplyWaitsHoldsIt(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	h.Runtime.Calls = nil
+	h.Locker.BeforeAcquire = func() {
+		h.Locker.BeforeAcquire = nil
+		failAtBoot(h, "demo.boot-modules.service")
+	}
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up past the hold")
+}
+
 // A broken step never blocks the update that fixes it: the update refuses
 // while the running release's hold step has failed, and goes through after
 // reset-failed. A step the update adds has not run, and holds nothing.
@@ -161,6 +179,16 @@ func TestAnUndoThatFailsWhenItsStepIsRemovedWarns(t *testing.T) {
 	_, err = setSetting(t, h, false, map[string]string{"installation.profile": "external-db"})
 	require.NoError(t, err)
 	assert.NotContains(t, bootWarnings(h), "the undo of boot step killswitch failed")
+
+	// One that cannot be asked about is said: a failed undo would go unsaid.
+	h = withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	require.NoError(t, h.Supervisor.Start(ctx, "demo.boot-killswitch.service"))
+	h.Supervisor.Fail["Status"] = errors.New("the bus is gone")
+	_, err = setSetting(t, h, false, map[string]string{"installation.profile": "external-db"})
+	require.NoError(t, err)
+	assert.Contains(t, bootWarnings(h), "demo.boot-killswitch.service could not be asked whether it runs before it "+
+		"was removed: the bus is gone; `journalctl -u demo.boot-killswitch.service` says whether its undo ran")
 }
 
 // stop runs the undo of each step it stops, and says when one fails. The step
@@ -273,6 +301,37 @@ func TestDoctorSaysTheStepsAreNotInstalledWhereNoUnitsAre(t *testing.T) {
 	got = doctorCheck(t, plain, "system.boot-steps")
 	assert.Equal(t, events.CheckOK, got.Status, got.Message)
 	assert.Contains(t, got.Message, "the release declares no boot step")
+}
+
+// A step unit left on a machine that manages no other unit runs at every boot,
+// so doctor names it rather than saying only that none is installed.
+func TestDoctorNamesAStepUnitLeftWhereNoUnitsAre(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	delete(h.Supervisor.Installed, "demo.service")
+	applyBaseline(t, h)
+	h.Supervisor.Installed["demo.boot-old.service"] = []byte("left")
+	got := doctorCheck(t, h, "system.boot-steps")
+	assert.Equal(t, events.CheckWarn, got.Status, got.Message)
+	assert.Contains(t, got.Message, "demo.boot-old.service: no step the applied release declares wants it")
+}
+
+// What doctor cannot read or render it says, rather than calling an unreadable
+// unit missing or passing one it had nothing to compare with.
+func TestDoctorSaysWhatItCouldNotReadOrRender(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["BootStepUnit"] = errors.New("permission denied")
+	got := doctorCheck(t, h, "system.boot-steps")
+	assert.Equal(t, events.CheckWarn, got.Status, got.Message)
+	assert.Contains(t, got.Message, "boot step killswitch (before-network, demo.boot-killswitch.service): cannot read its unit: permission denied")
+	assert.NotContains(t, got.Message, "not installed")
+
+	h = withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["Units"] = errors.New("template broke")
+	got = doctorCheck(t, h, "system.boot-steps")
+	assert.Equal(t, events.CheckWarn, got.Status, got.Message)
+	assert.Contains(t, got.Message, "cannot render what the applied release writes: template broke")
 }
 
 // A before-network step on a host whose initrd brings up the network starts

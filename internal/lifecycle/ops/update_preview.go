@@ -145,13 +145,19 @@ func (d *Deps) bootStepChanges(from, to domain.Release, inst domain.Installation
 
 // bootStepsNote is what an update's summary adds for the steps it installed:
 // they run at the next boot, not now (RFC 0075 decisions 2 and 37). Only the
-// ones whose unit is on disk: a machine that manages no units was told they are
-// not installed, and a reconciliation that failed warned.
+// ones whose unit is enabled: a machine that manages no units was told they are
+// not installed, a reconciliation that failed warned, and a unit left on disk
+// disabled stays so, which doctor says.
 func (d *Deps) bootStepsNote(ctx context.Context, changes []BootStepChange) string {
-	present, _ := d.stepUnitsPresent(ctx)
+	if d.Supervisor == nil {
+		return ""
+	}
 	var added []string
 	for _, c := range changes {
-		if c.Change == ChangeAdded && slices.Contains(present, d.stepUnitName(c.Name)) {
+		if c.Change != ChangeAdded {
+			continue
+		}
+		if state, err := d.Supervisor.Status(ctx, d.stepUnitName(c.Name)); err == nil && state.Enabled {
 			added = append(added, c.Name+" ("+string(c.Stage)+")")
 		}
 	}

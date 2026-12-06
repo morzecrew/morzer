@@ -42,8 +42,10 @@ operator clears it with `morzer status --clear-intervention`.
 
 The boot job also exits 12 when a [boot step](manifest.md#holding-the-services)
 that holds the services failed at this boot, so that it does not spin either.
-Nothing changed and nothing is recorded: the step's own unit is what to look at,
-and `systemctl restart` or `systemctl reset-failed` on it is the remedy.
+morzer changes nothing and records nothing, though the step may have changed the
+host before it failed and its `undo`, if it has one, may have failed too. The
+step's own unit is what to look at, and `systemctl restart` or `systemctl
+reset-failed` on it is the remedy.
 
 Steps declare this explicitly rather than having it inferred from the absence of
 a compensator. Most steps without one are simply read-only, and inferring would

@@ -136,6 +136,10 @@ func apply(ctx context.Context, d *Deps, opts Options, opType domain.OperationTy
 				return err
 			}
 		}
+		// Again too: a hold step restarted while this waited can have failed.
+		if err := d.refuseHeldByBootStep(ctx, inst, rel, opts.Startup); err != nil {
+			return err
+		}
 		if err := d.refuseChangedInstallation(ctx, inst, rel.Manifest.Parameters); err != nil {
 			return err
 		}

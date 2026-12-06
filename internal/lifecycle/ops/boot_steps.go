@@ -156,7 +156,13 @@ func (d *Deps) removeStepUnits(ctx context.Context, names []string) error {
 	d.waitWhileActivating(ctx, names)
 	for _, name := range names {
 		state, err := d.Supervisor.Status(ctx, name)
-		if err != nil || state.Active != "active" {
+		if err != nil {
+			// RemoveUnits stops it regardless, unseen.
+			d.warnf("%s could not be asked whether it runs before it was removed: %s; `journalctl -u %s` "+
+				"says whether its undo ran", name, domain.AsError(err).Message, name)
+			continue
+		}
+		if state.Active != "active" {
 			continue
 		}
 		// RemoveUnits stops the unit again, and ignores what that returns.

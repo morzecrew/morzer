@@ -79,3 +79,18 @@ func TestInitrdNetworkReadsTheModulesAndTheCommandLine(t *testing.T) {
 		t.Errorf("with no command line, InitrdNetwork = %q", got)
 	}
 }
+
+// Through the real runner, which keeps a command's output only when asked: the
+// scripted one above hands back what it was given either way.
+func TestInitrdNetworkReadsWhatTheRealLsinitrdPrints(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nprintf 'dracut modules:\\nsystemd\\nsystemd-networkd\\n'\n"
+	if err := os.WriteFile(filepath.Join(bin, "lsinitrd"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	missing := filepath.Join(t.TempDir(), "absent")
+	if got := systemd.InitrdNetwork(exec.New(), missing)(context.Background()); got != "the initrd carries dracut's systemd-networkd module" {
+		t.Errorf("InitrdNetwork = %q; want the module lsinitrd printed", got)
+	}
+}

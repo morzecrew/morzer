@@ -879,6 +879,9 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 func (s *Supervisor) BootStepUnit(_ context.Context, name string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.Fail["BootStepUnit"]; err != nil {
+		return nil, err
+	}
 	return s.Installed[name], nil
 }
 

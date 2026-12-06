@@ -1766,7 +1766,9 @@ func InitrdNetwork(runner exec.Runner, cmdline string) func(context.Context) str
 				}
 			}
 		}
-		res, err := runner.Run(ctx, exec.Command{Argv: []string{"lsinitrd", "-m"}})
+		res, err := runner.Run(ctx, exec.Command{
+			Argv: []string{"lsinitrd", "-m"}, Timeout: 30 * time.Second, CaptureOutput: true,
+		})
 		if err != nil {
 			return ""
 		}

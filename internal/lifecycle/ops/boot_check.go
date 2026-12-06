@@ -65,6 +65,7 @@ const (
 	bootRemedyJournal = "`journalctl -b -u <unit>` says why a step failed"
 	bootRemedyReboot  = "a reboot runs a step that has not run"
 	bootRemedyRepair  = "`morzer init --repair --install-units` writes the units the applied release declares"
+	bootRemedyVerify  = "run `morzer release verify` on the applied release"
 	bootRemedyInitrd  = "where the root is not on the network, turn the initrd's network off: on Ubuntu, " +
 		"`ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/` and `dracut -f`"
 )
@@ -86,7 +87,7 @@ func (d *Deps) checkBootSteps(inst domain.Installation) preflight.Check {
 		Run: func(ctx context.Context) events.CheckResult {
 			_, steps, err := d.appliedBootSteps(ctx, inst)
 			if err != nil {
-				return preflight.Warn("run `morzer release verify` on the applied release",
+				return preflight.Warn(bootRemedyVerify,
 					"cannot work out the release's boot steps: %s", domain.AsError(err).Message)
 			}
 			names := make([]string, len(steps))
@@ -96,12 +97,14 @@ func (d *Deps) checkBootSteps(inst domain.Installation) preflight.Check {
 			if !d.Supervisor.Available(ctx) {
 				return bootStepsNotInstalled(names)
 			}
-			if installed, err := d.Supervisor.InstalledUnits(ctx, inst.Product); err == nil && len(installed) == 0 {
-				return bootStepsNotInstalled(names)
-			}
 			present, err := d.stepUnitsPresent(ctx)
 			if err != nil {
 				return preflight.Warn(bootRemedyRepair, "cannot list the step units: %s", domain.AsError(err).Message)
+			}
+			// A step unit left where no other unit is runs at every boot,
+			// so it is compared and named rather than passed over.
+			if installed, err := d.Supervisor.InstalledUnits(ctx, inst.Product); err == nil && len(installed) == 0 && len(present) == 0 {
+				return bootStepsNotInstalled(names)
 			}
 			if len(steps) == 0 && len(present) == 0 {
 				return preflight.OK("the release declares no boot step")
@@ -124,20 +127,6 @@ func bootStepsNotInstalled(names []string) events.CheckResult {
 // bootStepsResult compares each declared step with its unit and its state, and
 // each step unit present with the steps declared.
 func (d *Deps) bootStepsResult(ctx context.Context, inst domain.Installation, steps []domain.BootStepSpec, present []string) events.CheckResult {
-	expected := map[string][]byte{}
-	if params, _, err := d.bootUnitParams(ctx, inst); err == nil {
-		if units, err := d.Supervisor.Units(params); err == nil {
-			for _, u := range units {
-				expected[u.Name] = u.Contents
-			}
-		}
-	}
-	stepper, _ := d.Supervisor.(ports.BootStepper)
-	initrd := ""
-	if d.InitrdNetwork != nil {
-		initrd = d.InitrdNetwork(ctx)
-	}
-
 	var problems, remedies []string
 	hold := ""
 	need := func(remedy string) {
@@ -148,21 +137,45 @@ func (d *Deps) bootStepsResult(ctx context.Context, inst domain.Installation, st
 		}
 		remedies = append(remedies, remedy)
 	}
+	expected := map[string][]byte{}
+	params, _, err := d.bootUnitParams(ctx, inst)
+	var units []ports.Unit
+	if err == nil {
+		units, err = d.Supervisor.Units(params)
+	}
+	if err != nil {
+		// Nothing to compare an installed unit with is not a match.
+		problems = append(problems, "cannot render what the applied release writes: "+domain.AsError(err).Message)
+		need(bootRemedyVerify)
+	}
+	for _, u := range units {
+		expected[u.Name] = u.Contents
+	}
+	stepper, _ := d.Supervisor.(ports.BootStepper)
+	initrd := ""
+	if d.InitrdNetwork != nil {
+		initrd = d.InitrdNetwork(ctx)
+	}
 	wanted := map[string]bool{}
 	for _, step := range steps {
 		unit := d.stepUnitName(step.Name)
 		wanted[unit] = true
 		label := fmt.Sprintf("boot step %s (%s, %s)", step.Name, step.Stage, unit)
 		var contents []byte
+		var readErr error
 		if stepper != nil {
-			contents, _ = stepper.BootStepUnit(ctx, unit)
+			contents, readErr = stepper.BootStepUnit(ctx, unit)
 		}
-		if contents == nil {
+		switch {
+		case readErr != nil:
+			// Its state is still worth saying: a failed hold step holds.
+			problems = append(problems, label+": cannot read its unit: "+domain.AsError(readErr).Message)
+		case contents == nil:
 			problems = append(problems, label+": not installed")
 			need(bootRemedyRepair)
 			continue
 		}
-		if want, ok := expected[unit]; ok && !bytes.Equal(want, contents) {
+		if want, ok := expected[unit]; ok && contents != nil && !bytes.Equal(want, contents) {
 			problems = append(problems, label+": differs from what the applied release renders")
 			need(bootRemedyRepair)
 		}

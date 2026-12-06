@@ -545,6 +545,25 @@ func TestAnUpdateNamesTheStepsItAdds(t *testing.T) {
 	assert.Contains(t, done.Summary, "the boot step killswitch (before-network) runs at the next boot")
 }
 
+// A unit left on disk and disabled before the update that declares its step
+// stays disabled, as an install keeps an existing unit's enablement, so the
+// summary does not say that step runs at the next boot.
+func TestAnUpdateClaimsNoStepWhoseUnitStaysDisabled(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", "  - name: modules\n    stage: before-services\n    command: [hooks/boot-step]\n")
+	applyBaseline(t, h)
+	h.Supervisor.Installed["demo.boot-killswitch.service"] = []byte("left")
+	h.Supervisor.States["demo.boot-killswitch.service"] = ports.UnitState{
+		Name: "demo.boot-killswitch.service", Loaded: true, Active: "inactive"}
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, twoBootSteps)
+
+	done, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	assert.Contains(t, stepUnits(h), "demo.boot-killswitch.service")
+	assert.NotContains(t, done.Summary, "killswitch")
+}
+
 // On a machine that manages no units the update installs no step, so its
 // summary says nothing runs; the warning says why.
 func TestAnUpdateWithNoUnitsClaimsNoStep(t *testing.T) {
