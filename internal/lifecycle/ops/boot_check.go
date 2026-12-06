@@ -18,8 +18,9 @@ import (
 // a failed unit is one that failed at this boot, and one that has not run, as
 // an update's new step has not, holds nothing. The boot job exits 12, which
 // RestartPreventExitStatus=12 keeps from looping; an operator's or unattended
-// apply, start or update is refused as any precondition is, so the update that
-// fixes a broken step is reached by reset-failed. Nothing unattended resets it.
+// apply, start, update or rollback is refused as any precondition is, so the
+// update that fixes a broken step is reached by reset-failed. Nothing
+// unattended resets it.
 func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installation, rel domain.Release, startup bool) error {
 	if len(rel.Manifest.Boot) == 0 || d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 		return nil

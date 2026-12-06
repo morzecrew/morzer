@@ -121,6 +121,32 @@ func TestAnUpdateGoesThroughAfterResetFailed(t *testing.T) {
 	require.NoError(t, err, "a step not yet run held the start at boot")
 }
 
+// A rollback re-applies the previous release and starts its services, so it is
+// refused while the running release's hold step has failed, as an update is,
+// and goes through after reset-failed (RFC 0075 decision 23).
+func TestARollbackRefusesWhileAHoldStepHasFailed(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, holdStep)
+	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	setSchema(t, h, 12) // what 1.2.0 can still read, so only the hold refuses
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err, "a rollback brought the services up past the hold")
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up past the hold")
+
+	resetFailed(h, "demo.boot-modules.service")
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.NoError(t, err)
+}
+
 // A continue step that failed holds nothing: doctor warns of it instead.
 func TestAFailedContinueStepHoldsNothing(t *testing.T) {
 	h := withSteps(t, "demo", twoBootSteps)

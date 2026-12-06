@@ -962,7 +962,8 @@ say the initrd brings up the network.
 A `before-services` step with `on_failure: hold-services` keeps the
 installation's services down while it has failed at this boot. The boot job
 exits `12` naming the step, and systemd does not start it again. An operator's
-`apply` or `start`, and an `update`, refuse while the step's unit is failed.
+`apply` or `start`, an `update` and a `rollback` refuse while the step's unit is
+failed.
 The remedies are the step's own:
 
 - `systemctl restart <unit>` runs the step again, and `apply` then brings the
