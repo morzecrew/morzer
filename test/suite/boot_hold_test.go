@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -54,8 +55,166 @@ func TestAFailedHoldStepHoldsTheStartAtBoot(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err), err.Error())
 	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
-	assert.Contains(t, domain.AsError(err).Hint, "`journalctl -b -u demo.boot-modules.service`")
+	hint := domain.AsError(err).Hint
+	assert.Contains(t, hint, "`journalctl -b -u demo.boot-modules.service`")
+	// The boot job run again is what brings the services up and clears its
+	// own failure, where `morzer apply` left it failed (#611).
+	assert.Contains(t, hint, "then `systemctl restart demo.service` brings the services up and clears the boot job's failure")
+	assert.NotContains(t, hint, "morzer apply")
 	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up")
+}
+
+// runningServices are the services the fake engine has running.
+func runningServices(h *harness) []string {
+	var out []string
+	for name, s := range h.Runtime.Services {
+		if s.State == "running" {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// The engine starts a service whose restart policy says so as it starts,
+// before the step runs, and nothing stops the project at shutdown: on #611's
+// hosts the database was up through the hold. So the boot job takes down what
+// the engine started before it exits 12. It records no stop, since a hold is
+// not an operator's, and the remedies bring the services back (RFC 0075 row
+// 64). The baseline's running services are what the engine restarted at boot.
+func TestAHoldAtBootTakesDownWhatTheEngineStarted(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	require.NotEmpty(t, runningServices(h), "the fixture runs no service to take down")
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+
+	_, err := ops.Apply(ctx, h.Deps, ops.Options{Startup: true})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot, and holds the services of demo, which are stopped")
+	assert.Contains(t, domain.AsError(err).Hint, "`systemctl reset-failed demo.boot-modules.service`")
+	assert.Empty(t, runningServices(h), "services still ran after the boot job exited 12 for the hold of boot step modules")
+	assert.Contains(t, h.Runtime.CallsMatching("Stop"), "Stop:", "the boot job did not take the services down for the hold")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up")
+
+	inst, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Nil(t, inst.Stopped, "the hold's take-down recorded an operator's stop")
+	assert.NoFileExists(t, h.Deps.Paths.BootStopMarker(), "the hold's take-down wrote the stop marker")
+
+	// reset-failed, then the boot job run again.
+	resetFailed(h, "demo.boot-modules.service")
+	_, err = ops.Apply(ctx, h.Deps, ops.Options{Startup: true})
+	require.NoError(t, err)
+	assert.NotEmpty(t, runningServices(h), "the remedy did not bring the services back")
+}
+
+// A take-down that fails leaves the services up, and the boot job still exits
+// 12, naming the hold and the stop that failed: any other status has systemd
+// start it again in 30 seconds. An interrupted stop too, which would otherwise
+// exit as an interruption.
+func TestAHoldAtBootWhoseTakeDownFailsStillExits12NamingBoth(t *testing.T) {
+	for name, cause := range map[string]*domain.Error{
+		"the engine refuses": domain.RuntimeError(errors.New("exit status 1"), "cannot stop services"),
+		"interrupted":        domain.Interrupted("interrupted while stopping services"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := withSteps(t, "demo", holdStep)
+			applyBaseline(t, h)
+			failAtBoot(h, "demo.boot-modules.service")
+			h.Runtime.Calls = nil
+			h.Runtime.Fail["Stop"] = cause
+
+			_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true})
+			require.Error(t, err)
+			assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err), err.Error())
+			msg := domain.AsError(err).Message
+			assert.Contains(t, msg, "boot step modules failed at this boot, and holds the services of demo")
+			assert.Contains(t, msg, "its services could not be taken down: "+cause.Message)
+			assert.Contains(t, domain.AsError(err).Hint, "`morzer status` shows which still run")
+			assert.NotEmpty(t, h.Runtime.CallsMatching("Stop"), "the take-down for the hold was not tried")
+		})
+	}
+}
+
+// A selection the release does not declare, as an import with --force records
+// unchecked (row 62), names no services to stop: the take-down fails, and the
+// boot job exits 12 saying so, rather than stopping nothing and saying it had.
+func TestAHoldAtBootUnderAnUndeclaredSelectionSaysTheTakeDownFailed(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	failAtBoot(h, "demo.boot-modules.service")
+	inst, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	inst.Profiles = []string{"imported-unchecked"}
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Apply(ctx, h.Deps, ops.Options{Startup: true})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err), err.Error())
+	msg := domain.AsError(err).Message
+	assert.Contains(t, msg, "boot step modules failed at this boot, and holds the services of demo")
+	assert.Contains(t, msg, "its services could not be taken down", "the hold's take-down said nothing of its failure")
+	assert.Empty(t, h.Runtime.CallsMatching("Stop"), "the hold stopped services with a configuration it could not compute")
+}
+
+// A dry run changes nothing, at boot as anywhere: it says the hold stops the
+// start, and takes nothing down.
+func TestADryRunAtBootTakesNothingDown(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true, DryRun: true})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Empty(t, h.Runtime.CallsMatching("Stop"), "a dry run at boot took the services down")
+	assert.NotEmpty(t, runningServices(h), "a dry run at boot stopped a service")
+}
+
+// Found under the lock, after the check before it passed, the hold at boot
+// takes the services down there too.
+func TestAHoldFoundUnderTheLockAtBootTakesTheServicesDown(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	h.Runtime.Calls = nil
+	h.Locker.BeforeAcquire = func() {
+		h.Locker.BeforeAcquire = nil
+		failAtBoot(h, "demo.boot-modules.service")
+	}
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Contains(t, h.Runtime.CallsMatching("Stop"), "Stop:", "the hold found under the lock took nothing down")
+	assert.Empty(t, runningServices(h), "services still ran after the hold found under the lock")
+}
+
+// An operator's recovery that lands while the boot job waits for the lock is
+// never undone: the take-down is made under the lock, once the hold has been
+// asked again, so a hold released meanwhile takes nothing down and the boot
+// job brings the services up (RFC 0075 row 69).
+func TestAHoldReleasedWhileTheBootJobWaitsTakesNothingDown(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+	h.Locker.BeforeAcquire = func() {
+		h.Locker.BeforeAcquire = nil
+		resetFailed(h, "demo.boot-modules.service")
+	}
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true})
+	require.NoError(t, err, "the boot job refused a hold released while it waited for the lock")
+	assert.Empty(t, h.Runtime.CallsMatching("Stop"), "the boot job took down services an operator's recovery brought up")
+	assert.NotEmpty(t, runningServices(h), "no service runs after the hold was released")
 }
 
 // An operator's apply and start refuse while the unit is failed, naming both
@@ -66,6 +225,7 @@ func TestAnOperatorsApplyRefusesWhileAHoldStepHasFailed(t *testing.T) {
 	h := withSteps(t, "demo", holdStep)
 	applyBaseline(t, h)
 	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
 
 	_, err := ops.Apply(ctx, h.Deps, ops.Options{})
 	require.Error(t, err)
@@ -73,6 +233,10 @@ func TestAnOperatorsApplyRefusesWhileAHoldStepHasFailed(t *testing.T) {
 	hint := domain.AsError(err).Hint
 	assert.Contains(t, hint, "`systemctl restart demo.boot-modules.service`")
 	assert.Contains(t, hint, "`systemctl reset-failed demo.boot-modules.service`")
+	assert.Contains(t, hint, "then `systemctl restart demo.service` brings the services up")
+	// The operator's refusal takes nothing down: the boot job did, at boot.
+	assert.Empty(t, h.Runtime.CallsMatching("Stop"), "an operator's apply refused for the hold took the services down")
+	assert.NotEmpty(t, runningServices(h), "an operator's apply refused for the hold stopped a service")
 
 	resetFailed(h, "demo.boot-modules.service")
 	applyBaseline(t, h)
@@ -167,6 +331,13 @@ func TestAHoldStepStillRunningHoldsTheServices(t *testing.T) {
 	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
 	assert.Contains(t, err.Error(), "boot step modules is activating")
 	assert.Empty(t, h.Runtime.CallsMatching("Up"), "the services were brought up while the hold step ran")
+
+	// The boot job waits for it too, and takes nothing down: the step may
+	// yet succeed, and only a failed one holds the services down (row 64).
+	_, err = ops.Apply(ctx, h.Deps, ops.Options{Startup: true})
+	require.Error(t, err, "the boot job brought the services up while the hold step ran")
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Empty(t, h.Runtime.CallsMatching("Stop"), "the boot job took the services down while the hold step modules ran")
 
 	h.Supervisor.Activating[unit] = 0
 	applyBaseline(t, h)
@@ -321,6 +492,11 @@ func TestAnUndoThatFailsOnStopWarnsAndAHoldStepThenHoldsStart(t *testing.T) {
 	_, err = ops.Start(ctx, h.Deps, ops.Options{})
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	// Stopped, the boot job leaves the product down, so running it again is
+	// no remedy here: `start` is.
+	hint := domain.AsError(err).Hint
+	assert.Contains(t, hint, "`systemctl reset-failed demo.boot-modules.service`")
+	assert.NotContains(t, hint, "systemctl restart demo.service", "the hold's remedy named the boot job while stopped")
 }
 
 // doctor's system.boot-steps reports each state §5.7 names, failing only for a
@@ -341,7 +517,8 @@ func TestDoctorReportsEachStateOfTheBootSteps(t *testing.T) {
 		}, events.CheckOK, "2 boot step(s) installed", ""},
 		"a hold step failed": {holdStep, func(h *harness) { failAtBoot(h, "demo.boot-modules.service") },
 			events.CheckFail, "boot step modules (before-services, demo.boot-modules.service): failed at this boot, and holds the services",
-			"`systemctl reset-failed demo.boot-modules.service`"},
+			"`systemctl reset-failed demo.boot-modules.service` goes on without it at this boot; " +
+				"then `systemctl restart demo.service` brings the services up"},
 		"a continue step failed": {twoBootSteps, func(h *harness) { failAtBoot(h, "demo.boot-modules.service") },
 			events.CheckWarn, "boot step modules (before-services, demo.boot-modules.service): failed at this boot",
 			"`journalctl -b -u <unit>`"},
@@ -463,6 +640,9 @@ func TestDoctorWarnsOfAnInitrdThatBringsUpTheNetwork(t *testing.T) {
 	assert.Contains(t, got.Message, "boot step killswitch (before-network, demo.boot-killswitch.service): "+
 		"the initrd brings up the network before it runs (the kernel command line sets rd.neednet=1)")
 	assert.Contains(t, got.Remedy, "10-no-network.conf")
+	// A plain `dracut -f` rebuilds Ubuntu's generic initrd as a host-only one,
+	// without lvm, crypt or mdraid (#611).
+	assert.Contains(t, got.Remedy, "`dracut -f --no-hostonly`")
 
 	// No before-network step, nothing to warn of.
 	h = withSteps(t, "demo", holdStep)

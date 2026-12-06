@@ -712,6 +712,9 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 	return data, ok, nil
 }
 
+// RemoveUnits drops each unit's state with its file, failed or not, as the
+// port promises. systemd kept a failed one loaded until the adapter reset it,
+// and this fake dropping it is why no suite test saw that (#611).
 func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

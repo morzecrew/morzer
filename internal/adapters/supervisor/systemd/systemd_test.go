@@ -395,15 +395,84 @@ func TestRemoveUnitsStopsAndDisablesBeforeDeleting(t *testing.T) {
 	}
 }
 
+// A unit removed while failed stays loaded as `not-found failed` until its
+// state is reset, file or no file: #611 found a boot step's after `installation
+// remove` on systemd 259 and 262. So each unit RemoveUnits removes is reset
+// after its stop and disable, which may leave it failed if a step's undo fails,
+// and a removal leaves nothing loaded (RFC 0075 row 65).
+func TestRemoveUnitsResetsTheFailedStateOfEveryUnitItRemoves(t *testing.T) {
+	s, runner, dir := newSupervisor(t)
+	names := []string{"demo.service", "demo-backup.timer", "demo.boot-netfail.service"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := s.RemoveUnits(context.Background(), names); err != nil {
+		t.Fatalf("RemoveUnits: %v", err)
+	}
+	position := func(line string) int {
+		for i, c := range runner.Calls() {
+			if strings.Join(c.Argv, " ") == "/usr/bin/systemctl "+line {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, name := range names {
+		reset := position("reset-failed " + name)
+		if reset < 0 {
+			t.Errorf("%s was removed without reset-failed, so a failed one stays loaded:\n%s",
+				name, runner.CommandLines())
+			continue
+		}
+		if reset < position("stop "+name) || reset < position("disable "+name) {
+			t.Errorf("%s was reset before its stop and disable, which can leave it failed again:\n%s",
+				name, runner.CommandLines())
+		}
+	}
+}
+
 // TestRemoveUnitsToleratesAUnitThatWasNeverInstalled matters because `init`
 // compensating a failed run removes units it may never have written.
 func TestRemoveUnitsToleratesAUnitThatWasNeverInstalled(t *testing.T) {
 	s, runner, _ := newSupervisor(t)
 	runner.OnError("stop", &exec.ExitError{ExitCode: 5, Stderr: "Unit not loaded."})
 	runner.OnError("disable", &exec.ExitError{ExitCode: 1, Stderr: "does not exist"})
+	runner.OnError("reset-failed", &exec.ExitError{ExitCode: 1, Stderr: "Unit demo.service not loaded."})
 
 	if err := s.RemoveUnits(context.Background(), []string{"demo.service"}); err != nil {
 		t.Errorf("removing a unit that was never installed: %v", err)
+	}
+}
+
+// TestRemoveUnitsReportsAUnitItCouldNotReset. A reset systemd refuses for a
+// unit that stays failed leaves it loaded, so the removal says so, once every
+// unit's file is gone and systemd has reloaded.
+func TestRemoveUnitsReportsAUnitItCouldNotReset(t *testing.T) {
+	s, runner, dir := newSupervisor(t)
+	names := []string{"demo.boot-netfail.service", "demo.service"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runner.OnError("reset-failed demo.boot-netfail.service",
+		&exec.ExitError{ExitCode: 1, Stderr: "Failed to reset failed state: Connection timed out"})
+	runner.OnOutput("show demo.boot-netfail.service", "LoadState=loaded\nActiveState=failed\nSubState=failed")
+
+	err := s.RemoveUnits(context.Background(), names)
+	if err == nil || !strings.Contains(err.Error(), "demo.boot-netfail.service") {
+		t.Fatalf("RemoveUnits = %v, want an error naming the unit still failed", err)
+	}
+	for _, name := range names {
+		if _, statErr := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(statErr) {
+			t.Errorf("%s is still on disk: the failed reset cut the removal short", name)
+		}
+	}
+	if !strings.Contains(runner.CommandLines(), "daemon-reload") {
+		t.Errorf("systemd was not reloaded:\n%s", runner.CommandLines())
 	}
 }
 

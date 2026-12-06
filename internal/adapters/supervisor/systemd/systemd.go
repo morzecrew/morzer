@@ -274,6 +274,7 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 }
 
 func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
+	var stuck []string
 	for _, name := range names {
 		if err := validateUnitName(name); err != nil {
 			return err
@@ -283,12 +284,31 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 		// longer describe.
 		_ = s.Stop(ctx, name)
 		_ = s.Disable(ctx, name)
+		// After the stop, which can leave a unit failed: one that failed
+		// stays loaded, as not-found failed, until its state is reset,
+		// file or no file (#611). One that never failed, or was never
+		// loaded, has nothing to reset, and systemctl refuses it: so a
+		// refusal counts only for a unit still failed after it.
+		if err := s.run(ctx, "reset-failed", name); err != nil {
+			if state, _ := s.Status(ctx, name); state.Failed() {
+				stuck = append(stuck, name)
+			}
+		}
 
 		if err := os.Remove(filepath.Join(s.unitDir, name)); err != nil && !os.IsNotExist(err) {
 			return domain.Internal(err, "cannot remove unit %s", name)
 		}
 	}
-	return s.daemonReload(ctx)
+	if err := s.daemonReload(ctx); err != nil {
+		return err
+	}
+	// Reported after every file is gone, so a unit systemd would not
+	// reset never keeps another one on disk.
+	if len(stuck) > 0 {
+		return domain.Internal(nil, "removed %s, which systemd still holds as failed", strings.Join(stuck, ", ")).
+			WithHint("`systemctl reset-failed %s` unloads it", strings.Join(stuck, " "))
+	}
+	return nil
 }
 
 // InstalledUnits reports which managed units are present on disk.

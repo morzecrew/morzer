@@ -222,8 +222,15 @@ run that did nothing, too.
 services must not start, such as one preparing a device they bind. While it has
 failed at this boot, the boot job does not bring the services up, and neither
 does an operator's `apply`. Its unit is the operator's way out: `systemctl
-restart` runs it again, `systemctl reset-failed` goes on without it. Say in
+restart` runs it again, `systemctl reset-failed` goes on without it, and
+`systemctl restart <installation>.service` then brings the services up. Say in
 your own docs which of the two is safe for your product.
+
+The engine starts a service it restarts on its own, as it does one with
+`restart: unless-stopped`, when the engine starts, which is before the step
+runs. The boot job stops such a service when it finds the step failed, so it
+runs for that moment. A service that must never run without the step needs no
+restart policy at all.
 
 ### What a kill switch does not stop
 
@@ -231,6 +238,21 @@ A firewall rule in an nftables `output` chain does not stop DHCP or ARP: both
 leave through packet sockets, which bypass the inet hooks. A step that must stop
 them needs a `netdev` egress hook. What your rules are is yours; the manager
 runs the command at the right moment and knows nothing about what it does.
+
+systemd-networkd deletes routing policy rules it did not configure when it
+starts, since `ManageForeignRoutingPolicyRules=` defaults to `yes`
+(`networkd.conf(5)`), so `ip rule`s a `before-network` step adds are gone once
+the network is up. A drop-in keeps them:
+
+```ini
+# /etc/systemd/networkd.conf.d/50-keep-foreign-rules.conf
+[Network]
+ManageForeignRoutingPolicyRules=no
+```
+
+NetworkManager leaves them alone, and an nftables table is not touched by
+either. Writing the drop-in changes the host for every rule on it, so your
+docs or your step's `undo` say what happens to it when the step goes.
 
 ### The gap before-network cannot close
 
@@ -242,8 +264,17 @@ opt-out that is not linked by default:
 
 ```sh
 sudo ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/
-sudo dracut -f
+sudo dracut -f --no-hostonly
 ```
+
+`--no-hostonly` keeps the initrd generic, as Ubuntu ships it. A plain `dracut
+-f` rebuilds it for this host alone, without the modules for LVM, encrypted
+disks, software RAID, multipath or iSCSI.
+
+dracut then prints three `dracut[E]` lines, for `dyn-netconf`, `network` and
+`iscsi`, each depending on a network module the drop-in leaves out. They are
+expected: dracut exits 0, and the initrd drops only the network modules and
+iSCSI, which needs them. LVM, encrypted disks and software RAID stay.
 
 Fedora brings the network up in the initrd only when asked, with `rd.neednet`.
 A host booted from the network needs it, and there a `before-network` step
