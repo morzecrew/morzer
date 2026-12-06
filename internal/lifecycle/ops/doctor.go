@@ -414,6 +414,15 @@ func (d *Deps) checkInstallationReadable() preflight.Check {
 				e := domain.AsError(err)
 				return preflight.Fail(e.Hint, "%s", e.Message)
 			}
+			// One an import kept before imports refused it (#596).
+			// It still loads; it cannot name its backups or its
+			// statements on a target.
+			if err := domain.ValidateInstallationID(inst.ID); err != nil {
+				return preflight.Warn(
+					"import it again from an export whose id has the shape a manager "+
+						"mints; until then its backups and statements reach no target",
+					"%s", domain.AsError(err).Message)
+			}
 			return preflight.OK("%s (%s)", inst.Product, inst.ID)
 		},
 	}
