@@ -61,6 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `config list` reports values recorded for parameters the release no longer
+  declares even when the release declares none at all. It printed only that
+  the release declares no parameters, so a release that dropped every
+  parameter hid the values it left behind and the `config unset` that clears
+  them.
+
 - `state facts` reads a machine's facts again when they and its row disagree,
   up to three reads in all with at most 300 milliseconds of waiting, and
   refuses them only when every read finds them wrong. The machine writes its

@@ -232,17 +232,23 @@ func TestTheConfigViewShowsPendingValuesApart(t *testing.T) {
 // beneath the table, with the command that clears it, rather than hidden.
 func TestTheConfigViewReportsStaleValues(t *testing.T) {
 	t.Setenv("COLUMNS", "100")
-	report := configReport()
-	report.Stale = []string{"legacy_flag", "old_mode"}
+	declaring := configReport()
+	declaring.Stale = []string{"legacy_flag", "old_mode"}
+	// A release that dropped every parameter leaves only stale values; they
+	// are the one thing left to report, not hidden behind "declares none".
+	none := declaring
+	none.Parameters = nil
 
-	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
-		t.Run(string(mode), func(t *testing.T) {
-			var b bytes.Buffer
-			require.NoError(t, ui.Render(&b, mode, theme.New(false, false), report))
-			out := flatten(b.String())
-			require.Contains(t, out, "recorded but no longer declared: legacy_flag, old_mode")
-			require.Contains(t, out, "clear with: morzer config unset legacy_flag old_mode")
-		})
+	for name, report := range map[string]ops.ConfigReport{"declaring": declaring, "declaring none": none} {
+		for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+			t.Run(name+"/"+string(mode), func(t *testing.T) {
+				var b bytes.Buffer
+				require.NoError(t, ui.Render(&b, mode, theme.New(false, false), report))
+				out := flatten(b.String())
+				require.Contains(t, out, "recorded but no longer declared: legacy_flag, old_mode")
+				require.Contains(t, out, "clear with: morzer config unset legacy_flag old_mode")
+			})
+		}
 	}
 }
 

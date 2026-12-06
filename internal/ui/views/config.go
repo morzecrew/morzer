@@ -46,7 +46,7 @@ func configDoc(d *ui.Doc, report ops.ConfigReport, describe bool) *ui.Doc {
 
 	if len(report.Parameters) == 0 {
 		d.Text(0, "%s", t.Dim(report.Product+" "+report.Release+" declares no parameters"))
-		return configPending(d, report)
+		return configStale(configPending(d, report), report)
 	}
 
 	d.Title(report.Product + " " + report.Release)
@@ -89,15 +89,22 @@ func configDoc(d *ui.Doc, report ops.ConfigReport, describe bool) *ui.Doc {
 		configDetail(d, report)
 	}
 
-	configPending(d, report)
-	if len(report.Stale) > 0 {
-		d.Blank()
-		d.Checks(2, []ui.CheckRow{{
-			State:       ui.CheckWarned,
-			Description: "recorded but no longer declared: " + strings.Join(report.Stale, ", "),
-			Message:     "clear with: morzer config unset " + strings.Join(report.Stale, " "),
-		}})
+	return configStale(configPending(d, report), report)
+}
+
+// configStale warns of values recorded for parameters the release no longer
+// declares. Drawn whether or not the release declares any: one that dropped
+// them all leaves nothing else to report.
+func configStale(d *ui.Doc, report ops.ConfigReport) *ui.Doc {
+	if len(report.Stale) == 0 {
+		return d
 	}
+	d.Blank()
+	d.Checks(2, []ui.CheckRow{{
+		State:       ui.CheckWarned,
+		Description: "recorded but no longer declared: " + strings.Join(report.Stale, ", "),
+		Message:     "clear with: morzer config unset " + strings.Join(report.Stale, " "),
+	}})
 	return d
 }
 
