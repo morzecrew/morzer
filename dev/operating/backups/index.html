@@ -2968,11 +2968,14 @@ release excludes <code>pgdata</code>, which is why three volumes end up in the b
 the bind mount is not one of them:</p>
 <div class="highlight"><pre><span></span><code>20260805T174743Z/
   backup.json
-  database.sql.age            from the hook
-  volumes/caddy_data.tar.age  read by the manager
-  volumes/spool.tar.age
-  volumes/uploads.tar.age
+  database.sql.zst.age            from the hook
+  volumes/caddy_data.tar.zst.age  read by the manager
+  volumes/spool.tar.zst.age
+  volumes/uploads.tar.zst.age
 </code></pre></div>
+<p>Each name says what was done to it: compressed with zstd (<code>.zst</code>), then
+encrypted (<code>.age</code>). A backup taken by morzer 0.22 or earlier has <code>.age</code> alone,
+and restores the same way.</p>
 <p>This also means a release that ships <strong>no backup hook at all</strong> can still produce
 a restorable backup, which it previously could not — as long as there is
 something for the manager to capture. A release with no hook <em>and</em> no named
@@ -3129,12 +3132,39 @@ backups rather than bytes. Two things follow:</p>
   is not this case: that volume goes unbudgeted and the backup is still taken.</li>
 <li><code>morzer doctor</code> warns when keeping <code>retention.backups</code> of them will not fit.</li>
 </ul>
+<p>A backup is <strong>stored compressed</strong>. A Postgres volume whose index files were
+mostly preallocated went from 186 MB to 3.9 MB, so the size <code>backup list</code> shows
+is what the backup costs on this disk and on a target, not what it holds.
+Three figures follow from that:</p>
+<ul>
+<li><strong>A capture still needs the uncompressed size free while it runs.</strong> Every
+  component is written to the backup directory as it is, then compressed and
+  encrypted one at a time beside its plaintext. The check above reserves
+  everything a capture holds plus one more full copy of its largest component
+  for that, and so does <code>doctor</code> when it asks whether the next backup fits.</li>
+<li><strong>A restore needs the uncompressed size of what it puts back.</strong> Each
+  component is staged in the backup's directory before it is restored: the
+  volumes, then what the restore hook reads. Each of the two is checked before
+  any of it is staged, and refused naming both figures if it will not fit;
+  stage less by naming what to restore with <code>--component</code>. <code>morzer restore</code>
+  has stopped the services by then, so free the space and finish it as any
+  <a href="#restoring">failed restore</a> is finished.</li>
+<li><strong>A restore reads no further than the backup says.</strong> How large each component
+  is uncompressed is recorded in <code>backup.json</code>, and a restore refuses a
+  component at the byte that takes it past that figure, and one that ends short
+  of it. A backup fetched from a target is one somebody with write access
+  to the target could have written.</li>
+</ul>
 <p>If a volume is large enough for this to bite, the answers are lower retention,
 pushing to a target and pruning locally, or a vendor <code>exclude</code>.</p>
 <h2 id="everything-in-a-backup-is-encrypted-except-its-manifest">Everything in a backup is encrypted except its manifest<a class="headerlink" href="#everything-in-a-backup-is-encrypted-except-its-manifest" title="Permanent link">&para;</a></h2>
-<p>Each component is encrypted to the same recipients as the secret state — this
-machine's age key plus whatever offline and operator keys <code>secret recipients</code>
-knows about. An installation that has no secret state yet, such as one whose
+<p>Each component is compressed and then encrypted to the same recipients as the
+secret state — this machine's age key plus whatever offline and operator keys
+<code>secret recipients</code> knows about. Compression happens inside the encryption, so
+it changes nothing about who can read a backup. The export is the exception
+twice over: it is never compressed, being a few kilobytes, and it is encrypted
+to the recovery keys alone, since it is what rebuilds a machine whose own key
+is gone. An installation that has no secret state yet, such as one whose
 release declares no secrets and that has no recovery key, backs up for this
 machine's key alone. So a backup you copy to another machine, upload to a
 bucket, or leave on a disk carries no credential and no data with it.</p>
@@ -3152,6 +3182,11 @@ still tell what it is and which installation it belongs to.</p>
   <code>backup verify</code> detects rot without decrypting anything. Tampering is caught
   separately and more strongly: the encryption is authenticated, so an altered
   backup fails to decrypt rather than restoring altered data.</li>
+<li><strong>A stored size says how well a component compressed.</strong> Whoever can see the
+  sizes on a target can tell a component that compressed well from one that
+  did not. Learning a secret from that needs somebody who can put data beside it
+  in the same component and watch one size per night, with everything else in
+  that night's data as noise. Sizes already said how large each component was.</li>
 </ul>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>--component<span class="w"> </span>database<span class="w"> </span>--component<span class="w"> </span>files
 </code></pre></div>

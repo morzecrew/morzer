@@ -2828,8 +2828,9 @@ error you get instead.</p>
 <h2 id="layout-on-a-target">Layout on a target<a class="headerlink" href="#layout-on-a-target" title="Permanent link">&para;</a></h2>
 <p>Each installation's backups are under a prefix of their own, as
 <code>backups/&lt;product&gt;/&lt;installation-id&gt;/&lt;backup-id&gt;/</code>: a <code>backup.json</code> in
-plaintext, and the component files it names, encrypted to your recipients. A
-manager older than 0.20.0 wrote each backup at the target's root instead, as
+plaintext, and the component files it names, encrypted to your recipients and,
+all but the export, compressed first (<code>database.sql.zst.age</code>). A manager older
+than 0.20.0 wrote each backup at the target's root instead, as
 <code>&lt;path or prefix&gt;/&lt;id&gt;/</code>. This release still reads, verifies and prunes those,
 and never moves them. Everything else a target holds, and which role reads and
 writes each kind, is in <a href="../objects-on-a-target/">objects on a target</a>.</p>

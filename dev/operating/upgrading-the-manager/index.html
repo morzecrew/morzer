@@ -2630,6 +2630,10 @@ script again with the older <code>--version</code>.
 If the newer manager changed the installation schema and has since written an
 installation's state, the older one refuses that state. Read the release notes
 before upgrading rather than planning to undo it.</p>
+<p>Backups move forward the same way. morzer 0.22 and earlier refuse a backup a
+later manager took, which stores its components compressed: <code>restore</code> and
+<code>backup verify</code> say it was written by a newer manager, and <code>backup list</code> leaves
+it out, so retention does not count it and <code>doctor</code> may report no recent backup.</p>
 
 
 

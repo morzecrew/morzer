@@ -2350,6 +2350,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#compressed-backups" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compressed backups
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#backups-that-leave-the-machine" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2559,6 +2570,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Volumes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compressed-backups" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compressed backups
       </span>
     </span>
   </a>
@@ -3086,6 +3108,10 @@ asserted by <em>which</em> refusal fires — not merely that something failed.</
 <td><code>TestASchemaOneBackupStillRestores</code></td>
 </tr>
 <tr>
+<td>A backup taken before components were compressed still restores</td>
+<td><code>TestASchemaFourBackupStillRestores</code></td>
+</tr>
+<tr>
 <td>Retention never removes the only copy, whatever the policy says</td>
 <td><code>TestPruneNeverRemovesTheOnlyCopy</code></td>
 </tr>
@@ -3234,6 +3260,40 @@ is allowed to cost.</p>
 <tr>
 <td>A backup holding volumes declares a schema an older manager refuses rather than half-restores</td>
 <td><code>TestAVolumeBackupDeclaresASchemaAnOlderManagerRefuses</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="compressed-backups">Compressed backups<a class="headerlink" href="#compressed-backups" title="Permanent link">&para;</a></h3>
+<p>Every component but the export is compressed before it is encrypted, and how
+large it is uncompressed is a figure in a manifest somebody else may have
+written.</p>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A compressed backup restores byte for byte: the hook's dump, every volume, the configuration</td>
+<td><code>TestEveryComponentARestoreStagesIsStoredCompressed</code></td>
+</tr>
+<tr>
+<td>A component that inflates past its record is refused before it fills the disk, and nothing is restored</td>
+<td><code>TestAComponentThatInflatesPastItsRecordIsRefused</code></td>
+</tr>
+<tr>
+<td>A component whose stream asks for a window over 64 MiB is refused before it is decoded</td>
+<td><code>TestAComponentAskingForAWindowOverTheCapIsRefused</code></td>
+</tr>
+<tr>
+<td>A restore that will not fit is refused before it stages anything, naming both figures</td>
+<td><code>TestARestoreThatWillNotFitIsRefusedBeforeItStagesAnything</code></td>
+</tr>
+<tr>
+<td>A backup from a newer manager is refused by version, by <code>restore</code> and by <code>backup verify</code></td>
+<td><code>TestABackupFromANewerManagerIsRefusedByVersion</code></td>
 </tr>
 </tbody>
 </table>
