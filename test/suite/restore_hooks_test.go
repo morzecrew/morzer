@@ -519,6 +519,14 @@ func takenOn(t *testing.T, dir, version string) {
 func TestBackupAndRestoreHooksGetTheParametersAndTheOperation(t *testing.T) {
 	ctx := context.Background()
 	const probe = `{ env | grep -E '^DEMO_(PARAM_[A-Z0-9_]+|OPERATION_ID|OPERATION_TYPE|LOG_LEVEL)=' || true; } | sort`
+	// A hook inherits the manager's environment, so one the shell running
+	// the tests exports would be captured too.
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DEMO_") {
+			t.Setenv(name, "")
+			require.NoError(t, os.Unsetenv(name))
+		}
+	}
 	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
 		probeHook(t, dir, "backup", ".env-backup", probe)
 		probeHook(t, dir, "restore", ".env-restore", probe)
