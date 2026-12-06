@@ -158,8 +158,8 @@ type BackupRef struct {
 	At   domain.Time `json:"at"`
 	Size int64       `json:"size,omitempty"`
 
-	// LogicalSize is what the backup's components decompress to, summed:
-	// what a restore of all of it writes back (RFC 0081 decision 13). Absent
+	// LogicalSize is what the backup's components decompress to, summed
+	// (RFC 0081 decision 13): what it holds before compression. Absent
 	// for a backup that compressed nothing, which every backup before schema
 	// 5 is. Size stays the stored bytes: what this disk holds, what pruning
 	// frees and what a target is billed for.

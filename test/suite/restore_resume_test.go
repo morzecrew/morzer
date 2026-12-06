@@ -171,6 +171,27 @@ func statements(t *testing.T, h *harness) []string {
 	return out
 }
 
+// A restore refused for space has stopped nothing, and once space is freed the
+// resume asks again and finishes: the check is safe to repeat, and the run
+// journals it so (RFC 0081 decision 26).
+func TestARestoreRefusedForSpaceResumesOnceThereIsRoom(t *testing.T) {
+	h, inst, _ := restoreHarness(t)
+	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(nil, "injected: this restore stages more than is free")
+	h.Runtime.Calls = nil
+
+	refused, err := restoreAll(h, inst)
+	require.Error(t, err)
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that does not fit")
+	assert.Empty(t, h.Backup.Restores, "a part was restored past the refusal")
+
+	delete(h.Backup.Fail, "CheckStagingSpace")
+	resumed, err := resumeRestore(h, inst)
+
+	require.NoError(t, err, "a restore refused before it stopped anything was not resumed")
+	assert.Equal(t, refused.Record.ID, resumed.Record.ID, "the resume started a record of its own")
+	assert.Equal(t, []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook}, h.Backup.Restores)
+}
+
 // A volume half-written is wiped and written again from the start.
 func TestAResumeInterruptedWritingVolumesWritesThemAgain(t *testing.T) {
 	h, inst, _ := restoreHarness(t)

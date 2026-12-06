@@ -1199,7 +1199,7 @@ func newBackupInspectCommand(app *App) *cobra.Command {
 		Short: "Show what each component of a backup holds",
 		Long: "Shows one of this machine's backups, the most recent when no id is\n" +
 			"given: each component with the size it is stored at and the size it\n" +
-			"holds before compression, which is what a restore writes back, and\n" +
+			"holds before compression, which is what a restore stages, and\n" +
 			"what the backup did not capture and why. Reads only the manifest,\n" +
 			"so it needs no key. With --json, the manifest itself.",
 		Args:              cobra.MaximumNArgs(1),

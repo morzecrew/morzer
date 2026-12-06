@@ -899,8 +899,8 @@ manifest, and verifies the checksums by re-reading what was written.
 ### backup list
 
 Lists backups, newest first: each one's id, when it was taken, its size as
-stored, and in a last column, `logical`, its size before compression, which is
-what a restore writes back. `logical` is empty for a backup taken before
+stored, and in a last column, `logical`, its size before compression. `logical`
+is empty for a backup taken before
 backups were compressed, and is the first column dropped on a narrow terminal.
 Under `--json`, each backup's `size` is the stored size and `logical_size` the
 size before compression, absent where `logical` is empty.

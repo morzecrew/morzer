@@ -274,7 +274,12 @@ func listFixtures() []fixture {
 						Encryption: ports.EncryptionAge, Compression: ports.CompressionZstd, LogicalSize: logical(1_128_297_472),
 						Volume: &ports.VolumeRecord{Volume: "pgdata", Actual: "demo_pgdata", Consistency: ports.ConsistencyCold},
 					},
-					{Component: ports.ComponentConfig, Path: "config/installation.yaml.age", Size: 812, Encryption: ports.EncryptionAge},
+					// A logical size on a record that is not compressed is
+					// ignored (decision 24), so its cell stays empty.
+					{
+						Component: ports.ComponentConfig, Path: "config/installation.yaml.age", Size: 812,
+						Encryption: ports.EncryptionAge, LogicalSize: logical(4096),
+					},
 					{Component: ports.ComponentExport, Path: "export.json.age", Size: 4_471, Encryption: ports.EncryptionAge},
 				},
 				Uncaptured: []ports.UncapturedVolume{

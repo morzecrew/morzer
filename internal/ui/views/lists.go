@@ -161,8 +161,8 @@ func releasesDoc(d *ui.Doc, entries []ops.ReleaseEntry) *ui.Doc {
 // backupsDoc lists what this machine holds.
 //
 // SIZE is what each backup is stored at, which is what this disk holds and what
-// pruning frees. LOGICAL is what it holds before compression, what a restore
-// writes back, and is empty for a backup that compressed nothing, as every one
+// pruning frees. LOGICAL is what it holds before compression, nearer what a
+// restore needs room for, and is empty for a backup that compressed nothing, as every one
 // before RFC 0081 is. It is last and inessential because scripts read this
 // table: no column may move, and the first to go on a narrow screen is the new
 // one (RFC 0081 decision 13).

@@ -133,7 +133,7 @@ func Backup(ctx context.Context, d *Deps, opts BackupOptions) (Result, error) {
 	ref := engine.MustGet[ports.BackupRef](result.State, engine.KeyBackupRef)
 	// The stored size first, since it is what this disk holds and what
 	// pruning frees, and what it held before compression beside it, since
-	// that is what a restore writes back (RFC 0081 decision 13).
+	// that is nearer what a restore needs room for (RFC 0081 decision 13).
 	size := domain.ByteSize(ref.Size).String()
 	if ref.LogicalSize > 0 {
 		size += ", " + domain.ByteSize(ref.LogicalSize).String() + " before compression"

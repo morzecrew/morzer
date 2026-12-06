@@ -789,6 +789,8 @@ func TestTheStagingCheckAsksWhatEachPartStages(t *testing.T) {
 	assert.Contains(t, err.Error(), "stages about "+domain.ByteSize(hook).String())
 
 	f.free = 0
+	require.NoError(t, check(ports.RestoreVolumes, ports.ComponentDatabase),
+		"a restore of the database alone stages no volume, and its volumes were counted")
 	require.NoError(t, check(ports.RestoreHook, ports.ComponentVolumes),
 		"a restore of the volumes alone runs no hook, and its hook part was counted")
 	f.err = os.ErrPermission

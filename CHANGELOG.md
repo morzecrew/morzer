@@ -22,9 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compressed, and for a volume which one and how consistent the copy is, then
   what the backup did not capture and why. It reads only the manifest, so it
   needs no key, and `--json` prints the manifest. `backup list` gains a last
-  column, `logical`, the size before compression, which is what a restore
-  writes back, empty for a backup taken before compression; no other column
-  moves. `backup list --json` gains `logical_size` beside `size`, and the line
+  column, `logical`, each backup's size before compression, empty for a
+  backup taken before compression; no other column moves. `backup list --json` gains `logical_size` beside `size`, and the line
   after `backup` reads `created (3.7MiB, 177.2MiB before compression)`
   (RFC 0081).
 
