@@ -460,6 +460,33 @@ func TestAnUnreadableJournalPrunesNothing(t *testing.T) {
 	assert.Error(t, err, "attest push went ahead without the journal")
 }
 
+// TestAFlatKeyNobodyNamedNeedsTheJournal. A flat key the directory does not
+// name can be proved this installation's only by the journal, so with the
+// journal unreadable the pass fails rather than count the key as somebody
+// else's: the prune removes nothing, and doctor's count says why. Decision
+// 27's own case, beside the window's.
+func TestAFlatKeyNobodyNamedNeedsTheJournal(t *testing.T) {
+	h := retentionHarness(t)
+	inst, store := onDirectoryTarget(t, h, false)
+	own := ownPrefix(t, inst)
+	applyOnce(t, h)
+	applyOnce(t, h)
+	store.put(t, path.Join(domain.AttestationsPrefix, "op_01ANOTHERINSTALLATION0000.json"), []byte("{}"))
+	setBound(t, h, 1)
+
+	spy := spyJournal(t, h)
+	h.Deps.Signer = armingSigner{Signer: h.Deps.Signer, armed: spy.armed}
+	warned := messages(h, events.LevelWarn)
+	applyOnce(t, h)
+	assert.ElementsMatch(t, pairs(filedNames(t, h)...), underPrefix(store.keys(t), own),
+		"the remote prune went ahead without the journal")
+	assert.NotEmpty(t, containing(*warned, "journal is unreadable"), "%q", *warned)
+
+	check := retainedCheck(t, h)
+	assert.Equal(t, string(events.CheckWarn), check.Status)
+	assert.Contains(t, check.Message, "journal is unreadable")
+}
+
 // TestANeighbourWhoseIdExtendsOursIsNeverPruned. Every adapter lists by
 // string, so inst_X's listing holds inst_X2's keys; its prune neither counts
 // nor deletes one (decision 2).
