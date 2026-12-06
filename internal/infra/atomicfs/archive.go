@@ -658,7 +658,7 @@ const maxNameLength = 255
 
 // CheckEntries refuses a list of archive entries an extraction under limits
 // would refuse: more files and the directories they imply than MaxEntries, or
-// a path deeper than the extractor takes. For a writer, so a vendor learns from
+// a path deeper than the extractor takes, or a name longer. For a writer, so a vendor learns from
 // the build what an install would otherwise tell an operator (#599). Files
 // only, as WriteTarZst writes them; the extractor counts each directory once
 // however many entries imply it.
@@ -669,6 +669,16 @@ func CheckEntries(entries []string, limits ExtractLimits) error {
 			return domain.ValidationError(domain.ErrValidation,
 				"%.120q is %d deep, past the limit of %d", e, depth, maxArchiveDepth).
 				WithHint("every manager refuses to install an archive holding a path this deep")
+		}
+		// A filesystem that takes a longer name, as APFS does in UTF-8
+		// with 255 characters, can hold what no manager extracts.
+		for c := range strings.SplitSeq(e, "/") {
+			if len(c) > maxNameLength {
+				return domain.ValidationError(domain.ErrValidation,
+					"%.120q has a name %d bytes long, past the %d a filesystem takes",
+					e, len(c), maxNameLength).
+					WithHint("every manager refuses to install an archive holding a name this long")
+			}
 		}
 		// Up to the first parent already counted: its own are, too.
 		for d := path.Dir(e); d != "." && !dirs[d]; d = path.Dir(d) {

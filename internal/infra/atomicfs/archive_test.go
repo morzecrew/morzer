@@ -888,4 +888,19 @@ func TestCheckEntriesRefusesWhatAnInstallWould(t *testing.T) {
 	if err := atomicfs.CheckEntries([]string{strings.Repeat("d/", 63) + "f"}, atomicfs.DefaultExtractLimits()); err != nil {
 		t.Errorf("a path 64 deep was refused: %v", err)
 	}
+
+	// 128 characters, which APFS takes as a name, in 256 bytes, which the
+	// extractor refuses.
+	long := "a/" + strings.Repeat("é", 128)
+	err = atomicfs.CheckEntries([]string{long}, atomicfs.DefaultExtractLimits())
+	if err == nil || !strings.Contains(err.Error(), "256 bytes long, past the 255") {
+		t.Errorf("a name of 256 bytes was not refused: %v", err)
+	}
+	if err := atomicfs.ExtractTarZst(archive(t, entry{name: long, body: "x"}),
+		filepath.Join(t.TempDir(), "out"), atomicfs.DefaultExtractLimits()); err == nil {
+		t.Error("the extractor took what the check refused")
+	}
+	if err := atomicfs.CheckEntries([]string{"a/" + strings.Repeat("n", 255)}, atomicfs.DefaultExtractLimits()); err != nil {
+		t.Errorf("a name of 255 bytes was refused: %v", err)
+	}
 }

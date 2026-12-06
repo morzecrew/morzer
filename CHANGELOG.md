@@ -154,9 +154,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quotes at most 120 characters of an entry's name, and a name longer than the
   255 bytes a filesystem takes is refused by name rather than quoted whole in
   the filesystem's error. `morzer release archive` refuses a bundle every
-  manager would refuse to install, more than 20,000 files and directories or a
-  path more than 64 components deep, so the vendor finds out from the build
-  (#599).
+  manager would refuse to install, more than 20,000 files and directories, a
+  path more than 64 components deep or a name longer than 255 bytes, so the
+  vendor finds out from the build (#599).
 
 - Under `--verbose` or `--json`, the log mirrors a plan with `dry_run` and its
   step ids in `plan_run` and `plan_skip`, a check with `check_id` and
