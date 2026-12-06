@@ -644,7 +644,7 @@ func checkHookEnv(rep *report, pages []page) {
 }
 
 // checkRuntimeHookVars asserts every variable a *runtime* adds to the hook ABI
-// is documented.
+// is documented on the hooks page, as the core set is.
 //
 // The hook environment is no longer one list. A runtime supplies its own
 // variables through ports.HookVarSupplier -- `COMPOSE_PROJECT` is the first,
@@ -660,6 +660,7 @@ func checkHookEnv(rep *report, pages []page) {
 // anything.
 func checkRuntimeHookVars(rep *report, pages []page) {
 	rep.checks++
+	pages = onPage(pages, hooksPage)
 
 	suppliers := map[string]ports.HookVarSupplier{
 		compose.Name: compose.New(nil),

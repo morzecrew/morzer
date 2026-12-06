@@ -54,3 +54,13 @@ func TestTheInterpolationVariablesAreHeldToTheVariablesPage(t *testing.T) {
 		}
 	}
 }
+
+// A variable a runtime adds to the hook environment belongs to the hook ABI
+// too, so it is held to the hooks page as the core set is (#620).
+func TestARuntimesHookVariablesAreHeldToTheHooksPage(t *testing.T) {
+	var rep report
+	checkRuntimeHookVars(&rep, abiPages(nil, []string{"COMPOSE_PROJECT"}))
+	if !undocumented(rep, "hook ABI", "COMPOSE_PROJECT") {
+		t.Error("a runtime's hook variable on the variables page alone passed the hook check")
+	}
+}
