@@ -5,8 +5,8 @@
   gh-dash) and the four screens sketched for it were agreed by the author
   the same day. The `OPEN` rows carry leans for the author to rule.
 - **Scope:** Makes the operator console morzer's front door. Bare `morzer`
-  opens it on an interactive terminal and prints help everywhere else, as
-  it does today. The console is ported to Bubble Tea v2 and rebuilt from
+  opens it on an interactive terminal, and does exactly what it does today
+  everywhere else. The console is ported to Bubble Tea v2 and rebuilt from
   its own components instead of CLI views drawn into panes. Focus,
   scrolling and the mouse work in every pane. It gains an actions palette,
   a `:` bar to jump between views, a plan-and-confirm overlay, and a
@@ -39,8 +39,8 @@
 ## 1. Summary
 
 On an interactive terminal, `morzer` with no arguments opens the console.
-Under a pipe, `--json`, `--plain`, CI or `TERM=dumb` it prints the help it
-prints today. The console is ported to Bubble Tea v2 first, with no visible
+Every other run of bare `morzer` gives what it gives today: help on stdout
+with exit 0, or under `--json` the JSON usage error with exit 2. The console is ported to Bubble Tea v2 first, with no visible
 change, so the port and the redesign are reviewed apart.
 
 The redesign has four parts:
@@ -56,8 +56,7 @@ The redesign has four parts:
   through RFC 0073's review and hand-over, now drawn as an overlay.
 - **A first-run screen:** on a machine with no installation, it fills
   `init`'s options in the console and hands the terminal to the
-  `sudo morzer init …` it built. Secrets are typed into that command,
-  never into the console.
+  `sudo morzer init …` it built. No secret is typed into the console.
 
 `morzer tui` stays as the explicit spelling.
 
@@ -174,8 +173,9 @@ Verified against `origin/main` at 80f62b9d (0.23.0).
 - **Replacing or deprecating the CLI.** The CLI is the contract, and the
   console is a client of it.
 - **Plaintext secrets or trust decisions in the console** (RFC 0073
-  decision 10, `LOCKED`). A secret is typed into the command the console
-  hands the terminal to.
+  decision 10, `LOCKED`; decision 3 here). A secret is typed into a
+  command such as `secret set`, in its own process, never into the
+  console.
 - **A daemon, a web UI, or a second binary.**
 - **Theme configuration or skins.** One palette, with a light variant and
   the ASCII fallback.
@@ -189,11 +189,18 @@ The root command gains a `RunE` that runs only with no arguments:
 
 ```text
 morzer                      interactive terminal  -> console
-morzer                      anything else         -> help on stdout, exit 0 (today's bytes)
+morzer                      not interactive       -> help on stdout, exit 0 (today's bytes)
+morzer --json                                     -> the usage-error envelope, exit 2 (today's bytes)
 morzer --help | help | -h                         -> help, always
 morzer tui                  interactive terminal  -> console
 morzer tui                  anything else         -> today's refusal and exit code
 ```
+
+The choice is made before the root's setup runs. Today bare `morzer` never
+reaches `PersistentPreRunE`, so a bad persistent flag value
+(`morzer --log-format=bogus`) still prints help and exits 0. On the
+fallback path nothing new runs, so that stays true; only the console path
+runs setup, as `tui` does.
 
 - **What counts as interactive:** the same conditions `morzer tui`
   checks: not `--json`, a rich run (so not `--plain`, CI or `TERM=dumb`),
@@ -204,9 +211,10 @@ morzer tui                  anything else         -> today's refusal and exit co
   on a machine with no installation, and there it opens the first-run
   screen (§5.6), never an error.
 - **Scripts are safe.** Anything that runs `morzer` with no arguments
-  through a pipe, from a unit, under CI or with `--json` still gets help.
-  Help stays on stdout, as cobra prints it, so nothing that parses it
-  breaks.
+  through a pipe, from a unit or under CI still gets help on stdout, as
+  cobra prints it. With `--json` it still gets today's usage-error
+  envelope (`"morzer" requires a subcommand`) and exit 2. Nothing that
+  parses either breaks.
 
 ### 5.2 The port to Bubble Tea v2, first and alone
 
@@ -260,7 +268,7 @@ The layout of the agreed sketch:
   fields. The CLI's views are no longer drawn into panes.
   - Formatting both sides need (sizes, durations, relative times, health
     symbols) lives once, in `internal/ui`, and both use it.
-  - Reports arrive already redacted, as today, so decision 10 holds.
+  - Reports arrive already redacted, as today, so decision 3 holds.
 - **Freshness.** Every view and preview shows when it was read and keeps
   its error and its last success apart, as RFC 0073 decision 7 requires.
 - **Attention** sorts first: a hold, a failed or restarting service, a
@@ -339,9 +347,24 @@ The layout of the agreed sketch:
   up another installation".
 - **Tabs.** It offers:
   - New, from a release: `init`;
-  - Import an export: `installation import <path>`;
-  - Restore from a backup: `installation import --from-backup`;
+  - Rebuild from an export: `installation import <path> --identity <file>`;
+  - Rebuild from a backup: `installation import --from-backup --identity <file>`;
   - Join a fleet: `init` with the sync flags.
+
+  The two rebuild tabs restore the installation's identity and nothing
+  more. `installation import` installs no release and restores no data;
+  its sequence is import, then `morzer update <bundle>`, then
+  `morzer restore` (`installation.go:250-261`). After the import, the
+  console opens on the imported installation and shows those two commands
+  as the next steps, offered to copy unless decision 11 allowlists them.
+  The form asks for the path of the recovery identity file, never its
+  contents.
+- **Scope.** Setup's argv carries the console's `--root` and the new
+  installation's own `--product`, never the selected installation's
+  `--config`. RFC 0073 decision 43's scope rule is about acting on an
+  installation the console shows; a new one has no scope until its
+  command names it. A console started with `--config` shows only that
+  scope (RFC 0073 §5.1) and offers no setup.
 - **The form.**
   - It is the init wizard's questions, moved into the console as
     embedded huh v2 forms, step by step with a step rail.
@@ -349,26 +372,50 @@ The layout of the agreed sketch:
     front-end over the flags, never a second path".
   - Beside the form, the command line grows as it is answered. It is
     produced by the function the CLI wizard already uses to print its
-    command line, so the two cannot disagree.
+    command line, so the two cannot disagree. That function leaves out
+    `--runtime` today (`init_wizard.go:418-484`), so for a release with
+    several runtimes the printed command is refused by `init`. P4 adds
+    the runtime to it, with a test that renders `quadlet`; the setup
+    argv always carries the selected runtime.
 - **Checks.** Those of init's preflight checks that only read are re-run
   as the answers change, and are shown by their check IDs. A check that
   writes a probe runs only in the reviewed `init`.
 - **No secret and no trust decision is taken in the console** (decision
-  10).
+  3).
   - The form asks nothing secret.
-  - It lists the secrets the release declares: those `init` will
-    generate, and those the operator will type when the command runs.
-  - The release's signature is shown as the read `release verify`
-    gives. Trusting a shipped key remains `init`'s act, in `init`'s own
-    output.
-  - A recovery recipient is an age public key, not a secret.
-- **Review and run.** The review is `init --dry-run` with the built argv.
-  Run hands the terminal to `sudo morzer init <argv>`. `init` prompts on
-  the normal screen for whatever the argv leaves out, as it does today,
-  and the console reopens on the new installation when it ends.
+  - **Recovery:** the form offers the two choices that write nothing
+    during the review: an existing age public key, or
+    `--no-recovery-recipient` with the warning `init` gives for it. A
+    recovery recipient is a public key, not a secret. Generating a key
+    writes a private identity, so it stays in the CLI wizard and in
+    `morzer secret recipients generate-recovery-key <path>`, which the
+    form names as the way to make one, ideally on another machine.
+  - **Secrets init cannot generate:** `init` generates what the release
+    declares a generator for, and only warns about the rest: "secret(s)
+    still to be set before `apply`" (`ops/init.go:1371-1398`). It does
+    not prompt for them. After `init`, the setup screen lists those
+    secrets, each with its `morzer secret set <name>` command to copy, and
+    the installation's preview keeps them as attention until they are
+    set. `secret set` reads the value in its own process, so the console
+    never sees it. Whether `secret set` joins the allowlist is decision
+    11.
+  - **The shipped key:** the release's signature is shown as the read
+    `release verify` gives. But the handed-over `init` decides nothing
+    by itself today. When the form supplies the product and a recovery
+    choice, the wizard does not run (`init_wizard.go:35-60`). So `init`
+    asks no question and trusts a key the release ships, without the
+    wizard's check that the bundle it runs against carries the key that
+    was approved (`ApprovedKey`, `init_wizard.go:249-251`). How the
+    operator's trust decision stays in `init` and is bound to the bundle
+    is decision 17.
+- **Review and run.** Each tab's command is reviewed by its own
+  `--dry-run`: `init --dry-run` for the new and fleet tabs, and
+  `installation import --dry-run` for the rebuild tabs, each with the
+  built argv. Run hands the terminal to that command under `sudo`. When
+  it ends, the console reopens on the new installation.
 - **The allowlist** gains `init` and `installation import`, each
-  reviewed by its `--dry-run`. That is decision 11; no other command is
-  added by this RFC.
+  reviewed by its `--dry-run`. That is decision 11's lean; no other
+  command is added by this RFC.
 
 ### 5.7 The look
 
@@ -432,14 +479,19 @@ The layout of the agreed sketch:
 
 Each phase's gate, headless with teatest v2 unless marked:
 
-- **T1 Entry matrix.** Bare `morzer` with a terminal, a pipe, `--json`,
-  `--plain`, `CI=1` and `TERM=dumb`. Only the first opens the console;
-  the rest print today's help bytes on stdout and exit 0. `morzer tui`
+- **T1 Entry matrix.** Bare `morzer` with a terminal, a pipe, `--plain`,
+  `CI=1`, `TERM=dumb` and `--json`, and with a bad persistent flag value
+  such as `--log-format=bogus`. Only the first opens the console. The
+  rest give today's bytes and exit codes: help on stdout with exit 0, and
+  under `--json` the usage-error envelope with exit 2. `morzer tui`
   under the same matrix keeps today's refusals and exit codes. `--help`
   prints help under all of them.
-- **T2 No installation.** Bare `morzer` on a machine with no
-  installation opens the setup screen, with no error and no write to the
-  state directory.
+- **T2a No installation, before setup** (P2). Bare `morzer` on a machine
+  with no installation opens the screen naming `morzer init`, with no
+  error and no write to the state directory.
+- **T2b No installation, with setup** (P4). The same machine opens the
+  setup screen, with no error and no write until a reviewed command
+  runs.
 - **T3 Focus and scrolling.** For each pane at a wide and a narrow size:
   - `j`, `k`, `PgDn`, `PgUp`, `g`, `G` and the wheel move what they
     should;
@@ -463,12 +515,19 @@ Each phase's gate, headless with teatest v2 unless marked:
   carried over).
 - **T7 Setup builds the CLI's command.** For a table of answers, the
   argv the setup screen builds equals the command line the CLI wizard
-  prints for the same `InitOptions`, golden-filed. The form contains no
-  secret input (decision 10).
+  prints for the same `InitOptions`, golden-filed, with a selected
+  runtime among them. The argv carries `--root` and the new product,
+  never another installation's `--config`. The form contains no secret
+  input and no key generation (decision 3).
 - **T8 No write path.** RFC 0073's proof that the console writes nothing
   is kept and extended to the setup screen.
-- **T9 PTY hand-over** (Docker lane, as today): the hand-over to `init`
-  and to `sudo` under a pseudo-terminal returns to the console.
+- **T9a PTY hand-over** (P3, Docker lane, as today): the hand-over of an
+  allowlisted command, such as `backup`, under a pseudo-terminal returns
+  to the console.
+- **T9b PTY hand-over to setup** (P4, Docker lane): the hand-over to
+  `init` and to `installation import`, under `sudo` where decision 12
+  puts it, returns to the console on the new installation. Where
+  decision 17 has `init` ask the trust question, it is asked there.
 - **T10 The port.** P1's gate is today's console, watch and wizard tests
   passing on v2.
 
@@ -489,7 +548,7 @@ Each phase's gate, headless with teatest v2 unless marked:
 ## 8. Out of scope
 
 - **Editing configuration or secrets in the console.** `config set` and
-  `secret set` take values a person types, and decision 10 keeps secrets
+  `secret set` take values a person types, and decision 3 keeps secrets
   out. A later RFC may allowlist `config set` for non-secret settings.
 - **Bulk or fleet-wide actions.** RFC 0073 decision 18's "no bulk
   operation" stands. Fleet observation stays read-only (RFC 0073
@@ -503,6 +562,11 @@ Each phase's gate, headless with teatest v2 unless marked:
 
 ## 9. Risks
 
+- **`init` may ask where it did not.** Under decision 17's lean, an
+  operator who types a full `morzer init` at a terminal without `--yes`
+  or `--signing-key` is now asked whether to trust a shipped key, where
+  today it is trusted and printed. Scripts pass `--yes` or run without a
+  terminal, and are unchanged. The release notes say so.
 - **Muscle memory and scripts.** A script that runs `morzer` with no
   arguments at a terminal, through `expect` or `script`, now gets the
   console. This is accepted: help is `morzer --help`, the docs and the
@@ -528,15 +592,16 @@ Each phase's gate, headless with teatest v2 unless marked:
 ## 10. Unresolved questions
 
 The `OPEN` rows below, each with a lean. None blocks P1. Decisions 12
-and 13 should be ruled before P2 is built, and decision 11 before P4.
+and 13 should be ruled before P2 is built, and decisions 11 and 17
+before P4.
 
 ## 11. Decisions
 
 | # | Grade | Decision |
 | --- | --- | --- |
-| 1 | `LOCKED` | **Bare `morzer` opens the console only on an interactive terminal, and prints today's help on stdout with exit 0 everywhere else.** "Interactive" is `morzer tui`'s own test: not `--json`, a rich run, input that is a terminal. Stdout is an API: anything that runs bare `morzer` through a pipe, a unit, CI or `--json` must see no change. Reversing this later breaks whoever adopted bare `morzer`. Supersedes RFC 0073 decision 1's "no change to how morzer is invoked". |
+| 1 | `LOCKED` | **Bare `morzer` opens the console only on an interactive terminal, and does exactly what it does today everywhere else:** help on stdout with exit 0, or under `--json` the usage-error envelope with exit 2. The choice is made before the root's setup runs, so a bad persistent flag value still gets today's help. "Interactive" is `morzer tui`'s own test: not `--json`, a rich run, input that is a terminal. Stdout is an API: anything that runs bare `morzer` through a pipe, a unit, CI or `--json` must see no change. Reversing this later breaks whoever adopted bare `morzer`. Supersedes RFC 0073 decision 1's "no change to how morzer is invoked". |
 | 2 | `LOCKED` | **The console acts only by handing the terminal to an existing command, reviewed by that command's `--dry-run`; it has no write path of its own.** RFC 0073 decisions 4, 13, 14, 31 and 41–45 carry over unchanged. The lock, the journal and every gate stay in the command, and the CLI stays the contract. |
-| 3 | `LOCKED` | **No plaintext secret and no trust decision in the console, the setup screen included.** RFC 0073 decision 10, restated because §5.6 brings `init` into the console. The setup form asks nothing secret, and a secret is typed into `init` after the hand-over. Trusting a shipped signing key stays `init`'s act. |
+| 3 | `LOCKED` | **No plaintext secret and no trust decision in the console, the setup screen included.** RFC 0073 decision 10, restated because §5.6 brings `init` into the console. The setup form asks nothing secret and generates no key. A secret `init` cannot generate is set afterwards with `secret set`, which reads it in its own process. Trusting a shipped signing key stays `init`'s act (decision 17). |
 | 4 | `ASSUMED` | **Port to Bubble Tea v2, bubbles v2, Lip Gloss v2, huh v2 and teatest v2 first, alone, with no visible change.** The port and the redesign are reviewed apart, and the redesign builds on overlays, viewport search and the mouse API v2 provides. Supersedes RFC 0073 decision 2. |
 | 5 | `ASSUMED` | **Panels are drawn by the console's own components from typed reports, not by the CLI's registered views.** Shared formatting lives in `internal/ui`. Supersedes RFC 0073 decisions 20 and 29, and decision 28, whose hints named CLI flags. The cost is two renderings of one report, held together by shared fixtures (T4). |
 | 6 | `ASSUMED` | **One focus ring; movement keys move the pane with focus; the wheel scrolls the pane under the pointer; `J`/`K` scroll the preview without moving focus.** On a wide terminal the table keeps focus by default, so moving down the table changes the preview, as today. |
@@ -544,21 +609,23 @@ and 13 should be ruled before P2 is built, and decision 11 before P4.
 | 8 | `ASSUMED` | **ctrl+p opens an actions palette that shows each action's exact argv, and `:` jumps between views.** Only allowlisted actions run from the palette; any other is offered as "copy the command". Supersedes RFC 0073 decision 18's "no command palette"; its "no automatic mutation, no bulk operation" stands. |
 | 9 | `ASSUMED` | **The running-operation strip reads the journal and the lock, and draws a percentage only where the journal records progress.** It is a read, so it shows unattended operations too. Live output from a handed-over command stays out of scope (§8). |
 | 10 | `ASSUMED` | **The theme's roles take gh-dash-modelled values, with a light variant and the ASCII fallback; no theme configuration.** Supersedes RFC 0073 decision 9's "the existing theme", and keeps its "no new configuration". Body text meets 4.5:1. |
-| 11 | `OPEN` | **Which commands the allowlist gains.** Lean: `init` and `installation import` only, which is what setup needs, each reviewed by its `--dry-run`. `start`, `stop`, `apply` and `config set` wait for an operator's need, each as its own row. |
+| 11 | `OPEN` | **Which commands the allowlist gains.** Lean: `init` and `installation import` only, which is what setup needs, each reviewed by its `--dry-run`. `secret set` (for the secrets `init` leaves unset), the rebuild's `update <bundle>` and `restore`, and `start`, `stop`, `apply` and `config set` wait for an operator's need, each as its own row; until then each is offered as a command to copy. |
 | 12 | `OPEN` | **Root.** Lean: the console never elevates itself. When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts after the hand-over. The alternative is to refuse and ask the operator to rerun `sudo morzer`. That is simpler, but it runs the whole console, reads included, as root. |
 | 13 | `OPEN` | **Is the mouse on by default?** Lean: on. The wheel and clicks are half of "scrolling works", and shift-select is the common escape hatch. Off would need a key to turn it on, which few would find. |
 | 14 | `ASSUMED` | **The console stays in `internal/ui/tty`, split into a file per view and per shell part.** RFC 0073 decision 19 stands. The setup screen receives `InitOptions` handling and the command-line renderer as functions from `internal/cli`, as the reads are passed today. |
-| 15 | `ASSUMED` | **The setup screen's command line comes from the function the CLI wizard uses to print its command line.** One renderer, so the console and the wizard cannot disagree (T7). |
+| 15 | `ASSUMED` | **The setup screen's command line comes from the function the CLI wizard uses to print its command line.** One renderer, so the console and the wizard cannot disagree (T7). P4 first adds `--runtime` to it, which it leaves out today (`init_wizard.go:418-484`). |
 | 16 | `ASSUMED` | **`morzer tui` stays, as the explicit spelling, with today's refusals.** A script or a doc that names it keeps working, and it is the way to get a refusal rather than help when the console cannot draw. |
+| 17 | `OPEN` | **How the trust decision for a shipped key stays in `init` after the hand-over.** Today `init` asks it only through the wizard, which a full argv skips, and the wizard binds the answer to the bundle with `ApprovedKey`. Lean: P4 makes `init` ask the trust question itself whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer as the wizard does; the console hands over without `--signing-key`, and the question is asked in `init`'s own process. The alternative: the review shows the key from `init --dry-run`, and the run carries it as `--signing-key`. That binds the run to the reviewed key, but the act of trusting it moves into the console's review, against decision 3. |
 
 ## 12. Phasing
 
 | Phase | Deliverable | Exit gate |
 | --- | --- | --- |
 | P1 | The port to v2 (§5.2). No visible change. | T10; `just ci`. |
-| P2 | The shell, focus model, native views and the look (§5.3, §5.4, §5.7). Bare `morzer` opens the console, and on a machine with no installation it shows a screen naming `morzer init` until P4 replaces it (§5.1). | T1, T2, T3, T4, T8; decisions 12 and 13 ruled. |
-| P3 | The palette, the `:` bar, the confirm overlay and the strip (§5.5). | T5, T6, T9. |
-| P4 | The setup screen (§5.6) and the allowlist's additions. | T7, T8, T9; decision 11 ruled. |
+| P2 | The shell, focus model, native views and the look (§5.3, §5.4, §5.7). Bare `morzer` opens the console, and on a machine with no installation it shows a screen naming `morzer init` until P4 replaces it (§5.1). | T1, T2a, T3, T4, T8; decisions 12 and 13 ruled. |
+| P3 | The palette, the `:` bar, the confirm overlay and the strip (§5.5). | T5, T6, T9a. |
+| P4 | The setup screen (§5.6), the runtime in the shared renderer, and the allowlist's additions. | T2b, T7, T8, T9b; decisions 11 and 17 ruled. |
 
-Each phase is its own PR. P3 and P4 both depend on P2, and P4 does not
-depend on P3.
+Each phase is its own PR, in order. P4 depends on P3 as well as P2: on a
+machine that already has an installation, setup is reached through the
+palette.
