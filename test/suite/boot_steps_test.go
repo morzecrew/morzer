@@ -16,6 +16,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 	"github.com/morzecrew/morzer/test/fakes"
 )
@@ -371,17 +372,44 @@ func TestAStepThatWillNotStopWarnsAndTheStopStands(t *testing.T) {
 	assert.FileExists(t, h.Paths.BootStopMarker())
 }
 
-// An installation stopped before its step units were first written, by a
-// manager that wrote none, gets the marker with them: otherwise its steps would
-// run at the next boot of an installation kept down (decision 12).
+// markerFirst is the supervisor with a check on every install: a step unit is
+// never written while the stop marker it reads is missing, so no step written
+// for an installation kept down runs at the next boot (decision 12).
+type markerFirst struct {
+	*fakes.Supervisor
+	t      *testing.T
+	marker string
+}
+
+func (m markerFirst) InstallUnits(ctx context.Context, units []ports.Unit, scope ports.EnableScope) error {
+	for _, u := range units {
+		if strings.Contains(u.Name, ".boot-") {
+			assert.FileExists(m.t, m.marker, "%s was installed before the stop marker", u.Name)
+		}
+	}
+	return m.Supervisor.InstallUnits(ctx, units, scope)
+}
+
+// An installation stopped before its step units were first written gets the
+// marker with them: otherwise its steps would run at the next boot of an
+// installation kept down (decision 12). `stop` itself reconciles the units now
+// (RFC 0040 decision 20), so they are first written there; and a manager that
+// wrote none at the stop gets them, marker first, from the next
+// reconciliation.
 func TestStepUnitsFirstWrittenWhileStoppedCarryTheMarker(t *testing.T) {
 	ctx := context.Background()
 	h := withSteps(t, "demo", twoBootSteps)
+	h.Deps.Supervisor = markerFirst{h.Supervisor, t, h.Paths.BootStopMarker()}
 	_, err := ops.Stop(ctx, h.Deps, ops.StopOptions{})
 	require.NoError(t, err)
-	require.Empty(t, stepUnits(h))
-	assert.NoDirExists(t, h.Paths.BootDir(), "a stop wrote a boot directory for no step unit")
+	require.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+	assert.FileExists(t, h.Paths.BootStopMarker())
 
+	// As a manager that wrote no step unit at the stop left it.
+	for _, unit := range stepUnits(h) {
+		delete(h.Supervisor.Installed, unit)
+	}
+	require.NoError(t, os.RemoveAll(h.Paths.BootDir()))
 	_, err = setSetting(t, h, false, map[string]string{"installation.domains": "a.test"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
