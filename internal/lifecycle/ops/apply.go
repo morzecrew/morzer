@@ -1565,7 +1565,14 @@ func (d *Deps) interruptAbandonedTask(ctx context.Context, state ports.StateStor
 		return
 	}
 	recs, err := state.Operations(ctx, ports.Filter{ID: gone.OperationID})
-	if err != nil || len(recs) == 0 || !abandonedTask(recs[0], gone) {
+	if err != nil {
+		// Said, since taking the lock spent the holder's record: no later
+		// command finds it again.
+		d.warnf("operation %s was left running by process %d, which is gone, "+
+			"and its record could not be read: %s", gone.OperationID, gone.PID, domain.AsError(err).Message)
+		return
+	}
+	if len(recs) == 0 || !abandonedTask(recs[0], gone) {
 		return
 	}
 	rec, now := recs[0], d.now()

@@ -333,3 +333,35 @@ func TestATaskThatCannotBeJournaledInterruptedStillRefuses(t *testing.T) {
 	assert.NotContains(t, strings.Join(warnedOf(h), "\n"), "journaled it as interrupted", "a write that failed was reported as made")
 	assert.Equal(t, domain.StatusRunning, latest(t, h, "op_killed").Status)
 }
+
+// unreadableRecord fails the read of one operation's record.
+type unreadableRecord struct {
+	ports.StateStore
+	id string
+}
+
+func (s unreadableRecord) Operations(ctx context.Context, f ports.Filter) ([]domain.OperationRecord, error) {
+	if f.ID == s.id {
+		return nil, assert.AnError
+	}
+	return s.StateStore.Operations(ctx, f)
+}
+
+// A record that cannot be read back once the lock is taken is not interrupted,
+// and the output says so: taking the lock spent the dead holder's record, so no
+// later command will find it again, and a person clears the task, as before
+// this existed.
+func TestATaskWhoseRecordCannotBeReadIsSaidSo(t *testing.T) {
+	h := killedTaskHarness(t, runningTask("op_killed"), holderSelf)
+	journal := h.Deps.State
+	h.Deps.State = unreadableRecord{StateStore: journal, id: "op_killed"}
+
+	_, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "op_killed", "refused for something other than the record")
+	said := strings.Join(warnedOf(h), "\n")
+	assert.Contains(t, said, "op_killed")
+	assert.Contains(t, said, "could not be read")
+	h.Deps.State = journal
+	assert.Equal(t, domain.StatusRunning, latest(t, h, "op_killed").Status)
+}
