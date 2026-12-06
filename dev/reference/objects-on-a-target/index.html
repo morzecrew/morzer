@@ -2978,8 +2978,10 @@ user holding exactly those on RustFS pushes, lists, verifies, fetches and
 removes its backups, and cannot list the root. So are <code>List</code> and
 <code>Attestations</code>: a machine holding exactly those pushes each statement under its
 prefix, <code>attest push</code> and <code>doctor</code> read them there, and it can neither list
-<code>attestations/</code> nor write a statement outside its prefix. Neither whole policy has been
-measured as written against AWS. Read them as the grants each command's
+<code>attestations/</code> nor write a statement outside its prefix. With the same two,
+the prune <code>retention.attestations_remote</code> asks for removes the statements past
+the bound under its prefix, unrefused, and leaves a neighbour's prefix alone.
+Neither whole policy has been measured as written against AWS. Read them as the grants each command's
 requests need, and try one against your store before you rely on it.</p>
 <h3 id="the-machine">The machine<a class="headerlink" href="#the-machine" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
