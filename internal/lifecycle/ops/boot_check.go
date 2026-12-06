@@ -78,7 +78,10 @@ func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installatio
 // every timer service of the manager's is ordered after the boot job.
 func (d *Deps) refuseHeldAtApply(ctx context.Context, inst domain.Installation, rel domain.Release, opts Options) error {
 	err := d.refuseHeldByBootStep(ctx, inst, rel, opts.Startup)
-	if err == nil || !opts.Startup || opts.DryRun || domain.ExitCode(err) != domain.ExitManualIntervention {
+	// Exit 12 is the boot job's refusal for a failed step alone: an
+	// operator's is a precondition, and so is a step still running, which
+	// may yet succeed (row 63).
+	if err == nil || opts.DryRun || domain.ExitCode(err) != domain.ExitManualIntervention {
 		return err
 	}
 	held := domain.AsError(err)
