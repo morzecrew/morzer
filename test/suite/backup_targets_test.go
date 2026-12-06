@@ -1606,6 +1606,17 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 		Size:      int64(len(body)),
 		SHA256:    arrived,
 	}
+	// RFC 0081: how a component is read is part of what the two readings
+	// must agree on, or a manifest rewritten between them changes it unnamed.
+	compressed := func(logicalSize *int64) ports.ComponentRecord {
+		c := component(arrived)
+		c.Encryption = ports.EncryptionAge
+		c.Compression = ports.CompressionZstd
+		c.LogicalSize = logicalSize
+		return c
+	}
+	unread := compressed(logical(1 << 20))
+	unread.Compression = "lz4"
 
 	for name, tc := range map[string]struct {
 		listed []ports.ComponentRecord
@@ -1665,6 +1676,44 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 				}},
 			},
 			refuse: "the listing said",
+		},
+		"the two readings disagree about compression": {
+			listed: []ports.ComponentRecord{compressed(logical(1 << 20))},
+			staged: ports.BackupManifest{
+				SchemaVersion: 5, ID: id,
+				Components: []ports.ComponentRecord{func() ports.ComponentRecord {
+					c := component(arrived)
+					c.Encryption = ports.EncryptionAge
+					return c
+				}()},
+			},
+			refuse: "compressed as",
+		},
+		"the two readings disagree about a logical size": {
+			listed: []ports.ComponentRecord{compressed(logical(1 << 20))},
+			staged: ports.BackupManifest{
+				SchemaVersion: 5, ID: id,
+				Components: []ports.ComponentRecord{compressed(logical(1 << 30))},
+			},
+			refuse: "decompresses to",
+		},
+		"the copy that arrived records no logical size": {
+			listed: []ports.ComponentRecord{compressed(logical(1 << 20))},
+			staged: ports.BackupManifest{
+				SchemaVersion: 5, ID: id,
+				Components: []ports.ComponentRecord{compressed(nil)},
+			},
+			refuse: "decompresses to",
+		},
+		// Both readings agree, so the comparison passes it, and the stored
+		// bytes match it: the record itself is what no manager writes.
+		"both readings record a compression this manager does not read": {
+			listed: []ports.ComponentRecord{unread},
+			staged: ports.BackupManifest{
+				SchemaVersion: 5, ID: id,
+				Components: []ports.ComponentRecord{unread},
+			},
+			refuse: "does not read",
 		},
 		// A manifest naming another backup, promoted under this id, would
 		// make `restore --backup` read a header describing something else.

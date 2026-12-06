@@ -250,8 +250,8 @@ func TestTheExampleBundlesDatabaseArtifactIsRecordedAsTheDatabase(t *testing.T) 
 	for _, c := range manifest.Components {
 		recorded[c.Path] = c.Component
 	}
-	require.Equal(t, ports.ComponentDatabase, recorded["database.sql.age"], "the artifact named database was filed as %v", recorded)
-	require.Equal(t, ports.ComponentFiles, recorded["files.tar.age"], "the artifact named files was filed as %v", recorded)
+	require.Equal(t, ports.ComponentDatabase, recorded["database.sql.zst.age"], "the artifact named database was filed as %v", recorded)
+	require.Equal(t, ports.ComponentFiles, recorded["files.tar.zst.age"], "the artifact named files was filed as %v", recorded)
 }
 
 // withoutRestoreHook is the bundle as an older release would ship it: a backup

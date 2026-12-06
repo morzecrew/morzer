@@ -54,6 +54,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an operation's prune takes about a fifth of the time it did. The order is
   unchanged: when each operation started, then its id (#576).
 
+- **A backup is stored compressed.** Every component but the export is
+  compressed with zstd before it is encrypted, so a backup costs what its
+  contents compress to, on this machine and on every target: a volume of
+  preallocated Postgres index files went from 186 MB to 3.9 MB. Data that is
+  already compressed grows by 0.0023%. Stored names gain `.zst` before `.age`
+  (`volumes/pgdata.tar.zst.age`), and each component's
+  record in `backup.json` gains `compression` and `logical_size`, the bytes it
+  decompresses to. `backup list` still shows the stored size. A capture still
+  needs the uncompressed size free while it runs, and `doctor`'s
+  `backup.growth` now asks whether the next backup fits by that, plus one more
+  copy of its largest component, rather than by the size it is stored at.
+  Backups taken before this restore as they always did (RFC 0081).
+- **A restore checks that what it stages fits before it stages any of it,**
+  and refuses naming what it needs and what is free, where it failed with `no
+  space left on device` partway; old backups included. A restore reads a
+  compressed component no further than `logical_size`, refuses one that
+  inflates past it or ends short of it, and refuses a stream asking for a
+  decompression window over 64 MiB: a backup fetched from a target may have
+  been written by anyone with write access to it. A record with a `compression` this manager does not
+  read, or with no usable `logical_size`, is refused by `restore`, `backup
+  verify` and `backup fetch` by name (RFC 0081).
+- **The backup manifest moves to schema 5**, the first backup schema a released
+  manager meets. 0.22 and earlier refuse a backup this release takes, on
+  `restore` and `backup verify`, and leave it out of `backup list`, so after
+  going back their retention does not count it and `doctor` may report no
+  recent backup. Reading a backup by hand needs `zstd -d` after `age
+  --decrypt` for a `.zst.age` component (RFC 0081).
 - **`config list` is its table, and `--describe` adds what the release says
   about each parameter.** The paragraph it printed beneath the table for every
   parameter, its description, the values it accepts and what a change

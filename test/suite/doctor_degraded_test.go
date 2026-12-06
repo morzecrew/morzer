@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"math"
 	"net"
 	"os"
 	"strconv"
@@ -238,9 +239,20 @@ func TestDoctorReportsThatNoBackupExists(t *testing.T) {
 type backupsOfSize struct {
 	*fakes.Backup
 	refs []ports.BackupRef
+
+	// manifests is what Inspect answers for each ref, by id; a ref without
+	// one is answered by the shared fake, which knows none of them.
+	manifests map[string]ports.BackupManifest
 }
 
 func (b backupsOfSize) List(context.Context) ([]ports.BackupRef, error) { return b.refs, nil }
+
+func (b backupsOfSize) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	if m, ok := b.manifests[ref.ID]; ok {
+		return m, nil
+	}
+	return b.Backup.Inspect(ctx, ref)
+}
 
 // seedBackups points the deps at backups of the given sizes, newest first.
 func seedBackups(t *testing.T, h *harness, keep int, sizes ...int64) {
@@ -323,6 +335,175 @@ func TestDoctorWarnsWhenTheNextBackupWillNotFitEvenThoughRetentionIsFull(t *test
 	// remedies differ: this one is not fixed by lowering retention.
 	assert.Contains(t, found.Message, "the next backup")
 	assert.NotEmpty(t, found.Remedy)
+}
+
+// seedManifests points the deps at backups holding the given components, one
+// backup per list, each stored at the sum of its records' stored sizes that
+// are not below zero.
+func seedManifests(t *testing.T, h *harness, keep int, backups ...[]ports.ComponentRecord) {
+	t.Helper()
+	seedBackups(t, h, keep)
+	fake, ok := h.Deps.Backup.(backupsOfSize)
+	require.True(t, ok, "seedBackups did not install its fake")
+	fake.manifests = map[string]ports.BackupManifest{}
+	for i, components := range backups {
+		id := "backup-" + string(rune('a'+i))
+		var stored int64
+		for _, c := range components {
+			stored += max(c.Size, 0)
+		}
+		fake.refs = append(fake.refs, ports.BackupRef{ID: id, At: domain.NewTime(h.Deps.Now()), Size: stored})
+		fake.manifests[id] = ports.BackupManifest{SchemaVersion: 5, ID: id, Components: components}
+	}
+	h.Deps.Backup = fake
+}
+
+func compressedRecord(path string, stored, logicalSize int64) ports.ComponentRecord {
+	return ports.ComponentRecord{
+		Component: ports.ComponentVolumes, Path: path, Size: stored,
+		Encryption: ports.EncryptionAge, Compression: ports.CompressionZstd, LogicalSize: &logicalSize,
+	}
+}
+
+// RFC 0081 decision 15: a capture writes everything uncompressed before it
+// compresses anything, so the next backup needs its logical size free while it
+// runs, however small it is stored.
+func TestDoctorWarnsWhenTheNextBackupFitsStoredButNotUncompressed(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+
+	const mib = int64(1) << 20
+	seedManifests(t, h, 2, []ports.ComponentRecord{compressedRecord("volumes/pgdata.tar.zst.age", mib, 1024*mib)})
+	h.Deps.FreeSpace = func(string) (int64, error) { return 10 * mib, nil }
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+
+	found := findResult(t, report, "backup.growth")
+	assert.Equal(t, "warn", found.Status,
+		"a backup stored in 1 MiB that writes 1 GiB while it runs was said to fit in 10 MiB")
+	assert.Contains(t, found.Message, "the next backup")
+}
+
+// ...and what the capture reserves is the logical total plus its largest
+// component once more, since encryption writes each stored copy beside its
+// plaintext: free space between the two is a capture that will refuse.
+func TestDoctorReservesTheLargestComponentOnTopOfTheNextBackup(t *testing.T) {
+	const mib = int64(1) << 20
+	backup := []ports.ComponentRecord{
+		compressedRecord("volumes/pgdata.tar.zst.age", 5*mib, 600*mib),
+		compressedRecord("volumes/uploads.tar.zst.age", 5*mib, 400*mib),
+	}
+
+	for free, want := range map[int64]string{1200 * mib: "warn", 1700 * mib: "ok"} {
+		h := newHarness(t)
+		h.install()
+		seedManifests(t, h, 2, backup)
+		h.Deps.FreeSpace = func(string) (int64, error) { return free, nil }
+
+		report, err := ops.Doctor(context.Background(), h.Deps)
+		require.NoError(t, err)
+		found := findResult(t, report, "backup.growth")
+		assert.Equal(t, want, found.Status,
+			"with %s free, a capture that reserves 1000 MiB plus 600 MiB was reported %s: %s",
+			domain.ByteSize(free), found.Status, found.Message)
+	}
+}
+
+// Before schema 5, the stored total and the largest stored component stand in
+// for both figures, which closes the same gap for the backups taken today.
+func TestDoctorJudgesAnUncompressedHistoryByItsStoredComponents(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+
+	const mib = int64(1) << 20
+	seedManifests(t, h, 1, []ports.ComponentRecord{
+		{Component: ports.ComponentVolumes, Path: "volumes/pgdata.tar.age", Size: 600 * mib, Encryption: ports.EncryptionAge},
+		{Component: ports.ComponentVolumes, Path: "volumes/uploads.tar.age", Size: 400 * mib, Encryption: ports.EncryptionAge},
+	})
+	h.Deps.FreeSpace = func(string) (int64, error) { return 1200 * mib, nil }
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+
+	found := findResult(t, report, "backup.growth")
+	assert.Equal(t, "warn", found.Status,
+		"a 1000 MiB backup whose capture reserves 1600 MiB was said to fit in 1200 MiB")
+	assert.Contains(t, found.Message, "the next backup")
+}
+
+// The figures come from manifests, which are files anybody with access to the
+// disk can edit, so each one that cannot be what a capture wrote must still
+// leave the reservation erring high: a manifest that will not read counts its
+// stored size twice, a logical size below zero counts the stored size instead
+// and a stored size below zero counts nothing, and a sum past the integer range
+// stays at its top rather than wrapping below any free space. Where the figure
+// is known, the warning names it.
+func TestDoctorReservesWhatAManifestCannotSayAsMuchAsItCould(t *testing.T) {
+	const mib = int64(1) << 20
+	half := int64(math.MaxInt64/2 + 1)
+	for name, tc := range map[string]struct {
+		seed func(*harness)
+		free int64
+		next int64
+	}{
+		"a manifest that will not read": {
+			seed: func(h *harness) { seedBackups(t, h, 1, 600*mib) },
+			free: 1000 * mib,
+			next: 1200 * mib,
+		},
+		"sizes below zero": {
+			seed: func(h *harness) {
+				seedManifests(t, h, 1, []ports.ComponentRecord{
+					compressedRecord("volumes/pgdata.tar.zst.age", 600*mib, -(1 << 40)),
+					compressedRecord("volumes/uploads.tar.zst.age", 5*mib, 400*mib),
+					{Component: ports.ComponentFiles, Path: "files.tar.age", Size: -(1 << 40),
+						Encryption: ports.EncryptionAge},
+				})
+			},
+			free: 1200 * mib,
+			next: 1600 * mib,
+		},
+		// A manifest that names no component still has its stored bytes, and
+		// a capture of the same data needs at least those.
+		"a manifest that names no component": {
+			seed: func(h *harness) {
+				seedManifests(t, h, 1, []ports.ComponentRecord{})
+				fake, ok := h.Deps.Backup.(backupsOfSize)
+				require.True(t, ok)
+				fake.refs[0].Size = 600 * mib
+				h.Deps.Backup = fake
+			},
+			free: 500 * mib,
+			next: 600 * mib,
+		},
+		"logical sizes whose sum overflows": {
+			seed: func(h *harness) {
+				seedManifests(t, h, 1, []ports.ComponentRecord{
+					compressedRecord("volumes/pgdata.tar.zst.age", 5*mib, half),
+					compressedRecord("volumes/uploads.tar.zst.age", 5*mib, half),
+				})
+			},
+			free: 1 << 50,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.install()
+			tc.seed(h)
+			h.Deps.FreeSpace = func(string) (int64, error) { return tc.free, nil }
+
+			report, err := ops.Doctor(context.Background(), h.Deps)
+			require.NoError(t, err)
+			found := findResult(t, report, "backup.growth")
+			assert.Equal(t, "warn", found.Status,
+				"with %s free, the next backup was said to fit: %s", domain.ByteSize(tc.free), found.Message)
+			assert.Contains(t, found.Message, "the next backup")
+			if tc.next > 0 {
+				assert.Contains(t, found.Message, "needs about "+domain.ByteSize(tc.next).String())
+			}
+		})
+	}
 }
 
 // The backup engine is wired in the CLI layer, and what it should do with a

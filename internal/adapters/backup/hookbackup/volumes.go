@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
-	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -676,7 +675,7 @@ func (e *Engine) restoreVolumes(
 			target = v.Actual
 		}
 
-		path := filepath.Join(staged, strings.TrimSuffix(c.Path, agecrypt.Extension))
+		path := filepath.Join(staged, stagedName(c))
 		if err := caps.capturer.RestoreVolume(ctx, e.runtimeConfig, target, path); err != nil {
 			return unlessInterrupted(err, domain.BackupError(err,
 				"cannot restore volume %s", c.Volume.Volume).WithHintFrom(err))

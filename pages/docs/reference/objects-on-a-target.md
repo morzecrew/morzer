@@ -38,7 +38,7 @@ schemes.
 
 | Kind | Keys | What it is |
 | --- | --- | --- |
-| Backups | `backups/<product>/<installation-id>/<backup-id>/` | `backup.json` in plaintext, and the component files it names, [each encrypted](../operating/backups.md#everything-in-a-backup-is-encrypted-except-its-manifest). `backup.json` is written last and deleted first. |
+| Backups | `backups/<product>/<installation-id>/<backup-id>/` | `backup.json` in plaintext, and the component files it names, [each encrypted](../operating/backups.md#everything-in-a-backup-is-encrypted-except-its-manifest), and all but the export compressed first. `backup.json` is written last and deleted first. |
 | Older backups | `<backup-id>/`, at the root | The same, where a manager older than 0.20.0 wrote it. Still read and pruned, and never moved; see [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 | Desired state | `state/<product>/<installation-id>/` | One [document](desired-state.md#on-the-target) per serial, and its signature. |
 | Fleet row and facts | `fleet/<product>/<installation-id>/` | The installation's [row](fleet.md#publishing), and its [facts](desired-state.md#facts) when it has some, each with its signature. |

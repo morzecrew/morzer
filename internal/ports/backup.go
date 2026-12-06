@@ -2,6 +2,8 @@ package ports
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -243,6 +245,48 @@ func (m BackupManifest) CheckVolumeRecords() error {
 	return nil
 }
 
+// CheckStorage refuses a manifest that records a component the way no manager
+// writes one (RFC 0081 decision 2): a compression outside the closed set,
+// compression outside age encryption, or compression with no logical size or one
+// no restore can bound. include selects the components the caller reads, as
+// the filter verifyComponents takes does; nil reads them all, which is what
+// `backup verify`, and so the step before every restore, asks for.
+//
+// Here rather than in the engine because every keyless reader of a manifest
+// owes the same answer, the fetch's own verifier included.
+func (m BackupManifest) CheckStorage(include func(Component) bool) error {
+	for _, c := range m.Components {
+		if include != nil && !include(c.Component) {
+			continue
+		}
+		var problem string
+		switch {
+		case c.Compression == CompressionNone:
+			continue
+		case c.Compression != CompressionZstd:
+			problem = fmt.Sprintf("records %s compressed as %q, which this manager does not read",
+				c.Path, c.Compression)
+		// Not only "none": stage reads age alone and skips any other value,
+		// so a compressed record under an encryption it does not know would
+		// restore as though the component were not in the backup.
+		case c.Encryption != EncryptionAge:
+			problem = fmt.Sprintf("records %s as compressed but not encrypted with age, and a "+
+				"manager only ever compresses inside age", c.Path)
+		case c.LogicalSize == nil:
+			problem = fmt.Sprintf("records %s as compressed with no logical_size", c.Path)
+		case *c.LogicalSize < 0 || *c.LogicalSize == math.MaxInt64:
+			problem = fmt.Sprintf("records a logical_size of %d for %s, which no restore can bound",
+				*c.LogicalSize, c.Path)
+		default:
+			continue
+		}
+		return domain.BackupError(domain.ErrValidation, "backup %s %s", m.ID, problem).
+			WithHint("this manifest is damaged or was not written by a manager; nothing " +
+				"has been read from the component. Restore another backup, or take a fresh one")
+	}
+	return nil
+}
+
 // SelectsHookData reports whether a restore of the selected components puts
 // back anything only a release's restore hook can: the database or the files.
 // An empty selection is everything.
@@ -303,6 +347,19 @@ type ComponentRecord struct {
 	// know what to do with a file it did not write, and reading that off a
 	// filename is how a renamed artifact becomes an unreadable backup.
 	Encryption Encryption `json:"encryption,omitempty"`
+
+	// Compression names what the stored file was compressed with before it
+	// was encrypted, empty for none (RFC 0081). A field for the reason
+	// Encryption is one, and a closed set: a value this manager does not
+	// know is refused, never read as plaintext.
+	Compression Compression `json:"compression,omitempty"`
+
+	// LogicalSize is the bytes a compressed component decompresses to,
+	// which is what a restore stages. Set on every compressed record and on
+	// no other; a pointer because an empty component compresses to a
+	// logical size of 0, and that has to read differently from a record
+	// that carries none.
+	LogicalSize *int64 `json:"logical_size,omitempty"`
 
 	// Volume describes the volume this component holds, set only on
 	// ComponentVolumes records.
@@ -405,6 +462,19 @@ const (
 	// identity plus whatever offline and operator keys `secret recipients`
 	// has been told about.
 	EncryptionAge Encryption = "age"
+)
+
+// Compression is what one component was compressed with, inside its
+// encryption.
+type Compression string
+
+const (
+	// CompressionNone is a component stored as it was written: the export,
+	// and everything a backup before schema 5 holds.
+	CompressionNone Compression = ""
+
+	// CompressionZstd is a zstd stream, compressed before it was encrypted.
+	CompressionZstd Compression = "zstd"
 )
 
 type RestoreOptions struct {

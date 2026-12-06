@@ -103,8 +103,9 @@ error you get instead.
 
 Each installation's backups are under a prefix of their own, as
 `backups/<product>/<installation-id>/<backup-id>/`: a `backup.json` in
-plaintext, and the component files it names, encrypted to your recipients. A
-manager older than 0.20.0 wrote each backup at the target's root instead, as
+plaintext, and the component files it names, encrypted to your recipients and,
+all but the export, compressed first (`database.sql.zst.age`). A manager older
+than 0.20.0 wrote each backup at the target's root instead, as
 `<path or prefix>/<id>/`. This release still reads, verifies and prunes those,
 and never moves them. Everything else a target holds, and which role reads and
 writes each kind, is in [objects on a target](objects-on-a-target.md).

@@ -133,6 +133,46 @@ func RunBackupTargetSuite(t *testing.T, newTarget BackupTargetFactory) {
 		assertSameTree(t, local, back)
 	})
 
+	// RFC 0081: a target carries a compressed backup as it carries any other,
+	// stored bytes and a manifest, and the two fields that say how each
+	// component is read come back from both the listing and the fetch.
+	t.Run("a compressed backup's records survive the target", func(t *testing.T) {
+		h := newTarget(t)
+		target, ref := h.Target, h.Ref
+		ctx := context.Background()
+		const id, name, logicalSize = "20260101T000000Z", "volumes/pgdata.tar.zst.age", int64(185816064)
+
+		local := writeBackup(t, id, map[string]string{name: "a zstd stream inside age, as far as a target knows"})
+		path := filepath.Join(local, ports.BackupManifestFileName)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var manifest ports.BackupManifest
+		require.NoError(t, json.Unmarshal(data, &manifest))
+		manifest.SchemaVersion = 5
+		manifest.Components[0].Compression = ports.CompressionZstd
+		manifest.Components[0].LogicalSize = func(n int64) *int64 { return &n }(logicalSize)
+		data, err = json.MarshalIndent(manifest, "", "  ")
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+
+		remote, err := target.Push(ctx, ref, local, id)
+		require.NoError(t, err)
+
+		listed, err := target.List(ctx, ref)
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		require.Len(t, listed[0].Components, 1)
+		got := listed[0].Components[0]
+		assert.Equal(t, ports.CompressionZstd, got.Compression,
+			"the listing dropped the record's compression, so a restore would read a zstd stream as the dump")
+		require.NotNil(t, got.LogicalSize, "the listing dropped the record's logical size")
+		assert.Equal(t, logicalSize, *got.LogicalSize)
+
+		back := filepath.Join(t.TempDir(), "fetched")
+		require.NoError(t, target.Fetch(ctx, remote, back))
+		assertSameTree(t, local, back)
+	})
+
 	t.Run("list reports the manifest of every backup, newest first", func(t *testing.T) {
 		h := newTarget(t)
 		target, ref := h.Target, h.Ref
