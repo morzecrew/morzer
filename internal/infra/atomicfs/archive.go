@@ -430,8 +430,11 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			// mkdirs leaves a path that is there alone, so a file an
 			// earlier entry wrote would stay where this one declares
 			// a directory.
-			if info, err := root.Lstat(rel); err != nil || !info.IsDir() {
-				return domain.ValidationError(err,
+			switch info, err := root.Lstat(rel); {
+			case err != nil:
+				return domain.Internal(err, "cannot inspect directory %.120q inside %s", rel, root.Name())
+			case !info.IsDir():
+				return domain.ValidationError(nil,
 					"%s makes %.120q a directory where an earlier entry wrote a file, "+
 						"which is not a directory", r.short(), rel)
 			}
