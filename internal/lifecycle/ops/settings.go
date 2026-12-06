@@ -452,7 +452,7 @@ var settings = map[string]setting{
 	// record is kept is the operator's decision (RFC 0049 decision 6).
 	"retention.attestations": {
 		Description: "how many of the newest attestations this machine keeps; at least 1, and unset keeps " +
-			"them all. A statement not yet on every backup target is never removed",
+			"them all. A statement a backup target should hold and lacks is never removed",
 		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainAttestations) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
 			n, err := retentionCount(raw)
@@ -464,6 +464,23 @@ var settings = map[string]setting{
 			return nil
 		},
 		Clear: func(i *domain.Installation) { i.Policy.RetainAttestations = 0 },
+	},
+	// The same count for each backup target: the oldest of this
+	// installation's statements past it are removed there (RFC 0082
+	// decisions 5 and 6). The installation's only, as above.
+	"retention.attestations_remote": {
+		Description: "how many of this installation's newest attestations each backup target keeps; at " +
+			"least 1, and unset removes none. The newest that succeeded, and everything newer, stay",
+		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainAttestationsRemote) },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			n, err := retentionCount(raw)
+			if err != nil {
+				return domain.AsError(err).WithHint("`config unset` removes nothing from a target")
+			}
+			i.Policy.RetainAttestationsRemote = n
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Policy.RetainAttestationsRemote = 0 },
 	},
 	"update.channel": {
 		Description: "a mutable reference to follow, e.g. oci://registry.example/demo/bundle:stable",

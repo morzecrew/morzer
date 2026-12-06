@@ -1149,8 +1149,12 @@ step "a target to publish the row to"
 step "fleet publish --dry-run shows the row and writes nothing"
 "${MORZER}" --root "${ROOT}" --json fleet publish --dry-run --target "file://${FLEET_TARGET}" >"${WORK}/fleet-dry.json" ||
 	fail "fleet publish --dry-run failed: $(cat "${WORK}/fleet-dry.json")"
-jq -e '.data.row.schema == 7 and .data.row.bound != ""' "${WORK}/fleet-dry.json" >/dev/null ||
+jq -e '.data.row.schema == 8 and .data.row.bound != ""' "${WORK}/fleet-dry.json" >/dev/null ||
 	fail "--dry-run described the row instead of producing it"
+# Fleet schema 8 carries both attestation bounds, each null while unset, and
+# never left out (RFC 0082 P3).
+jq -e '.data.row.backup.attestations | has("kept") and has("kept_remote")' "${WORK}/fleet-dry.json" >/dev/null ||
+	fail "the row carries no attestation bounds: $(jq -c '.data.row.backup' "${WORK}/fleet-dry.json")"
 # Backups were taken above, so the row names the newest: the block is built
 # from what the binary wires, which no suite test sees.
 jq -e '.data.row.backup.last_at != null' "${WORK}/fleet-dry.json" >/dev/null ||

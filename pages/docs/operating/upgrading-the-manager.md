@@ -131,10 +131,13 @@ the units would go on running the old one. `doctor`'s remedy and
   credential `List` on `attestations/<product>/<installation-id>`, as
   [the machine's policy](../reference/objects-on-a-target.md#the-machine)
   does, then run `morzer attest push` once; until then `doctor` reports the
-  statements as not pushed. The flat copies stay, and no manager removes
-  them. They are the objects directly below `attestations/`; everything one
-  level deeper is an installation's prefix. Before removing them with the
-  store's own tools, note that a statement a machine no longer holds, because
+  statements as not pushed. The flat copies stay. A machine with
+  [`retention.attestations_remote`](../reference/attestations.md#on-the-backup-targets)
+  set removes its own, oldest first, from a target not marked prefix-only,
+  when its journal or its directory names them; no manager removes the rest.
+  They are the objects directly below `attestations/`; everything one level
+  deeper is an installation's prefix. Before removing them with the store's
+  own tools, note that a statement a machine no longer holds, because
   `retention.attestations` removed it there, has its only copy among them,
   and run `morzer attest push` on each machine afterwards.
 - **A machine that follows an authority keeps its fleet row readable.** It

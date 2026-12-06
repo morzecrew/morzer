@@ -69,11 +69,12 @@ and `fleet ls`. It needs no installation of its own.
 | Desired state | lists and reads its own prefix | writes, lists, reads, deletes |
 | Fleet row | writes its own, after reading it back to check the order, best effort | lists `fleet/`, reads every row |
 | Facts | writes its own | reads one installation's, with `state facts` |
-| Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes) | never touches them |
-| Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds; never writes or deletes one. On a prefix-only target, none of that | never touches them |
+| Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes); deletes its own past `retention.attestations_remote` | never touches them |
+| Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds or its journal names; deletes those past `retention.attestations_remote`; never writes one. On a prefix-only target, none of that | never touches them |
 
-No command deletes a fleet row, facts or an attestation from a target. None
-reads an attestation back from one either: `attest verify` reads this
+No command deletes a fleet row or facts from a target, and only the prune
+`retention.attestations_remote` asks for deletes an attestation. None reads an
+attestation back from one either: `attest verify` reads this
 machine's directory, as [what this does not do yet](attestations.md#what-this-does-not-do-yet)
 says.
 
@@ -99,7 +100,7 @@ product.
 | `backup target add` | `<own>`, and the root unless `--prefix-only` | each `backup.json` | nothing | nothing |
 | `backup target list`; `doctor`'s `backup.target-reachable` and `backup.target-freshness` | `<own>`, the root | each `backup.json` | nothing | nothing |
 | The statement each operation files | nothing | nothing | `attestations/<product>/<installation-id>/<operation-id>.json`, then its `.minisig` | nothing |
-| `attest push`; `doctor`'s `backup.attestations-pushed`; the prune `retention.attestations` asks for, once there are more statements than it keeps | `attestations/`, or `attestations/<product>/<installation-id>` on a prefix-only target | nothing | `attest push`: the statements the target lacks, under the installation's prefix | nothing |
+| `attest push`; `doctor`'s `backup.attestations-pushed` and `backup.attestations-retained`; the prunes `retention.attestations` and `retention.attestations_remote` ask for, once there is something to remove | `attestations/`, or `attestations/<product>/<installation-id>` on a prefix-only target | nothing | `attest push`: the statements the target lacks and should hold, under the installation's prefix | the prune `retention.attestations_remote` asks for: this installation's statements past it, in both layouts, each signature first |
 | `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` | `facts.age` and its `.minisig` when it has facts, then `status.json` and its `.minisig` | nothing |
 | `sync now` and its timer | `state/<product>/<installation-id>/`, on `sync.target` | the newest complete pair, signature first | nothing | nothing |
 
@@ -226,7 +227,7 @@ requests need, and try one against your store before you rely on it.
     {
       "Sid": "Attestations",
       "Effect": "Allow",
-      "Action": "s3:PutObject",
+      "Action": ["s3:PutObject", "s3:DeleteObject"],
       "Resource": "arn:aws:s3:::acme-fleet/attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0/*"
     }
   ]
@@ -263,6 +264,9 @@ morzer config set sync.credentials=backup_s3
   push`. Without the attestations prefix in `List`, the statements still go,
   `attest push` and `doctor` cannot tell what the target holds, `doctor` names
   the line to add, and `retention.attestations` keeps every statement.
+  `s3:DeleteObject` is the prune `retention.attestations_remote` asks for,
+  and nothing else. Without it, leave that setting unset, or each operation
+  with a statement to remove from the target warns that it refused.
 
 Before each backup operation, a push, a listing, a fetch, a verify or a
 removal, the `s3://` adapter checks that the bucket exists by listing one key

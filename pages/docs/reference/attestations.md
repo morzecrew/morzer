@@ -289,8 +289,11 @@ A manager of 0.22.0 or older pushed each statement directly below
 statement there counts as on the target when this machine holds one of the same
 name, so an upgrade sends nothing again. A prefix-only target is read only under
 the installation's prefix: after an upgrade, run `morzer attest push` once to
-copy there the statements this machine holds. No command moves or removes the
-flat copies.
+copy there the statements this machine holds. No command moves the flat copies.
+With [`retention.attestations_remote`](#on-the-backup-targets) set, a machine
+removes its own from a target not marked prefix-only, oldest first, when its
+journal or its directory names them; the rest are yours to remove with the
+store's own tools.
 
 !!! warning "A failed push does not fail the operation — the opposite of a backup"
 
@@ -371,18 +374,85 @@ is safe: the next operation reads each statement once and writes it again.
 
 Some statements stay whatever the count:
 
-- **One a backup target does not have yet**, document or signature, since it
-  is the only copy. `doctor` reports these, and `morzer attest push` sends
-  them; the prune catches up at the next operation. A target that cannot be
-  listed keeps every statement.
+- **One a backup target should hold and does not have yet**, document or
+  signature, since it is the only copy. `doctor` reports these, and `morzer
+  attest push` sends them; the prune catches up at the next operation. A
+  target that cannot be listed keeps every statement. With a bound on the
+  targets, a statement older than what a target keeps is not one it should
+  hold, below.
 - **The newest one that succeeded**, which `attest verify --against-live`
   compares the deployment with.
 - **Anything newer than a statement that stays.** Only the oldest are removed,
   so what is left is one unbroken run and `attest verify` reports no gap in
   the chain. It starts at the oldest statement left.
 
-The copies on the targets are never removed. A target is where the record
-outlives this machine; bound it with the storage's own lifecycle rules.
+### On the backup targets
+
+The copies on the targets are kept for ever unless you bound them too:
+
+```console
+$ morzer config set retention.attestations_remote=500
+```
+
+Each target then keeps this installation's newest 500 statements, counted once
+each whether they are under its prefix or, on a target not marked prefix-only,
+directly below `attestations/`. It keeps the newest one that succeeded as well,
+and everything newer than the oldest it keeps. After each operation files and
+pushes its statement, the rest are removed from every target the machine could
+list, oldest first, each signature before its statement; the operation says how
+many it removed from each target it removed any from. `config unset retention.attestations_remote` removes
+nothing from any target again. There is no default, and the release cannot set
+one.
+
+The two bounds are independent. A statement older than everything a target
+keeps is *retired* from that target: `morzer attest push` does not send it
+there and says how many it left, `doctor` does not count it as missing but says
+how many there are, and the prune on this machine is not held back by it. So a
+statement that never reached a target which was unreachable for longer than the
+bound is retired without being sent. Raising the bound makes the statements this
+machine still holds expected again, and `attest push` sends them.
+
+What it removes, and what it never touches:
+
+- **Only this installation's statements**: keys directly under its own prefix,
+  and flat keys whose name is an operation in its journal or a statement in its
+  directory. Another installation's statements, and flat keys this machine
+  cannot name, such as those of the machine an
+  [`installation import`](installation-commands.md) replaced, are never
+  counted or removed. Remove those once with the store's own tools.
+- **Nothing on a target it could not list**, and nothing when the operation
+  journal cannot be read while a target holds a statement this machine's
+  directory does not name, its own or, directly below `attestations/`, any
+  installation's: the operation warns and removes nothing, here or there.
+- **A key nobody can place goes first.** A statement under the prefix that the
+  journal does not know sorts oldest, so a key planted there cannot push a real
+  statement out.
+
+A store that refuses a delete stops that target's prune after the first
+request, with a warning naming the target and the setting, and the operation
+succeeds. The next operation tries again. To end the warning, let the
+credential delete under the installation's prefix, as in the
+[example policy](objects-on-a-target.md#the-machine), or
+unset the bound. On a target not marked prefix-only the flat statements are the
+oldest and go first, so the credential needs delete directly below
+`attestations/` there too, or the target marked prefix-only once its
+old-layout backups have aged out.
+
+The first operation after the bound is set or lowered removes everything past
+it in one run, which on a long history takes a while; later operations remove
+a statement or two each. `doctor`'s `backup.attestations-retained` says how
+many statements each target holds, how many the next prune would remove, and,
+on a target not marked prefix-only, how many are still flat:
+
+```console
+! backup targets keep only the attestations retention.attestations_remote allows
+  612 attestation(s) on s3://acme-fleet, 112 past retention.attestations_remote=500; retention.attestations_remote keeps 500
+  the next operation removes them; if it cannot, let its credential delete under attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0, or unset retention.attestations_remote
+```
+
+A storage lifecycle rule that removes statements sooner than the bound fights
+it: the machine expects what the rule removed, and pushes it again. Use the
+bound instead, or a rule that keeps more than it.
 
 ## What this does not do yet
 

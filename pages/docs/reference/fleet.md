@@ -199,8 +199,9 @@ is recovered with.
 | `fleet_interval` | how often this row is published instead, as a duration such as `15m0s`, when the timer runs on an interval, a document's included; never beside `fleet_schedule` |
 | `published_at` | when this row was written |
 
-Rows are schema 7, which added `fleet_interval` and the `sync` block's
-`hint_interval` and `intervals`. Schema 6 added the `sync` block's `last_hint`,
+Rows are schema 8, which added the `backup` block's `attestations`. Schema 7
+added `fleet_interval` and the `sync` block's `hint_interval` and `intervals`.
+Schema 6 added the `sync` block's `last_hint`,
 `hint_state` and `release`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`
 and its last fetch's `proxy`. Schema 4 added `backup`. Schema 3
 added `staged` and the
@@ -222,6 +223,7 @@ the field.
 | Schema | Needed for | Left out of an older row |
 | --- | --- | --- |
 | 7 | `fleet_interval`, `sync.intervals` | `sync.hint_interval` |
+| 8 | nothing | `backup.attestations` |
 
 A machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
@@ -249,6 +251,7 @@ listed to build it.
 | `scheduled` | `false` only when `backup.scheduled` is off; absent otherwise |
 | `expected` | `true` when the installed release declares [`backup.off_machine: expected`](manifest.md#off-machine-backups); absent otherwise |
 | `problem` | why the release, the backups, the push record or the recipients could not be read; a field that could not be read is absent, never zero or false |
+| `attestations` | how many [attestations](attestations.md#keeping-fewer-of-them) the installation keeps: `kept`, [`retention.attestations`](parameters.md), on this machine, and `kept_remote`, `retention.attestations_remote`, on each backup target; each a count, or `null` when unset, which keeps them all. Absent from a row of schema 7 or older. Counts only: never a target, and never how many are held |
 
 Read `pushed_at` against `last_at`. The same time means the newest backup
 reached every target. An older `pushed_at` says how far the furthest-behind

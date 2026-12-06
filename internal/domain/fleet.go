@@ -42,11 +42,13 @@ const (
 	// fields share its bump. 6 added `sync.last_hint` and `sync.hint_state`
 	// (#482), and `sync.release` (RFC 0068). 7 added `fleet_interval`,
 	// `sync.hint_interval` and `sync.intervals` (RFC 0070 decision 21).
+	// 8 added `backup.attestations` (RFC 0082 decision 15), which needs
+	// it for nothing.
 	//
 	// From 7 on, each bump also adds its fields to fleetSchemaFields,
 	// saying which need it, so a machine writes the schema before it for
 	// an authority that reads no newer (#551).
-	FleetSchemaVersion = 7
+	FleetSchemaVersion = 8
 
 	// FleetPrefix is the key namespace rows live under on a target.
 	//
@@ -433,6 +435,24 @@ type FleetBackup struct {
 	// Problem is why the release, the backups, the push record or the
 	// recipients could not be read, when one could not (decision 7).
 	Problem string `json:"problem,omitempty"`
+
+	// Attestations is how many statements this installation keeps, so an
+	// authority can find the machines whose statements pile up (RFC 0082
+	// decision 14). Absent from an older manager's row, or one written in
+	// schema 7 or older.
+	Attestations *FleetAttestations `json:"attestations,omitempty"`
+}
+
+// FleetAttestations is the installation's two attestation bounds: each the
+// count, or null when unset, which keeps everything. Never omitted, so a
+// reader tells unset from absent. Counts only, under RFC 0061 decision 5: never
+// a target, and never how many statements are held.
+type FleetAttestations struct {
+	// Kept is retention.attestations, on this machine.
+	Kept *int `json:"kept"`
+
+	// KeptRemote is retention.attestations_remote, on each backup target.
+	KeptRemote *int `json:"kept_remote"`
 }
 
 // FleetDrift says whether the files on disk still match what the release
@@ -597,6 +617,17 @@ var fleetSchemaFields = map[int][]fleetSchemaField{
 			return true
 		}},
 	},
+	8: {
+		// Reported, never relied on: an authority reading 7 finds the
+		// machines whose statements pile up some other way.
+		{name: "backup.attestations", clear: func(r *FleetRow) bool {
+			if r.Backup == nil || r.Backup.Attestations == nil {
+				return false
+			}
+			r.Backup.Attestations = nil
+			return true
+		}},
+	},
 }
 
 // FleetSchemaNeed is a field that keeps a row newer than its authority reads:
@@ -618,6 +649,10 @@ func (r FleetRow) InSchema(schema int) (FleetRow, []FleetSchemaNeed) {
 	if r.Sync != nil {
 		s := *r.Sync
 		out.Sync = &s
+	}
+	if r.Backup != nil {
+		b := *r.Backup
+		out.Backup = &b
 	}
 	var needs []FleetSchemaNeed
 	for v := r.Schema; v > schema; v-- {
@@ -700,6 +735,9 @@ func (b *FleetBackup) copied() *FleetBackup {
 	out.RecoveryRecipient = copyBool(b.RecoveryRecipient)
 	out.Scheduled = copyBool(b.Scheduled)
 	out.Problem = boundedText(b.Problem)
+	if a := b.Attestations; a != nil {
+		out.Attestations = &FleetAttestations{Kept: copyCount(a.Kept), KeptRemote: copyCount(a.KeptRemote)}
+	}
 	return &out
 }
 

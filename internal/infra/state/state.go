@@ -448,6 +448,11 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// Nothing to convert: absent writes the newest fleet row
 			// schema, as before.
 			i.SchemaVersion = 28
+		case 28:
+			// 28 -> 29 added `policy.retain_attestations_remote`
+			// (RFC 0082). Nothing to convert: absent removes nothing
+			// from a target, as before.
+			i.SchemaVersion = 29
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

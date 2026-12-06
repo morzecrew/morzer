@@ -53,17 +53,17 @@ func TestARowThatNeedsANewerSchemaKeepsItAndSaysWhy(t *testing.T) {
 	inst := statedInstallation(6)
 	inst.Policy.FleetInterval = "5m"
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
-	assert.Equal(t, 7, row.Schema)
+	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
 	assert.Equal(t, "5m0s", row.FleetInterval)
-	assert.NotEmpty(t, row.Sync.HintInterval, "a row kept at 7 left out one of its fields")
+	assert.NotEmpty(t, row.Sync.HintInterval, "a row kept at its newest left out one of its fields")
 
 	inst.Sync.Intervals = &domain.SyncIntervals{Serial: 40, AuthorityKeyID: inst.Sync.Applied.AuthorityKeyID,
 		State: domain.IntervalsRefused, Class: domain.IntervalsNotAllowed, FleetInterval: "2m"}
 	schema := inst.FleetRowSchema()
-	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 7, Needs: []domain.FleetSchemaNeed{
+	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 8, Needs: []domain.FleetSchemaNeed{
 		{Field: "fleet_interval", Schema: 7}, {Field: "sync.intervals", Schema: 7},
 	}}, schema)
-	assert.Equal(t, "schema 7; the authority reads 6 and must update: schema 7 is needed for fleet_interval; "+
+	assert.Equal(t, "schema 8; the authority reads 6 and must update: schema 7 is needed for fleet_interval; "+
 		"schema 7 is needed for sync.intervals", schema.Describe())
 
 	inst.Policy.FleetInterval = ""
@@ -74,15 +74,16 @@ func TestARowThatNeedsANewerSchemaKeepsItAndSaysWhy(t *testing.T) {
 
 func TestARowIsNeverWrittenOlderThanThisManagerKnows(t *testing.T) {
 	schema := statedInstallation(5).FleetRowSchema()
-	assert.Equal(t, domain.FleetRowSchema{Authority: 5, Written: 7, Needs: []domain.FleetSchemaNeed{{Schema: 6}}}, schema)
+	assert.Equal(t, domain.FleetRowSchema{Authority: 5, Written: 8, Needs: []domain.FleetSchemaNeed{{Schema: 6}}}, schema)
 	assert.Contains(t, schema.Describe(), "this manager writes no schema older than 6")
 }
 
 func TestTheSchemaWrittenIsDescribed(t *testing.T) {
 	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 6}, statedInstallation(6).FleetRowSchema())
 	assert.Equal(t, "schema 6, which the authority reads", statedInstallation(6).FleetRowSchema().Describe())
-	assert.Equal(t, "schema 7, which the authority reads", statedInstallation(8).FleetRowSchema().Describe())
-	assert.Equal(t, "schema 7; no document says which schema the authority reads",
+	assert.Equal(t, "schema 7, which the authority reads", statedInstallation(7).FleetRowSchema().Describe())
+	assert.Equal(t, "schema 8, which the authority reads", statedInstallation(9).FleetRowSchema().Describe())
+	assert.Equal(t, "schema 8; no document says which schema the authority reads",
 		statedInstallation(0).FleetRowSchema().Describe())
 }
 
@@ -100,4 +101,29 @@ func TestAnOlderSchemaLeavesTheRowItCameFromWhole(t *testing.T) {
 	same, needs := row.InSchema(0)
 	assert.Equal(t, row, same)
 	assert.Empty(t, needs)
+}
+
+// RFC 0082 P3: backup.attestations needs no schema of its own, so a row for an
+// authority that reads 7 is written in 7 without it, and the row it came from
+// keeps it (decision 15).
+func TestTheAttestationBoundsAreLeftOutOfASchemaSevenRow(t *testing.T) {
+	kept := 500
+	row := domain.NewFleetRow(domain.FleetRowInputs{
+		Installation: statedInstallation(0),
+		Backup:       &domain.FleetBackup{Targets: 1, Attestations: &domain.FleetAttestations{Kept: &kept}},
+	})
+	require.Equal(t, 8, row.Schema)
+	older, needs := row.InSchema(7)
+	assert.Empty(t, needs, "the attestation bounds kept a row newer than its authority reads")
+	assert.Equal(t, 7, older.Schema)
+	require.NotNil(t, older.Backup)
+	assert.Nil(t, older.Backup.Attestations)
+	assert.Equal(t, 1, older.Backup.Targets, "leaving the bounds out cleared the rest of the block")
+	require.NotNil(t, row.Backup.Attestations, "writing schema 7 reached into the row it came from")
+	assert.Equal(t, 500, *row.Backup.Attestations.Kept)
+
+	// A row with no backup block has nothing to leave out.
+	bare, needs := domain.NewFleetRow(domain.FleetRowInputs{Installation: statedInstallation(0)}).InSchema(7)
+	assert.Empty(t, needs)
+	assert.Equal(t, 7, bare.Schema)
 }

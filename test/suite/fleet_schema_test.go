@@ -132,10 +132,10 @@ func TestARowThatNeedsANewerSchemaSaysWhy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.SyncOK, a.syncOK(t).Result)
 
-	assert.Contains(t, a.fleetRowStatus(t).Problem, "written by a newer manager (schema 7, this manager reads 6)")
+	assert.Contains(t, a.fleetRowStatus(t).Problem, "written by a newer manager (schema 8, this manager reads 6)")
 	sync, err := ops.SyncStatus(ctx, a.h.Deps)
 	require.NoError(t, err)
-	assert.Equal(t, &domain.FleetRowSchema{Authority: 6, Written: 7, Needs: []domain.FleetSchemaNeed{
+	assert.Equal(t, &domain.FleetRowSchema{Authority: 6, Written: 8, Needs: []domain.FleetSchemaNeed{
 		{Field: "fleet_interval", Schema: 7},
 	}}, sync.FleetRow)
 	check := a.doctorCheck(t)
@@ -165,7 +165,7 @@ func TestAMachineWhoseAuthorityStatesNothingWritesItsNewest(t *testing.T) {
 
 	assert.Equal(t, domain.SyncOK, a.syncOK(t).Result)
 	assert.Zero(t, a.state(t).Applied.FleetSchema)
-	assert.Contains(t, a.fleetRowStatus(t).Problem, "written by a newer manager (schema 7, this manager reads 6)")
+	assert.Contains(t, a.fleetRowStatus(t).Problem, "written by a newer manager (schema 8, this manager reads 6)")
 	_, err = a.publishSerial(t, 101, "parameters:\n  log_level: info\n")
 	require.Error(t, err)
 	assert.Contains(t, domain.AsError(err).Message, "does not verify against the roster's key: it was written by a newer manager")
@@ -176,4 +176,53 @@ func TestAMachineWhoseAuthorityStatesNothingWritesItsNewest(t *testing.T) {
 	check := a.doctorCheck(t)
 	assert.Equal(t, "ok", check.Status)
 	assert.Contains(t, check.Message, "no document says which schema the authority reads")
+}
+
+// rawBackup is the backup block of the machine's row as it sits on the target.
+func (a *authorityRig) rawBackup(t *testing.T) (schema float64, backup map[string]any) {
+	t.Helper()
+	key, err := domain.FleetKey(a.inst.Product, a.inst.ID)
+	require.NoError(t, err)
+	body, err := os.ReadFile(filepath.Join(a.offsite, filepath.FromSlash(key)))
+	require.NoError(t, err)
+	var row struct {
+		Schema float64        `json:"schema"`
+		Backup map[string]any `json:"backup"`
+	}
+	require.NoError(t, json.Unmarshal(body, &row))
+	return row.Schema, row.Backup
+}
+
+// RFC 0082 P3: the row reports both attestation bounds, a count and null for
+// one unset, to an authority that reads schema 8; a machine whose authority
+// reads 7 writes 7 without them (decisions 14 and 15).
+func TestTheRowReportsTheAttestationBounds(t *testing.T) {
+	ctx := context.Background()
+	for _, authority := range []int{0, 7} {
+		var a *authorityRig
+		if authority == 0 {
+			a = newAuthorityRig(t)
+		} else {
+			a = olderAuthority(t, authority)
+		}
+		inst := installation(t, a.h)
+		inst.Policy.RetainAttestations = 500
+		require.NoError(t, a.h.Deps.State.SaveInstallation(ctx, inst))
+		_, err := a.publishSerial(t, 100, "parameters:\n  log_level: debug\n")
+		require.NoError(t, err)
+		require.Equal(t, domain.SyncOK, a.syncOK(t).Result)
+		_, err = ops.FleetPublish(ctx, a.h.Deps, ops.FleetPublishOptions{})
+		require.NoError(t, err)
+
+		schema, backup := a.rawBackup(t)
+		if authority == 7 {
+			assert.Equal(t, float64(7), schema)
+			assert.NotContains(t, backup, "attestations", "a schema 7 row carries a field schema 8 added")
+			assert.Empty(t, a.fleetRowStatus(t).Problem)
+			continue
+		}
+		assert.Equal(t, float64(8), schema)
+		assert.Equal(t, map[string]any{"kept": float64(500), "kept_remote": nil}, backup["attestations"])
+		require.NotNil(t, a.fleetRowStatus(t).Row.Backup.Attestations, "the authority does not read the bounds back")
+	}
 }
