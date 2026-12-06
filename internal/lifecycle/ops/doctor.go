@@ -530,6 +530,7 @@ func policyEqual(a, b domain.Policy) bool {
 		a.RetainBackups == b.RetainBackups &&
 		a.RetainPreUpdateBackups == b.RetainPreUpdateBackups &&
 		a.RetainAttestations == b.RetainAttestations &&
+		a.RetainAttestationsRemote == b.RetainAttestationsRemote &&
 		a.SkipBackupBeforeUpdate == b.SkipBackupBeforeUpdate &&
 		a.StaleBackupAfter == b.StaleBackupAfter &&
 		a.BackupSchedule == b.BackupSchedule &&
