@@ -230,7 +230,7 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 		if exists {
 			in := attestationInputs(inst, rel, current, domain.Version{}, nil)
 			if path, ok := fileAttestation(ctx, d, result.Record, in); ok {
-				pushStatementTo(ctx, d, targets, path)
+				pushStatementTo(ctx, d, inst, targets, path)
 			}
 		}
 
