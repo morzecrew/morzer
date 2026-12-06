@@ -745,8 +745,18 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	argv = append(argv, opts.Argv...)
 
 	// What the run starts, as `compose config <service>` resolves it, asked
-	// at most once for the image mounts and the cleanup both (#575).
-	closure := sync.OnceValues(func() ([]string, error) { return r.configServices(ctx, cfg, service) })
+	// once for the image mounts and the cleanup both (#575). Only an answer is
+	// kept: a read that failed is asked again rather than failing both.
+	var reached []string
+	read := false
+	closure := func() ([]string, error) {
+		if read {
+			return reached, nil
+		}
+		names, err := r.configServices(ctx, cfg, service)
+		reached, read = names, err == nil
+		return names, err
+	}
 
 	// What the run starts first needs its image mounts, as `up` does: a
 	// migration runs before start-services.

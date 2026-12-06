@@ -1007,6 +1007,42 @@ func TestARunReadsWhatItStartsOnce(t *testing.T) {
 	}
 }
 
+// failsOnce fails the first command matching match, and runs the rest.
+type failsOnce struct {
+	*fakes.Scripted
+	match  string
+	failed bool
+}
+
+func (f *failsOnce) Run(ctx context.Context, cmd exec.Command) (exec.Result, error) {
+	res, err := f.Scripted.Run(ctx, cmd)
+	if !f.failed && strings.Contains(strings.Join(cmd.Argv, " "), f.match) {
+		f.failed = true
+		return exec.Result{}, errors.New("compose config: transient")
+	}
+	return res, err
+}
+
+// A read of what the run starts that failed for the image mounts is asked again
+// for the cleanup: only an answer is kept, and a failure that passed leaves no
+// job behind that the read before #575 would have removed.
+func TestARunAsksAgainWhatItCouldNotReadForTheImageMounts(t *testing.T) {
+	runner := fakes.NewScripted()
+	runner.OnOutput("ps --all --quiet", "a1\n").
+		OnOutput("inspect", "job\tFalse\tfalse\timage \n").
+		OnOutput("config --format json reset", `{"services":{"reset":{},"job":{},"db":{}}}`).
+		OnOutput("ps --all --format json", `{"Name":"demo-job-1","Service":"job","State":"exited","ExitCode":0}`)
+	r := compose.New(&failsOnce{Scripted: runner, match: "config --format json reset"})
+
+	_, err := r.RunOneShot(context.Background(), cfg(), "reset", ports.RunOptions{Remove: true, Started: []string{"db"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := configCalls(runner); n != 2 || !runner.Ran("docker rm demo-job-1") {
+		t.Errorf("asked %d times, or the cleanup kept the failure and removed nothing:\n%s", n, runner.CommandLines())
+	}
+}
+
 // A run of a service the configuration starts starts nothing it does not, so
 // it leaves no job and nothing is read to look for one.
 func TestARunOfAStartedServiceLooksForNoJob(t *testing.T) {
