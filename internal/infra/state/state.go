@@ -677,6 +677,11 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 	if filter.Limit > 0 && len(out) > filter.Limit {
 		out = out[:filter.Limit]
 	}
+	// Filtered in place, so the space past the end holds the records left
+	// out. A shorter result is copied, or it would keep them all reachable.
+	if len(out) < len(records) {
+		out = append(make([]domain.OperationRecord, 0, len(out)), out...)
+	}
 	return out, nil
 }
 

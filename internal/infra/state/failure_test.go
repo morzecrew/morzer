@@ -496,6 +496,11 @@ func TestOperationsFilters(t *testing.T) {
 			if len(got) != tc.want {
 				t.Errorf("got %d records, want %d: %+v", len(got), tc.want, got)
 			}
+			// Space past the end holds records the result does not
+			// return, kept reachable for as long as the result is.
+			if cap(got) != len(got) {
+				t.Errorf("the result holds %d records and returns %d", cap(got), len(got))
+			}
 		})
 	}
 }
