@@ -2191,15 +2191,22 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 					continue
 				}
 
-				// Present and not what this manager writes: an older
-				// manager's, one a package or a hand edit left (#580).
-				// Not while a document's intervals wait to be written,
-				// which is said above with the command that writes them.
-				if reader, ok := d.Supervisor.(ports.UnitReader); ok && wanted && !inst.Sync.UnitsPending {
+				// Loaded and its file gone: systemd keeps a deleted unit
+				// loaded until the next daemon-reload. Present and not
+				// what this manager writes: an older manager's, one a
+				// package or a hand edit left (#580); not while a
+				// document's intervals wait to be written, which is said
+				// above with the command that writes them.
+				if reader, ok := d.Supervisor.(ports.UnitReader); ok && wanted {
 					switch data, present, err := reader.InstalledUnit(name); {
 					case err != nil:
 						problems = append(problems, name+": cannot read")
-					case present && !bytes.Equal(data, want.Contents):
+					case !present:
+						problems = append(problems, name+": not installed")
+						if declarable[name] {
+							backupUnitAffected = true
+						}
+					case !inst.Sync.UnitsPending && !bytes.Equal(data, want.Contents):
 						problems = append(problems, name+": differs from what this manager writes")
 						differs++
 					}

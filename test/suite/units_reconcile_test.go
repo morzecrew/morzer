@@ -135,3 +135,24 @@ func TestDoctorNamesAUnitThatDiffersFromWhatThisManagerWrites(t *testing.T) {
 	got = findResult(t, report, "system.units")
 	assert.Contains(t, got.Remedy, "`morzer stop` again", "apply refuses while the product is stopped")
 }
+
+// systemd keeps a unit loaded after its file is deleted, until the next
+// daemon-reload, so a unit the supervisor still reports is missing all the
+// same when its file is gone.
+func TestDoctorNamesAUnitWhoseFileIsGoneThoughItIsLoaded(t *testing.T) {
+	h := appliedHarness(t)
+	ctx := context.Background()
+	h.Supervisor.Present = true
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(ctx, units, ports.EnableAll))
+	delete(h.Supervisor.Installed, "demo-backup.timer")
+	require.True(t, h.Supervisor.States["demo-backup.timer"].Loaded)
+
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	got := findResult(t, report, "system.units")
+	assert.Equal(t, "warn", got.Status)
+	assert.Contains(t, got.Message, "demo-backup.timer: not installed")
+}
