@@ -24,11 +24,11 @@ import (
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
-// A task killed with SIGKILL -- by the kernel's OOM killer, or by systemd once
-// a stop timed out -- leaves its record running for good, and every later
-// operation refused over it, its own facts refresh included, until a person
+// A facts run killed with SIGKILL -- by the kernel's OOM killer, or by systemd
+// once a stop timed out -- left its record running for good, and every later
+// operation refused over it, the next facts refresh included, until a person
 // cleared it (#574). Once the deployment lock is taken over from a holder the
-// lock proves gone, the task it was running is journaled as interrupted.
+// lock proves gone, the facts run it was running is journaled as interrupted.
 //
 // The holder is a real process, killed for real: a child of this test binary
 // takes the lock through the production locker and is sent SIGKILL, so the
@@ -107,8 +107,8 @@ func killedHolder(t *testing.T, locks, opID, mode string) {
 	require.NoError(t, err, "the kill left no owner record, so nothing here is what a kill leaves")
 }
 
-// runningTask is the record a task's engine had written when it was killed:
-// running, inside its second step.
+// runningTask is the record a facts run's engine had written when it was
+// killed: running, inside its second step.
 func runningTask(id string) domain.OperationRecord {
 	return domain.OperationRecord{
 		SchemaVersion: domain.OperationSchemaVersion, ID: id, Type: domain.OpTypeTask,
@@ -217,6 +217,30 @@ func TestOnlyATaskIsInterruptedForItsKilledHolder(t *testing.T) {
 	}
 }
 
+// Only the facts run, too. A task's container is the runtime's, and outlives a
+// manager killed with SIGKILL, so an operator's task -- a restore, a reindex --
+// may still be at work when its manager is gone. Its record keeps refusing
+// until a person has looked; the facts run, which nobody is there to clear,
+// only prints.
+func TestAnOperatorsTaskIsNotInterruptedForItsKilledHolder(t *testing.T) {
+	for name, flags := range map[string]map[string]string{
+		"an operator's task":          {"task": "reindex", "service": "app"},
+		"a facts flag that is not on": {"task": "facts", "service": "app", "facts": "false"},
+		"no flags":                    nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := runningTask("op_killed")
+			rec.Flags = flags
+			h := killedTaskHarness(t, rec, holderSelf)
+
+			_, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Message, "op_killed", "refused for something other than the record")
+			assert.Equal(t, domain.StatusRunning, latest(t, h, "op_killed").Status)
+		})
+	}
+}
+
 // A task killed after it journaled its outcome, before it let the lock go,
 // keeps that outcome.
 func TestATaskKilledAfterItFinishedKeepsItsOutcome(t *testing.T) {
@@ -296,13 +320,9 @@ func (s refusingAppend) AppendOperation(ctx context.Context, rec domain.Operatio
 }
 
 // A record that cannot be rewritten stays running and refuses, as before this
-// existed, and the output says why it was not interrupted. The record here was
-// journaled with no flags, as a task's never is, so the one written gets a map
-// of its own.
+// existed, and the output says why it was not interrupted.
 func TestATaskThatCannotBeJournaledInterruptedStillRefuses(t *testing.T) {
-	rec := runningTask("op_killed")
-	rec.Flags = nil
-	h := killedTaskHarness(t, rec, holderSelf)
+	h := killedTaskHarness(t, runningTask("op_killed"), holderSelf)
 	h.Deps.State = refusingAppend{StateStore: h.Deps.State, id: "op_killed"}
 
 	_, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})

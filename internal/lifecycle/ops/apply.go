@@ -1538,17 +1538,20 @@ func (d *Deps) gateUnfinished(ctx context.Context, exclude string) error {
 // the fleet row (#574).
 var errUnfinishedOperation = errors.New("an operation is unfinished")
 
-// abandonedTask reports whether rec is a task left running by the process the
-// deployment lock proves gone: gone is the record that holder left, zero when
-// there is none.
+// abandonedTask reports whether rec is the facts run left running by the
+// process the deployment lock proves gone: gone is the record that holder left,
+// zero when there is none.
 //
-// A task by name and nothing else. morzer neither resumes nor compensates one,
-// and RFC 0035 decision 9 flags no failed task for a person, so a task whose
-// process died leaves nothing for anybody to decide. Every other kind, one this
-// manager does not know and a record naming none keep their --resume or their
-// manual clear (#574).
+// The facts run by name and nothing else. morzer neither resumes nor
+// compensates a task, and RFC 0035 decision 9 flags no failed task for a
+// person, but a task's container is the runtime's and outlives a manager killed
+// with SIGKILL: an operator's task, a restore or a reindex, may still be at work
+// with its manager gone, and its record holds the next operation back until a
+// person has looked. The facts run, which nobody is there to clear, only prints.
+// Every other kind, one this manager does not know and a record naming none
+// keep their --resume or their manual clear (#574).
 func abandonedTask(rec domain.OperationRecord, gone ports.LockOwner) bool {
-	return rec.Type == domain.OpTypeTask && rec.Status == domain.StatusRunning &&
+	return rec.Type == domain.OpTypeTask && rec.Flags["facts"] == "true" && rec.Status == domain.StatusRunning &&
 		gone.OperationID != "" && rec.ID == gone.OperationID
 }
 
@@ -1580,10 +1583,7 @@ func (d *Deps) interruptAbandonedTask(ctx context.Context, state ports.StateStor
 		ended = domain.Interrupted("the process running it, pid %d, ended during step %q", gone.PID, step)
 	}
 	rec.Error = ended.WithOp(rec.ID, step)
-	rec.Flags = maps.Clone(rec.Flags)
-	if rec.Flags == nil {
-		rec.Flags = map[string]string{}
-	}
+	rec.Flags = maps.Clone(rec.Flags) // never nil: it says facts
 	rec.Flags["abandoned_at"] = now.UTC().Format(time.RFC3339)
 	if err := state.AppendOperation(ctx, rec); err != nil {
 		d.warnf("operation %s (task) was left running by process %d, which is gone, "+

@@ -824,15 +824,21 @@ journal does not keep.
 
 A task killed mid-run, by the kernel's out-of-memory killer or by systemd once a
 stop has timed out, leaves its record `running`, and that record holds back
-every later operation. The next command that takes the deployment lock records
-it as `interrupted` and prints a warning naming it, if the lock shows that the
-process running the task has exited: its PID is no longer running, or a later
-process now has it. A PID that is still running keeps the record, unless its
-start time shows a later process, and so does a holder on another host: once you
-know the process is gone, clear it with `morzer status --clear-intervention`.
-Only a task is cleared this way.
-An `apply`, `update`, `restore` or sync converge killed midway is still resumed
-or cleared by hand. To make a kill less likely, the system units that run
+every later operation. The manager's own [facts](desired-state.md#facts) run is
+let go by itself: the next operation that takes the deployment lock records it
+as `interrupted` and prints a warning naming it, if the lock shows that the
+process running it has exited: its PID is no longer running, or a later process
+now has it. A PID that is still running keeps the record, unless its start time
+shows a later process, and so does a holder on another host.
+
+Any other task keeps its record until you clear it with
+`morzer status --clear-intervention`, which records it as `failed`. The task's
+container belongs to the runtime and is not stopped with the manager, so a
+restore or a reindex may still be running: check that it has exited first. An
+`apply`, `update`, `restore` or sync converge killed midway is still resumed or
+cleared by hand.
+
+To make a kill less likely, the system units that run
 operations (the product's unit and the backup, update, fleet and sync services)
 set `OOMScoreAdjust=-500`, the score dockerd runs with. An installation's units
 pick this up the next time `apply` or `start` rewrites them; nothing is
