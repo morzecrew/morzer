@@ -3,11 +3,13 @@ package views_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/views"
 )
 
@@ -234,6 +236,22 @@ func TestAUnitCountNobodyReadIsNullRatherThanZero(t *testing.T) {
 	require.Equal(t, float64(0), deliberate["units"],
 		"an installation that manages no units stopped being distinguishable "+
 			"from one whose supervisor could not be read")
+}
+
+// TestABackupRefKeepsItsPublishedKeys is `backup list --json`: RFC 0081
+// decision 13 adds `logical_size`, and only for a backup that compressed
+// something, so an older backup's object is what it always was.
+func TestABackupRefKeepsItsPublishedKeys(t *testing.T) {
+	at := domain.NewTime(time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC))
+	require.Equal(t, map[string]any{
+		"id": "20261206T030000Z", "path": "/b/20261206T030000Z", "at": "2026-12-06T03:00:00Z",
+		"size": float64(3_904_391), "logical_size": float64(185_816_064),
+	}, marshal(t, ports.BackupRef{
+		ID: "20261206T030000Z", Path: "/b/20261206T030000Z", At: at, Size: 3_904_391, LogicalSize: 185_816_064,
+	}))
+	require.Equal(t, map[string]any{
+		"id": "20261105T030000Z", "at": "2026-12-06T03:00:00Z", "size": float64(1_048_576),
+	}, marshal(t, ports.BackupRef{ID: "20261105T030000Z", At: at, Size: 1_048_576}))
 }
 
 func marshal(t *testing.T, v any) map[string]any {

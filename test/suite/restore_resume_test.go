@@ -142,6 +142,7 @@ func TestAResumeAfterTheDataWentBackDoesNotRestoreItAgain(t *testing.T) {
 	// gone since must not fail a resume that no longer reads it.
 	h.Backup.Fail["Verify"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
 	h.Backup.Fail["Inspect"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
+	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
 	resumed, err := resumeRestore(h, inst)
 
 	require.NoError(t, err)
@@ -169,6 +170,62 @@ func statements(t *testing.T, h *harness) []string {
 		}
 	}
 	return out
+}
+
+// A restore refused for space has stopped nothing, and once space is freed the
+// resume asks again and finishes: the check is safe to repeat, and the run
+// journals it so (RFC 0081 decision 26).
+func TestARestoreRefusedForSpaceResumesOnceThereIsRoom(t *testing.T) {
+	h, inst, _ := restoreHarness(t)
+	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(nil, "injected: this restore stages more than is free")
+	h.Runtime.Calls = nil
+
+	refused, err := restoreAll(h, inst)
+	require.Error(t, err)
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that does not fit")
+	assert.Empty(t, h.Backup.Restores, "a part was restored past the refusal")
+
+	delete(h.Backup.Fail, "CheckStagingSpace")
+	resumed, err := resumeRestore(h, inst)
+
+	require.NoError(t, err, "a restore refused before it stopped anything was not resumed")
+	assert.Equal(t, refused.Record.ID, resumed.Record.ID, "the resume started a record of its own")
+	assert.Equal(t, []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook}, h.Backup.Restores)
+}
+
+// A restore cut off after its check and before it stopped anything asks again
+// when it resumes: space can go while it waits, and a resume that stopped the
+// services first would be refused with the product down (RFC 0081 decision 26).
+func TestAResumeThatStoppedNothingChecksTheSpaceAgain(t *testing.T) {
+	ctx := context.Background()
+	h, inst, ref := restoreHarness(t)
+	var steps []domain.StepRecord
+	for _, id := range []string{"verify-backup", "check-compatibility", "check-space"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepSucceeded})
+	}
+	for _, id := range []string{"stop-services", "restore-volumes", "restore-data", "reapply-release", "smoke-test"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending})
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": ref.ID}, Steps: steps,
+	}))
+	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(nil, "injected: this restore stages more than is free")
+	h.Runtime.Calls = nil
+
+	_, err := resumeRestore(h, inst)
+
+	require.Error(t, err, "a resume that stopped nothing went ahead without the space it needs")
+	assert.Contains(t, err.Error(), "injected: this restore stages more than is free")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that does not fit")
+	assert.Empty(t, h.Backup.Restores, "a part was restored past the refusal")
+
+	delete(h.Backup.Fail, "CheckStagingSpace")
+	resumed, err := resumeRestore(h, inst)
+
+	require.NoError(t, err)
+	assert.Equal(t, "op-earlier", resumed.Record.ID)
 }
 
 // A volume half-written is wiped and written again from the start.
@@ -420,8 +477,8 @@ func TestAClearedRestoreResumes(t *testing.T) {
 	interrupted, _ := interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})
 	crashed := interrupted.Record
 	crashed.Status = domain.StatusRunning
-	crashed.Steps[3].Status = domain.StepRunning
-	require.Equal(t, "restore-volumes", crashed.Steps[3].ID)
+	crashed.Steps[4].Status = domain.StepRunning
+	require.Equal(t, "restore-volumes", crashed.Steps[4].ID)
 	require.NoError(t, h.Deps.State.AppendOperation(context.Background(), crashed))
 
 	_, err := ops.ClearIntervention(context.Background(), h.Deps, crashed.ID)

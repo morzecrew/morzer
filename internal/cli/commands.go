@@ -1026,6 +1026,7 @@ func newBackupCommand(app *App) *cobra.Command {
 
 	cmd.AddCommand(
 		newBackupListCommand(app),
+		newBackupInspectCommand(app),
 		newBackupVerifyCommand(app),
 		newBackupTargetCommand(app),
 		newBackupPushCommand(app),
@@ -1187,6 +1188,41 @@ func (a *App) listRemoteBackups(cmd *cobra.Command, read remoteRead) error {
 	}
 
 	return a.render(backups)
+}
+
+// newBackupInspectCommand is `backup inspect` (RFC 0081 decision 14): each
+// component of one local backup, as stored and before compression. A remote
+// backup's manifest is what `backup list --remote --json` prints.
+func newBackupInspectCommand(app *App) *cobra.Command {
+	return &cobra.Command{
+		Use:   "inspect [backup-id]",
+		Short: "Show what each component of a backup holds",
+		Long: "Shows one of this machine's backups, the most recent when no id is\n" +
+			"given: each component with the size it is stored at and the size it\n" +
+			"holds before compression, which is what a restore stages, and\n" +
+			"what the backup did not capture and why. Reads only the manifest,\n" +
+			"so it needs no key. With --json, the manifest itself.",
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: onlyFirst(app.completeValues(backups)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id := ""
+			if len(args) == 1 {
+				id = args[0]
+			}
+			if err := app.attachBackupEngine(cmd.Context()); err != nil {
+				return err
+			}
+			ref, err := app.Deps.ResolveBackup(cmd.Context(), id)
+			if err != nil {
+				return err
+			}
+			manifest, err := app.Deps.Backup.Inspect(cmd.Context(), ref)
+			if err != nil {
+				return err
+			}
+			return app.render(manifest)
+		},
+	}
 }
 
 func newBackupVerifyCommand(app *App) *cobra.Command {

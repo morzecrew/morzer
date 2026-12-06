@@ -58,6 +58,12 @@ func init() {
 		},
 		Plain: func(w io.Writer, v []ports.BackupRef) { emit(w, backupsDoc(plainDoc(w), v)) },
 	})
+	ui.Register(ui.View[ports.BackupManifest]{
+		Rich: func(w io.Writer, t *theme.Theme, v ports.BackupManifest) {
+			emit(w, backupDoc(doc(w, t), v))
+		},
+		Plain: func(w io.Writer, v ports.BackupManifest) { emit(w, backupDoc(plainDoc(w), v)) },
+	})
 	ui.Register(ui.View[[]ports.Recipient]{
 		Rich: func(w io.Writer, t *theme.Theme, v []ports.Recipient) {
 			emit(w, recipientsDoc(doc(w, t), v))
@@ -153,11 +159,22 @@ func releasesDoc(d *ui.Doc, entries []ops.ReleaseEntry) *ui.Doc {
 }
 
 // backupsDoc lists what this machine holds.
+//
+// SIZE is what each backup is stored at, which is what this disk holds and what
+// pruning frees. LOGICAL is what it holds before compression, nearer what a
+// restore needs room for, and is empty for a backup that compressed nothing, as every one
+// before RFC 0081 is. It is last and inessential because scripts read this
+// table: no column may move, and the first to go on a narrow screen is the new
+// one (RFC 0081 decision 13).
 func backupsDoc(d *ui.Doc, backups []ports.BackupRef) *ui.Doc {
 	rows := make([][]string, 0, len(backups))
 	for _, b := range backups {
+		logical := ""
+		if b.LogicalSize > 0 {
+			logical = domain.ByteSize(b.LogicalSize).String()
+		}
 		rows = append(rows, []string{
-			b.ID, b.At.Format(stamp), domain.ByteSize(b.Size).String(),
+			b.ID, b.At.Format(stamp), domain.ByteSize(b.Size).String(), logical,
 		})
 	}
 
@@ -166,9 +183,74 @@ func backupsDoc(d *ui.Doc, backups []ports.BackupRef) *ui.Doc {
 			{Header: "id", Essential: true},
 			{Header: "taken", Essential: true},
 			{Header: "size", Right: true},
+			{Header: "logical", Right: true},
 		},
 		Rows:  rows,
 		Empty: "no backups",
+	})
+	return d
+}
+
+// backupDoc is `backup inspect`: which backup this is, then each component as
+// stored and before compression, then what it did not capture and why (RFC 0081
+// decision 14). Where per-volume sizes are shown, and so which volume made a
+// backup large.
+//
+// The manifest as found, with nothing checked: this only reads, and a figure no
+// manager wrote is shown rather than refused, since `backup verify` is what
+// refuses it. A record that is not compressed has no logical size to show,
+// whatever it carries (decision 24).
+func backupDoc(d *ui.Doc, m ports.BackupManifest) *ui.Doc {
+	// A manifest may come from a backup fetched from elsewhere, so what it
+	// names is quoted where a terminal would obey it.
+	identity := fmt.Sprintf("backup %s of %s %s, taken %s on release %s (schema %d",
+		shown(m.ID), shown(m.Product), shown(m.InstallationID), m.CreatedAt.Format(stamp),
+		shown(m.ReleaseVersion.String()), m.SchemaVersion)
+	if m.Reason != "" {
+		identity += ", reason " + shown(m.Reason)
+	}
+	d.Text(0, "%s", identity+")")
+	d.Blank()
+
+	rows := make([][]string, 0, len(m.Components))
+	for _, c := range m.Components {
+		logical := ""
+		if c.Compression != ports.CompressionNone && c.LogicalSize != nil {
+			logical = domain.ByteSize(*c.LogicalSize).String()
+		}
+		volume, consistency := "", ""
+		if c.Volume != nil {
+			volume, consistency = shown(c.Volume.Volume), shown(string(c.Volume.Consistency))
+		}
+		rows = append(rows, []string{
+			shown(c.Path), domain.ByteSize(c.Size).String(), logical, shown(string(c.Compression)), volume, consistency,
+		})
+	}
+	d.Table(0, ui.Table{
+		Columns: []ui.Column{
+			{Header: "path", Essential: true},
+			{Header: "stored", Essential: true, Right: true},
+			{Header: "logical", Essential: true, Right: true},
+			{Header: "compression"},
+			{Header: "volume"},
+			{Header: "consistency"},
+		},
+		Rows:  rows,
+		Empty: "the backup records no components",
+	})
+
+	if len(m.Uncaptured) == 0 {
+		return d
+	}
+	d.Heading("not captured")
+	uncaptured := make([][]string, 0, len(m.Uncaptured))
+	for _, u := range m.Uncaptured {
+		uncaptured = append(uncaptured, []string{shown(u.Volume), shown(u.Kind), shown(u.Reason)})
+	}
+	d.Table(2, ui.Table{
+		Columns:  []ui.Column{{Header: "volume", Essential: true}, {Header: "kind"}, {Header: "reason", Essential: true}},
+		Rows:     uncaptured,
+		NoHeader: true,
 	})
 	return d
 }

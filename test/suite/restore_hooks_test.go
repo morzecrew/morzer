@@ -18,6 +18,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -74,6 +75,14 @@ func hookedHarnessAs(t *testing.T, product string, edit func(t *testing.T, bundl
 		AllowDowntime:  true,
 		Now:            h.Deps.Now,
 		Recipients:     func(context.Context) ([]string, error) { return []string{public}, nil },
+		// The disk's own unless a test sets h.Deps.FreeSpace after the
+		// harness is built.
+		FreeSpace: func(dir string) (int64, error) {
+			if h.Deps.FreeSpace != nil {
+				return h.Deps.FreeSpace(dir)
+			}
+			return atomicfs.FreeSpace(dir)
+		},
 	})
 	return h, inst
 }
@@ -325,7 +334,7 @@ func TestTheEngineRefusesToRestoreADatabaseWithNoRestoreHook(t *testing.T) {
 // person cleared it. One cut off once the data was back still resumes, and
 // brings the product up: refusing it would leave it down for nothing.
 func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
-	ids := []string{"verify-backup", "check-compatibility", "stop-services", "restore-volumes",
+	ids := []string{"verify-backup", "check-compatibility", "check-space", "stop-services", "restore-volumes",
 		"restore-data", "reapply-release", "smoke-test"}
 	for name, tc := range map[string]struct {
 		cutOff  string
@@ -333,6 +342,7 @@ func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
 	}{
 		"verifying the backup":      {"verify-backup", true},
 		"checking its release":      {"check-compatibility", true},
+		"checking the space":        {"check-space", true},
 		"bringing the product back": {"reapply-release", false},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -34,6 +34,13 @@ type BackupEngine interface {
 
 	Restore(ctx context.Context, ref BackupRef, opts RestoreOptions) error
 
+	// CheckStagingSpace refuses a restore of opts.Part whose staging will not
+	// fit where it stages: the check Restore makes before it stages, made with
+	// nothing staged, so a caller can make it before it stops the services
+	// (RFC 0081 decision 26). Like Restore, it first removes what a killed
+	// restore left staged, so it is called under the deployment lock.
+	CheckStagingSpace(ctx context.Context, ref BackupRef, opts RestoreOptions) error
+
 	// Prune removes backups beyond the retention policy, never the most
 	// recent one regardless of policy.
 	Prune(ctx context.Context, policy RetentionPolicy) ([]BackupRef, error)
@@ -166,6 +173,13 @@ type BackupRef struct {
 	Path string      `json:"path,omitempty"`
 	At   domain.Time `json:"at"`
 	Size int64       `json:"size,omitempty"`
+
+	// LogicalSize is what the backup's components decompress to, summed
+	// (RFC 0081 decision 13): what it holds before compression. Absent
+	// for a backup that compressed nothing, which every backup before schema
+	// 5 is. Size stays the stored bytes: what this disk holds, what pruning
+	// frees and what a target is billed for.
+	LogicalSize int64 `json:"logical_size,omitempty"`
 }
 
 func (r BackupRef) IsZero() bool { return r.ID == "" }
@@ -302,6 +316,24 @@ func (m BackupManifest) CheckStorage(include func(Component) bool) error {
 	return nil
 }
 
+// LogicalTotal is what the backup's components decompress to, summed, as
+// BackupRef.LogicalSize carries it (RFC 0081 decision 13), and whether any of
+// them was compressed at all: a backup that compressed nothing has no figure
+// before compression. Summed saturating, since the manifest it is read from
+// has not been checked.
+func (m BackupManifest) LogicalTotal() (total int64, compressed bool) {
+	for _, c := range m.Components {
+		compressed = compressed || c.Compression == CompressionZstd
+		size := c.LogicalBytes()
+		if total > math.MaxInt64-size {
+			total = math.MaxInt64
+			continue
+		}
+		total += size
+	}
+	return total, compressed
+}
+
 // SelectsHookData reports whether a restore of the selected components puts
 // back anything only a release's restore hook can: the database or the files.
 // An empty selection is everything.
@@ -379,6 +411,18 @@ type ComponentRecord struct {
 	// Volume describes the volume this component holds, set only on
 	// ComponentVolumes records.
 	Volume *VolumeRecord `json:"volume,omitempty"`
+}
+
+// LogicalBytes is what the component holds before it was stored, as a reader
+// that has not checked the record counts it: its logical size when it is
+// compressed and that size is zero or more, its stored size otherwise, never
+// below zero. A figure below zero, which no manager writes, would otherwise
+// lower whatever it is summed into (RFC 0081 decision 28).
+func (c ComponentRecord) LogicalBytes() int64 {
+	if c.Compression == CompressionZstd && c.LogicalSize != nil && *c.LogicalSize >= 0 {
+		return *c.LogicalSize
+	}
+	return max(c.Size, 0)
 }
 
 // Consistency is what a volume copy is worth.

@@ -515,7 +515,7 @@ func TestARestoreThatNeedsExactlyTheFreeSpaceFits(t *testing.T) {
 	}
 	for free, fits := range map[int64]bool{110: true, 109: false} {
 		e := &Engine{freeSpace: func(string) (int64, error) { return free, nil }}
-		err := e.checkStagingSpace(dir, components)
+		err := e.checkStagingSpace(dir, "20261206T030000Z", components)
 		if fits && err != nil {
 			t.Errorf("a restore of 110 bytes was refused with %d free: %v", free, err)
 		}

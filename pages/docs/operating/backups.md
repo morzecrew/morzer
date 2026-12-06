@@ -79,6 +79,12 @@ every update.
 
 The manifest is what makes a backup self-describing: which release took it,
 which database schema was current, and which installation it belongs to.
+`morzer backup inspect` shows it: which backup it is, then each component
+with the size it is stored at and the size it holds before compression, the
+volume it holds and how consistent the copy is, then what was not captured and
+why. It reads only the manifest, so it needs no key, and `--json` prints the
+manifest itself. That is where to look when a backup is larger than expected,
+to find which volume made it so.
 
 ## Volumes
 
@@ -185,16 +191,16 @@ vendor's claim for them, which is the one thing this design refuses to do.
 mounts `spool` for as long as the copy takes:
 
 ```
-backup 20260805T174743Z created (1.4GiB), 3 volume(s): 1 cold, 2 hot,
-  not captured: pgdata, /srv/legacy
+backup 20260805T174743Z created (1.4GiB, 9.6GiB before compression),
+  3 volume(s): 1 cold, 2 hot, not captured: pgdata, /srv/legacy
 ```
 
 and the same deployment with the flag, which stops nothing and says what that
 cost:
 
 ```
-backup 20260805T181102Z created (1.2GiB), 2 volume(s) captured hot,
-  not captured: pgdata, spool, /srv/legacy
+backup 20260805T181102Z created (1.2GiB, 8.1GiB before compression),
+  2 volume(s) captured hot, not captured: pgdata, spool, /srv/legacy
 ```
 
 ### What is never captured
@@ -311,8 +317,10 @@ backups rather than bytes. Two things follow:
 
 A backup is **stored compressed**. A Postgres volume whose index files were
 mostly preallocated went from 186 MB to 3.9 MB, so the size `backup list` shows
-is what the backup costs on this disk and on a target, not what it holds.
-Three figures follow from that:
+is what the backup costs on this disk and on a target, not what it holds. Its
+last column, `logical`, is what it holds: the size before compression, empty
+for a backup taken before compression. `backup inspect` gives both for each
+component. Three figures follow from that:
 
 - **A capture still needs the uncompressed size free while it runs.** Every
   component is written to the backup directory as it is, then compressed and
@@ -321,10 +329,13 @@ Three figures follow from that:
   for that, and so does `doctor` when it asks whether the next backup fits.
 - **A restore needs the uncompressed size of what it puts back.** Each
   component is staged in the backup's directory before it is restored: the
-  volumes, then what the restore hook reads. Each of the two is checked before
-  any of it is staged, and refused naming both figures if it will not fit;
-  stage less by naming what to restore with `--component`. `morzer restore`
-  has stopped the services by then, so free the space and finish it as any
+  volumes, then what the restore hook reads. `morzer restore` checks each of
+  the two before it stops the services, so a restore that will not fit is
+  refused naming both figures with the product still up; free space, or stage
+  less by naming what to restore with `--component`. Each is checked again
+  just before it is staged, since the space can go in between, and the
+  volumes a restore writes may take some of it: refused there, the services
+  have stopped, so free the space and finish it as any
   [failed restore](#restoring) is finished.
 - **A restore reads no further than the backup says.** How large each component
   is uncompressed is recorded in `backup.json`, and a restore refuses a
@@ -434,8 +445,8 @@ Destructive, and it asks for two things:
 - `--confirm <installation-id>`, typed out. A y/n prompt can be answered by
   reflex; an identifier you have to go and look up cannot.
 
-What it does, in order: verify the backup, **stop the services** so nothing is
-writing, put back the volumes, run the release's restore hook, re-apply the
+What it does, in order: verify the backup, check there is room to stage it,
+**stop the services** so nothing is writing, put back the volumes, run the release's restore hook, re-apply the
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
@@ -503,6 +514,10 @@ What runs again depends on where the restore stopped:
   do. Restore again from the start. The exception is a release that declares
   its hook [`restartable`](../reference/manifest.md#operations): the resume runs
   the hook again.
+
+A restore interrupted under a manager whose restore runs other steps, 0.22 or
+earlier among them, is refused by `--resume` rather than continued at the wrong
+step: restore again from the start.
 
 Retention keeps the backup an unfinished restore reads, so a backup taken in
 the meantime cannot prune it.
