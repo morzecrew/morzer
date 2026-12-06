@@ -71,8 +71,9 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 
 	// One read of the journal for the attention count and the last
 	// operation: the file is never compacted, so each read costs more the
-	// longer the machine has run (#573).
-	journal, journalErr := d.State.Operations(ctx, ports.Filter{})
+	// longer the machine has run (#573). In the order operations last ran,
+	// since a resume keeps its first run's start time (#604).
+	journal, journalErr := d.State.Operations(ctx, ports.Filter{LastRun: true})
 
 	in.Health = d.fleetHealth(ctx, inst, current, currentErr, journal, journalErr)
 	in.Drift = d.fleetDrift(ctx, inst, current, currentErr, rel, relErr)

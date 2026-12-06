@@ -112,8 +112,9 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 
 	// One read of the journal for every family drawn from it: the file is
 	// never compacted, and this runs every minute where its timer is
-	// installed (#573).
-	records, journalErr := d.State.Operations(ctx, ports.Filter{})
+	// installed (#573). In the order operations last ran, so a type's last
+	// outcome is that of a resume that finished after a newer start (#604).
+	records, journalErr := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if journalErr != nil {
 		records = nil
 	}

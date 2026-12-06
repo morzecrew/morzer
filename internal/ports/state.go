@@ -81,7 +81,8 @@ type Filter struct {
 	// wrote to the journal, instead of by when it started. That is the
 	// order operations last ran in, which a resume moves: it keeps the ID
 	// and start time of its first run. For a check of what ran since an
-	// operation began (#600).
+	// operation began (#600), and for what reports the last operation:
+	// status, the metrics export and the fleet row (#604).
 	LastRun bool
 }
 

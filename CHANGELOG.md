@@ -157,6 +157,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `status`, the fleet row's `last_operation` and the
+  `morzer_last_operation_timestamp_seconds` and `morzer_last_operation_success`
+  metrics name the operation that ran last, a resumed one included. A resume
+  keeps its first run's start time, and they placed it there, so an operation
+  started in between was reported as the last one, and a type's metrics
+  reported that operation's outcome and end (#604).
+
 - A `start` resumed after a `stop` brought the services up after it, and
   `doctor` and `status` still called a backup taken before the resume current:
   a resume keeps the operation id and start time of its first run, and the
