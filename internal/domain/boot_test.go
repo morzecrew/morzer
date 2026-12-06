@@ -17,6 +17,7 @@ func manifestWithSteps(steps ...BootStepSpec) Manifest {
 	decl.Profiles = map[string][]string{"tun": {"compose/tun.yaml"}, "plain": {"compose/plain.yaml"}}
 	m.Runtimes[LegacyRuntimeName] = decl
 	m.Boot = steps
+	m.Compatibility.MinManagerVersion = MustParseVersion(BootMinManagerVersion)
 	return m
 }
 
@@ -71,6 +72,11 @@ func TestAMalformedStepIsRefusedByField(t *testing.T) {
 		"timeout past the cap":  {with(func(s *BootStepSpec) { s.Timeout = Duration(MaxBootTimeout + time.Second) }), "boot[0].timeout: must be at most 2m0s"},
 		"unknown on_failure":    {with(func(s *BootStepSpec) { s.OnFailure = "halt" }), `boot[0].on_failure: must be continue or hold-services, got "halt"`},
 		"hold before network":   {with(func(s *BootStepSpec) { s.OnFailure = BootHoldServices }), "boot[0].on_failure: may be hold-services only at before-services"},
+		"empty undo":            {with(func(s *BootStepSpec) { s.Undo = []string{} }), "boot[0].undo: must name a command; omit it for a step with no undo"},
+		"absolute undo":         {with(func(s *BootStepSpec) { s.Undo = []string{"/usr/sbin/nft"} }), "boot[0].undo[0]: must be relative"},
+		"escaping undo":         {with(func(s *BootStepSpec) { s.Undo = []string{"../nft"} }), "boot[0].undo[0]: must not escape"},
+		"quote in undo":         {with(func(s *BootStepSpec) { s.Undo = []string{`hooks/it's`} }), "boot[0].undo[0]: must not hold a quote"},
+		"NUL in an undo's arg":  {with(func(s *BootStepSpec) { s.Undo = []string{"hooks/x", "a\x00b"} }), "boot[0].undo[1]: holds a NUL"},
 	}
 	for label, tc := range cases {
 		t.Run(label, func(t *testing.T) {
@@ -97,7 +103,6 @@ func TestTwoStepsOfOneNameAreRefused(t *testing.T) {
 func TestAStepOfAReleaseMadeForAMacNarrowsToLinux(t *testing.T) {
 	m := manifestWithSteps(killswitch())
 	m.Requirements.Platforms = []Platform{PlatformLinux, PlatformDarwin}
-	m.Compatibility.MinManagerVersion = MustParseVersion(PlatformsMinManagerVersion)
 	err := m.Validate()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boot[0].platforms: may name linux alone, since a boot step runs under "+
@@ -127,7 +132,7 @@ func TestAStageMayDeclareFiveMinutesCountingEachStepTwice(t *testing.T) {
 	err := over.Validate()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boot: may take at most 5m0s at before-network, each step's timeout "+
-		"counted twice for its start and its stop, and its steps there add up to 5m2s")
+		"counted twice for its start and its stop, and twice more for an undo, and its steps there add up to 5m2s")
 	assert.NotContains(t, err.Error(), "at before-services")
 
 	// The default counts too: six steps at 30s each are 6m.
@@ -167,4 +172,36 @@ func TestStepsAreChosenBySelectionAndPlatformInListOrder(t *testing.T) {
 	}
 	assert.Empty(t, m.BootStepsFor([]string{"tun"}, "darwin"))
 	assert.Len(t, m.BootStepsFor([]string{"tun"}, "linux"), 3)
+}
+
+// A step with an undo counts four times: its start, the SIGTERM a hung start
+// ignores, its undo, and the undo's (logs/rfc-0075.md, 18:35:30Z).
+func TestAStepWithAnUndoCountsFourTimesAgainstItsStage(t *testing.T) {
+	undone := BootStepSpec{Name: "a", Stage: BootBeforeNetwork, Command: []string{"hooks/x"},
+		Undo: []string{"hooks/x", "--undo"}, Timeout: Duration(time.Minute)}
+	plain := BootStepSpec{Name: "b", Stage: BootBeforeNetwork, Command: []string{"hooks/x"}, Timeout: Duration(30 * time.Second)}
+	at := manifestWithSteps(undone, plain)
+	require.NoError(t, at.Validate(), "4m+1m is at the bound")
+	assert.Equal(t, "hooks/x --undo", at.Boot[0].UndoLine())
+
+	plain.Timeout = Duration(31 * time.Second)
+	over := manifestWithSteps(undone, plain)
+	err := over.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "its steps there add up to 5m2s")
+}
+
+// A step needs the manager that installs it: an older one would install the
+// release and never write its steps (decision 14).
+func TestAStepNeedsTheManagerThatInstallsIt(t *testing.T) {
+	m := manifestWithSteps(killswitch())
+	m.Compatibility.MinManagerVersion = MustParseVersion("0.22.0")
+	err := m.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "compatibility.min_manager_version: must be at least 0.23.0, because the "+
+		"release declares boot steps and an older manager does not install them")
+
+	none := validManifest()
+	none.Compatibility.MinManagerVersion = MustParseVersion("0.22.0")
+	require.NoError(t, none.Validate(), "a release with no step needs no floor")
 }

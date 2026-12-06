@@ -897,11 +897,13 @@ boot:
   - name: killswitch
     stage: before-network
     command: [hooks/boot-killswitch]
+    undo: [hooks/boot-killswitch, --off]
     profiles: [tun]
     timeout: 10s
   - name: modules
     stage: before-services
     command: [hooks/load-modules, --wait]
+    on_failure: hold-services
 ```
 
 | Field | Type | Required | Meaning |
@@ -909,10 +911,11 @@ boot:
 | `name` | string | ✅ | The step's name, unique in the list. Names follow the rule for task names. |
 | `stage` | string | ✅ | When the step runs: `before-network` or `before-services`. Anything else is refused when the bundle loads. |
 | `command` | list | ✅ | An executable in the bundle and its arguments, resolved against the release root as every hook is. A missing file, or one without the executable bit, is refused when the bundle loads. |
+| `undo` | list | | An executable in the bundle and its arguments, checked as `command` is, that undoes what the step did. It runs when the step's unit stops: when the step is taken away, when `morzer stop` keeps the product down, after a run that failed or timed out, and before the step runs again on `systemctl restart`. See [below](#undoing-a-step). |
 | `profiles` | list | | The step is installed while the installation's profiles include one of these. Absent, under every selection. Each must be a profile the release declares. |
 | `platforms` | list | | The platforms the step is for, out of `requirements.platforms`. Absent, the release's own. `linux` is the only one a step can name. |
-| `timeout` | duration | | Bounds the step's run and its stop, each. Default `30s`, at most `2m`. |
-| `on_failure` | string | | `continue`, the default: the failure is logged and boot goes on. `hold-services` is refused at `before-network`, and by a manager that does not yet enforce it. |
+| `timeout` | duration | | Bounds the step's run and its stop, each, and its `undo`. Default `30s`, at most `2m`. |
+| `on_failure` | string | | `continue`, the default: the failure is logged and boot goes on. `hold-services`: while the step has failed at this boot, the installation's services are not brought up. Refused at `before-network`. See [below](#holding-the-services). |
 
 The stages:
 
@@ -924,7 +927,8 @@ The stages:
 Steps at one stage run in the order the list gives, each after the one before
 it, and one that fails does not stop the next. Each stage's steps may declare
 at most `5m` between them, each step's timeout counted twice, since its run and
-its stop are each bounded by it. A step is installed as a unit of the system's
+its stop are each bounded by it, and twice more for a step with an `undo`, whose
+run and stop are bounded by it too. A step is installed as a unit of the system's
 systemd, named `<installation>.boot-<name>.service`, beside the installation's
 own units, and it follows the applied release and profiles: `apply`, `update`,
 `rollback` and a profile change write the steps the new state declares and take
@@ -934,7 +938,9 @@ runs it; it first runs at the next boot.
 A step runs as root, from the release's own directory, under the [hook
 ABI](hooks.md#a-boot-step) less what has no meaning at boot, and is told no
 secret. Its exit status is its result: `0` and `2` succeed. Nothing changes for
-a release that declares no step.
+a release that declares no step. A release that declares one needs
+`compatibility.min_manager_version` of at least `0.23.0`, since an older
+manager does not install it.
 
 **Steps run on Linux under the system's systemd alone.** A release made for
 Linux and macOS narrows each step with `platforms: [linux]`, a [user
@@ -948,6 +954,38 @@ holds back systemd-networkd and NetworkManager, which order themselves after
 `network-pre.target`. An interface the initrd brings up is up before any step
 runs: Ubuntu 26.04's cloud images do this by default. See the [authoring
 guide](../authoring/hooks.md#the-gap-before-network-cannot-close).
+`morzer doctor` warns where the kernel command line or the initrd's modules
+say the initrd brings up the network.
+
+### Holding the services
+
+A `before-services` step with `on_failure: hold-services` keeps the
+installation's services down while it has failed at this boot. The boot job
+exits `12` naming the step, and systemd does not start it again. An operator's
+`apply` or `start`, and an `update`, refuse while the step's unit is failed.
+The remedies are the step's own:
+
+- `systemctl restart <unit>` runs the step again, and `apply` then brings the
+  services up;
+- `systemctl reset-failed <unit>` goes on without the step at this boot, which
+  is how a broken step's fixed release is installed: the update that fixes it
+  refuses until the unit is reset.
+
+A step that has not run, as one an update just added has not, holds nothing.
+Nothing unattended resets a failed step. `morzer doctor` fails while a step
+holds the services.
+
+### Undoing a step
+
+systemd runs a step's `undo` when its unit stops, with the step's environment
+as it is at that moment. A step that failed part way is undone at once, before
+the next stage starts; one that succeeded is undone when the manager stops its
+unit, to take it away or because `morzer stop` keeps the product down. An
+`undo` that fails there is reported naming the unit's journal, and what the
+step did stays until the next boot. A `before-services` step's `undo` also runs at every
+shutdown; a `before-network` step's does not, so a kill switch stays in force
+until the kernel halts. How to write one is in the [authoring
+guide](../authoring/hooks.md#undoing-a-step).
 
 ## backup
 

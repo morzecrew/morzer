@@ -356,6 +356,10 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 
 	if d.Supervisor != nil {
 		checks = append(checks, d.checkUnits(inst), d.checkUnitsManagerBinary(inst))
+		// Steps run on Linux alone (RFC 0075 decision 27).
+		if d.platform() != "darwin" {
+			checks = append(checks, d.checkBootSteps(inst))
+		}
 	}
 	if d.Backup != nil {
 		checks = append(checks, d.checkLastBackup(inst))

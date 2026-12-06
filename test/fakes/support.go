@@ -615,6 +615,11 @@ type Supervisor struct {
 	Removed    []RemovedUnit
 	Stopped    []string
 
+	// UndoFails names the step units whose undo fails when they stop, which
+	// leaves an active unit failed, as systemd does; a unit already failed
+	// stays failed, its undo having run at the failure (logs/rfc-0075.md).
+	UndoFails map[string]bool
+
 	Fail map[string]error
 }
 
@@ -632,6 +637,7 @@ func NewSupervisor() *Supervisor {
 		ManagerPaths: map[string][]string{},
 		Periods:      map[string]time.Duration{},
 		Activating:   map[string]int{},
+		UndoFails:    map[string]bool{},
 		Fail:         map[string]error{},
 	}
 }
@@ -745,11 +751,15 @@ func (s *Supervisor) Stop(ctx context.Context, unit string) error {
 	s.mu.Lock()
 	s.Stopped = append(s.Stopped, unit)
 	err := s.Fail["Stop"]
+	after := "inactive"
+	if was := s.States[unit].Active; was == "failed" || was == "active" && s.UndoFails[unit] {
+		after = "failed"
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return s.setActive(unit, "inactive")
+	return s.setActive(unit, after)
 }
 
 func (s *Supervisor) setActive(unit, active string) error {
@@ -851,14 +861,28 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 		return nil, errors.New("boot steps with no stop marker")
 	}
 	for _, step := range params.BootSteps {
+		contents := fmt.Sprintf("stage=%s\ndir=%s\ncommand=%s\nenv=%s\nmarker=%s\ntimeout=%s\n",
+			step.Stage, step.Dir, strings.Join(step.Command, " "), step.EnvFile, params.BootStopMarker, step.Timeout)
+		if step.Undo != nil {
+			contents += "undo=" + strings.Join(step.Undo, " ") + "\n"
+		}
 		out = append(out, ports.Unit{
-			Name: params.Product + ".boot-" + step.Name + ".service",
-			Contents: []byte(fmt.Sprintf("stage=%s\ndir=%s\ncommand=%s\nenv=%s\nmarker=%s\ntimeout=%s\n",
-				step.Stage, step.Dir, strings.Join(step.Command, " "), step.EnvFile, params.BootStopMarker, step.Timeout)),
-			Enable: true,
+			Name:     params.Product + ".boot-" + step.Name + ".service",
+			Contents: []byte(contents),
+			Enable:   true,
 		})
 	}
 	return out, nil
+}
+
+// BootStepUnit is the unit's contents as installed, or nil.
+func (s *Supervisor) BootStepUnit(_ context.Context, name string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.Fail["BootStepUnit"]; err != nil {
+		return nil, err
+	}
+	return s.Installed[name], nil
 }
 
 // BootStepUnits lists the installed units carrying the product's step prefix,

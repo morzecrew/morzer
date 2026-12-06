@@ -1533,6 +1533,22 @@ func (s *Supervisor) BootStepUnits(_ context.Context, product string) ([]string,
 	return out, nil
 }
 
+// BootStepUnit reads a step unit's file from the unit directory, or nil when
+// it is absent.
+func (s *Supervisor) BootStepUnit(_ context.Context, name string) ([]byte, error) {
+	if err := validateUnitName(name); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(filepath.Join(s.unitDir, name))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, domain.Internal(err, "cannot read unit %s", name)
+	}
+	return raw, nil
+}
+
 // bootStepTemplate is a boot step's unit (RFC 0075 §5.2): a oneshot that stays
 // active once it has run, enabled and never started at install (decisions 2
 // and 19).
@@ -1571,7 +1587,8 @@ RemainAfterExit=yes
 WorkingDirectory={{path .Step.Dir}}
 EnvironmentFile={{path .Step.EnvFile}}
 ExecStart={{command .Command}}{{range .Args}} {{arg .}}{{end}}
-SuccessExitStatus=2
+{{with .UndoCommand}}ExecStopPost={{command .}}{{range $.UndoArgs}} {{arg .}}{{end}}
+{{end}}SuccessExitStatus=2
 TimeoutStartSec={{.Timeout}}
 TimeoutStopSec={{.Timeout}}
 WatchdogSignal=SIGKILL
@@ -1594,6 +1611,11 @@ type bootStepData struct {
 	// Command is the step's file in its release's directory, Args the rest.
 	Command string
 	Args    []string
+
+	// UndoCommand and UndoArgs are the step's undo as Command and Args are,
+	// or empty: its ExecStopPost= (decision 13).
+	UndoCommand string
+	UndoArgs    []string
 
 	// Timeout is the step's, in whole seconds rounded up.
 	Timeout int64
@@ -1658,30 +1680,26 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 				WithHint("systemd reads EnvironmentFile= as a wildcard pattern, so the step would load another file " +
 					"or none; place the installation under a path without *, ?, [ or \\")
 		}
-		if len(step.Command) == 0 || !filepath.IsLocal(step.Command[0]) {
-			return nil, domain.Internal(nil, "boot step %s's command %q is not a file of its release",
-				step.Name, step.Command)
+		command, err := stepCommand(step, "command", step.Command)
+		if err != nil {
+			return nil, err
 		}
-		command := filepath.Join(step.Dir, step.Command[0])
-		if refusedInCommand(command) {
-			return nil, domain.Preflight(nil,
-				"boot step %s's command %q carries a character systemd refuses in a unit's command", step.Name, command).
-				WithHint("the release names a file whose path has a quote, a backslash or a control character; " +
-					"systemd would not load the unit")
-		}
-		// No process's argument can hold a NUL, and a unit file cannot carry
-		// one quoted or escaped.
-		if arg := slices.IndexFunc(step.Command[1:], func(a string) bool { return strings.ContainsRune(a, 0) }); arg >= 0 {
-			return nil, domain.Preflight(nil, "boot step %s's argument %d holds a NUL, which no command's argument can carry",
-				step.Name, arg+1).
-				WithHint("the release declares an argument with a NUL in it; systemd would not load the unit")
+		var undo string
+		if step.Undo != nil {
+			if undo, err = stepCommand(step, "undo", step.Undo); err != nil {
+				return nil, err
+			}
 		}
 
 		name := BootStepUnitName(p.Product, step.Name)
-		rendered, err := renderUnit(name, bootStepTemplate, bootStepData{
+		data := bootStepData{
 			UnitParams: p, Step: step, BeforeNetwork: network, After: after[step.Stage],
 			Command: command, Args: step.Command[1:], Timeout: int64(math.Ceil(step.Timeout.Seconds())),
-		})
+		}
+		if undo != "" {
+			data.UndoCommand, data.UndoArgs = undo, step.Undo[1:]
+		}
+		rendered, err := renderUnit(name, bootStepTemplate, data)
 		if err != nil {
 			return nil, err
 		}
@@ -1691,10 +1709,74 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 	return units, nil
 }
 
+// stepCommand is a step's command or undo as its unit runs it: the file in the
+// release's own directory, refused unless systemd would run exactly that with
+// exactly the arguments declared.
+func stepCommand(step ports.BootStep, what string, command []string) (string, error) {
+	if len(command) == 0 || !filepath.IsLocal(command[0]) {
+		return "", domain.Internal(nil, "boot step %s's %s %q is not a file of its release", step.Name, what, command)
+	}
+	path := filepath.Join(step.Dir, command[0])
+	if refusedInCommand(path) {
+		return "", domain.Preflight(nil,
+			"boot step %s's %s %q carries a character systemd refuses in a unit's command", step.Name, what, path).
+			WithHint("the release names a file whose path has a quote, a backslash or a control character; " +
+				"systemd would not load the unit")
+	}
+	// No process's argument can hold a NUL, and a unit file cannot carry one
+	// quoted or escaped.
+	if arg := slices.IndexFunc(command[1:], func(a string) bool { return strings.ContainsRune(a, 0) }); arg >= 0 {
+		return "", domain.Preflight(nil, "boot step %s's %s argument %d holds a NUL, which no command's argument can carry",
+			step.Name, what, arg+1).
+			WithHint("the release declares an argument with a NUL in it; systemd would not load the unit")
+	}
+	return path, nil
+}
+
 // checkUnitPath refuses a path a unit cannot carry as one directive's value.
 func checkUnitPath(what, path string) error {
 	if !filepath.IsAbs(path) || strings.ContainsFunc(path, isControl) {
 		return domain.Internal(nil, "%s %q is not one absolute path", what, path)
 	}
 	return nil
+}
+
+// CmdlinePath is the kernel command line the initrd acted on.
+const CmdlinePath = "/proc/cmdline"
+
+// initrdNetworkModules are the dracut modules that bring up a link in the
+// initrd, as `lsinitrd -m` names them.
+var initrdNetworkModules = []string{"network", "network-legacy", "network-manager", "systemd-networkd"}
+
+// InitrdNetwork is doctor's probe for an initrd that brings up the network
+// before a before-network step runs (RFC 0075 §9, decision 9): why, or
+// nothing. Nothing after the switch root records which link the initrd
+// configured, so the command line it acted on is read for rd.neednet or an
+// ip= other than off or none, then `lsinitrd -m`, which needs dracut and root,
+// for a network module. Neither found, or neither readable, is nothing: the
+// warning is advice.
+func InitrdNetwork(runner exec.Runner, cmdline string) func(context.Context) string {
+	return func(ctx context.Context) string {
+		if raw, err := os.ReadFile(cmdline); err == nil {
+			for _, arg := range strings.Fields(string(raw)) {
+				key, value, _ := strings.Cut(arg, "=")
+				if key == "rd.neednet" && value != "0" ||
+					key == "ip" && value != "" && value != "off" && value != "none" {
+					return "the kernel command line sets " + arg
+				}
+			}
+		}
+		res, err := runner.Run(ctx, exec.Command{
+			Argv: []string{"lsinitrd", "-m"}, Timeout: 30 * time.Second, CaptureOutput: true,
+		})
+		if err != nil {
+			return ""
+		}
+		for _, line := range strings.Split(res.Stdout, "\n") {
+			if module := strings.TrimSpace(line); slices.Contains(initrdNetworkModules, module) {
+				return "the initrd carries dracut's " + module + " module"
+			}
+		}
+		return ""
+	}
 }

@@ -749,6 +749,7 @@ func withAStep(t *testing.T, mutate func(t *testing.T, dir string)) string {
 	t.Helper()
 	return bundle(t, func(d string) {
 		edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+			s = strings.Replace(s, `min_manager_version: "0.0.0"`, `min_manager_version: "`+domain.BootMinManagerVersion+`"`, 1)
 			return s + "\nboot:\n  - name: killswitch\n    stage: before-network\n" +
 				"    command: [hooks/boot-killswitch, --strict]\n    timeout: 10s\n" +
 				"  - name: modules\n    stage: before-services\n    command: [hooks/boot-killswitch]\n" +
@@ -784,6 +785,19 @@ func TestLoadRefusesAStepThatCannotRun(t *testing.T) {
 		},
 		"not executable": func(t *testing.T, d string) {
 			if err := os.Chmod(filepath.Join(d, "hooks", "boot-killswitch"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"undo missing": func(t *testing.T, d string) {
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "timeout: 10s\n", "timeout: 10s\n    undo: [hooks/boot-undo]\n", 1)
+			})
+		},
+		"undo not executable": func(t *testing.T, d string) {
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "timeout: 10s\n", "timeout: 10s\n    undo: [hooks/boot-undo]\n", 1)
+			})
+			if err := os.WriteFile(filepath.Join(d, "hooks", "boot-undo"), []byte("#!/bin/sh\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		},

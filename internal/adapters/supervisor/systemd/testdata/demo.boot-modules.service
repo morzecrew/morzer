@@ -11,6 +11,7 @@ RemainAfterExit=yes
 WorkingDirectory=/srv/a b/50%%/$HOME/releases/1.4.0
 EnvironmentFile=/srv/a b/50%%/$HOME/boot/modules.env
 ExecStart="/srv/a b/50%%/$HOME/releases/1.4.0/hooks/load-modules" --wait "it's \"$$HOME\" at 50%%"
+ExecStopPost="/srv/a b/50%%/$HOME/releases/1.4.0/hooks/load-modules" --unload "it's \"$$HOME\" at 50%%" \;
 SuccessExitStatus=2
 TimeoutStartSec=2
 TimeoutStopSec=2

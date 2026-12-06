@@ -12,6 +12,7 @@ RemainAfterExit=yes
 WorkingDirectory=/opt/demo/releases/1.4.0
 EnvironmentFile=/var/lib/demo/boot/killswitch.env
 ExecStart=/opt/demo/releases/1.4.0/hooks/boot-killswitch
+ExecStopPost=/opt/demo/releases/1.4.0/hooks/boot-killswitch --undo
 SuccessExitStatus=2
 TimeoutStartSec=10
 TimeoutStopSec=10

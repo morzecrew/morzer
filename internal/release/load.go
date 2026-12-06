@@ -625,10 +625,14 @@ func checkReferencedFiles(rel domain.Release) error {
 	// is checked here rather than found missing in the journal (RFC 0075
 	// decision 22).
 	for i, step := range rel.Manifest.Boot {
+		field := fmt.Sprintf("boot[%d]", i)
 		if len(step.Command) > 0 {
-			field := fmt.Sprintf("boot[%d]", i)
 			check(field+".command", step.Command[0])
 			checkExecutable(rel, step.Command[0], field, &missing)
+		}
+		if len(step.Undo) > 0 {
+			check(field+".undo", step.Undo[0])
+			checkExecutable(rel, step.Undo[0], field+".undo", &missing)
 		}
 	}
 

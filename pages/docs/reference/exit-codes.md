@@ -40,6 +40,13 @@ The systemd unit sets `RestartPreventExitStatus=12` so a unit that hits it does
 not spin. The failed operation keeps surfacing in `status` and `doctor` until an
 operator clears it with `morzer status --clear-intervention`.
 
+The boot job also exits 12 when a [boot step](manifest.md#holding-the-services)
+that holds the services failed at this boot, so that it does not spin either.
+morzer changes nothing and records nothing, though the step may have changed the
+host before it failed and its `undo`, if it has one, may have failed too. The
+step's own unit is what to look at, and `systemctl restart` or `systemctl
+reset-failed` on it is the remedy.
+
 Steps declare this explicitly rather than having it inferred from the absence of
 a compensator. Most steps without one are simply read-only, and inferring would
 flag every failed health check for human acknowledgement — which trains people

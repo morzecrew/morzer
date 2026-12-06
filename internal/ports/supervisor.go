@@ -292,6 +292,10 @@ type BootStep struct {
 
 	// EnvFile is the environment file the step reads (decision 8).
 	EnvFile string
+
+	// Undo is the step's undo, relative to Dir as Command is, or nil: run
+	// when the unit stops, and after a start that failed (decision 13).
+	Undo []string
 }
 
 // BootStepper is a supervisor that writes a unit for each boot step, and lists
@@ -302,6 +306,11 @@ type BootStep struct {
 type BootStepper interface {
 	// BootStepUnits lists the product's step units present, by name.
 	BootStepUnits(ctx context.Context, product string) ([]string, error)
+
+	// BootStepUnit is a step unit's file as installed, or nil when it is
+	// absent: doctor compares it with what the applied release renders
+	// (§5.7).
+	BootStepUnit(ctx context.Context, name string) ([]byte, error)
 }
 
 // Unit is a supervisor unit to install.

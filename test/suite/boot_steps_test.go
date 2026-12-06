@@ -43,6 +43,10 @@ func declareSteps(t *testing.T, root, steps string) {
 	manifest := filepath.Join(root, "manifest.yaml")
 	raw, err := os.ReadFile(manifest)
 	require.NoError(t, err)
+	// A release declaring a step declares the manager that installs it
+	// (decision 14).
+	raw = []byte(strings.Replace(string(raw), `min_manager_version: "0.0.0"`,
+		`min_manager_version: "`+domain.BootMinManagerVersion+`"`, 1))
 	require.NoError(t, os.WriteFile(manifest, append(raw, []byte("\nboot:\n"+steps)...), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "hooks", "boot-step"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
 }
@@ -472,18 +476,12 @@ func TestAUserInstallationRefusesTheProfileThatWouldInstallAStep(t *testing.T) {
 	assert.Empty(t, configRecords(t, h), "the refused change was journaled")
 }
 
-// hold-services is P4's, and until this manager enforces it a release whose
-// selection declares one is refused rather than installed as continue.
-func TestAHoldServicesStepIsRefusedUntilThisManagerEnforcesIt(t *testing.T) {
-	h := withSteps(t, "demo", `  - name: modules
-    stage: before-services
-    command: [hooks/boot-step]
-    on_failure: hold-services
-`)
-	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "hold-services")
-	assert.Empty(t, stepUnits(h))
+// This manager enforces hold-services, so a release declaring such a step is
+// installed with its unit (decision 23).
+func TestAHoldServicesStepIsInstalled(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	assert.Equal(t, []string{"demo.boot-modules.service"}, stepUnits(h))
 }
 
 // A parameter change rewrites the steps' environment files, which a step
@@ -545,6 +543,25 @@ func TestAnUpdateNamesTheStepsItAdds(t *testing.T) {
 	done, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
 	require.NoError(t, err)
 	assert.Contains(t, done.Summary, "the boot step killswitch (before-network) runs at the next boot")
+}
+
+// A unit left on disk and disabled before the update that declares its step
+// stays disabled, as an install keeps an existing unit's enablement, so the
+// summary does not say that step runs at the next boot.
+func TestAnUpdateClaimsNoStepWhoseUnitStaysDisabled(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", "  - name: modules\n    stage: before-services\n    command: [hooks/boot-step]\n")
+	applyBaseline(t, h)
+	h.Supervisor.Installed["demo.boot-killswitch.service"] = []byte("left")
+	h.Supervisor.States["demo.boot-killswitch.service"] = ports.UnitState{
+		Name: "demo.boot-killswitch.service", Loaded: true, Active: "inactive"}
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, twoBootSteps)
+
+	done, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	assert.Contains(t, stepUnits(h), "demo.boot-killswitch.service")
+	assert.NotContains(t, done.Summary, "killswitch")
 }
 
 // On a machine that manages no units the update installs no step, so its

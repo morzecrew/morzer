@@ -31,12 +31,14 @@ func bootParams() ports.UnitParams {
 			{
 				Name: "killswitch", Stage: domain.BootBeforeNetwork,
 				Dir: "/opt/demo/releases/1.4.0", Command: []string{"hooks/boot-killswitch"},
+				Undo:    []string{"hooks/boot-killswitch", "--undo"},
 				Timeout: 10 * time.Second, EnvFile: "/var/lib/demo/boot/killswitch.env",
 			},
 			{
 				Name: "modules", Stage: domain.BootBeforeServices,
 				Dir:     "/srv/a b/50%/$HOME/releases/1.4.0",
 				Command: []string{"hooks/load-modules", "--wait", `it's "$HOME" at 50%`},
+				Undo:    []string{"hooks/load-modules", "--unload", `it's "$HOME" at 50%`, ";"},
 				Timeout: 1500 * time.Millisecond, EnvFile: "/srv/a b/50%/$HOME/boot/modules.env",
 			},
 			{
@@ -205,6 +207,30 @@ func TestABootStepsArgumentsReadBackAsDeclared(t *testing.T) {
 	}
 }
 
+// A step's undo is its unit's ExecStopPost=, which systemd runs after a start
+// that failed or timed out as well as on a stop, read back word for word as
+// declared (decision 13). A step with none has no such line.
+func TestABootStepsUndoReadsBackAsDeclared(t *testing.T) {
+	units := stepUnits(renderedSteps(t, systemd.New(nil)))
+	execs := func(unit string) []string {
+		var out []string
+		for line := range strings.Lines(string(units[unit].Contents)) {
+			if value, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "ExecStopPost="); ok {
+				out = append(out, value)
+			}
+		}
+		return out
+	}
+	got := execs("demo.boot-modules.service")
+	want := append([]string{"/srv/a b/50%/$HOME/releases/1.4.0/hooks/load-modules"}, bootParams().BootSteps[1].Undo[1:]...)
+	if len(got) != 1 || !slices.Equal(systemd.ExecWords(got[0]), want) {
+		t.Errorf("ExecStopPost= is %q, want one line reading back as %q", got, want)
+	}
+	if got := execs("demo.boot-rules.service"); len(got) != 0 {
+		t.Errorf("a step with no undo renders ExecStopPost=%q", got)
+	}
+}
+
 // A before-network step is wanted, never required, by what follows it, so it
 // can never hold boot (decisions 17 and 39); several at one stage are chained
 // by After= alone, so one that fails does not skip the next (decision 6).
@@ -250,6 +276,11 @@ func TestABootStepThatCannotBeRenderedIsRefused(t *testing.T) {
 		"a command with a quote":     {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{"hooks/it's"} }, domain.ErrPreflight},
 		"a command with a backslash": {func(p *ports.UnitParams) { p.BootSteps[0].Command = []string{`hooks/a\b`} }, domain.ErrPreflight},
 		"an argument with a NUL":     {func(p *ports.UnitParams) { p.BootSteps[1].Command[2] = "a\x00b" }, domain.ErrPreflight},
+		"an absolute undo":           {func(p *ports.UnitParams) { p.BootSteps[0].Undo = []string{"/bin/sh"} }, domain.ErrInternal},
+		"an undo outside":            {func(p *ports.UnitParams) { p.BootSteps[0].Undo = []string{"../../bin/sh"} }, domain.ErrInternal},
+		"an empty undo":              {func(p *ports.UnitParams) { p.BootSteps[0].Undo = []string{} }, domain.ErrInternal},
+		"an undo with a quote":       {func(p *ports.UnitParams) { p.BootSteps[0].Undo = []string{"hooks/it's"} }, domain.ErrPreflight},
+		"an undo argument with NUL":  {func(p *ports.UnitParams) { p.BootSteps[1].Undo[2] = "a\x00b" }, domain.ErrPreflight},
 		"an env file with a [":       {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = "/var/lib/demo/[ab].env" }, domain.ErrPreflight},
 		"an env file with a *":       {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = "/var/lib/demo/*.env" }, domain.ErrPreflight},
 		"an env file with a ?":       {func(p *ports.UnitParams) { p.BootSteps[0].EnvFile = "/var/lib/demo/k?.env" }, domain.ErrPreflight},
@@ -405,5 +436,26 @@ func TestABootStepUnitIsEnabledAndNeverStarted(t *testing.T) {
 		if runner.Ran("start " + name) {
 			t.Errorf("%s was started at install:\n%s", name, runner.CommandLines())
 		}
+	}
+}
+
+// doctor compares a step unit's file with what the applied release renders
+// (RFC 0075 §5.7), so the file is read as it is on disk; absent is no error and
+// no bytes, and a name that is not one unit is refused.
+func TestBootStepUnitReadsTheFileAsInstalled(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.boot-x.service"), []byte("[Unit]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := systemd.New(nil, systemd.WithUnitDir(dir))
+	got, err := s.BootStepUnit(context.Background(), "app.boot-x.service")
+	if err != nil || string(got) != "[Unit]\n" {
+		t.Errorf("BootStepUnit = %q, %v", got, err)
+	}
+	if got, err := s.BootStepUnit(context.Background(), "app.boot-y.service"); err != nil || got != nil {
+		t.Errorf("an absent unit read as %q, %v", got, err)
+	}
+	if _, err := s.BootStepUnit(context.Background(), "../app.boot-x.service"); err == nil {
+		t.Error("a path outside the unit directory was read")
 	}
 }

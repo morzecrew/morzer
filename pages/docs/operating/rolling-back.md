@@ -102,8 +102,10 @@ before replacing it, and its summary says where.
 
 A rollback rewrites the installation's units once it succeeds, as `apply` and
 `update` do, so the [boot steps](../reference/manifest.md#boot) on the machine
-are the older release's. A step the newer release added is removed, and what it
-did stays until the next boot. One the older release declares and the newer
+are the older release's. A step the newer release added is removed. If it ran
+at this boot and succeeded, its [`undo`](../reference/manifest.md#undoing-a-step)
+runs; without one, what it did stays until the next boot. One that has not run
+yet did nothing, and one that failed was undone when it failed. One the older release declares and the newer
 dropped is written back, and runs at the next boot.
 
 ## When rollback is not the answer

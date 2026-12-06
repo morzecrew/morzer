@@ -210,6 +210,11 @@ and anything else fails, as does running past the step's `timeout`. Output goes
 to the journal under the step's unit, `journalctl -b -u
 <installation>.boot-<step>.service`.
 
+A step's [`undo`](manifest.md#undoing-a-step) gets the same environment, read
+from the file as it is when the `undo` starts, and systemd's
+`$SERVICE_RESULT`: `success` after a stop, or how the run failed. Its exit
+status is its result, as the step's is.
+
 ### Phases
 
 `PHASE` is one of `migrate`, `smoke-test`, `backup`, `restore`, `health-check`
