@@ -9,9 +9,8 @@
   proposed by review of #552, and row 30 to match RFC 0079 decision 4
   (#554), all ruled as leaned. P1 shipped in #572. Decisions 31 to 40
   record what its build and review added, from
-  [logs/rfc-0074.md](../logs/rfc-0074.md), accepted by the author in the PR
-  that records them. P2 waits for RFC 0080's P1 (#528), and P3, which needs
-  P1 and P2, for P2.
+  [logs/rfc-0074.md](../logs/rfc-0074.md), accepted by the author in #618.
+  P2 waits for RFC 0080's P1 (#528), and P3 for P2.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
