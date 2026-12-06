@@ -2,13 +2,17 @@ package hookbackup
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"filippo.io/age"
+
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 )
@@ -298,6 +302,31 @@ func TestBackupHooksReadTheReleasesPrefix(t *testing.T) {
 	}
 }
 
+// The installation's names of the backup's variables never replace one the
+// ABI sets under the release's prefix. A release `demo-backup` installed as
+// `demo` is the collision: DEMO_BACKUP_RELEASE_VERSION is its own release's
+// version, and the restore's BACKUP_RELEASE_VERSION under the installation's
+// prefix would say the backup's.
+func TestTheInstallationsBackupNamesNeverReplaceTheReleases(t *testing.T) {
+	e := New(Config{
+		Paths:        domain.PathsUnder(t.TempDir(), "demo"),
+		Installation: domain.Installation{Product: "demo", ID: "inst_01"},
+		Release: domain.Release{Manifest: domain.Manifest{Metadata: domain.Metadata{
+			Name: "demo-backup", Version: domain.MustParseVersion("1.2.0"),
+		}}},
+	})
+
+	vars := ports.HookEnvVars(e.hookEnv(ports.PhaseRestore, "/backups/one", map[string]string{
+		"BACKUP_ID": "b1", "BACKUP_RELEASE_VERSION": "1.1.0",
+	}))
+	if vars["DEMO_BACKUP_RELEASE_VERSION"] != "1.2.0" {
+		t.Errorf("DEMO_BACKUP_RELEASE_VERSION is %q, want the release's version, 1.2.0", vars["DEMO_BACKUP_RELEASE_VERSION"])
+	}
+	if vars["DEMO_BACKUP_BACKUP_RELEASE_VERSION"] != "1.1.0" || vars["DEMO_BACKUP_ID"] != "b1" {
+		t.Errorf("the backup's variables are not both under the release's and, where free, the installation's: %v", vars)
+	}
+}
+
 // hookVarRuntime is a ports.Runtime that answers only the capability under
 // test. Embedding the interface rather than a fake keeps every other method
 // nil: a test that reached one would panic rather than pass on a stub.
@@ -385,5 +414,137 @@ func TestBackupAndRestoreHooksGetTheDocumentedDefaultTimeout(t *testing.T) {
 		if got, ok := hooks[hook]; !ok || got != domain.DefaultOperationTimeout {
 			t.Errorf("%s ran with a timeout of %v, want the documented %v", hook, got, domain.DefaultOperationTimeout)
 		}
+	}
+}
+
+// roundTrip compresses and encrypts a file of size bytes, all of them zeros,
+// then stages it back through the restore's own reader, returning the record
+// and what was staged.
+func roundTrip(t *testing.T, size int64) (ports.ComponentRecord, os.FileInfo) {
+	t.Helper()
+	dir := t.TempDir()
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(identity, []byte(key.String()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	plain := filepath.Join(dir, "volume.tar")
+	f, err := os.Create(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	stored := plain + CompressedExtension + agecrypt.Extension
+	logicalSize, err := encryptFile(plain, stored, []string{key.Recipient().String()}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ports.ComponentRecord{
+		Path: filepath.Base(stored), Encryption: ports.EncryptionAge,
+		Compression: ports.CompressionZstd, LogicalSize: &logicalSize,
+	}
+
+	staged := t.TempDir()
+	if err := decryptComponent(dir, staged, rec, identity); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(staged, "volume.tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec, info
+}
+
+// The 64 MiB cap is on the window a frame may ask for, never on how much a
+// stream holds: a cap on the total would refuse every volume larger than it.
+func TestAComponentLargerThanTheWindowCapRoundTrips(t *testing.T) {
+	const size = decoderMaxWindow + decoderMaxWindow/4
+	rec, staged := roundTrip(t, size)
+	if *rec.LogicalSize != size {
+		t.Errorf("the record says %d bytes for a %d-byte component", *rec.LogicalSize, int64(size))
+	}
+	if staged.Size() != size {
+		t.Errorf("a %d-byte component staged as %d bytes", int64(size), staged.Size())
+	}
+}
+
+// An empty component is legal, and its logical size of 0 is a figure, not an
+// absence: written out, it must read back as present, or the reader refuses
+// an honest backup as "compressed with no logical_size".
+func TestAnEmptyComponentRecordsALogicalSizeOfZero(t *testing.T) {
+	rec, staged := roundTrip(t, 0)
+	if staged.Size() != 0 {
+		t.Errorf("an empty component staged as %d bytes", staged.Size())
+	}
+
+	data, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back ports.ComponentRecord
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.LogicalSize == nil || *back.LogicalSize != 0 {
+		t.Fatalf("an empty component's logical size did not survive the manifest: %s", data)
+	}
+	if err := (ports.BackupManifest{Components: []ports.ComponentRecord{back}}).CheckStorage(nil); err != nil {
+		t.Errorf("a backup with an empty component is refused: %v", err)
+	}
+}
+
+// A restore that needs exactly the free space fits: the check refuses only
+// what would not.
+func TestARestoreThatNeedsExactlyTheFreeSpaceFits(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "files.tar.age"), make([]byte, 10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logicalSize := int64(100)
+	components := []ports.ComponentRecord{
+		{Path: "database.sql.zst.age", Compression: ports.CompressionZstd, LogicalSize: &logicalSize},
+		{Path: "files.tar.age"},
+	}
+	for free, fits := range map[int64]bool{110: true, 109: false} {
+		e := &Engine{freeSpace: func(string) (int64, error) { return free, nil }}
+		err := e.checkStagingSpace(dir, components)
+		if fits && err != nil {
+			t.Errorf("a restore of 110 bytes was refused with %d free: %v", free, err)
+		}
+		if !fits && err == nil {
+			t.Errorf("a restore of 110 bytes went ahead with %d free", free)
+		}
+	}
+}
+
+// A plaintext that cannot be read fails the encoder, and age only sees its
+// pipe close: the error names the compression, not the encryption, and leaves
+// no partial file behind.
+func TestAComponentThatCannotBeReadFailsAsACompression(t *testing.T) {
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory opens and then refuses every read.
+	src := t.TempDir()
+	dst := filepath.Join(t.TempDir(), "volume.tar.zst.age")
+
+	_, err = encryptFile(src, dst, []string{key.Recipient().String()}, true)
+	if err == nil {
+		t.Fatal("a component nobody could read was encrypted")
+	}
+	if !strings.Contains(err.Error(), "cannot compress") {
+		t.Errorf("the failure does not name the compression: %v", err)
+	}
+	if _, statErr := os.Stat(dst); !os.IsNotExist(statErr) {
+		t.Errorf("a failed component left %s behind", dst)
 	}
 }

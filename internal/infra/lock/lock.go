@@ -99,6 +99,14 @@ func (l *Locker) Acquire(ctx context.Context, name string, opts ports.LockOption
 		return nil, lockedError(name, owner, found)
 	}
 
+	// Read before it is overwritten: the record a killed holder left is the
+	// only word on what it was running.
+	if opts.Abandoned != nil {
+		if prev, ok, _ := l.readOwner(name); ok && gone(prev) {
+			*opts.Abandoned = prev
+		}
+	}
+
 	// The owner record is best-effort: failing to write it must not fail an
 	// operation that legitimately holds the lock. A missing record degrades
 	// diagnostics, nothing more.
@@ -286,26 +294,48 @@ func (l *Locker) writeOwner(name string, owner ports.LockOwner) {
 // shows the wrong operation in a status table, where taking the lock to find
 // out shows a spurious failure on a command that should have run.
 func (l *Locker) Owner(ctx context.Context, name string) (ports.LockOwner, bool, error) {
-	data, err := os.ReadFile(l.ownerPath(name))
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			// Held, but by a process that did not record itself.
-			return ports.LockOwner{}, false, nil
-		}
-		return ports.LockOwner{}, false, domain.Internal(err, "cannot read lock owner for %s", name)
-	}
-
-	var owner ports.LockOwner
-	if err := json.Unmarshal(data, &owner); err != nil {
-		return ports.LockOwner{}, false, nil
+	owner, ok, err := l.readOwner(name)
+	if !ok {
+		// Not recorded -- held by a process that did not record itself,
+		// or by nobody -- or not readable as a record.
+		return ports.LockOwner{}, false, err
 	}
 	if !ownerAlive(owner) {
 		// A process killed with SIGKILL releases its flock and leaves
 		// the sidecar behind. Reporting that as held would send an
-		// operator after a PID that no longer exists.
+		// operator after a PID that no longer exists; what it was
+		// running is returned when the record proves it gone.
+		if gone(owner) {
+			return owner, false, nil
+		}
 		return ports.LockOwner{}, false, nil
 	}
 	return owner, true, nil
+}
+
+// readOwner is the record the lock's last holder left, if one is there and
+// reads. Only a file that is there and cannot be read is an error.
+func (l *Locker) readOwner(name string) (ports.LockOwner, bool, error) {
+	data, err := os.ReadFile(l.ownerPath(name))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return ports.LockOwner{}, false, nil
+		}
+		return ports.LockOwner{}, false, domain.Internal(err, "cannot read lock owner for %s", name)
+	}
+	var owner ports.LockOwner
+	if err := json.Unmarshal(data, &owner); err != nil {
+		return ports.LockOwner{}, false, nil
+	}
+	return owner, true, nil
+}
+
+// gone reports whether the record proves its holder has exited: a PID it
+// names that is no longer running, or that a later process now wears. A record
+// naming no PID proves nothing, and ownerAlive's every doubt -- another host, a
+// start time it cannot read -- counts as alive.
+func gone(o ports.LockOwner) bool {
+	return o.PID > 0 && !ownerAlive(o)
 }
 
 // ownerAlive reports whether the recorded holder could still be running.

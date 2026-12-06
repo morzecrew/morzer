@@ -764,7 +764,7 @@ RestartPreventExitStatus=12
 RestartSec=30s
 
 TimeoutStartSec=1800
-StandardOutput=journal
+{{template "oom" .}}StandardOutput=journal
 StandardError=journal
 
 [Install]
@@ -780,7 +780,7 @@ After={{.Product}}.service{{with .EngineUnit}} {{.}}{{end}}
 {{template "env" .}}Type=oneshot
 ExecStart={{command .ManagerPath}} backup --unattended --yes --plain --log-format json{{if .ConfigPath}} --config {{arg .ConfigPath}}{{end}}
 TimeoutStartSec=7200
-StandardOutput=journal
+{{template "oom" .}}StandardOutput=journal
 StandardError=journal
 `
 
@@ -821,7 +821,7 @@ After={{if not .User}}network-online.target {{end}}{{.Product}}.service
 {{template "env" .}}Type=oneshot
 ExecStart={{command .ManagerPath}} update --unattended --plain --log-format json{{if .ConfigPath}} --config {{arg .ConfigPath}}{{end}}
 TimeoutStartSec=3600
-StandardOutput=journal
+{{template "oom" .}}StandardOutput=journal
 StandardError=journal
 `
 
@@ -881,7 +881,7 @@ After={{if not .User}}network-online.target {{end}}{{.Product}}.service
 {{template "env" .}}Type=oneshot
 ExecStart={{command .ManagerPath}} fleet publish --plain --log-format json{{if .ConfigPath}} --config {{arg .ConfigPath}}{{end}}
 TimeoutStartSec=300
-StandardOutput=journal
+{{template "oom" .}}StandardOutput=journal
 StandardError=journal
 `
 
@@ -947,7 +947,7 @@ After={{if not .User}}network-online.target {{end}}{{.Product}}.service
 {{template "env" .}}Type=oneshot
 ExecStart={{command .ManagerPath}} sync now --unattended --plain --log-format json{{if .ConfigPath}} --config {{arg .ConfigPath}}{{end}}
 TimeoutStartSec=3600
-StandardOutput=journal
+{{template "oom" .}}StandardOutput=journal
 StandardError=journal
 `
 
@@ -1281,7 +1281,17 @@ type unitData struct {
 // envTemplate is a service unit's Environment= lines, one per entry, each one
 // quoted word, so a path with a space stays one assignment.
 const envTemplate = `{{define "env"}}{{range .Env}}Environment={{value .}}
+{{end}}{{end}}{{define "oom"}}{{if not .User}}OOMScoreAdjust=-500
 {{end}}{{end}}`
+
+// The "oom" template is set in the units that run an operation. A manager the
+// OOM killer takes leaves its operation unfinished, holding back every one after
+// it, and on a small host it was the likeliest victim (#574). -500 is dockerd's
+// own score; the containers dockerd starts keep the default. A process the
+// manager starts itself, a hook among them, inherits the score. Only the
+// system's manager is asked: a user's manager cannot lower a score below its
+// own, and ignores the line (measured on systemd 262, where the unit ran at the
+// user manager's 100).
 
 // unitQuoted escapes what would end a double-quoted systemd word or be read as
 // an escape inside it, and doubles `%`, which systemd expands as a specifier

@@ -20,6 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Each installation's attestations go under a prefix of their own on a
+  target**, `attestations/<product>/<installation-id>/`, the shape backups,
+  desired state and fleet rows have. So the machine's credential can be limited
+  to it: the example policy on the objects-on-a-target page now lists and writes
+  that prefix alone, and no longer lets a machine overwrite another
+  installation's statement. Statements a manager of 0.22.0 or older pushed
+  directly below `attestations/` are still read on a target not marked
+  prefix-only, so the upgrade sends nothing again there. A prefix-only target is
+  read only under the installation's prefix: add
+  `attestations/<product>/<installation-id>` to its credential's `List`, then run
+  `morzer attest push` once to copy the statements the machine holds under it.
+  Until then `doctor` warns, and names the line to add when the listing is
+  refused. Nothing is moved or removed from a target (RFC 0082, #567).
+
 - **A machine writes its fleet row in the schema its authority reads.** `state
   publish` states in each document the newest fleet row schema its manager
   reads, as `fleet_schema`, and a machine that applied one writes its row in
@@ -39,7 +53,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again only when its size or modification time changed. At 3,000 statements
   an operation's prune takes about a fifth of the time it did. The order is
   unchanged: when each operation started, then its id (#576).
+- **A task or a migration runs fewer `docker compose` processes.** Each one
+  takes 40 MiB or more, and a facts task runs before every hourly fleet
+  publish. A run of a service the configuration starts no longer reads the
+  configuration twice more after it ends, since it can have left no job to
+  remove: a task on such a service runs docker 5 times instead of 7. A run
+  of a service behind a profile no longer reads the whole configuration
+  again, and one that re-creates a lost image mount reads what it starts
+  once instead of twice (#575).
 
+- **A backup is stored compressed.** Every component but the export is
+  compressed with zstd before it is encrypted, so a backup costs what its
+  contents compress to, on this machine and on every target: a volume of
+  preallocated Postgres index files went from 186 MB to 3.9 MB. Data that is
+  already compressed grows by 0.0023%. Stored names gain `.zst` before `.age`
+  (`volumes/pgdata.tar.zst.age`), and each component's
+  record in `backup.json` gains `compression` and `logical_size`, the bytes it
+  decompresses to. `backup list` still shows the stored size. A capture still
+  needs the uncompressed size free while it runs, and `doctor`'s
+  `backup.growth` now asks whether the next backup fits by that, plus one more
+  copy of its largest component, rather than by the size it is stored at.
+  Backups taken before this restore as they always did (RFC 0081).
+- **A restore checks that what it stages fits before it stages any of it,**
+  and refuses naming what it needs and what is free, where it failed with `no
+  space left on device` partway; old backups included. A restore reads a
+  compressed component no further than `logical_size`, refuses one that
+  inflates past it or ends short of it, and refuses a stream asking for a
+  decompression window over 64 MiB: a backup fetched from a target may have
+  been written by anyone with write access to it. A record with a `compression` this manager does not
+  read, or with no usable `logical_size`, is refused by `restore`, `backup
+  verify` and `backup fetch` by name (RFC 0081).
+- **The backup manifest moves to schema 5**, the first backup schema a released
+  manager meets. 0.22 and earlier refuse a backup this release takes, on
+  `restore` and `backup verify`, and leave it out of `backup list`, so after
+  going back their retention does not count it and `doctor` may report no
+  recent backup. Reading a backup by hand needs `zstd -d` after `age
+  --decrypt` for a `.zst.age` component (RFC 0081).
 - **`config list` is its table, and `--describe` adds what the release says
   about each parameter.** The paragraph it printed beneath the table for every
   parameter, its description, the values it accepts and what a change
@@ -68,11 +117,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unpacking a release archive or a native payload counts every directory it
+  makes against the limit of 20,000 entries, including the parents a path
+  implies without listing them, and refuses a path more than 64 components
+  deep. Only listed entries counted before, so one file 50 levels deep made 51
+  directories under a limit of 2, and making a path's parents costs the square
+  of its depth: one file 16,000 deep took over two minutes to unpack. An entry
+  the limit cannot hold is refused before any of its directories is made. An
+  image's layers list their directories, and a release archive implies only
+  the few its files sit in, so neither comes near either limit (#577).
+
+- A command that reads the operation journal holds one record per operation
+  rather than every line, and `status`, the metrics export and the fleet row
+  read it once rather than two or three times. An operation writes about a
+  dozen lines and the journal is never compacted, so every command took more
+  memory the longer the machine had run: on a journal of 3000 five-step
+  operations, `status` peaked at 129 MiB in 706 ms, and now at 46 MiB in
+  250 ms. Each read still parses every line, so its time grows with the
+  journal (#573).
+  
 - `config list` reports values recorded for parameters the release no longer
   declares even when the release declares none at all. It printed only that
   the release declares no parameters, so a release that dropped every
   parameter hid the values it left behind and the `config unset` that clears
   them.
+
+- The facts run killed mid-run, by the out-of-memory killer or by systemd after
+  a stop timed out, no longer holds back every later operation, its own refresh
+  before each fleet publish included, until someone clears it by hand. The next
+  operation that takes the deployment lock records it as `interrupted` and says
+  so, once the lock shows the process that ran it has exited: its PID is gone,
+  or a later process has it. A task an operator ran, whose container may outlive
+  the manager, and every other operation kind still need `--resume` or
+  `status --clear-intervention`. A fleet row whose facts an unfinished operation
+  held back says so in `facts_problem`. The system units that run operations set
+  `OOMScoreAdjust=-500`, dockerd's own score, from the next `apply` or `start`
+  (#574).
 
 - `state facts` reads a machine's facts again when they and its row disagree,
   up to three reads in all with at most 300 milliseconds of waiting, and
@@ -127,6 +207,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or restore hook is told, `<PRODUCT>_BACKUP_COMPONENTS` among them, and they
   take the release's prefix as every other variable does: an installation
   `init --product` named otherwise got them under its own name.
+
+- A backup or restore hook of an installation `init --product` named other
+  than its release keeps the backup's variables under the installation's
+  name, as 0.22.0 named them, beside the release's they take now, with the
+  same values: `OTHER_BACKUP_ID` and `DEMO_BACKUP_ID` for a `demo` release
+  installed as `other`. The release's name alone left a hook that reads the
+  old one with nothing, in a restore too. The installation's names are
+  deprecated: read the release's. 0.23 keeps them, and a release from 0.24.0
+  on may drop them. One that is a name the hook ABI already sets keeps the
+  ABI's value.
 
 - `morzer restore` runs the release's migrations once the data is back and
   before it starts the services, as `apply` does. A backup taken on an older

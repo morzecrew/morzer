@@ -798,3 +798,68 @@ func requireDocker(t *testing.T, args ...string) {
 	out, err := osexec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	require.NoError(t, err, "docker %s: %s", strings.Join(args, " "), out)
 }
+
+// TestComposeRunOneShotCleansUpWithTheValidatedServices: a run given what
+// Validate found the configuration starts removes the jobs it left as one that
+// asks, and a run of a started service starts nothing it would have to remove
+// (#575). Asked of the daemon, because the second claim is about which services
+// Compose lets a started one depend on.
+func TestComposeRunOneShotCleansUpWithTheValidatedServices(t *testing.T) {
+	dockerlab.Require(t)
+	dockerlab.Pull(t, dockerlab.ImageBusybox)
+
+	cfg := dockerlab.Project(t, fmt.Sprintf(`
+services:
+  db:
+    image: %[1]s
+    command: ["sleep", "300"]
+  app:
+    image: %[1]s
+    command: ["true"]
+    depends_on:
+      db: {condition: service_started}
+      extra: {condition: service_started, required: false}
+  extra:
+    image: %[1]s
+    profiles: ["extra"]
+    command: ["true"]
+  wipe:
+    image: %[1]s
+    profiles: ["reset"]
+    command: ["true"]
+  reset:
+    image: %[1]s
+    profiles: ["reset"]
+    command: ["true"]
+    depends_on:
+      wipe: {condition: service_completed_successfully}
+      db: {condition: service_started}
+`, dockerlab.ImageBusybox))
+
+	ctx := context.Background()
+	rt := compose.New(infraexec.New())
+	rendered, err := rt.Validate(ctx, cfg)
+	require.NoError(t, err)
+	require.Equal(t, []string{"app", "db"}, rendered.Services)
+
+	containers := func() map[string]string {
+		states, err := rt.Status(ctx, cfg)
+		require.NoError(t, err)
+		out := map[string]string{}
+		for _, s := range states {
+			out[s.Name] = s.State
+		}
+		return out
+	}
+
+	for _, service := range []string{"reset", "app"} {
+		res, err := rt.RunOneShot(ctx, cfg, service,
+			ports.RunOptions{Remove: true, Started: rendered.Services, Timeout: 2 * time.Minute})
+		require.NoError(t, err)
+		require.Equal(t, 0, res.ExitCode, "%s%s", res.Stdout, res.Stderr)
+	}
+	left := containers()
+	assert.NotContains(t, left, "wipe", "the job the reset run left was not removed")
+	assert.NotContains(t, left, "extra", "a run of a started service started a service it does not")
+	assert.Equal(t, "running", left["db"], "a started service the runs depend on was removed or stopped")
+}

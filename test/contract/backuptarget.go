@@ -133,6 +133,46 @@ func RunBackupTargetSuite(t *testing.T, newTarget BackupTargetFactory) {
 		assertSameTree(t, local, back)
 	})
 
+	// RFC 0081: a target carries a compressed backup as it carries any other,
+	// stored bytes and a manifest, and the two fields that say how each
+	// component is read come back from both the listing and the fetch.
+	t.Run("a compressed backup's records survive the target", func(t *testing.T) {
+		h := newTarget(t)
+		target, ref := h.Target, h.Ref
+		ctx := context.Background()
+		const id, name, logicalSize = "20260101T000000Z", "volumes/pgdata.tar.zst.age", int64(185816064)
+
+		local := writeBackup(t, id, map[string]string{name: "a zstd stream inside age, as far as a target knows"})
+		path := filepath.Join(local, ports.BackupManifestFileName)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var manifest ports.BackupManifest
+		require.NoError(t, json.Unmarshal(data, &manifest))
+		manifest.SchemaVersion = 5
+		manifest.Components[0].Compression = ports.CompressionZstd
+		manifest.Components[0].LogicalSize = func(n int64) *int64 { return &n }(logicalSize)
+		data, err = json.MarshalIndent(manifest, "", "  ")
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+
+		remote, err := target.Push(ctx, ref, local, id)
+		require.NoError(t, err)
+
+		listed, err := target.List(ctx, ref)
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		require.Len(t, listed[0].Components, 1)
+		got := listed[0].Components[0]
+		assert.Equal(t, ports.CompressionZstd, got.Compression,
+			"the listing dropped the record's compression, so a restore would read a zstd stream as the dump")
+		require.NotNil(t, got.LogicalSize, "the listing dropped the record's logical size")
+		assert.Equal(t, logicalSize, *got.LogicalSize)
+
+		back := filepath.Join(t.TempDir(), "fetched")
+		require.NoError(t, target.Fetch(ctx, remote, back))
+		assertSameTree(t, local, back)
+	})
+
 	t.Run("list reports the manifest of every backup, newest first", func(t *testing.T) {
 		h := newTarget(t)
 		target, ref := h.Target, h.Ref
@@ -599,6 +639,58 @@ func runObjectStoreCases(t *testing.T, newTarget BackupTargetFactory) {
 		require.NoError(t, err)
 		assert.Empty(t, manifests,
 			"an attestation appeared in the backup listing")
+	})
+
+	// RFC 0082 P1 reads one listing of `attestations` on a target not
+	// marked prefix-only, and finds in it both a statement an older
+	// manager pushed flat and one under the installation's prefix, two
+	// levels further down. A transport that listed one level would hide
+	// every statement this manager pushes, and each would be sent again
+	// on every `attest push`.
+	t.Run("a listing holds every key below its prefix, however deep", func(t *testing.T) {
+		store, h := objects(t)
+		ctx := context.Background()
+
+		flat, own := "attestations/op_01.json", "attestations/demo/inst_X/op_02.json"
+		for _, key := range []string{flat, own} {
+			require.NoError(t, store.PutObject(ctx, h.Ref, key, []byte("{}")))
+		}
+		keys, err := store.ObjectKeys(ctx, h.Ref, domain.AttestationsPrefix)
+		require.NoError(t, err)
+		assert.Contains(t, keys, flat)
+		assert.Contains(t, keys, own, "a key two levels below the prefix was not listed")
+	})
+
+	// On a prefix-only target the installation's prefix is listed without
+	// its slash, which is what a credential limited to it may ask for.
+	// Every transport matches that as a string, so a neighbour whose id
+	// starts with this one's characters comes back too; what the reader
+	// relies on is that everything below the slashed prefix is this
+	// installation's, and that nothing of it is missing.
+	t.Run("a prefix listed without its slash holds everything below it", func(t *testing.T) {
+		store, h := objects(t)
+		ctx := context.Background()
+
+		prefix, err := domain.AttestationPrefix("demo", "inst_X")
+		require.NoError(t, err)
+		own := []string{prefix + "/op_01.json", prefix + "/op_01.json.minisig"}
+		for _, key := range append([]string{
+			"attestations/demo/inst_X2/op_01.json", "attestations/op_01.json",
+		}, own...) {
+			require.NoError(t, store.PutObject(ctx, h.Ref, key, []byte("{}")))
+		}
+
+		keys, err := store.ObjectKeys(ctx, h.Ref, prefix)
+		require.NoError(t, err)
+		var below []string
+		for _, key := range keys {
+			require.True(t, strings.HasPrefix(key, prefix),
+				"%q was listed under %q", key, prefix)
+			if strings.HasPrefix(key, prefix+"/") {
+				below = append(below, key)
+			}
+		}
+		assert.ElementsMatch(t, own, below)
 	})
 }
 

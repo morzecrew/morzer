@@ -110,16 +110,24 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 	m.family("morzer_manager_info", "The manager binary that wrote this file, as labels; always 1.").
 		sample(1, "version", d.ManagerVersion.String())
 
+	// One read of the journal for every family drawn from it: the file is
+	// never compacted, and this runs every minute where its timer is
+	// installed (#573).
+	records, journalErr := d.State.Operations(ctx, ports.Filter{})
+	if journalErr != nil {
+		records = nil
+	}
+
 	if currentErr == nil && !current.IsZero() {
-		d.runtimeMetrics(ctx, m, inst, current)
+		d.runtimeMetrics(ctx, m, inst, current, records)
 	}
 
 	m.family("morzer_stopped", "1 while the product is stopped by `morzer stop`.").
 		sample(boolValue(inst.Stopped != nil))
 
-	if unfinished, err := d.State.UnfinishedOperations(ctx); err == nil {
+	if journalErr == nil {
 		attention := 0
-		for _, rec := range unfinished {
+		for _, rec := range records {
 			if rec.Status.NeedsAttention() {
 				attention++
 			}
@@ -127,9 +135,8 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 		m.family("morzer_operations_needing_attention",
 			"Operations flagged for a human; `morzer status --clear-intervention` acknowledges one.").
 			sample(float64(attention))
+		lastOperationMetrics(m, records)
 	}
-
-	d.lastOperationMetrics(ctx, m)
 
 	if d.Backup != nil {
 		if backups, err := d.Backup.List(ctx); err == nil && len(backups) > 0 {
@@ -147,7 +154,12 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 
 // runtimeMetrics adds the runtime's families, or none when there is nothing to
 // ask about, and `morzer_runtime_up 0` when it could not answer (decision 9).
-func (d *Deps) runtimeMetrics(ctx context.Context, m *exposition, inst domain.Installation, current domain.ReleaseRecord) {
+//
+// records is the journal, nil when it could not be read.
+func (d *Deps) runtimeMetrics(
+	ctx context.Context, m *exposition, inst domain.Installation, current domain.ReleaseRecord,
+	records []domain.OperationRecord,
+) {
 	if d.Runtime == nil {
 		return
 	}
@@ -157,7 +169,7 @@ func (d *Deps) runtimeMetrics(ctx context.Context, m *exposition, inst domain.In
 		return
 	}
 	// Nothing applied yet: the runtime has no project to describe.
-	if d.neverApplied(ctx) {
+	if neverAppliedIn(records) {
 		return
 	}
 	read := d.readRuntime(ctx, inst, rel)
@@ -215,11 +227,7 @@ func completedJob(s ports.ServiceState, configured []string) bool {
 
 // lastOperationMetrics adds, for each operation type the journal holds, the
 // newest record that finished: when, and whether it succeeded.
-func (d *Deps) lastOperationMetrics(ctx context.Context, m *exposition) {
-	records, err := d.State.Operations(ctx, ports.Filter{})
-	if err != nil {
-		return
-	}
+func lastOperationMetrics(m *exposition, records []domain.OperationRecord) {
 	at := m.family("morzer_last_operation_timestamp_seconds", "When the newest finished operation of the type ended.")
 	ok := m.family("morzer_last_operation_success",
 		"1 when that operation succeeded; a compensated or interrupted one is 0.")

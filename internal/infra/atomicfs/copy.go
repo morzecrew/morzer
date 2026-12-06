@@ -36,6 +36,10 @@ func randomSuffix() string {
 // Without them, a bundle can exhaust the disk or the inode table before
 // anything validates it.
 type ExtractLimits struct {
+	// MaxEntries bounds the entries an archive holds and, apart from
+	// them, the files and directories extraction makes. A directory
+	// counts once, whether the archive lists it or only implies it as an
+	// entry's parent (#577), as CopyTree counts a tree's.
 	MaxEntries   int
 	MaxTotalSize int64
 	MaxFileSize  int64

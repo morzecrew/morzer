@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -198,7 +199,7 @@ func TestABackupOfARealDatabaseCanBeRestored(t *testing.T) {
 
 	// The dump is there, and it is not readable. This is the whole claim:
 	// a backup that leaves the machine carries no data with it.
-	stored, err := os.ReadFile(filepath.Join(ref.Path, "database.sql.age"))
+	stored, err := os.ReadFile(filepath.Join(ref.Path, "database.sql.zst.age"))
 	require.NoError(t, err, "the encrypted dump is not where the manifest says")
 	assert.NotContains(t, string(stored), "katherine",
 		"the stored dump is readable, so anyone who finds the file has the data")
@@ -231,7 +232,7 @@ func TestABackupOfARealDatabaseCanBeRestored(t *testing.T) {
 
 	var recorded ports.ComponentRecord
 	for _, c := range manifest.Components {
-		if c.Path == "database.sql.age" {
+		if c.Path == "database.sql.zst.age" {
 			recorded = c
 		}
 	}
@@ -275,7 +276,7 @@ func TestARestoreIsRefusedWhenTheBackupIsCorrupt(t *testing.T) {
 	require.NoError(t, err)
 
 	// A single flipped byte, which is what bit rot looks like.
-	dumpPath := filepath.Join(ref.Path, "database.sql.age")
+	dumpPath := filepath.Join(ref.Path, "database.sql.zst.age")
 	data, err := os.ReadFile(dumpPath)
 	require.NoError(t, err)
 	data[len(data)/2] ^= 0x20
@@ -491,6 +492,49 @@ func TestASchemaOneBackupStillRestores(t *testing.T) {
 	assert.Equal(t, "3", pg.rowCount(t))
 }
 
+// TestASchemaFourBackupStillRestores is RFC 0081's compatibility rule against
+// a real database: a backup taken before components were compressed, each
+// encrypted as it was written and named `.age`, restores through the same
+// Restore.
+func TestASchemaFourBackupStillRestores(t *testing.T) {
+	pg := startPostgres(t)
+	root := t.TempDir()
+	rel := pgRelease(t, pg.container.Name)
+	engine, identity := pgEngine(t, rel, root)
+	ctx := context.Background()
+
+	ref, err := engine.Create(ctx, ports.Scope{Reason: "manual"}, nil)
+	require.NoError(t, err)
+
+	downgradeToSchemaFour(t, ref.Path, identity, recipientOf(t, identity))
+	manifest, err := engine.Inspect(ctx, ref)
+	require.NoError(t, err)
+	require.Equal(t, 4, manifest.SchemaVersion)
+	require.Equal(t, ports.CompressionNone, recordAt(t, manifest, "database.sql.age").Compression)
+
+	pg.sql(t, `DELETE FROM customers;`)
+	require.Equal(t, "0", pg.rowCount(t))
+
+	require.NoError(t, engine.Restore(ctx, ref, ports.RestoreOptions{
+		TargetInstallationID: "inst-postgres-fixture",
+	}), "a backup taken before compression could not be restored")
+
+	assert.Equal(t, "3", pg.rowCount(t))
+}
+
+// recipientOf is the public key of the age identity at path.
+func recipientOf(t *testing.T, path string) string {
+	t.Helper()
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	identities, err := age.ParseIdentities(f)
+	require.NoError(t, err)
+	x25519, ok := identities[0].(*age.X25519Identity)
+	require.True(t, ok, "the identity at %s is not an X25519 one", path)
+	return x25519.Recipient().String()
+}
+
 // downgradeToSchemaOne decrypts a backup in place and rewrites its manifest,
 // producing exactly what the previous manager wrote.
 func downgradeToSchemaOne(
@@ -503,17 +547,11 @@ func downgradeToSchemaOne(
 
 	components := make([]ports.ComponentRecord, 0, len(manifest.Components))
 	for _, c := range manifest.Components {
-		sealed, openErr := os.Open(filepath.Join(dir, c.Path))
-		require.NoError(t, openErr)
 
-		plainName := strings.TrimSuffix(c.Path, ".age")
-		out, createErr := os.OpenFile(filepath.Join(dir, plainName),
-			os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-		require.NoError(t, createErr)
-
-		require.NoError(t, agecrypt.Decrypt(out, sealed, identity))
-		require.NoError(t, out.Close())
-		require.NoError(t, sealed.Close())
+		plainName := strings.TrimSuffix(strings.TrimSuffix(c.Path, agecrypt.Extension),
+			hookbackup.CompressedExtension)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, plainName),
+			openComponent(t, dir, c, identity), 0o600))
 		require.NoError(t, os.Remove(filepath.Join(dir, c.Path)))
 
 		sum, digestErr := atomicfs.DigestFile(filepath.Join(dir, plainName))

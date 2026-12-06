@@ -108,6 +108,16 @@ The backup and restore hooks are told about the backup too:
 | `<PRODUCT>_BACKUP_REASON` | `backup` | Why it was taken: what `backup --reason` said, `manual` unless it said otherwise, or `pre-update` and `pre-remove` for the backups `update` and `remove` take. |
 | `<PRODUCT>_BACKUP_RELEASE_VERSION` | `restore` | The version of the release that took the backup. |
 
+An installation `init --product` named other than its release is told these
+under its own name as well, with the same values: `OTHER_BACKUP_ID` beside
+`DEMO_BACKUP_ID` for a `demo` release installed as `other`. Managers to 0.22.0
+set them under the installation's name alone, so a hook written then may read
+them there. **The installation's names are deprecated:** read the release's.
+0.23 keeps them, and a release from 0.24.0 on may drop them. Where one of them
+is a name this page already gives a meaning, that meaning stands: a release
+`demo-backup` installed as `demo` is told its own version in
+`DEMO_BACKUP_RELEASE_VERSION`, not the backup's.
+
 The restore hook runs only for a restore that includes `database` or `files`,
 so `restore --component volumes` puts back the volumes without it. A hook that
 can restore its database and its files apart reads `BACKUP_COMPONENTS` to tell
@@ -305,6 +315,15 @@ On expiry the manager sends `SIGTERM` to the **process group**, then `SIGKILL`.
 The group, not the process: a hook that is a shell script has almost certainly
 started children, and signalling only the shell leaves them running against a
 database the manager is about to declare untouched.
+
+## Memory
+
+Where systemd runs the manager as a system service, a hook inherits the
+manager's `OOMScoreAdjust=-500`, the same score dockerd runs with. When the
+out-of-memory killer chooses, that score takes half of the machine's memory and
+swap off the hook's weight. So the killer takes a container first, unless the
+hook uses that much more memory than the container does. A hook that can grow
+large should keep its work inside a container.
 
 ## A complete example
 

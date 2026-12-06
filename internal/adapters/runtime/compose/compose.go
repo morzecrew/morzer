@@ -365,7 +365,10 @@ func serviceNames(raw string) ([]string, error) {
 // Naming the services is what reaches a one-shot behind a profile: `compose
 // config` leaves out a service whose profile is not active, and includes it
 // when it is named, the same way `compose run` starts it. `--profile '*'`
-// would reach it too, but only on Compose releases that accept the wildcard.
+// would reach it too, and answer differently: it keeps a dependency named
+// `required: false`, which the run does not start, and passes a closure that
+// reaches another inactive profile, which the run refuses. Measured with
+// Compose 5.7.1 (#575).
 func (r *Runtime) ServiceImages(ctx context.Context, cfg ports.RuntimeConfig, services ...string) (map[string]string, error) {
 	argv := append(r.args(cfg, "config", "--format", "json"), services...)
 	cmd := r.command(cfg, 60*time.Second, argv...)
@@ -563,7 +566,10 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	// A forced re-create of the whole project replaces every container
 	// already. One of named services does not re-create what they depend on.
 	if !force || len(services) > 0 {
-		if err := r.recreateLostImageMounts(ctx, cfg, services, ""); err != nil {
+		// `config` of named services is them and what they depend on,
+		// under the profiles `up` enables for them.
+		scope := func() ([]string, error) { return r.configServices(ctx, cfg, services...) }
+		if err := r.recreateLostImageMounts(ctx, cfg, scope, ""); err != nil {
 			return err
 		}
 	}
@@ -738,9 +744,23 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	argv = append(argv, service)
 	argv = append(argv, opts.Argv...)
 
+	// What the run starts, as `compose config <service>` resolves it, asked
+	// once for the image mounts and the cleanup both (#575). Only an answer is
+	// kept: a read that failed is asked again rather than failing both.
+	var reached []string
+	read := false
+	closure := func() ([]string, error) {
+		if read {
+			return reached, nil
+		}
+		names, err := r.configServices(ctx, cfg, service)
+		reached, read = names, err == nil
+		return names, err
+	}
+
 	// What the run starts first needs its image mounts, as `up` does: a
 	// migration runs before start-services.
-	if err := r.recreateLostImageMounts(ctx, cfg, []string{service}, service); err != nil {
+	if err := r.recreateLostImageMounts(ctx, cfg, closure, service); err != nil {
 		return ports.ExitResult{}, err
 	}
 
@@ -753,8 +773,12 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	// fail the run. Measured with Compose 5.5.1.
 	cmd.Env = append(cmd.Env, "COMPOSE_PROGRESS=quiet")
 	res, err := r.runner.Run(ctx, cmd)
-	if opts.Remove {
-		r.removeCompletedOnDemand(ctx, cfg, service)
+	// A run of a service the configuration starts starts nothing else: Compose
+	// refuses a configuration where such a service needs one it does not
+	// start, and leaves out one it names `required: false`. Measured with
+	// Compose 5.7.1.
+	if opts.Remove && !slices.Contains(opts.Started, service) {
+		r.removeCompletedOnDemand(ctx, cfg, service, closure, opts.Started)
 	}
 	out := ports.ExitResult{
 		ExitCode: res.ExitCode,
@@ -784,44 +808,37 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 // jobs behind a profile left each of them exited, and `status` drew a healthy
 // deployment with a row of failures.
 //
-// Only the run's own dependencies, as `compose config <service>` resolves its
-// `depends_on` closure, less the services the configuration starts, and only a
-// container that exited 0. Anything else is not this run's: during an update a
-// migration runs against the new release's configuration, and an old release's
-// service it no longer defines must survive for a compensation to use. A
-// failed job stays for `docker compose logs`, and a service `up` starts is
-// left as `up` would leave it. By container name, since `compose rm` does not
-// reach a service whose profile is inactive. Best effort: the run has
-// happened, and its result is the caller's answer.
-func (r *Runtime) removeCompletedOnDemand(ctx context.Context, cfg ports.RuntimeConfig, service string) {
+// Only the run's own dependencies, its closure as `compose config <service>`
+// resolves it, less the services the configuration starts, started when the
+// caller knows them, and only a container that exited 0. Anything else is not
+// this run's: during an update a migration runs against the new release's
+// configuration, and an old release's service it no longer defines must
+// survive for a compensation to use. A failed job stays for `docker compose
+// logs`, and a service `up` starts is left as `up` would leave it. By
+// container name, since `compose rm` does not reach a service whose profile is
+// inactive. Best effort: the run has happened, and its result is the caller's
+// answer.
+func (r *Runtime) removeCompletedOnDemand(
+	ctx context.Context, cfg ports.RuntimeConfig, service string, closure func() ([]string, error), started []string,
+) {
 	log := logging.FromContext(ctx)
-	services := func(named ...string) ([]string, bool) {
-		cmd := r.command(cfg, 60*time.Second, append(r.args(cfg, "config", "--format", "json"), named...)...)
-		cmd.OnLine = nil
-		res, err := r.runner.Run(ctx, cmd)
-		if err == nil {
-			var names []string
-			if names, err = serviceNames(res.Stdout); err == nil {
-				return names, true
-			}
-		}
+	names, err := closure()
+	if err != nil {
 		log.Warn("cannot read the configuration's services", "error", err)
-		return nil, false
-	}
-	started, ok := services()
-	if !ok {
 		return
 	}
-	closure, ok := services(service)
-	if !ok {
+	// Cloned: the closure's answer is shared with the image mounts' check.
+	jobs := slices.DeleteFunc(slices.Clone(names), func(s string) bool { return s == service })
+	if len(jobs) == 0 {
 		return
 	}
-	var jobs []string
-	for _, name := range closure {
-		if name != service && !slices.Contains(started, name) {
-			jobs = append(jobs, name)
+	if len(started) == 0 {
+		if started, err = r.configServices(ctx, cfg); err != nil {
+			log.Warn("cannot read the configuration's services", "error", err)
+			return
 		}
 	}
+	jobs = slices.DeleteFunc(jobs, func(s string) bool { return slices.Contains(started, s) })
 	if len(jobs) == 0 {
 		return
 	}
@@ -856,6 +873,19 @@ func (r *Runtime) removeCompletedOnDemand(ctx context.Context, cfg ports.Runtime
 	if _, err := r.runner.Run(ctx, rm); err != nil {
 		log.Warn("cannot remove the completed containers a one-shot left", "containers", done, "error", err)
 	}
+}
+
+// configServices is the services `compose config` resolves for those named:
+// them and what they depend on, under the profiles naming them enables, or,
+// named none, every service the configuration starts.
+func (r *Runtime) configServices(ctx context.Context, cfg ports.RuntimeConfig, named ...string) ([]string, error) {
+	cmd := r.command(cfg, 60*time.Second, append(r.args(cfg, "config", "--format", "json"), named...)...)
+	cmd.OnLine = nil
+	res, err := r.runner.Run(ctx, cmd)
+	if err != nil {
+		return nil, err
+	}
+	return serviceNames(res.Stdout)
 }
 
 func (r *Runtime) Exec(ctx context.Context, cfg ports.RuntimeConfig, service string, argv []string) (ports.ExitResult, error) {

@@ -111,6 +111,8 @@ asserted by *which* refusal fires — not merely that something failed.
 | A rollback with no previous release is refused rather than guessed at | `TestRollbackWithNothingToRollBackTo` |
 | A second operation cannot run against one installation, and is told who holds the lock | `TestTheRefusalNamesWhoHoldsItAndForHowLong` |
 | A lock record left by a killed process is not reported as a live holder | `TestAStaleRecordIsNotReportedAsAHolder` |
+| A facts run whose process was killed with SIGKILL is recorded as interrupted by the next operation that takes the lock, and holds nothing back | `TestATaskKilledMidRunIsInterruptedWhenTheLockIsNextTaken` |
+| A running task is left alone while its process may still be alive, and so is an operator's task, whose container may outlive it, and any operation that is not a task | `TestARunningTaskWhoseHolderMayBeAliveStillRefuses`, `TestAnOperatorsTaskIsNotInterruptedForItsKilledHolder`, `TestOnlyATaskIsInterruptedForItsKilledHolder` |
 | Removing the last recipient, or this machine's own, is refused | `TestReencryptForRefusesAnEmptyRecipientSet` |
 | An installation written by a newer manager is refused, not silently downgraded | `TestAnInstallationFromANewerManagerIsRefusedClearly` |
 
@@ -133,6 +135,7 @@ A backup that has never been restored is a hope. These run `pg_dump` and
 | A backup is never written in plaintext because the recipient list was unavailable | `TestEncryptingToNobodyIsRefused` |
 | An installation with no secret state backs up for the machine's key, and one whose state names nobody is refused | `TestAReleaseWithNoSecretsAndNoRecoveryKeyStillBacksUp` |
 | A backup taken before backups were encrypted still restores | `TestASchemaOneBackupStillRestores` |
+| A backup taken before components were compressed still restores | `TestASchemaFourBackupStillRestores` |
 | Retention never removes the only copy, whatever the policy says | `TestPruneNeverRemovesTheOnlyCopy` |
 | Retention keeps the reasons it was told to keep | `TestPruneKeepsTheReasonsItWasToldTo` |
 
@@ -176,6 +179,20 @@ is allowed to cost.
 | A backup with nothing in it is still a refusal | `TestABackupWithNoHookAndNoVolumesIsRefused` |
 | The manifest records what was captured, how, and what was not | `TestARealProjectsStorageIsRecordedAccurately` |
 | A backup holding volumes declares a schema an older manager refuses rather than half-restores | `TestAVolumeBackupDeclaresASchemaAnOlderManagerRefuses` |
+
+### Compressed backups
+
+Every component but the export is compressed before it is encrypted, and how
+large it is uncompressed is a figure in a manifest somebody else may have
+written.
+
+| Claim | Test |
+| --- | --- |
+| A compressed backup restores byte for byte: the hook's dump, every volume, the configuration | `TestEveryComponentARestoreStagesIsStoredCompressed` |
+| A component that inflates past its record is refused before it fills the disk, and nothing is restored | `TestAComponentThatInflatesPastItsRecordIsRefused` |
+| A component whose stream asks for a window over 64 MiB is refused before it is decoded | `TestAComponentAskingForAWindowOverTheCapIsRefused` |
+| A restore that will not fit is refused before it stages anything, naming both figures | `TestARestoreThatWillNotFitIsRefusedBeforeItStagesAnything` |
+| A backup from a newer manager is refused by version, by `restore` and by `backup verify` | `TestABackupFromANewerManagerIsRefusedByVersion` |
 
 ### Backups that leave the machine
 
@@ -234,6 +251,7 @@ arrive.
 | `doctor` works on a machine where every adapter is broken — the only kind anyone runs it on | `TestDoctorSurvivesEveryAdapterBeingBroken` |
 | An absent healthcheck reads as "no probe", not as "unhealthy" — against real Docker | `TestComposeStatusReportsRealHealth` |
 | A journal line half-written by a crash does not make `status` unusable | `TestACorruptFinalJournalLineIsDiscardedNotFatal` |
+| Reading the journal takes memory for its operations, not for every line they wrote | `TestReadingTheJournalCostsItsOperationsNotItsLines` |
 | An operation flagged for a human blocks `apply` until it is cleared | `TestAnUnfinishedOperationBlocksANewOne` |
 | A crash mid-operation leaves a journal `--resume` continues from | `TestResumeStartsFromTheStepThatDidNotFinish` |
 | Every waiter behind the port waits until the context expires rather than giving up early — the fake included | `TestHealthWaiterContract_Fake` |

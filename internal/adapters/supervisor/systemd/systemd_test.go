@@ -1626,3 +1626,49 @@ func TestTheFleetTimerRunsOnAnIntervalInPlaceOfItsCalendar(t *testing.T) {
 		t.Errorf("the fleet timer with no interval left its calendar:\n%s", got)
 	}
 }
+
+// TestTheUnitsThatRunOperationsAreTheOOMKillersLastChoice. A manager killed
+// with SIGKILL leaves the operation it was running unfinished, and on a small
+// host it was the OOM killer's likeliest victim, beside a dockerd at -500 (#574).
+// The units that run an operation set -500 in the system's manager; doctor and
+// metrics only read, and a user's manager cannot lower a score, so neither sets
+// one.
+func TestTheUnitsThatRunOperationsAreTheOOMKillersLastChoice(t *testing.T) {
+	params := ports.UnitParams{
+		Product: "demo", ManagerPath: "/usr/local/bin/morzer",
+		UpdateTimer: true, FleetTimer: true, SyncTimer: true, DoctorTimer: true,
+		MetricsDir: "/var/lib/metrics", EngineUnit: "docker.service",
+	}
+	operations := map[string]bool{
+		"demo.service": true, "demo-backup.service": true, "demo-update.service": true,
+		"demo-fleet.service": true, "demo-sync.service": true,
+	}
+
+	units, err := systemd.New(fakes.NewScripted()).Units(params)
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	for _, u := range units {
+		set := strings.Contains(string(u.Contents), "OOMScoreAdjust=")
+		switch {
+		case operations[u.Name] && !strings.Contains(string(u.Contents), "\nOOMScoreAdjust=-500\n"):
+			t.Errorf("%s runs operations and is not protected:\n%s", u.Name, u.Contents)
+		case !operations[u.Name] && set:
+			t.Errorf("%s runs no operation and sets a score:\n%s", u.Name, u.Contents)
+		}
+		delete(operations, u.Name)
+	}
+	if len(operations) > 0 {
+		t.Errorf("rendered none of %v", operations)
+	}
+
+	user, err := systemd.New(fakes.NewScripted(), systemd.WithUserScope(t.TempDir())).Units(params)
+	if err != nil {
+		t.Fatalf("Units: %v", err)
+	}
+	for _, u := range user {
+		if strings.Contains(string(u.Contents), "OOMScoreAdjust=") {
+			t.Errorf("%s asks a user's manager for a score it cannot set:\n%s", u.Name, u.Contents)
+		}
+	}
+}

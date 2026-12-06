@@ -25,7 +25,9 @@ grant; for the URL grammar and the credential document, see
   fleet/<product>/<installation-id>/status.json.minisig
   fleet/<product>/<installation-id>/facts.age
   fleet/<product>/<installation-id>/facts.age.minisig
-  attestations/<operation-id>.json
+  attestations/<product>/<installation-id>/<operation-id>.json
+  attestations/<product>/<installation-id>/<operation-id>.json.minisig
+  attestations/<operation-id>.json            a manager of 0.22.0 or older pushed it
   attestations/<operation-id>.json.minisig
 ```
 
@@ -36,11 +38,12 @@ schemes.
 
 | Kind | Keys | What it is |
 | --- | --- | --- |
-| Backups | `backups/<product>/<installation-id>/<backup-id>/` | `backup.json` in plaintext, and the component files it names, [each encrypted](../operating/backups.md#everything-in-a-backup-is-encrypted-except-its-manifest). `backup.json` is written last and deleted first. |
+| Backups | `backups/<product>/<installation-id>/<backup-id>/` | `backup.json` in plaintext, and the component files it names, [each encrypted](../operating/backups.md#everything-in-a-backup-is-encrypted-except-its-manifest), and all but the export compressed first. `backup.json` is written last and deleted first. |
 | Older backups | `<backup-id>/`, at the root | The same, where a manager older than 0.20.0 wrote it. Still read and pruned, and never moved; see [several installations on one target](backup-targets.md#several-installations-on-one-target). |
 | Desired state | `state/<product>/<installation-id>/` | One [document](desired-state.md#on-the-target) per serial, and its signature. |
 | Fleet row and facts | `fleet/<product>/<installation-id>/` | The installation's [row](fleet.md#publishing), and its [facts](desired-state.md#facts) when it has some, each with its signature. |
-| Attestations | `attestations/` | One [statement](attestations.md#getting-them-off-the-machine) per operation, and its signature. Not per installation: every installation on the target writes into this one prefix. |
+| Attestations | `attestations/<product>/<installation-id>/` | One [statement](attestations.md#getting-them-off-the-machine) per operation, and its signature. |
+| Older attestations | `attestations/<operation-id>.json`, directly below `attestations/` | The same, where a manager of 0.22.0 or older pushed it, whichever installation it was. Still read on a target not marked prefix-only, and never moved. |
 
 Backups, fleet rows and attestations go to each of the installation's backup
 targets. Desired state is on the target `sync.target` names, read with the
@@ -66,7 +69,8 @@ and `fleet ls`. It needs no installation of its own.
 | Desired state | lists and reads its own prefix | writes, lists, reads, deletes |
 | Fleet row | writes its own, after reading it back to check the order, best effort | lists `fleet/`, reads every row |
 | Facts | writes its own | reads one installation's, with `state facts` |
-| Attestations | writes, and lists `attestations/` | never touches them |
+| Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes) | never touches them |
+| Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds; never writes or deletes one. On a prefix-only target, none of that | never touches them |
 
 No command deletes a fleet row, facts or an attestation from a target. None
 reads an attestation back from one either: `attest verify` reads this
@@ -94,8 +98,8 @@ product.
 | `backup verify --remote` | `<own>`, the root | each `backup.json`, then every component of each backup it checks | nothing | nothing |
 | `backup target add` | `<own>`, and the root unless `--prefix-only` | each `backup.json` | nothing | nothing |
 | `backup target list`; `doctor`'s `backup.target-reachable` and `backup.target-freshness` | `<own>`, the root | each `backup.json` | nothing | nothing |
-| The statement each operation files | nothing | nothing | `attestations/<operation-id>.json`, then its `.minisig` | nothing |
-| `attest push`; `doctor`'s `backup.attestations-pushed`; the prune `retention.attestations` asks for, once there are more statements than it keeps | `attestations/` | nothing | `attest push`: the statements the target lacks | nothing |
+| The statement each operation files | nothing | nothing | `attestations/<product>/<installation-id>/<operation-id>.json`, then its `.minisig` | nothing |
+| `attest push`; `doctor`'s `backup.attestations-pushed`; the prune `retention.attestations` asks for, once there are more statements than it keeps | `attestations/`, or `attestations/<product>/<installation-id>` on a prefix-only target | nothing | `attest push`: the statements the target lacks, under the installation's prefix | nothing |
 | `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` | `facts.age` and its `.minisig` when it has facts, then `status.json` and its `.minisig` | nothing |
 | `sync now` and its timer | `state/<product>/<installation-id>/`, on `sync.target` | the newest complete pair, signature first | nothing | nothing |
 
@@ -135,7 +139,8 @@ backup it chooses it reads only `backup.json` and the `export` component.
 ## What prefix-only changes
 
 A target added with `backup target add --prefix-only` is recorded with
-`prefix_only: true`, and no backup reader on the machine lists its root. On a
+`prefix_only: true`, and no reader on the machine lists its root or
+`attestations/`. On a
 machine with no installation, `--prefix-only` beside `--target` does the same
 for one command. See
 [a credential limited to one installation](backup-targets.md#a-credential-limited-to-one-installation)
@@ -145,13 +150,18 @@ A root listing asks for every key under the root, recursively: every
 installation's backups, rows and documents included. It keeps the manifests
 one level down. A prefix-only target never pays for it.
 
-It changes nothing but where backups are read. Fleet rows, facts, attestations
-and desired state keep their keys, so the machine still writes
-`fleet/<product>/<installation-id>/` and `attestations/`, and lists
-`attestations/`. A credential limited to `<own>` backs up, lists, fetches,
-verifies and prunes. On that target, `fleet publish` reports the target as
-failed, each operation warns that its statement did not reach it, and `doctor`
-warns that it cannot tell whether attestations have.
+It changes where backups and attestations are read, and nothing else. For
+attestations, the machine lists `attestations/<product>/<installation-id>`
+there and never `attestations/`, so the statements a manager of 0.22.0 or
+older pushed flat to that target are not read. Those the machine still holds
+count as not pushed until `morzer attest push` copies them under its prefix,
+once. The flat copies stay, and no manager removes them; one whose statement
+the machine no longer holds is the only copy of that record.
+
+A credential limited to `<own>` backs up, lists, fetches, verifies and prunes.
+On that target, `fleet publish` reports the target as failed, each operation
+warns that its statement did not reach it, and `doctor` warns that it cannot
+tell whether attestations have.
 
 ## Example S3 policies
 
@@ -166,7 +176,10 @@ it. Each pattern below names the prefix itself for that reason.
 
 The `List` and `Backups` statements of the machine's policy are measured: a
 user holding exactly those on RustFS pushes, lists, verifies, fetches and
-removes its backups, and cannot list the root. Neither whole policy has been
+removes its backups, and cannot list the root. So are `List` and
+`Attestations`: a machine holding exactly those pushes each statement under its
+prefix, `attest push` and `doctor` read them there, and it can neither list
+`attestations/` nor write a statement outside its prefix. Neither whole policy has been
 measured as written against AWS. Read them as the grants each command's
 requests need, and try one against your store before you rely on it.
 
@@ -187,7 +200,7 @@ requests need, and try one against your store before you rely on it.
             "backups/demo/inst_01M72B61SSWFT54B6KTJC26YD0",
             "backups/demo/inst_01M72B61SSWFT54B6KTJC26YD0/*",
             "state/demo/inst_01M72B61SSWFT54B6KTJC26YD0",
-            "attestations"
+            "attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0"
           ]
         }
       }
@@ -214,13 +227,14 @@ requests need, and try one against your store before you rely on it.
       "Sid": "Attestations",
       "Effect": "Allow",
       "Action": "s3:PutObject",
-      "Resource": "arn:aws:s3:::acme-fleet/attestations/*"
+      "Resource": "arn:aws:s3:::acme-fleet/attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0/*"
     }
   ]
 }
 ```
 
-It lists nothing at the root, so add the target prefix-only:
+It lists nothing at the root or at `attestations/`, so add the target
+prefix-only:
 
 ```sh
 morzer backup target add s3://acme-fleet --credentials backup_s3 --prefix-only
@@ -230,7 +244,7 @@ morzer config set sync.credentials=backup_s3
 
 - **`List`** is every listing the machine makes: its backups prefix, the
   directory of each backup retention removes, its desired-state prefix, and
-  `attestations`.
+  its attestations prefix.
 - **`Backups`**: `s3:DeleteObject` is retention, and the clean-up of a push
   that failed. To withhold it, run `morzer backup --no-prune-remote` and let a
   lifecycle rule do retention, as
@@ -245,11 +259,10 @@ morzer config set sync.credentials=backup_s3
 - **`Fleet`**: `s3:GetObject` is the check that a newer row is not already
   there. Without it, the row is published anyway, and the report says the
   check did not happen.
-- **`Attestations`** cannot be narrowed to one installation. With it, the
-  machine can overwrite any installation's statement, and the `attestations`
-  listing shows it every statement's name. Without the listing, the statement
-  each operation files still goes, `attest push` and `doctor` cannot tell what
-  the target holds, and `retention.attestations` keeps every statement.
+- **`Attestations`** is the statement each operation files, and `attest
+  push`. Without the attestations prefix in `List`, the statements still go,
+  `attest push` and `doctor` cannot tell what the target holds, `doctor` names
+  the line to add, and `retention.attestations` keeps every statement.
 
 Before each backup operation, a push, a listing, a fetch, a verify or a
 removal, the `s3://` adapter checks that the bucket exists by listing one key

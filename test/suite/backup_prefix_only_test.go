@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"testing"
 	"time"
@@ -34,7 +35,8 @@ func scopedTarget(t *testing.T, h *harness, marked bool) (domain.Installation, *
 	inst := h.install()
 	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "memory:///backups", PrefixOnly: marked}}
 	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
-	fake.ListableUnder = filepath.Join("/backups", domain.BackupsPrefix, inst.Product, inst.ID)
+	own := path.Join("backups", domain.BackupsPrefix, inst.Product, inst.ID)
+	fake.ListablePrefixes = []string{own, own + "/*"}
 	return inst, fake
 }
 

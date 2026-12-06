@@ -43,11 +43,17 @@ func (h *harness) withAttestationTarget(t *testing.T) (inst domain.Installation,
 	return inst, offsite
 }
 
+// statementsDir is where a target holds the statements of the installation
+// h.install() writes: under its own prefix (RFC 0082 decision 1).
+func statementsDir(offsite string) string {
+	return filepath.Join(offsite, domain.AttestationsPrefix, "demo", "inst_01TESTINSTALLATION")
+}
+
 // pushedStatements lists what reached a target.
 func pushedStatements(t *testing.T, offsite string) []string {
 	t.Helper()
 
-	entries, err := os.ReadDir(filepath.Join(offsite, "attestations"))
+	entries, err := os.ReadDir(statementsDir(offsite))
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -159,7 +165,7 @@ func TestAStatementWhoseSignatureDidNotArriveIsPushedAgain(t *testing.T) {
 
 	// The interrupted push, reconstructed: the document arrived, the
 	// signature did not.
-	remote := filepath.Join(offsite, "attestations")
+	remote := statementsDir(offsite)
 	for _, name := range pushedStatements(t, offsite) {
 		if filepath.Ext(name) == ".minisig" {
 			require.NoError(t, os.Remove(filepath.Join(remote, name)))
@@ -372,7 +378,7 @@ func TestAttestationCountsAreOfStatementsAcrossTargets(t *testing.T) {
 	// A statement one target holds and the other lacks is not "only on this
 	// machine", and it is still one statement.
 	gone := pushedStatements(t, second)[0]
-	require.NoError(t, os.Remove(filepath.Join(second, "attestations", gone)))
+	require.NoError(t, os.Remove(filepath.Join(statementsDir(second), gone)))
 
 	partial, err := ops.Doctor(context.Background(), h.Deps)
 	require.NoError(t, err)

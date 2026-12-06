@@ -10,14 +10,15 @@ package state
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -650,20 +651,8 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 		return nil, err
 	}
 
-	latest := make(map[string]domain.OperationRecord, len(records))
-	order := make([]string, 0, len(records))
-	first := make(map[string]int, len(records))
+	out := records[:0]
 	for _, rec := range records {
-		if _, seen := latest[rec.ID]; !seen {
-			first[rec.ID] = len(order)
-			order = append(order, rec.ID)
-		}
-		latest[rec.ID] = rec
-	}
-
-	out := make([]domain.OperationRecord, 0, len(order))
-	for _, id := range order {
-		rec := latest[id]
 		if filter.ID != "" && rec.ID != filter.ID {
 			continue
 		}
@@ -682,16 +671,21 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 	// operation the engine runs writes its first record once it holds that
 	// lock, so for those the journal's order is the order the lock was taken.
 	// A record written whole after the fact, as `exec` and `self-update`
-	// write theirs, takes its place from that write instead.
+	// write theirs, takes its place from that write instead. readJournal
+	// keeps each operation where its first record was, so reversed and then
+	// sorted stably, the one that came later wins a tie.
+	slices.Reverse(out)
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].StartedAt.Equal(out[j].StartedAt.Time) {
-			return first[out[i].ID] > first[out[j].ID]
-		}
 		return out[i].StartedAt.After(out[j].StartedAt.Time)
 	})
 
 	if filter.Limit > 0 && len(out) > filter.Limit {
 		out = out[:filter.Limit]
+	}
+	// Filtered in place, so the space past the end holds the records left
+	// out. A shorter result is copied, or it would keep them all reachable.
+	if len(out) < len(records) {
+		out = append(make([]domain.OperationRecord, 0, len(out)), out...)
 	}
 	return out, nil
 }
@@ -721,12 +715,20 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 	return out, nil
 }
 
-// readJournal parses the JSONL file, tolerating a corrupt final line.
+// readJournal parses the JSONL file into the latest record of each operation,
+// in the order the operations first appear, tolerating a corrupt final line.
 //
 // A crash during the last append leaves a partial line. Discarding it is
 // correct: the operation it described is, by definition, one that did not
 // finish, and the record before it still tells the resume logic where things
 // stood.
+//
+// Reduced while reading, so the memory a read takes is bounded by the
+// operations the journal names rather than by its lines. An operation writes
+// about a dozen, one at each change of status, and the file is never
+// compacted; holding every line made each command cost more the longer the
+// machine had run (#573). Each line is a whole record, so the latest one that
+// parses is everything any reader is given.
 func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 	f, err := os.Open(s.paths.JournalFile())
 	if err != nil {
@@ -744,6 +746,7 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 	// skipped like any other unreadable record, and reading continues.
 	var (
 		records []domain.OperationRecord
+		at      = map[string]int{} // an ID's index in records
 		r       = bufio.NewReaderSize(f, 64*1024)
 		buf     []byte
 		tooLong bool
@@ -765,11 +768,16 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 		}
 
 		if !tooLong {
-			line := strings.TrimSpace(string(buf))
-			if line != "" {
+			// Decoded from buf itself: Unmarshal copies what it keeps.
+			if line := bytes.TrimSpace(buf); len(line) > 0 {
 				var rec domain.OperationRecord
-				if jsonErr := json.Unmarshal([]byte(line), &rec); jsonErr == nil {
-					records = append(records, rec)
+				if jsonErr := json.Unmarshal(line, &rec); jsonErr == nil {
+					if i, seen := at[rec.ID]; seen {
+						records[i] = rec
+					} else {
+						at[rec.ID] = len(records)
+						records = append(records, rec)
+					}
 				}
 				// Skip rather than fail: one unreadable record
 				// must not make `status` and `doctor` unusable,

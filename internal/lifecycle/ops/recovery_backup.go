@@ -340,6 +340,18 @@ func readExportComponent(
 				"one that is not did not come from this manager")
 	}
 
+	// Nor compressed (RFC 0081 decision 6): every other component is, the
+	// export never is, and this reader decrypts into memory with no bound for
+	// what a stream would inflate to. One that says so did not come from a
+	// manager.
+	if record.Compression != ports.CompressionNone {
+		return domain.InstallationExport{}, domain.BackupError(domain.ErrValidation,
+			"the installation export in backup %s says it is compressed as %q", m.ID,
+			record.Compression).
+			WithHint("a manager never compresses an export, so this one did not come " +
+				"from one; do not import identity from it")
+	}
+
 	var plain bytes.Buffer
 	if err := agecrypt.Decrypt(&plain, in, identityFile); err != nil {
 		return domain.InstallationExport{}, domain.BackupError(err,

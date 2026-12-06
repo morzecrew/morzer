@@ -99,6 +99,11 @@ It is append-only and the ids are ULIDs — lexicographically sortable and
 timestamp-prefixed — so reading the file in order is reading the history in
 order.
 
+Each line is the whole record, so an operation's last line is its state. A
+command that reads the journal keeps only that one per operation, so the memory
+it takes follows how many operations the machine has run, not the dozen or so
+lines each of them wrote.
+
 ## Reuse rather than duplication
 
 `update` is four steps of its own followed by `apply`'s eleven:

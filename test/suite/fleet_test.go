@@ -881,12 +881,16 @@ func TestAnotherInstallationsRowAtThisKeyIsAProblem(t *testing.T) {
 // A double rather than a filesystem trick: `os.Open` succeeds on a directory
 // and `chmod 000` does nothing under root, so both of the obvious ways to make
 // the journal unreadable pass for the wrong reason on some machine. This fails
-// exactly the call under test and leaves every other read working, which is
-// also the real shape of the fault -- installation state is readable, the
-// journal is not.
+// every read of the journal and leaves every other read working, which is also
+// the real shape of the fault -- installation state is readable, the journal
+// is not.
 type failingJournalStore struct {
 	ports.StateStore
 	err error
+}
+
+func (s failingJournalStore) Operations(context.Context, ports.Filter) ([]domain.OperationRecord, error) {
+	return nil, s.err
 }
 
 func (s failingJournalStore) UnfinishedOperations(context.Context) ([]domain.OperationRecord, error) {

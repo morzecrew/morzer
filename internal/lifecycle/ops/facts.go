@@ -326,6 +326,11 @@ func (d *Deps) runFactsTask(ctx context.Context, task, recipient string, timeout
 		// The caller says so, once.
 	case !out.started && d.stoppedNow(ctx):
 		out.gaveWay = true
+	case errors.Is(err, errUnfinishedOperation):
+		// The class says the machine needs a person; which operation is
+		// in the record and in `morzer status`, not on a fleet screen.
+		out.problem = "an unfinished operation held the facts task back"
+		out.hint = "`morzer status` names the operation and what to do about it"
 	case ran && run.ExitCode != 0:
 		out.problem = fmt.Sprintf("the facts task exited %d", run.ExitCode)
 		out.hint = fmt.Sprintf("`morzer task run %s --output` shows what it printed", task)
