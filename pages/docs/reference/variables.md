@@ -40,6 +40,8 @@ variable that is not here resolves to its `:-` fallback or to empty.
 | `<PRODUCT>_VERSION` | The release version. |
 | `<PRODUCT>_PROFILE` | The active deployment profiles, comma-joined in layering order: one name for one, empty for none. |
 | `<PRODUCT>_DOMAIN` | The canonical domain. **Absent** when the installation has none, so carry a `:-` fallback. |
+| `<PRODUCT>_PLATFORM` | The host's platform: `linux` or `darwin`, the words `requirements.platforms` uses. Needs [0.24.0](#where-the-release-runs). |
+| `<PRODUCT>_ARCHITECTURE` | The host's architecture: `amd64` or `arm64`, the words `requirements.architectures` uses. Needs [0.24.0](#where-the-release-runs). |
 
 Three families take their names from your release:
 
@@ -119,7 +121,7 @@ available:
 
 | Field | Holds |
 | --- | --- |
-| `.Installation` | `.ID`, `.Product`, `.Profile`, `.Profiles`, `.Domains`, `.Domain` (the first), `.URL`. Its profile fields are the recorded selection, which a one-run `--profile` does not change. |
+| `.Installation` | `.ID`, `.Product`, `.Profile`, `.Profiles`, `.Domains`, `.Domain` (the first), `.URL`, `.Runtime`. Its profile fields are the recorded selection, which a one-run `--profile` does not change. `.Runtime` is the runtime it runs under, which `init` fixes. |
 | `.Release` | `.Name`, `.Version`, `.Digest`, `.Root`, `.Vendor`. |
 | `.Profile` | The active profile, as a string, empty for none. With several selected it fails the render: use `.Profiles`. |
 | `.Profiles` | The active profiles, a list in layering order, empty for none. |
@@ -127,6 +129,7 @@ available:
 | `.Secrets` | Secret name → the **path** of its rendered file. Never a value. |
 | `.Domains` | Every configured domain, first one canonical. |
 | `.Parameters` | Every declared [parameter](parameters.md), holding the operator's value or the release's default. |
+| `.Host` | `.Platform`, `linux` or `darwin`, and `.Architecture`, `amd64` or `arm64`: the machine the template renders on, and nothing that tells one machine from another. |
 
 ```yaml
 server:
@@ -263,6 +266,47 @@ A release whose configuration templates call any of the four needs
 loading the bundle, refuse one that declares less, naming the template and the
 function. An older manager does not have them, and would otherwise fail
 partway through `apply`.
+
+### Where the release runs
+
+A template can branch on the machine and the runtime, so one release can carry
+what differs between them:
+
+```gotemplate
+{{- if eq .Installation.Runtime "launchd" }}
+  "inbounds": [{"protocol": "tun", "settings": {"name": "utun9"}}],
+{{- else if eq .Host.Platform "linux" }}
+  "inbounds": [{"protocol": "tun", "settings": {"name": "xray0"}}],
+{{- end }}
+```
+
+| Name | Values |
+| --- | --- |
+| `.Host.Platform` | `linux` or `darwin` |
+| `.Host.Architecture` | `amd64` or `arm64` |
+| `.Installation.Runtime` | `compose` or `quadlet`; `compose` for an installation from before runtimes were recorded |
+
+A Compose file or a Quadlet unit reads the first two as
+`<PRODUCT>_PLATFORM` and `<PRODUCT>_ARCHITECTURE`. It does not get the runtime,
+because only one runtime reads a given file. A [hook](hooks.md) gets all three.
+A container gets none: on a Mac it is a Linux process in Docker Desktop's
+virtual machine, so the host's platform would be the wrong answer inside it.
+
+A release that reads any of them needs `compatibility.min_manager_version` of at
+least `0.24.0`, since an older manager does not set them:
+
+- A configuration template is checked when the bundle loads, so
+  `release verify`, `apply` and every manager from 0.24.0 refuse one that
+  declares less. The check finds `Host` and `Runtime` wherever the template
+  reads them, including after `with` or inside a `define`.
+- A runtime file is checked by `release verify`, `build`, `pack`, `push` and
+  `archive`. A file they cannot follow, such as an interpolated `include`, is
+  not checked, and they warn while the floor is not declared.
+
+A bundle that skips those commands reaches an older manager with the variable
+unset. In a Compose file, give it a fallback, `${DEMO_PLATFORM:-linux}`.
+systemd has no fallback form, so a Quadlet unit that reads either needs the
+floor.
 
 !!! danger "`.Secrets` holds paths, never values"
 
