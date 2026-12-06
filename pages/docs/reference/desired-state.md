@@ -654,8 +654,9 @@ clearing `sync.recipient` drops the facts it had; facts already on a target
 stay there until the next ones replace them.
 
 A run that fails keeps the previous facts, and the row's `facts_problem` says
-why, as a class: the task's exit status, output over the bound, a run that did
-not start, or facts it could not encrypt, sign or keep. Never what it printed.
+why, as a class: the task's exit status, output over the bound, an unfinished
+operation that held the run back, a run that did not start for another reason,
+or facts it could not encrypt, sign or keep. Never what it printed.
 The run is a task operation, journalled and attested like one, not sent to
 notify targets, and not what the row reports as the last operation.
 

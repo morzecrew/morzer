@@ -329,14 +329,16 @@ func (d *Deps) lockEveryInstallation(ctx context.Context, products []string, opI
 		return release, domain.Internal(nil, "this build cannot lock another installation")
 	}
 	for _, product := range products {
-		locker := d.LockerFor(d.Paths.For(product))
+		paths := d.Paths.For(product)
+		locker := d.LockerFor(paths)
 		for _, name := range []string{"deployment", outboxLock} {
+			var abandoned ports.LockOwner
 			rel, err := locker.Acquire(ctx, name, ports.LockOptions{Owner: ports.LockOwner{
 				PID:         os.Getpid(),
 				OperationID: opIDs[product],
 				Type:        string(domain.OpTypeManagerUpdate),
 				StartedAt:   domain.NewTime(started),
-			}})
+			}, Abandoned: &abandoned})
 			if err != nil {
 				release()
 				e := domain.AsError(err)
@@ -344,6 +346,9 @@ func (d *Deps) lockEveryInstallation(ctx context.Context, products []string, opI
 				return func() {}, e
 			}
 			held = append(held, rel)
+			if name == "deployment" && d.StateFor != nil {
+				d.interruptAbandonedTask(ctx, d.StateFor(paths), abandoned)
+			}
 		}
 	}
 	return release, nil

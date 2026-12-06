@@ -821,6 +821,7 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 		return fn(ctx)
 	}
 
+	var abandoned ports.LockOwner
 	release, err := d.Locker.Acquire(ctx, "deployment", ports.LockOptions{
 		Wait: opts.Wait,
 		Owner: ports.LockOwner{
@@ -829,6 +830,7 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 			Type:        string(opType),
 			StartedAt:   domain.NewTime(d.now()),
 		},
+		Abandoned: &abandoned,
 	})
 	if err != nil {
 		return err
@@ -838,6 +840,9 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 			logging.FromContext(ctx).Error("cannot release the deployment lock", "error", err)
 		}
 	}()
+	// First, whatever follows: taking the lock over replaced the only
+	// record of what its dead holder was running.
+	d.interruptAbandonedTask(ctx, d.State, abandoned)
 
 	// A user installation's command on a daemon not the user's own would
 	// change the system's installation of the same product (RFC 0023 row

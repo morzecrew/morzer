@@ -1505,12 +1505,21 @@ func (d *Deps) gateUnfinished(ctx context.Context, exclude string) error {
 	if err != nil {
 		return err
 	}
+	// A task the lock proves abandoned is journaled interrupted once the
+	// lock is taken (withLock), so it holds back nothing before then.
+	var gone ports.LockOwner
+	if owner, held, err := d.Locker.Owner(ctx, "deployment"); err == nil && !held {
+		gone = owner
+	}
 	others := make([]domain.OperationRecord, 0, len(unfinished))
 	for _, rec := range unfinished {
 		// Only a non-empty ID excludes: a corrupt record that
 		// unmarshalled without one must still block, not silently match
 		// the "nothing to exclude" sentinel.
 		if exclude != "" && rec.ID == exclude {
+			continue
+		}
+		if abandonedTask(rec, gone) {
 			continue
 		}
 		others = append(others, rec)
@@ -1522,7 +1531,75 @@ func (d *Deps) gateUnfinished(ctx context.Context, exclude string) error {
 	if res.Status != events.CheckFail {
 		return nil
 	}
-	return domain.Preflight(nil, "%s", res.Message).WithHint("%s", res.Remedy)
+	return domain.Preflight(errUnfinishedOperation, "%s", res.Message).WithHint("%s", res.Remedy)
+}
+
+// errUnfinishedOperation is the cause of gateUnfinished's refusal, for a caller
+// that names the refusal rather than repeating it: the facts task's class on
+// the fleet row (#574).
+var errUnfinishedOperation = errors.New("an operation is unfinished")
+
+// abandonedTask reports whether rec is the facts run left running by the
+// process the deployment lock proves gone: gone is the record that holder left,
+// zero when there is none.
+//
+// The facts run by name and nothing else. morzer neither resumes nor
+// compensates a task, and RFC 0035 decision 9 flags no failed task for a
+// person, but a task's container is the runtime's and outlives a manager killed
+// with SIGKILL: an operator's task, a restore or a reindex, may still be at work
+// with its manager gone, and its record holds the next operation back until a
+// person has looked. The facts run, which nobody is there to clear, only prints.
+// Every other kind, one this manager does not know and a record naming none
+// keep their --resume or their manual clear (#574).
+func abandonedTask(rec domain.OperationRecord, gone ports.LockOwner) bool {
+	return rec.Type == domain.OpTypeTask && rec.Flags["facts"] == "true" && rec.Status == domain.StatusRunning &&
+		gone.OperationID != "" && rec.ID == gone.OperationID
+}
+
+// interruptAbandonedTask journals as interrupted, in the installation state
+// names, the task the holder its deployment lock was taken over from left
+// running, and says so. Called with the lock held, so nothing else writes the
+// record meanwhile; gone is that holder's record, zero when the lock was not
+// taken over from a dead one.
+func (d *Deps) interruptAbandonedTask(ctx context.Context, state ports.StateStore, gone ports.LockOwner) {
+	if gone.OperationID == "" {
+		return
+	}
+	recs, err := state.Operations(ctx, ports.Filter{ID: gone.OperationID})
+	if err != nil {
+		// Said, since taking the lock spent the holder's record: no later
+		// command finds it again.
+		d.warnf("operation %s was left running by process %d, which is gone, "+
+			"and its record could not be read: %s", gone.OperationID, gone.PID, domain.AsError(err).Message)
+		return
+	}
+	if len(recs) == 0 || !abandonedTask(recs[0], gone) {
+		return
+	}
+	rec, now := recs[0], d.now()
+	step := ""
+	rec.Steps = slices.Clone(rec.Steps)
+	for i := range rec.Steps {
+		if rec.Steps[i].Status == domain.StepRunning {
+			rec.Steps[i].Status, step = domain.StepInterrupted, rec.Steps[i].ID
+		}
+	}
+	rec.Status = domain.StatusInterrupted
+	rec.FinishedAt = domain.NewTime(now)
+	ended := domain.Interrupted("the process running it, pid %d, ended before it finished", gone.PID)
+	if step != "" {
+		ended = domain.Interrupted("the process running it, pid %d, ended during step %q", gone.PID, step)
+	}
+	rec.Error = ended.WithOp(rec.ID, step)
+	rec.Flags = maps.Clone(rec.Flags) // never nil: it says facts
+	rec.Flags["abandoned_at"] = now.UTC().Format(time.RFC3339)
+	if err := state.AppendOperation(ctx, rec); err != nil {
+		d.warnf("operation %s (task) was left running by process %d, which is gone, "+
+			"and could not be journaled as interrupted: %s", rec.ID, gone.PID, domain.AsError(err).Message)
+		return
+	}
+	d.warnf("operation %s (task %s) was left running by process %d, which is gone; journaled it as interrupted",
+		rec.ID, rec.Flags["task"], gone.PID)
 }
 
 // excludeID names the record a resume is continuing, or nothing.

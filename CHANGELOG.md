@@ -133,6 +133,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parameter hid the values it left behind and the `config unset` that clears
   them.
 
+- The facts run killed mid-run, by the out-of-memory killer or by systemd after
+  a stop timed out, no longer holds back every later operation, its own refresh
+  before each fleet publish included, until someone clears it by hand. The next
+  operation that takes the deployment lock records it as `interrupted` and says
+  so, once the lock shows the process that ran it has exited: its PID is gone,
+  or a later process has it. A task an operator ran, whose container may outlive
+  the manager, and every other operation kind still need `--resume` or
+  `status --clear-intervention`. A fleet row whose facts an unfinished operation
+  held back says so in `facts_problem`. The system units that run operations set
+  `OOMScoreAdjust=-500`, dockerd's own score, from the next `apply` or `start`
+  (#574).
+
 - `state facts` reads a machine's facts again when they and its row disagree,
   up to three reads in all with at most 300 milliseconds of waiting, and
   refuses them only when every read finds them wrong. The machine writes its

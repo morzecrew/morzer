@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -39,6 +40,18 @@ func locker(t *testing.T) *lock.Locker {
 
 func owner(id string) ports.LockOwner {
 	return ports.LockOwner{OperationID: id, Type: "update"}
+}
+
+// deadPID is the PID of a process that has exited. A fixed number is not one:
+// PIDs run to /proc/sys/kernel/pid_max, 4194304 on a 64-bit Linux, so a
+// number like 999999 can belong to a live process.
+func deadPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
 }
 
 func TestALockIsExclusiveAndReleasable(t *testing.T) {
@@ -305,7 +318,7 @@ func TestAStaleRecordIsNotReportedAsAHolder(t *testing.T) {
 	}
 
 	// Put the record back, the way a killed process would have left it.
-	record := `{"pid":999999,"operation_id":"op-killed","type":"update"}`
+	record := fmt.Sprintf(`{"pid":%d,"operation_id":"op-killed","type":"update"}`, deadPID(t))
 	if err := os.WriteFile(filepath.Join(dir, "deployment.owner.json"),
 		[]byte(record), 0o640); err != nil {
 		t.Fatal(err)
@@ -639,5 +652,69 @@ func TestAGenuineHolderCarriesItsStartTime(t *testing.T) {
 	if got.PIDStart == 0 {
 		t.Error("the holder recorded no start time, so a recycled PID would " +
 			"still read as this operation")
+	}
+}
+
+// TestTheHolderALockIsTakenFromIsNamedOnlyWhenProvedGone. What a holder killed
+// with SIGKILL was running is what it left unfinished, and its record is the
+// only word on it, so taking the lock over hands that record back, and Owner
+// returns it beside held=false (#574). Only a record that proves its holder
+// exited counts: a PID no process has, or one a later process now wears. Every
+// doubt counts as alive, and a record naming no PID proves nothing.
+func TestTheHolderALockIsTakenFromIsNamedOnlyWhenProvedGone(t *testing.T) {
+	t.Parallel()
+
+	dead := deadPID(t)
+	for name, tc := range map[string]struct {
+		record string
+		gone   bool
+	}{
+		"a PID no process has":        {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task"}`, dead), true},
+		"a PID a later process wears": {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task","pid_start":1}`, os.Getpid()), true},
+		"a live PID":                  {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task"}`, os.Getpid()), false},
+		"a PID on another host":       {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task","host":"elsewhere.invalid"}`, dead), false},
+		"no PID":                      {`{"operation_id":"op-x","type":"task"}`, false},
+		"a record that does not read": {`{"pid":`, false},
+		"no record":                   {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join(t.TempDir(), "locks")
+			l := lock.New(dir)
+			ctx := context.Background()
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.record != "" {
+				if err := os.WriteFile(filepath.Join(dir, "deployment.owner.json"), []byte(tc.record), 0o640); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			reported, held, err := l.Owner(ctx, "deployment")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.gone && (held || reported.OperationID != "op-x") {
+				t.Errorf("Owner = %+v, held %v; want the gone holder's record, not held", reported, held)
+			}
+			if !tc.gone && !held && reported != (ports.LockOwner{}) {
+				t.Errorf("Owner returned %+v for a holder not proved gone", reported)
+			}
+
+			untouched := ports.LockOwner{OperationID: "untouched"}
+			abandoned := untouched
+			release, err := l.Acquire(ctx, "deployment", ports.LockOptions{Owner: owner("op-next"), Abandoned: &abandoned})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = release() }()
+			switch {
+			case tc.gone && abandoned.OperationID != "op-x":
+				t.Errorf("Abandoned = %+v; want the gone holder's record", abandoned)
+			case !tc.gone && abandoned != untouched:
+				t.Errorf("Abandoned = %+v for a holder not proved gone", abandoned)
+			}
+		})
 	}
 }
