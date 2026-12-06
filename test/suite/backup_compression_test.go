@@ -647,6 +647,22 @@ func (f *compressionFixture) listed(t *testing.T, ref ports.BackupRef) ports.Bac
 	return ports.BackupRef{}
 }
 
+// stagedByPart is what each part of a restore stages: the volumes' logical
+// sizes, and the hook's components', the export being staged by neither.
+func stagedByPart(m ports.BackupManifest) (volumes, hook int64) {
+	for _, c := range m.Components {
+		if c.Component == ports.ComponentExport || c.LogicalSize == nil {
+			continue
+		}
+		if c.Component == ports.ComponentVolumes {
+			volumes += *c.LogicalSize
+			continue
+		}
+		hook += *c.LogicalSize
+	}
+	return volumes, hook
+}
+
 // A backup is listed, and returned to the summary after `backup`, with what its
 // components decompress to beside what they are stored at; one from before
 // compression is listed with no such figure, in plain and in JSON.
@@ -757,16 +773,7 @@ func TestTheStagingCheckAsksWhatEachPartStages(t *testing.T) {
 	f := newCompressionFixture(t)
 	ref, manifest := f.backup(t)
 
-	var volumes, hook int64
-	for _, c := range manifest.Components {
-		switch c.Component {
-		case ports.ComponentExport:
-		case ports.ComponentVolumes:
-			volumes += *c.LogicalSize
-		default:
-			hook += *c.LogicalSize
-		}
-	}
+	volumes, hook := stagedByPart(manifest)
 	check := func(part ports.RestorePart, components ...ports.Component) error {
 		return f.engine.CheckStagingSpace(ctx, ref, ports.RestoreOptions{
 			Part: part, Components: components, IdentityFile: f.identity,
@@ -823,6 +830,19 @@ func TestTheStagingCheckRefusesARecordNoRestoreCanBound(t *testing.T) {
 	assert.Contains(t, err.Error(), "no logical_size")
 }
 
+// A manifest the check cannot read, such as a newer manager's, is refused as
+// Restore refuses it, not taken for a backup with nothing to stage.
+func TestTheStagingCheckRefusesAManifestItCannotRead(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		m.SchemaVersion = hookbackup.BackupManifestSchemaVersion + 1
+	})
+	err := f.engine.CheckStagingSpace(context.Background(), ref, ports.RestoreOptions{Part: ports.RestoreVolumes})
+	require.Error(t, err, "a backup from a newer manager was found to fit")
+	assert.ErrorIs(t, err, domain.ErrIncompatible)
+}
+
 // `morzer restore` checks what it will stage before it stops anything, so a
 // restore that will not fit is refused with the product still serving
 // (decision 26). Each part on its own: the volumes, the hook's components, and
@@ -858,17 +878,7 @@ func TestARestoreThatWillNotFitIsRefusedWithTheProductStillUp(t *testing.T) {
 			require.True(t, ok)
 			manifest, err := h.Deps.Backup.Inspect(ctx, ref)
 			require.NoError(t, err)
-			var volumes, hook int64
-			for _, c := range manifest.Components {
-				if c.LogicalSize == nil {
-					continue
-				}
-				if c.Component == ports.ComponentVolumes {
-					volumes += *c.LogicalSize
-				} else {
-					hook += *c.LogicalSize
-				}
-			}
+			volumes, hook := stagedByPart(manifest)
 			free := tc.free(volumes, hook)
 			if tc.refused {
 				require.Less(t, free, max(volumes, hook), "the case does not leave one part without room")
