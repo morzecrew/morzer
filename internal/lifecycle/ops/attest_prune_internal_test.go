@@ -293,3 +293,36 @@ func TestThePruneRemovesFirstAStatementItCannotLookAt(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist, "a statement it cannot look at was kept")
 	assert.FileExists(t, oldest, "a statement that can be read was removed ahead of one that cannot")
 }
+
+// A name off a listing belongs to the statement it begins with: up to its first
+// ".json" that ends it or is followed by a dot (RFC 0082 decision 22, as
+// built). Any other name is neither a statement nor a companion.
+func TestAListedNameSplitsAtItsStatement(t *testing.T) {
+	for name, want := range map[string]string{
+		"op_1.json":            "op_1.json",
+		"op_1.json.minisig":    "op_1.json",
+		"op_1.json.sigs":       "op_1.json",
+		"op_1.jsonl.json":      "op_1.jsonl.json",
+		"op_1.jsonl.json.sigs": "op_1.jsonl.json",
+		"op_1.jsonl":           "",
+		"op_1.minisig":         "",
+		"op_1":                 "",
+	} {
+		got, ok := statementName(name)
+		assert.Equal(t, want, got, name)
+		assert.Equal(t, want != "", ok, name)
+	}
+}
+
+// The prune deletes a statement's companions before its document, in both
+// layouts, so an interrupted prune leaves an unsigned statement rather than a
+// signature over nothing (RFC 0082 decision 10).
+func TestAStatementIsRemovedCompanionsFirst(t *testing.T) {
+	assert.Equal(t, []string{
+		"attestations/d/i/op_1.json.minisig", "attestations/d/i/op_1.json.sigs",
+		"attestations/op_1.json.minisig", "attestations/d/i/op_1.json", "attestations/op_1.json",
+	}, removalOrder("op_1.json", []string{
+		"attestations/op_1.json", "attestations/d/i/op_1.json", "attestations/op_1.json.minisig",
+		"attestations/d/i/op_1.json.sigs", "attestations/d/i/op_1.json.minisig",
+	}))
+}

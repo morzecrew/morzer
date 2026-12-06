@@ -76,7 +76,9 @@ func newAttestPushCommand(app *App) *cobra.Command {
 			"whose local copy is still here.\n\n" +
 			"This is what closes that gap afterwards, and what `doctor` names.\n" +
 			"It sends only what is not already there, so it is safe to run from\n" +
-			"cron.",
+			"cron. With retention.attestations_remote set, it sends nothing older\n" +
+			"than what a target keeps, says how many it left, and removes nothing:\n" +
+			"the next operation prunes.",
 		Example: "  morzer attest push\n" +
 			"  morzer attest push --dry-run",
 		Args: cobra.NoArgs,

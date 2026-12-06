@@ -79,13 +79,14 @@ func Doctor(ctx context.Context, d *Deps) (DoctorReport, error) {
 // object store backup targets and the sync target are read through, the
 // manager feed -- or that write a probe (RFC 0073 decisions 4 and 24).
 var offMachine = map[string]bool{
-	"release.update-available":   true, // the release source
-	"manager.version":            true, // the manager feed
-	"backup.target-reachable":    true, // a backup target
-	"backup.target-freshness":    true,
-	"backup.attestations-pushed": true, // the object store
-	"network.sync_repository":    true,
-	"runtime.file-sharing":       true, // writes in the data directory
+	"release.update-available":     true, // the release source
+	"manager.version":              true, // the manager feed
+	"backup.target-reachable":      true, // a backup target
+	"backup.target-freshness":      true,
+	"backup.attestations-pushed":   true, // the object store
+	"backup.attestations-retained": true,
+	"network.sync_repository":      true,
+	"runtime.file-sharing":         true, // writes in the data directory
 }
 
 // LocalDoctor is Doctor without the checks that reach the release source, a
@@ -375,6 +376,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	}
 	if d.Objects != nil || !inst.Backup.HasTargets() {
 		checks = append(checks, d.checkAttestationsPushed(inst))
+	}
+	if d.Objects != nil && inst.Backup.HasTargets() {
+		checks = append(checks, d.checkAttestationsRetained(inst))
 	}
 	if inst.Notify.HasTargets() {
 		checks = append(checks, d.checkNotifyTargets(inst))
@@ -783,12 +787,18 @@ func (d *Deps) checkAttestationsPushed(inst domain.Installation) preflight.Check
 					"backup target is configured to push them to", len(local))
 			}
 
-			report, err := d.attestationPushState(ctx, inst)
+			report, err := d.attestationPushState(ctx, inst, stateRead{})
 			if err != nil {
 				return preflight.Fail("", "%s", domain.AsError(err).Message)
 			}
 			if report.Local == 0 {
 				return preflight.OK("no attestations on this machine yet")
+			}
+			// What a target is expected to hold is the bound's, so the
+			// count says so when it is set (RFC 0082 decision 17).
+			bound := ""
+			if n := inst.Policy.RetainAttestationsRemote; n > 0 {
+				bound = fmt.Sprintf("; retention.attestations_remote keeps %d on each target", n)
 			}
 
 			// Unreachable first. A target that did not answer has
@@ -822,18 +832,85 @@ func (d *Deps) checkAttestationsPushed(inst domain.Installation) preflight.Check
 			missing := report.Missing()
 			switch {
 			case missing == 0:
-				return preflight.OK("%d attestation(s), all pushed", report.Local)
+				return preflight.OK("%d attestation(s), all pushed%s", report.Local, bound)
 			case len(report.Targets) == 1:
 				return preflight.Warn(
 					"run `morzer attest push`",
-					"%d of %d attestation(s) are only on this machine",
-					missing, report.Local)
+					"%d of %d attestation(s) are only on this machine%s",
+					missing, report.Local, bound)
 			default:
 				return preflight.Warn(
 					"run `morzer attest push`",
-					"%d of %d attestation(s) are missing from at least one of %s",
-					missing, report.Local, describeTargetCount(len(report.Targets)))
+					"%d of %d attestation(s) are missing from at least one of %s%s",
+					missing, report.Local, describeTargetCount(len(report.Targets)), bound)
 			}
+		},
+	}
+}
+
+// checkAttestationsRetained compares what each target holds of this
+// installation's statements with retention.attestations_remote (RFC 0082
+// §5.10). An outcome, not whether the setting is set: it warns when the next
+// prune would remove something, which means the last one failed or was
+// refused, or nothing has run since the bound was lowered. Read-only: it never
+// deletes or probes, orders without writing the index, and reports counts,
+// never names (decisions 17 and 22).
+func (d *Deps) checkAttestationsRetained(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "backup.attestations-retained",
+		Category:    preflight.CategoryBackup,
+		Description: "backup targets keep only the attestations retention.attestations_remote allows",
+		Fatal:       false,
+		Run: func(ctx context.Context) events.CheckResult {
+			report, err := d.attestationPushState(ctx, inst, stateRead{counts: true})
+			if err != nil {
+				return preflight.Fail("", "%s", domain.AsError(err).Message)
+			}
+			bound := inst.Policy.RetainAttestationsRemote
+			var parts, unreachable []string
+			remedy := ""
+			for i, t := range report.Targets {
+				if t.Error != "" {
+					unreachable = append(unreachable, t.URL)
+					continue
+				}
+				part := fmt.Sprintf("%d attestation(s) on %s", t.held, t.URL)
+				if n := len(t.prune); n > 0 {
+					part += fmt.Sprintf(", %d past retention.attestations_remote=%d", n, bound)
+					if remedy == "" {
+						remedy = "the next operation removes them. If it cannot: " +
+							deleteHint(t.ref, report.prefix, t.prune[0][0])
+					}
+				}
+				// Flat reading ends when the target is marked
+				// prefix-only, so say when nothing is left to read.
+				switch {
+				case inst.Backup.Targets[i].PrefixOnly:
+				case t.flat > 0:
+					part += fmt.Sprintf(", %d of them directly below attestations/", t.flat)
+				default:
+					part += ", none left directly below attestations/, so once its old-layout " +
+						"backups have aged out it can be added again with --prefix-only"
+				}
+				parts = append(parts, part)
+			}
+			setting := "retention.attestations_remote is unset, so nothing is removed from a target"
+			if bound > 0 {
+				setting = fmt.Sprintf("retention.attestations_remote keeps %d", bound)
+			}
+			message := strings.Join(append(parts, setting), "; ")
+			switch {
+			case remedy != "":
+				return preflight.Warn(remedy, "%s", message)
+			// Unset, nothing is due anywhere, so a target that did not
+			// answer changes nothing here; backup.attestations-pushed
+			// says it did not.
+			case bound > 0 && len(unreachable) > 0:
+				return preflight.Warn("run `morzer doctor` again once it is reachable",
+					"cannot tell what %s holds, so retention.attestations_remote is not applied there; %s",
+					strings.Join(unreachable, ", "), message)
+			}
+			return preflight.OK("%s", message)
 		},
 	}
 }

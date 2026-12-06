@@ -8,20 +8,25 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // pruneStatements removes the oldest statements past retention.attestations
-// (RFC 0049). It runs after a statement is filed and pushed, and nothing it
-// does fails the operation (decision 5).
+// on this machine (RFC 0049), and past retention.attestations_remote on each
+// backup target (RFC 0082), from one reading of the targets. It runs after a
+// statement is filed and pushed, and nothing it does fails the operation
+// (RFC 0049 decision 5, RFC 0025 decision 6).
 func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
-	limit := inst.Policy.RetainAttestations
+	limit, bound := inst.Policy.RetainAttestations, inst.Policy.RetainAttestationsRemote
 	// Below zero only by a hand edit that validation refuses; a slice bound
 	// past the list would panic after the operation has run.
-	if limit <= 0 {
+	remote := bound > 0 && inst.Backup.HasTargets()
+	if limit <= 0 && !remote {
 		return
 	}
 	// The lock a statement is written and signed under, so no statement this
@@ -39,14 +44,21 @@ func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 		d.warnf("cannot prune the attestations in %s: %s", dir, domain.AsError(err).Message)
 		return
 	}
-	if len(local) <= limit {
+	pruneLocal := limit > 0 && len(local) > limit
+	if !pruneLocal && !remote {
 		return
 	}
-	ordered := oldestFirst(local, d.Paths.AttestationOrderFile())
-	keep, err := d.statementsToKeep(ctx, inst, ordered)
+	ordered := oldestFirst(local, d.Paths.AttestationOrderFile(), true)
+	state, keep, err := d.statementsToKeep(ctx, inst, ordered)
 	if err != nil {
 		d.warnf("cannot tell which attestations have left this machine, so none is removed: %s",
 			domain.AsError(err).Message)
+		return
+	}
+	for _, target := range state.Targets {
+		pruneTarget(ctx, d, target, state.prefix, bound)
+	}
+	if !pruneLocal {
 		return
 	}
 
@@ -70,6 +82,52 @@ func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 	}
 }
 
+// pruneTarget removes from one target the statements past its window, oldest
+// first and each statement's companions before it, and only keys its listing
+// held (RFC 0082 decisions 2, 10 and 11). The first delete that fails ends this
+// target's prune for the run with one warning, and the next operation starts
+// again from the oldest (decision 12). A target whose listing failed has
+// nothing to prune.
+func pruneTarget(ctx context.Context, d *Deps, t AttestTargetStatus, prefix string, bound int) {
+	removed := 0
+	var refused error
+	var key string
+prune:
+	for _, keys := range t.prune {
+		for _, key = range keys {
+			if refused = d.Objects.DeleteObject(ctx, t.ref, key); refused != nil {
+				break prune
+			}
+		}
+		removed++
+	}
+	if removed > 0 && d.Bus != nil {
+		d.Bus.Publish(events.Message(events.LevelInfo,
+			"removed the %d oldest attestation(s) from %s: retention.attestations_remote keeps %d",
+			removed, t.URL, bound))
+	}
+	if refused != nil {
+		// The store's words are bounded: one may quote the key it
+		// refused, and the oldest key may be one somebody planted.
+		d.warnf("cannot remove attestations past retention.attestations_remote from %s: %s. %s",
+			t.URL, domain.BoundedText(domain.AsError(refused).Message), deleteHint(t.ref, prefix, key))
+	}
+}
+
+// deleteHint says what lets a target's credential remove key, by the layout it
+// is in, or how to stop asking (RFC 0082 decision 12, as built). On a target
+// not marked prefix-only an installation's flat statements are its oldest and
+// go first, so delete on the prefix alone does not cure a refusal there.
+func deleteHint(target ports.TargetRef, prefix, key string) string {
+	if strings.HasPrefix(key, prefix+"/") {
+		return "Let its credential delete under " + policyLine(target, prefix) +
+			", or unset retention.attestations_remote"
+	}
+	return "Let its credential delete directly below " + policyLine(target, domain.AttestationsPrefix) +
+		"/, or, once its old-layout backups have aged out, remove the target and add it again with " +
+		"--prefix-only; or unset retention.attestations_remote"
+}
+
 // filedStatement is a statement on disk, read if it could be. Of what it
 // says, it holds only the operation's id, start and outcome, which is what
 // the index keeps: a caller needing more reads the file.
@@ -91,7 +149,11 @@ type filedStatement struct {
 // statement that changes after the stat is read again next time. The ceiling
 // is a statement changed in place keeping both, damage on the disk say, which
 // keeps the place it was read with until it is the oldest.
-func oldestFirst(local []string, index string) []filedStatement {
+//
+// The index is rewritten only when write is set, by a caller holding the
+// attestations lock: `doctor` and a dry run order without writing it (RFC 0082
+// decision 17, as built).
+func oldestFirst(local []string, index string, write bool) []filedStatement {
 	known := readOrderIndex(index, len(local))
 	next := make(map[string]orderEntry, len(local))
 	out := make([]filedStatement, 0, len(local))
@@ -116,24 +178,35 @@ func oldestFirst(local []string, index string) []filedStatement {
 	}
 	// Every prune reads at least the statement just filed, so it always
 	// writes, and an entry for a statement gone goes with it.
-	writeOrderIndex(index, next)
-	slices.SortStableFunc(out, func(a, b filedStatement) int {
-		switch {
-		case a.read != b.read:
-			if a.read {
-				return 1
-			}
-			return -1
-		case !a.read:
-			return 0
-		case newer(b.stmt, a.stmt):
-			return -1
-		case newer(a.stmt, b.stmt):
+	if write {
+		writeOrderIndex(index, next)
+	}
+	slices.SortStableFunc(out, olderFirst)
+	return out
+}
+
+// olderFirst compares two statements by when their operation started and then
+// by id. One that cannot be read or placed has no start, and sorts first.
+func olderFirst(a, b filedStatement) int {
+	switch {
+	case a.read != b.read:
+		if a.read {
 			return 1
 		}
+		return -1
+	case !a.read:
 		return 0
-	})
-	return out
+	case newer(b.stmt, a.stmt):
+		return -1
+	case newer(a.stmt, b.stmt):
+		return 1
+	}
+	return 0
+}
+
+// succeeded reports whether s is a statement of an operation that succeeded.
+func succeeded(s filedStatement) bool {
+	return s.read && s.stmt.Predicate.Operation.Outcome == string(domain.StatusSucceeded)
 }
 
 func readStatement(file string) filedStatement {
@@ -182,32 +255,34 @@ func writeOrderIndex(path string, index map[string]orderEntry) {
 	}
 }
 
-// statementsToKeep names what the prune must not remove: every statement a
-// backup target is missing, all of them when a target cannot be listed, and the
-// newest successful one, which `attest verify --against-live` compares the
-// deployment with (decision 4).
+// statementsToKeep names what the local prune must not remove: every statement
+// a backup target is missing, which with retention.attestations_remote set is
+// one inside its window (RFC 0082 decision 8), all of them when a target cannot
+// be listed, and the newest successful one, which `attest verify
+// --against-live` compares the deployment with (decision 4). It returns the
+// reading of the targets it judged from, which the remote prune acts on.
 func (d *Deps) statementsToKeep(
 	ctx context.Context, inst domain.Installation, ordered []filedStatement,
-) (map[string]bool, error) {
+) (AttestPushReport, map[string]bool, error) {
 	keep := map[string]bool{}
 	// The last that succeeded, in the order newestSucceeded uses.
 	for i := len(ordered) - 1; i >= 0; i-- {
-		if s := ordered[i]; s.read && s.stmt.Predicate.Operation.Outcome == string(domain.StatusSucceeded) {
-			keep[s.file] = true
+		if succeeded(ordered[i]) {
+			keep[ordered[i].file] = true
 			break
 		}
 	}
 	if !inst.Backup.HasTargets() {
-		return keep, nil
+		return AttestPushReport{}, keep, nil
 	}
 	if d.Objects == nil {
 		// A build with no object store pushes nothing (attestationTargets),
 		// and cannot tell what a target holds.
-		return nil, domain.Internal(nil, "this build cannot read the backup targets")
+		return AttestPushReport{}, nil, domain.Internal(nil, "this build cannot read the backup targets")
 	}
-	state, err := d.attestationPushState(ctx, inst)
+	state, err := d.attestationPushState(ctx, inst, stateRead{ordered: ordered})
 	if err != nil {
-		return nil, err
+		return AttestPushReport{}, nil, err
 	}
 	for _, target := range state.Targets {
 		if target.Error != "" {
@@ -215,7 +290,7 @@ func (d *Deps) statementsToKeep(
 			for _, s := range ordered {
 				keep[s.file] = true
 			}
-			return keep, nil
+			return state, keep, nil
 		}
 		for _, s := range ordered {
 			if target.missing[filepath.Base(s.file)] {
@@ -223,7 +298,7 @@ func (d *Deps) statementsToKeep(
 			}
 		}
 	}
-	return keep, nil
+	return state, keep, nil
 }
 
 // removeStatement removes the signature, then the statement, so an interrupted
