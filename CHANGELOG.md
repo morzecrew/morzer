@@ -139,9 +139,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Managers to 0.22.0 left all four out of these two hooks, so a hook that reads
   them declares `min_manager_version: "0.23.0"` (#598).
 
-- `installation import` refuses an installation id no manager mints: one that
-  is empty, longer than 128 characters, begins with a dot, or holds anything
-  but ASCII letters, digits, `-` and `_`, the rule the fleet row already had.
+- `installation import` refuses an installation id that is not safe as one
+  path segment: one that is empty, longer than 128 characters, begins with a
+  dot, or holds anything but ASCII letters, digits, `-` and `_`, the rule the
+  fleet row already had.
   Only an empty id was refused, so a hand-edited export could carry a NUL, a
   newline or a slash into every key, path and log line the id reaches. The
   backup and attestation prefixes hold the id to the same rule. An
