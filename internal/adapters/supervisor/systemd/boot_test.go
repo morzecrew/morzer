@@ -438,3 +438,24 @@ func TestABootStepUnitIsEnabledAndNeverStarted(t *testing.T) {
 		}
 	}
 }
+
+// doctor compares a step unit's file with what the applied release renders
+// (RFC 0075 §5.7), so the file is read as it is on disk; absent is no error and
+// no bytes, and a name that is not one unit is refused.
+func TestBootStepUnitReadsTheFileAsInstalled(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.boot-x.service"), []byte("[Unit]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := systemd.New(nil, systemd.WithUnitDir(dir))
+	got, err := s.BootStepUnit(context.Background(), "app.boot-x.service")
+	if err != nil || string(got) != "[Unit]\n" {
+		t.Errorf("BootStepUnit = %q, %v", got, err)
+	}
+	if got, err := s.BootStepUnit(context.Background(), "app.boot-y.service"); err != nil || got != nil {
+		t.Errorf("an absent unit read as %q, %v", got, err)
+	}
+	if _, err := s.BootStepUnit(context.Background(), "../app.boot-x.service"); err == nil {
+		t.Error("a path outside the unit directory was read")
+	}
+}

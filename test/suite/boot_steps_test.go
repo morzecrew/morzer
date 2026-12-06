@@ -447,18 +447,12 @@ func TestAUserInstallationRefusesTheProfileThatWouldInstallAStep(t *testing.T) {
 	assert.Empty(t, configRecords(t, h), "the refused change was journaled")
 }
 
-// hold-services is P4's, and until this manager enforces it a release whose
-// selection declares one is refused rather than installed as continue.
-func TestAHoldServicesStepIsRefusedUntilThisManagerEnforcesIt(t *testing.T) {
-	h := withSteps(t, "demo", `  - name: modules
-    stage: before-services
-    command: [hooks/boot-step]
-    on_failure: hold-services
-`)
-	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "hold-services")
-	assert.Empty(t, stepUnits(h))
+// This manager enforces hold-services, so a release declaring such a step is
+// installed with its unit (decision 23).
+func TestAHoldServicesStepIsInstalled(t *testing.T) {
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	assert.Equal(t, []string{"demo.boot-modules.service"}, stepUnits(h))
 }
 
 // A parameter change rewrites the steps' environment files, which a step

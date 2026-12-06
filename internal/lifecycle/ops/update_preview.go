@@ -151,8 +151,7 @@ func (d *Deps) bootStepsNote(ctx context.Context, changes []BootStepChange) stri
 	present, _ := d.stepUnitsPresent(ctx)
 	var added []string
 	for _, c := range changes {
-		// The unit's name is row 5's, which no other installation's carries.
-		if c.Change == ChangeAdded && slices.Contains(present, d.Paths.Product+".boot-"+c.Name+".service") {
+		if c.Change == ChangeAdded && slices.Contains(present, d.stepUnitName(c.Name)) {
 			added = append(added, c.Name+" ("+string(c.Stage)+")")
 		}
 	}

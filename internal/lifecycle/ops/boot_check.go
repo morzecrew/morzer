@@ -1,0 +1,207 @@
+package ops
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// refuseHeldByBootStep refuses to bring the services up while a hold-services
+// step of rel, under the installation's selection, failed at this boot (RFC
+// 0075 §5.4, decision 23). systemd keeps a unit's failed state for the boot, so
+// a failed unit is one that failed at this boot, and one that has not run, as
+// an update's new step has not, holds nothing. The boot job exits 12, which
+// RestartPreventExitStatus=12 keeps from looping; an operator's or unattended
+// apply, start or update is refused as any precondition is, so the update that
+// fixes a broken step is reached by reset-failed. Nothing unattended resets it.
+func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installation, rel domain.Release, startup bool) error {
+	if len(rel.Manifest.Boot) == 0 || d.Supervisor == nil || !d.Supervisor.Available(ctx) {
+		return nil
+	}
+	selection, err := d.readSelection(rel, inst, nil)
+	if err != nil {
+		return err
+	}
+	for _, step := range rel.Manifest.BootStepsFor(selection, d.platform()) {
+		if step.EffectiveOnFailure() != domain.BootHoldServices {
+			continue
+		}
+		unit := d.stepUnitName(step.Name)
+		state, err := d.Supervisor.Status(ctx, unit)
+		if err != nil {
+			return err
+		}
+		if !state.Failed() {
+			continue
+		}
+		if startup {
+			return domain.ManualIntervention(nil, "boot step %s failed at this boot, and holds the services of %s",
+				step.Name, inst.Product).
+				WithHint("`journalctl -b -u %s` says why; once it is put right, `systemctl restart %s` runs it again "+
+					"and `sudo morzer apply` brings the services up, or `systemctl reset-failed %s` goes on without it "+
+					"at this boot", unit, unit, unit)
+		}
+		return domain.Preflight(nil, "boot step %s failed at this boot, and holds the services while it has", step.Name).
+			WithHint("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
+				"`systemctl reset-failed %s` goes on without it at this boot", unit, unit, unit)
+	}
+	return nil
+}
+
+// The remedies system.boot-steps gives, each for the kind of line it answers.
+const (
+	bootRemedyJournal = "`journalctl -b -u <unit>` says why a step failed"
+	bootRemedyReboot  = "a reboot runs a step that has not run"
+	bootRemedyRepair  = "`morzer init --repair --install-units` writes the units the applied release declares"
+	bootRemedyInitrd  = "where the root is not on the network, turn the initrd's network off: on Ubuntu, " +
+		"`ln -s /usr/lib/dracut/dracut.conf.d/no-network/10-no-network.conf /etc/dracut.conf.d/` and `dracut -f`"
+)
+
+// checkBootSteps is system.boot-steps (RFC 0075 §5.7, decision 9): a check of
+// its own, since its severity and remedies are not system.units'. It fails
+// while a hold-services step failed at this boot, and warns for a declared
+// step's unit missing, disabled or different from what the applied release
+// renders, for a step unit no declared step wants, for a continue step failed
+// at this boot, for one that has not run since it was installed, and for a
+// before-network step on a host whose initrd brings up the network.
+func (d *Deps) checkBootSteps(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "system.boot-steps",
+		Category:    preflight.CategorySystem,
+		Description: "the release's boot steps are installed and in force",
+		// A failed hold step fails the check; every other line warns.
+		Fatal: true,
+		Run: func(ctx context.Context) events.CheckResult {
+			_, steps, err := d.appliedBootSteps(ctx, inst)
+			if err != nil {
+				return preflight.Warn("run `morzer release verify` on the applied release",
+					"cannot work out the release's boot steps: %s", domain.AsError(err).Message)
+			}
+			names := make([]string, len(steps))
+			for i, step := range steps {
+				names[i] = step.Name
+			}
+			if !d.Supervisor.Available(ctx) {
+				return bootStepsNotInstalled(names)
+			}
+			if installed, err := d.Supervisor.InstalledUnits(ctx, inst.Product); err == nil && len(installed) == 0 {
+				return bootStepsNotInstalled(names)
+			}
+			present, err := d.stepUnitsPresent(ctx)
+			if err != nil {
+				return preflight.Warn(bootRemedyRepair, "cannot list the step units: %s", domain.AsError(err).Message)
+			}
+			if len(steps) == 0 && len(present) == 0 {
+				return preflight.OK("the release declares no boot step")
+			}
+			return d.bootStepsResult(ctx, inst, steps, present)
+		},
+	}
+}
+
+// bootStepsNotInstalled is the check on a machine that manages no units:
+// decision 32's warning, where the release declares a step.
+func bootStepsNotInstalled(names []string) events.CheckResult {
+	if len(names) == 0 {
+		return preflight.OK("the release declares no boot step")
+	}
+	return preflight.Warn(bootRemedyRepair, "the release's boot steps %s are not installed: this machine manages "+
+		"no systemd units", strings.Join(names, ", "))
+}
+
+// bootStepsResult compares each declared step with its unit and its state, and
+// each step unit present with the steps declared.
+func (d *Deps) bootStepsResult(ctx context.Context, inst domain.Installation, steps []domain.BootStepSpec, present []string) events.CheckResult {
+	expected := map[string][]byte{}
+	if params, _, err := d.bootUnitParams(ctx, inst); err == nil {
+		if units, err := d.Supervisor.Units(params); err == nil {
+			for _, u := range units {
+				expected[u.Name] = u.Contents
+			}
+		}
+	}
+	stepper, _ := d.Supervisor.(ports.BootStepper)
+	initrd := ""
+	if d.InitrdNetwork != nil {
+		initrd = d.InitrdNetwork(ctx)
+	}
+
+	var problems, remedies []string
+	hold := ""
+	need := func(remedy string) {
+		for _, r := range remedies {
+			if r == remedy {
+				return
+			}
+		}
+		remedies = append(remedies, remedy)
+	}
+	wanted := map[string]bool{}
+	for _, step := range steps {
+		unit := d.stepUnitName(step.Name)
+		wanted[unit] = true
+		label := fmt.Sprintf("boot step %s (%s, %s)", step.Name, step.Stage, unit)
+		var contents []byte
+		if stepper != nil {
+			contents, _ = stepper.BootStepUnit(ctx, unit)
+		}
+		if contents == nil {
+			problems = append(problems, label+": not installed")
+			need(bootRemedyRepair)
+			continue
+		}
+		if want, ok := expected[unit]; ok && !bytes.Equal(want, contents) {
+			problems = append(problems, label+": differs from what the applied release renders")
+			need(bootRemedyRepair)
+		}
+		state, err := d.Supervisor.Status(ctx, unit)
+		if err != nil {
+			problems = append(problems, label+": cannot query")
+			continue
+		}
+		if !state.Enabled {
+			problems = append(problems, label+": not enabled")
+			need(bootRemedyRepair)
+		}
+		switch {
+		case state.Failed() && step.EffectiveOnFailure() == domain.BootHoldServices:
+			problems = append(problems, label+": failed at this boot, and holds the services")
+			if hold == "" {
+				hold = fmt.Sprintf("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
+					"`systemctl reset-failed %s` goes on without it at this boot", unit, unit, unit)
+			}
+		case state.Failed():
+			problems = append(problems, label+": failed at this boot")
+			need(bootRemedyJournal)
+		case state.Active == "inactive" && inst.Stopped == nil:
+			// A stop's marker skips the steps at boot, which is what the
+			// operator asked for, so only a running installation's step
+			// that has not run is said.
+			problems = append(problems, label+": has not run at this boot; it runs at the next")
+			need(bootRemedyReboot)
+		}
+		if step.Stage == domain.BootBeforeNetwork && initrd != "" {
+			problems = append(problems, label+": the initrd brings up the network before it runs ("+initrd+")")
+			need(bootRemedyInitrd)
+		}
+	}
+	for _, unit := range present {
+		if !wanted[unit] {
+			problems = append(problems, unit+": no step the applied release declares wants it")
+			need(bootRemedyRepair)
+		}
+	}
+	switch {
+	case hold != "":
+		return preflight.Fail(strings.Join(append([]string{hold}, remedies...), "; "), "%s", strings.Join(problems, "; "))
+	case len(problems) > 0:
+		return preflight.Warn(strings.Join(remedies, "; "), "%s", strings.Join(problems, "; "))
+	}
+	return preflight.OK("%d boot step(s) installed", len(steps))
+}

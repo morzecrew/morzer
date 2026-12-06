@@ -186,6 +186,11 @@ type Deps struct {
 	// Nil where it is not checked, as on Linux, whose /run is root's.
 	RunDirWriters func(ctx context.Context, dir string) ([]string, error)
 
+	// InitrdNetwork says why this host's initrd brings up the network, or
+	// nothing: a before-network step starts after it (RFC 0075 §9). Nil where
+	// it is not asked, as on a Mac.
+	InitrdNetwork func(context.Context) string
+
 	// EngineCLI settles the docker CLI root runs: on a Mac, a checked copy of
 	// Docker Desktop's, or the one on PATH only root can replace (RFC 0055
 	// decisions 18 and 21). Nil where root runs the CLI on PATH, as on Linux.

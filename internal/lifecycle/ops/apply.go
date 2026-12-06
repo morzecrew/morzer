@@ -82,6 +82,11 @@ func apply(ctx context.Context, d *Deps, opts Options, opType domain.OperationTy
 	}
 	d.warnOneRunProfile(inst, opts.Profiles)
 
+	// Before anything is brought up, the boot job's included.
+	if err := d.refuseHeldByBootStep(ctx, inst, rel, opts.Startup); err != nil {
+		return Result{}, err
+	}
+
 	if opts.Startup && d.platform() == "darwin" {
 		if err := d.engineAnswers(ctx, rel, inst, opts.Profiles); err != nil {
 			return Result{}, err

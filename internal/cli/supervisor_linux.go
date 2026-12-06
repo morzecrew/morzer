@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"path/filepath"
 
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
@@ -19,6 +20,12 @@ func newSupervisor(runner exec.Runner, paths domain.Paths) ports.Supervisor {
 	}
 	return systemd.New(runner, systemd.WithUserScope(userUnitDir(),
 		"XDG_DATA_HOME="+filepath.Dir(paths.Root())))
+}
+
+// initrdNetwork is supervisor_darwin.go's counterpart: doctor asks whether
+// the initrd brings up the network before a before-network step (RFC 0075 §9).
+func initrdNetwork(runner exec.Runner) func(context.Context) string {
+	return systemd.InitrdNetwork(runner, systemd.CmdlinePath)
 }
 
 // supervisedProducts names the products whose service unit the manager wrote,

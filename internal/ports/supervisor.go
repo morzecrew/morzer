@@ -297,6 +297,11 @@ type BootStep struct {
 type BootStepper interface {
 	// BootStepUnits lists the product's step units present, by name.
 	BootStepUnits(ctx context.Context, product string) ([]string, error)
+
+	// BootStepUnit is a step unit's file as installed, or nil when it is
+	// absent: doctor compares it with what the applied release renders
+	// (§5.7).
+	BootStepUnit(ctx context.Context, name string) ([]byte, error)
 }
 
 // Unit is a supervisor unit to install.

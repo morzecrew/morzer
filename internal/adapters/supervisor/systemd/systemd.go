@@ -1516,6 +1516,22 @@ func (s *Supervisor) BootStepUnits(_ context.Context, product string) ([]string,
 	return out, nil
 }
 
+// BootStepUnit reads a step unit's file from the unit directory, or nil when
+// it is absent.
+func (s *Supervisor) BootStepUnit(_ context.Context, name string) ([]byte, error) {
+	if err := validateUnitName(name); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(filepath.Join(s.unitDir, name))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, domain.Internal(err, "cannot read unit %s", name)
+	}
+	return raw, nil
+}
+
 // bootStepTemplate is a boot step's unit (RFC 0075 §5.2): a oneshot that stays
 // active once it has run, enabled and never started at install (decisions 2
 // and 19).
@@ -1706,4 +1722,45 @@ func checkUnitPath(what, path string) error {
 		return domain.Internal(nil, "%s %q is not one absolute path", what, path)
 	}
 	return nil
+}
+
+// CmdlinePath is the kernel command line the initrd acted on.
+const CmdlinePath = "/proc/cmdline"
+
+// initrdNetworkModules are the dracut modules that bring up a link in the
+// initrd, as `lsinitrd -m` names them.
+var initrdNetworkModules = []string{"network", "network-legacy", "network-manager", "systemd-networkd"}
+
+// InitrdNetwork is doctor's probe for an initrd that brings up the network
+// before a before-network step runs (RFC 0075 §9, decision 9): why, or
+// nothing. Nothing after the switch root records which link the initrd
+// configured, so the command line it acted on is read for rd.neednet or an
+// ip= other than off or none, then `lsinitrd -m`, which needs dracut and root,
+// for a network module. Neither found, or neither readable, is nothing: the
+// warning is advice.
+func InitrdNetwork(runner exec.Runner, cmdline string) func(context.Context) string {
+	return func(ctx context.Context) string {
+		if raw, err := os.ReadFile(cmdline); err == nil {
+			for _, arg := range strings.Fields(string(raw)) {
+				key, value, _ := strings.Cut(arg, "=")
+				if key == "rd.neednet" && value != "0" ||
+					key == "ip" && value != "" && value != "off" && value != "none" {
+					return "the kernel command line sets " + arg
+				}
+			}
+		}
+		if _, err := runner.Look("lsinitrd"); err != nil {
+			return ""
+		}
+		res, err := runner.Run(ctx, exec.Command{Argv: []string{"lsinitrd", "-m"}})
+		if err != nil {
+			return ""
+		}
+		for _, line := range strings.Split(res.Stdout, "\n") {
+			if module := strings.TrimSpace(line); slices.Contains(initrdNetworkModules, module) {
+				return "the initrd carries dracut's " + module + " module"
+			}
+		}
+		return ""
+	}
 }

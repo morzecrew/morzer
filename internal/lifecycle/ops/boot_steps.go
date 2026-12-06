@@ -74,7 +74,7 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 		files[path] = content
 		params.BootSteps = append(params.BootSteps, ports.BootStep{
 			Name: step.Name, Stage: step.Stage, Dir: rel.Root, Command: step.Command,
-			Timeout: step.EffectiveTimeout(), EnvFile: path,
+			Timeout: step.EffectiveTimeout(), EnvFile: path, Undo: step.Undo,
 		})
 	}
 	params.BootStopMarker = d.Paths.BootStopMarker()
@@ -147,14 +147,44 @@ func (d *Deps) stepUnitsPresent(ctx context.Context) ([]string, error) {
 }
 
 // removeStepUnits removes step units, each let finish first if it is still
-// running at this boot, so no step is killed part way (decision 10).
+// running at this boot, so no step is killed part way (decision 10), and
+// stopped before it goes so a failed undo is reported (decision 13).
 func (d *Deps) removeStepUnits(ctx context.Context, names []string) error {
 	if len(names) == 0 {
 		return nil
 	}
 	d.waitWhileActivating(ctx, names)
+	for _, name := range names {
+		state, err := d.Supervisor.Status(ctx, name)
+		if err != nil || state.Active != "active" {
+			continue
+		}
+		// RemoveUnits stops the unit again, and ignores what that returns.
+		if d.Supervisor.Stop(ctx, name) == nil {
+			d.reportFailedUndo(ctx, name, d.warnf)
+		}
+	}
 	return d.Supervisor.RemoveUnits(ctx, names)
 }
+
+// reportFailedUndo warns when a step unit morzer just stopped is failed: its
+// run had ended well, since only an active unit is stopped, so what failed is
+// its undo, and what the step did stays until the next boot. Measured on
+// systemd 259 and 262: an undo that exits non-zero leaves the unit failed with
+// Result=exit-code, and stopping a unit already failed runs no undo
+// (logs/rfc-0075.md).
+func (d *Deps) reportFailedUndo(ctx context.Context, unit string, warn func(string, ...any)) {
+	if state, err := d.Supervisor.Status(ctx, unit); err != nil || !state.Failed() {
+		return
+	}
+	step := strings.TrimSuffix(strings.TrimPrefix(unit, d.Paths.Product+".boot-"), ".service")
+	warn("the undo of boot step %s failed when its unit stopped, so what it did stays until the next boot; "+
+		"`journalctl -u %s` says why", step, unit)
+}
+
+// stepUnitName is a step's unit: row 5's name, which no other installation's
+// unit can carry.
+func (d *Deps) stepUnitName(step string) string { return d.Paths.Product + ".boot-" + step + ".service" }
 
 // stepWaitPoll is how often a wait for a running step asks again.
 const stepWaitPoll = time.Second
@@ -212,10 +242,9 @@ func (d *Deps) removeAllStepUnits(ctx context.Context) error {
 }
 
 // stopRunningSteps stops the step units active or still activating, as stop
-// keeps the product down, each still activating let finish first. Stopping a
-// step whose run has ended changes nothing on the host until a step can
-// declare an undo, which runs on the stop (decision 13). A unit that will not
-// stop is a warning, since the product is down either way (decision 12).
+// keeps the product down, each still activating let finish first, which runs
+// each one's undo (decisions 12 and 13). A unit that will not stop, or whose
+// undo fails, is a warning, since the product is down either way.
 func (d *Deps) stopRunningSteps(ctx context.Context, warn func(string, ...any)) {
 	if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 		return
@@ -233,41 +262,29 @@ func (d *Deps) stopRunningSteps(ctx context.Context, warn func(string, ...any)) 
 		}
 		if err := d.Supervisor.Stop(ctx, name); err != nil {
 			warn("%s did not stop: %s; `journalctl -u %s` says why", name, domain.AsError(err).Message, name)
+			continue
 		}
+		d.reportFailedUndo(ctx, name, warn)
 	}
 }
 
 // refuseUnrunnableBootSteps refuses a selection whose steps this installation
 // cannot run, naming them: a user installation has no system boot to run one
-// in (decision 4), and this manager does not yet hold the services for a
-// hold-services step (logs/rfc-0075.md).
+// in (decision 4).
 func (d *Deps) refuseUnrunnableBootSteps(rel domain.Release, selection []string) error {
 	steps := rel.Manifest.BootStepsFor(selection, d.platform())
-	if len(steps) == 0 {
+	if len(steps) == 0 || !d.Paths.UserLayout() {
 		return nil
 	}
 	names := make([]string, len(steps))
-	var hold []string
 	for i, step := range steps {
 		names[i] = step.Name
-		if step.EffectiveOnFailure() == domain.BootHoldServices {
-			hold = append(hold, step.Name)
-		}
 	}
-	if d.Paths.UserLayout() {
-		return domain.IncompatibleError(nil, "release %s runs the boot steps %s under this selection, "+
-			"and a user installation cannot run them", rel.Version(), strings.Join(names, ", ")).
-			WithHint("a boot step runs as root under the system's systemd, before the network or the services; " +
-				"a user's own manager starts after both. Choose profiles without them, or install the release " +
-				"as a system installation")
-	}
-	if len(hold) > 0 {
-		return domain.IncompatibleError(nil, "release %s declares the boot step %s with on_failure: %s, "+
-			"which this manager does not enforce", rel.Version(), strings.Join(hold, ", "), domain.BootHoldServices).
-			WithHint("a newer manager holds the services while such a step has failed; install one, " +
-				"or ask the vendor for a release whose step continues on failure")
-	}
-	return nil
+	return domain.IncompatibleError(nil, "release %s runs the boot steps %s under this selection, "+
+		"and a user installation cannot run them", rel.Version(), strings.Join(names, ", ")).
+		WithHint("a boot step runs as root under the system's systemd, before the network or the services; " +
+			"a user's own manager starts after both. Choose profiles without them, or install the release " +
+			"as a system installation")
 }
 
 // warnBootStepsNotInstalled says the release's steps are not installed on a

@@ -265,6 +265,11 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		if err := d.refuseIfStoppedNow(ctx, "`morzer update`"); err != nil {
 			return err
 		}
+		// The running release's: the failed unit on disk is its step, and
+		// one the new release adds has not run (RFC 0075 decision 23).
+		if err := d.refuseHeldByBootStep(ctx, inst, running, false); err != nil {
+			return err
+		}
 		// Under the lock, because it is a read-modify-write of a record
 		// `config set` and `init --repair` also write.
 		if !opts.DryRun {
