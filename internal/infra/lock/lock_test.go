@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -39,6 +40,18 @@ func locker(t *testing.T) *lock.Locker {
 
 func owner(id string) ports.LockOwner {
 	return ports.LockOwner{OperationID: id, Type: "update"}
+}
+
+// deadPID is the PID of a process that has exited. A fixed number is not one:
+// PIDs run to /proc/sys/kernel/pid_max, 4194304 on a 64-bit Linux, so a
+// number like 999999 can belong to a live process.
+func deadPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
 }
 
 func TestALockIsExclusiveAndReleasable(t *testing.T) {
@@ -305,7 +318,7 @@ func TestAStaleRecordIsNotReportedAsAHolder(t *testing.T) {
 	}
 
 	// Put the record back, the way a killed process would have left it.
-	record := `{"pid":999999,"operation_id":"op-killed","type":"update"}`
+	record := fmt.Sprintf(`{"pid":%d,"operation_id":"op-killed","type":"update"}`, deadPID(t))
 	if err := os.WriteFile(filepath.Join(dir, "deployment.owner.json"),
 		[]byte(record), 0o640); err != nil {
 		t.Fatal(err)
@@ -651,14 +664,15 @@ func TestAGenuineHolderCarriesItsStartTime(t *testing.T) {
 func TestTheHolderALockIsTakenFromIsNamedOnlyWhenProvedGone(t *testing.T) {
 	t.Parallel()
 
+	dead := deadPID(t)
 	for name, tc := range map[string]struct {
 		record string
 		gone   bool
 	}{
-		"a PID no process has":        {`{"pid":999999,"operation_id":"op-x","type":"task"}`, true},
+		"a PID no process has":        {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task"}`, dead), true},
 		"a PID a later process wears": {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task","pid_start":1}`, os.Getpid()), true},
 		"a live PID":                  {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task"}`, os.Getpid()), false},
-		"a PID on another host":       {`{"pid":999999,"operation_id":"op-x","type":"task","host":"elsewhere.invalid"}`, false},
+		"a PID on another host":       {fmt.Sprintf(`{"pid":%d,"operation_id":"op-x","type":"task","host":"elsewhere.invalid"}`, dead), false},
 		"no PID":                      {`{"operation_id":"op-x","type":"task"}`, false},
 		"a record that does not read": {`{"pid":`, false},
 		"no record":                   {"", false},
