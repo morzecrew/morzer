@@ -509,8 +509,10 @@ func (r *tarRules) mkdirs(root *os.Root, rel string, isDir bool) error {
 		if len(missing) == 0 {
 			return r.overLimit()
 		}
+		// %.120q for the reason the depth refusal gives: the depth limit
+		// bounds a path's components, not how long one is.
 		return domain.ValidationError(nil,
-			"archive entry %q needs %d more directories, past the entry limit of %d",
+			"archive entry %.120q needs %d more directories, past the entry limit of %d",
 			rel, len(missing), limit).
 			WithHint("every directory an entry's path implies counts as an entry; "+
 				"verify this %s came from the vendor you expect", r.short())

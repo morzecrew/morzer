@@ -787,3 +787,20 @@ func TestADirectoryCountsOnceHoweverManyEntriesItHolds(t *testing.T) {
 	})
 }
 
+// A refusal quotes at most 120 characters of the name: the depth limit bounds
+// how many components a path has, not how long one is.
+func TestARefusalForTheDirectoriesBoundsTheNameItQuotes(t *testing.T) {
+	long := strings.Repeat("x", 4000)
+	for name, extract := range extractors {
+		t.Run(name, func(t *testing.T) {
+			err := extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.ExtractLimits{MaxEntries: 10},
+				entry{name: long + "/" + strings.Repeat("d/", 10) + "f", body: "x"})
+			if err == nil || !strings.Contains(err.Error(), "more directories") {
+				t.Fatalf("not refused for its directories: %.200v", err)
+			}
+			if strings.Contains(err.Error(), strings.Repeat("x", 121)) {
+				t.Errorf("the refusal quotes %d bytes of the name", len(err.Error()))
+			}
+		})
+	}
+}
