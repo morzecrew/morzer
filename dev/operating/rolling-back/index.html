@@ -2632,8 +2632,10 @@ before replacing it, and its summary says where.</p>
 <h2 id="boot-steps">Boot steps<a class="headerlink" href="#boot-steps" title="Permanent link">&para;</a></h2>
 <p>A rollback rewrites the installation's units once it succeeds, as <code>apply</code> and
 <code>update</code> do, so the <a href="../../reference/manifest/#boot">boot steps</a> on the machine
-are the older release's. A step the newer release added is removed, and what it
-did stays until the next boot. One the older release declares and the newer
+are the older release's. A step the newer release added is removed. If it ran
+at this boot and succeeded, its <a href="../../reference/manifest/#undoing-a-step"><code>undo</code></a>
+runs; without one, what it did stays until the next boot. One that has not run
+yet did nothing, and one that failed was undone when it failed. One the older release declares and the newer
 dropped is written back, and runs at the next boot.</p>
 <h2 id="when-rollback-is-not-the-answer">When rollback is not the answer<a class="headerlink" href="#when-rollback-is-not-the-answer" title="Permanent link">&para;</a></h2>
 <p>If the rollback is refused, the sequence is a restore:</p>

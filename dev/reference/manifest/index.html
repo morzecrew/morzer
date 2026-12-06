@@ -2206,6 +2206,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="boot">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#holding-the-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Holding the services
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#undoing-a-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Undoing a step
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3164,6 +3192,34 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="boot">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#holding-the-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Holding the services
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#undoing-a-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Undoing a step
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4743,11 +4799,13 @@ network comes up.</p>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">killswitch</span>
 <span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">before-network</span>
 <span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/boot-killswitch</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">undo</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/boot-killswitch</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">--off</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">profiles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">tun</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10s</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">modules</span>
 <span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">before-services</span>
 <span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/load-modules</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">--wait</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">on_failure</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hold-services</span>
 </code></pre></div>
 <table>
 <thead>
@@ -4778,6 +4836,12 @@ network comes up.</p>
 <td>An executable in the bundle and its arguments, resolved against the release root as every hook is. A missing file, or one without the executable bit, is refused when the bundle loads.</td>
 </tr>
 <tr>
+<td><code>undo</code></td>
+<td>list</td>
+<td style="text-align: center;"></td>
+<td>An executable in the bundle and its arguments, checked as <code>command</code> is, that undoes what the step did. It runs when the step's unit stops: when the step is taken away, when <code>morzer stop</code> keeps the product down, after a run that failed or timed out, and before the step runs again on <code>systemctl restart</code>. See <a href="#undoing-a-step">below</a>.</td>
+</tr>
+<tr>
 <td><code>profiles</code></td>
 <td>list</td>
 <td style="text-align: center;"></td>
@@ -4793,13 +4857,13 @@ network comes up.</p>
 <td><code>timeout</code></td>
 <td>duration</td>
 <td style="text-align: center;"></td>
-<td>Bounds the step's run and its stop, each. Default <code>30s</code>, at most <code>2m</code>.</td>
+<td>Bounds the step's run and its stop, each, and its <code>undo</code>. Default <code>30s</code>, at most <code>2m</code>.</td>
 </tr>
 <tr>
 <td><code>on_failure</code></td>
 <td>string</td>
 <td style="text-align: center;"></td>
-<td><code>continue</code>, the default: the failure is logged and boot goes on. <code>hold-services</code> is refused at <code>before-network</code>, and by a manager that does not yet enforce it.</td>
+<td><code>continue</code>, the default: the failure is logged and boot goes on. <code>hold-services</code>: while the step has failed at this boot, the installation's services are not brought up. Refused at <code>before-network</code>. See <a href="#holding-the-services">below</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -4825,7 +4889,8 @@ network comes up.</p>
 <p>Steps at one stage run in the order the list gives, each after the one before
 it, and one that fails does not stop the next. Each stage's steps may declare
 at most <code>5m</code> between them, each step's timeout counted twice, since its run and
-its stop are each bounded by it. A step is installed as a unit of the system's
+its stop are each bounded by it, and twice more for a step with an <code>undo</code>, whose
+run and stop are bounded by it too. A step is installed as a unit of the system's
 systemd, named <code>&lt;installation&gt;.boot-&lt;name&gt;.service</code>, beside the installation's
 own units, and it follows the applied release and profiles: <code>apply</code>, <code>update</code>,
 <code>rollback</code> and a profile change write the steps the new state declares and take
@@ -4834,7 +4899,9 @@ runs it; it first runs at the next boot.</p>
 <p>A step runs as root, from the release's own directory, under the <a href="../hooks/#a-boot-step">hook
 <abbr title="Application Binary Interface">ABI</abbr></a> less what has no meaning at boot, and is told no
 secret. Its exit status is its result: <code>0</code> and <code>2</code> succeed. Nothing changes for
-a release that declares no step.</p>
+a release that declares no step. A release that declares one needs
+<code>compatibility.min_manager_version</code> of at least <code>0.23.0</code>, since an older
+manager does not install it.</p>
 <p><strong>Steps run on Linux under the system's systemd alone.</strong> A release made for
 Linux and macOS narrows each step with <code>platforms: [linux]</code>, a <a href="../../operating/running-as-your-own-user/">user
 installation</a> refuses a selection
@@ -4845,6 +4912,34 @@ How to write one is in the <a href="../../authoring/hooks/#boot-steps">authoring
 holds back systemd-networkd and NetworkManager, which order themselves after
 <code>network-pre.target</code>. An interface the initrd brings up is up before any step
 runs: Ubuntu 26.04's cloud images do this by default. See the <a href="../../authoring/hooks/#the-gap-before-network-cannot-close">authoring
+guide</a>.
+<code>morzer doctor</code> warns where the kernel command line or the initrd's modules
+say the initrd brings up the network.</p>
+<h3 id="holding-the-services">Holding the services<a class="headerlink" href="#holding-the-services" title="Permanent link">&para;</a></h3>
+<p>A <code>before-services</code> step with <code>on_failure: hold-services</code> keeps the
+installation's services down while it has failed at this boot. The boot job
+exits <code>12</code> naming the step, and systemd does not start it again. An operator's
+<code>apply</code> or <code>start</code>, and an <code>update</code>, refuse while the step's unit is failed.
+The remedies are the step's own:</p>
+<ul>
+<li><code>systemctl restart &lt;unit&gt;</code> runs the step again, and <code>apply</code> then brings the
+  services up;</li>
+<li><code>systemctl reset-failed &lt;unit&gt;</code> goes on without the step at this boot, which
+  is how a broken step's fixed release is installed: the update that fixes it
+  refuses until the unit is reset.</li>
+</ul>
+<p>A step that has not run, as one an update just added has not, holds nothing.
+Nothing unattended resets a failed step. <code>morzer doctor</code> fails while a step
+holds the services.</p>
+<h3 id="undoing-a-step">Undoing a step<a class="headerlink" href="#undoing-a-step" title="Permanent link">&para;</a></h3>
+<p>systemd runs a step's <code>undo</code> when its unit stops, with the step's environment
+as it is at that moment. A step that failed part way is undone at once, before
+the next stage starts; one that succeeded is undone when the manager stops its
+unit, to take it away or because <code>morzer stop</code> keeps the product down. An
+<code>undo</code> that fails there is reported naming the unit's journal, and what the
+step did stays until the next boot. A <code>before-services</code> step's <code>undo</code> also runs at every
+shutdown; a <code>before-network</code> step's does not, so a kill switch stays in force
+until the kernel halts. How to write one is in the <a href="../../authoring/hooks/#undoing-a-step">authoring
 guide</a>.</p>
 <h2 id="backup">backup<a class="headerlink" href="#backup" title="Permanent link">&para;</a></h2>
 <p>What the manager may do about the project's named volumes, which it captures

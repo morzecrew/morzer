@@ -1426,6 +1426,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#undoing-a-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Undoing a step
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#holding-the-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Holding the services
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-a-kill-switch-does-not-stop" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2546,6 +2568,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#undoing-a-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Undoing a step
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#holding-the-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Holding the services
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-a-kill-switch-does-not-stop" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2900,19 +2944,48 @@ from a file. Write it to these rules:</p>
   the environment file.</li>
 <li><strong>No secrets.</strong> None is delivered, since they are rendered only when the
   installation starts. A step that needs one belongs in your services.</li>
-<li><strong>Inside its timeout.</strong> The <code>timeout</code> bounds the run and the stop each, and a
-  step that ignores <code>SIGTERM</code> is killed. A <code>before-network</code> step holds the
+<li><strong>Inside its timeout.</strong> The <code>timeout</code> bounds the run, the stop and the
+  <code>undo</code> each, and a step that ignores <code>SIGTERM</code> is killed. A <code>before-network</code> step holds the
   whole host's network while it runs; a wait longer than <code>2m</code> belongs in a
   service.</li>
-<li><strong>Its effect stays until the next boot.</strong> Taking the step away, by a profile
-  change, an update that drops it, a rollback or <code>installation remove</code>, removes
-  its unit and does not undo what it did: a rule it added is there until the
-  host reboots.</li>
+<li><strong>Its effect stays until the next boot, unless it declares an <code>undo</code>.</strong>
+  Taking the step away, by a profile change, an update that drops it, a
+  rollback or <code>installation remove</code>, removes its unit; without an <code>undo</code>, a
+  rule it added is there until the host reboots.</li>
 <li><strong>Exit 2 for nothing to do</strong>, as a hook does. There is no result descriptor.</li>
 </ul>
 <p>The steps a release adds run at the next boot, not during the update that
 installs them, and the update's summary says so. Make your services cover the
 running host meanwhile.</p>
+<h3 id="undoing-a-step">Undoing a step<a class="headerlink" href="#undoing-a-step" title="Permanent link">&para;</a></h3>
+<p>An <code>undo</code> is a second command from your bundle that puts back what the step
+did. systemd runs it whenever the step's unit stops, which is more often than
+"when the step is taken away":</p>
+<ul>
+<li><strong>After a run that failed or timed out,</strong> at once, so a step that changed
+  half the host is undone before the next stage. <code>$SERVICE_RESULT</code> tells it
+  why: <code>exit-code</code>, <code>timeout</code> or <code>signal</code> after a failure, <code>success</code> after a
+  stop.</li>
+<li><strong>When the manager stops the unit:</strong> to take the step away, and on
+  <code>morzer stop</code>, which keeps the product down.</li>
+<li><strong>Before the step runs again</strong> on <code>systemctl restart</code>.</li>
+<li><strong>At every shutdown, for a <code>before-services</code> step,</strong> after the boot job
+  and before the engine and the network stop. It must be safe there. A
+  <code>before-network</code> step's <code>undo</code> does not run at shutdown, so a kill switch
+  stays until the kernel halts.</li>
+</ul>
+<p>It reads the step's environment file as it is when it runs, so after a
+parameter change it sees the new values. An <code>undo</code> that fails when the manager
+stops the unit is reported, naming the unit's journal, and what the step did
+stays until the next boot. Make it idempotent as the step is: it runs after a
+run that did nothing, too.</p>
+<h3 id="holding-the-services">Holding the services<a class="headerlink" href="#holding-the-services" title="Permanent link">&para;</a></h3>
+<p><code>on_failure: hold-services</code> is for a <code>before-services</code> step without which your
+services must not start, such as one preparing a device they bind. While it has
+failed at this boot, the boot job does not bring the services up, and neither
+does an operator's <code>apply</code>. Its unit is the operator's way out: <code>systemctl
+restart</code> runs it again, <code>systemctl reset-failed</code> goes on without it. Say in
+your own docs which of the two is safe for your product.</p>
 <h3 id="what-a-kill-switch-does-not-stop">What a kill switch does not stop<a class="headerlink" href="#what-a-kill-switch-does-not-stop" title="Permanent link">&para;</a></h3>
 <p>A firewall rule in an nftables <code>output</code> chain does not stop DHCP or ARP: both
 leave through packet sockets, which bypass the inet hooks. A step that must stop

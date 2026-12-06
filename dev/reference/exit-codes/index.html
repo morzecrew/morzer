@@ -2571,6 +2571,12 @@ migrating a database the previous release cannot read. It is not a louder versio
 <p>The systemd unit sets <code>RestartPreventExitStatus=12</code> so a unit that hits it does
 not spin. The failed operation keeps surfacing in <code>status</code> and <code>doctor</code> until an
 operator clears it with <code>morzer status --clear-intervention</code>.</p>
+<p>The boot job also exits 12 when a <a href="../manifest/#holding-the-services">boot step</a>
+that holds the services failed at this boot, so that it does not spin either.
+morzer changes nothing and records nothing, though the step may have changed the
+host before it failed and its <code>undo</code>, if it has one, may have failed too. The
+step's own unit is what to look at, and <code>systemctl restart</code> or <code>systemctl
+reset-failed</code> on it is the remedy.</p>
 <p>Steps declare this explicitly rather than having it inferred from the absence of
 a compensator. Most steps without one are simply read-only, and inferring would
 flag every failed health check for human acknowledgement — which trains people

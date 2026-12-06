@@ -2498,7 +2498,7 @@ installed during the stop leaves them as they are until the next <code>stop</cod
 </tr>
 <tr>
 <td>The release's <a href="../../reference/manifest/#boot">boot steps</a></td>
-<td>Skipped at boot: <code>stop</code> writes <code>/var/lib/&lt;product&gt;/boot/stopped</code>, which each step's unit checks, and stops the steps running now. Their units stay, and a step you disabled stays disabled. <code>start</code> removes the marker, and the steps run again from the next boot.</td>
+<td>Skipped at boot: <code>stop</code> writes <code>/var/lib/&lt;product&gt;/boot/stopped</code>, which each step's unit checks, and stops the steps running now, which runs each one's <a href="../../reference/manifest/#undoing-a-step"><code>undo</code></a>. Their units stay, and a step you disabled stays disabled. <code>start</code> removes the marker, and the steps run again from the next boot. A step whose <code>undo</code> failed on the stop is reported, and if it <a href="../../reference/manifest/#holding-the-services">holds the services</a>, <code>start</code> refuses until it is restarted or reset.</td>
 </tr>
 <tr>
 <td>The update timer</td>

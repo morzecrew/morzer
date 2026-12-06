@@ -3089,6 +3089,10 @@ parameter change. So it gets the table above with these differences:</p>
 and anything else fails, as does running past the step's <code>timeout</code>. Output goes
 to the journal under the step's unit, <code>journalctl -b -u
 &lt;installation&gt;.boot-&lt;step&gt;.service</code>.</p>
+<p>A step's <a href="../manifest/#undoing-a-step"><code>undo</code></a> gets the same environment, read
+from the file as it is when the <code>undo</code> starts, and systemd's
+<code>$SERVICE_RESULT</code>: <code>success</code> after a stop, or how the run failed. Its exit
+status is its result, as the step's is.</p>
 <h3 id="phases">Phases<a class="headerlink" href="#phases" title="Permanent link">&para;</a></h3>
 <p><code>PHASE</code> is one of <code>migrate</code>, <code>smoke-test</code>, <code>backup</code>, <code>restore</code>, <code>health-check</code>
 or <code>preflight</code>, <code>task</code> in a <a href="#a-task">task's container</a>, where no hook runs,

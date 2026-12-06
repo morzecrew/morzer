@@ -4266,6 +4266,10 @@ does not — pointing at <code>rotate</code> there would point at a command that
 <td>Fails when the installed release is not made for this operating system: its <a href="../manifest/#platforms"><code>requirements.platforms</code></a> leaves it out. A Linux installation's state restored on a Mac is how it happens. <code>apply</code> refuses on it too.</td>
 </tr>
 <tr>
+<td><code>system.boot-steps</code></td>
+<td>The applied release's <a href="../manifest/#boot">boot steps</a> under this selection, on Linux. Fails while a step with <code>on_failure: hold-services</code> failed at this boot, since the services stay down until it is <a href="../manifest/#holding-the-services">restarted or reset</a>. Warns for a step whose unit is missing, disabled, or differs from what the applied release renders, and for a step unit no declared step wants, which <code>init --repair --install-units</code> puts right; for a <code>continue</code> step that failed at this boot, whose journal says why (<code>journalctl -b -u &lt;unit&gt;</code>); for a step that has not run at this boot, which runs at the next, unless <code>morzer stop</code> skipped it; for a <code>before-network</code> step where the kernel command line or the initrd's modules say the initrd brings up the network before it; and where the machine manages no units, so no step is installed. Each line names the step, its stage and its unit.</td>
+</tr>
+<tr>
 <td><code>manager.binary</code></td>
 <td>Fails when the installed units run a manager binary another user could replace: the units run it as root, so whoever can swap it gets root at the next timer tick. The binary, and every directory and link on the way to it, must be owned by root and writable by no group or other user. Every command a unit runs counts: those in its file and its drop-ins, and those systemd reports for it. Units it cannot read fail it too. The remedy installs the manager into <code>/usr/local/bin</code> for root and runs <code>init --repair</code> with it.</td>
 </tr>
