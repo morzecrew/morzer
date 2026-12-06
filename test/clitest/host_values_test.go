@@ -87,3 +87,50 @@ func TestEachPairRendersWithItsOwnSelection(t *testing.T) {
 
 	r.Run("release", "verify", r.Bundle, "--render-check").ExitCode(0)
 }
+
+// A manager before the floor sets neither variable, so a runtime file reading
+// one falls back on every host it runs on. The commands that bless a bundle
+// refuse one below the floor, on either runtime (decision 7;
+// logs/rfc-0080.md, Quadlet units read the same two variables).
+func TestVerifyRefusesARuntimeFileReadingThePlatformBelowTheFloor(t *testing.T) {
+	r := clitest.New(t)
+	dir := filepath.Join(r.Bundle, "quadlet")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-app.container"),
+		[]byte("[Container]\nImage=${DEMO_IMAGE_APP}\nEnvironment=ARCH=${DEMO_ARCHITECTURE}\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-db.container"), []byte("[Container]\nImage=${DEMO_IMAGE_DB}\n"), 0o600))
+	editBundle(t, r, "manifest.yaml", "runtimes:\n",
+		"runtimes:\n  quadlet:\n    files: [quadlet/demo-app.container, quadlet/demo-db.container]\n")
+	editBundle(t, r, "compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    labels: {platform: \"${DEMO_PLATFORM:-linux}\"}\n")
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.23.0"`)
+
+	for _, command := range [][]string{{"release", "verify", r.Bundle}, {"release", "build", r.Bundle}} {
+		r.Run(command...).Failed().SaysAll(
+			"compose: DEMO_PLATFORM is interpolated", "quadlet: DEMO_ARCHITECTURE is interpolated",
+			domain.PlatformValuesMinManagerVersion, "declares 0.23.0")
+	}
+
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.23.0"`,
+		`min_manager_version: "`+domain.PlatformValuesMinManagerVersion+`"`)
+	// build summed the tree before it refused, so it sums it again.
+	r.Run("release", "build", r.Bundle).ExitCode(0)
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+}
+
+// A file verify cannot follow may read either variable unseen, and refusing
+// would refuse a correct bundle; so it warns, and only while the floor is not
+// declared (decision 15; logs/rfc-0080.md, when the unfollowed-file warning
+// appears).
+func TestVerifyWarnsAboutAFileItCouldNotFollowBelowTheFloor(t *testing.T) {
+	r := clitest.New(t)
+	editBundle(t, r, "compose/compose.yaml", "services:\n", "include: [\"${EXTRA_FILE:-child.yaml}\"]\nservices:\n")
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.23.0"`)
+
+	r.Run("release", "verify", r.Bundle).ExitCode(0).
+		StderrContains("warning: ", "were not checked for DEMO_PLATFORM or DEMO_ARCHITECTURE")
+
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.23.0"`,
+		`min_manager_version: "`+domain.PlatformValuesMinManagerVersion+`"`)
+	r.Run("release", "verify", r.Bundle).ExitCode(0).NoOutputContains("were not checked for")
+}

@@ -116,6 +116,9 @@ func loadFrom(dir, source string) (domain.Release, error) {
 	if err := checkDerivedValuesFloor(rel); err != nil {
 		return domain.Release{}, err
 	}
+	if err := checkPlatformValuesFloor(rel); err != nil {
+		return domain.Release{}, err
+	}
 
 	// After the declared paths, because a bundle missing its templates is a
 	// more basic problem than one whose image layout disagrees with its
@@ -314,7 +317,23 @@ func LoadSecretSchema(rel domain.Release) (domain.SecretSchema, error) {
 // it refuse the bundle as too new instead. Checked when a bundle loads, so
 // `release verify` and every manager that has the functions refuse it too.
 func checkDerivedValuesFloor(rel domain.Release) error {
-	minimum := domain.MustParseVersion(domain.DerivedValuesMinManagerVersion)
+	return checkTemplateFloor(rel, domain.DerivedValuesMinManagerVersion, "calls", domain.DerivedValueCalls,
+		"an older manager has none of hash, pick, shuffle or intRange; the floor makes it say it is too old instead")
+}
+
+// checkPlatformValuesFloor is checkDerivedValuesFloor for `.Host` and
+// `.Installation.Runtime` (RFC 0080 decision 7), found at any dot (decision
+// 20).
+func checkPlatformValuesFloor(rel domain.Release) error {
+	return checkTemplateFloor(rel, domain.PlatformValuesMinManagerVersion, "reads", domain.PlatformValueFields,
+		"an older manager has neither .Host nor .Installation.Runtime and fails at the render; "+
+			"the floor makes it say it is too old instead")
+}
+
+// checkTemplateFloor refuses a configuration template in which find finds
+// something, under a manifest declaring a manager older than floor.
+func checkTemplateFloor(rel domain.Release, floor, verb string, find func(name string, raw []byte) []string, hint string) error {
+	minimum := domain.MustParseVersion(floor)
 	declaredVersion := rel.Manifest.Compatibility.MinManagerVersion
 	if !declaredVersion.LessThan(minimum) || len(rel.Manifest.Configuration) == 0 {
 		return nil
@@ -328,14 +347,14 @@ func checkDerivedValuesFloor(rel domain.Release) error {
 	var problems []string
 	for i, c := range rel.Manifest.Configuration {
 		// One that cannot be read here is the renderer's to report, with
-		// the reason; this check is about the functions a file calls.
+		// the reason; this check is about what a file uses.
 		raw, err := root.ReadFile(filepath.FromSlash(c.Template))
 		if err != nil {
 			continue
 		}
-		if calls := domain.DerivedValueCalls(c.Template, raw); len(calls) > 0 {
-			problems = append(problems, fmt.Sprintf("configuration[%d].template: %s calls %s",
-				i, c.Template, strings.Join(calls, ", ")))
+		if found := find(c.Template, raw); len(found) > 0 {
+			problems = append(problems, fmt.Sprintf("configuration[%d].template: %s %s %s",
+				i, c.Template, verb, strings.Join(found, ", ")))
 		}
 	}
 	if len(problems) == 0 {
@@ -348,7 +367,7 @@ func checkDerivedValuesFloor(rel domain.Release) error {
 	return domain.ValidationError(nil,
 		"%s, so compatibility.min_manager_version must be at least %s, and the manifest declares %s",
 		strings.Join(problems, "; "), minimum, declared).
-		WithHint("an older manager has none of hash, pick, shuffle or intRange; the floor makes it say it is too old instead")
+		WithHint("%s", hint)
 }
 
 // DeclaredBundleSize reads `bundle.uncompressed_size` out of manifest bytes.

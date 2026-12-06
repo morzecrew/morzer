@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -288,8 +289,10 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 			"parses every template it declares and refuses one naming a secret, a\n" +
 			"parameter or a field nothing declares, checks the runtime files' image\n" +
 			"and parameter variables and the services secrets restart against the\n" +
-			"manifest, computes the content digest, and verifies SHA256SUMS when the\n" +
-			"bundle ships one.\n\n" +
+			"manifest, refuses a template or runtime file reading the host's platform,\n" +
+			"architecture or runtime below the manager version that sets them,\n" +
+			"computes the content digest, and verifies SHA256SUMS when the bundle\n" +
+			"ships one.\n\n" +
 			"The path is a bundle directory, or the tar.zst archive `release archive`\n" +
 			"writes, unpacked under the same limits `init` applies.\n\n" +
 			"Pass --signing-key to check the bundle's signature too. This is the\n" +
@@ -300,10 +303,12 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 			"its key agree; with it, the shipped key must also be the given key that\n" +
 			"signed.\n\n" +
 			"--render-check additionally renders each template against a synthetic\n" +
-			"context. It is a smoke test, not a guarantee: the values are invented,\n" +
-			"so a template that branches on them exercises only the branch they\n" +
-			"choose. What it adds is what only executing finds: a field used through\n" +
-			"a dot range or with moved, and a function given the wrong type.",
+			"context, once for each runtime, platform and architecture a manager\n" +
+			"runs the release on, and names the ones a failure happened on. It is a\n" +
+			"smoke test, not a guarantee: the values are invented, so a template that\n" +
+			"branches on them exercises only the branch they choose. What it adds is\n" +
+			"what only executing finds: a field used through a dot range or with\n" +
+			"moved, and a function given the wrong type.",
 		Example: "  morzer release verify ./bundle\n" +
 			"  morzer release verify ./demo-1.4.0.tar.zst --signing-key RWQ…\n" +
 			"  morzer release verify ./bundle --signing-key RWQ… --render-check",
@@ -339,7 +344,7 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 				fmt.Fprintf(app.Stream.Err, "warning: %s; `release build` refuses it\n", p)
 			}
 
-			if err := checkBundleIntegrity(rel, app.bundleRuntimes); err != nil {
+			if err := checkBundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err); err != nil {
 				return err
 			}
 			// A warning, since an image that reads its password from the
@@ -427,8 +432,8 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 	cmd.Flags().StringArrayVar(&signingKeys, "signing-key", nil,
 		"minisign public key the bundle's signature must verify against; repeat for several")
 	cmd.Flags().BoolVar(&renderCheck, "render-check", false,
-		"also render each template against a synthetic context; a smoke test, "+
-			"not a promise about a real installation")
+		"also render each template against a synthetic context, for each runtime, platform and "+
+			"architecture the release runs on; a smoke test, not a promise about a real installation")
 	return cmd
 }
 
@@ -456,7 +461,10 @@ func checkShippedKey(app *App, root string) (string, error) {
 // `archive` would otherwise be gated by two rules that drift apart, and the
 // direction they drift in is always the same one -- the producing command grows
 // lenient, because that is the one somebody is fighting at the time.
-func checkBundleIntegrity(rel domain.Release, runtimes []ports.Runtime) error {
+//
+// warn takes what it says without refusing: the runtime files it could not
+// follow, below the floor that sets the host's variables.
+func checkBundleIntegrity(rel domain.Release, runtimes []ports.Runtime, warn io.Writer) error {
 	if err := checkProviders(rel.Manifest); err != nil {
 		return err
 	}
@@ -483,7 +491,7 @@ func checkBundleIntegrity(rel domain.Release, runtimes []ports.Runtime) error {
 	if err := checkTemplateReferences(rel, schema); err != nil {
 		return err
 	}
-	if err := checkRuntimeFiles(rel, schema, runtimes); err != nil {
+	if err := checkRuntimeFiles(rel, schema, runtimes, warn); err != nil {
 		return err
 	}
 
@@ -596,10 +604,22 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // more than one each problem names its runtime. Only the two variable families
 // the manifest names are judged: any other name in the product's namespace
 // falls back to its default everywhere, which may be what was meant.
-func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes []ports.Runtime) error {
+//
+// Except the host's two, PLATFORM and ARCHITECTURE, which a manager before
+// PlatformValuesMinManagerVersion does not set: a file reading either needs
+// the floor (RFC 0080 decision 7). Files the reader could not follow are not
+// judged, and below the floor that is said on warn (decision 15).
+func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes []ports.Runtime, warn io.Writer) error {
 	declaredRuntimes := rel.Manifest.DeclaredRuntimes()
 	prefix := ports.HookEnv{Product: rel.Name()}.Prefix() + "_"
 	declared := ops.ReleaseVariables(rel.Name(), rel.Manifest)
+	floor := domain.MustParseVersion(domain.PlatformValuesMinManagerVersion)
+	declaredFloor := rel.Manifest.Compatibility.MinManagerVersion
+	belowFloor := declaredFloor.LessThan(floor)
+	declaresFloor := "none"
+	if !declaredFloor.IsZero() {
+		declaresFloor = declaredFloor.String()
+	}
 
 	var problems []string
 	for _, runtime := range runtimes {
@@ -634,6 +654,17 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				problems = append(problems, fmt.Sprintf(
 					"%s%s is interpolated, and no image or parameter in the manifest sets it", label, v))
 			}
+			if belowFloor && (v == prefix+"PLATFORM" || v == prefix+"ARCHITECTURE") {
+				problems = append(problems, fmt.Sprintf(
+					"%s%s is interpolated, which a manager before %s does not set, so "+
+						"compatibility.min_manager_version must be at least %s, and the manifest declares %s",
+					label, v, floor, floor, declaresFloor))
+			}
+		}
+		if belowFloor && (read.ServicesPartial || len(read.ExtendsUnread) > 0) {
+			fmt.Fprintf(warn, "warning: %sthe runtime files include or extend files verify cannot follow, "+
+				"which were not checked for %sPLATFORM or %sARCHITECTURE; a manager before %s sets "+
+				"neither, so read them with a fallback or declare that version\n", label, prefix, prefix, floor)
 		}
 		problems = append(problems, envFileProblems(rel, schema, read, label)...)
 		// A file that includes others defines services this did not
@@ -665,7 +696,8 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			strings.Join(problems, "\n  - ")).
 			WithHint("declare the image or parameter, or correct the variable; " +
 				"a secret's services must be ones the runtime files define; " +
-				"a release declaring backup.data: none defines no named volume")
+				"a release declaring backup.data: none defines no named volume; " +
+				"a release reading the host's platform or architecture declares the manager that sets them")
 	}
 	return nil
 }

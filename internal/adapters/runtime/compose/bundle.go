@@ -35,7 +35,9 @@ var interpolation = regexp.MustCompile(`\$\$|\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 // A service's `environment:` and `env_file:` are its own and what it extends,
 // since Compose merges those in: in the same file, or in a `file:` inside the
 // bundle. An `extends` whose file leaves the bundle, or whose path Compose
-// would interpolate, is not followed.
+// would interpolate, is not followed. What a followed one interpolates is
+// among the variables, and so is what a static env file's values do, unless
+// its entry is `format: raw` (logs/rfc-0080.md).
 func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles, error) {
 	dir, err := os.OpenRoot(root)
 	if err != nil {
@@ -48,7 +50,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	variables := map[string]bool{}
 	volumes := map[string]bool{}
 	seen := map[string]bool{}
-	defs := extendable{dir: dir, files: map[string]map[string]any{}}
+	defs := extendable{dir: dir, files: map[string]map[string]any{}, variables: variables}
 	var order []string
 	queue := slices.Clone(files)
 	for len(queue) > 0 {
@@ -95,6 +97,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	}
 	for _, name := range order {
 		for service := range defs.files[name] {
+			// resolve adds to variables, so they are sorted after this loop.
 			environment, envFiles, unread, err := defs.resolve(name, service, map[string]bool{})
 			if err != nil {
 				return ports.BundleFiles{}, err
@@ -130,10 +133,12 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 }
 
 // extendable is the services of each file read, by name, and a way to read a
-// file that is only extended.
+// file that is only extended. variables collects what each service resolved
+// interpolates, and what its static env files' values do.
 type extendable struct {
-	dir   *os.Root
-	files map[string]map[string]any
+	dir       *os.Root
+	files     map[string]map[string]any
+	variables map[string]bool
 }
 
 // resolve is a service's `environment:` names and `env_file:` entries with
@@ -165,8 +170,12 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) (
 		e.files[file] = services
 	}
 	def, _ := services[service].(map[string]any)
+	// Compose merges this service into the one extending it, so what it
+	// interpolates reaches the deployment; the rest of a file only extended
+	// does not.
+	collectVariables(def, e.variables)
 	environment = environmentNames(def["environment"])
-	envFiles = envFileEntries(def["env_file"], file, e.dir)
+	envFiles = envFileEntries(def["env_file"], file, e.dir, e.variables)
 
 	base, baseFile := "", file
 	switch ext := def["extends"].(type) {
@@ -202,8 +211,9 @@ func (e extendable) resolve(file, service string, visiting map[string]bool) (
 // envFileEntries is a service's `env_file:` in its spellings: a path, a list
 // of paths, or a list of {path, format, required}. A static path inside the
 // bundle, relative to the file that names it, is read for the variables it
-// sets, since a later env file wins over an earlier one.
-func envFileEntries(v any, file string, dir *os.Root) []ports.EnvFileEntry {
+// sets, since a later env file wins over an earlier one, and, unless the entry
+// is `format: raw`, for the variables its values interpolate, into variables.
+func envFileEntries(v any, file string, dir *os.Root, variables map[string]bool) []ports.EnvFileEntry {
 	var items []any
 	switch e := v.(type) {
 	case string:
@@ -224,29 +234,36 @@ func envFileEntries(v any, file string, dir *os.Root) []ports.EnvFileEntry {
 		named := map[string]bool{}
 		collectVariables(pathValue, named)
 		entry.Variables = slices.Sorted(maps.Keys(named))
-		entry.Names, entry.Read = staticEnvFile(entry.Path, file, dir)
+		var values []string
+		entry.Names, values, entry.Read = staticEnvFile(entry.Path, file, dir)
+		if !entry.Raw {
+			for _, value := range values {
+				collectVariables(value, variables)
+			}
+		}
 		out = append(out, entry)
 	}
 	return out
 }
 
-// staticEnvFile is the variables an env file sets, read when its path is
-// static and inside the bundle. Compose's format, measured on Compose 5.5.1: a
-// `#` comment, a blank line, and a name ending at the first `=` or `:`, after
-// an optional `export`, with whitespace around it dropped; a bare NAME too.
-func staticEnvFile(p, file string, dir *os.Root) ([]string, bool) {
+// staticEnvFile is the variables an env file sets, and the values Compose
+// would interpolate, read when its path is static and inside the bundle.
+// Compose's format, measured on Compose 5.5.1: a `#` comment, a blank line, and
+// a name ending at the first `=` or `:`, after an optional `export`, with
+// whitespace around it dropped; a bare NAME too. A single-quoted value is
+// taken as written.
+func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok bool) {
 	if p == "" || strings.Contains(p, "$") || path.IsAbs(p) {
-		return nil, false
+		return nil, nil, false
 	}
 	next := path.Join(path.Dir(file), p)
 	if next == ".." || strings.HasPrefix(next, "../") {
-		return nil, false
+		return nil, nil, false
 	}
 	raw, err := dir.ReadFile(next)
 	if err != nil {
-		return nil, false
+		return nil, nil, false
 	}
-	var names []string
 	for _, line := range strings.Split(string(raw), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -256,13 +273,16 @@ func staticEnvFile(p, file string, dir *os.Root) ([]string, bool) {
 		name := line
 		if end := strings.IndexAny(line, "=:"); end >= 0 {
 			name = line[:end]
+			if value := strings.TrimSpace(line[end+1:]); !strings.HasPrefix(value, "'") {
+				values = append(values, value)
+			}
 		}
 		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
 	slices.Sort(names)
-	return names, true
+	return names, values, true
 }
 
 // environmentNames is the variables a service's `environment:` sets, in its

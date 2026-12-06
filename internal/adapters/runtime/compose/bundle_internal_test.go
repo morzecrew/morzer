@@ -243,3 +243,43 @@ func TestAStaticEnvFileIsReadAsComposeReadsIt(t *testing.T) {
 	require.Len(t, got.EnvFiles["app"], 1)
 	assert.Equal(t, []string{"A", "B", "C", "E", "PASSWORD"}, got.EnvFiles["app"][0].Names)
 }
+
+// TestReadBundleCollectsWhatAnExtendedServiceReads: Compose merges the
+// extended service into the one extending it, so what it interpolates reaches
+// the deployment, and the floor and the image and parameter check judge it.
+// The other services of a file only extended reach nothing (logs/rfc-0080.md,
+// what the reader collects from an extended service).
+func TestReadBundleCollectsWhatAnExtendedServiceReads(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o600))
+	}
+	write("compose/compose.yaml", "services:\n  app:\n    extends: {service: common, file: common.yaml}\n")
+	write("compose/common.yaml", "services:\n  common:\n    image: ${DEMO_IMAGE_COMMON}\n"+
+		"    labels: {platform: \"${DEMO_PLATFORM:-linux}\"}\n  other:\n    image: ${DEMO_IMAGE_OTHER}\n")
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose/compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"DEMO_IMAGE_COMMON", "DEMO_PLATFORM"}, got.Variables)
+}
+
+// TestReadBundleCollectsWhatAStaticEnvFileReads: Compose interpolates an env
+// file's values unless its entry says `format: raw`, so `X=${DEMO_PLATFORM}`
+// there reads the variable as a Compose file would (logs/rfc-0080.md,
+// variables read inside an env file).
+func TestReadBundleCollectsWhatAStaticEnvFileReads(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  app:
+    image: x
+    env_file: [./read.env, {path: ./raw.env, format: raw}]
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "read.env"),
+		[]byte("# ${DEMO_COMMENTED}\nARCH=${DEMO_ARCHITECTURE}\nPRICE=$$5\nLITERAL='${DEMO_QUOTED}'\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "raw.env"), []byte("P=${DEMO_PLATFORM}\n"), 0o600))
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"DEMO_ARCHITECTURE"}, got.Variables)
+}

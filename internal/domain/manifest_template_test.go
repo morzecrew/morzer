@@ -181,3 +181,25 @@ func TestDerivedValueCallsReadsEveryTreeAndOnlyCalls(t *testing.T) {
 	assert.Equal(t, []string{"hash", "intRange"}, domain.DerivedValueCalls("t.tmpl", raw))
 	assert.Empty(t, domain.DerivedValueCalls("t.tmpl", []byte(`{{ join .Domains "," }}`)))
 }
+
+// RFC 0080 decision 20: the floor finds `.Host` and `.Installation.Runtime`
+// by the field's name at any dot, so one read after `with`, through a
+// variable or inside a define is found as surely as a plain chain.
+func TestPlatformValueFieldsFindsAFieldAtAnyDot(t *testing.T) {
+	for body, want := range map[string][]string{
+		`{{ .Host.Platform }}`:                                                    {".Host"},
+		`{{ .Installation.Runtime }}`:                                             {".Installation.Runtime"},
+		`{{ with .Installation }}{{ .Runtime }}{{ end }}`:                         {".Installation.Runtime"},
+		`{{ $i := .Installation }}{{ $i.Runtime }}`:                               {".Installation.Runtime"},
+		`{{ define "x" }}{{ .Runtime }}{{ end }}{{ template "x" .Installation }}`: {".Installation.Runtime"},
+		`{{ block "x" .Installation }}{{ .Runtime }}{{ end }}`:                    {".Installation.Runtime"},
+		`{{ (.Installation).Runtime }}`:                                           {".Installation.Runtime"},
+		`{{ range .Domains }}{{ $.Host.Architecture }}{{ end }}`:                  {".Host"},
+		`{{ if eq .Host.Platform "darwin" }}{{ .Installation.Runtime }}{{ end }}`: {".Host", ".Installation.Runtime"},
+		// A variable named Host is not the field, nor is text.
+		`{{ $Host := 1 }}{{ $Host }} Host .Runtime`: nil,
+		`{{ .Paths.Data }}`:                         nil,
+	} {
+		assert.Equal(t, want, domain.PlatformValueFields("t.tmpl", []byte(body)), body)
+	}
+}
