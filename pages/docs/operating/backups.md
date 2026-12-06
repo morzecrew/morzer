@@ -340,12 +340,13 @@ pushing to a target and pruning locally, or a vendor `exclude`.
 Each component is compressed and then encrypted to the same recipients as the
 secret state — this machine's age key plus whatever offline and operator keys
 `secret recipients` knows about. Compression happens inside the encryption, so
-it changes nothing about who can read a backup. The export is the one component
-that is never compressed: it is a few kilobytes. An installation that has no
-secret state yet, such as one whose release declares no secrets and that has
-no recovery key, backs up for this machine's key alone. So a backup you copy to
-another machine, upload to a bucket, or leave on a disk carries no credential
-and no data with it.
+it changes nothing about who can read a backup. The export is the exception
+twice over: it is never compressed, being a few kilobytes, and it is encrypted
+to the recovery keys alone, since it is what rebuilds a machine whose own key
+is gone. An installation that has no secret state yet, such as one whose
+release declares no secrets and that has no recovery key, backs up for this
+machine's key alone. So a backup you copy to another machine, upload to a
+bucket, or leave on a disk carries no credential and no data with it.
 
 The manifest stays readable on purpose. `morzer backup list` works on a machine
 whose key is gone, and an operator looking at a directory of ciphertext can
