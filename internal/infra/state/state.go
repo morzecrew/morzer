@@ -646,9 +646,23 @@ func (s *Store) AppendOperation(ctx context.Context, rec domain.OperationRecord)
 // Operations reads the journal newest-first, collapsing records so each
 // operation ID appears once with its latest state.
 func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.OperationRecord, error) {
-	records, err := s.readJournal()
+	records, last, err := s.readJournal()
 	if err != nil {
 		return nil, err
+	}
+	if filter.LastRun {
+		// By each operation's last record instead of its first, which a
+		// resume moves and the start time does not (#600).
+		order := make([]int, len(records))
+		for i := range order {
+			order[i] = i
+		}
+		sort.Slice(order, func(i, j int) bool { return last[order[i]] < last[order[j]] })
+		byLast := make([]domain.OperationRecord, len(records))
+		for i, at := range order {
+			byLast[i] = records[at]
+		}
+		records = byLast
 	}
 
 	out := records[:0]
@@ -675,9 +689,11 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 	// keeps each operation where its first record was, so reversed and then
 	// sorted stably, the one that came later wins a tie.
 	slices.Reverse(out)
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].StartedAt.After(out[j].StartedAt.Time)
-	})
+	if !filter.LastRun {
+		sort.SliceStable(out, func(i, j int) bool {
+			return out[i].StartedAt.After(out[j].StartedAt.Time)
+		})
+	}
 
 	if filter.Limit > 0 && len(out) > filter.Limit {
 		out = out[:filter.Limit]
@@ -717,6 +733,7 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 
 // readJournal parses the JSONL file into the latest record of each operation,
 // in the order the operations first appear, tolerating a corrupt final line.
+// last holds, for each, the line its latest record was read from.
 //
 // A crash during the last append leaves a partial line. Discarding it is
 // correct: the operation it described is, by definition, one that did not
@@ -729,13 +746,13 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 // compacted; holding every line made each command cost more the longer the
 // machine had run (#573). Each line is a whole record, so the latest one that
 // parses is everything any reader is given.
-func (s *Store) readJournal() ([]domain.OperationRecord, error) {
+func (s *Store) readJournal() (records []domain.OperationRecord, last []int, err error) {
 	f, err := os.Open(s.paths.JournalFile())
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return nil, domain.InstallationError(err, "cannot read the operation journal")
+		return nil, nil, domain.InstallationError(err, "cannot read the operation journal")
 	}
 	defer func() { _ = f.Close() }()
 
@@ -745,11 +762,11 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 	// crashed operation --resume exists to find. An oversized line is
 	// skipped like any other unreadable record, and reading continues.
 	var (
-		records []domain.OperationRecord
 		at      = map[string]int{} // an ID's index in records
 		r       = bufio.NewReaderSize(f, 64*1024)
 		buf     []byte
 		tooLong bool
+		n       int // the line, which orders the operations by their last record
 	)
 	for {
 		chunk, isPrefix, err := r.ReadLine()
@@ -766,6 +783,7 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 		if err == nil && isPrefix {
 			continue
 		}
+		n++
 
 		if !tooLong {
 			// Decoded from buf itself: Unmarshal copies what it keeps.
@@ -773,10 +791,11 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 				var rec domain.OperationRecord
 				if jsonErr := json.Unmarshal(line, &rec); jsonErr == nil {
 					if i, seen := at[rec.ID]; seen {
-						records[i] = rec
+						records[i], last[i] = rec, n
 					} else {
 						at[rec.ID] = len(records)
 						records = append(records, rec)
+						last = append(last, n)
 					}
 				}
 				// Skip rather than fail: one unreadable record
@@ -791,7 +810,7 @@ func (s *Store) readJournal() ([]domain.OperationRecord, error) {
 			// io.EOF, or a read failure -- either way the records so
 			// far are what there is, same tolerance as unreadable
 			// lines.
-			return records, nil
+			return records, last, nil
 		}
 	}
 }

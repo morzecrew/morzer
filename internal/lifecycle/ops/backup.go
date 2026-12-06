@@ -992,12 +992,14 @@ func (d *Deps) refuseStaleRestore(
 	ctx context.Context, prior domain.OperationRecord, current domain.ReleaseRecord, installationID string,
 ) error {
 	fresh := "restore again from the start with " + freshRestoreCommand(prior, installationID)
-	all, err := d.State.Operations(ctx, ports.Filter{})
+	all, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return err
 	}
-	// Newest first, so everything before the restore's own record ran
-	// after it began.
+	// Newest first by when each operation last ran, so everything before
+	// the restore's own record ran after it began: a resumed operation
+	// keeps the start time of its first run, and its last record still
+	// comes after the restore's (#600).
 	for _, rec := range all {
 		if rec.ID == prior.ID {
 			break

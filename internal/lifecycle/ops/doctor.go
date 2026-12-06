@@ -2483,19 +2483,21 @@ func (d *Deps) backupHoldsStop(ctx context.Context, inst domain.Installation, re
 // running (start-services has no compensator), so from one begun since the stop
 // until a `stop` succeeds after it, held is false. So is a journal it cannot read.
 func (d *Deps) downSince(ctx context.Context, stop domain.Stop) (since time.Time, held bool) {
-	recs, err := d.State.Operations(ctx, ports.Filter{})
+	recs, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return time.Time{}, false
 	}
-	// Oldest first. The journal keeps whole seconds, so a sort by start time
-	// alone can put a `stop` before the failed `start` it followed within one;
-	// the store's order already breaks those ties by when each operation
-	// first reached the journal, which is when it took the lock.
+	// Oldest first, in the order operations last ran: a `start` resumed
+	// after a stop keeps the ID and start time of its first run, and still
+	// brought the services up after it (#600). What ran after the stop is
+	// what comes after its record; a journal without that record falls back
+	// to the start time, which a resume does not move.
 	slices.Reverse(recs)
+	from := slices.IndexFunc(recs, func(rec domain.OperationRecord) bool { return rec.ID == stop.OperationID })
 	since, held = stop.At.Time, true
-	for _, rec := range recs {
+	for _, rec := range recs[max(from, 0):] {
 		switch {
-		case rec.StartedAt.Before(stop.At.Time):
+		case from < 0 && rec.StartedAt.Before(stop.At.Time):
 		case rec.Type == domain.OpTypeStart:
 			held = false
 		case rec.Type == domain.OpTypeStop && rec.Status == domain.StatusSucceeded && !held:

@@ -76,6 +76,13 @@ type Filter struct {
 
 	// Limit caps the number of records returned. Zero means no cap.
 	Limit int
+
+	// LastRun orders the records newest first by when each operation last
+	// wrote to the journal, instead of by when it started. That is the
+	// order operations last ran in, which a resume moves: it keeps the ID
+	// and start time of its first run. For a check of what ran since an
+	// operation began (#600).
+	LastRun bool
 }
 
 // Locker provides the deployment lock. Two concurrent mutating operations on
