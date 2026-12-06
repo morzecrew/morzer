@@ -199,8 +199,10 @@ func (a *authorityRig) rawBackup(t *testing.T) (schema float64, backup map[strin
 func TestTheRowReportsTheAttestationBounds(t *testing.T) {
 	ctx := context.Background()
 	for _, authority := range []int{0, 7} {
-		a := newAuthorityRig(t)
-		if authority != 0 {
+		var a *authorityRig
+		if authority == 0 {
+			a = newAuthorityRig(t)
+		} else {
 			a = olderAuthority(t, authority)
 		}
 		inst := installation(t, a.h)

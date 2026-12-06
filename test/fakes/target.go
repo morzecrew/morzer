@@ -167,12 +167,12 @@ func (t *BackupTarget) GetObject(ctx context.Context, ref ports.TargetRef, key s
 }
 
 func (t *BackupTarget) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
-	if t.FailWith != nil {
-		return t.FailWith
-	}
 	t.mu.Lock()
 	t.deletes = append(t.deletes, key)
 	t.mu.Unlock()
+	if t.FailWith != nil {
+		return t.FailWith
+	}
 	if t.FailDeleteWith != nil {
 		return t.FailDeleteWith
 	}
