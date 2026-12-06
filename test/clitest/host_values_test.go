@@ -134,3 +134,15 @@ func TestVerifyWarnsAboutAFileItCouldNotFollowBelowTheFloor(t *testing.T) {
 		`min_manager_version: "`+domain.PlatformValuesMinManagerVersion+`"`)
 	r.Run("release", "verify", r.Bundle).ExitCode(0).NoOutputContains("were not checked for")
 }
+
+// A release no manager runs anywhere it declares leaves nothing to render, and
+// the check fails rather than passing on templates it never rendered
+// (logs/rfc-0080.md, no pair left to render).
+func TestRenderCheckFailsWithNothingToRender(t *testing.T) {
+	r := clitest.New(t)
+	editBundle(t, r, "manifest.yaml", "architectures: [amd64, arm64]", "architectures: [riscv64]")
+
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+	r.Run("release", "verify", r.Bundle, "--render-check").Failed().
+		SaysAll("no manager runs compose on linux with riscv64", "nothing to render templates for")
+}
