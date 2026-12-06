@@ -457,6 +457,34 @@ func TestOperationsCollapsesEachIDToItsLatestState(t *testing.T) {
 	}
 }
 
+// Within one second, operations are ordered by when each first reached the
+// journal, which it writes once it holds the lock: not by ID, which is minted
+// before the lock, and not by a record written later, as when a killed task is
+// marked interrupted after another operation has run.
+func TestOperationsOrderOneSecondByTheFirstRecord(t *testing.T) {
+	s, _ := store(t)
+	ctx := context.Background()
+
+	at := domain.NewTime(time.Now())
+	for _, rec := range []domain.OperationRecord{
+		{ID: "op-2", Type: domain.OpTypeStop, Status: domain.StatusRunning, StartedAt: at},
+		{ID: "op-1", Type: domain.OpTypeStart, Status: domain.StatusRunning, StartedAt: at},
+		{ID: "op-2", Type: domain.OpTypeStop, Status: domain.StatusSucceeded, StartedAt: at},
+	} {
+		if err := s.AppendOperation(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	all, err := s.Operations(ctx, ports.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 2 || all[0].ID != "op-1" || all[1].ID != "op-2" {
+		t.Fatalf("want op-1 (first written second) before op-2, newest first; got %+v", all)
+	}
+}
+
 func TestOperationsFilters(t *testing.T) {
 	s, _ := store(t)
 	ctx := context.Background()
