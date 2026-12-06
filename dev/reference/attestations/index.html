@@ -2939,15 +2939,23 @@ as "checked".</p>
 <h2 id="getting-them-off-the-machine">Getting them off the machine<a class="headerlink" href="#getting-them-off-the-machine" title="Permanent link">&para;</a></h2>
 <p>Statements are pushed as they are written, to the same targets this installation
 keeps its backups on:</p>
-<div class="highlight"><pre><span></span><code>&lt;target&gt;/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
-&lt;target&gt;/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
+<div class="highlight"><pre><span></span><code>&lt;target&gt;/attestations/&lt;product&gt;/&lt;installation-id&gt;/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
+&lt;target&gt;/attestations/&lt;product&gt;/&lt;installation-id&gt;/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
 </code></pre></div>
 <p>They are not backups and never appear as one: <code>backup list</code> reports a directory
 only when it holds a <code>backup.json</code>, so nothing here can be restored from or
 counted by retention.</p>
-<p>The prefix is not per installation: every installation on a target writes its
-statements into the one <code>attestations/</code>, so a credential that pushes them can
-list them all. See <a href="../objects-on-a-target/#the-machine">objects on a target</a>.</p>
+<p>Each installation's statements are under a prefix of their own, so the
+credential that pushes them can be limited to it; see
+<a href="../objects-on-a-target/#the-machine">objects on a target</a>.</p>
+<p>A manager of 0.22.0 or older pushed each statement directly below
+<code>attestations/</code>, whichever installation it was. On a target not marked
+<a href="../backup-targets/#a-credential-limited-to-one-installation">prefix-only</a>, a
+statement there counts as on the target when this machine holds one of the same
+name, so an upgrade sends nothing again. A prefix-only target is read only under
+the installation's prefix: after an upgrade, run <code>morzer attest push</code> once to
+copy there the statements this machine holds. No command moves or removes the
+flat copies.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed push does not fail the operation — the opposite of a backup</p>
 <p><code>morzer backup</code> fails when a push fails, because reporting success for data

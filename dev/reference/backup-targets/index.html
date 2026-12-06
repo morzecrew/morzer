@@ -2898,7 +2898,10 @@ and add it again: removing a target deletes nothing on it.</p>
 installation with <code>--installation &lt;id&gt;</code> and <code>--product &lt;name&gt;</code>. Nothing above
 its prefix is then listed.</p>
 <p>The machine also writes fleet rows and attestations to the target, outside
-that prefix. What its credential must grant, with an example policy, is in
+that prefix. A prefix-only target is read only under the installation's
+prefixes, for attestations as for backups: the machine lists
+<code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code> there, never <code>attestations/</code>. What
+its credential must grant, with an example policy, is in
 <a href="../objects-on-a-target/#the-machine">objects on a target</a>.</p>
 <h2 id="reaching-a-target-through-a-proxy">Reaching a target through a proxy<a class="headerlink" href="#reaching-a-target-through-a-proxy" title="Permanent link">&para;</a></h2>
 <p>Every request to a target normally goes straight to the store, which then

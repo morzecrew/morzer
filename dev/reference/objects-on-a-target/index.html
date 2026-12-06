@@ -2650,7 +2650,9 @@ grant; for the URL grammar and the credential document, see
   fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.minisig
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.minisig
-  attestations/&lt;operation-id&gt;.json
+  attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json
+  attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.minisig
+  attestations/&lt;operation-id&gt;.json            a manager of 0.22.0 or older pushed it
   attestations/&lt;operation-id&gt;.json.minisig
 </code></pre></div>
 <p>The target root is the URL's path: a directory on <code>file://</code> and <code>ssh://</code>, and
@@ -2688,8 +2690,13 @@ schemes.</p>
 </tr>
 <tr>
 <td>Attestations</td>
-<td><code>attestations/</code></td>
-<td>One <a href="../attestations/#getting-them-off-the-machine">statement</a> per operation, and its signature. Not per installation: every installation on the target writes into this one prefix.</td>
+<td><code>attestations/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
+<td>One <a href="../attestations/#getting-them-off-the-machine">statement</a> per operation, and its signature.</td>
+</tr>
+<tr>
+<td>Older attestations</td>
+<td><code>attestations/&lt;operation-id&gt;.json</code>, directly below <code>attestations/</code></td>
+<td>The same, where a manager of 0.22.0 or older pushed it, whichever installation it was. Still read on a target not marked prefix-only, and never moved.</td>
 </tr>
 </tbody>
 </table>
@@ -2742,7 +2749,12 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 </tr>
 <tr>
 <td>Attestations</td>
-<td>writes, and lists <code>attestations/</code></td>
+<td>writes its own under <code>attestations/&lt;product&gt;/&lt;installation-id&gt;/</code>; lists that prefix, or <code>attestations/</code> on a target not marked <a href="#what-prefix-only-changes">prefix-only</a></td>
+<td>never touches them</td>
+</tr>
+<tr>
+<td>Older attestations</td>
+<td>in its listing of <code>attestations/</code>, reads only the names of statements it still holds; never writes or deletes one. On a prefix-only target, none of that</td>
 <td>never touches them</td>
 </tr>
 </tbody>
@@ -2823,14 +2835,14 @@ product.</p>
 <td>The statement each operation files</td>
 <td>nothing</td>
 <td>nothing</td>
-<td><code>attestations/&lt;operation-id&gt;.json</code>, then its <code>.minisig</code></td>
+<td><code>attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json</code>, then its <code>.minisig</code></td>
 <td>nothing</td>
 </tr>
 <tr>
 <td><code>attest push</code>; <code>doctor</code>'s <code>backup.attestations-pushed</code>; the prune <code>retention.attestations</code> asks for, once there are more statements than it keeps</td>
-<td><code>attestations/</code></td>
+<td><code>attestations/</code>, or <code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code> on a prefix-only target</td>
 <td>nothing</td>
-<td><code>attest push</code>: the statements the target lacks</td>
+<td><code>attest push</code>: the statements the target lacks, under the installation's prefix</td>
 <td>nothing</td>
 </tr>
 <tr>
@@ -2932,7 +2944,8 @@ backup it chooses it reads only <code>backup.json</code> and the <code>export</c
 </table>
 <h2 id="what-prefix-only-changes">What prefix-only changes<a class="headerlink" href="#what-prefix-only-changes" title="Permanent link">&para;</a></h2>
 <p>A target added with <code>backup target add --prefix-only</code> is recorded with
-<code>prefix_only: true</code>, and no backup reader on the machine lists its root. On a
+<code>prefix_only: true</code>, and no reader on the machine lists its root or
+<code>attestations/</code>. On a
 machine with no installation, <code>--prefix-only</code> beside <code>--target</code> does the same
 for one command. See
 <a href="../backup-targets/#a-credential-limited-to-one-installation">a credential limited to one installation</a>
@@ -2940,13 +2953,17 @@ for when to set it.</p>
 <p>A root listing asks for every key under the root, recursively: every
 installation's backups, rows and documents included. It keeps the manifests
 one level down. A prefix-only target never pays for it.</p>
-<p>It changes nothing but where backups are read. Fleet rows, facts, attestations
-and desired state keep their keys, so the machine still writes
-<code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code> and <code>attestations/</code>, and lists
-<code>attestations/</code>. A credential limited to <code>&lt;own&gt;</code> backs up, lists, fetches,
-verifies and prunes. On that target, <code>fleet publish</code> reports the target as
-failed, each operation warns that its statement did not reach it, and <code>doctor</code>
-warns that it cannot tell whether attestations have.</p>
+<p>It changes where backups and attestations are read, and nothing else. For
+attestations, the machine lists <code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code>
+there and never <code>attestations/</code>, so the statements a manager of 0.22.0 or
+older pushed flat to that target are not read. Those the machine still holds
+count as not pushed until <code>morzer attest push</code> copies them under its prefix,
+once. The flat copies stay, and no manager removes them; one whose statement
+the machine no longer holds is the only copy of that record.</p>
+<p>A credential limited to <code>&lt;own&gt;</code> backs up, lists, fetches, verifies and prunes.
+On that target, <code>fleet publish</code> reports the target as failed, each operation
+warns that its statement did not reach it, and <code>doctor</code> warns that it cannot
+tell whether attestations have.</p>
 <h2 id="example-s3-policies">Example S3 policies<a class="headerlink" href="#example-s3-policies" title="Permanent link">&para;</a></h2>
 <p>Both are for one target, <code>s3://acme-fleet</code>, at the bucket's root, given to
 every machine and to the authority. The installation is
@@ -2957,7 +2974,10 @@ every machine and to the authority. The installation is
 it. Each pattern below names the prefix itself for that reason.</p>
 <p>The <code>List</code> and <code>Backups</code> statements of the machine's policy are measured: a
 user holding exactly those on RustFS pushes, lists, verifies, fetches and
-removes its backups, and cannot list the root. Neither whole policy has been
+removes its backups, and cannot list the root. So are <code>List</code> and
+<code>Attestations</code>: a machine holding exactly those pushes each statement under its
+prefix, <code>attest push</code> and <code>doctor</code> read them there, and it can neither list
+<code>attestations/</code> nor write a statement outside its prefix. Neither whole policy has been
 measured as written against AWS. Read them as the grants each command's
 requests need, and try one against your store before you rely on it.</p>
 <h3 id="the-machine">The machine<a class="headerlink" href="#the-machine" title="Permanent link">&para;</a></h3>
@@ -2975,7 +2995,7 @@ requests need, and try one against your store before you rely on it.</p>
 <span class="w">            </span><span class="s2">"backups/demo/inst_01M72B61SSWFT54B6KTJC26YD0"</span><span class="p">,</span>
 <span class="w">            </span><span class="s2">"backups/demo/inst_01M72B61SSWFT54B6KTJC26YD0/*"</span><span class="p">,</span>
 <span class="w">            </span><span class="s2">"state/demo/inst_01M72B61SSWFT54B6KTJC26YD0"</span><span class="p">,</span>
-<span class="w">            </span><span class="s2">"attestations"</span>
+<span class="w">            </span><span class="s2">"attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0"</span>
 <span class="w">          </span><span class="p">]</span>
 <span class="w">        </span><span class="p">}</span>
 <span class="w">      </span><span class="p">}</span>
@@ -3002,12 +3022,13 @@ requests need, and try one against your store before you rely on it.</p>
 <span class="w">      </span><span class="nt">"Sid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Attestations"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3:PutObject"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"arn:aws:s3:::acme-fleet/attestations/*"</span>
+<span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"arn:aws:s3:::acme-fleet/attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0/*"</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>It lists nothing at the root, so add the target prefix-only:</p>
+<p>It lists nothing at the root or at <code>attestations/</code>, so add the target
+prefix-only:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>target<span class="w"> </span>add<span class="w"> </span>s3://acme-fleet<span class="w"> </span>--credentials<span class="w"> </span>backup_s3<span class="w"> </span>--prefix-only
 morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.target<span class="o">=</span>s3://acme-fleet
 morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.credentials<span class="o">=</span>backup_s3
@@ -3015,7 +3036,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set
 <ul>
 <li><strong><code>List</code></strong> is every listing the machine makes: its backups prefix, the
   directory of each backup retention removes, its desired-state prefix, and
-  <code>attestations</code>.</li>
+  its attestations prefix.</li>
 <li><strong><code>Backups</code></strong>: <code>s3:DeleteObject</code> is retention, and the clean-up of a push
   that failed. To withhold it, run <code>morzer backup --no-prune-remote</code> and let a
   lifecycle rule do retention, as
@@ -3030,11 +3051,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set
 <li><strong><code>Fleet</code></strong>: <code>s3:GetObject</code> is the check that a newer row is not already
   there. Without it, the row is published anyway, and the report says the
   check did not happen.</li>
-<li><strong><code>Attestations</code></strong> cannot be narrowed to one installation. With it, the
-  machine can overwrite any installation's statement, and the <code>attestations</code>
-  listing shows it every statement's name. Without the listing, the statement
-  each operation files still goes, <code>attest push</code> and <code>doctor</code> cannot tell what
-  the target holds, and <code>retention.attestations</code> keeps every statement.</li>
+<li><strong><code>Attestations</code></strong> is the statement each operation files, and <code>attest
+  push</code>. Without the attestations prefix in <code>List</code>, the statements still go,
+  <code>attest push</code> and <code>doctor</code> cannot tell what the target holds, <code>doctor</code> names
+  the line to add, and <code>retention.attestations</code> keeps every statement.</li>
 </ul>
 <p>Before each backup operation, a push, a listing, a fetch, a verify or a
 removal, the <code>s3://</code> adapter checks that the bucket exists by listing one key
