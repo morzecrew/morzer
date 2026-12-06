@@ -2929,10 +2929,7 @@ func (d *Deps) captureReservation(ctx context.Context, b ports.BackupRef) int64 
 	}
 	var total, largest int64
 	for _, c := range manifest.Components {
-		size := max(c.Size, 0)
-		if c.Compression == ports.CompressionZstd && c.LogicalSize != nil && *c.LogicalSize >= 0 {
-			size = *c.LogicalSize
-		}
+		size := c.LogicalBytes()
 		total = add(total, size)
 		largest = max(largest, size)
 	}

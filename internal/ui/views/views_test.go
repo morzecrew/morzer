@@ -49,6 +49,7 @@ func TestEveryReportTypeHasAView(t *testing.T) {
 		[]ports.RenderedFile{},
 		[]ports.Recipient{},
 		[]ports.BackupRef{},
+		ports.BackupManifest{},
 		[]ops.ReleaseEntry{},
 		[]ops.RemoteBackup{},
 		[]ops.TargetStatus{},

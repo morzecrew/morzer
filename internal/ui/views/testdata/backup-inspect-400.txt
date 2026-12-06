@@ -1,0 +1,12 @@
+backup 20261206T030000Z of demo inst_01KZP9ZZTKTQE1SS3JRZ0000, taken 2026-08-10 09:15:00Z on release
+1.3.0 (schema 5, reason nightly)
+
+PATH                            STORED   LOGICAL  COMPRESSION  VOLUME  CONSISTENCY
+database.sql.zst.age            3.7MiB  177.2MiB  zstd
+volumes/pgdata.tar.zst.age    296.2MiB    1.1GiB  zstd         pgdata  cold
+config/installation.yaml.age       812
+export.json.age                 4.4KiB
+
+  not captured
+  spool        volume  excluded by the release
+  /srv/legacy  bind    a bind mount is never captured

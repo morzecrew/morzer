@@ -192,6 +192,7 @@ written.
 | A component that inflates past its record is refused before it fills the disk, and nothing is restored | `TestAComponentThatInflatesPastItsRecordIsRefused` |
 | A component whose stream asks for a window over 64 MiB is refused before it is decoded | `TestAComponentAskingForAWindowOverTheCapIsRefused` |
 | A restore that will not fit is refused before it stages anything, naming both figures | `TestARestoreThatWillNotFitIsRefusedBeforeItStagesAnything` |
+| A restore that will not fit is refused before the services stop, each part it stages checked on its own | `TestARestoreThatWillNotFitIsRefusedWithTheProductStillUp` |
 | A backup from a newer manager is refused by version, by `restore` and by `backup verify` | `TestABackupFromANewerManagerIsRefusedByVersion` |
 
 ### Backups that leave the machine

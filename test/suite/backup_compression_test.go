@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -626,4 +628,270 @@ func TestACompressedComponentOpenedWithTheWrongKeySaysSo(t *testing.T) {
 		"a wrong key was reported as a damaged backup")
 	assert.Contains(t, domain.AsError(err).Hint, "--identity")
 	f.assertNothingRestored(t, ref)
+}
+
+// P2: what an operator sees of it (decisions 13 and 14), and the staging check
+// made before the services stop (decision 26).
+
+// listed is the backup the engine lists under ref's id.
+func (f *compressionFixture) listed(t *testing.T, ref ports.BackupRef) ports.BackupRef {
+	t.Helper()
+	refs, err := f.engine.List(context.Background())
+	require.NoError(t, err)
+	for _, r := range refs {
+		if r.ID == ref.ID {
+			return r
+		}
+	}
+	t.Fatalf("backup %s is not listed", ref.ID)
+	return ports.BackupRef{}
+}
+
+// A backup is listed, and returned to the summary after `backup`, with what its
+// components decompress to beside what they are stored at; one from before
+// compression is listed with no such figure, in plain and in JSON.
+func TestABackupIsListedWithWhatItDecompressesTo(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, manifest := f.backup(t)
+
+	var want int64
+	for _, c := range manifest.Components {
+		if c.LogicalSize != nil {
+			want += *c.LogicalSize
+			continue
+		}
+		want += c.Size
+	}
+	assert.Equal(t, want, ref.LogicalSize, "the backup that was just taken carries no logical size")
+	listed := f.listed(t, ref)
+	assert.Equal(t, want, listed.LogicalSize, "the listing is not the sum of what each component decompresses to")
+	assert.Greater(t, listed.LogicalSize, listed.Size,
+		"a backup of a compressible dump lists no larger before compression than after")
+
+	downgradeToSchemaFour(t, ref.Path, f.identity, f.public)
+	old := f.listed(t, ref)
+	assert.Zero(t, old.LogicalSize, "a backup from before compression was given a logical size")
+	encoded, err := json.Marshal(old)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "logical_size")
+}
+
+// A backup holding the export alone compressed nothing, the export being the one
+// component never compressed, and the summary must not say what it held "before
+// compression".
+func TestABackupThatCompressedNothingHasNoLogicalSize(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		var kept []ports.ComponentRecord
+		for _, c := range m.Components {
+			if c.Component == ports.ComponentExport {
+				kept = append(kept, c)
+			}
+		}
+		require.Len(t, kept, 1)
+		m.Components = kept
+	})
+	assert.Zero(t, f.listed(t, ref).LogicalSize)
+}
+
+// The listing reads manifests without the record check, so a damaged figure is
+// counted as `doctor` counts it (decision 28): a logical size below zero at the
+// stored size, and a sum past the integer range at the top of it.
+func TestADamagedLogicalSizeIsListedAsDoctorCountsIt(t *testing.T) {
+	t.Run("below zero", func(t *testing.T) {
+		f := newCompressionFixture(t)
+		ref, manifest := f.backup(t)
+		dump := recordAt(t, manifest, "database.sql.zst.age")
+		rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+			editRecord(m, dump.Path, func(c *ports.ComponentRecord) { c.LogicalSize = logical(-1) })
+		})
+		assert.Equal(t, ref.LogicalSize-*dump.LogicalSize+dump.Size, f.listed(t, ref).LogicalSize)
+	})
+	t.Run("summing past the integer range", func(t *testing.T) {
+		f := newCompressionFixture(t)
+		ref, _ := f.backup(t)
+		rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+			for _, path := range []string{"database.sql.zst.age", "volumes/uploads.tar.zst.age"} {
+				editRecord(m, path, func(c *ports.ComponentRecord) { c.LogicalSize = logical(math.MaxInt64/2 + 1) })
+			}
+		})
+		assert.Equal(t, int64(math.MaxInt64), f.listed(t, ref).LogicalSize, "the sum wrapped")
+	})
+}
+
+func TestTheSummaryAfterABackupSaysWhatItHoldsBeforeCompression(t *testing.T) {
+	h, _ := hookedHarness(t, nil)
+	result, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	ref, ok := result.Data.(ports.BackupRef)
+	require.True(t, ok)
+	require.NotZero(t, ref.LogicalSize)
+	want := fmt.Sprintf("backup %s created (%s, %s before compression)",
+		ref.ID, domain.ByteSize(ref.Size), domain.ByteSize(ref.LogicalSize))
+	assert.True(t, strings.HasPrefix(result.Summary, want), "the summary reads %q", result.Summary)
+}
+
+// An engine that reports no logical size, as for a backup that compressed
+// nothing, keeps the summary it always had.
+func TestTheSummaryOfABackupWithNoLogicalSizeIsUnchanged(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	applyBaseline(t, h)
+	result, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	ref, ok := result.Data.(ports.BackupRef)
+	require.True(t, ok)
+	assert.True(t, strings.HasPrefix(result.Summary,
+		fmt.Sprintf("backup %s created (%s)", ref.ID, domain.ByteSize(ref.Size))),
+		"the summary reads %q", result.Summary)
+	assert.NotContains(t, result.Summary, "before compression")
+}
+
+// The check stage makes, made with nothing staged, part by part: each part a
+// restore stages is checked against the free space on its own, since the
+// volumes' staging is removed before the hook's begins, and a restore that does
+// not run the hook stages none of the hook's components.
+func TestTheStagingCheckAsksWhatEachPartStages(t *testing.T) {
+	ctx := context.Background()
+	f := newCompressionFixture(t)
+	ref, manifest := f.backup(t)
+
+	var volumes, hook int64
+	for _, c := range manifest.Components {
+		switch c.Component {
+		case ports.ComponentExport:
+		case ports.ComponentVolumes:
+			volumes += *c.LogicalSize
+		default:
+			hook += *c.LogicalSize
+		}
+	}
+	check := func(part ports.RestorePart, components ...ports.Component) error {
+		return f.engine.CheckStagingSpace(ctx, ref, ports.RestoreOptions{
+			Part: part, Components: components, IdentityFile: f.identity,
+			TargetInstallationID: "inst-volumes",
+		})
+	}
+
+	f.free = volumes
+	require.NoError(t, check(ports.RestoreVolumes), "the volumes fit exactly and were refused")
+	f.free = volumes - 1
+	err := check(ports.RestoreVolumes)
+	require.Error(t, err, "the volumes do not fit and were let through")
+	assert.Contains(t, err.Error(), "stages about "+domain.ByteSize(volumes).String())
+
+	f.free = hook
+	require.NoError(t, check(ports.RestoreHook), "the hook's components fit exactly and were refused")
+	f.free = hook - 1
+	err = check(ports.RestoreHook)
+	require.Error(t, err, "the hook's components do not fit and were let through")
+	assert.Contains(t, err.Error(), "stages about "+domain.ByteSize(hook).String())
+
+	f.free = 0
+	require.NoError(t, check(ports.RestoreHook, ports.ComponentVolumes),
+		"a restore of the volumes alone runs no hook, and its hook part was counted")
+	f.err = os.ErrPermission
+	require.NoError(t, check(ports.RestoreHook, ports.ComponentVolumes),
+		"a part that stages nothing measured the free space")
+	f.err = nil
+
+	// And stage agrees: a restore of the volumes alone that has room for them
+	// and not for the hook's components goes through.
+	f.free = volumes
+	require.NoError(t, f.runtime.Stop(ctx, ports.RuntimeConfig{}, nil, 0))
+	require.NoError(t, f.engine.Restore(ctx, ref, ports.RestoreOptions{
+		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+		Components: []ports.Component{ports.ComponentVolumes},
+	}), "a restore of the volumes alone staged the hook's components it does not read")
+	staged, err := filepath.Glob(filepath.Join(ref.Path, ".restore-*"))
+	require.NoError(t, err)
+	assert.Empty(t, staged, "the check left a staging directory behind")
+}
+
+// A record the check cannot use is refused by name before any figure is read.
+func TestTheStagingCheckRefusesARecordNoRestoreCanBound(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "database.sql.zst.age", func(c *ports.ComponentRecord) { c.LogicalSize = nil })
+	})
+	err := f.engine.CheckStagingSpace(context.Background(), ref, ports.RestoreOptions{Part: ports.RestoreHook})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no logical_size")
+}
+
+// `morzer restore` checks what it will stage before it stops anything, so a
+// restore that will not fit is refused with the product still serving
+// (decision 26). Each part on its own: the volumes, the hook's components, and
+// a free space that holds either but not both, which is a restore that fits.
+func TestARestoreThatWillNotFitIsRefusedWithTheProductStillUp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		volume  string
+		free    func(volumes, hook int64) int64
+		refused bool
+	}{
+		"the volumes do not fit": {
+			volume:  strings.Repeat("uploaded ", 1<<17),
+			free:    func(volumes, hook int64) int64 { return volumes - 1 },
+			refused: true,
+		},
+		"the hook's components do not fit": {
+			volume:  "x",
+			free:    func(volumes, hook int64) int64 { return hook - 1 },
+			refused: true,
+		},
+		"either fits, not both": {
+			volume: strings.Repeat("uploaded ", 1<<17),
+			free:   func(volumes, hook int64) int64 { return max(volumes, hook) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			h, inst := hookedHarness(t, nil)
+			h.Runtime.VolumeContents["demo_uploads"] = tc.volume
+			result, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+			require.NoError(t, err)
+			ref, ok := result.Data.(ports.BackupRef)
+			require.True(t, ok)
+			manifest, err := h.Deps.Backup.Inspect(ctx, ref)
+			require.NoError(t, err)
+			var volumes, hook int64
+			for _, c := range manifest.Components {
+				if c.LogicalSize == nil {
+					continue
+				}
+				if c.Component == ports.ComponentVolumes {
+					volumes += *c.LogicalSize
+				} else {
+					hook += *c.LogicalSize
+				}
+			}
+			free := tc.free(volumes, hook)
+			if tc.refused {
+				require.Less(t, free, max(volumes, hook), "the case does not leave one part without room")
+				require.GreaterOrEqual(t, free, min(volumes, hook), "the case leaves both parts without room")
+			} else {
+				require.Less(t, free, volumes+hook, "the case has room for both parts at once")
+			}
+			h.Deps.FreeSpace = func(string) (int64, error) { return free, nil }
+			h.Runtime.Calls = nil
+
+			result, err = restoreAll(h, inst)
+
+			if !tc.refused {
+				require.NoError(t, err, "a restore whose parts each fit was refused for their sum")
+				return
+			}
+			require.Error(t, err, "a restore that does not fit went ahead")
+			assert.Contains(t, err.Error(), "stages about")
+			assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that does not fit")
+			steps := map[string]domain.StepStatus{}
+			for _, step := range result.Record.Steps {
+				steps[step.ID] = step.Status
+			}
+			assert.Equal(t, domain.StepFailed, steps["check-space"], "the refusal did not come from check-space")
+			assert.Equal(t, domain.StepPending, steps["stop-services"], "the services were stopped first")
+		})
+	}
 }

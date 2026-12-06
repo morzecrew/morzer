@@ -399,8 +399,8 @@ func TestAClearedRestoreResumes(t *testing.T) {
 	interrupted, _ := interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})
 	crashed := interrupted.Record
 	crashed.Status = domain.StatusRunning
-	crashed.Steps[3].Status = domain.StepRunning
-	require.Equal(t, "restore-volumes", crashed.Steps[3].ID)
+	crashed.Steps[4].Status = domain.StepRunning
+	require.Equal(t, "restore-volumes", crashed.Steps[4].ID)
 	require.NoError(t, h.Deps.State.AppendOperation(context.Background(), crashed))
 
 	_, err := ops.ClearIntervention(context.Background(), h.Deps, crashed.ID)

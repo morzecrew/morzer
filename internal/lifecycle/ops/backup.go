@@ -131,7 +131,14 @@ func Backup(ctx context.Context, d *Deps, opts BackupOptions) (Result, error) {
 	}
 
 	ref := engine.MustGet[ports.BackupRef](result.State, engine.KeyBackupRef)
-	out.Summary = fmt.Sprintf("backup %s created (%s)", ref.ID, domain.ByteSize(ref.Size))
+	// The stored size first, since it is what this disk holds and what
+	// pruning frees, and what it held before compression beside it, since
+	// that is what a restore writes back (RFC 0081 decision 13).
+	size := domain.ByteSize(ref.Size).String()
+	if ref.LogicalSize > 0 {
+		size += ", " + domain.ByteSize(ref.LogicalSize).String() + " before compression"
+	}
+	out.Summary = fmt.Sprintf("backup %s created (%s)", ref.ID, size)
 
 	// What happened to the volumes, said out loud rather than left in the
 	// manifest. An operator whose uploads volume was skipped because the
@@ -1018,7 +1025,11 @@ func (d *Deps) refuseStaleRestore(
 // know counts as having changed something.
 func stoppedNothing(rec domain.OperationRecord) bool {
 	for _, step := range rec.Steps {
-		if step.ID != "verify-backup" && step.ID != "check-compatibility" && step.Status != domain.StepPending {
+		switch step.ID {
+		case "verify-backup", "check-compatibility", "check-space":
+			continue
+		}
+		if step.Status != domain.StepPending {
 			return false
 		}
 	}
@@ -1054,6 +1065,7 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
 		stepCheckRestoreCompatibility(d, rel, ref),
+		stepCheckStagingSpace(d, inst, ref, opts),
 		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
@@ -1137,6 +1149,35 @@ func stepCheckRestoreCompatibility(d *Deps, rel domain.Release, ref ports.Backup
 				st.Warn("the backup was taken on %s but %s is installed; "+
 					"migrations will run after the restore",
 					manifest.ReleaseVersion, rel.Version())
+			}
+			return nil
+		},
+	}
+}
+
+// stepCheckStagingSpace refuses a restore whose staging will not fit, while the
+// product is still up (RFC 0081 decision 26).
+//
+// Each part on its own, as the two steps over the data stage them: the volumes'
+// staging is removed before the hook's begins, so their sum would refuse a
+// restore that fits. The engine asks again as it stages each, from the same
+// function, since the space can go in between, and the volumes it writes may
+// take some of it.
+//
+// Restartable, as verifying the backup is: done once, a resume past the data
+// need not ask again.
+func stepCheckStagingSpace(d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+	return engine.Step{
+		ID:          "check-space",
+		Description: "check there is room to stage the backup",
+		Restartable: true,
+		OnFailure:   engine.Abort,
+		Timeout:     time.Minute,
+		Execute: func(ctx context.Context, st *engine.State) error {
+			for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
+				if err := d.Backup.CheckStagingSpace(ctx, ref, restorePart(inst, opts, part)); err != nil {
+					return err
+				}
 			}
 			return nil
 		},

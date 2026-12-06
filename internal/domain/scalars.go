@@ -141,6 +141,11 @@ func (b ByteSize) String() string {
 	if b == 0 {
 		return "0"
 	}
+	if b == math.MinInt64 {
+		// Negating it gives itself back, and the line below would recurse
+		// for ever on a figure read from a manifest somebody else wrote.
+		return "-8388608TiB"
+	}
 	if b < 0 {
 		return "-" + (-b).String()
 	}

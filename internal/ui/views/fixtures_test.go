@@ -17,6 +17,8 @@ import (
 // widths are pinned independently of what a real machine's checks happen to
 // find. Each carries the words its rendering must not lose.
 
+func logical(n int64) *int64 { return &n }
+
 func version(s string) domain.Version {
 	v, err := domain.ParseVersion(s)
 	if err != nil {
@@ -243,12 +245,48 @@ func listFixtures() []fixture {
 				"persist it in /etc/sysctl.d", "db-host", "30s", `hooks/preflight "db host" "\x1b[2J"`},
 		},
 		{
+			// A compressed backup beside one from before compression,
+			// whose logical cell is empty, so its row reads as it
+			// always did.
 			name: "backups",
 			value: []ports.BackupRef{
-				{ID: "bkp_01KZP9ZZTKTQE1SS3JRZ", At: at, Size: 4_294_967_296},
+				{ID: "bkp_01KZP9ZZTKTQE1SS3JRZ", At: at, Size: 4_294_967_296, LogicalSize: 19_327_352_832},
 				{ID: "bkp_01KZP7YYSJSPD0RR2IQY", At: at, Size: 1_048_576},
 			},
-			fields: []string{"bkp_01KZP9ZZTKTQE1SS3JRZ", "4GiB"},
+			fields: []string{"bkp_01KZP9ZZTKTQE1SS3JRZ", "4GiB", "18GiB"},
+		},
+		{
+			// A backup holding a compressed dump and volume, the export
+			// that is never compressed, a configuration file from before
+			// compression, and two volumes it did not capture.
+			name: "backup-inspect",
+			value: ports.BackupManifest{
+				SchemaVersion: 5, ID: "20261206T030000Z", CreatedAt: at,
+				Product: "demo", InstallationID: "inst_01KZP9ZZTKTQE1SS3JRZ0000",
+				ReleaseVersion: version("1.3.0"), Reason: "nightly",
+				Components: []ports.ComponentRecord{
+					{
+						Component: ports.ComponentDatabase, Path: "database.sql.zst.age", Size: 3_904_391,
+						Encryption: ports.EncryptionAge, Compression: ports.CompressionZstd, LogicalSize: logical(185_816_064),
+					},
+					{
+						Component: ports.ComponentVolumes, Path: "volumes/pgdata.tar.zst.age", Size: 310_617_456,
+						Encryption: ports.EncryptionAge, Compression: ports.CompressionZstd, LogicalSize: logical(1_128_297_472),
+						Volume: &ports.VolumeRecord{Volume: "pgdata", Actual: "demo_pgdata", Consistency: ports.ConsistencyCold},
+					},
+					{Component: ports.ComponentConfig, Path: "config/installation.yaml.age", Size: 812, Encryption: ports.EncryptionAge},
+					{Component: ports.ComponentExport, Path: "export.json.age", Size: 4_471, Encryption: ports.EncryptionAge},
+				},
+				Uncaptured: []ports.UncapturedVolume{
+					{Volume: "spool", Kind: ports.VolumeKindNamed, Reason: "excluded by the release"},
+					{Volume: "/srv/legacy", Kind: ports.VolumeKindBind, Reason: "a bind mount is never captured"},
+				},
+			},
+			fields: []string{
+				"20261206T030000Z", "inst_01KZP9ZZTKTQE1SS3JRZ0000", "1.3.0",
+				"database.sql.zst.age", "177.2MiB", "3.7MiB", "zstd", "pgdata", "cold",
+				"export.json.age", "spool", "excluded by the release", "/srv/legacy",
+			},
 		},
 		{
 			name: "recipients",

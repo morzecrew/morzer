@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file. The authoring guide's Native payloads page says how to set both marks
   with buildx. No released manager pulls a native payload yet: the manager
   reads the marker once the launchd runtime lands (RFC 0074, #532).
+- **`morzer backup inspect [backup-id]` shows what each component of a
+  backup holds**: its size as stored and before compression, how it was
+  compressed, and for a volume which one and how consistent the copy is, then
+  what the backup did not capture and why. It reads only the manifest, so it
+  needs no key, and `--json` prints the manifest. `backup list` gains a last
+  column, `logical`, the size before compression, which is what a restore
+  writes back, empty for a backup taken before compression; no other column
+  moves. `backup list --json` gains `logical_size` beside `size`, and the line
+  after `backup` reads `created (3.7MiB, 177.2MiB before compression)`
+  (RFC 0081).
 
 ### Changed
 
@@ -74,9 +84,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `backup.growth` now asks whether the next backup fits by that, plus one more
   copy of its largest component, rather than by the size it is stored at.
   Backups taken before this restore as they always did (RFC 0081).
-- **A restore checks that what it stages fits before it stages any of it,**
-  and refuses naming what it needs and what is free, where it failed with `no
-  space left on device` partway; old backups included. A restore reads a
+- **A restore checks that what it stages fits before it stops the services,**
+  and refuses naming what it needs and what is free, with the product still
+  up, where it failed with `no space left on device` partway; old backups
+  included. It checks again just before it stages each part. The check is a
+  restore step of its own, `check-space`, so a restore interrupted under 0.22
+  or earlier is not resumed by this release: start it again without
+  `--resume`. A restore reads a
   compressed component no further than `logical_size`, refuses one that
   inflates past it or ends short of it, and refuses a stream asking for a
   decompression window over 64 MiB: a backup fetched from a target may have

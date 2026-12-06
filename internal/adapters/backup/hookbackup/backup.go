@@ -487,8 +487,7 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 		return ports.BackupRef{}, err
 	}
 
-	size, _ := atomicfs.DirSize(dir)
-	return ports.BackupRef{ID: id, Path: dir, At: manifest.CreatedAt, Size: size}, nil
+	return refOf(dir, manifest), nil
 }
 
 // captureManagedComponents copies the files the manager owns into the backup.
@@ -929,14 +928,23 @@ func (e *Engine) List(ctx context.Context) ([]ports.BackupRef, error) {
 			// list` usable when one entry is damaged.
 			continue
 		}
-		size, _ := atomicfs.DirSize(dir)
-		out = append(out, ports.BackupRef{
-			ID: manifest.ID, Path: dir, At: manifest.CreatedAt, Size: size,
-		})
+		out = append(out, refOf(dir, manifest))
 	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].At.After(out[j].At.Time) })
 	return out, nil
+}
+
+// refOf is a backup as `backup list` and the summary after `backup` show it: its
+// stored size, which is what this disk holds and pruning frees, and what its
+// components decompress to when it compressed any (RFC 0081 decision 13).
+func refOf(dir string, manifest ports.BackupManifest) ports.BackupRef {
+	size, _ := atomicfs.DirSize(dir)
+	ref := ports.BackupRef{ID: manifest.ID, Path: dir, At: manifest.CreatedAt, Size: size}
+	if total, compressed := manifest.LogicalTotal(); compressed {
+		ref.LogicalSize = total
+	}
+	return ref
 }
 
 func (e *Engine) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
@@ -1028,10 +1036,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	// hook are separate steps, the step before both verified everything,
 	// and a resume that reaches the hook should not read a hundred
 	// gigabytes of volumes again to do it (RFC 0051 decision 7).
-	restores := func(c ports.Component) bool {
-		return opts.Part.Includes(c) &&
-			(c != ports.ComponentVolumes || componentSelected(opts.Components, c))
-	}
+	restores := restoredBy(opts)
 	// Before anything reads a record's sizes: a logical size below zero or
 	// past what a limit can hold is refused by name, not used (RFC 0081
 	// decision 10).
@@ -1089,7 +1094,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	// leaves both out does not run it: `--component volumes` ran it all the
 	// same, and it reloaded the database the operator had left out. Decided
 	// before staging, so the hook's part does not decrypt what nothing reads.
-	runHook := hasHook && opts.Part != ports.RestoreVolumes && ports.SelectsHookData(opts.Components)
+	runHook := e.runsHook(opts)
 	if !runHook && opts.Part == ports.RestoreHook {
 		return nil
 	}
@@ -1132,14 +1137,65 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	return nil
 }
 
-// stage decrypts a backup into a directory the restore hook can read.
-//
-// A schema-1 backup has plaintext components and is used where it lies, which
-// is what keeps a backup taken before this change restorable after it.
-func (e *Engine) stage(
+// restoredBy selects the components a restore with opts restores: those of its
+// part, and the volumes only when they are selected. Everything else of the
+// part is read whatever the scope says, since the hook ABI predates scoping.
+func restoredBy(opts ports.RestoreOptions) func(ports.Component) bool {
+	return func(c ports.Component) bool {
+		return opts.Part.Includes(c) &&
+			(c != ports.ComponentVolumes || componentSelected(opts.Components, c))
+	}
+}
+
+// runsHook reports whether a restore with opts runs the release's restore hook:
+// the release declares one, this is not the volumes' part, and the restore
+// puts back the database or the files.
+func (e *Engine) runsHook(opts ports.RestoreOptions) bool {
+	_, declared := e.release.Manifest.Operation(domain.OpRestore)
+	return declared && opts.Part != ports.RestoreVolumes && ports.SelectsHookData(opts.Components)
+}
+
+// CheckStagingSpace refuses a restore of opts.Part whose staging will not fit,
+// with nothing staged, through the function stage calls before it stages
+// (RFC 0081 decision 26). `morzer restore` asks it of each part before it stops
+// the services, so a restore that will not fit is refused with the product
+// still up; stage asks again, since space can go in between.
+func (e *Engine) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	dir, err := e.resolve(ref)
+	if err != nil {
+		return err
+	}
+	manifest, err := readManifest(dir)
+	if err != nil {
+		return err
+	}
+	// As Restore does, before any figure is read: the sum dereferences the
+	// logical size of every compressed record it counts.
+	if err := manifest.CheckStorage(restoredBy(opts)); err != nil {
+		return err
+	}
+	_, err = e.stagingFits(dir, manifest, opts)
+	return err
+}
+
+// stagingFits returns what a restore with opts stages, refused when it will not
+// fit where it is staged (RFC 0081 decision 10). Nothing staged needs no room,
+// and measures nothing.
+func (e *Engine) stagingFits(
 	dir string, manifest ports.BackupManifest, opts ports.RestoreOptions,
-) (staged string, cleanup func(), err error) {
-	var encrypted []ports.ComponentRecord
+) ([]ports.ComponentRecord, error) {
+	staged := e.staging(manifest, opts)
+	if len(staged) == 0 {
+		return nil, nil
+	}
+	return staged, e.checkStagingSpace(dir, manifest.ID, staged)
+}
+
+// staging selects the components a restore with opts decrypts before it
+// restores them.
+func (e *Engine) staging(manifest ports.BackupManifest, opts ports.RestoreOptions) []ports.ComponentRecord {
+	runHook := e.runsHook(opts)
+	var out []ports.ComponentRecord
 	for _, c := range manifest.Components {
 		if c.Encryption != ports.EncryptionAge {
 			continue
@@ -1147,15 +1203,6 @@ func (e *Engine) stage(
 		// This call's part alone: the volumes and the hook are restored
 		// by separate steps, and each stages what it reads.
 		if !opts.Part.Includes(c.Component) {
-			continue
-		}
-		// Everything else is staged whatever the scope says, because the
-		// hook ABI predates scoping and a hook that reads more than it
-		// was told to would break. Volumes are new and no hook can be
-		// reading them -- so a restore of the database alone does not
-		// decrypt a hundred gigabytes of uploads it will not use.
-		if c.Component == ports.ComponentVolumes &&
-			!componentSelected(opts.Components, ports.ComponentVolumes) {
 			continue
 		}
 		// The export is never staged, and this is the one component
@@ -1173,14 +1220,40 @@ func (e *Engine) stage(
 		if c.Component == ports.ComponentExport {
 			continue
 		}
-		encrypted = append(encrypted, c)
+		if c.Component == ports.ComponentVolumes {
+			// Volumes are new and no hook can be reading them -- so a
+			// restore of the database alone does not decrypt a hundred
+			// gigabytes of uploads it will not use.
+			if !componentSelected(opts.Components, ports.ComponentVolumes) {
+				continue
+			}
+		} else if !runHook {
+			// Only the hook reads the rest, so a restore that does not
+			// run it stages none of it, and the check before the
+			// services stop does not count bytes nothing writes.
+			continue
+		}
+		// Everything else is staged whatever the scope says, because the
+		// hook ABI predates scoping and a hook that reads more than it
+		// was told to would break.
+		out = append(out, c)
+	}
+	return out
+}
+
+// stage decrypts a backup into a directory the restore hook can read.
+//
+// A schema-1 backup has plaintext components and is used where it lies, which
+// is what keeps a backup taken before this change restorable after it.
+func (e *Engine) stage(
+	dir string, manifest ports.BackupManifest, opts ports.RestoreOptions,
+) (staged string, cleanup func(), err error) {
+	encrypted, err := e.stagingFits(dir, manifest, opts)
+	if err != nil {
+		return "", func() {}, err
 	}
 	if len(encrypted) == 0 {
 		return dir, func() {}, nil
-	}
-
-	if err := e.checkStagingSpace(dir, encrypted); err != nil {
-		return "", func() {}, err
 	}
 
 	identity := opts.IdentityFile
@@ -1219,7 +1292,7 @@ func (e *Engine) stage(
 // verification takes as nothing to check. The figures come from a manifest
 // somebody else may have written, so the sum saturates, and free space that
 // cannot be measured refuses, since it is the only bound on them.
-func (e *Engine) checkStagingSpace(dir string, components []ports.ComponentRecord) error {
+func (e *Engine) checkStagingSpace(dir, id string, components []ports.ComponentRecord) error {
 	var need int64
 	for _, c := range components {
 		size := int64(0)
@@ -1254,9 +1327,9 @@ func (e *Engine) checkStagingSpace(dir string, components []ports.ComponentRecor
 		"this restore stages about %s and %s is free on %s",
 		domain.ByteSize(need), domain.ByteSize(free), dir).
 		WithHint("free space there, or stage less with `--component`: a restore that "+
-			"leaves out volumes does not stage them. Nothing has been staged or restored, "+
-			"and %s holds the backup stored compressed, so its size in `backup list` is "+
-			"not what a restore writes", dir)
+			"leaves out volumes does not stage them. Nothing has been staged or restored. "+
+			"`morzer backup inspect %s` shows what each component stages; its size in "+
+			"`backup list` is what it is stored at, compressed", id)
 }
 
 // stagedName is the name a component is staged under, which is the name it
