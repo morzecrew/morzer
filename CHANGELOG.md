@@ -82,6 +82,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unpacking a release archive or a native payload counts every directory it
+  makes against the limit of 20,000 entries, including the parents a path
+  implies without listing them, and refuses a path more than 64 components
+  deep. Only listed entries counted before, so one file 50 levels deep made 51
+  directories under a limit of 2, and making a path's parents costs the square
+  of its depth: one file 16,000 deep took over two minutes to unpack. An entry
+  the limit cannot hold is refused before any of its directories is made. An
+  image's layers list their directories, and a release archive implies only
+  the few its files sit in, so neither comes near either limit (#577).
+  
 - `config list` reports values recorded for parameters the release no longer
   declares even when the release declares none at all. It printed only that
   the release declares no parameters, so a release that dropped every
