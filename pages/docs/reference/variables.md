@@ -300,8 +300,8 @@ least `0.24.0`, since an older manager does not set them:
   declares less. The check finds `Host` and `Runtime` wherever the template
   reads them, including after `with` or inside a `define`.
 - A runtime file is checked by `release verify`, `build`, `pack`, `push` and
-  `archive`. A file they cannot follow, such as an interpolated `include`, is
-  not checked, and they warn while the floor is not declared.
+  `archive`. A file they cannot follow, such as an interpolated `include` or
+  `env_file`, is not checked, and they warn while the floor is not declared.
 
 A bundle that skips those commands reaches an older manager with the variable
 unset. In a Compose file, give it a fallback, `${DEMO_PLATFORM:-linux}`.

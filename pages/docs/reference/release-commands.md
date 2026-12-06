@@ -148,8 +148,10 @@ A runtime file reading `${<PRODUCT>_PLATFORM}` or
 `${<PRODUCT>_ARCHITECTURE}` needs `compatibility.min_manager_version` of at
 least `0.24.0`, since an older manager sets neither. `verify`, `build`, `pack`,
 `push` and `archive` refuse one that declares less, in a Compose file or a
-Quadlet unit. A file they cannot follow is not checked, so while the floor is
-not declared they warn that it was not, and still exit 0. See
+Quadlet unit. A file they cannot follow, an interpolated `include`, `extends`
+file or `env_file` among them, is not checked, so while the floor is not
+declared they warn that it was not, and still exit 0. The env file the manager
+writes for a secret is not one of them. See
 [where the release runs](variables.md#where-the-release-runs).
 
 A secret declaring [`env`](manifest.md#env) is checked against the Compose

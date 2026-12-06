@@ -661,8 +661,8 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					label, v, floor, floor, declaresFloor))
 			}
 		}
-		if belowFloor && (read.ServicesPartial || len(read.ExtendsUnread) > 0) {
-			fmt.Fprintf(warn, "warning: %sthe runtime files include or extend files verify cannot follow, "+
+		if belowFloor && (read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)) {
+			fmt.Fprintf(warn, "warning: %sthe runtime files include, extend or read env files verify cannot follow, "+
 				"which were not checked for %sPLATFORM or %sARCHITECTURE; a manager before %s sets "+
 				"neither, so read them with a fallback or declare that version\n", label, prefix, prefix, floor)
 		}
@@ -700,6 +700,24 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				"a release reading the host's platform or architecture declares the manager that sets them")
 	}
 	return nil
+}
+
+// envFileUnread reports whether a service reads an env file the reader could
+// not, which Compose interpolates: one whose path is interpolated or outside
+// the bundle, and not `format: raw`. The one the manager writes for a secret,
+// named by its <PRODUCT>_ENV_FILE_ variable alone, holds the secret's values
+// and is not one (logs/rfc-0080.md, review of #620).
+func envFileUnread(read ports.BundleFiles, prefix string) bool {
+	for _, entries := range read.EnvFiles {
+		for _, entry := range entries {
+			managed := len(entry.Variables) == 1 && strings.HasPrefix(entry.Variables[0], prefix+"ENV_FILE_") &&
+				namesEnvFile(entry, entry.Variables[0])
+			if !entry.Read && !entry.Raw && !managed {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // envFileProblems is what a runtime's files get wrong about the secrets they

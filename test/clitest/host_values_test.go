@@ -135,6 +135,34 @@ func TestVerifyWarnsAboutAFileItCouldNotFollowBelowTheFloor(t *testing.T) {
 	r.Run("release", "verify", r.Bundle).ExitCode(0).NoOutputContains("were not checked for")
 }
 
+// An env file verify cannot read, by an interpolated path, may read either
+// variable unseen just as an unfollowed include may, so it warns too (#620).
+// The env file the manager writes for a secret is not one: its values are the
+// secret's, and warning on it would warn every such bundle for good. Nor is a
+// `format: raw` one, which interpolates nothing.
+func TestVerifyWarnsAboutAnEnvFileItCouldNotReadBelowTheFloor(t *testing.T) {
+	r := clitest.New(t)
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.23.0"`)
+	editBundle(t, r, "secrets.schema.yaml", "    required: false\n    services: [app]\n",
+		"    required: false\n    services: [app]\n    env: SMTP_PASSWORD\n")
+	editBundle(t, r, "compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    env_file: [\"${DEMO_ENV_FILE_APP}\"]\n")
+	r.Run("release", "verify", r.Bundle).ExitCode(0).NoOutputContains("were not checked for")
+
+	editBundle(t, r, "compose/compose.yaml", `env_file: ["${DEMO_ENV_FILE_APP}"]`,
+		`env_file: [{path: "${EXTRA_ENV:-./extra.env}", format: raw}, "${DEMO_ENV_FILE_APP}"]`)
+	r.Run("release", "verify", r.Bundle).ExitCode(0).NoOutputContains("were not checked for")
+
+	editBundle(t, r, "compose/compose.yaml", `{path: "${EXTRA_ENV:-./extra.env}", format: raw}`,
+		`"${EXTRA_ENV:-./extra.env}"`)
+	r.Run("release", "verify", r.Bundle).ExitCode(0).
+		StderrContains("warning: ", "were not checked for DEMO_PLATFORM or DEMO_ARCHITECTURE")
+
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.23.0"`,
+		`min_manager_version: "`+domain.PlatformValuesMinManagerVersion+`"`)
+	r.Run("release", "verify", r.Bundle).ExitCode(0).NoOutputContains("were not checked for")
+}
+
 // A release no manager runs anywhere it declares leaves nothing to render, and
 // the check fails rather than passing on templates it never rendered
 // (logs/rfc-0080.md, no pair left to render).
