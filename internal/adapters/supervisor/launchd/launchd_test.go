@@ -657,3 +657,26 @@ func TestTheFleetJobRunsOnAnIntervalInPlaceOfItsCalendar(t *testing.T) {
 	assert.Contains(t, fleet, "<key>StartInterval</key>\n\t<integer>900</integer>")
 	assert.NotContains(t, fleet, "StartCalendarInterval", "the job keeps its calendar beside the interval")
 }
+
+// doctor compares what InstalledUnit reads with what Units renders (#580), so
+// it has to read back the plist InstallUnits wrote, and say plainly when a job
+// has none.
+func TestInstalledUnitReadsBackWhatInstallUnitsWrote(t *testing.T) {
+	f := newFixture(t)
+	f.runner.OnExit("print system/", 113, "Could not find service")
+	units, err := f.s.Units(ports.UnitParams{Product: "demo", ManagerPath: "/m"})
+	require.NoError(t, err)
+	require.NoError(t, f.s.InstallUnits(context.Background(), units, ports.EnableNew))
+
+	for _, u := range units {
+		got, present, err := f.s.InstalledUnit(u.Name)
+		require.NoError(t, err)
+		assert.True(t, present, u.Name)
+		assert.Equal(t, string(u.Contents), string(got), u.Name)
+	}
+	_, present, err := f.s.InstalledUnit("dev.morzer.demo-update")
+	require.NoError(t, err)
+	assert.False(t, present, "a job never written read as present")
+	_, _, err = f.s.InstalledUnit("../dev.morzer.demo")
+	assert.Error(t, err, "a label outside the daemon directory was read")
+}

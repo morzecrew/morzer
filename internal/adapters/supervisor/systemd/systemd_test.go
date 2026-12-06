@@ -1672,3 +1672,29 @@ func TestTheUnitsThatRunOperationsAreTheOOMKillersLastChoice(t *testing.T) {
 		}
 	}
 }
+
+// doctor compares what InstalledUnit reads with what Units renders (#580), so
+// it has to read back the bytes InstallUnits wrote, and say plainly when a
+// unit has no file.
+func TestInstalledUnitReadsBackWhatInstallUnitsWrote(t *testing.T) {
+	s, _, _ := newSupervisor(t)
+	units := []ports.Unit{
+		{Name: "demo.service", Contents: []byte("[Unit]\nDescription=demo\n"), Enable: true},
+		{Name: "demo-backup.timer", Contents: []byte("[Timer]\nOnCalendar=daily\n"), Enable: true},
+	}
+	if err := s.InstallUnits(context.Background(), units, ports.EnableAll); err != nil {
+		t.Fatalf("InstallUnits: %v", err)
+	}
+	for _, u := range units {
+		got, present, err := s.InstalledUnit(u.Name)
+		if err != nil || !present || string(got) != string(u.Contents) {
+			t.Errorf("%s read back as %q, present %v, err %v; want %q", u.Name, got, present, err, u.Contents)
+		}
+	}
+	if _, present, err := s.InstalledUnit("demo-update.timer"); err != nil || present {
+		t.Errorf("a unit never written read as present %v, err %v", present, err)
+	}
+	if _, _, err := s.InstalledUnit("../demo.service"); err == nil {
+		t.Error("a name outside the unit directory was read")
+	}
+}
