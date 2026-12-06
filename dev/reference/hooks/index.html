@@ -2953,6 +2953,15 @@ apart.</p>
 </tr>
 </tbody>
 </table>
+<p>An installation <code>init --product</code> named other than its release is told these
+under its own name as well, with the same values: <code>OTHER_BACKUP_ID</code> beside
+<code>DEMO_BACKUP_ID</code> for a <code>demo</code> release installed as <code>other</code>. Managers to 0.22.0
+set them under the installation's name alone, so a hook written then may read
+them there. <strong>The installation's names are deprecated:</strong> read the release's.
+0.23 keeps them, and a release from 0.24.0 on may drop them. Where one of them
+is a name this page already gives a meaning, that meaning stands: a release
+<code>demo-backup</code> installed as <code>demo</code> is told its own version in
+<code>DEMO_BACKUP_RELEASE_VERSION</code>, not the backup's.</p>
 <p>The restore hook runs only for a restore that includes <code>database</code> or <code>files</code>,
 so <code>restore --component volumes</code> puts back the volumes without it. A hook that
 can restore its database and its files apart reads <code>BACKUP_COMPONENTS</code> to tell
