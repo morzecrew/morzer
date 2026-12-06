@@ -283,6 +283,10 @@ type BootStep struct {
 
 	// EnvFile is the environment file the step reads (decision 8).
 	EnvFile string
+
+	// Undo is the step's undo, relative to Dir as Command is, or nil: run
+	// when the unit stops, and after a start that failed (decision 13).
+	Undo []string
 }
 
 // BootStepper is a supervisor that writes a unit for each boot step, and lists

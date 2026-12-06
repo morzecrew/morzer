@@ -181,6 +181,9 @@ func describeBootSteps(m domain.Manifest) map[string]string {
 			desc += " after " + before
 		}
 		desc += ", " + string(step.EffectiveOnFailure()) + ", " + step.EffectiveTimeout().String() + ", " + step.CommandLine()
+		if undo := step.UndoLine(); undo != "" {
+			desc += ", undo " + undo
+		}
 		if step.Profiles != nil {
 			desc += ", profiles " + strings.Join(step.Profiles, " ")
 		}

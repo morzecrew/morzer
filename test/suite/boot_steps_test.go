@@ -42,6 +42,10 @@ func declareSteps(t *testing.T, root, steps string) {
 	manifest := filepath.Join(root, "manifest.yaml")
 	raw, err := os.ReadFile(manifest)
 	require.NoError(t, err)
+	// A release declaring a step declares the manager that installs it
+	// (decision 14).
+	raw = []byte(strings.Replace(string(raw), `min_manager_version: "0.0.0"`,
+		`min_manager_version: "`+domain.BootMinManagerVersion+`"`, 1))
 	require.NoError(t, os.WriteFile(manifest, append(raw, []byte("\nboot:\n"+steps)...), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "hooks", "boot-step"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
 }

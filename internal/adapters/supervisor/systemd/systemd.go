@@ -1554,7 +1554,8 @@ RemainAfterExit=yes
 WorkingDirectory={{path .Step.Dir}}
 EnvironmentFile={{path .Step.EnvFile}}
 ExecStart={{command .Command}}{{range .Args}} {{arg .}}{{end}}
-SuccessExitStatus=2
+{{with .UndoCommand}}ExecStopPost={{command .}}{{range $.UndoArgs}} {{arg .}}{{end}}
+{{end}}SuccessExitStatus=2
 TimeoutStartSec={{.Timeout}}
 TimeoutStopSec={{.Timeout}}
 WatchdogSignal=SIGKILL
@@ -1577,6 +1578,11 @@ type bootStepData struct {
 	// Command is the step's file in its release's directory, Args the rest.
 	Command string
 	Args    []string
+
+	// UndoCommand and UndoArgs are the step's undo as Command and Args are,
+	// or empty: its ExecStopPost= (decision 13).
+	UndoCommand string
+	UndoArgs    []string
 
 	// Timeout is the step's, in whole seconds rounded up.
 	Timeout int64
@@ -1641,30 +1647,26 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 				WithHint("systemd reads EnvironmentFile= as a wildcard pattern, so the step would load another file " +
 					"or none; place the installation under a path without *, ?, [ or \\")
 		}
-		if len(step.Command) == 0 || !filepath.IsLocal(step.Command[0]) {
-			return nil, domain.Internal(nil, "boot step %s's command %q is not a file of its release",
-				step.Name, step.Command)
+		command, err := stepCommand(step, "command", step.Command)
+		if err != nil {
+			return nil, err
 		}
-		command := filepath.Join(step.Dir, step.Command[0])
-		if refusedInCommand(command) {
-			return nil, domain.Preflight(nil,
-				"boot step %s's command %q carries a character systemd refuses in a unit's command", step.Name, command).
-				WithHint("the release names a file whose path has a quote, a backslash or a control character; " +
-					"systemd would not load the unit")
-		}
-		// No process's argument can hold a NUL, and a unit file cannot carry
-		// one quoted or escaped.
-		if arg := slices.IndexFunc(step.Command[1:], func(a string) bool { return strings.ContainsRune(a, 0) }); arg >= 0 {
-			return nil, domain.Preflight(nil, "boot step %s's argument %d holds a NUL, which no command's argument can carry",
-				step.Name, arg+1).
-				WithHint("the release declares an argument with a NUL in it; systemd would not load the unit")
+		var undo string
+		if step.Undo != nil {
+			if undo, err = stepCommand(step, "undo", step.Undo); err != nil {
+				return nil, err
+			}
 		}
 
 		name := BootStepUnitName(p.Product, step.Name)
-		rendered, err := renderUnit(name, bootStepTemplate, bootStepData{
+		data := bootStepData{
 			UnitParams: p, Step: step, BeforeNetwork: network, After: after[step.Stage],
 			Command: command, Args: step.Command[1:], Timeout: int64(math.Ceil(step.Timeout.Seconds())),
-		})
+		}
+		if undo != "" {
+			data.UndoCommand, data.UndoArgs = undo, step.Undo[1:]
+		}
+		rendered, err := renderUnit(name, bootStepTemplate, data)
 		if err != nil {
 			return nil, err
 		}
@@ -1672,6 +1674,30 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 		after[step.Stage] = name
 	}
 	return units, nil
+}
+
+// stepCommand is a step's command or undo as its unit runs it: the file in the
+// release's own directory, refused unless systemd would run exactly that with
+// exactly the arguments declared.
+func stepCommand(step ports.BootStep, what string, command []string) (string, error) {
+	if len(command) == 0 || !filepath.IsLocal(command[0]) {
+		return "", domain.Internal(nil, "boot step %s's %s %q is not a file of its release", step.Name, what, command)
+	}
+	path := filepath.Join(step.Dir, command[0])
+	if refusedInCommand(path) {
+		return "", domain.Preflight(nil,
+			"boot step %s's %s %q carries a character systemd refuses in a unit's command", step.Name, what, path).
+			WithHint("the release names a file whose path has a quote, a backslash or a control character; " +
+				"systemd would not load the unit")
+	}
+	// No process's argument can hold a NUL, and a unit file cannot carry one
+	// quoted or escaped.
+	if arg := slices.IndexFunc(command[1:], func(a string) bool { return strings.ContainsRune(a, 0) }); arg >= 0 {
+		return "", domain.Preflight(nil, "boot step %s's %s argument %d holds a NUL, which no command's argument can carry",
+			step.Name, what, arg+1).
+			WithHint("the release declares an argument with a NUL in it; systemd would not load the unit")
+	}
+	return path, nil
 }
 
 // checkUnitPath refuses a path a unit cannot carry as one directive's value.

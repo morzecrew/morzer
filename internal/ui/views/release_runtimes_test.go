@@ -161,7 +161,7 @@ func TestReleaseShowListsTheBootSteps(t *testing.T) {
 				{Name: "killswitch", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/ks", "--dns", "1.1.1.1"},
 					Profiles: []string{"tun"}, Platforms: []domain.Platform{domain.PlatformLinux}},
 				{Name: "modules", Stage: domain.BootBeforeServices, Command: []string{"hooks/mods"},
-					OnFailure: domain.BootHoldServices},
+					OnFailure: domain.BootHoldServices, Undo: []string{"hooks/mods", "--unload"}},
 			},
 		},
 		Root: "/opt/demo/releases/1.2.0", Digest: "sha256:abc",
@@ -169,5 +169,5 @@ func TestReleaseShowListsTheBootSteps(t *testing.T) {
 	out := flatten(b.String())
 	assert.Regexp(t, `boot killswitch stage before-network command hooks/ks --dns 1\.1\.1\.1 timeout 30s `+
 		`on failure continue profiles tun platforms linux modules stage before-services command hooks/mods `+
-		`timeout 30s on failure hold-services`, out)
+		`undo hooks/mods --unload timeout 30s on failure hold-services`, out)
 }

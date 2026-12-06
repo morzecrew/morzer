@@ -215,6 +215,7 @@ func TestADiffListsAChangeToAnyFieldOfAStepAndItsOrder(t *testing.T) {
 		"on_failure": func(s *domain.BootStepSpec) { s.OnFailure = domain.BootHoldServices },
 		"profiles":   func(s *domain.BootStepSpec) { s.Profiles = []string{"tun"} },
 		"platforms":  func(s *domain.BootStepSpec) { s.Platforms = []domain.Platform{domain.PlatformLinux} },
+		"undo":       func(s *domain.BootStepSpec) { s.Undo = []string{"hooks/ks", "--undo"} },
 	} {
 		changed := ks
 		edit(&changed)

@@ -1276,7 +1276,18 @@ type BootStepSpec struct {
 
 	Timeout   Duration      `yaml:"timeout" json:"timeout,omitempty"`
 	OnFailure BootOnFailure `yaml:"on_failure" json:"on_failure,omitempty"`
+
+	// Undo is a command from the release, run when the step's unit stops:
+	// when it is removed, when stop keeps the product down, after a start
+	// that failed, and before the step runs again on a restart (decision 13).
+	Undo []string `yaml:"undo" json:"undo,omitempty"`
 }
+
+// BootMinManagerVersion is the manager release that installs boot steps. A
+// release declaring one declares it as its compatibility.min_manager_version,
+// so an older manager refuses the release as too old rather than install it
+// without its steps (decision 14).
+const BootMinManagerVersion = "0.23.0"
 
 // A step's timeout, and what one stage's steps may declare between them,
 // counting each step's twice: its start and its stop are each bounded by it
@@ -1301,6 +1312,24 @@ func (s BootStepSpec) EffectiveOnFailure() BootOnFailure {
 
 // CommandLine is the command as one line that keeps its argument boundaries.
 func (s BootStepSpec) CommandLine() string { return PreflightCheck{Command: s.Command}.CommandLine() }
+
+// UndoLine is the undo as CommandLine has the command, or empty.
+func (s BootStepSpec) UndoLine() string {
+	if len(s.Undo) == 0 {
+		return ""
+	}
+	return PreflightCheck{Command: s.Undo}.CommandLine()
+}
+
+// WorstCase is how long the step can hold its stage: its timeout for the start
+// and again for the SIGTERM a hung start ignores, and as much again for an
+// undo and the undo's SIGTERM (logs/rfc-0075.md, 18:35:30Z).
+func (s BootStepSpec) WorstCase() time.Duration {
+	if len(s.Undo) > 0 {
+		return 4 * s.EffectiveTimeout()
+	}
+	return 2 * s.EffectiveTimeout()
+}
 
 // BootStepsFor is the steps installed for selection on platform, in the
 // release's order: those whose platforms, or the release's when it names
@@ -2167,13 +2196,19 @@ func (m *Manifest) Validate() error {
 	stageTotal := map[BootStage]time.Duration{}
 	for i, step := range m.Boot {
 		v.checkBootStep(fmt.Sprintf("boot[%d]", i), step, m, m.Boot[:i])
-		stageTotal[step.Stage] += 2 * step.EffectiveTimeout()
+		stageTotal[step.Stage] += step.WorstCase()
 	}
 	for _, stage := range BootStages {
 		if total := stageTotal[stage]; total > MaxBootStageTotal {
 			v.add("boot", "may take at most %s at %s, each step's timeout counted twice for its start and "+
-				"its stop, and its steps there add up to %s", MaxBootStageTotal, stage, total)
+				"its stop, and twice more for an undo, and its steps there add up to %s", MaxBootStageTotal, stage, total)
 		}
+	}
+	if minimum := MustParseVersion(BootMinManagerVersion); len(m.Boot) > 0 &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because the release declares boot steps and an "+
+				"older manager does not install them", minimum)
 	}
 
 	// backup.volumes
@@ -2507,6 +2542,22 @@ func (v *validationErrors) checkPreflight(field, name string, c PreflightCheck) 
 	}
 }
 
+// checkStepCommand checks a step's command or undo: a file of the release, and
+// nothing systemd would refuse in the unit's command line, refused where the
+// vendor sees it rather than on the host.
+func (v *validationErrors) checkStepCommand(field string, command []string) {
+	v.checkRelPath(field+"[0]", command[0])
+	if strings.ContainsFunc(command[0], func(r rune) bool { return unicode.IsControl(r) || strings.ContainsRune(`"'\`, r) }) {
+		v.add(field+"[0]", "must not hold a quote, a backslash or a control character, "+
+			"which systemd refuses in a unit's command")
+	}
+	for i, arg := range command[1:] {
+		if strings.ContainsRune(arg, 0) {
+			v.add(fmt.Sprintf("%s[%d]", field, i+1), "holds a NUL, which no command's argument can carry")
+		}
+	}
+}
+
 // checkBootStep validates one declared boot step against the release that
 // declares it and the steps listed before it.
 func (v *validationErrors) checkBootStep(field string, s BootStepSpec, m *Manifest, before []BootStepSpec) {
@@ -2527,18 +2578,12 @@ func (v *validationErrors) checkBootStep(field string, s BootStepSpec, m *Manife
 	if len(s.Command) == 0 {
 		v.add(field+".command", "is required")
 	} else {
-		v.checkRelPath(field+".command[0]", s.Command[0])
-		// What systemd would refuse in the unit's command, refused where
-		// the vendor sees it rather than on the host.
-		if strings.ContainsFunc(s.Command[0], func(r rune) bool { return unicode.IsControl(r) || strings.ContainsRune(`"'\`, r) }) {
-			v.add(field+".command[0]", "must not hold a quote, a backslash or a control character, "+
-				"which systemd refuses in a unit's command")
-		}
-		for i, arg := range s.Command[1:] {
-			if strings.ContainsRune(arg, 0) {
-				v.add(fmt.Sprintf("%s.command[%d]", field, i+1), "holds a NUL, which no command's argument can carry")
-			}
-		}
+		v.checkStepCommand(field+".command", s.Command)
+	}
+	if s.Undo != nil && len(s.Undo) == 0 {
+		v.add(field+".undo", "must name a command; omit it for a step with no undo")
+	} else if len(s.Undo) > 0 {
+		v.checkStepCommand(field+".undo", s.Undo)
 	}
 	if s.Profiles != nil && len(s.Profiles) == 0 {
 		v.add(field+".profiles", "must list at least one profile; omit it for every selection")

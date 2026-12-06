@@ -408,6 +408,7 @@ func bootSchema(generated any) any {
 	fields["on_failure"] = withEnum(fields["on_failure"],
 		[]string{string(domain.BootContinue), string(domain.BootHoldServices)})
 	atLeastOne(fields["command"], "minItems")
+	atLeastOne(fields["undo"], "minItems")
 	atLeastOne(fields["profiles"], "minItems")
 	atLeastOne(fields["platforms"], "minItems")
 	step["required"] = []string{"name", "stage", "command"}

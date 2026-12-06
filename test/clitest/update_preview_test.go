@@ -127,6 +127,7 @@ func TestAPlannedUpdateNamesItsBootSteps(t *testing.T) {
 	if err := os.WriteFile(manifest, append(raw, steps...), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	rewrite(t, manifest, `min_manager_version: "0.0.0"`, `min_manager_version: "`+domain.BootMinManagerVersion+`"`)
 	if err := os.WriteFile(filepath.Join(next, "hooks", "boot-step"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

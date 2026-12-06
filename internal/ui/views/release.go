@@ -170,9 +170,13 @@ func releaseDoc(d *ui.Doc, r Release) *ui.Doc {
 			fields := []ui.Field{
 				{Label: "stage", Value: string(step.Stage)},
 				{Label: "command", Value: step.CommandLine()},
-				{Label: "timeout", Value: step.EffectiveTimeout().String()},
-				{Label: "on failure", Value: string(step.EffectiveOnFailure())},
 			}
+			if undo := step.UndoLine(); undo != "" {
+				fields = append(fields, ui.Field{Label: "undo", Value: undo})
+			}
+			fields = append(fields,
+				ui.Field{Label: "timeout", Value: step.EffectiveTimeout().String()},
+				ui.Field{Label: "on failure", Value: string(step.EffectiveOnFailure())})
 			if step.Profiles != nil {
 				fields = append(fields, ui.Field{Label: "profiles", Value: strings.Join(step.Profiles, ", ")})
 			}
