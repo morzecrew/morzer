@@ -702,6 +702,13 @@ func TestTheDirectoriesAnEntryImpliesCountAgainstTheEntryLimit(t *testing.T) {
 				t.Errorf("eleven entries were refused under a limit of eleven: %v", err)
 			}
 
+			// A listed directory past the limit is refused the same way.
+			err = extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.ExtractLimits{MaxEntries: 10},
+				entry{name: strings.Repeat("d/", 11), typ: tar.TypeDir})
+			if err == nil || !strings.Contains(err.Error(), "needs 11 more directories") {
+				t.Errorf("a directory eleven deep was not refused under a limit of ten: %v", err)
+			}
+
 			// And they stay counted for the entries after it.
 			err = extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.ExtractLimits{MaxEntries: 3},
 				entry{name: "d/d/f", body: "x"}, entry{name: "g", body: "y"})
@@ -757,6 +764,17 @@ func TestADirectoryCountsOnceHoweverManyEntriesItHolds(t *testing.T) {
 		})
 	}
 
+	// A directory listed after a file implied it was made once, so it
+	// counts once: two headers, and two things made.
+	for name, extract := range extractors {
+		t.Run(name+", listed after it was implied", func(t *testing.T) {
+			if err := extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.ExtractLimits{MaxEntries: 2},
+				entry{name: "a/f", body: "1"}, entry{name: "a", typ: tar.TypeDir}); err != nil {
+				t.Errorf("a directory listed after it was implied counted twice: %v", err)
+			}
+		})
+	}
+
 	// What an earlier layer made is there for a later one, as the budget is.
 	t.Run("across a payload's layers", func(t *testing.T) {
 		err := atomicfs.ExtractTarGzLayers([]string{
@@ -768,3 +786,4 @@ func TestADirectoryCountsOnceHoweverManyEntriesItHolds(t *testing.T) {
 		}
 	})
 }
+
