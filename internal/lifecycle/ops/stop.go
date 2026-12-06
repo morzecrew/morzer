@@ -116,8 +116,8 @@ func Stop(ctx context.Context, d *Deps, opts StopOptions) (Result, error) {
 		// start ends the stop, so a unit an older manager wrote would stay
 		// for the whole stop (#580). The templates are this process's own.
 		// It starts no service the product runs: InstallUnits starts only
-		// a timer it creates, and every timer's run is skipped while
-		// stopped.
+		// a timer it creates, and no timer's run starts the product while
+		// it is stopped (the backup is skipped, the update only stages).
 		if err == nil && result.Record.Status == domain.StatusSucceeded && !opts.DryRun {
 			d.reconcileUnitsAfterConverge(ctx)
 		}
