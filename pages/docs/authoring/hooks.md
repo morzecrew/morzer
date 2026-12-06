@@ -271,6 +271,11 @@ sudo dracut -f --no-hostonly
 -f` rebuilds it for this host alone, without the modules for LVM, encrypted
 disks, software RAID, multipath or iSCSI.
 
+dracut then prints three `dracut[E]` lines, for `dyn-netconf`, `network` and
+`iscsi`, each depending on a network module the drop-in leaves out. They are
+expected: dracut exits 0, and the initrd drops only the network modules and
+iSCSI, which needs them. LVM, encrypted disks and software RAID stay.
+
 Fedora brings the network up in the initrd only when asked, with `rd.neednet`.
 A host booted from the network needs it, and there a `before-network` step
 cannot be first.
