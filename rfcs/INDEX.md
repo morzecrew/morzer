@@ -18,10 +18,10 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only 0074's P1, **0076–0078**, **0080** and 0079's spikes have
+only **0076–0078**, **0080** and 0079's spikes have
 work anybody can pick up: each is ruled, though not scheduled for a release.
 0071 waits for a release ready to
-declare its mark, and the rest of 0074 waits on its P1, on RFC 0080's values
+declare its mark, and the rest of 0074 waits on RFC 0080's values
 or, for Windows, on RFC 0079 alone.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
@@ -55,9 +55,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   mark.
 - **[0074 — A native service runtime: launchd on macOS and SCM on Windows](0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md).**
   📝 Proposed 2026-12-04, with decisions 1–6 agreed by the author the same
-  day on #529, and the rest ruled as leaned on 2026-12-05. P1 (#532) can
-  start. P2 (#533) waits for RFC 0080's
-  P1 (#528), P3 (#529) for both, and Windows for RFC 0079 (#534).
+  day on #529, and the rest ruled as leaned on 2026-12-05. P1 (#532)
+  shipped in #572. P2 (#533) waits for RFC 0080's
+  P1 (#528), P3 (#529) for P2, and Windows for RFC 0079 (#534).
 - **[0076 — A cryptographic policy per purpose, and the order post-quantum changes land in](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md),
   [0077 — Secret state and recovery keys on hybrid post-quantum age recipients](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
