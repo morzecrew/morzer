@@ -962,9 +962,8 @@ say the initrd brings up the network.
 A `before-services` step with `on_failure: hold-services` keeps the
 installation's services down while it has failed at this boot. The boot job
 exits `12` naming the step, and systemd does not start it again. An operator's
-`apply` or `start`, and an `update`, refuse while the step's unit is failed, so
-the services do not come up by any route the manager owns. The remedies are
-the step's own:
+`apply` or `start`, and an `update`, refuse while the step's unit is failed.
+The remedies are the step's own:
 
 - `systemctl restart <unit>` runs the step again, and `apply` then brings the
   services up;
@@ -982,8 +981,8 @@ systemd runs a step's `undo` when its unit stops, with the step's environment
 as it is at that moment. A step that failed part way is undone at once, before
 the next stage starts; one that succeeded is undone when the manager stops its
 unit, to take it away or because `morzer stop` keeps the product down. An
-`undo` that fails is reported naming the unit's journal, and what the step did
-stays until the next boot. A `before-services` step's `undo` also runs at every
+`undo` that fails there is reported naming the unit's journal, and what the
+step did stays until the next boot. A `before-services` step's `undo` also runs at every
 shutdown; a `before-network` step's does not, so a kill switch stays in force
 until the kernel halts. How to write one is in the [authoring
 guide](../authoring/hooks.md#undoing-a-step).

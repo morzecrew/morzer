@@ -194,7 +194,7 @@ func TestDoctorReportsEachStateOfTheBootSteps(t *testing.T) {
 		remedy string
 	}{
 		"in force": {twoBootSteps, func(h *harness) {
-			for _, unit := range stepUnits(h) {
+			for _, unit := range []string{"demo.boot-killswitch.service", "demo.boot-modules.service"} {
 				require.NoError(t, h.Supervisor.Start(ctx, unit))
 			}
 		}, events.CheckOK, "2 boot step(s) installed", ""},

@@ -48,10 +48,16 @@ func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installatio
 					"at this boot", unit, unit, unit)
 		}
 		return domain.Preflight(nil, "boot step %s failed at this boot, and holds the services while it has", step.Name).
-			WithHint("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
-				"`systemctl reset-failed %s` goes on without it at this boot", unit, unit, unit)
+			WithHint("%s", holdRemedy(unit))
 	}
 	return nil
+}
+
+// holdRemedy is what releases a hold: the step's journal, then its unit run
+// again or reset.
+func holdRemedy(unit string) string {
+	return fmt.Sprintf("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
+		"`systemctl reset-failed %s` goes on without it at this boot", unit, unit, unit)
 }
 
 // The remedies system.boot-steps gives, each for the kind of line it answers.
@@ -173,8 +179,7 @@ func (d *Deps) bootStepsResult(ctx context.Context, inst domain.Installation, st
 		case state.Failed() && step.EffectiveOnFailure() == domain.BootHoldServices:
 			problems = append(problems, label+": failed at this boot, and holds the services")
 			if hold == "" {
-				hold = fmt.Sprintf("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
-					"`systemctl reset-failed %s` goes on without it at this boot", unit, unit, unit)
+				hold = holdRemedy(unit)
 			}
 		case state.Failed():
 			problems = append(problems, label+": failed at this boot")

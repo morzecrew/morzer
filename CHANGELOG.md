@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   warns of it. A step may declare an `undo`, which systemd runs when its unit
   stops: after a failed run, when a step is taken away or `stop` keeps the
   product down, and, for a `before-services` step, at shutdown; an `undo` that
-  fails is reported. A `before-services` step with `on_failure: hold-services`
+  fails when the manager stops the unit is reported. A `before-services` step with `on_failure: hold-services`
   keeps the services down while it has failed at this boot: the boot job exits
   12 naming it, and `apply`, `start` and `update` refuse until its unit is
   restarted or reset. `doctor`'s new `system.boot-steps` reports each step's

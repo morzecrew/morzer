@@ -211,9 +211,10 @@ did. systemd runs it whenever the step's unit stops, which is more often than
   stays until the kernel halts.
 
 It reads the step's environment file as it is when it runs, so after a
-parameter change it sees the new values. An `undo` that fails is reported,
-naming the unit's journal, and what the step did stays until the next boot. Make
-it idempotent as the step is: it runs after a run that did nothing, too.
+parameter change it sees the new values. An `undo` that fails when the manager
+stops the unit is reported, naming the unit's journal, and what the step did
+stays until the next boot. Make it idempotent as the step is: it runs after a
+run that did nothing, too.
 
 ### Holding the services
 
