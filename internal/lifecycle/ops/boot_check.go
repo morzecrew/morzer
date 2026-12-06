@@ -60,21 +60,54 @@ func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installatio
 		if startup {
 			return domain.ManualIntervention(nil, "boot step %s failed at this boot, and holds the services of %s",
 				step.Name, inst.Product).
-				WithHint("`journalctl -b -u %s` says why; once it is put right, `systemctl restart %s` runs it again "+
-					"and `sudo morzer apply` brings the services up, or `systemctl reset-failed %s` goes on without it "+
-					"at this boot", unit, unit, unit)
+				WithHint("%s", holdRemedy(unit, inst))
 		}
 		return domain.Preflight(nil, "boot step %s failed at this boot, and holds the services while it has", step.Name).
-			WithHint("%s", holdRemedy(unit))
+			WithHint("%s", holdRemedy(unit, inst))
 	}
 	return nil
 }
 
+// refuseHeldAtApply is apply's hold check, the boot job's included. At boot a
+// hold also takes down what the engine has started of the services: a restart
+// policy has it start them before the step runs, and nothing stops them at
+// shutdown (#611). They are stopped as `stop` stops them, with no stop
+// recorded, since a hold is not an operator's and its remedies bring them
+// back. A dry run, and an operator's refusal, take nothing down (RFC 0075 row
+// 64). Unlocked when the check before the lock refuses, which at boot is safe:
+// every timer service of the manager's is ordered after the boot job.
+func (d *Deps) refuseHeldAtApply(ctx context.Context, inst domain.Installation, rel domain.Release, opts Options) error {
+	err := d.refuseHeldByBootStep(ctx, inst, rel, opts.Startup)
+	if err == nil || !opts.Startup || opts.DryRun || domain.ExitCode(err) != domain.ExitManualIntervention {
+		return err
+	}
+	held := domain.AsError(err)
+	cfg, stopErr := d.runtimeConfig(rel, inst, nil)
+	if stopErr == nil {
+		stopErr = d.Runtime.Stop(ctx, cfg, nil, stopTimeout)
+	}
+	if stopErr != nil {
+		// No cause: an interrupted stop would exit as an interruption, and
+		// systemd starts a boot job again on any status but 12.
+		return domain.ManualIntervention(nil, "%s, and its services could not be taken down: %s",
+			held.Message, domain.AsError(stopErr).Message).
+			WithHint("%s; `morzer status` shows which still run", held.Hint)
+	}
+	return domain.ManualIntervention(nil, "%s, which are stopped", held.Message).WithHint("%s", held.Hint)
+}
+
 // holdRemedy is what releases a hold: the step's journal, then its unit run
-// again or reset.
-func holdRemedy(unit string) string {
-	return fmt.Sprintf("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
+// again or reset, then the boot job run again, which brings the services up
+// and clears its own failure (RFC 0075 row 68). Not while the installation is
+// stopped, since the boot job leaves it down then.
+func holdRemedy(unit string, inst domain.Installation) string {
+	remedy := fmt.Sprintf("`journalctl -b -u %s` says why; `systemctl restart %s` runs it again, or "+
 		"`systemctl reset-failed %s` goes on without it at this boot", unit, unit, unit)
+	if inst.Stopped == nil {
+		remedy += fmt.Sprintf("; then `systemctl restart %s.service` brings the services up and clears the "+
+			"boot job's failure", inst.Product)
+	}
+	return remedy
 }
 
 // The remedies system.boot-steps gives, each for the kind of line it answers.
@@ -209,7 +242,7 @@ func (d *Deps) bootStepsResult(ctx context.Context, inst domain.Installation, st
 		case state.Failed() && step.EffectiveOnFailure() == domain.BootHoldServices:
 			problems = append(problems, label+": failed at this boot, and holds the services")
 			if hold == "" {
-				hold = holdRemedy(unit)
+				hold = holdRemedy(unit, inst)
 			}
 		case state.Failed():
 			problems = append(problems, label+": failed at this boot")

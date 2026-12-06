@@ -222,8 +222,15 @@ run that did nothing, too.
 services must not start, such as one preparing a device they bind. While it has
 failed at this boot, the boot job does not bring the services up, and neither
 does an operator's `apply`. Its unit is the operator's way out: `systemctl
-restart` runs it again, `systemctl reset-failed` goes on without it. Say in
+restart` runs it again, `systemctl reset-failed` goes on without it, and
+`systemctl restart <installation>.service` then brings the services up. Say in
 your own docs which of the two is safe for your product.
+
+The engine starts a service it restarts on its own, as it does one with
+`restart: unless-stopped`, when the engine starts, which is before the step
+runs. The boot job stops such a service when it finds the step failed, so it
+runs for that moment. A service that must never run without the step needs no
+restart policy at all.
 
 ### What a kill switch does not stop
 
