@@ -212,9 +212,10 @@ func (d *Deps) removeAllStepUnits(ctx context.Context) error {
 }
 
 // stopRunningSteps stops the step units active or still activating, as stop
-// keeps the product down: their effect ends with the product's, and a step's
-// undo runs on the stop. A unit that will not stop is a warning, since the
-// product is down either way (decision 12).
+// keeps the product down, each still activating let finish first. Stopping a
+// step whose run has ended changes nothing on the host until a step can
+// declare an undo, which runs on the stop (decision 13). A unit that will not
+// stop is a warning, since the product is down either way (decision 12).
 func (d *Deps) stopRunningSteps(ctx context.Context, warn func(string, ...any)) {
 	if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 		return

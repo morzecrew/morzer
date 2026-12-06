@@ -348,7 +348,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		Data:    data,
 	}
 	if out.Summary != "" && !opts.DryRun {
-		out.Summary += bootStepsNote(bootSteps)
+		out.Summary += d.bootStepsNote(ctx, bootSteps)
 	}
 	d.notifyFinished(ctx, opID, domain.OpTypeUpdate, result.Record, runErr)
 	out.Facts = d.refreshFactsAfter(ctx, opts.Options, result.Record, runErr)

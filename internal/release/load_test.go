@@ -787,6 +787,13 @@ func TestLoadRefusesAStepThatCannotRun(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		// "." is local, and would render the release's directory as the
+		// unit's ExecStart=.
+		"the release directory": func(t *testing.T, d string) {
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "command: [hooks/boot-killswitch, --strict]", "command: [.]", 1)
+			})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := release.Load(withAStep(t, mutate))

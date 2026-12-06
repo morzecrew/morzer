@@ -2,6 +2,7 @@ package ops
 
 import (
 	"cmp"
+	"context"
 	"slices"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -110,8 +111,11 @@ func previewUpdate(fallback *fallbackRelease, inst domain.Installation, running,
 func (d *Deps) bootStepChanges(from, to domain.Release, inst domain.Installation) []BootStepChange {
 	selected := func(rel domain.Release) (map[string]domain.BootStepSpec, map[string]string) {
 		out := map[string]domain.BootStepSpec{}
+		if len(rel.Manifest.Boot) == 0 {
+			return out, nil
+		}
 		selection, err := d.readSelection(rel, inst, nil)
-		if len(rel.Manifest.Boot) == 0 || err != nil {
+		if err != nil {
 			return out, nil
 		}
 		for _, step := range rel.Manifest.BootStepsFor(selection, d.platform()) {
@@ -140,11 +144,15 @@ func (d *Deps) bootStepChanges(from, to domain.Release, inst domain.Installation
 }
 
 // bootStepsNote is what an update's summary adds for the steps it installed:
-// they run at the next boot, not now (RFC 0075 decisions 2 and 37).
-func bootStepsNote(changes []BootStepChange) string {
+// they run at the next boot, not now (RFC 0075 decisions 2 and 37). Only the
+// ones whose unit is on disk: a machine that manages no units was told they are
+// not installed, and a reconciliation that failed warned.
+func (d *Deps) bootStepsNote(ctx context.Context, changes []BootStepChange) string {
+	present, _ := d.stepUnitsPresent(ctx)
 	var added []string
 	for _, c := range changes {
-		if c.Change == ChangeAdded {
+		// The unit's name is row 5's, which no other installation's carries.
+		if c.Change == ChangeAdded && slices.Contains(present, d.Paths.Product+".boot-"+c.Name+".service") {
 			added = append(added, c.Name+" ("+string(c.Stage)+")")
 		}
 	}

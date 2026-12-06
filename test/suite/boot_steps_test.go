@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,15 +50,26 @@ func declareSteps(t *testing.T, root, steps string) {
 // its units.
 func withSteps(t *testing.T, product, steps string) *harness {
 	t.Helper()
-	h := newHarnessFor(t, product)
+	h := installedWithSteps(t, newHarnessFor(t, product), steps)
+	h.Deps.Supervisor = h.Supervisor
+	h.Supervisor.Installed[product+".service"] = []byte("[Unit]\n")
+	return h
+}
+
+// userWithSteps is a user installation of a release declaring steps.
+func userWithSteps(t *testing.T, steps string) *harness {
+	t.Helper()
+	return installedWithSteps(t, newHarnessAt(t, "demo", userLayout), steps)
+}
+
+func installedWithSteps(t *testing.T, h *harness, steps string) *harness {
+	t.Helper()
 	declareSteps(t, h.Release.Root, steps)
 	rel, err := release.Load(h.Release.Root)
 	require.NoError(t, err)
 	h.Release = rel
-	h.Deps.Supervisor = h.Supervisor
 	h.install()
 	h.setHookEnv()
-	h.Supervisor.Installed[product+".service"] = []byte("[Unit]\n")
 	return h
 }
 
@@ -228,6 +240,23 @@ func TestAppsStepsTouchNoOtherInstallationsUnits(t *testing.T) {
 	}
 }
 
+// installation remove takes the step units though nothing else of the
+// installation's is left to remove, so a step never outlives it.
+func TestRemoveTakesStepUnitsLeftAlone(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	for name := range h.Supervisor.Installed {
+		if !strings.HasPrefix(name, "demo.boot-") {
+			delete(h.Supervisor.Installed, name)
+		}
+	}
+	require.Len(t, stepUnits(h), 2)
+
+	removeIt(t, h, ops.RemoveOptions{ConfirmedInstallationID: "inst_01TESTINSTALLATION"})
+	assert.Empty(t, stepUnits(h))
+	assert.NoDirExists(t, h.Paths.BootDir())
+}
+
 // A machine that manages no units gets no step units, and apply says the
 // release's steps are not installed (decision 32).
 func TestNoUnitsMeansNoStepUnitsAndAWarning(t *testing.T) {
@@ -325,6 +354,22 @@ func TestStopLetsAStepStillRunningFinishThenStopsIt(t *testing.T) {
 	assert.Equal(t, []string{"demo.boot-killswitch.service"}, h.Supervisor.Stopped)
 }
 
+// A step that will not stop is a warning, not a failed stop: the product is
+// down either way, and the marker keeps the step from the next boot.
+func TestAStepThatWillNotStopWarnsAndTheStopStands(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	require.NoError(t, h.Supervisor.Start(ctx, "demo.boot-killswitch.service"))
+	h.Supervisor.Fail["Stop"] = errors.New("the unit is masked")
+
+	_, err := ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	assert.Contains(t, bootWarnings(h), "demo.boot-killswitch.service did not stop: the unit is masked; "+
+		"`journalctl -u demo.boot-killswitch.service` says why")
+	assert.FileExists(t, h.Paths.BootStopMarker())
+}
+
 // An installation stopped before its step units were first written, by a
 // manager that wrote none, gets the marker with them: otherwise its steps would
 // run at the next boot of an installation kept down (decision 12).
@@ -345,15 +390,9 @@ func TestStepUnitsFirstWrittenWhileStoppedCarryTheMarker(t *testing.T) {
 // A user installation has no system boot to run a step in, so a selection that
 // would install one is refused, naming it (decision 4).
 func TestAUserInstallationRefusesASelectionThatDeclaresAStep(t *testing.T) {
-	h := newHarnessAt(t, "demo", userLayout)
-	declareSteps(t, h.Release.Root, twoBootSteps)
-	rel, err := release.Load(h.Release.Root)
-	require.NoError(t, err)
-	h.Release = rel
-	h.install()
-	h.setHookEnv()
+	h := userWithSteps(t, twoBootSteps)
 
-	_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a user installation cannot run")
 	assert.Contains(t, err.Error(), "killswitch, modules")
@@ -389,21 +428,15 @@ func TestInitOfAUserInstallationRefusesAReleaseWhoseSelectionDeclaresAStep(t *te
 // a user installation whose release declares a step only under a profile it has
 // not selected runs, and keeps its profile when asked for that one.
 func TestAUserInstallationRefusesTheProfileThatWouldInstallAStep(t *testing.T) {
-	h := newHarnessAt(t, "demo", userLayout)
-	declareSteps(t, h.Release.Root, `  - name: tunnel
+	h := userWithSteps(t, `  - name: tunnel
     stage: before-services
     command: [hooks/boot-step]
     profiles: [external-db]
 `)
-	rel, err := release.Load(h.Release.Root)
-	require.NoError(t, err)
-	h.Release = rel
-	h.install()
-	h.setHookEnv()
 	applyBaseline(t, h)
 	before := installation(t, h).Profiles
 
-	_, err = setSetting(t, h, false, map[string]string{"installation.profile": "external-db"})
+	_, err := setSetting(t, h, false, map[string]string{"installation.profile": "external-db"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "runs the boot steps tunnel under this selection")
 	assert.Equal(t, before, installation(t, h).Profiles)
@@ -483,4 +516,20 @@ func TestAnUpdateNamesTheStepsItAdds(t *testing.T) {
 	done, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
 	require.NoError(t, err)
 	assert.Contains(t, done.Summary, "the boot step killswitch (before-network) runs at the next boot")
+}
+
+// On a machine that manages no units the update installs no step, so its
+// summary says nothing runs; the warning says why.
+func TestAnUpdateWithNoUnitsClaimsNoStep(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", "  - name: modules\n    stage: before-services\n    command: [hooks/boot-step]\n")
+	delete(h.Supervisor.Installed, "demo.service")
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	declareSteps(t, src, twoBootSteps)
+
+	done, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	assert.NotContains(t, done.Summary, "boot step")
+	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
 }
