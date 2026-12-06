@@ -2954,7 +2954,13 @@ no <code>database</code>, <code>files</code> or <code>volumes</code> to give. It
 <code>manifest</code> and, with a recovery key, <code>export</code>, and one is still taken before
 every update.</p>
 <p>The manifest is what makes a backup self-describing: which release took it,
-which database schema was current, and which installation it belongs to.</p>
+which database schema was current, and which installation it belongs to.
+<code>morzer backup inspect</code> shows it: which backup it is, then each component
+with the size it is stored at and the size it holds before compression, the
+volume it holds and how consistent the copy is, then what was not captured and
+why. It reads only the manifest, so it needs no key, and <code>--json</code> prints the
+manifest itself. That is where to look when a backup is larger than expected,
+to find which volume made it so.</p>
 <h2 id="volumes">Volumes<a class="headerlink" href="#volumes" title="Permanent link">&para;</a></h2>
 <p>A backup hook is usually written by somebody thinking about the database. They
 do not think about the uploads volume, the generated thumbnails, the certificate
@@ -3035,13 +3041,13 @@ never silently downgraded to a hot copy: that would be the manager making the
 vendor's claim for them, which is the one thing this design refuses to do.</p>
 <p><code>morzer backup</code> tells you either way. The ordinary run, which stops whatever
 mounts <code>spool</code> for as long as the copy takes:</p>
-<div class="highlight"><pre><span></span><code>backup 20260805T174743Z created (1.4GiB), 3 volume(s): 1 cold, 2 hot,
-  not captured: pgdata, /srv/legacy
+<div class="highlight"><pre><span></span><code>backup 20260805T174743Z created (1.4GiB, 9.6GiB before compression),
+  3 volume(s): 1 cold, 2 hot, not captured: pgdata, /srv/legacy
 </code></pre></div>
 <p>and the same deployment with the flag, which stops nothing and says what that
 cost:</p>
-<div class="highlight"><pre><span></span><code>backup 20260805T181102Z created (1.2GiB), 2 volume(s) captured hot,
-  not captured: pgdata, spool, /srv/legacy
+<div class="highlight"><pre><span></span><code>backup 20260805T181102Z created (1.2GiB, 8.1GiB before compression),
+  2 volume(s) captured hot, not captured: pgdata, spool, /srv/legacy
 </code></pre></div>
 <h3 id="what-is-never-captured">What is never captured<a class="headerlink" href="#what-is-never-captured" title="Permanent link">&para;</a></h3>
 <ul>
@@ -3134,8 +3140,10 @@ backups rather than bytes. Two things follow:</p>
 </ul>
 <p>A backup is <strong>stored compressed</strong>. A Postgres volume whose index files were
 mostly preallocated went from 186 MB to 3.9 MB, so the size <code>backup list</code> shows
-is what the backup costs on this disk and on a target, not what it holds.
-Three figures follow from that:</p>
+is what the backup costs on this disk and on a target, not what it holds. Its
+last column, <code>logical</code>, is what it holds: the size before compression, empty
+for a backup taken before compression. <code>backup inspect</code> gives both for each
+component. Three figures follow from that:</p>
 <ul>
 <li><strong>A capture still needs the uncompressed size free while it runs.</strong> Every
   component is written to the backup directory as it is, then compressed and
@@ -3144,10 +3152,13 @@ Three figures follow from that:</p>
   for that, and so does <code>doctor</code> when it asks whether the next backup fits.</li>
 <li><strong>A restore needs the uncompressed size of what it puts back.</strong> Each
   component is staged in the backup's directory before it is restored: the
-  volumes, then what the restore hook reads. Each of the two is checked before
-  any of it is staged, and refused naming both figures if it will not fit;
-  stage less by naming what to restore with <code>--component</code>. <code>morzer restore</code>
-  has stopped the services by then, so free the space and finish it as any
+  volumes, then what the restore hook reads. <code>morzer restore</code> checks each of
+  the two before it stops the services, so a restore that will not fit is
+  refused naming both figures with the product still up; free space, or stage
+  less by naming what to restore with <code>--component</code>. Each is checked again
+  just before it is staged, since the space can go in between, and the
+  volumes a restore writes may take some of it: refused there, the services
+  have stopped, so free the space and finish it as any
   <a href="#restoring">failed restore</a> is finished.</li>
 <li><strong>A restore reads no further than the backup says.</strong> How large each component
   is uncompressed is recorded in <code>backup.json</code>, and a restore refuses a
@@ -3233,8 +3244,8 @@ morzer<span class="w"> </span>restore<span class="w"> </span>--force<span class=
 <li><code>--confirm &lt;installation-id&gt;</code>, typed out. A y/n prompt can be answered by
   reflex; an identifier you have to go and look up cannot.</li>
 </ul>
-<p>What it does, in order: verify the backup, <strong>stop the services</strong> so nothing is
-writing, put back the volumes, run the release's restore hook, re-apply the
+<p>What it does, in order: verify the backup, check there is room to stage it,
+<strong>stop the services</strong> so nothing is writing, put back the volumes, run the release's restore hook, re-apply the
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
@@ -3293,6 +3304,9 @@ path is never written down.</p>
   its hook <a href="../../reference/manifest/#operations"><code>restartable</code></a>: the resume runs
   the hook again.</li>
 </ul>
+<p>A restore interrupted under a manager whose restore runs other steps, 0.22 or
+earlier among them, is refused by <code>--resume</code> rather than continued at the wrong
+step: restore again from the start.</p>
 <p>Retention keeps the backup an unfinished restore reads, so a backup taken in
 the meantime cannot prune it.</p>
 <p>An interruption is taken literally: nothing is brought back up, because a long

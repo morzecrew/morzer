@@ -1965,6 +1965,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#backup-inspect" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        backup inspect
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#backup-target" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3139,6 +3150,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         backup list
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#backup-inspect" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        backup inspect
       </span>
     </span>
   </a>
@@ -4666,7 +4688,12 @@ manifest, and verifies the checksums by re-reading what was written.</p>
 </tbody>
 </table>
 <h3 id="backup-list">backup list<a class="headerlink" href="#backup-list" title="Permanent link">&para;</a></h3>
-<p>Lists backups, newest first.</p>
+<p>Lists backups, newest first: each one's id, when it was taken, its size as
+stored, and in a last column, <code>logical</code>, its size before compression. <code>logical</code>
+is empty for a backup taken before
+backups were compressed, and is the first column dropped on a narrow terminal.
+Under <code>--json</code>, each backup's <code>size</code> is the stored size and <code>logical_size</code> the
+size before compression, absent where <code>logical</code> is empty.</p>
 <table>
 <thead>
 <tr>
@@ -4709,6 +4736,22 @@ manifest, and verifies the checksums by re-reading what was written.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="backup-inspect">backup inspect<a class="headerlink" href="#backup-inspect" title="Permanent link">&para;</a></h3>
+<p>Shows one of this machine's backups. Takes a backup id; the most recent when
+omitted.</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>inspect
+morzer<span class="w"> </span>backup<span class="w"> </span>inspect<span class="w"> </span>20261206T030000Z
+</code></pre></div>
+<p>It opens by naming the backup, the installation, when it was taken, the release
+and the manifest schema. Then one row per component: its path in the
+backup, the size it is stored at, the size it holds before compression, how it
+was compressed, and for a volume, which one and whether it was captured cold or
+hot. Then what the backup did not capture, and why. A component that is not
+compressed has no size before compression to show.</p>
+<p>It reads only the backup's manifest, so it needs no key, and checks nothing:
+<code>backup verify</code> is what finds a damaged backup. With <code>--json</code>, it prints the
+manifest. A backup on a target is shown by <code>backup list --remote --json</code>, which
+prints each one's manifest.</p>
 <h3 id="backup-target">backup target<a class="headerlink" href="#backup-target" title="Permanent link">&para;</a></h3>
 <p>Manages where backups are kept besides this machine. See
 <a href="../backup-targets/">backup target URLs</a>.</p>
