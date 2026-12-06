@@ -2749,18 +2749,19 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 </tr>
 <tr>
 <td>Attestations</td>
-<td>writes its own under <code>attestations/&lt;product&gt;/&lt;installation-id&gt;/</code>; lists that prefix, or <code>attestations/</code> on a target not marked <a href="#what-prefix-only-changes">prefix-only</a></td>
+<td>writes its own under <code>attestations/&lt;product&gt;/&lt;installation-id&gt;/</code>; lists that prefix, or <code>attestations/</code> on a target not marked <a href="#what-prefix-only-changes">prefix-only</a>; deletes its own past <code>retention.attestations_remote</code></td>
 <td>never touches them</td>
 </tr>
 <tr>
 <td>Older attestations</td>
-<td>in its listing of <code>attestations/</code>, reads only the names of statements it still holds; never writes or deletes one. On a prefix-only target, none of that</td>
+<td>in its listing of <code>attestations/</code>, reads only the names of statements it still holds or its journal names; deletes those past <code>retention.attestations_remote</code>; never writes one. On a prefix-only target, none of that</td>
 <td>never touches them</td>
 </tr>
 </tbody>
 </table>
-<p>No command deletes a fleet row, facts or an attestation from a target. None
-reads an attestation back from one either: <code>attest verify</code> reads this
+<p>No command deletes a fleet row or facts from a target, and only the prune
+<code>retention.attestations_remote</code> asks for deletes an attestation. None reads an
+attestation back from one either: <code>attest verify</code> reads this
 machine's directory, as <a href="../attestations/#what-this-does-not-do-yet">what this does not do yet</a>
 says.</p>
 <h2 id="what-each-command-lists">What each command lists<a class="headerlink" href="#what-each-command-lists" title="Permanent link">&para;</a></h2>
@@ -2839,11 +2840,11 @@ product.</p>
 <td>nothing</td>
 </tr>
 <tr>
-<td><code>attest push</code>; <code>doctor</code>'s <code>backup.attestations-pushed</code>; the prune <code>retention.attestations</code> asks for, once there are more statements than it keeps</td>
+<td><code>attest push</code>; <code>doctor</code>'s <code>backup.attestations-pushed</code> and <code>backup.attestations-retained</code>; the prunes <code>retention.attestations</code> and <code>retention.attestations_remote</code> ask for, once there is something to remove</td>
 <td><code>attestations/</code>, or <code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code> on a prefix-only target</td>
 <td>nothing</td>
-<td><code>attest push</code>: the statements the target lacks, under the installation's prefix</td>
-<td>nothing</td>
+<td><code>attest push</code>: the statements the target lacks and should hold, under the installation's prefix</td>
+<td>the prune <code>retention.attestations_remote</code> asks for: this installation's statements past it, in both layouts, each signature first</td>
 </tr>
 <tr>
 <td><code>fleet publish</code> and its timer, and a sync cycle whose outcome is news</td>
@@ -3021,7 +3022,7 @@ requests need, and try one against your store before you rely on it.</p>
 <span class="w">    </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"Sid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Attestations"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3:PutObject"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"s3:PutObject"</span><span class="p">,</span><span class="w"> </span><span class="s2">"s3:DeleteObject"</span><span class="p">],</span>
 <span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"arn:aws:s3:::acme-fleet/attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0/*"</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">]</span>
@@ -3054,7 +3055,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set
 <li><strong><code>Attestations</code></strong> is the statement each operation files, and <code>attest
   push</code>. Without the attestations prefix in <code>List</code>, the statements still go,
   <code>attest push</code> and <code>doctor</code> cannot tell what the target holds, <code>doctor</code> names
-  the line to add, and <code>retention.attestations</code> keeps every statement.</li>
+  the line to add, and <code>retention.attestations</code> keeps every statement.
+  <code>s3:DeleteObject</code> is the prune <code>retention.attestations_remote</code> asks for,
+  and nothing else. Without it, leave that setting unset, or each operation
+  with a statement to remove from the target warns that it refused.</li>
 </ul>
 <p>Before each backup operation, a push, a listing, a fetch, a verify or a
 removal, the <code>s3://</code> adapter checks that the bucket exists by listing one key

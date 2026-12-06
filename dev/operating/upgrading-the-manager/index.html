@@ -2613,10 +2613,13 @@ the units would go on running the old one. <code>doctor</code>'s remedy and
   credential <code>List</code> on <code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code>, as
   <a href="../../reference/objects-on-a-target/#the-machine">the machine's policy</a>
   does, then run <code>morzer attest push</code> once; until then <code>doctor</code> reports the
-  statements as not pushed. The flat copies stay, and no manager removes
-  them. They are the objects directly below <code>attestations/</code>; everything one
-  level deeper is an installation's prefix. Before removing them with the
-  store's own tools, note that a statement a machine no longer holds, because
+  statements as not pushed. The flat copies stay. A machine with
+  <a href="../../reference/attestations/#on-the-backup-targets"><code>retention.attestations_remote</code></a>
+  set removes its own, oldest first, from a target not marked prefix-only,
+  when its journal or its directory names them; no manager removes the rest.
+  They are the objects directly below <code>attestations/</code>; everything one level
+  deeper is an installation's prefix. Before removing them with the store's
+  own tools, note that a statement a machine no longer holds, because
   <code>retention.attestations</code> removed it there, has its only copy among them,
   and run <code>morzer attest push</code> on each machine afterwards.</li>
 <li><strong>A machine that follows an authority keeps its fleet row readable.</strong> It

@@ -3147,8 +3147,9 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 7, which added <code>fleet_interval</code> and the <code>sync</code> block's
-<code>hint_interval</code> and <code>intervals</code>. Schema 6 added the <code>sync</code> block's <code>last_hint</code>,
+<p>Rows are schema 8, which added the <code>backup</code> block's <code>attestations</code>. Schema 7
+added <code>fleet_interval</code> and the <code>sync</code> block's <code>hint_interval</code> and <code>intervals</code>.
+Schema 6 added the <code>sync</code> block's <code>last_hint</code>,
 <code>hint_state</code> and <code>release</code>. Schema 5 added <code>fleet_schedule</code>, the <code>sync</code> block's <code>interval</code>
 and its last fetch's <code>proxy</code>. Schema 4 added <code>backup</code>. Schema 3
 added <code>staged</code> and the
@@ -3177,6 +3178,11 @@ the field.</p>
 <td>7</td>
 <td><code>fleet_interval</code>, <code>sync.intervals</code></td>
 <td><code>sync.hint_interval</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>nothing</td>
+<td><code>backup.attestations</code></td>
 </tr>
 </tbody>
 </table>
@@ -3228,6 +3234,10 @@ listed to build it.</p>
 <tr>
 <td><code>problem</code></td>
 <td>why the release, the backups, the push record or the recipients could not be read; a field that could not be read is absent, never zero or false</td>
+</tr>
+<tr>
+<td><code>attestations</code></td>
+<td>how many <a href="../attestations/#keeping-fewer-of-them">attestations</a> the installation keeps: <code>kept</code>, <a href="../parameters/"><code>retention.attestations</code></a>, on this machine, and <code>kept_remote</code>, <code>retention.attestations_remote</code>, on each backup target; each a count, or <code>null</code> when unset, which keeps them all. Absent from a row of schema 7 or older. Counts only: never a target, and never how many are held</td>
 </tr>
 </tbody>
 </table>

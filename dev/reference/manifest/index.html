@@ -5173,7 +5173,8 @@ it too: an older manager refuses the field, not its contents. One declaring
 <p>Each run is a task operation, journalled and attested, so <code>refresh: publish</code>
 adds one of each per publish, every hour on the default schedule. A release
 that asks for it should tell operators to set
-<a href="../attestations/#keeping-fewer-of-them"><code>retention.attestations</code></a>. Output that has not
+<a href="../attestations/#keeping-fewer-of-them"><code>retention.attestations</code></a>, and
+<code>retention.attestations_remote</code> for the copies on each backup target. Output that has not
 changed keeps the facts the machine has, so the row's <code>facts_digest</code> stays the
 same; the facts and the row are still written to the target on every publish.</p>
 <h2 id="health">health<a class="headerlink" href="#health" title="Permanent link">&para;</a></h2>

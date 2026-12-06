@@ -3230,7 +3230,11 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>retention.attestations</code></td>
-<td>How many of the newest <a href="../attestations/#keeping-fewer-of-them">attestations</a> this machine keeps; at least <code>1</code>. Absent keeps them all, and no release sets it. A statement a backup target does not have yet is never removed.</td>
+<td>How many of the newest <a href="../attestations/#keeping-fewer-of-them">attestations</a> this machine keeps; at least <code>1</code>. Absent keeps them all, and no release sets it. A statement a backup target should hold and does not have yet is never removed.</td>
+</tr>
+<tr>
+<td><code>retention.attestations_remote</code></td>
+<td>How many of this installation's newest <a href="../attestations/#keeping-fewer-of-them">attestations</a> each backup target keeps; at least <code>1</code>. Absent removes none from any target, and no release sets it. The newest that succeeded stays, and so does everything newer.</td>
 </tr>
 <tr>
 <td><code>secrets.allow_unencrypted_disk</code></td>
