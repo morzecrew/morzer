@@ -261,7 +261,7 @@ func listFixtures() []fixture {
 			// compression, and two volumes it did not capture.
 			name: "backup-inspect",
 			value: ports.BackupManifest{
-				SchemaVersion: 5, ID: "20261206T030000Z", CreatedAt: at,
+				SchemaVersion: 5, ID: "20260810T091500Z", CreatedAt: at,
 				Product: "demo", InstallationID: "inst_01KZP9ZZTKTQE1SS3JRZ0000",
 				ReleaseVersion: version("1.3.0"), Reason: "nightly",
 				Components: []ports.ComponentRecord{
@@ -288,7 +288,7 @@ func listFixtures() []fixture {
 				},
 			},
 			fields: []string{
-				"20261206T030000Z", "inst_01KZP9ZZTKTQE1SS3JRZ0000", "1.3.0",
+				"20260810T091500Z", "inst_01KZP9ZZTKTQE1SS3JRZ0000", "1.3.0",
 				"database.sql.zst.age", "177.2MiB", "3.7MiB", "zstd", "pgdata", "cold",
 				"export.json.age", "spool", "excluded by the release", "/srv/legacy",
 			},

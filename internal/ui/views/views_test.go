@@ -271,6 +271,31 @@ func TestTheConfigViewQuotesWhatATerminalWouldObey(t *testing.T) {
 	}
 }
 
+// A manifest is read from a backup that may have been fetched from somewhere
+// else, so what it names is shown as it holds, not obeyed by the terminal.
+func TestBackupInspectQuotesWhatATerminalWouldObey(t *testing.T) {
+	manifest := ports.BackupManifest{
+		SchemaVersion: 5, ID: "20260810T091500Z", Product: "demo\x1b]0;owned\x07",
+		Reason: "nightly\x1b[2J",
+		Components: []ports.ComponentRecord{{
+			Component: ports.ComponentVolumes, Path: "volumes/\x1b[2Jdata.tar.zst.age", Size: 1,
+			Volume: &ports.VolumeRecord{Volume: "data\x1b[2J", Consistency: ports.ConsistencyCold},
+		}},
+		Uncaptured: []ports.UncapturedVolume{{Volume: "spool\x1b[2J", Reason: "excluded\x1b[2J"}},
+	}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		var b bytes.Buffer
+		require.NoError(t, ui.Render(&b, mode, theme.New(false, false), manifest))
+		out := b.String()
+		require.NotContainsf(t, out, "\x1b]0;", "%s printed an escape sequence raw:\n%q", mode, out)
+		require.NotContainsf(t, out, "\x1b[2J", "%s printed an escape sequence raw:\n%q", mode, out)
+		for _, quoted := range []string{`"volumes/\x1b[2Jdata.tar.zst.age"`, `"spool\x1b[2J"`, `"excluded\x1b[2J"`} {
+			require.Containsf(t, out, quoted, "%s:\n%s", mode, out)
+		}
+	}
+}
+
 // TestAParameterWithNoServicesSaysSo stops an operator assuming a change took
 // effect. There is nothing to re-create, so it waits for the next apply.
 func TestAParameterWithNoServicesSaysSo(t *testing.T) {

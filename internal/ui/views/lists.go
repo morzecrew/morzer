@@ -201,10 +201,13 @@ func backupsDoc(d *ui.Doc, backups []ports.BackupRef) *ui.Doc {
 // refuses it. A record that is not compressed has no logical size to show,
 // whatever it carries (decision 24).
 func backupDoc(d *ui.Doc, m ports.BackupManifest) *ui.Doc {
+	// A manifest may come from a backup fetched from elsewhere, so what it
+	// names is quoted where a terminal would obey it.
 	identity := fmt.Sprintf("backup %s of %s %s, taken %s on release %s (schema %d",
-		m.ID, m.Product, m.InstallationID, m.CreatedAt.Format(stamp), m.ReleaseVersion, m.SchemaVersion)
+		shown(m.ID), shown(m.Product), shown(m.InstallationID), m.CreatedAt.Format(stamp),
+		shown(m.ReleaseVersion.String()), m.SchemaVersion)
 	if m.Reason != "" {
-		identity += ", reason " + m.Reason
+		identity += ", reason " + shown(m.Reason)
 	}
 	d.Text(0, "%s", identity+")")
 	d.Blank()
@@ -217,10 +220,10 @@ func backupDoc(d *ui.Doc, m ports.BackupManifest) *ui.Doc {
 		}
 		volume, consistency := "", ""
 		if c.Volume != nil {
-			volume, consistency = c.Volume.Volume, string(c.Volume.Consistency)
+			volume, consistency = shown(c.Volume.Volume), shown(string(c.Volume.Consistency))
 		}
 		rows = append(rows, []string{
-			c.Path, domain.ByteSize(c.Size).String(), logical, string(c.Compression), volume, consistency,
+			shown(c.Path), domain.ByteSize(c.Size).String(), logical, shown(string(c.Compression)), volume, consistency,
 		})
 	}
 	d.Table(0, ui.Table{
@@ -242,7 +245,7 @@ func backupDoc(d *ui.Doc, m ports.BackupManifest) *ui.Doc {
 	d.Heading("not captured")
 	uncaptured := make([][]string, 0, len(m.Uncaptured))
 	for _, u := range m.Uncaptured {
-		uncaptured = append(uncaptured, []string{u.Volume, u.Kind, u.Reason})
+		uncaptured = append(uncaptured, []string{shown(u.Volume), shown(u.Kind), shown(u.Reason)})
 	}
 	d.Table(2, ui.Table{
 		Columns:  []ui.Column{{Header: "volume", Essential: true}, {Header: "kind"}, {Header: "reason", Essential: true}},
