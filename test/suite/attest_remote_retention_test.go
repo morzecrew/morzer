@@ -336,6 +336,7 @@ func TestARefusedDeleteStopsOneTargetAndFailsNothing(t *testing.T) {
 	require.Len(t, about, 1, "the refused delete was not warned about exactly once: %q", *warned)
 	assert.Contains(t, about[0], "memory:///offsite")
 	assert.Contains(t, about[0], "AccessDenied")
+	assert.Contains(t, about[0], "let its credential delete under attestations/demo/inst_01TESTINSTALLATION")
 	assert.ElementsMatch(t, pairs(filed[2]), pushedStatements(t, offsite), "the second target did not prune")
 	assert.NoError(t, applyErr, "a refused delete failed the operation")
 

@@ -421,8 +421,9 @@ What it removes, and what it never touches:
   [`installation import`](installation-commands.md) replaced, are never
   counted or removed. Remove those once with the store's own tools.
 - **Nothing on a target it could not list**, and nothing when the operation
-  journal cannot be read while the target holds a statement this machine no
-  longer does: the operation warns and removes nothing, here or there.
+  journal cannot be read while a target holds a statement this machine's
+  directory does not name, its own or, directly below `attestations/`, any
+  installation's: the operation warns and removes nothing, here or there.
 - **A key nobody can place goes first.** A statement under the prefix that the
   journal does not know sorts oldest, so a key planted there cannot push a real
   statement out.
@@ -446,7 +447,7 @@ on a target not marked prefix-only, how many are still flat:
 ```console
 ! backup targets keep only the attestations retention.attestations_remote allows
   612 attestation(s) on s3://acme-fleet, 112 past retention.attestations_remote=500; retention.attestations_remote keeps 500
-  the next operation removes them. If it cannot: Let its credential delete under attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0, or unset retention.attestations_remote
+  the next operation removes them; if it cannot, let its credential delete under attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0, or unset retention.attestations_remote
 ```
 
 A storage lifecycle rule that removes statements sooner than the bound fights

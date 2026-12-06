@@ -109,7 +109,7 @@ prune:
 	if refused != nil {
 		// The store's words are bounded: one may quote the key it
 		// refused, and the oldest key may be one somebody planted.
-		d.warnf("cannot remove attestations past retention.attestations_remote from %s: %s. %s",
+		d.warnf("cannot remove attestations past retention.attestations_remote from %s: %s; %s",
 			t.URL, domain.BoundedText(domain.AsError(refused).Message), deleteHint(t.ref, prefix, key))
 	}
 }
@@ -120,10 +120,10 @@ prune:
 // go first, so delete on the prefix alone does not cure a refusal there.
 func deleteHint(target ports.TargetRef, prefix, key string) string {
 	if strings.HasPrefix(key, prefix+"/") {
-		return "Let its credential delete under " + policyLine(target, prefix) +
+		return "let its credential delete under " + policyLine(target, prefix) +
 			", or unset retention.attestations_remote"
 	}
-	return "Let its credential delete directly below " + policyLine(target, domain.AttestationsPrefix) +
+	return "let its credential delete directly below " + policyLine(target, domain.AttestationsPrefix) +
 		"/, or, once its old-layout backups have aged out, remove the target and add it again with " +
 		"--prefix-only; or unset retention.attestations_remote"
 }

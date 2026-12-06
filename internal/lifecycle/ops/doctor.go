@@ -878,7 +878,7 @@ func (d *Deps) checkAttestationsRetained(inst domain.Installation) preflight.Che
 				if n := len(t.prune); n > 0 {
 					part += fmt.Sprintf(", %d past retention.attestations_remote=%d", n, bound)
 					if remedy == "" {
-						remedy = "the next operation removes them. If it cannot: " +
+						remedy = "the next operation removes them; if it cannot, " +
 							deleteHint(t.ref, report.prefix, t.prune[0][0])
 					}
 				}
