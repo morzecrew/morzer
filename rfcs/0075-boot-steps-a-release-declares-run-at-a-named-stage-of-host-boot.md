@@ -1,10 +1,15 @@
 # RFC 0075 — Boot steps a release declares, run at a named stage of host boot
 
-- **Status:** 📝 Draft — proposed 2026-12-05 and accepted by the author the
+- **Status:** ✅ Complete — proposed 2026-12-05 and accepted by the author the
   same day: decisions 1–14 ruled as their recorded leans, 1–3 being the three
   questions #545 leaves to this RFC, with spike S1's measurements on Ubuntu
-  26.04 and Fedora 45 folded in where they changed a lean (§10). Nothing is
-  built.
+  26.04 and Fedora 45 folded in where they changed a lean (§10). Shipped in
+  #568 (P1), #603 (P2 and P3) and #605 (P4 and P5), for 0.23.0. Decisions 40
+  to 60 record what the builds and reviews added, from
+  [logs/rfc-0075.md](../logs/rfc-0075.md), accepted by the author 2026-12-06;
+  decision 60's rollback refusal was built with them. The checks on a real
+  host that no CI lane can make, a reboot's ordering among them, are still to
+  be run by a person.
 - **Scope:** A release declares **boot steps**: commands from the release, each
   run once per boot at a **stage** it names from a fixed vocabulary, which the
   systemd supervisor maps onto unit ordering. Two stages: `before-network` and
