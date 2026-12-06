@@ -2198,6 +2198,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#boot" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        boot
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#backup" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3146,6 +3157,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#boot" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        boot
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#backup" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3528,6 +3550,12 @@ later. Vendor-specific keys go under <code>extensions.&lt;namespace&gt;</code>.<
 <td>map</td>
 <td style="text-align: center;"></td>
 <td>Commands an operator runs by name with <code>morzer task run</code>.</td>
+</tr>
+<tr>
+<td><code>boot</code></td>
+<td>list</td>
+<td style="text-align: center;"></td>
+<td>Commands from the bundle run at a named stage of every host boot, on Linux.</td>
 </tr>
 <tr>
 <td><code>backup</code></td>
@@ -4705,6 +4733,119 @@ machine with a <a href="../../operating/notifications/#the-scheduled-doctor">sch
 tasks need 0.8.0: a manager older than 0.12.0 cannot read <code>preflight</code>. It has to
 refuse the bundle rather than skip the checks, since one that skipped them would
 install onto the machine they exist to refuse.</p>
+<h2 id="boot">boot<a class="headerlink" href="#boot" title="Permanent link">&para;</a></h2>
+<p>A list of commands the bundle ships, each run once at every boot of the host,
+at a stage it names. It is for what has to happen before the release's own
+services exist: loading a kernel module, setting a sysctl, preparing a device
+the containers bind, or a firewall rule that must be in place before the
+network comes up.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">boot</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">killswitch</span>
+<span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">before-network</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/boot-killswitch</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">profiles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">tun</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10s</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">modules</span>
+<span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">before-services</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/load-modules</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">--wait</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: center;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>string</td>
+<td style="text-align: center;">✅</td>
+<td>The step's name, unique in the list. Names follow the rule for task names.</td>
+</tr>
+<tr>
+<td><code>stage</code></td>
+<td>string</td>
+<td style="text-align: center;">✅</td>
+<td>When the step runs: <code>before-network</code> or <code>before-services</code>. Anything else is refused when the bundle loads.</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>list</td>
+<td style="text-align: center;">✅</td>
+<td>An executable in the bundle and its arguments, resolved against the release root as every hook is. A missing file, or one without the executable bit, is refused when the bundle loads.</td>
+</tr>
+<tr>
+<td><code>profiles</code></td>
+<td>list</td>
+<td style="text-align: center;"></td>
+<td>The step is installed while the installation's profiles include one of these. Absent, under every selection. Each must be a profile the release declares.</td>
+</tr>
+<tr>
+<td><code>platforms</code></td>
+<td>list</td>
+<td style="text-align: center;"></td>
+<td>The platforms the step is for, out of <code>requirements.platforms</code>. Absent, the release's own. <code>linux</code> is the only one a step can name.</td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>duration</td>
+<td style="text-align: center;"></td>
+<td>Bounds the step's run and its stop, each. Default <code>30s</code>, at most <code>2m</code>.</td>
+</tr>
+<tr>
+<td><code>on_failure</code></td>
+<td>string</td>
+<td style="text-align: center;"></td>
+<td><code>continue</code>, the default: the failure is logged and boot goes on. <code>hold-services</code> is refused at <code>before-network</code>, and by a manager that does not yet enforce it.</td>
+</tr>
+</tbody>
+</table>
+<p>The stages:</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>When the step runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>before-network</code></td>
+<td>Before the host's own network stack configures an interface. A step there never holds boot back: a host that cannot reach the network cannot be reached to fix.</td>
+</tr>
+<tr>
+<td><code>before-services</code></td>
+<td>After the network and the container engine are up, before the installation's own start at boot.</td>
+</tr>
+</tbody>
+</table>
+<p>Steps at one stage run in the order the list gives, each after the one before
+it, and one that fails does not stop the next. Each stage's steps may declare
+at most <code>5m</code> between them, each step's timeout counted twice, since its run and
+its stop are each bounded by it. A step is installed as a unit of the system's
+systemd, named <code>&lt;installation&gt;.boot-&lt;name&gt;.service</code>, beside the installation's
+own units, and it follows the applied release and profiles: <code>apply</code>, <code>update</code>,
+<code>rollback</code> and a profile change write the steps the new state declares and take
+away the rest, and <code>installation remove</code> takes them all. Writing a step never
+runs it; it first runs at the next boot.</p>
+<p>A step runs as root, from the release's own directory, under the <a href="../hooks/#a-boot-step">hook
+<abbr title="Application Binary Interface">ABI</abbr></a> less what has no meaning at boot, and is told no
+secret. Its exit status is its result: <code>0</code> and <code>2</code> succeed. Nothing changes for
+a release that declares no step.</p>
+<p><strong>Steps run on Linux under the system's systemd alone.</strong> A release made for
+Linux and macOS narrows each step with <code>platforms: [linux]</code>, a <a href="../../operating/running-as-your-own-user/">user
+installation</a> refuses a selection
+that would install one, and on a machine that manages no units (no systemd, or
+<code>init --install-units=false</code>) the steps are not installed and <code>apply</code> says so.
+How to write one is in the <a href="../../authoring/hooks/#boot-steps">authoring guide</a>.</p>
+<p><strong><code>before-network</code> is only as early as the host's network stack allows.</strong> It
+holds back systemd-networkd and NetworkManager, which order themselves after
+<code>network-pre.target</code>. An interface the initrd brings up is up before any step
+runs: Ubuntu 26.04's cloud images do this by default. See the <a href="../../authoring/hooks/#the-gap-before-network-cannot-close">authoring
+guide</a>.</p>
 <h2 id="backup">backup<a class="headerlink" href="#backup" title="Permanent link">&para;</a></h2>
 <p>What the manager may do about the project's named volumes, which it captures
 itself rather than through the backup hook, whether the product's backups

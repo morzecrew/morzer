@@ -2023,6 +2023,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-boot-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A boot step
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#phases" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2596,6 +2607,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-boot-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A boot step
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#phases" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2830,7 +2852,7 @@ is the release's name whatever the installation is called, so an installation
 </tr>
 <tr>
 <td><code>&lt;PRODUCT&gt;_OPERATION_TYPE</code></td>
-<td><code>apply</code>, <code>start</code>, <code>update</code>, <code>rollback</code>, <code>restart</code>, <code>config</code>, <code>backup</code>, <code>restore</code>: the operation running the hook. A first install is <code>apply</code>, as every re-apply is, a boot's included. <code>restore</code> runs the migrate steps and the smoke test once the data is back, unless the product was stopped, when <code>start</code> runs them. <code>restart</code> runs only the health checks. <code>config</code> is a <a href="../parameters/#changing-the-profile">profile change</a>, which runs apply's hooks under the new profile. <code>init</code> is reserved: no hook runs under it. A <a href="#a-task">task's container</a> sees <code>task</code>, and a <a href="#a-preflight-check">preflight check</a> that <code>doctor</code> runs sees <code>doctor</code>.</td>
+<td><code>apply</code>, <code>start</code>, <code>update</code>, <code>rollback</code>, <code>restart</code>, <code>config</code>, <code>backup</code>, <code>restore</code>: the operation running the hook. A first install is <code>apply</code>, as every re-apply is, a boot's included. <code>restore</code> runs the migrate steps and the smoke test once the data is back, unless the product was stopped, when <code>start</code> runs them. <code>restart</code> runs only the health checks. <code>config</code> is a <a href="../parameters/#changing-the-profile">profile change</a>, which runs apply's hooks under the new profile. <code>init</code> is reserved: no hook runs under it. A <a href="#a-task">task's container</a> sees <code>task</code>, a <a href="#a-preflight-check">preflight check</a> that <code>doctor</code> runs sees <code>doctor</code>, and a <a href="#a-boot-step">boot step</a> sees <code>boot</code>.</td>
 </tr>
 <tr>
 <td><code>&lt;PRODUCT&gt;_PHASE</code></td>
@@ -2887,6 +2909,10 @@ is the release's name whatever the installation is called, so an installation
 <tr>
 <td><code>&lt;PRODUCT&gt;_RESULT_FD</code></td>
 <td>The descriptor to write the structured result to. Always <code>3</code>.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_BOOT_STAGE</code></td>
+<td>The stage a <a href="#a-boot-step">boot step</a> runs at, <code>before-network</code> or <code>before-services</code>. Absent from every hook.</td>
 </tr>
 </tbody>
 </table>
@@ -3039,10 +3065,34 @@ that is not a <abbr title="JavaScript Object Notation">JSON</abbr> object. The <
 operator reads; without one, a failure quotes the end of stderr, then stdout.</p>
 <p>A check must not change the machine: <code>doctor</code> runs it without the deployment
 lock.</p>
+<h3 id="a-boot-step">A boot step<a class="headerlink" href="#a-boot-step" title="Permanent link">&para;</a></h3>
+<p>A <a href="../manifest/#boot">boot step</a> runs on the host at every boot, started by
+systemd from a unit the manager wrote, with no manager process as its parent and
+no operation around it. It runs as root, with the release's own directory as its
+working directory, and reads its variables from a file the manager writes
+<code>0600</code> beside the installation's state, in
+<code>/var/lib/&lt;installation&gt;/boot/&lt;step&gt;.env</code>, rewritten whenever the units or a
+parameter change. So it gets the table above with these differences:</p>
+<ul>
+<li><code>PHASE</code> and <code>OPERATION_TYPE</code> are both <code>boot</code>, and <code>BOOT_STAGE</code> names its
+  stage.</li>
+<li><code>OPERATION_ID</code> is absent: nothing is journaled. So is <code>PREVIOUS_VERSION</code>.</li>
+<li><code>SECRETS_DIR</code> is absent, and no secret is delivered: at boot the secrets are
+  not rendered until the installation's own start. A step that needs one
+  belongs in the release's services.</li>
+<li><code>RESULT_FD</code> is absent: systemd opens no descriptor 3, so a step that writes
+  to it gets <code>EBADF</code>. Don't.</li>
+<li>The runtime's variables, <code>COMPOSE_PROJECT</code> among them, are absent.</li>
+<li><code>DRY_RUN</code> is always <code>0</code>.</li>
+</ul>
+<p>The exit status is the result: <code>0</code> succeeds, <code>2</code> succeeds as nothing to do,
+and anything else fails, as does running past the step's <code>timeout</code>. Output goes
+to the journal under the step's unit, <code>journalctl -b -u
+&lt;installation&gt;.boot-&lt;step&gt;.service</code>.</p>
 <h3 id="phases">Phases<a class="headerlink" href="#phases" title="Permanent link">&para;</a></h3>
 <p><code>PHASE</code> is one of <code>migrate</code>, <code>smoke-test</code>, <code>backup</code>, <code>restore</code>, <code>health-check</code>
-or <code>preflight</code>, and <code>task</code> in a <a href="#a-task">task's container</a>, where no hook
-runs.</p>
+or <code>preflight</code>, <code>task</code> in a <a href="#a-task">task's container</a>, where no hook runs,
+and <code>boot</code> for a <a href="#a-boot-step">boot step</a>.</p>
 <p><code>pre-update</code> and <code>post-update</code> are reserved. The <abbr title="Application Binary Interface">ABI</abbr> names them, but no release
 of the manager runs a hook in them, so a hook may branch on them and nothing
 reaches the branch.</p>

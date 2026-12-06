@@ -2497,6 +2497,10 @@ installed during the stop leaves them as they are until the next <code>stop</cod
 <td>Leaves the product down. The unit exits 0 and logs <code>stopped by the operator since &lt;time&gt;: &lt;reason&gt;</code>.</td>
 </tr>
 <tr>
+<td>The release's <a href="../../reference/manifest/#boot">boot steps</a></td>
+<td>Skipped at boot: <code>stop</code> writes <code>/var/lib/&lt;product&gt;/boot/stopped</code>, which each step's unit checks, and stops the steps running now. Their units stay, and a step you disabled stays disabled. <code>start</code> removes the marker, and the steps run again from the next boot.</td>
+</tr>
+<tr>
 <td>The update timer</td>
 <td>Fetches, verifies and stages a new release, and never installs it, whatever <code>update.auto_apply</code> says.</td>
 </tr>

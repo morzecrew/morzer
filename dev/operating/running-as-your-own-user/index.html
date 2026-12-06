@@ -2628,6 +2628,13 @@ is yours. <code>morzer ls</code> says which you are looking at: each row carries
   <code>net.ipv4.ip_unprivileged_port_start</code> is lowered to them, or the engine has
   <code>CAP_NET_BIND_SERVICE</code>.</li>
 <li><strong>Hooks run as you</strong>, with your permissions and nobody else's.</li>
+<li><strong>A release's boot steps are refused.</strong> A <a href="../../reference/manifest/#boot">boot
+  step</a> runs as root under the system's systemd,
+  before the network or the services, and your own manager has no order
+  against either. So <code>init</code>, <code>apply</code>, <code>update</code>, <code>rollback</code> and a profile
+  change refuse a release whose steps your profiles would install, naming
+  them. Choose profiles without them, or install the release as a system
+  installation.</li>
 <li><strong>Secrets reach the bundle</strong> through <code>&lt;PRODUCT&gt;_SECRETS_DIR</code>, as they do in
   any installation (see <a href="../../reference/variables/">Variables</a>), so a bundle
   that names no <code>/run</code> path runs unchanged. A secret that declares an

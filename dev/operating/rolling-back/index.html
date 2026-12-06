@@ -755,6 +755,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#boot-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Boot steps
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-rollback-is-not-the-answer" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2440,6 +2451,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#boot-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Boot steps
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-rollback-is-not-the-answer" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2607,6 +2629,12 @@ may have changed since.</p>
 <p>The other way round, a file at a target the older release renders and the newer
 one does not is treated as an update treats one: the rollback keeps a copy
 before replacing it, and its summary says where.</p>
+<h2 id="boot-steps">Boot steps<a class="headerlink" href="#boot-steps" title="Permanent link">&para;</a></h2>
+<p>A rollback rewrites the installation's units once it succeeds, as <code>apply</code> and
+<code>update</code> do, so the <a href="../../reference/manifest/#boot">boot steps</a> on the machine
+are the older release's. A step the newer release added is removed, and what it
+did stays until the next boot. One the older release declares and the newer
+dropped is written back, and runs at the next boot.</p>
 <h2 id="when-rollback-is-not-the-answer">When rollback is not the answer<a class="headerlink" href="#when-rollback-is-not-the-answer" title="Permanent link">&para;</a></h2>
 <p>If the rollback is refused, the sequence is a restore:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>list
