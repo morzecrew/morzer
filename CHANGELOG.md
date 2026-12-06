@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removing a unit, by `installation remove` or by any change that takes one
   away, no longer leaves one that had failed loaded as `not-found failed` until
-  the next reboot (#611).
+  the next reboot. One systemd will not reset is named, with the command that
+  unloads it, once the rest is removed (#611).
 
 - `doctor`'s remedy for an initrd that brings up the network keeps Ubuntu's
   initrd generic, as it ships. The `dracut -f` it named rebuilt it for that
