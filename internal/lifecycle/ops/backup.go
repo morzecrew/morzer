@@ -526,6 +526,7 @@ func stepCreateBackup(d *Deps, inst domain.Installation, rel domain.Release, opt
 			ref, err := d.Backup.Create(ctx, ports.Scope{
 				Components: opts.Components,
 				Reason:     opts.Reason,
+				Hook:       d.backupHook(st, rel, inst),
 			}, opts.Labels)
 			if err != nil {
 				return err
@@ -991,12 +992,14 @@ func (d *Deps) refuseStaleRestore(
 	ctx context.Context, prior domain.OperationRecord, current domain.ReleaseRecord, installationID string,
 ) error {
 	fresh := "restore again from the start with " + freshRestoreCommand(prior, installationID)
-	all, err := d.State.Operations(ctx, ports.Filter{})
+	all, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return err
 	}
-	// Newest first, so everything before the restore's own record ran
-	// after it began.
+	// Newest first by when each operation last ran, so everything before
+	// the restore's own record ran after it began: a resumed operation
+	// keeps the start time of its first run, and its last record still
+	// comes after the restore's (#600).
 	for _, rec := range all {
 		if rec.ID == prior.ID {
 			break
@@ -1231,8 +1234,22 @@ func stepRunRestore(
 			return !ports.SelectsHookData(opts.Components), nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreHook))
+			part := restorePart(inst, opts, ports.RestoreHook)
+			part.Hook = d.backupHook(st, rel, inst)
+			return d.Backup.Restore(ctx, ref, part)
 		},
+	}
+}
+
+// backupHook is what a backup or restore hook is told that only this operation
+// knows, as hookEnv tells every other hook (#598): rel is the release whose
+// hook runs.
+func (d *Deps) backupHook(st *engine.State, rel domain.Release, inst domain.Installation) ports.HookContext {
+	return ports.HookContext{
+		OperationID:   st.OpID,
+		OperationType: st.OpType,
+		Parameters:    d.parametersOrEmpty(rel, inst),
+		LogLevel:      "info",
 	}
 }
 

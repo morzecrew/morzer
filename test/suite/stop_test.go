@@ -552,6 +552,18 @@ func TestAFailedStartEndsWhatABackupHolds(t *testing.T) {
 			journal(t, h, "op_01C", domain.OpTypeStop, domain.StatusSucceeded, stop.Add(2*hour))
 			journal(t, h, "op_01B", domain.OpTypeStart, domain.StatusFailed, stop.Add(2*hour))
 		}, false, true},
+		// A resume keeps its first run's ID and start time, so it is
+		// placed by the record it wrote last: services it started after a
+		// stop again were up after that stop (#600).
+		{"a start resumed after a stop again", 5 * hour, func(t *testing.T, h *harness, stop time.Time) {
+			failedStartRestopped(domain.StatusSucceeded)(t, h, stop)
+			journal(t, h, "op_start", domain.OpTypeStart, domain.StatusInterrupted, stop.Add(2*hour))
+		}, false, true},
+		{"a start from before the stop resumed after it", hour, func(t *testing.T, h *harness, stop time.Time) {
+			journal(t, h, "op_start", domain.OpTypeStart, domain.StatusFailed, stop.Add(-hour))
+			journal(t, h, "op_stop", domain.OpTypeStop, domain.StatusSucceeded, stop)
+			journal(t, h, "op_start", domain.OpTypeStart, domain.StatusInterrupted, stop.Add(-hour))
+		}, false, true},
 		{"a start from before the stop", hour, func(t *testing.T, h *harness, stop time.Time) {
 			journal(t, h, "op_start0", domain.OpTypeStart, domain.StatusSucceeded, stop.Add(-48*hour))
 			journal(t, h, "op_stop", domain.OpTypeStop, domain.StatusSucceeded, stop)

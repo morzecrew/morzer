@@ -346,6 +346,27 @@ func TestAResumeIsRefusedOverAnOperationThatCameAfter(t *testing.T) {
 	}
 }
 
+// An apply resumed since the restore began ran after it, though it keeps the
+// ID and start time of a run from before: the resume is refused (#600).
+func TestAResumeIsRefusedOverAnApplyResumedSinceItBegan(t *testing.T) {
+	h, inst, ref := restoreHarness(t)
+	ctx := context.Background()
+	before := domain.OperationRecord{
+		SchemaVersion: domain.OperationSchemaVersion, ID: "op_apply_before", Type: domain.OpTypeApply,
+		Status: domain.StatusFailed, StartedAt: domain.NewTime(h.Deps.Now().Add(-time.Hour)),
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, before))
+	_, _ = interruptReapply(t, h, inst)
+	resumed := before
+	resumed.FinishedAt = domain.NewTime(h.Deps.Now())
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, resumed))
+
+	_, err := resumeRestore(h, inst)
+	require.Error(t, err, "a restore resumed over an apply that ran since it began")
+	assert.Contains(t, err.Error(), "apply op_apply_before ran after it began")
+	assert.Contains(t, domain.AsError(err).Hint, "morzer restore --backup "+ref.ID)
+}
+
 // A restore that crashed blocks every converge, and the gate names the command
 // that finishes it -- unless it crashed in the hook, which the resume refuses.
 func TestTheGateNamesTheResumeOfAnUnfinishedRestore(t *testing.T) {

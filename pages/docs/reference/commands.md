@@ -523,10 +523,11 @@ not answer, and the start at boot runs it once it does; see
 deployment lock while it is running, so a backup in progress is not reported as
 unfinished.
 
-Eight checks are advisory by design, and warn rather than fail:
+Nine checks are advisory by design, and warn rather than fail:
 
 | Check | What it means |
 | --- | --- |
+| `system.units` | A unit this installation should have is missing, switched off, not loaded or failed, or its contents differ from what this manager writes: an older manager's, one a package or a hand edit left. A unit that only differs is rewritten by the next `apply`, or by `morzer stop` again while the product is stopped; the rest by `morzer init --repair --install-units`, which also switches back on a unit somebody switched off. |
 | `config.drift` | A configuration file on disk differs from what the installed release renders, or is absent. The next `apply`, `update`, `rollback` or `config set` replaces it, and [`config diff`](../operating/changing-configuration.md#a-hand-edit-is-replaced) shows how it differs. A hand edit can be deliberate, so this warns. A file that cannot be read is named and not counted. |
 | `runtime.definition` | A service's containers were created from another definition than the installed release declares: the hash Compose labels each container with differs from `docker compose config --hash`. The next `apply` re-creates it, and [`config diff`](../operating/changing-configuration.md#a-service-created-from-another-definition) lists it. A service with no container, an orphan container and a one-off `run` container are not counted. A runtime that cannot be asked is reported as not compared. |
 | `notify.outbox` | A notify target has events it did not accept waiting in the [outbox](../operating/notifications.md#delivery): it names the target, how many, and how many were dropped past the bound of 100. `morzer notify flush` sends them once the target answers, as the scheduled `doctor` does. |

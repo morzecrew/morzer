@@ -138,6 +138,21 @@ type Scope struct {
 	// "scheduled". It lands in the manifest and makes retention decisions
 	// explicable.
 	Reason string
+
+	// Hook is what the backup hook is told that only the operation knows.
+	Hook HookContext
+}
+
+// HookContext is what a backup or restore hook is told that the lifecycle
+// layer knows and the backup engine does not: the operation running it, and the
+// release's parameters resolved for this installation. Every other hook gets
+// them (HookEnv), and a backup hook reading a port or a database name from a
+// parameter needs them as much (#598).
+type HookContext struct {
+	OperationID   string
+	OperationType domain.OperationType
+	Parameters    map[string]string
+	LogLevel      string
 }
 
 // ReasonPreUpdate is the reason of the backup an update takes before it
@@ -506,6 +521,9 @@ type RestoreOptions struct {
 	// steps, so that a resume can start the volumes again without asking
 	// the hook to do the same (RFC 0051 decision 7).
 	Part RestorePart
+
+	// Hook is what the restore hook is told that only the operation knows.
+	Hook HookContext
 }
 
 // RestorePart names the part of a backup one restore call puts back.

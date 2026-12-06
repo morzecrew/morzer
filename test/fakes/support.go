@@ -660,6 +660,17 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 	return nil
 }
 
+// InstalledUnit reads what InstallUnits stored (ports.UnitReader).
+func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.Fail["InstalledUnit"]; err != nil {
+		return nil, false, err
+	}
+	data, ok := s.Installed[name]
+	return data, ok, nil
+}
+
 func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

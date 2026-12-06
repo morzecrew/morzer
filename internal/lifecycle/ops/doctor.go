@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -413,6 +414,15 @@ func (d *Deps) checkInstallationReadable() preflight.Check {
 			if err != nil {
 				e := domain.AsError(err)
 				return preflight.Fail(e.Hint, "%s", e.Message)
+			}
+			// One an import kept before imports refused it (#596).
+			// It still loads; it cannot name its backups or its
+			// statements on a target.
+			if err := domain.ValidateInstallationID(inst.ID); err != nil {
+				return preflight.Warn(
+					"import it again from an export whose id has the shape a manager "+
+						"mints; until then its backups and statements reach no target",
+					"%s", domain.AsError(err).Message)
 			}
 			return preflight.OK("%s (%s)", inst.Product, inst.ID)
 		},
@@ -2087,6 +2097,7 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			// warning that fires always and cannot be fixed is a warning
 			// nobody reads on the run that meant something.
 			var problems []string
+			differs := 0 // of problems, the units that only differ
 
 			// launchd starts the boot job again after an exit 12, which
 			// then exits 0 on the record, so the job itself reads as fine.
@@ -2180,6 +2191,27 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 					continue
 				}
 
+				// Loaded and its file gone: systemd keeps a deleted unit
+				// loaded until the next daemon-reload. Present and not
+				// what this manager writes: an older manager's, one a
+				// package or a hand edit left (#580); not while a
+				// document's intervals wait to be written, which is said
+				// above with the command that writes them.
+				if reader, ok := d.Supervisor.(ports.UnitReader); ok && wanted {
+					switch data, present, err := reader.InstalledUnit(name); {
+					case err != nil:
+						problems = append(problems, name+": cannot read")
+					case !present:
+						problems = append(problems, name+": not installed")
+						if declarable[name] {
+							backupUnitAffected = true
+						}
+					case !inst.Sync.UnitsPending && !bytes.Equal(data, want.Contents):
+						problems = append(problems, name+": differs from what this manager writes")
+						differs++
+					}
+				}
+
 				// Present and switched off. `systemctl disable` leaves
 				// the unit loaded, so a timer that has stopped firing
 				// looks identical to a healthy one to any check that
@@ -2254,6 +2286,16 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				}
 				if inst.Sync.UnitsPending && len(problems) == 1 {
 					remedy = "run " + d.syncNowCommand()
+				}
+				// A unit that only differs needs no repair that
+				// re-enables what an operator switched off: the
+				// next converge rewrites it, and a stop again does
+				// while the product is stopped (#580).
+				if differs == len(problems) {
+					remedy = "run `morzer apply`, which rewrites them"
+					if inst.Stopped != nil {
+						remedy = "run `morzer stop` again, which rewrites them and keeps the product down"
+					}
 				}
 				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
 			}
@@ -2474,19 +2516,21 @@ func (d *Deps) backupHoldsStop(ctx context.Context, inst domain.Installation, re
 // running (start-services has no compensator), so from one begun since the stop
 // until a `stop` succeeds after it, held is false. So is a journal it cannot read.
 func (d *Deps) downSince(ctx context.Context, stop domain.Stop) (since time.Time, held bool) {
-	recs, err := d.State.Operations(ctx, ports.Filter{})
+	recs, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return time.Time{}, false
 	}
-	// Oldest first. The journal keeps whole seconds, so a sort by start time
-	// alone can put a `stop` before the failed `start` it followed within one;
-	// the store's order already breaks those ties by when each operation
-	// first reached the journal, which is when it took the lock.
+	// Oldest first, in the order operations last ran: a `start` resumed
+	// after a stop keeps the ID and start time of its first run, and still
+	// brought the services up after it (#600). What ran after the stop is
+	// what comes after its record; a journal without that record falls back
+	// to the start time, which a resume does not move.
 	slices.Reverse(recs)
+	from := slices.IndexFunc(recs, func(rec domain.OperationRecord) bool { return rec.ID == stop.OperationID })
 	since, held = stop.At.Time, true
-	for _, rec := range recs {
+	for _, rec := range recs[max(from, 0):] {
 		switch {
-		case rec.StartedAt.Before(stop.At.Time):
+		case from < 0 && rec.StartedAt.Before(stop.At.Time):
 		case rec.Type == domain.OpTypeStart:
 			held = false
 		case rec.Type == domain.OpTypeStop && rec.Status == domain.StatusSucceeded && !held:

@@ -343,3 +343,25 @@ func TestABundleBuiltInAWorkingCopyHasTheDigestItsArchiveReproduces(t *testing.T
 			withSourceTree, withoutIt)
 	}
 }
+
+// `release archive` refuses a bundle every manager would refuse to install,
+// so the vendor hears it from the build rather than from an operator (#599).
+func TestWriteArchiveRefusesWhatNoManagerInstalls(t *testing.T) {
+	dir := bundle(t, func(dir string) {
+		deep := filepath.Join(dir, filepath.FromSlash(strings.Repeat("d/", 64)))
+		if err := os.MkdirAll(deep, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(deep, "f"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	out := filepath.Join(t.TempDir(), "demo.tar.zst")
+	err := release.WriteArchive(dir, out, time.Unix(0, 0))
+	if err == nil || !strings.Contains(err.Error(), "65 deep, past the limit of 64") {
+		t.Fatalf("a path 65 deep was archived: %v", err)
+	}
+	if _, statErr := os.Stat(out); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("the refusal left an archive behind: %v", statErr)
+	}
+}

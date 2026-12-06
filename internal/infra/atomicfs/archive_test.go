@@ -209,7 +209,7 @@ func TestEveryWayAnArchiveCanBeHostileIsRefused(t *testing.T) {
 		},
 		"a file where an entry needs a directory": {
 			[]entry{{name: "a", body: "1"}, {name: "a/b/c", body: "2"}},
-			atomicfs.DefaultExtractLimits(), "cannot create directory a/b",
+			atomicfs.DefaultExtractLimits(), `cannot create directory "a/b"`,
 		},
 		"one entry declaring more than the per-file limit": {
 			[]entry{{name: "big", body: strings.Repeat("x", 100)}},
@@ -790,7 +790,7 @@ func TestADirectoryCountsOnceHoweverManyEntriesItHolds(t *testing.T) {
 // A refusal quotes at most 120 characters of the name: the depth limit bounds
 // how many components a path has, not how long one is.
 func TestARefusalForTheDirectoriesBoundsTheNameItQuotes(t *testing.T) {
-	long := strings.Repeat("x", 4000)
+	long := strings.TrimSuffix(strings.Repeat(strings.Repeat("x", 250)+"/", 15), "/")
 	for name, extract := range extractors {
 		t.Run(name, func(t *testing.T) {
 			err := extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.ExtractLimits{MaxEntries: 10},
@@ -802,5 +802,105 @@ func TestARefusalForTheDirectoriesBoundsTheNameItQuotes(t *testing.T) {
 				t.Errorf("the refusal quotes %d bytes of the name", len(err.Error()))
 			}
 		})
+	}
+}
+
+// A directory entry over a path an earlier entry wrote as a file is refused by
+// both extractors (#599). A bundle used to pass it and keep the file, so the
+// entry it declared never existed and a later file under it failed without the
+// cause.
+func TestADirectoryOverAFileIsRefused(t *testing.T) {
+	for name, extract := range extractors {
+		t.Run(name, func(t *testing.T) {
+			err := extract(t, filepath.Join(t.TempDir(), "out"), atomicfs.DefaultExtractLimits(),
+				entry{name: "a", body: "x"}, entry{name: "a/", typ: tar.TypeDir})
+			if err == nil || !strings.Contains(err.Error(), `makes "a" a directory where an earlier entry wrote a file`) {
+				t.Errorf("a directory over a file was not refused by name: %v", err)
+			}
+		})
+	}
+}
+
+// Every refusal clips the entry's name, as the depth refusal does: a tar name
+// has no limit short of the reader's PAX cap, and the refusal is printed to an
+// operator (#599).
+func TestARefusalClipsTheEntryName(t *testing.T) {
+	// Fifteen names of 250 bytes: each one a filesystem takes, 3,765 in all.
+	long := strings.TrimSuffix(strings.Repeat(strings.Repeat("n", 250)+"/", 15), "/")
+	cases := map[string][]entry{
+		"a name no filesystem takes": {{name: strings.Repeat("n", 4000), body: "x"}},
+		"a link":                     {{name: long, typ: tar.TypeSymlink, link: "x"}},
+		"a non-regular entry":        {{name: long, typ: tar.TypeFifo}},
+		"an absolute path":           {{name: "/" + long, body: "x"}},
+		"an escaping path":           {{name: "../" + long, body: "x"}},
+		"an oversized file":          {{name: long, body: "xx"}},
+		"a directory over a file": {
+			{name: long, body: "x"}, {name: long + "/", typ: tar.TypeDir},
+		},
+	}
+	for name, entries := range cases {
+		for kind, extract := range extractors {
+			t.Run(name+" in "+kind, func(t *testing.T) {
+				limits := atomicfs.DefaultExtractLimits()
+				limits.MaxFileSize = 1
+				err := extract(t, filepath.Join(t.TempDir(), "out"), limits, entries...)
+				if err == nil {
+					t.Fatal("not refused")
+				}
+				if len(err.Error()) > 600 {
+					t.Errorf("the refusal quotes the whole name, %d bytes: %.200s", len(err.Error()), err)
+				}
+			})
+		}
+	}
+}
+
+// A writer refuses what every install would: more files and the directories
+// they imply than the entry limit, or a path deeper than the extractor takes
+// (#599).
+func TestCheckEntriesRefusesWhatAnInstallWould(t *testing.T) {
+	limits := atomicfs.ExtractLimits{MaxEntries: 5}
+	// Three files and the two directories they imply: five.
+	fits := []string{"a/b/f", "a/g", "h"}
+	if err := atomicfs.CheckEntries(fits, limits); err != nil {
+		t.Errorf("five entries were refused under a limit of five: %v", err)
+	}
+	if err := atomicfs.ExtractTarZst(archive(t, entry{name: "a/b/f", body: "x"}, entry{name: "a/g", body: "x"},
+		entry{name: "h", body: "x"}), filepath.Join(t.TempDir(), "out"), limits); err != nil {
+		t.Errorf("the extractor refused what the check let through: %v", err)
+	}
+	over := append(fits, "a/b/c/i")
+	err := atomicfs.CheckEntries(over, limits)
+	if err == nil || !strings.Contains(err.Error(), "7 files and directories, past the limit of 5") {
+		t.Errorf("seven entries were not refused under a limit of five: %v", err)
+	}
+	if err := atomicfs.ExtractTarZst(archive(t, entry{name: "a/b/f", body: "x"}, entry{name: "a/g", body: "x"},
+		entry{name: "h", body: "x"}, entry{name: "a/b/c/i", body: "x"}),
+		filepath.Join(t.TempDir(), "out"), limits); err == nil {
+		t.Error("the extractor took what the check refused")
+	}
+
+	deep := strings.Repeat("d/", 64) + "f"
+	err = atomicfs.CheckEntries([]string{deep}, atomicfs.DefaultExtractLimits())
+	if err == nil || !strings.Contains(err.Error(), "65 deep, past the limit of 64") {
+		t.Errorf("a path 65 deep was not refused: %v", err)
+	}
+	if err := atomicfs.CheckEntries([]string{strings.Repeat("d/", 63) + "f"}, atomicfs.DefaultExtractLimits()); err != nil {
+		t.Errorf("a path 64 deep was refused: %v", err)
+	}
+
+	// 128 characters, which APFS takes as a name, in 256 bytes, which the
+	// extractor refuses.
+	long := "a/" + strings.Repeat("é", 128)
+	err = atomicfs.CheckEntries([]string{long}, atomicfs.DefaultExtractLimits())
+	if err == nil || !strings.Contains(err.Error(), "256 bytes long, past the 255") {
+		t.Errorf("a name of 256 bytes was not refused: %v", err)
+	}
+	if err := atomicfs.ExtractTarZst(archive(t, entry{name: long, body: "x"}),
+		filepath.Join(t.TempDir(), "out"), atomicfs.DefaultExtractLimits()); err == nil {
+		t.Error("the extractor took what the check refused")
+	}
+	if err := atomicfs.CheckEntries([]string{"a/" + strings.Repeat("n", 255)}, atomicfs.DefaultExtractLimits()); err != nil {
+		t.Errorf("a name of 255 bytes was refused: %v", err)
 	}
 }
