@@ -201,7 +201,7 @@ func negotiateLimits(
 		// which cleans to the empty string. Reporting that reads as
 		// though the archive has a nameless first entry.
 		return limits, domain.ValidationError(domain.ErrValidation,
-			"%s does not begin with %s (its first entry is %q)",
+			"%s does not begin with %s (its first entry is %.120q)",
 			src, limits.FirstEntry, hdr.Name).
 			WithHint("a release archive states its size in the manifest, which has to " +
 				"arrive before the bytes it bounds. Repack it with " +
@@ -302,25 +302,25 @@ func writeManifestEntry(root *os.Root, rel string, data []byte, hdr *tar.Header)
 
 	out, err := root.OpenFile(rel, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
-		return domain.ValidationError(err, "cannot create %q from the archive", rel)
+		return domain.ValidationError(err, "cannot create %.120q from the archive", rel)
 	}
 	defer func() { _ = out.Close() }()
 
 	if _, err := out.Write(data); err != nil {
-		return domain.ValidationError(err, "cannot write %q from the archive", rel)
+		return domain.ValidationError(err, "cannot write %.120q from the archive", rel)
 	}
 	if err := out.Chmod(mode); err != nil {
-		return domain.Internal(err, "cannot set mode on %q", rel)
+		return domain.Internal(err, "cannot set mode on %.120q", rel)
 	}
 	// The same reason extractFile gives: the digest is verified against
 	// what the page cache holds, and a power cut after promotion would
 	// otherwise leave `current` durably pointing at a truncated file the
 	// verification blessed.
 	if err := out.Sync(); err != nil {
-		return domain.Internal(err, "cannot flush %q to disk", rel)
+		return domain.Internal(err, "cannot flush %.120q to disk", rel)
 	}
 	if err := out.Close(); err != nil {
-		return domain.Internal(err, "cannot finish writing %q", rel)
+		return domain.Internal(err, "cannot finish writing %.120q", rel)
 	}
 	return nil
 }
@@ -418,7 +418,7 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			// An OCI whiteout deletes what a lower layer wrote, and a
 			// payload's layers only add files (RFC 0074 §5.3).
 			return domain.ValidationError(nil,
-				"layer contains a whiteout at %q, which a native payload may not", rel).
+				"layer contains a whiteout at %.120q, which a native payload may not", rel).
 				WithHint("a native payload's layers only add files; rebuild it without deleting any")
 		}
 
@@ -427,12 +427,13 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			if err := r.mkdirs(root, rel, true); err != nil {
 				return err
 			}
-			if r.payload {
-				if info, err := root.Lstat(rel); err != nil || !info.IsDir() {
-					return domain.ValidationError(err,
-						"layer makes %q a directory where an earlier entry wrote a file, "+
-							"which is not a directory", rel)
-				}
+			// mkdirs leaves a path that is there alone, so a file an
+			// earlier entry wrote would stay where this one declares
+			// a directory.
+			if info, err := root.Lstat(rel); err != nil || !info.IsDir() {
+				return domain.ValidationError(err,
+					"%s makes %.120q a directory where an earlier entry wrote a file, "+
+						"which is not a directory", r.short(), rel)
 			}
 
 		case tar.TypeReg:
@@ -449,12 +450,12 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			// payload's link is refused even when its target stays
 			// inside (RFC 0074 decision 25).
 			return domain.ValidationError(nil,
-				"archive contains a link at %q, which is not allowed", rel).
+				"archive contains a link at %.120q, which is not allowed", rel).
 				WithHint("%ss must contain only regular files and directories", r.what())
 
 		default:
 			return domain.ValidationError(nil,
-				"archive contains a non-regular entry at %q (tar type %q), which is not allowed",
+				"archive contains a non-regular entry at %.120q (tar type %q), which is not allowed",
 				rel, string(hdr.Typeflag))
 		}
 	}
@@ -509,8 +510,6 @@ func (r *tarRules) mkdirs(root *os.Root, rel string, isDir bool) error {
 		if len(missing) == 0 {
 			return r.overLimit()
 		}
-		// %.120q for the reason the depth refusal gives: the depth limit
-		// bounds a path's components, not how long one is.
 		return domain.ValidationError(nil,
 			"archive entry %.120q needs %d more directories, past the entry limit of %d",
 			rel, len(missing), limit).
@@ -520,7 +519,7 @@ func (r *tarRules) mkdirs(root *os.Root, rel string, isDir bool) error {
 	r.made += len(missing) + files
 	for i := len(missing) - 1; i >= 0; i-- {
 		if err := root.Mkdir(missing[i], 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
-			return domain.Internal(err, "cannot create directory %s inside %s", missing[i], root.Name())
+			return domain.Internal(err, "cannot create directory %.120q inside %s", missing[i], root.Name())
 		}
 	}
 	return nil
@@ -534,7 +533,7 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 	// 4 GiB file before reading any of it beats refusing it after.
 	if limits.MaxFileSize > 0 && hdr.Size > limits.MaxFileSize {
 		return 0, domain.ValidationError(nil,
-			"archive entry %q declares %d bytes, over the per-file limit of %d",
+			"archive entry %.120q declares %d bytes, over the per-file limit of %d",
 			rel, hdr.Size, limits.MaxFileSize)
 	}
 
@@ -550,11 +549,11 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 	out, err := root.OpenFile(rel, flags, mode)
 	if r.payload && errors.Is(err, fs.ErrExist) {
 		return 0, domain.ValidationError(err,
-			"%q is written twice in the payload's layers", rel).
+			"%.120q is written twice in the payload's layers", rel).
 			WithHint("a native payload's layers may share a directory, never a file")
 	}
 	if err != nil {
-		return 0, domain.ValidationError(err, "cannot create %q from the archive", rel)
+		return 0, domain.ValidationError(err, "cannot create %.120q from the archive", rel)
 	}
 	defer func() { _ = out.Close() }()
 
@@ -579,18 +578,18 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 
 	written, err := io.Copy(out, reader)
 	if err != nil {
-		return 0, domain.ValidationError(err, "cannot write %q from the archive", rel)
+		return 0, domain.ValidationError(err, "cannot write %.120q from the archive", rel)
 	}
 	if remaining >= 0 && written > remaining {
 		// Reached only by an archive that is lying, decompressing to
 		// far more than it claims, or both.
 		return 0, domain.ValidationError(nil,
-			"archive exceeds its size limits while extracting %q", rel).
+			"archive exceeds its size limits while extracting %.120q", rel).
 			WithHint("the archive expands to more than %d bytes, which no %s should",
 				limits.MaxTotalSize, r.what())
 	}
 	if err := out.Chmod(mode); err != nil {
-		return 0, domain.Internal(err, "cannot set mode on %q", rel)
+		return 0, domain.Internal(err, "cannot set mode on %.120q", rel)
 	}
 	// Fsync before the tree is promoted: the digest is verified against
 	// what the page cache holds, and a power cut after promotion would
@@ -598,10 +597,10 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 	// verification blessed. Close is checked for the same reason -- it is
 	// the last write error this file can report.
 	if err := out.Sync(); err != nil {
-		return 0, domain.Internal(err, "cannot flush %q to disk", rel)
+		return 0, domain.Internal(err, "cannot flush %.120q to disk", rel)
 	}
 	if err := out.Close(); err != nil {
-		return 0, domain.Internal(err, "cannot finish writing %q", rel)
+		return 0, domain.Internal(err, "cannot finish writing %.120q", rel)
 	}
 	return written, nil
 }
@@ -619,24 +618,70 @@ func archiveEntryPath(name string) (string, error) {
 		return "", nil
 	case path.IsAbs(clean):
 		return "", domain.ValidationError(domain.ErrPathEscape,
-			"archive contains an absolute path %q", name).
+			"archive contains an absolute path %.120q", name).
 			WithHint("entries must be relative to the bundle root")
 	case clean == ".." || strings.HasPrefix(clean, "../"):
 		return "", domain.ValidationError(domain.ErrPathEscape,
-			"archive contains a path that escapes the bundle: %q", name).
+			"archive contains a path that escapes the bundle: %.120q", name).
 			WithHint("this archive is malformed or hostile; do not install it")
 	case strings.ContainsRune(clean, 0):
 		return "", domain.ValidationError(domain.ErrPathEscape,
 			"archive contains a path with a null byte")
 	}
 	if depth := strings.Count(clean, "/") + 1; depth > maxArchiveDepth {
-		// %.120q: the name is long by construction, and all of it
-		// says no more than its first components do.
 		return "", domain.ValidationError(domain.ErrValidation,
 			"archive entry %.120q is %d deep, past the limit of %d", name, depth, maxArchiveDepth).
 			WithHint("this archive is malformed or hostile; do not install it")
 	}
+	// Refused here, by name, rather than by the filesystem, whose error
+	// would quote all of it: no filesystem a release lands on takes a name
+	// longer (#599).
+	for c := range strings.SplitSeq(clean, "/") {
+		if len(c) > maxNameLength {
+			return "", domain.ValidationError(domain.ErrValidation,
+				"archive entry %.120q has a name %d bytes long, past the %d a filesystem takes",
+				name, len(c), maxNameLength).
+				WithHint("this archive is malformed or hostile; do not install it")
+		}
+	}
 	return clean, nil
+}
+
+// Every name an archive gives is quoted %.120q in a refusal. A tar name has no
+// limit short of the reader's PAX cap of a megabyte, the depth and name limits
+// bound it only to 16 KiB, and the first components say all a refusal needs to
+// (#599).
+
+// maxNameLength is NAME_MAX on Linux and macOS: the longest path component
+// their filesystems take.
+const maxNameLength = 255
+
+// CheckEntries refuses a list of archive entries an extraction under limits
+// would refuse: more files and the directories they imply than MaxEntries, or
+// a path deeper than the extractor takes. For a writer, so a vendor learns from
+// the build what an install would otherwise tell an operator (#599). Files
+// only, as WriteTarZst writes them; the extractor counts each directory once
+// however many entries imply it.
+func CheckEntries(entries []string, limits ExtractLimits) error {
+	dirs := map[string]bool{}
+	for _, e := range entries {
+		if depth := strings.Count(e, "/") + 1; depth > maxArchiveDepth {
+			return domain.ValidationError(domain.ErrValidation,
+				"%.120q is %d deep, past the limit of %d", e, depth, maxArchiveDepth).
+				WithHint("every manager refuses to install an archive holding a path this deep")
+		}
+		// Up to the first parent already counted: its own are, too.
+		for d := path.Dir(e); d != "." && !dirs[d]; d = path.Dir(d) {
+			dirs[d] = true
+		}
+	}
+	if n := len(entries) + len(dirs); limits.MaxEntries > 0 && n > limits.MaxEntries {
+		return domain.ValidationError(domain.ErrValidation,
+			"the archive would hold %d files and directories, past the limit of %d",
+			n, limits.MaxEntries).
+			WithHint("every manager refuses to install an archive past this limit")
+	}
+	return nil
 }
 
 // maxArchiveDepth is the most components an entry's path may have.
@@ -708,7 +753,7 @@ func ReadFirstArchiveEntry(src, want string) ([]byte, error) {
 	}
 	if rel != want {
 		return nil, domain.ValidationError(nil,
-			"%s does not begin with %s (its first entry is %q)", src, want, hdr.Name).
+			"%s does not begin with %s (its first entry is %.120q)", src, want, hdr.Name).
 			WithHint("a release archive states its size in the manifest, which has to " +
 				"arrive before the bytes it bounds. Repack it with `morzer release archive`")
 	}
