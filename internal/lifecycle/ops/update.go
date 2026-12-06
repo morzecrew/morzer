@@ -336,13 +336,19 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		"digest": staged.Digest,
 		"root":   staged.Root,
 	}
+	bootSteps := d.bootStepChanges(running, staged, inst)
 	if opts.DryRun {
-		data["preview"] = previewUpdate(fallback, inst, running, source)
+		preview := previewUpdate(fallback, inst, running, source)
+		preview.BootSteps = bootSteps
+		data["preview"] = preview
 	}
 	out := Result{
 		Record:  result.Record,
 		Summary: updateSummary(result.Record, from, staged, opts.DryRun),
 		Data:    data,
+	}
+	if out.Summary != "" && !opts.DryRun {
+		out.Summary += bootStepsNote(bootSteps)
 	}
 	d.notifyFinished(ctx, opID, domain.OpTypeUpdate, result.Record, runErr)
 	out.Facts = d.refreshFactsAfter(ctx, opts.Options, result.Record, runErr)

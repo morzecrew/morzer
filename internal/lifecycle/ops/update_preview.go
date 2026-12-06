@@ -22,6 +22,19 @@ type UpdatePreview struct {
 
 	// Notes is the new release's notes, as the vendor wrote them.
 	Notes string `json:"release_notes,omitempty"`
+
+	// BootSteps lists the boot steps the update adds, drops or changes for
+	// the installation's selection on this platform, by name. A step it
+	// adds runs at the next boot (RFC 0075 decision 35).
+	BootSteps []BootStepChange `json:"boot_steps,omitempty"`
+}
+
+// BootStepChange is one boot step an update adds, drops or changes, and the
+// stage it runs at: the new release's, or the old one's for a step dropped.
+type BootStepChange struct {
+	Name   string           `json:"name"`
+	Stage  domain.BootStage `json:"stage"`
+	Change ChangeKind       `json:"change"`
 }
 
 // UpdateRollback is the rollback assessment run before the update, as the
@@ -88,4 +101,58 @@ func previewUpdate(fallback *fallbackRelease, inst domain.Installation, running,
 	}
 	slices.SortFunc(out.Images, func(a, b ImageChange) int { return cmp.Compare(a.Name, b.Name) })
 	return out
+}
+
+// bootStepChanges is what moving from one release to another does to the boot
+// steps of the installation's selection on this platform, by name: each added,
+// dropped, or declared differently, as `release diff` compares them. from is
+// zero on a first install.
+func (d *Deps) bootStepChanges(from, to domain.Release, inst domain.Installation) []BootStepChange {
+	selected := func(rel domain.Release) (map[string]domain.BootStepSpec, map[string]string) {
+		out := map[string]domain.BootStepSpec{}
+		selection, err := d.readSelection(rel, inst, nil)
+		if len(rel.Manifest.Boot) == 0 || err != nil {
+			return out, nil
+		}
+		for _, step := range rel.Manifest.BootStepsFor(selection, d.platform()) {
+			out[step.Name] = step
+		}
+		return out, describeBootSteps(rel.Manifest)
+	}
+	before, wasDescribed := selected(from)
+	after, isDescribed := selected(to)
+	var out []BootStepChange
+	for name, step := range after {
+		switch _, had := before[name]; {
+		case !had:
+			out = append(out, BootStepChange{Name: name, Stage: step.Stage, Change: ChangeAdded})
+		case wasDescribed[name] != isDescribed[name]:
+			out = append(out, BootStepChange{Name: name, Stage: step.Stage, Change: ChangeChanged})
+		}
+	}
+	for name, step := range before {
+		if _, kept := after[name]; !kept {
+			out = append(out, BootStepChange{Name: name, Stage: step.Stage, Change: ChangeRemoved})
+		}
+	}
+	slices.SortFunc(out, func(a, b BootStepChange) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
+
+// bootStepsNote is what an update's summary adds for the steps it installed:
+// they run at the next boot, not now (RFC 0075 decisions 2 and 37).
+func bootStepsNote(changes []BootStepChange) string {
+	var added []string
+	for _, c := range changes {
+		if c.Change == ChangeAdded {
+			added = append(added, c.Name+" ("+string(c.Stage)+")")
+		}
+	}
+	switch len(added) {
+	case 0:
+		return ""
+	case 1:
+		return "; the boot step " + added[0] + " runs at the next boot"
+	}
+	return "; the boot steps " + domain.JoinAnd(added) + " run at the next boot"
 }

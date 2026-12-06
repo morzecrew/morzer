@@ -289,6 +289,12 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 			return err
 		}
 		settings := len(planned.names.settingNames()) > 0
+		// A step reads its parameters from its environment file at boot, so
+		// a change to one rewrites the file, though it rewrites no unit
+		// (RFC 0075 decision 8). A setting rewrites both, below.
+		if !opts.DryRun && !settings && len(planned.names.parameterNames()) > 0 {
+			d.rewriteBootEnvFiles(ctx, planned.after)
+		}
 		if opts.DryRun || (!settings && !planned.after.Sync.UnitsPending) {
 			return nil
 		}

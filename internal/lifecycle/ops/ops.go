@@ -772,6 +772,9 @@ func (d *Deps) checkPlannedRelease(ctx context.Context, releasePath string,
 			return false, err
 		}
 	}
+	if err := d.refuseUnrunnableBootSteps(rel, profiles); err != nil {
+		return false, err
+	}
 	if _, err := domain.ResolveParameters(m.Parameters, set); err != nil {
 		return false, err
 	}
@@ -1437,8 +1440,11 @@ func (d *Deps) refuseProfilesOffPlatform(inst domain.Installation, rel domain.Re
 	if len(profiles) == 0 {
 		profiles = inst.Profiles
 	}
-	_, err := rel.Selection(inst.RuntimeName(), profiles, d.platform())
-	return err
+	selection, err := rel.Selection(inst.RuntimeName(), profiles, d.platform())
+	if err != nil {
+		return err
+	}
+	return d.refuseUnrunnableBootSteps(rel, selection)
 }
 
 // refuseUndeclaredProfile refuses, before an operation begins, a release that

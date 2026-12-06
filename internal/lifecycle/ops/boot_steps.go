@@ -1,0 +1,306 @@
+package ops
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// Boot steps through the lifecycle (RFC 0075 §5.5): their units are computed
+// from the applied release and the installation's profiles, written with the
+// others after an operation succeeds, and removed by the prefix only this
+// installation's steps carry.
+
+// appliedBootSteps is the applied release's steps for the installation's
+// selection on this platform, in its order, with that release. None before a
+// release is installed.
+func (d *Deps) appliedBootSteps(ctx context.Context, inst domain.Installation) (domain.Release, []domain.BootStepSpec, error) {
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil || current.IsZero() {
+		return domain.Release{}, nil, err
+	}
+	rel, err := d.resolveCurrentRelease(ctx, current)
+	if err != nil {
+		return domain.Release{}, nil, err
+	}
+	selection, err := d.readSelection(rel, inst, nil)
+	if err != nil {
+		return domain.Release{}, nil, err
+	}
+	return rel, rel.Manifest.BootStepsFor(selection, d.platform()), nil
+}
+
+// bootUnitParams is unitParams with the applied release's boot steps, and each
+// step's environment file by path. Only the callers that write or remove units
+// ask for it: system.units reads the static superset alone (§5.7), and
+// computing the steps reads the release, which can fail.
+func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (ports.UnitParams, map[string][]byte, error) {
+	params := d.unitParams(ctx, inst)
+	rel, steps, err := d.appliedBootSteps(ctx, inst)
+	if err != nil || len(steps) == 0 {
+		return params, nil, err
+	}
+	// Strictly, not best-effort as a hook's log line takes them: a step
+	// under `set -u` would fail at every boot on a variable left out.
+	parameters, err := d.parameters(rel, inst)
+	if err != nil {
+		return params, nil, err
+	}
+	files := make(map[string][]byte, len(steps))
+	for _, step := range steps {
+		env := d.hookEnv(inst, rel, domain.Version{}, "", domain.OperationType(ports.HookOperationBoot), ports.PhaseBoot, false)
+		// What has no meaning at boot (decision 24): nothing is journaled,
+		// there is no previous release, no secret is delivered (decision
+		// 18), systemd opens no fd 3, and the runtime's variables describe
+		// an engine that may not be up.
+		env.SecretsDir, env.Extra, env.BootStage, env.Parameters = "", nil, step.Stage, parameters
+		vars := ports.HookEnvVars(env)
+		delete(vars, env.Var("RESULT_FD"))
+		content, err := ports.BootEnvFile(vars)
+		if err != nil {
+			return params, nil, err
+		}
+		path := d.Paths.BootEnvFile(step.Name)
+		files[path] = content
+		params.BootSteps = append(params.BootSteps, ports.BootStep{
+			Name: step.Name, Stage: step.Stage, Dir: rel.Root, Command: step.Command,
+			Timeout: step.EffectiveTimeout(), EnvFile: path,
+		})
+	}
+	params.BootStopMarker = d.Paths.BootStopMarker()
+	return params, files, nil
+}
+
+// installUnits renders the installation's units, its steps' among them, writes
+// each step's environment file, and installs the units. The files go first, so
+// a unit never names one that is not there.
+func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, map[string][]byte, error) {
+	params, envFiles, err := d.bootUnitParams(ctx, inst)
+	if err != nil {
+		return nil, nil, err
+	}
+	units, err := d.Supervisor.Units(params)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := d.writeBootFiles(inst, envFiles); err != nil {
+		return nil, nil, err
+	}
+	return units, envFiles, d.Supervisor.InstallUnits(ctx, units, scope)
+}
+
+// writeBootFiles writes each step's environment file, 0600 and replaced by
+// rename, so a step stopped while it is rewritten never finds it missing
+// (decision 8), and puts the stop marker in step with the stop record: an
+// installation stopped before its first step unit is written is still kept
+// down at boot (decision 12).
+func (d *Deps) writeBootFiles(inst domain.Installation, envFiles map[string][]byte) error {
+	if len(envFiles) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(d.Paths.BootDir(), 0o700); err != nil {
+		return domain.Internal(err, "cannot create %s", d.Paths.BootDir())
+	}
+	for _, path := range slices.Sorted(maps.Keys(envFiles)) {
+		if err := atomicfs.WriteFile(path, envFiles[path], 0o600); err != nil {
+			return err
+		}
+	}
+	return d.syncStopMarker(inst.Stopped != nil)
+}
+
+// syncStopMarker writes the marker every step unit's condition reads while
+// stopped is true, and removes it otherwise. Only where step units have been
+// written: an installation that never had one has no boot directory to mark.
+func (d *Deps) syncStopMarker(stopped bool) error {
+	marker := d.Paths.BootStopMarker()
+	if !stopped {
+		if err := os.Remove(marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.Internal(err, "cannot remove %s", marker)
+		}
+		return nil
+	}
+	if _, err := os.Stat(d.Paths.BootDir()); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return atomicfs.WriteFile(marker, nil, 0o600)
+}
+
+// stepUnitsPresent lists the installation's step units on disk, by their
+// prefix, and none where the supervisor writes no step units.
+func (d *Deps) stepUnitsPresent(ctx context.Context) ([]string, error) {
+	stepper, ok := d.Supervisor.(ports.BootStepper)
+	if !ok {
+		return nil, nil
+	}
+	return stepper.BootStepUnits(ctx, d.Paths.Product)
+}
+
+// removeStepUnits removes step units, each let finish first if it is still
+// running at this boot, so no step is killed part way (decision 10).
+func (d *Deps) removeStepUnits(ctx context.Context, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	d.waitWhileActivating(ctx, names)
+	return d.Supervisor.RemoveUnits(ctx, names)
+}
+
+// stepWaitPoll is how often a wait for a running step asks again.
+const stepWaitPoll = time.Second
+
+// waitWhileActivating waits until none of the units is activating, at most
+// twice the step ceiling: a unit removed because no declared step wants it
+// belongs to a release no longer read, whose own timeout is not known here,
+// and systemd ends its run at that timeout first (logs/rfc-0075.md).
+func (d *Deps) waitWhileActivating(ctx context.Context, names []string) {
+	for polls := int(2 * domain.MaxBootTimeout / stepWaitPoll); polls > 0; polls-- {
+		running := slices.ContainsFunc(names, func(name string) bool {
+			state, err := d.Supervisor.Status(ctx, name)
+			return err == nil && state.Active == "activating"
+		})
+		if !running || d.sleep(ctx, stepWaitPoll) != nil {
+			return
+		}
+	}
+}
+
+// pruneBootFiles removes every environment file no declared step wants, after
+// the units that named them have gone: systemd reads the file when it spawns a
+// step's undo, so it outlives the stop (§5.8).
+func (d *Deps) pruneBootFiles(wanted map[string][]byte) error {
+	entries, err := os.ReadDir(d.Paths.BootDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return domain.Internal(err, "cannot list %s", d.Paths.BootDir())
+	}
+	for _, e := range entries {
+		path := filepath.Join(d.Paths.BootDir(), e.Name())
+		if _, keep := wanted[path]; keep || !strings.HasSuffix(e.Name(), ".env") {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.Internal(err, "cannot remove %s", path)
+		}
+	}
+	return nil
+}
+
+// removeAllStepUnits takes every step unit and the boot directory with the
+// installation: `installation remove`, and a failed init's compensation.
+func (d *Deps) removeAllStepUnits(ctx context.Context) error {
+	steps, err := d.stepUnitsPresent(ctx)
+	if err != nil {
+		return err
+	}
+	if err := d.removeStepUnits(ctx, steps); err != nil {
+		return err
+	}
+	return atomicfs.RemoveAll(d.Paths.BootDir())
+}
+
+// stopRunningSteps stops the step units active or still activating, as stop
+// keeps the product down: their effect ends with the product's, and a step's
+// undo runs on the stop. A unit that will not stop is a warning, since the
+// product is down either way (decision 12).
+func (d *Deps) stopRunningSteps(ctx context.Context, warn func(string, ...any)) {
+	if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
+		return
+	}
+	names, err := d.stepUnitsPresent(ctx)
+	if err != nil {
+		warn("the boot step units could not be listed: %s", domain.AsError(err).Message)
+		return
+	}
+	d.waitWhileActivating(ctx, names)
+	for _, name := range names {
+		state, err := d.Supervisor.Status(ctx, name)
+		if err != nil || state.Active != "active" {
+			continue
+		}
+		if err := d.Supervisor.Stop(ctx, name); err != nil {
+			warn("%s did not stop: %s; `journalctl -u %s` says why", name, domain.AsError(err).Message, name)
+		}
+	}
+}
+
+// refuseUnrunnableBootSteps refuses a selection whose steps this installation
+// cannot run, naming them: a user installation has no system boot to run one
+// in (decision 4), and this manager does not yet hold the services for a
+// hold-services step (logs/rfc-0075.md).
+func (d *Deps) refuseUnrunnableBootSteps(rel domain.Release, selection []string) error {
+	steps := rel.Manifest.BootStepsFor(selection, d.platform())
+	if len(steps) == 0 {
+		return nil
+	}
+	names := make([]string, len(steps))
+	var hold []string
+	for i, step := range steps {
+		names[i] = step.Name
+		if step.EffectiveOnFailure() == domain.BootHoldServices {
+			hold = append(hold, step.Name)
+		}
+	}
+	if d.Paths.UserLayout() {
+		return domain.IncompatibleError(nil, "release %s runs the boot steps %s under this selection, "+
+			"and a user installation cannot run them", rel.Version(), strings.Join(names, ", ")).
+			WithHint("a boot step runs as root under the system's systemd, before the network or the services; " +
+				"a user's own manager starts after both. Choose profiles without them, or install the release " +
+				"as a system installation")
+	}
+	if len(hold) > 0 {
+		return domain.IncompatibleError(nil, "release %s declares the boot step %s with on_failure: %s, "+
+			"which this manager does not enforce", rel.Version(), strings.Join(hold, ", "), domain.BootHoldServices).
+			WithHint("a newer manager holds the services while such a step has failed; install one, " +
+				"or ask the vendor for a release whose step continues on failure")
+	}
+	return nil
+}
+
+// warnBootStepsNotInstalled says the release's steps are not installed on a
+// machine that manages no units (decision 32), whatever its reason: no
+// systemd, or `init --install-units=false`, which stands (RFC 0030).
+func (d *Deps) warnBootStepsNotInstalled(ctx context.Context, inst domain.Installation) {
+	_, steps, err := d.appliedBootSteps(ctx, inst)
+	if err != nil || len(steps) == 0 {
+		return
+	}
+	names := make([]string, len(steps))
+	for i, step := range steps {
+		names[i] = step.Name
+	}
+	d.warnf("the release's boot steps %s are not installed: this machine manages no systemd units; "+
+		"`morzer init --repair --install-units` installs them", strings.Join(names, ", "))
+}
+
+// rewriteBootEnvFiles rewrites the environment files of the step units present
+// after a parameter change, and leaves the units alone (decision 8). A failure
+// warns: the change is stored, and the next reconciliation writes them.
+func (d *Deps) rewriteBootEnvFiles(ctx context.Context, inst domain.Installation) {
+	if d.Supervisor == nil {
+		return
+	}
+	if present, err := d.stepUnitsPresent(ctx); err != nil || len(present) == 0 {
+		return
+	}
+	_, envFiles, err := d.bootUnitParams(ctx, inst)
+	if err == nil {
+		err = d.writeBootFiles(inst, envFiles)
+	}
+	if err != nil {
+		d.warnf("the boot steps' environment files were not rewritten: %s; the steps read the old values "+
+			"at the next boot until `morzer apply` rewrites them", domain.AsError(err).Message)
+	}
+}
