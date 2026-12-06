@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-06
+
+A release can run boot steps, commands of its own that the host's systemd runs
+at every boot before the network or before the services, and a step can hold
+the services down while it has failed. A backup is stored compressed, a
+restore checks that what it stages fits before it stops anything and runs the
+release's migrations before the services start, and `backup inspect` shows
+what each component holds. Each installation's attestations go under a prefix
+of their own on a target, a machine writes its fleet row in the schema its
+authority reads, and backup and restore hooks are given the release's
+parameters. `status` names the operation that ran last, a resumed one
+included, the journal is read once per command, and a facts run killed
+mid-run no longer holds back the operations after it.
+
+Installation state moves to schema 28, so a 0.22 manager refuses a machine
+0.23.0 has run on, and the backup manifest moves to schema 5, so 0.22 and
+earlier refuse a backup 0.23.0 takes, on `restore` and `backup verify`, and
+leave it out of `backup list`. Operators may notice:
+
+- A restore interrupted under 0.22 or earlier is not resumed by this release:
+  start it again without `--resume`.
+
+- On a target marked prefix-only, attestations are read only under
+  `attestations/<product>/<installation-id>/`. Add that prefix to the machine
+  credential's `List`, then run `morzer attest push` once; until then `doctor`
+  warns.
+
+- A stored backup component is named `.tar.zst.age`, and reading one by hand
+  needs `zstd -d` after `age --decrypt`. `doctor`'s `backup.growth` asks
+  whether the next backup fits by its size before compression, plus one more
+  copy of its largest component, so it may warn where it did not.
+
+- `config list` prints its table alone, and the paragraph for each parameter
+  needs `config list --describe`. `backup list` gains a last column,
+  `logical`, and `--json` gains `logical_size`; no other column moves.
+
+- Under `--verbose` or `--json`, a dry run's log line carries `dry_run`,
+  `plan_run` and `plan_skip`, a check's `check_id` and `check_status`, and
+  `doctor.finished` the checks that warn or fail, where a bare `plan` or
+  `check` line was written.
+
+- A release that declares a boot step, or whose backup or restore hook reads
+  the release's parameters or `OPERATION_ID`, declares
+  `min_manager_version: "0.23.0"`.
+
+- A backup or restore hook of an installation `init --product` named other
+  than its release is told the backup's variables under the release's name as
+  well. The installation's names are deprecated: 0.23 keeps them, and a
+  release from 0.24.0 on may drop them.
+
+- `restore --component volumes` no longer runs the release's restore hook,
+  and a restore runs the release's migrations before it starts the services.
+
+- `installation import` refuses an installation id that is not safe as one
+  path segment. One imported before keeps working, and `doctor` warns of it.
+
+- `morzer stop` rewrites the product's units as `apply` does, and the units
+  that run operations set `OOMScoreAdjust=-500` from the next `apply` or
+  `start`.
+
 ### Added
 
 - **A release can run boot steps: commands of its own at a named stage of
@@ -14,8 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command from the bundle, its stage, `before-network` or `before-services`,
   and optionally the profiles and platforms it is for and a timeout of at most
   `2m`. Each becomes a unit of the system's systemd,
-  `<installation>.boot-<step>.service`, which `apply`, `update`, `rollback` and
-  a profile change write and take away with the applied release, and
+  `<installation>.boot-<step>.service`, which `apply`, `update`, `rollback`
+  and a profile change write and take away with the applied release, and
   `installation remove` takes with the installation. A step runs as root under
   the hook ABI less what has no meaning at boot, with `PHASE` `boot` and a new
   `BOOT_STAGE`, and is told no secret. A failure is logged and boot goes on.
@@ -24,17 +84,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stop` keeps them from running at boot until `start`. A user installation,
   every Podman one among them, refuses a release whose profiles would install
   one. `before-network` runs before the host's own network stack configures an
-  interface; one the initrd brings up is already up, as on Ubuntu 26.04's cloud
-  images, and the authoring guide says how to turn that off, and `doctor`
-  warns of it. A step may declare an `undo`, which systemd runs when its unit
-  stops: after a failed run, when a step is taken away or `stop` keeps the
-  product down, and, for a `before-services` step, at shutdown; an `undo` that
-  fails when the manager stops the unit is reported. A `before-services` step with `on_failure: hold-services`
-  keeps the services down while it has failed at this boot: the boot job exits
-  12 naming it, and `apply`, `start`, `update`, `rollback` and `restart`
-  refuse until its unit is restarted or reset. `doctor`'s new `system.boot-steps` checks each step's
-  unit and state, and fails while one holds the services. A release declaring a
-  step needs `min_manager_version` 0.23.0 (RFC 0075, #545).
+  interface; one the initrd brings up is already up, as on Ubuntu 26.04's
+  cloud images, and the authoring guide says how to turn that off, and
+  `doctor` warns of it. A step may declare an `undo`, which systemd runs when
+  its unit stops: after a failed run, when a step is taken away or `stop`
+  keeps the product down, and, for a `before-services` step, at shutdown; an
+  `undo` that fails when the manager stops the unit is reported. A
+  `before-services` step with `on_failure: hold-services` keeps the services
+  down while it has failed at this boot: the boot job exits 12 naming it, and
+  `apply`, `start`, `update`, `rollback` and `restart` refuse until its unit
+  is restarted or reset. `doctor`'s new `system.boot-steps` checks each step's
+  unit and state, and fails while one holds the services. A release declaring
+  a step needs `min_manager_version` 0.23.0 (RFC 0075, #545).
 
 - **The contract for a native payload, for image publishers.** A manifest in
   an image index is a program to run without a container only when it carries
@@ -44,30 +105,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file. The authoring guide's Native payloads page says how to set both marks
   with buildx. No released manager pulls a native payload yet: the manager
   reads the marker once the launchd runtime lands (RFC 0074, #532).
-- **`morzer backup inspect [backup-id]` shows what each component of a
-  backup holds**: its size as stored and before compression, how it was
-  compressed, and for a volume which one and how consistent the copy is, then
-  what the backup did not capture and why. It reads only the manifest, so it
-  needs no key, and `--json` prints the manifest. `backup list` gains a last
-  column, `logical`, each backup's size before compression, empty for a
-  backup taken before compression; no other column moves. `backup list --json` gains `logical_size` beside `size`, and the line
-  after `backup` reads `created (3.7MiB, 177.2MiB before compression)`
-  (RFC 0081).
+
+- **`morzer backup inspect [backup-id]` shows what each component of a backup
+  holds**: its size as stored and before compression, how it was compressed,
+  and for a volume which one and how consistent the copy is, then what the
+  backup did not capture and why. It reads only the manifest, so it needs no
+  key, and `--json` prints the manifest. `backup list` gains a last column,
+  `logical`, each backup's size before compression, empty for a backup taken
+  before compression; no other column moves. `backup list --json` gains
+  `logical_size` beside `size`, and the line after `backup` reads `created
+  (3.7MiB, 177.2MiB before compression)` (RFC 0081).
 
 ### Changed
 
 - **Each installation's attestations go under a prefix of their own on a
   target**, `attestations/<product>/<installation-id>/`, the shape backups,
-  desired state and fleet rows have. So the machine's credential can be limited
-  to it: the example policy on the objects-on-a-target page now lists and writes
-  that prefix alone, and no longer lets a machine overwrite another
+  desired state and fleet rows have. So the machine's credential can be
+  limited to it: the example policy on the objects-on-a-target page now lists
+  and writes that prefix alone, and no longer lets a machine overwrite another
   installation's statement. Statements a manager of 0.22.0 or older pushed
   directly below `attestations/` are still read on a target not marked
-  prefix-only, so the upgrade sends nothing again there. A prefix-only target is
-  read only under the installation's prefix: add
-  `attestations/<product>/<installation-id>` to its credential's `List`, then run
-  `morzer attest push` once to copy the statements the machine holds under it.
-  Until then `doctor` warns, and names the line to add when the listing is
+  prefix-only, so the upgrade sends nothing again there. A prefix-only target
+  is read only under the installation's prefix: add
+  `attestations/<product>/<installation-id>` to its credential's `List`, then
+  run `morzer attest push` once to copy the statements the machine holds under
+  it. Until then `doctor` warns, and names the line to add when the listing is
   refused. Nothing is moved or removed from a target (RFC 0082, #567).
 
 - **A machine writes its fleet row in the schema its authority reads.** `state
@@ -82,6 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuse a document carrying it whole. A machine writes no schema older than 6.
   Installation state moves to schema 28 to keep the schema stated, so a 0.22
   manager refuses a machine this release has run on (#551).
+
 - **The prune `retention.attestations` asks for reads only the statements it
   has not read.** It used to read every statement this machine keeps after
   each operation, to find the oldest. It now keeps each statement's place in
@@ -89,6 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again only when its size or modification time changed. At 3,000 statements
   an operation's prune takes about a fifth of the time it did. The order is
   unchanged: when each operation started, then its id (#576).
+
 - **A task or a migration runs fewer `docker compose` processes.** Each one
   takes 40 MiB or more, and a facts task runs before every hourly fleet
   publish. A run of a service the configuration starts no longer reads the
@@ -110,25 +174,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `backup.growth` now asks whether the next backup fits by that, plus one more
   copy of its largest component, rather than by the size it is stored at.
   Backups taken before this restore as they always did (RFC 0081).
+
 - **A restore checks that what it stages fits before it stops the services,**
   and refuses naming what it needs and what is free, with the product still
   up, where it failed with `no space left on device` partway; old backups
   included. It checks again just before it stages each part. The check is a
   restore step of its own, `check-space`, so a restore interrupted under 0.22
   or earlier is not resumed by this release: start it again without
-  `--resume`. A restore reads a
-  compressed component no further than `logical_size`, refuses one that
-  inflates past it or ends short of it, and refuses a stream asking for a
-  decompression window over 64 MiB: a backup fetched from a target may have
-  been written by anyone with write access to it. A record with a `compression` this manager does not
-  read, or with no usable `logical_size`, is refused by `restore`, `backup
-  verify` and `backup fetch` by name (RFC 0081).
+  `--resume`. A restore reads a compressed component no further than
+  `logical_size`, refuses one that inflates past it or ends short of it, and
+  refuses a stream asking for a decompression window over 64 MiB: a backup
+  fetched from a target may have been written by anyone with write access to
+  it. A record with a `compression` this manager does not read, or with no
+  usable `logical_size`, is refused by `restore`, `backup verify` and `backup
+  fetch` by name (RFC 0081).
+
 - **The backup manifest moves to schema 5**, the first backup schema a released
   manager meets. 0.22 and earlier refuse a backup this release takes, on
   `restore` and `backup verify`, and leave it out of `backup list`, so after
   going back their retention does not count it and `doctor` may report no
   recent backup. Reading a backup by hand needs `zstd -d` after `age
   --decrypt` for a `.zst.age` component (RFC 0081).
+
 - **`config list` is its table, and `--describe` adds what the release says
   about each parameter.** The paragraph it printed beneath the table for every
   parameter, its description, the values it accepts and what a change
@@ -230,7 +297,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   operations, `status` peaked at 129 MiB in 706 ms, and now at 46 MiB in
   250 ms. Each read still parses every line, so its time grows with the
   journal (#573).
-  
+
 - `config list` reports values recorded for parameters the release no longer
   declares even when the release declares none at all. It printed only that
   the release declares no parameters, so a release that dropped every
@@ -2529,7 +2596,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.22.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/morzecrew/morzer/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/morzecrew/morzer/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/morzecrew/morzer/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/morzecrew/morzer/compare/v0.19.1...v0.20.0
