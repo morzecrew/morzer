@@ -20,14 +20,22 @@ import (
 // RestartPreventExitStatus=12 keeps from looping; an operator's or unattended
 // apply, start, update, rollback or restart is refused as any precondition
 // is, so the update that fixes a broken step is reached by reset-failed.
-// Nothing unattended resets it.
+// Nothing unattended resets it. A step still running holds until it has
+// finished (decision 63).
 func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installation, rel domain.Release, startup bool) error {
 	if len(rel.Manifest.Boot) == 0 || d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 		return nil
 	}
 	selection, err := d.readSelection(rel, inst, nil)
 	if err != nil {
-		return err
+		// A selection rel does not declare, as an import with --force
+		// records unchecked: a rollback is the way back to a release that
+		// declares it. Which steps it runs cannot be known, so every step
+		// on this platform is checked.
+		selection = nil
+		for _, step := range rel.Manifest.Boot {
+			selection = append(selection, step.Profiles...)
+		}
 	}
 	for _, step := range rel.Manifest.BootStepsFor(selection, d.platform()) {
 		if step.EffectiveOnFailure() != domain.BootHoldServices {
@@ -37,6 +45,14 @@ func (d *Deps) refuseHeldByBootStep(ctx context.Context, inst domain.Installatio
 		state, err := d.Supervisor.Status(ctx, unit)
 		if err != nil {
 			return err
+		}
+		// Restarted by an operator, it is running and may yet fail, so it
+		// holds until it has finished rather than letting an operation that
+		// started meanwhile bring the services up first.
+		if state.Active == "activating" || state.Active == "deactivating" {
+			return domain.Preflight(nil, "boot step %s is %s, and holds the services until it has finished",
+				step.Name, state.Active).
+				WithHint("once `systemctl status %s` shows it has finished, run this again", unit)
 		}
 		if !state.Failed() {
 			continue
