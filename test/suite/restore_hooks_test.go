@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -130,6 +131,23 @@ func TestBackupAndRestoreHooksAreToldTheComposeProject(t *testing.T) {
 // holds, one NAME=value line each, as env lists them.
 const backupVarsProbe = `{ env | grep -E '^[A-Z0-9_]+_BACKUP_(ID|COMPONENTS|REASON|RELEASE_VERSION)=' || true; } | sort`
 
+// backupVarName is a name backupVarsProbe reports.
+var backupVarName = regexp.MustCompile(`^[A-Z0-9_]+_BACKUP_(ID|COMPONENTS|REASON|RELEASE_VERSION)$`)
+
+// withoutInheritedBackupVars unsets, for the test, every variable the probe
+// would report that the test process already holds. A hook inherits the
+// manager's environment, so one left in a shell or set by a CI runner would
+// read as the manager's.
+func withoutInheritedBackupVars(t *testing.T) {
+	t.Helper()
+	for _, kv := range os.Environ() {
+		if name, value, _ := strings.Cut(kv, "="); backupVarName.MatchString(name) {
+			t.Setenv(name, value) // restores it after the test
+			require.NoError(t, os.Unsetenv(name))
+		}
+	}
+}
+
 // backupVars reads what backupVarsProbe wrote to file, refusing a name that
 // appears twice.
 func backupVars(t *testing.T, h *harness, file string) map[string]string {
@@ -153,6 +171,7 @@ func backupVars(t *testing.T, h *harness, file string) map[string]string {
 // operator's shell happens to hold.
 func TestBackupAndRestoreHooksOfAnInstallationNamedOtherwiseReadBothPrefixes(t *testing.T) {
 	ctx := context.Background()
+	withoutInheritedBackupVars(t)
 	t.Setenv("OTHER_BACKUP_ID", "a-value-left-in-the-shell")
 	h, inst := hookedHarnessAs(t, "other", func(t *testing.T, dir string) {
 		probeHook(t, dir, "backup", ".vars-backup", backupVarsProbe)
@@ -189,6 +208,7 @@ func TestBackupAndRestoreHooksOfAnInstallationNamedOtherwiseReadBothPrefixes(t *
 // set of the backup's variables.
 func TestBackupAndRestoreHooksOfAnInstallationNamedAsItsReleaseHoldOneSet(t *testing.T) {
 	ctx := context.Background()
+	withoutInheritedBackupVars(t)
 	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
 		probeHook(t, dir, "backup", ".vars-backup", backupVarsProbe)
 		probeHook(t, dir, "restore", ".vars-restore", backupVarsProbe)
