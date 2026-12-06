@@ -1729,7 +1729,9 @@ func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 	}
 	if len(installed) == 0 {
 		d.warnBootStepsNotInstalled(ctx, inst)
-		return nil
+		// A step unit left from when it did would run at every boot with
+		// nothing reconciling it (decision 32).
+		return d.removeAllStepUnits(ctx)
 	}
 
 	if err := d.checkManagerBinary(); err != nil {

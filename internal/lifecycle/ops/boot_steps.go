@@ -259,7 +259,12 @@ func (d *Deps) stopRunningSteps(ctx context.Context, warn func(string, ...any)) 
 	d.waitWhileActivating(ctx, names)
 	for _, name := range names {
 		state, err := d.Supervisor.Status(ctx, name)
-		if err != nil || state.Active != "active" {
+		if err != nil {
+			warn("%s could not be asked whether it runs: %s; `systemctl stop %s` stops it",
+				name, domain.AsError(err).Message, name)
+			continue
+		}
+		if state.Active != "active" {
 			continue
 		}
 		if err := d.Supervisor.Stop(ctx, name); err != nil {
@@ -285,7 +290,7 @@ func (d *Deps) refuseUnrunnableBootSteps(rel domain.Release, selection []string)
 	return domain.IncompatibleError(nil, "release %s runs the boot steps %s under this selection, "+
 		"and a user installation cannot run them", rel.Version(), strings.Join(names, ", ")).
 		WithHint("a boot step runs as root under the system's systemd, before the network or the services; " +
-			"a user's own manager starts after both. Choose profiles without them, or install the release " +
+			"a user's own manager has no order against either. Choose profiles without them, or install the release " +
 			"as a system installation")
 }
 
@@ -312,10 +317,14 @@ func (d *Deps) rewriteBootEnvFiles(ctx context.Context, inst domain.Installation
 	if d.Supervisor == nil {
 		return
 	}
-	if present, err := d.stepUnitsPresent(ctx); err != nil || len(present) == 0 {
+	present, err := d.stepUnitsPresent(ctx)
+	if err == nil && len(present) == 0 {
 		return
 	}
-	_, envFiles, err := d.bootUnitParams(ctx, inst)
+	var envFiles map[string][]byte
+	if err == nil {
+		_, envFiles, err = d.bootUnitParams(ctx, inst)
+	}
 	if err == nil {
 		err = d.writeBootFiles(inst, envFiles)
 	}

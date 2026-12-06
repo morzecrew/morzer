@@ -1627,7 +1627,7 @@ func bootStepUnits(p UnitParams, user bool) ([]ports.Unit, error) {
 		return nil, domain.Preflight(nil, "a user installation cannot run the boot steps %s",
 			strings.Join(names, ", ")).
 			WithHint("a boot step runs under the system's systemd, before the network or the services; " +
-				"a user's own manager starts after both (RFC 0075 decision 4)")
+				"a user's own manager has no order against either (RFC 0075 decision 4)")
 	}
 	if err := checkUnitPath("the boot steps' stop marker", p.BootStopMarker); err != nil {
 		return nil, err

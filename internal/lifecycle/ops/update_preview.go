@@ -121,7 +121,7 @@ func (d *Deps) bootStepChanges(from, to domain.Release, inst domain.Installation
 		for _, step := range rel.Manifest.BootStepsFor(selection, d.platform()) {
 			out[step.Name] = step
 		}
-		return out, describeBootSteps(rel.Manifest)
+		return out, describeBootSteps(rel.Manifest.BootStepsFor(selection, d.platform()))
 	}
 	before, wasDescribed := selected(from)
 	after, isDescribed := selected(to)

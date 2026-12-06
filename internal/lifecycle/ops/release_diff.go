@@ -94,7 +94,7 @@ func DiffReleases(from, to domain.Release) (ReleaseDiff, error) {
 		Compatibility: changes(compatibility(a.Compatibility, a.Requirements), compatibility(b.Compatibility, b.Requirements), identity),
 		Tasks:         changes(a.Tasks, b.Tasks, func(domain.TaskSpec) string { return "" }),
 		Preflight:     changes(a.Preflight, b.Preflight, describePreflight),
-		Boot:          changes(describeBootSteps(a), describeBootSteps(b), identity),
+		Boot:          changes(describeBootSteps(a.Boot), describeBootSteps(b.Boot), identity),
 		Profiles:      profileChanges(a, b),
 		Files:         changes(fromFiles, toFiles, identity),
 	}, nil
@@ -172,10 +172,10 @@ func describePreflight(c domain.PreflightCheck) string {
 // field is listed (RFC 0075 decision 35), with the step before it at its
 // stage: the order is rendered as After= (decision 6), so a reordering is a
 // change too.
-func describeBootSteps(m domain.Manifest) map[string]string {
-	out := make(map[string]string, len(m.Boot))
+func describeBootSteps(steps []domain.BootStepSpec) map[string]string {
+	out := make(map[string]string, len(steps))
 	previous := map[domain.BootStage]string{}
-	for _, step := range m.Boot {
+	for _, step := range steps {
 		desc := string(step.Stage)
 		if before := previous[step.Stage]; before != "" {
 			desc += " after " + before
