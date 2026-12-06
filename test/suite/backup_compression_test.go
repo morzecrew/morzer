@@ -63,6 +63,8 @@ type compressionFixture struct {
 	hook *dumpHooks
 	free int64
 	err  error
+	// measure, when set, answers in place of free and err.
+	measure func() (int64, error)
 }
 
 func newCompressionFixture(t *testing.T) *compressionFixture {
@@ -76,7 +78,12 @@ func newCompressionFixture(t *testing.T) *compressionFixture {
 		[]byte("metadata:\n  name: demo\n"), 0o600))
 
 	f.volumeFixture = newVolumeFixtureWithHook(t, domain.BackupSpec{}, true, &f.hook.recordingHooks,
-		func(string) (int64, error) { return f.free, f.err },
+		func(string) (int64, error) {
+			if f.measure != nil {
+				return f.measure()
+			}
+			return f.free, f.err
+		},
 		func(cfg *hookbackup.Config) {
 			cfg.Hooks = f.hook
 			cfg.Release.Root = releaseRoot
@@ -828,6 +835,31 @@ func TestTheStagingCheckRefusesARecordNoRestoreCanBound(t *testing.T) {
 	err := f.engine.CheckStagingSpace(context.Background(), ref, ports.RestoreOptions{Part: ports.RestoreHook})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no logical_size")
+}
+
+// What a killed restore left staged is reclaimed before the check measures, as
+// Restore reclaims it before it stages: a check that counted it as taken would
+// refuse every restore after the one that died, the fresh one included.
+func TestTheStagingCheckReclaimsWhatAKilledRestoreStaged(t *testing.T) {
+	f := newCompressionFixture(t)
+	ref, manifest := f.backup(t)
+	volumes, _ := stagedByPart(manifest)
+	stale := filepath.Join(ref.Path, ".restore-killed")
+	require.NoError(t, os.MkdirAll(stale, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(stale, "pgdata.tar"), []byte("plaintext"), 0o600))
+	f.measure = func() (int64, error) {
+		if _, err := os.Stat(stale); err == nil {
+			return volumes - 1, nil
+		}
+		return volumes, nil
+	}
+
+	err := f.engine.CheckStagingSpace(context.Background(), ref, ports.RestoreOptions{
+		Part: ports.RestoreVolumes, IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+	})
+
+	require.NoError(t, err, "the space a killed restore left staged was counted as taken")
+	assert.NoDirExists(t, stale, "the plaintext a killed restore staged was left on the disk")
 }
 
 // A manifest the check cannot read, such as a newer manager's, is refused as

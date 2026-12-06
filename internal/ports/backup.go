@@ -37,7 +37,8 @@ type BackupEngine interface {
 	// CheckStagingSpace refuses a restore of opts.Part whose staging will not
 	// fit where it stages: the check Restore makes before it stages, made with
 	// nothing staged, so a caller can make it before it stops the services
-	// (RFC 0081 decision 26).
+	// (RFC 0081 decision 26). Like Restore, it first removes what a killed
+	// restore left staged, so it is called under the deployment lock.
 	CheckStagingSpace(ctx context.Context, ref BackupRef, opts RestoreOptions) error
 
 	// Prune removes backups beyond the retention policy, never the most

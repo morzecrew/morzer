@@ -1159,8 +1159,13 @@ func (e *Engine) runsHook(opts ports.RestoreOptions) bool {
 // with nothing staged, through the function stage calls before it stages
 // (RFC 0081 decision 26). `morzer restore` asks it of each part before it stops
 // the services, so a restore that will not fit is refused with the product
-// still up; stage asks again, since space can go in between.
+// still up; stage asks again, since space can go in between. What a killed
+// restore left staged is swept first, as Restore sweeps it, or the check would
+// count it as taken and refuse every restore after the one that died.
 func (e *Engine) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	if err := e.sweepStagedPlaintext(); err != nil {
+		return err
+	}
 	dir, err := e.resolve(ref)
 	if err != nil {
 		return err
