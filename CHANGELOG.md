@@ -53,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again only when its size or modification time changed. At 3,000 statements
   an operation's prune takes about a fifth of the time it did. The order is
   unchanged: when each operation started, then its id (#576).
+- **A task or a migration runs fewer `docker compose` processes.** Each one
+  takes 40 MiB or more, and a facts task runs before every hourly fleet
+  publish. A run of a service the configuration starts no longer reads the
+  configuration twice more after it ends, since it can have left no job to
+  remove: a task on such a service runs docker 5 times instead of 7. A run
+  of a service behind a profile no longer reads the whole configuration
+  again, and one that re-creates a lost image mount reads what it starts
+  once instead of twice (#575).
 
 - **A backup is stored compressed.** Every component but the export is
   compressed with zstd before it is encrypted, so a backup costs what its

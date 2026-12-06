@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,12 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // A release declares tasks an operator runs by name, and `task run` runs one as
@@ -335,4 +338,68 @@ func TestAPlanShowsNoArgumentItCouldNotScrub(t *testing.T) {
 	for _, step := range plans[len(plans)-1].Plan {
 		assert.NotContains(t, step.Description, secret, "the plan printed an argument it could not scrub")
 	}
+}
+
+// composeTaskRun runs a task through the Compose adapter, with the docker CLI
+// scripted as a machine that is up answers, and returns every command the run
+// spawned. Each `docker compose` is a process of 40-odd MiB, paid again on
+// every facts refresh (#575).
+func composeTaskRun(t *testing.T, task, closure string) []string {
+	t.Helper()
+	h := taskHarness(t, "", task)
+	runner := fakes.NewScripted()
+	// Named, `config` resolves the service and what it depends on; unnamed,
+	// what the configuration starts. Matched in that order.
+	runner.OnOutput("json tools", closure)
+	runner.OnOutput(" config ", `{"services":{"app":{},"db":{}}}`)
+	runner.OnOutput("ps --all --quiet", "c1\nc2\n")
+	runner.OnOutput(" inspect ", "app\t\ttrue\tbind \ndb\t\ttrue\tbind \n")
+	runner.OnOutput(" ps --all --format json", `{"Name":"demo-job-1","Service":"job","State":"exited","ExitCode":0}`)
+	h.Deps.Runtime = compose.New(runner)
+
+	name, _, _ := strings.Cut(strings.TrimSpace(task), ":")
+	_, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: name})
+	require.NoError(t, err)
+
+	var lines []string
+	for _, c := range runner.Calls() {
+		lines = append(lines, strings.Join(c.Argv, " "))
+	}
+	return lines
+}
+
+// countCalls is how many of the command lines hold every word given.
+func countCalls(lines []string, words ...string) int {
+	n := 0
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if !slices.ContainsFunc(words, func(w string) bool { return !slices.Contains(fields, w) }) {
+			n++
+		}
+	}
+	return n
+}
+
+// A task on a service the configuration starts reads the configuration once:
+// the validation's answer says the service is defined, and its dependencies
+// are started services, which the run's cleanup leaves as `up` would.
+func TestATaskOnAStartedServiceReadsItsConfigurationOnce(t *testing.T) {
+	lines := composeTaskRun(t, reindexTask, "")
+	assert.Equal(t, 1, countCalls(lines, "config"), "the configuration was read again:\n%s", strings.Join(lines, "\n"))
+	assert.Equal(t, 1, countCalls(lines, "run"), "the task did not run once")
+	assert.Len(t, lines, 5, "docker was run more often than a task needs:\n%s", strings.Join(lines, "\n"))
+}
+
+// A task behind a profile is confirmed by name, and what its run starts is read
+// once for the image mounts and the cleanup both. Removing the job it left is
+// the one command more.
+func TestATaskBehindAProfileReadsWhatItsRunStartsOnce(t *testing.T) {
+	lines := composeTaskRun(t, "  audit:\n    service: tools\n    command: [audit]\n",
+		`{"services":{"tools":{},"job":{},"db":{}}}`)
+	assert.Equal(t, 2, countCalls(lines, "config", "tools"),
+		"the service's closure was read other than once to confirm it and once to run it:\n%s", strings.Join(lines, "\n"))
+	assert.Equal(t, 1, countCalls(lines, "config")-countCalls(lines, "config", "tools"),
+		"the configuration as a whole was read again:\n%s", strings.Join(lines, "\n"))
+	assert.Equal(t, 1, countCalls(lines, "rm", "demo-job-1"), "the completed job was not removed")
+	assert.Len(t, lines, 9, "docker was run more often than a task needs:\n%s", strings.Join(lines, "\n"))
 }
