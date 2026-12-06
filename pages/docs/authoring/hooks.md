@@ -178,19 +178,51 @@ from a file. Write it to these rules:
   the environment file.
 - **No secrets.** None is delivered, since they are rendered only when the
   installation starts. A step that needs one belongs in your services.
-- **Inside its timeout.** The `timeout` bounds the run and the stop each, and a
-  step that ignores `SIGTERM` is killed. A `before-network` step holds the
+- **Inside its timeout.** The `timeout` bounds the run, the stop and the
+  `undo` each, and a step that ignores `SIGTERM` is killed. A `before-network` step holds the
   whole host's network while it runs; a wait longer than `2m` belongs in a
   service.
-- **Its effect stays until the next boot.** Taking the step away, by a profile
-  change, an update that drops it, a rollback or `installation remove`, removes
-  its unit and does not undo what it did: a rule it added is there until the
-  host reboots.
+- **Its effect stays until the next boot, unless it declares an `undo`.**
+  Taking the step away, by a profile change, an update that drops it, a
+  rollback or `installation remove`, removes its unit; without an `undo`, a
+  rule it added is there until the host reboots.
 - **Exit 2 for nothing to do**, as a hook does. There is no result descriptor.
 
 The steps a release adds run at the next boot, not during the update that
 installs them, and the update's summary says so. Make your services cover the
 running host meanwhile.
+
+### Undoing a step
+
+An `undo` is a second command from your bundle that puts back what the step
+did. systemd runs it whenever the step's unit stops, which is more often than
+"when the step is taken away":
+
+- **After a run that failed or timed out,** at once, so a step that changed
+  half the host is undone before the next stage. `$SERVICE_RESULT` tells it
+  why: `exit-code`, `timeout` or `signal` after a failure, `success` after a
+  stop.
+- **When the manager stops the unit:** to take the step away, and on
+  `morzer stop`, which keeps the product down.
+- **Before the step runs again** on `systemctl restart`.
+- **At every shutdown, for a `before-services` step,** after the boot job
+  and before the engine and the network stop. It must be safe there. A
+  `before-network` step's `undo` does not run at shutdown, so a kill switch
+  stays until the kernel halts.
+
+It reads the step's environment file as it is when it runs, so after a
+parameter change it sees the new values. An `undo` that fails is reported,
+naming the unit's journal, and what the step did stays until the next boot. Make
+it idempotent as the step is: it runs after a run that did nothing, too.
+
+### Holding the services
+
+`on_failure: hold-services` is for a `before-services` step without which your
+services must not start, such as one preparing a device they bind. While it has
+failed at this boot, the boot job does not bring the services up, and neither
+does an operator's `apply`. Its unit is the operator's way out: `systemctl
+restart` runs it again, `systemctl reset-failed` goes on without it. Say in
+your own docs which of the two is safe for your product.
 
 ### What a kill switch does not stop
 
