@@ -384,6 +384,14 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 	if err := export.Validate(); err != nil {
 		return Result{}, err
 	}
+	// The id an import keeps reaches a key, a path and every one-line
+	// rendering of the installation, so it is held to the shape a minted
+	// one has (#596). Here rather than in the export's own validation,
+	// which building one runs too: a machine imported with such an id
+	// before this keeps its backups, and doctor names the id.
+	if err := domain.ValidateInstallationID(export.Installation.ID); err != nil {
+		return Result{}, err
+	}
 
 	// First of the two refusals about what this machine can be, and first
 	// because it is the one nothing can work around: an installation fixed

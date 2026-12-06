@@ -362,3 +362,41 @@ func TestARuntimeNamedWithoutAReleaseIsRefusedUpFront(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists, "a refused init wrote the installation")
 }
+
+// An import refuses an id no manager mints and the rest of the manager cannot
+// place (#596): it reaches a key, a path and every single-line rendering of
+// the installation. Refused with nothing created, as the runtime is.
+func TestAnImportRefusesAnUnusableInstallationID(t *testing.T) {
+	for name, id := range map[string]string{
+		"a NUL": "inst_01\x00X", "a newline": "inst_01\nX", "a slash": "inst/01X",
+		"a space": "inst 01X", "a leading dot": ".inst_01X",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			export := exportOfAnInstallationOn("compose")
+			export.Installation.ID = id
+			_, err := ops.Import(context.Background(), h.Deps, ops.ImportOptions{
+				SourcePath: "irrelevant", Export: export, IdentityFile: "/nonexistent",
+			})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is not an installation id")
+			assert.NoFileExists(t, h.Paths.InstallationFile())
+			assert.NoFileExists(t, h.Paths.SecretsFile())
+		})
+	}
+}
+
+// An installation imported with such an id before imports refused it still
+// loads, and doctor says what it cannot do (#596).
+func TestDoctorNamesAnUnusableInstallationID(t *testing.T) {
+	h := newHarness(t)
+	inst := h.install()
+	inst.ID = "inst 01 imported"
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	got := findResult(t, report, "config.installation")
+	assert.Equal(t, "warn", got.Status, "%s", got.Message)
+	assert.Contains(t, got.Message, "is not an installation id")
+}

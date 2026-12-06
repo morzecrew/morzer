@@ -27,6 +27,10 @@ func TestBackupPrefixIsOnePathSegmentPerPart(t *testing.T) {
 		"a slash":                {"demo", "inst_01A/../other"},
 		"a backslash":            {"demo", `inst_01A\x`},
 		"a product with a slash": {"demo/other", "inst_01A"},
+		// One segment, and still no id a manager mints (#596).
+		"a NUL in the id":     {"demo", "inst_01A\x00"},
+		"a newline in the id": {"demo", "inst_01A\nother"},
+		"a hidden id":         {"demo", ".inst_01A"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := domain.BackupPrefix(parts[0], parts[1])
@@ -52,6 +56,10 @@ func TestAttestationPrefixIsOnePathSegmentPerPart(t *testing.T) {
 		"a slash":                {"demo", "inst_01A/../other"},
 		"a backslash":            {"demo", `inst_01A\x`},
 		"a product with a slash": {"demo/other", "inst_01A"},
+		// One segment, and still no id a manager mints (#596).
+		"a NUL in the id":     {"demo", "inst_01A\x00"},
+		"a newline in the id": {"demo", "inst_01A\nother"},
+		"a hidden id":         {"demo", ".inst_01A"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := domain.AttestationPrefix(parts[0], parts[1])

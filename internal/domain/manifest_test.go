@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"io/fs"
+	"math"
 	"strings"
 	"syscall"
 	"testing"
@@ -533,6 +534,12 @@ func TestByteSizeIsReadable(t *testing.T) {
 	assert.Equal(t, "1.5MiB", ByteSize(1536*KiB+512).String())
 	assert.Equal(t, "0", ByteSize(0).String())
 	assert.Equal(t, "512", ByteSize(512).String(), "sub-KiB values stay a byte count")
+
+	// A figure read from somebody else's manifest can be anything, and
+	// `backup inspect` shows it as found. The most negative int64 has no
+	// positive to recurse on: negating it gives itself back.
+	assert.Equal(t, "-1.5MiB", ByteSize(-(1536*KiB + 512)).String())
+	assert.Equal(t, "-8388608TiB", ByteSize(math.MinInt64).String())
 
 	// Whatever String produces must parse back.
 	for _, n := range []ByteSize{0, 512, 1536*KiB + 512, 1066834032 * KiB, 4 * GiB} {

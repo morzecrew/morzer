@@ -420,6 +420,20 @@ func (b *Backup) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	return nil
 }
 
+// CheckStagingSpace refuses an unknown backup, and otherwise only what Fail
+// names: the fake stages nothing, so it has no space to run out of.
+func (b *Backup) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.Fail["CheckStagingSpace"]; err != nil {
+		return err
+	}
+	if _, ok := b.backups[ref.ID]; !ok {
+		return domain.BackupError(domain.ErrNotFound, "no backup with id %q", ref.ID)
+	}
+	return nil
+}
+
 func (b *Backup) Prune(ctx context.Context, policy ports.RetentionPolicy) ([]ports.BackupRef, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -685,6 +699,17 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 		s.States[u.Name] = state
 	}
 	return nil
+}
+
+// InstalledUnit reads what InstallUnits stored (ports.UnitReader).
+func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.Fail["InstalledUnit"]; err != nil {
+		return nil, false, err
+	}
+	data, ok := s.Installed[name]
+	return data, ok, nil
 }
 
 func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {

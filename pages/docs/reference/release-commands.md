@@ -367,6 +367,7 @@ signing keys.
 | No signature at all | **Warned, not refused.** Whether a signature is required is the operator's policy (`policy.require_signature`), and an unsigned bundle is legitimate for a vendor whose customers do not require one. |
 | `-o` points inside the bundle | Refused. The archive would be a file the bundle contains and its own `SHA256SUMS` does not list. |
 | `-o` does not end in `.tar.zst` or `.tzst` | Refused. The archive is always zstd, and sources recognise one by that suffix: a `.tar.gz` would be a file no source reads. |
+| More than 20,000 files and the directories they sit in, a path more than 64 components deep, or a name longer than 255 bytes | Refused, naming the figure and the limit. Every manager refuses to install such an archive, and `bundle.uncompressed_size` raises neither limit. |
 
 ### Entry order is part of the format
 

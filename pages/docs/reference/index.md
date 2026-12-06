@@ -74,6 +74,7 @@ here. The reference column points at the section that documents it; the
 | `morzer attest push` | Copy statements that are only on this machine to the targets | [attestations](attestations.md#attestations) |
 | `morzer backup` | Back up the database, volumes, configuration and secret state | [commands](commands.md#backup) |
 | `morzer backup list` | List backups, newest first | [commands](commands.md#backup-list) |
+| `morzer backup inspect` | Show what each component of a backup holds | [commands](commands.md#backup-inspect) |
 | `morzer backup verify` | Re-read a backup and check its checksums | [commands](commands.md#backup-verify) |
 | `morzer backup target` | Manage where backups are kept besides this machine | [commands](commands.md#backup-target) |
 | `morzer backup target add` | Add a backup target | [commands](commands.md#backup-target) |

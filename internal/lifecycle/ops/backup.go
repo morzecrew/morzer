@@ -131,7 +131,14 @@ func Backup(ctx context.Context, d *Deps, opts BackupOptions) (Result, error) {
 	}
 
 	ref := engine.MustGet[ports.BackupRef](result.State, engine.KeyBackupRef)
-	out.Summary = fmt.Sprintf("backup %s created (%s)", ref.ID, domain.ByteSize(ref.Size))
+	// The stored size first, since it is what this disk holds and what
+	// pruning frees, and what it held before compression beside it, since
+	// that is nearer what a restore needs room for (RFC 0081 decision 13).
+	size := domain.ByteSize(ref.Size).String()
+	if ref.LogicalSize > 0 {
+		size += ", " + domain.ByteSize(ref.LogicalSize).String() + " before compression"
+	}
+	out.Summary = fmt.Sprintf("backup %s created (%s)", ref.ID, size)
 
 	// What happened to the volumes, said out loud rather than left in the
 	// manifest. An operator whose uploads volume was skipped because the
@@ -526,6 +533,7 @@ func stepCreateBackup(d *Deps, inst domain.Installation, rel domain.Release, opt
 			ref, err := d.Backup.Create(ctx, ports.Scope{
 				Components: opts.Components,
 				Reason:     opts.Reason,
+				Hook:       d.backupHook(st, rel, inst),
 			}, opts.Labels)
 			if err != nil {
 				return err
@@ -736,6 +744,12 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// while the restore has stopped nothing, as a fresh one is, and
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
+			// Its check-space done, a resume skips it, and space can go
+			// while a restore waits: asked again while nothing is stopped,
+			// not found missing by the data step with the services down.
+			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
+				return Result{}, err
+			}
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
 				_, declared := rel.Manifest.Operation(domain.OpRestore)
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
@@ -991,12 +1005,14 @@ func (d *Deps) refuseStaleRestore(
 	ctx context.Context, prior domain.OperationRecord, current domain.ReleaseRecord, installationID string,
 ) error {
 	fresh := "restore again from the start with " + freshRestoreCommand(prior, installationID)
-	all, err := d.State.Operations(ctx, ports.Filter{})
+	all, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return err
 	}
-	// Newest first, so everything before the restore's own record ran
-	// after it began.
+	// Newest first by when each operation last ran, so everything before
+	// the restore's own record ran after it began: a resumed operation
+	// keeps the start time of its first run, and its last record still
+	// comes after the restore's (#600).
 	for _, rec := range all {
 		if rec.ID == prior.ID {
 			break
@@ -1018,7 +1034,11 @@ func (d *Deps) refuseStaleRestore(
 // know counts as having changed something.
 func stoppedNothing(rec domain.OperationRecord) bool {
 	for _, step := range rec.Steps {
-		if step.ID != "verify-backup" && step.ID != "check-compatibility" && step.Status != domain.StepPending {
+		switch step.ID {
+		case "verify-backup", "check-compatibility", "check-space":
+			continue
+		}
+		if step.Status != domain.StepPending {
 			return false
 		}
 	}
@@ -1054,6 +1074,7 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
 		stepCheckRestoreCompatibility(d, rel, ref),
+		stepCheckStagingSpace(d, inst, ref, opts),
 		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
@@ -1141,6 +1162,41 @@ func stepCheckRestoreCompatibility(d *Deps, rel domain.Release, ref ports.Backup
 			return nil
 		},
 	}
+}
+
+// stepCheckStagingSpace refuses a restore whose staging will not fit, while the
+// product is still up (RFC 0081 decision 26).
+//
+// Each part on its own, as the two steps over the data stage them: the volumes'
+// staging is removed before the hook's begins, so their sum would refuse a
+// restore that fits. The engine asks again as it stages each, from the same
+// function, since the space can go in between, and the volumes it writes may
+// take some of it.
+//
+// Restartable, as verifying the backup is: done once, a resume past the data
+// need not ask again.
+func stepCheckStagingSpace(d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+	return engine.Step{
+		ID:          "check-space",
+		Description: "check there is room to stage the backup",
+		Restartable: true,
+		OnFailure:   engine.Abort,
+		Timeout:     time.Minute,
+		Execute: func(ctx context.Context, st *engine.State) error {
+			return checkStagingSpace(ctx, d, inst, ref, opts)
+		},
+	}
+}
+
+// checkStagingSpace asks the engine whether each part a restore stages fits, on
+// its own, since each part's staging is removed before the next begins.
+func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) error {
+	for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
+		if err := d.Backup.CheckStagingSpace(ctx, ref, restorePart(inst, opts, part)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stepStopServices takes the product down so nothing writes during the
@@ -1231,8 +1287,22 @@ func stepRunRestore(
 			return !ports.SelectsHookData(opts.Components), nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreHook))
+			part := restorePart(inst, opts, ports.RestoreHook)
+			part.Hook = d.backupHook(st, rel, inst)
+			return d.Backup.Restore(ctx, ref, part)
 		},
+	}
+}
+
+// backupHook is what a backup or restore hook is told that only this operation
+// knows, as hookEnv tells every other hook (#598): rel is the release whose
+// hook runs.
+func (d *Deps) backupHook(st *engine.State, rel domain.Release, inst domain.Installation) ports.HookContext {
+	return ports.HookContext{
+		OperationID:   st.OpID,
+		OperationType: st.OpType,
+		Parameters:    d.parametersOrEmpty(rel, inst),
+		LogLevel:      "info",
 	}
 }
 

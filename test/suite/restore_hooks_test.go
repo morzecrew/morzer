@@ -18,6 +18,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -74,6 +75,14 @@ func hookedHarnessAs(t *testing.T, product string, edit func(t *testing.T, bundl
 		AllowDowntime:  true,
 		Now:            h.Deps.Now,
 		Recipients:     func(context.Context) ([]string, error) { return []string{public}, nil },
+		// The disk's own unless a test sets h.Deps.FreeSpace after the
+		// harness is built.
+		FreeSpace: func(dir string) (int64, error) {
+			if h.Deps.FreeSpace != nil {
+				return h.Deps.FreeSpace(dir)
+			}
+			return atomicfs.FreeSpace(dir)
+		},
 	})
 	return h, inst
 }
@@ -325,7 +334,7 @@ func TestTheEngineRefusesToRestoreADatabaseWithNoRestoreHook(t *testing.T) {
 // person cleared it. One cut off once the data was back still resumes, and
 // brings the product up: refusing it would leave it down for nothing.
 func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
-	ids := []string{"verify-backup", "check-compatibility", "stop-services", "restore-volumes",
+	ids := []string{"verify-backup", "check-compatibility", "check-space", "stop-services", "restore-volumes",
 		"restore-data", "reapply-release", "smoke-test"}
 	for name, tc := range map[string]struct {
 		cutOff  string
@@ -333,6 +342,7 @@ func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
 	}{
 		"verifying the backup":      {"verify-backup", true},
 		"checking its release":      {"check-compatibility", true},
+		"checking the space":        {"check-space", true},
 		"bringing the product back": {"reapply-release", false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -510,4 +520,60 @@ func takenOn(t *testing.T, dir, version string) {
 	edited, err := json.Marshal(manifest)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, edited, 0o600))
+}
+
+// Backup and restore hooks are told what every other hook is: the release's
+// parameters, the operation running them and the log level (#598). The backup
+// engine built their environment without them, so a hook reading
+// $DEMO_PARAM_HTTP_PORT under `set -u` failed.
+func TestBackupAndRestoreHooksGetTheParametersAndTheOperation(t *testing.T) {
+	ctx := context.Background()
+	const probe = `{ env | grep -E '^DEMO_(PARAM_[A-Z0-9_]+|OPERATION_ID|OPERATION_TYPE|LOG_LEVEL)=' || true; } | sort`
+	// A hook inherits the manager's environment, so one the shell running
+	// the tests exports would be captured too.
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DEMO_") {
+			t.Setenv(name, "")
+			require.NoError(t, os.Unsetenv(name))
+		}
+	}
+	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
+		probeHook(t, dir, "backup", ".env-backup", probe)
+		probeHook(t, dir, "restore", ".env-restore", probe)
+	})
+
+	backup, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	restore, err := restoreAll(h, inst, ports.ComponentDatabase)
+	require.NoError(t, err)
+
+	for file, op := range map[string]struct {
+		id  string
+		typ domain.OperationType
+	}{
+		".env-backup":  {backup.Record.ID, domain.OpTypeBackup},
+		".env-restore": {restore.Record.ID, domain.OpTypeRestore},
+	} {
+		vars := backupVars(t, h, file)
+		assert.Equal(t, map[string]string{
+			"DEMO_PARAM_HTTP_PORT": "18080",
+			"DEMO_PARAM_LOG_LEVEL": "info",
+			"DEMO_OPERATION_ID":    op.id,
+			"DEMO_OPERATION_TYPE":  string(op.typ),
+			"DEMO_LOG_LEVEL":       "info",
+		}, vars, "%s", file)
+	}
+
+	// The backup an update takes first runs the installed release's hook,
+	// with that release's parameters as recorded: not a value the update
+	// sets for the release it installs, which nothing has saved yet.
+	update, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{
+		Ref:        stageUpgradeSource(t, h),
+		Parameters: map[string]string{"http_port": "18081"},
+	})
+	require.NoError(t, err)
+	vars := backupVars(t, h, ".env-backup")
+	assert.Equal(t, update.Record.ID, vars["DEMO_OPERATION_ID"])
+	assert.Equal(t, string(domain.OpTypeUpdate), vars["DEMO_OPERATION_TYPE"])
+	assert.Equal(t, "18080", vars["DEMO_PARAM_HTTP_PORT"], "the installed release's hook got the update's value")
 }

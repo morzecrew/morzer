@@ -523,10 +523,11 @@ not answer, and the start at boot runs it once it does; see
 deployment lock while it is running, so a backup in progress is not reported as
 unfinished.
 
-Eight checks are advisory by design, and warn rather than fail:
+Nine checks are advisory by design, and warn rather than fail:
 
 | Check | What it means |
 | --- | --- |
+| `system.units` | A unit this installation should have is missing, switched off, not loaded or failed, or its contents differ from what this manager writes: an older manager's, one a package or a hand edit left. A unit that only differs is rewritten by the next `apply`, or by `morzer stop` again while the product is stopped; the rest by `morzer init --repair --install-units`, which also switches back on a unit somebody switched off. |
 | `config.drift` | A configuration file on disk differs from what the installed release renders, or is absent. The next `apply`, `update`, `rollback` or `config set` replaces it, and [`config diff`](../operating/changing-configuration.md#a-hand-edit-is-replaced) shows how it differs. A hand edit can be deliberate, so this warns. A file that cannot be read is named and not counted. |
 | `runtime.definition` | A service's containers were created from another definition than the installed release declares: the hash Compose labels each container with differs from `docker compose config --hash`. The next `apply` re-creates it, and [`config diff`](../operating/changing-configuration.md#a-service-created-from-another-definition) lists it. A service with no container, an orphan container and a one-off `run` container are not counted. A runtime that cannot be asked is reported as not compared. |
 | `notify.outbox` | A notify target has events it did not accept waiting in the [outbox](../operating/notifications.md#delivery): it names the target, how many, and how many were dropped past the bound of 100. `morzer notify flush` sends them once the target answers, as the scheduled `doctor` does. |
@@ -899,7 +900,12 @@ manifest, and verifies the checksums by re-reading what was written.
 
 ### backup list
 
-Lists backups, newest first.
+Lists backups, newest first: each one's id, when it was taken, its size as
+stored, and in a last column, `logical`, its size before compression. `logical`
+is empty for a backup taken before
+backups were compressed, and is the first column dropped on a narrow terminal.
+Under `--json`, each backup's `size` is the stored size and `logical_size` the
+size before compression, absent where `logical` is empty.
 
 | Flag | Meaning |
 | --- | --- |
@@ -911,6 +917,28 @@ Lists backups, newest first.
 | `--proxy` | Reach `--target` through this proxy (`socks5h://`, `socks5://`, `http://` or `https://`). Repeat it for fallbacks, tried in order; the target is never connected to directly. For a configured target, these replace its own proxies and its stored credentials still apply; without `--proxy`, it goes through its own. See [reaching a target through a proxy](backup-targets.md#reaching-a-target-through-a-proxy). |
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position. Repeat once per `--proxy`, empty for none. |
 | `--proxy-credentials-file` | Or a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, for a machine whose secret state is not readable: a `/proc/self/fd/N` path keeps it off the command line. Repeat once per `--proxy`, an empty file for none; not beside `--proxy-credentials`. |
+
+### backup inspect
+
+Shows one of this machine's backups. Takes a backup id; the most recent when
+omitted.
+
+```sh
+morzer backup inspect
+morzer backup inspect 20261206T030000Z
+```
+
+It opens by naming the backup, the installation, when it was taken, the release
+and the manifest schema. Then one row per component: its path in the
+backup, the size it is stored at, the size it holds before compression, how it
+was compressed, and for a volume, which one and whether it was captured cold or
+hot. Then what the backup did not capture, and why. A component that is not
+compressed has no size before compression to show.
+
+It reads only the backup's manifest, so it needs no key, and checks nothing:
+`backup verify` is what finds a damaged backup. With `--json`, it prints the
+manifest. A backup on a target is shown by `backup list --remote --json`, which
+prints each one's manifest.
 
 ### backup target
 

@@ -155,6 +155,11 @@ It prints what it assumed and what to do next. If the identity you passed cannot
 open the export, it says so before creating anything, and names the keys that
 would work.
 
+It refuses, before creating anything, an export whose installation id is not
+safe as one path segment: empty, longer than 128 characters, beginning with a
+dot, or holding anything but ASCII letters, digits, `-` and `_`. Only a
+hand-edited export has one, and the id reaches every key, path and log line.
+
 It also refuses, before creating anything, if the lost machine ran a runtime
 this manager does not drive. An installation is fixed to its runtime when it is
 created and never moves, so a rebuild here would produce a machine no command
