@@ -99,7 +99,11 @@ apart.
 
 ### What a backup or a restore adds
 
-The backup and restore hooks are told about the backup too:
+The backup and restore hooks get the table above, the parameters included, and
+are told about the backup too. Managers to 0.22.0 left the parameters,
+`OPERATION_ID`, `OPERATION_TYPE` and `LOG_LEVEL` out of these two hooks, so a
+release whose backup or restore hook reads them declares
+`min_manager_version: "0.23.0"`.
 
 | Variable | Phase | Meaning |
 | --- | --- | --- |

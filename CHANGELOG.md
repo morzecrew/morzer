@@ -117,6 +117,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `start` resumed after a `stop` brought the services up after it, and
+  `doctor` and `status` still called a backup taken before the resume current:
+  a resume keeps the operation id and start time of its first run, and the
+  check placed it there. The same left `restore --resume` free to run over an
+  `apply` resumed since the restore began. Both now read the order operations
+  last ran in, which a resume moves (#600).
+
+- `morzer stop` rewrites the product's systemd units or launchd jobs to what
+  this manager writes, as `apply` and `update` do, and starts none of the
+  product's services. Nothing rewrote them while a product was stopped, so one
+  stopped before its manager learned a unit change kept the old units for the
+  whole stop, however many manager versions it passed. `doctor`'s
+  `system.units` now also warns when an installed unit differs from what this
+  manager writes, whatever left it so, and names `morzer apply`, or `morzer
+  stop` again while stopped, as the remedy (#580).
+
+- Backup and restore hooks are given the release's parameters,
+  `<PRODUCT>_PARAM_<NAME>`, and `OPERATION_ID`, `OPERATION_TYPE` and
+  `LOG_LEVEL`, as every other hook is and as the hooks page always said.
+  Managers to 0.22.0 left all four out of these two hooks, so a hook that reads
+  them declares `min_manager_version: "0.23.0"` (#598).
+
+- `installation import` refuses an installation id no manager mints: one that
+  is empty, longer than 128 characters, begins with a dot, or holds anything
+  but ASCII letters, digits, `-` and `_`, the rule the fleet row already had.
+  Only an empty id was refused, so a hand-edited export could carry a NUL, a
+  newline or a slash into every key, path and log line the id reaches. The
+  backup and attestation prefixes hold the id to the same rule. An
+  installation imported with such an id before keeps loading and backing up
+  locally, and `doctor`'s `config.installation` warns and names it (#596).
+
+- Unpacking a release archive refuses a directory entry over a file an
+  earlier entry wrote, as a native payload already did; the archive kept the
+  file and failed later, on a file under it, without the cause. Every refusal
+  quotes at most 120 characters of an entry's name, and a name longer than the
+  255 bytes a filesystem takes is refused by name rather than quoted whole in
+  the filesystem's error. `morzer release archive` refuses a bundle every
+  manager would refuse to install, more than 20,000 files and directories or a
+  path more than 64 components deep, so the vendor finds out from the build
+  (#599).
+
+- Under `--verbose` or `--json`, the log mirrors a plan with `dry_run` and its
+  step ids in `plan_run` and `plan_skip`, a check with `check_id` and
+  `check_status`, and `doctor.finished` with each check that warns or fails and
+  its status in `checks`. It wrote one bare `plan` line for a dry run and a
+  bare `check` line for each check. A step's diff stays out of the log (#581).
+
 - Unpacking a release archive or a native payload counts every directory it
   makes against the limit of 20,000 entries, including the parents a path
   implies without listing them, and refuses a path more than 64 components

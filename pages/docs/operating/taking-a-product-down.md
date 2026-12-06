@@ -35,6 +35,14 @@ down.
 leaves the product marked stopped and still running; `morzer stop --resume`
 finishes it, and the next boot leaves the product alone either way.
 
+Once the services are down, `stop` rewrites the product's systemd units, or
+launchd jobs on a Mac, to what this manager writes, as `apply` does. Nothing
+else can while the product is stopped, so units an older manager wrote would
+otherwise stay for the whole stop. It starts none of the product's services, and
+a timer it creates runs as every timer does while stopped: skipped. A manager
+installed during the stop leaves them as they are until the next `stop` or
+`start`; `doctor`'s `system.units` names any that differ.
+
 ## While it is stopped
 
 | What | While stopped |
