@@ -5,9 +5,10 @@
   questions #545 leaves to this RFC, with spike S1's measurements on Ubuntu
   26.04 and Fedora 45 folded in where they changed a lean (§10). Shipped in
   #568 (P1), #603 (P2 and P3) and #605 (P4 and P5), for 0.23.0. Decisions 40
-  to 60 record what the builds and reviews added, from
+  to 61 record what the builds and reviews added, from
   [logs/rfc-0075.md](../logs/rfc-0075.md), accepted by the author 2026-12-06;
-  decision 60's rollback refusal was built with them. The checks on a real
+  decisions 60 and 61, refusing rollback and restart during a hold, were
+  built with them. The checks on a real
   host that no CI lane can make, a reboot's ordering among them, are still to
   be run by a person.
 - **Scope:** A release declares **boot steps**: commands from the release, each
@@ -669,7 +670,7 @@ and the decisions it touched cite logs/rfc-0075-s1.md:
 | 20 | `ASSUMED` | **The stage mappings in §5.2,** as #545 tabled them. `before-network` has the shape of Debian's `nftables.service`, plus `After=local-fs.target`. `before-services` takes the engine unit from the runtime (`settings.go:1650-1655`) and is `Before=` the boot job. *(Refined by decision 38, after spike S1.)* |
 | 21 | `ASSUMED` | **The step's own command is the unit's `ExecStart=`,** with no morzer process at boot. A kill switch that waits on morzer reading its state would fail open on any state error (§5.9). |
 | 22 | `ASSUMED` | **The command is a file of the verified release,** as a hook's is (`checkRelPath`), checked present and executable by `release verify`. `ExecStart=` and `WorkingDirectory=` name the applied release's own directory (`paths.go:282`), not `current`. The reconciliation after each converge moves them, and a prune never removes the applied release (`prune.go:158`). *(Refined by decision 43.)* |
-| 23 | `ASSUMED` | **`hold-services` is enforced by morzer, not by `Requires=`** (§5.4). `apply --startup` reads the step's state and exits 12 naming it. An operator's or unattended `apply`, `start` or `update` refuses while the unit is failed. The remedies are `systemctl restart <unit>`, or `systemctl reset-failed <unit>` to go on without the step, so a broken step never blocks the update that fixes it; nothing unattended resets it. A unit that has not run is not failed. *(Refined by decisions 54, 59 and 60.)* |
+| 23 | `ASSUMED` | **`hold-services` is enforced by morzer, not by `Requires=`** (§5.4). `apply --startup` reads the step's state and exits 12 naming it. An operator's or unattended `apply`, `start` or `update` refuses while the unit is failed. The remedies are `systemctl restart <unit>`, or `systemctl reset-failed <unit>` to go on without the step, so a broken step never blocks the update that fixes it; nothing unattended resets it. A unit that has not run is not failed. *(Refined by decisions 54, 59, 60 and 61.)* |
 | 24 | `ASSUMED` | **The ABI at boot** (§5.3): `PHASE=boot`, `OPERATION_TYPE=boot` as `doctor` has its own (`ports/hooks.go:50`), and a new `BOOT_STAGE`. No `OPERATION_ID`, `PREVIOUS_VERSION`, `SECRETS_DIR`, `RESULT_FD` or runtime variables. Exit 2 is success (`SuccessExitStatus=2`). A step that writes to fd 3 gets `EBADF`, and the hooks reference says not to. |
 | 25 | `ASSUMED` | **The entry's shape** (§5.1): a list of `name`, `stage`, `command`, `profiles`, `platforms`, `timeout`, `on_failure`, checked the way `checkPreflight` checks a check (`manifest.go:2365-2391`). |
 | 26 | `ASSUMED` | **`on_failure: continue` is the default.** The unit's failure is in the journal, and later steps at the stage still run. |
@@ -707,6 +708,7 @@ and the decisions it touched cite logs/rfc-0075-s1.md:
 | 58 | `ASSUMED` | *(2026-12-06, from the build; see `logs/rfc-0075.md`, the unlisted discovery entry at 2026-12-06T12:27:55Z)* **A step unit removed while it is failed stays failed until `reset-failed`,** which the hold's remedy names. Declared again in the same boot, such a step reads as failed though it has not run since. `RemoveUnits` does not reset a failed unit, and changing that for every unit is outside this RFC. |
 | 59 | `ASSUMED` | *(2026-12-06, from the build; see `logs/rfc-0075.md`, the unlisted discovery entry at 2026-12-06T12:28:00Z)* **Refines decision 23: a `hold-services` step whose undo failed on `stop` holds `start` until it is restarted or reset.** Its effect may still be in force, which is what the hold guards; `stop`'s warning says the undo failed. |
 | 60 | `ASSUMED` | *(2026-12-06, from the build; see `logs/rfc-0075.md`, the decision 23 spec-gap entry at 2026-12-06T12:51:40Z)* **Refines decision 23: `rollback` is refused while a `hold-services` step has failed, as `update` is, on the running release's step.** A rollback re-applies the previous release and starts its services, so leaving it out let an operator bring them up past the hold. Built with this row. Ruled by the author 2026-12-06. |
+| 61 | `ASSUMED` | *(2026-12-06, from the build; see `logs/rfc-0075.md`, the decision 23 spec-gap entry at 2026-12-06T12:51:40Z)* **Refines decision 23: `restart` is refused while a `hold-services` step has failed, as `update` is.** Re-creating a named service starts it, so a restart would bring a service up past the hold. Built with this row. Ruled by the author 2026-12-06. |
 
 ## 12. Phasing
 

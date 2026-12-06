@@ -102,6 +102,11 @@ func Restart(ctx context.Context, d *Deps, opts RestartOptions) (Result, error) 
 		if err := d.refuseUnstartedServices(ctx, inst, rel, opts.Services); err != nil {
 			return err
 		}
+		// Re-creating a service starts it, so a failed hold step refuses
+		// a restart as it refuses an update (RFC 0075 decision 23).
+		if err := d.refuseHeldByBootStep(ctx, inst, rel, false); err != nil {
+			return err
+		}
 		op.Steps = restartSteps(d, inst, rel, opts.Services)
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, inst.ID, nil))
 		return err

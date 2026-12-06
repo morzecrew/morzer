@@ -147,6 +147,26 @@ func TestARollbackRefusesWhileAHoldStepHasFailed(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// A restart re-creates the services it names, which starts one the hold keeps
+// down, so it is refused as an update is.
+func TestARestartRefusesWhileAHoldStepHasFailed(t *testing.T) {
+	ctx := context.Background()
+	h := withSteps(t, "demo", holdStep)
+	applyBaseline(t, h)
+	failAtBoot(h, "demo.boot-modules.service")
+	h.Runtime.Calls = nil
+
+	_, err := ops.Restart(ctx, h.Deps, ops.RestartOptions{Services: []string{"app"}})
+	require.Error(t, err, "a restart brought a service up past the hold")
+	assert.True(t, errors.Is(err, domain.ErrPreflight), err.Error())
+	assert.Contains(t, err.Error(), "boot step modules failed at this boot")
+	assert.Empty(t, h.Runtime.CallsMatching("Up"), "a service was brought up past the hold")
+
+	resetFailed(h, "demo.boot-modules.service")
+	_, err = ops.Restart(ctx, h.Deps, ops.RestartOptions{Services: []string{"app"}})
+	require.NoError(t, err)
+}
+
 // A continue step that failed holds nothing: doctor warns of it instead.
 func TestAFailedContinueStepHoldsNothing(t *testing.T) {
 	h := withSteps(t, "demo", twoBootSteps)
