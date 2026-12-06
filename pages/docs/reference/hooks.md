@@ -309,9 +309,11 @@ database the manager is about to declare untouched.
 ## Memory
 
 Where systemd runs the manager as a system service, a hook inherits the
-manager's `OOMScoreAdjust=-500`, the same score dockerd runs with, so the
-out-of-memory killer picks the containers before it picks the hook. A hook that
-can grow large should keep its work inside a container.
+manager's `OOMScoreAdjust=-500`, the same score dockerd runs with. When the
+out-of-memory killer chooses, that score takes half of the machine's memory and
+swap off the hook's weight. So the killer takes a container first, unless the
+hook uses that much more memory than the container does. A hook that can grow
+large should keep its work inside a container.
 
 ## A complete example
 
