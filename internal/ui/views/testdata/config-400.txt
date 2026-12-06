@@ -1,0 +1,5 @@
+demo 1.2.0
+
+  NAME       VALUE  TYPE  SOURCE
+  http_port  8080   port  installation
+  log_level  info   enum  release

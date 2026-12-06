@@ -34,6 +34,7 @@ func TestEveryReportTypeHasAView(t *testing.T) {
 		ops.DoctorReport{},
 		views.Verbose{},
 		ops.ConfigReport{},
+		views.DescribedConfig{},
 		ops.SettingsReport{},
 		ops.SyncStatusReport{},
 		ops.FleetReport{},
@@ -44,6 +45,7 @@ func TestEveryReportTypeHasAView(t *testing.T) {
 		views.Verified{},
 		views.Built{},
 		[]ports.SecretMetadata{},
+		views.DescribedSecrets{},
 		[]ports.RenderedFile{},
 		[]ports.Recipient{},
 		[]ports.BackupRef{},
@@ -226,6 +228,30 @@ func TestTheConfigViewShowsPendingValuesApart(t *testing.T) {
 	}
 }
 
+// A value recorded for a parameter the release no longer declares is reported
+// beneath the table, with the command that clears it, rather than hidden.
+func TestTheConfigViewReportsStaleValues(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	declaring := configReport()
+	declaring.Stale = []string{"legacy_flag", "old_mode"}
+	// A release that dropped every parameter leaves only stale values; they
+	// are the one thing left to report, not hidden behind "declares none".
+	none := declaring
+	none.Parameters = nil
+
+	for name, report := range map[string]ops.ConfigReport{"declaring": declaring, "declaring none": none} {
+		for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+			t.Run(name+"/"+string(mode), func(t *testing.T) {
+				var b bytes.Buffer
+				require.NoError(t, ui.Render(&b, mode, theme.New(false, false), report))
+				out := flatten(b.String())
+				require.Contains(t, out, "recorded but no longer declared: legacy_flag, old_mode")
+				require.Contains(t, out, "clear with: morzer config unset legacy_flag old_mode")
+			})
+		}
+	}
+}
+
 // A value a release or an operator chose is shown as what it holds, so an
 // escape sequence in it is printed, not obeyed by the terminal.
 func TestTheConfigViewQuotesWhatATerminalWouldObey(t *testing.T) {
@@ -251,9 +277,105 @@ func TestAParameterWithNoServicesSaysSo(t *testing.T) {
 
 	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
 		var b bytes.Buffer
-		require.NoError(t, ui.Render(&b, mode, theme.New(false, false), configReport()))
+		require.NoError(t, ui.Render(&b, mode, theme.New(false, false),
+			views.DescribedConfig{ConfigReport: configReport()}))
 		require.Containsf(t, flatten(b.String()), "next apply",
 			"%s does not say that site_name waits for an apply:\n%s", mode, b.String())
+	}
+}
+
+// `config list` is the table. What the release says about each parameter is
+// asked for with --describe: a block per parameter beneath a table read in one
+// glance was dozens of paragraphs for a release with dozens of parameters.
+func TestTheConfigListLeavesTheDetailToDescribe(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	detail := []string{
+		"the port the reverse proxy listens on", "shown in the page header",
+		"re-creates: proxy", "next apply",
+	}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		var listed, described bytes.Buffer
+		require.NoError(t, ui.Render(&listed, mode, theme.New(false, false), configReport()))
+		require.NoError(t, ui.Render(&described, mode, theme.New(false, false),
+			views.DescribedConfig{ConfigReport: configReport()}))
+
+		require.Containsf(t, listed.String(), "site_name", "%s lost the table:\n%s", mode, listed.String())
+		for _, line := range detail {
+			require.NotContainsf(t, flatten(listed.String()), line,
+				"%s printed the detail unasked:\n%s", mode, listed.String())
+			require.Containsf(t, flatten(described.String()), line,
+				"%s --describe left out %q:\n%s", mode, line, described.String())
+		}
+	}
+}
+
+// `secret list` is the table, and --describe adds what the installed release
+// says about each secret listed. A secret the release does not declare has
+// nothing to say, and says nothing.
+func TestTheSecretListLeavesTheDescriptionsToDescribe(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	secrets := []ports.SecretMetadata{
+		{Name: "db_password", Fingerprint: "ec778838e623", Length: 32},
+		{Name: "legacy_token", Fingerprint: "0f1a2b3c4d5e", Length: 24},
+	}
+	schema := domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+		{Name: "db_password", Description: "PostgreSQL password for the application role"},
+	}}
+
+	for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+		var listed, described bytes.Buffer
+		require.NoError(t, ui.Render(&listed, mode, theme.New(false, false), secrets))
+		require.NoError(t, ui.Render(&described, mode, theme.New(false, false),
+			views.DescribedSecrets{Secrets: secrets, Schema: schema}))
+
+		require.NotContainsf(t, listed.String(), "PostgreSQL password",
+			"%s printed a description unasked:\n%s", mode, listed.String())
+		require.Containsf(t, described.String(), "PostgreSQL password for the application role",
+			"%s --describe left out the description:\n%s", mode, described.String())
+		require.Containsf(t, described.String(), "legacy_token",
+			"%s --describe dropped an undeclared secret from the table:\n%s", mode, described.String())
+		require.Equalf(t, 1, strings.Count(described.String(), "legacy_token"),
+			"%s --describe gave an undeclared secret a block:\n%s", mode, described.String())
+	}
+}
+
+// A description is the release's text, shown as what it holds: an escape
+// sequence in one is printed, not obeyed by the terminal, in both views that
+// --describe draws.
+func TestTheDescriptionsQuoteWhatATerminalWouldObey(t *testing.T) {
+	t.Setenv("COLUMNS", "100")
+	config := configReport()
+	config.Parameters[0].Description = "\x1b]0;owned\x07title"
+	// A folded YAML block ends in a newline, which is not worth quoting.
+	config.Parameters[1].Description = "shown in the page header\n"
+	secrets := views.DescribedSecrets{
+		Secrets: []ports.SecretMetadata{{Name: "db_password", Fingerprint: "ec778838e623", Length: 32}},
+		Schema: domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+			{Name: "db_password", Description: "\x1b[2Jcleared"},
+		}},
+	}
+
+	for _, c := range []struct {
+		name   string
+		value  any
+		quoted string
+	}{
+		{"config", views.DescribedConfig{ConfigReport: config}, `"\x1b]0;owned\atitle"`},
+		{"secrets", secrets, `"\x1b[2Jcleared"`},
+	} {
+		for _, mode := range []ui.Mode{ui.ModeRich, ui.ModePlain} {
+			t.Run(c.name+"/"+string(mode), func(t *testing.T) {
+				var b bytes.Buffer
+				require.NoError(t, ui.Render(&b, mode, theme.New(false, false), c.value))
+				out := b.String()
+				require.NotContainsf(t, out, "\x1b]0;", "an escape sequence was printed raw:\n%q", out)
+				require.NotContainsf(t, out, "\x1b[2J", "an escape sequence was printed raw:\n%q", out)
+				require.Contains(t, out, c.quoted)
+				require.NotContainsf(t, out, `"shown in the page header`,
+					"a description was quoted for its trailing newline:\n%s", out)
+			})
+		}
 	}
 }
 

@@ -19,14 +19,32 @@ morzer config unset http_port     # back to the release's default
 
 ```console
 $ morzer config list
-NAME                 TYPE       VALUE            SOURCE
-http_port            port       9000             installation
-log_level            enum       info             release
+demo 1.2.0
+
+  NAME       VALUE  TYPE  SOURCE
+  http_port  9000   port  installation
+  log_level  info   enum  release
 ```
 
 `SOURCE` is the column to read. **installation** means you set it; **release**
 means it is the vendor's default and you have not touched it. That answers
 *what have I changed on this machine* without diffing against the bundle.
+
+What a parameter is for, which values it accepts and what a change to it
+re-creates are beneath the table with `--describe`:
+
+```console
+$ morzer config list --describe
+…
+  http_port
+    Port the application is published on
+    changing it re-creates: app
+
+  log_level
+    Application log verbosity
+    one of: debug, info, warn, error
+    changing it re-creates: app
+```
 
 The release decides what exists. There is no way to set something it does not
 declare, and a typo is refused by name:
@@ -242,13 +260,13 @@ An update can add a parameter — it takes its default, and one with no default
 waits for `config set` — or drop one. The update retires a value you recorded
 for a dropped parameter, and says so. An operation that stops before it gets
 there can leave the value bound to nothing, which `config list` reports as
-**stale**:
+**stale**, beneath its table:
 
 ```console
 $ morzer config list
 …
-stale (recorded, but 2.0.0 declares no such parameter): legacy_flag
-clear with: morzer config unset legacy_flag
+  ! recorded but no longer declared: legacy_flag
+    clear with: morzer config unset legacy_flag
 ```
 
 Nothing is blocked over it. Dropping a parameter is the vendor's decision, and
