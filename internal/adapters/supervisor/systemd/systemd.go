@@ -283,6 +283,11 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 		// longer describe.
 		_ = s.Stop(ctx, name)
 		_ = s.Disable(ctx, name)
+		// After the stop, which can leave a unit failed: one that failed
+		// stays loaded, as not-found failed, until its state is reset,
+		// file or no file (#611). One that never failed, or was never
+		// loaded, has nothing to reset.
+		_ = s.run(ctx, "reset-failed", name)
 
 		if err := os.Remove(filepath.Join(s.unitDir, name)); err != nil && !os.IsNotExist(err) {
 			return domain.Internal(err, "cannot remove unit %s", name)

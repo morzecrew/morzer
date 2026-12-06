@@ -26,7 +26,8 @@ type Supervisor interface {
 	// RemoveUnits is for, and switching one off is the operator's.
 	InstallUnits(ctx context.Context, units []Unit, scope EnableScope) error
 
-	// RemoveUnits deletes previously installed units and reloads.
+	// RemoveUnits deletes previously installed units and reloads. Each goes
+	// with any failed state it had, so a removal leaves nothing loaded.
 	RemoveUnits(ctx context.Context, names []string) error
 
 	Enable(ctx context.Context, unit string) error
