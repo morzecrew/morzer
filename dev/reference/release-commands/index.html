@@ -3673,6 +3673,10 @@ signing keys.</p>
 <td><code>-o</code> does not end in <code>.tar.zst</code> or <code>.tzst</code></td>
 <td>Refused. The archive is always zstd, and sources recognise one by that suffix: a <code>.tar.gz</code> would be a file no source reads.</td>
 </tr>
+<tr>
+<td>More than 20,000 files and the directories they sit in, a path more than 64 components deep, or a name longer than 255 bytes</td>
+<td>Refused, naming the figure and the limit. Every manager refuses to install such an archive, and <code>bundle.uncompressed_size</code> raises neither limit.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="entry-order-is-part-of-the-format">Entry order is part of the format<a class="headerlink" href="#entry-order-is-part-of-the-format" title="Permanent link">&para;</a></h3>

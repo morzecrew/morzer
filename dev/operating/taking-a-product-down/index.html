@@ -2476,6 +2476,13 @@ down.</p>
 <p><code>stop</code> writes the record before it stops anything. A <code>stop</code> killed half-way
 leaves the product marked stopped and still running; <code>morzer stop --resume</code>
 finishes it, and the next boot leaves the product alone either way.</p>
+<p>Once the services are down, <code>stop</code> rewrites the product's systemd units, or
+launchd jobs on a Mac, to what this manager writes, as <code>apply</code> does. Nothing
+else can while the product is stopped, so units an older manager wrote would
+otherwise stay for the whole stop. It starts none of the product's services, and
+a timer it creates runs as the table below says, which never starts them. A manager
+installed during the stop leaves them as they are until the next <code>stop</code> or
+<code>start</code>; <code>doctor</code>'s <code>system.units</code> names any that differ.</p>
 <h2 id="while-it-is-stopped">While it is stopped<a class="headerlink" href="#while-it-is-stopped" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

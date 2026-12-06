@@ -4160,7 +4160,7 @@ not answer, and the start at boot runs it once it does; see
 <a href="../../explanation/platforms/#what-runs-at-boot-and-on-schedule">what runs at boot</a>. Every run leaves out of <code>config.operations</code> the operation holding the
 deployment lock while it is running, so a backup in progress is not reported as
 unfinished.</p>
-<p>Eight checks are advisory by design, and warn rather than fail:</p>
+<p>Nine checks are advisory by design, and warn rather than fail:</p>
 <table>
 <thead>
 <tr>
@@ -4169,6 +4169,10 @@ unfinished.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>system.units</code></td>
+<td>A unit this installation should have is missing, switched off, not loaded or failed, or its contents differ from what this manager writes: an older manager's, one a package or a hand edit left. A unit that only differs is rewritten by the next <code>apply</code>, or by <code>morzer stop</code> again while the product is stopped; the rest by <code>morzer init --repair --install-units</code>, which also switches back on a unit somebody switched off.</td>
+</tr>
 <tr>
 <td><code>config.drift</code></td>
 <td>A configuration file on disk differs from what the installed release renders, or is absent. The next <code>apply</code>, <code>update</code>, <code>rollback</code> or <code>config set</code> replaces it, and <a href="../../operating/changing-configuration/#a-hand-edit-is-replaced"><code>config diff</code></a> shows how it differs. A hand edit can be deliberate, so this warns. A file that cannot be read is named and not counted.</td>

@@ -2943,7 +2943,11 @@ primitive; a runtime without one would have to invent a value, and a hook
 branching on a variable that is always set cannot tell the two situations
 apart.</p>
 <h3 id="what-a-backup-or-a-restore-adds">What a backup or a restore adds<a class="headerlink" href="#what-a-backup-or-a-restore-adds" title="Permanent link">&para;</a></h3>
-<p>The backup and restore hooks are told about the backup too:</p>
+<p>The backup and restore hooks get the table above, the parameters included, and
+are told about the backup too. Managers to 0.22.0 left the parameters,
+<code>OPERATION_ID</code>, <code>OPERATION_TYPE</code> and <code>LOG_LEVEL</code> out of these two hooks, so a
+release whose backup or restore hook reads them declares
+<code>min_manager_version: "0.23.0"</code>.</p>
 <table>
 <thead>
 <tr>
