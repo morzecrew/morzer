@@ -246,12 +246,17 @@ func envFileEntries(v any, file string, dir *os.Root, variables map[string]bool)
 	return out
 }
 
+// doubleQuotedEscapes drops what Compose takes literally inside a
+// double-quoted env file value, so what is left interpolates as Compose does.
+var doubleQuotedEscapes = strings.NewReplacer(`\\`, "", `\$`, "")
+
 // staticEnvFile is the variables an env file sets, and the values Compose
 // would interpolate, read when its path is static and inside the bundle.
 // Compose's format, measured on Compose 5.5.1: a `#` comment, a blank line, and
 // a name ending at the first `=` or `:`, after an optional `export`, with
 // whitespace around it dropped; a bare NAME too. A single-quoted value is
-// taken as written.
+// taken as written, and inside a double-quoted one `\$` is a literal dollar
+// and `\\` a backslash, measured on Compose 5.7.1 (#620).
 func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok bool) {
 	if p == "" || strings.Contains(p, "$") || path.IsAbs(p) {
 		return nil, nil, false
@@ -273,7 +278,11 @@ func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok boo
 		name := line
 		if end := strings.IndexAny(line, "=:"); end >= 0 {
 			name = line[:end]
-			if value := strings.TrimSpace(line[end+1:]); !strings.HasPrefix(value, "'") {
+			switch value := strings.TrimSpace(line[end+1:]); {
+			case strings.HasPrefix(value, "'"):
+			case strings.HasPrefix(value, `"`):
+				values = append(values, doubleQuotedEscapes.Replace(value))
+			default:
 				values = append(values, value)
 			}
 		}

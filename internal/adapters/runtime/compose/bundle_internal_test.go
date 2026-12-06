@@ -283,3 +283,23 @@ func TestReadBundleCollectsWhatAStaticEnvFileReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"DEMO_ARCHITECTURE"}, got.Variables)
 }
+
+// TestReadBundleReadsAnEnvFileValueAsComposeEscapesIt: inside double quotes
+// `\$` is a literal dollar and `\\` a backslash, and outside them a backslash
+// escapes nothing, measured on Compose 5.7.1 (#620). A literal
+// `${DEMO_PLATFORM}` is not a read of the variable, so the floor does not
+// refuse it.
+func TestReadBundleReadsAnEnvFileValueAsComposeEscapesIt(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"),
+		[]byte("services:\n  app:\n    image: x\n    env_file: [./read.env]\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "read.env"), []byte(`ESCAPED="\${DEMO_ESCAPED} $${DEMO_DOUBLED}"
+BACKSLASH="\\${DEMO_AFTER_BACKSLASH}"
+MIXED="a \${DEMO_LITERAL} ${DEMO_MIXED}"
+UNQUOTED=\${DEMO_UNQUOTED}
+`), 0o600))
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"DEMO_AFTER_BACKSLASH", "DEMO_MIXED", "DEMO_UNQUOTED"}, got.Variables)
+}
