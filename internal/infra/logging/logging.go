@@ -275,6 +275,36 @@ func EventSink(l *slog.Logger) events.Sink {
 		if e.OpID != "" {
 			attrs = append(attrs, "operation_id", e.OpID)
 		}
+		if e.OpType != "" {
+			attrs = append(attrs, "operation_type", string(e.OpType))
+		}
+		if e.DryRun {
+			attrs = append(attrs, "dry_run", true)
+		}
+		// What tells one event from another of its kind (#581): a plan's
+		// steps by id, never a step's diff, which is rendered
+		// configuration, and a check's id and status.
+		if e.Kind == events.KindPlan {
+			var run, skip []string
+			for _, step := range e.Plan {
+				if step.WillRun {
+					run = append(run, step.ID)
+				} else {
+					skip = append(skip, step.ID)
+				}
+			}
+			attrs = append(attrs, "plan_run", strings.Join(run, ","), "plan_skip", strings.Join(skip, ","))
+		}
+		if e.Check != nil {
+			attrs = append(attrs, "check_id", e.Check.ID, "check_status", string(e.Check.Status))
+		}
+		if len(e.Checks) > 0 {
+			checks := make([]string, len(e.Checks))
+			for i, c := range e.Checks {
+				checks[i] = c.ID + "=" + string(c.Status)
+			}
+			attrs = append(attrs, "checks", strings.Join(checks, ","))
+		}
 		if e.StepID != "" {
 			attrs = append(attrs, "step_id", e.StepID)
 		}
