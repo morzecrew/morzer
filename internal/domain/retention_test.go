@@ -19,6 +19,16 @@ func TestAnInstallationRefusesANegativeAttestationCount(t *testing.T) {
 	assert.Contains(t, err.Error(), "policy.retain_attestations")
 }
 
+// The remote bound is read by the same prune, as a count of statements to keep
+// on each target (RFC 0082 decision 6).
+func TestAnInstallationRefusesANegativeRemoteAttestationCount(t *testing.T) {
+	inst := Installation{SchemaVersion: InstallationSchemaVersion, ID: "inst_01", Product: "demo"}
+	inst.Policy.RetainAttestationsRemote = -1
+	err := inst.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "policy.retain_attestations_remote")
+}
+
 // Only a backup taken at or after a stop with a known time holds the product as
 // the stop left it; every other case leaves the backup's age to judge.
 func TestABackupHoldsTheStopOnlyFromTheStopOn(t *testing.T) {

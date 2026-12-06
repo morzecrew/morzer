@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -161,6 +162,12 @@ type AttestTargetStatus struct {
 	// Pushed is how many this run copied.
 	Pushed int `json:"pushed"`
 
+	// Retired is how many local statements this target lacks and is not
+	// expected to hold, being older than everything
+	// retention.attestations_remote keeps there (RFC 0082 decision 8).
+	// Missing plus Retired is what Missing counted before the bound.
+	Retired int `json:"retired"`
+
 	// Error is why the target could not be read or written, when it could
 	// not. A target that cannot be reached is a finding to report, never a
 	// reason to fail the command that asked.
@@ -175,6 +182,15 @@ type AttestTargetStatus struct {
 	// is resolved once per run rather than once per phase.
 	ref     ports.TargetRef
 	missing map[string]bool
+	retired map[string]bool
+
+	// held and flat are how many of this installation's statements the
+	// target holds, by name across both layouts, and how many of those are
+	// flat; prune is the keys of those past the bound, oldest first, each
+	// statement's companions before it. Counted only when the bound is set
+	// or a caller asks (stateRead.counts).
+	held, flat int
+	prune      [][]string
 
 	// hint is the line a credential limited to the installation's prefixes
 	// lacks, when a prefix-only target refused its listing (RFC 0082 §9).
@@ -201,14 +217,26 @@ func (r AttestPushReport) Missing() int {
 	return len(missing)
 }
 
+// Retired counts the statements a run leaves unsent to a target the bound
+// retired them from, once each, as Missing counts.
+func (r AttestPushReport) Retired() int {
+	retired := map[string]bool{}
+	for _, t := range r.Targets {
+		for name := range t.retired {
+			retired[name] = true
+		}
+	}
+	return len(retired)
+}
+
 // AttestPush copies every statement that is not on a target to it.
 //
 // The remedy `doctor` names, and the reason the emission path is allowed to
 // warn rather than fail: a push that did not happen has to be closable
 // afterwards, or the warning is an instruction to do something impossible.
 //
-// Read-only against the local directory, and idempotent: what is already there
-// is not sent again, which is what makes it safe to run from cron on an
+// Read-only against the statements, and idempotent: what is already there is
+// not sent again, and nothing retention.attestations_remote retired is sent, which is what makes it safe to run from cron on an
 // installation whose target is usually up.
 func AttestPush(ctx context.Context, d *Deps, opts Options) (Result, error) {
 	inst, err := d.loadInstallation(ctx)
@@ -234,7 +262,7 @@ func AttestPush(ctx context.Context, d *Deps, opts Options) (Result, error) {
 		defer release()
 	}
 
-	report, err := d.attestationPushState(ctx, inst)
+	report, err := d.attestationPushState(ctx, inst, stateRead{write: !opts.DryRun})
 	if err != nil {
 		return Result{}, err
 	}
@@ -277,6 +305,23 @@ func AttestPush(ctx context.Context, d *Deps, opts Options) (Result, error) {
 	return Result{Summary: pushSummary(report, false), Data: report}, nil
 }
 
+// stateRead is what a reading of the targets is for, beyond P1's question of
+// which local statements each target lacks.
+type stateRead struct {
+	// ordered is the local statements oldest first, when the caller has
+	// them already.
+	ordered []filedStatement
+
+	// write lets ordering rewrite the order index. Only a caller holding the
+	// attestations lock sets it: `doctor` promises to change nothing, and a
+	// dry run plans (RFC 0082 decision 17, as built).
+	write bool
+
+	// counts asks for this installation's statements on each target with the
+	// bound unset as well, as backup.attestations-retained reports them.
+	counts bool
+}
+
 // attestationPushState reads what each target already holds of this machine's
 // statements, with one listing per target (RFC 0082 §5.3).
 //
@@ -286,8 +331,14 @@ func AttestPush(ctx context.Context, d *Deps, opts Options) (Result, error) {
 // either, once. On a prefix-only target only the installation's prefix is
 // listed, so a credential limited to it is enough, and the flat keys there are
 // never read (decisions 4 and 23).
+//
+// With retention.attestations_remote set, a local statement the target lacks is
+// missing only inside the target's window, and retired from it before that
+// (§5.5); the statements the target holds past the window are what the prune
+// removes. A journal that cannot be read when a name needs it fails the reading
+// rather than shorten what is counted (decision 27).
 func (d *Deps) attestationPushState(
-	ctx context.Context, inst domain.Installation,
+	ctx context.Context, inst domain.Installation, read stateRead,
 ) (AttestPushReport, error) {
 	local, err := localStatements(d.Paths.AttestationsDir())
 	if err != nil {
@@ -299,6 +350,7 @@ func (d *Deps) attestationPushState(
 	}
 
 	report := AttestPushReport{Local: len(local), prefix: prefix}
+	bound := inst.Policy.RetainAttestationsRemote
 
 	// Which statements this machine has a signature for, read once. Asking
 	// the filesystem again per target would let two targets disagree about
@@ -310,8 +362,20 @@ func (d *Deps) attestationPushState(
 		signed[file] = hasSignature(file)
 	}
 
+	// Each at most once a reading, and only when a name needs it: the
+	// journal read whole (decision 3), the local statements in order.
+	journal := sync.OnceValues(func() (map[string]domain.AttestedOperation, error) {
+		return d.journalOperations(ctx)
+	})
+	order := sync.OnceValue(func() []filedStatement {
+		if read.ordered != nil {
+			return read.ordered
+		}
+		return oldestFirst(local, d.Paths.AttestationOrderFile(), read.write)
+	})
+
 	for _, cfg := range inst.Backup.Targets {
-		status := AttestTargetStatus{URL: cfg.URL, missing: map[string]bool{}}
+		status := AttestTargetStatus{URL: cfg.URL, missing: map[string]bool{}, retired: map[string]bool{}}
 
 		target, err := d.resolveTarget(ctx, cfg)
 		if err != nil {
@@ -338,14 +402,8 @@ func (d *Deps) attestationPushState(
 		if err != nil {
 			status.Error = domain.AsError(err).Message
 			if cfg.PrefixOnly {
-				// Named as a policy writes it: an s3:// target's path
-				// below the bucket comes first.
-				line := prefix
-				if _, under := target.Bucket(); target.Scheme == "s3" && under != "" {
-					line = path.Join(under, prefix)
-				}
-				status.hint = fmt.Sprintf("run `morzer attest push` once it is reachable; if its "+
-					"credential is limited to this installation's prefixes, let it list %s as well", line)
+				status.hint = "run `morzer attest push` once it is reachable; if its credential is " +
+					"limited to this installation's prefixes, let it list " + policyLine(target, prefix) + " as well"
 			}
 			report.Targets = append(report.Targets, status)
 			continue
@@ -376,16 +434,230 @@ func (d *Deps) attestationPushState(
 			// only by the name of a statement this machine holds,
 			// decision 3's local half, which proves it this
 			// installation's; on a prefix-only target none is listed.
-			name := filepath.Base(file)
 			whole := func(key string) bool { return there[key] && (!signed[file] || there[key+minisigExt]) }
 			if !whole(objectKeyFor(prefix, file)) && !whole(objectKeyFor(domain.AttestationsPrefix, file)) {
-				status.missing[name] = true
-				status.Missing++
+				status.missing[filepath.Base(file)] = true
 			}
 		}
+
+		if bound > 0 || read.counts {
+			held, err := ownStatements(keys, prefix, cfg.PrefixOnly, local, journal)
+			if err != nil {
+				return AttestPushReport{}, err
+			}
+			status.held = len(held)
+			for _, h := range held {
+				if h.flat {
+					status.flat++
+				}
+			}
+			var older []string
+			if bound > 0 {
+				if older, err = outsideWindow(local, held, bound, order, journal); err != nil {
+					return AttestPushReport{}, err
+				}
+			}
+			for _, name := range older {
+				if status.missing[name] {
+					delete(status.missing, name)
+					status.retired[name] = true
+				}
+				if h := held[name]; h != nil {
+					status.prune = append(status.prune, removalOrder(name, h.keys))
+				}
+			}
+		}
+		status.Missing, status.Retired = len(status.missing), len(status.retired)
 		report.Targets = append(report.Targets, status)
 	}
 	return report, nil
+}
+
+// policyLine is key as a policy for target names it: an s3:// target's path
+// below the bucket comes first.
+func policyLine(target ports.TargetRef, key string) string {
+	if _, under := target.Bucket(); target.Scheme == "s3" && under != "" {
+		return path.Join(under, key)
+	}
+	return key
+}
+
+// heldStatement is one of this installation's statements on a target: every
+// key of it the listing holds, its document and its companions, in both
+// layouts.
+type heldStatement struct {
+	keys []string
+	flat bool
+}
+
+// ownStatements filters a listing to this installation's statements, by name
+// (RFC 0082 §5.2, decision 2): keys exactly one level below its prefix, and, on
+// a target not marked prefix-only, keys exactly one level below attestations/
+// whose statement the local directory or the journal names. Nothing else is
+// counted or removed. The names are compared and otherwise ignored
+// (decision 22).
+func ownStatements(
+	keys []string, prefix string, prefixOnly bool, local []string,
+	journal func() (map[string]domain.AttestedOperation, error),
+) (map[string]*heldStatement, error) {
+	named := make(map[string]bool, len(local))
+	for _, file := range local {
+		named[filepath.Base(file)] = true
+	}
+	held := map[string]*heldStatement{}
+	add := func(name, key string, flat bool) {
+		h := held[name]
+		if h == nil {
+			h = &heldStatement{}
+			held[name] = h
+		}
+		h.keys = append(h.keys, key)
+		h.flat = h.flat || flat
+	}
+	// Flat keys only the journal can prove this installation's.
+	unnamed := map[string][]string{}
+	for _, key := range keys {
+		rest, ok := strings.CutPrefix(key, prefix+"/")
+		flat := !ok
+		if flat && !prefixOnly {
+			rest, ok = strings.CutPrefix(key, domain.AttestationsPrefix+"/")
+		}
+		if !ok || strings.Contains(rest, "/") {
+			continue
+		}
+		name, ok := statementName(rest)
+		switch {
+		case !ok:
+		case flat && !named[name]:
+			unnamed[name] = append(unnamed[name], key)
+		default:
+			add(name, key, flat)
+		}
+	}
+	if len(unnamed) == 0 {
+		return held, nil
+	}
+	ops, err := journal()
+	if err != nil {
+		return nil, err
+	}
+	for name, keys := range unnamed {
+		if _, ok := ops[strings.TrimSuffix(name, ".json")]; ok {
+			for _, key := range keys {
+				add(name, key, true)
+			}
+		}
+	}
+	return held, nil
+}
+
+// statementName is the statement a listed name belongs to: the name up to its
+// first ".json" that ends it or is followed by a dot, so "op_X.json.minisig"
+// and "op_X.json.sigs" are companions of "op_X.json" (decision 22, as built).
+// Any other name is neither, and is left alone.
+func statementName(name string) (string, bool) {
+	for i := 0; ; {
+		j := strings.Index(name[i:], ".json")
+		if j < 0 {
+			return "", false
+		}
+		end := i + j + len(".json")
+		if end == len(name) || name[end] == '.' {
+			return name[:end], true
+		}
+		i = end
+	}
+}
+
+// outsideWindow names, oldest first, the statements the machine knows of for a
+// target that are older than its expected set: the newest bound of them, the
+// newest that succeeded, and everything newer than the oldest of those (RFC
+// 0082 §5.5 and §5.6). Known are the local statements and those the target
+// holds, once each; one it no longer holds takes its start and outcome from the
+// journal, and one the journal does not hold sorts oldest (decision 7).
+func outsideWindow(
+	local []string, held map[string]*heldStatement, bound int,
+	order func() []filedStatement, journal func() (map[string]domain.AttestedOperation, error),
+) ([]string, error) {
+	isLocal := make(map[string]bool, len(local))
+	for _, file := range local {
+		isLocal[filepath.Base(file)] = true
+	}
+	var gone []string
+	for name := range held {
+		if !isLocal[name] {
+			gone = append(gone, name)
+		}
+	}
+	// Needed whenever there is such a name, so an unreadable journal fails
+	// the reading whether or not the window would have moved (decision 27,
+	// as built).
+	var ops map[string]domain.AttestedOperation
+	if len(gone) > 0 {
+		var err error
+		if ops, err = journal(); err != nil {
+			return nil, err
+		}
+	}
+	if len(local)+len(gone) <= bound {
+		return nil, nil
+	}
+
+	known := slices.Clone(order())
+	for _, name := range gone {
+		op, ok := ops[strings.TrimSuffix(name, ".json")]
+		s := filedStatement{file: name, read: ok}
+		s.stmt.Predicate.Operation = op
+		known = append(known, s)
+	}
+	// By name first, so those nobody can place sort oldest in name order.
+	slices.SortFunc(known, func(a, b filedStatement) int {
+		return strings.Compare(filepath.Base(a.file), filepath.Base(b.file))
+	})
+	slices.SortStableFunc(known, olderFirst)
+
+	from := len(known) - bound
+	for i := len(known) - 1; i >= 0; i-- {
+		if succeeded(known[i]) {
+			from = min(from, i)
+			break
+		}
+	}
+	names := make([]string, from)
+	for i, s := range known[:from] {
+		names[i] = filepath.Base(s.file)
+	}
+	return names, nil
+}
+
+// removalOrder is the keys of one statement in the order the prune deletes
+// them: every companion, then the document, in both layouts (decision 10).
+func removalOrder(name string, keys []string) []string {
+	out := slices.Clone(keys)
+	sort.Strings(out)
+	document := func(key string) int {
+		if path.Base(key) == name {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(out, func(a, b string) int { return document(a) - document(b) })
+	return out
+}
+
+// journalOperations is every operation the journal holds, by id, read whole: a
+// Limit would make the oldest statements on a target look like somebody else's
+// (RFC 0082 decisions 3 and 25).
+func (d *Deps) journalOperations(ctx context.Context) (map[string]domain.AttestedOperation, error) {
+	recs, err := d.State.Operations(ctx, ports.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	ops := make(map[string]domain.AttestedOperation, len(recs))
+	for _, rec := range recs {
+		ops[rec.ID] = domain.AttestedOperation{ID: rec.ID, Started: rec.StartedAt, Outcome: string(rec.Status)}
+	}
+	return ops, nil
 }
 
 // localStatements lists the statements on this machine, oldest name first.
@@ -413,12 +685,31 @@ func localStatements(dir string) ([]string, error) {
 	return out, nil
 }
 
-// pushSummary says what happened, in the tense it happened in.
+// pushSummary says what happened, in the tense it happened in, and how many
+// statements a bound left unsent.
 func pushSummary(r AttestPushReport, dry bool) string {
-	switch {
-	case r.Local == 0:
+	if r.Local == 0 {
 		return "there are no attestations on this machine to push"
+	}
+	summary := pushCount(r, dry)
+	switch n := r.Retired(); {
+	case n > 0 && dry:
+		summary += fmt.Sprintf("; would leave %d past retention.attestations_remote unsent", n)
+	case n > 0:
+		summary += fmt.Sprintf("; left %d past retention.attestations_remote unsent", n)
+	}
+	return summary
+}
 
+func pushCount(r AttestPushReport, dry bool) string {
+	// "Every one" is not true of a run that leaves retired statements
+	// behind.
+	already := fmt.Sprintf("every one of %d attestation(s) is already on %s",
+		r.Local, describeTargetCount(len(r.Targets)))
+	if r.Retired() > 0 {
+		already = "nothing to push to " + describeTargetCount(len(r.Targets))
+	}
+	switch {
 	// A target that did not answer contributes **nothing** to the missing
 	// count, because a listing that failed says nothing about what is
 	// there. So "every one is already pushed" must never be the answer when
@@ -440,13 +731,11 @@ func pushSummary(r AttestPushReport, dry bool) string {
 			"cannot tell what %s holds; %d attestation(s) on this machine",
 			unreachableTargets(r), r.Local)
 	case dry:
-		return fmt.Sprintf("every one of %d attestation(s) is already on %s",
-			r.Local, describeTargetCount(len(r.Targets)))
+		return already
 	}
 
 	if r.pushed == 0 && !r.Unreachable() {
-		return fmt.Sprintf("every one of %d attestation(s) is already on %s",
-			r.Local, describeTargetCount(len(r.Targets)))
+		return already
 	}
 	summary := fmt.Sprintf("pushed %d attestation(s) to %s",
 		r.pushed, describeTargetCount(len(r.Targets)))

@@ -270,6 +270,16 @@ func TestASchemaSixteenInstallationKeepsEveryAttestation(t *testing.T) {
 	assert.Zero(t, got.Policy.RetainAttestations)
 }
 
+// 28 -> 29 added `policy.retain_attestations_remote` (RFC 0082). A machine
+// written before it removes nothing from a target.
+func TestASchemaTwentyEightInstallationRemovesNothingFromATarget(t *testing.T) {
+	got, err := migrateInstallation(domain.Installation{SchemaVersion: 28})
+	require.NoError(t, err)
+	assert.Equal(t, domain.InstallationSchemaVersion, got.SchemaVersion)
+	assert.Greater(t, got.SchemaVersion, 28, "an older manager would drop the bound on its next write")
+	assert.Zero(t, got.Policy.RetainAttestationsRemote)
+}
+
 // 17 -> 18 replaced `profile` with `profiles` (RFC 0053 decision 2), the first
 // migration that converts a value: a profile becomes a one-element selection,
 // and none stays none.

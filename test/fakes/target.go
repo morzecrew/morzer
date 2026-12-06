@@ -44,6 +44,12 @@ type BackupTarget struct {
 	// separates "the backup is safe" from "the disk is tidy".
 	FailRemoveWith error
 
+	// FailDeleteWith fails only DeleteObject, which is how the suite
+	// arranges a store that takes statements and refuses to remove one
+	// (RFC 0082 decision 12). Every request is still logged in deletes.
+	FailDeleteWith error
+	deletes        []string
+
 	// ListablePrefixes, when set, refuses a listing whose prefix matches
 	// none of them, as a credential limited to one installation's prefixes
 	// does (RFC 0062, RFC 0082). Each is an `s3:prefix` pattern: a listing
@@ -161,10 +167,24 @@ func (t *BackupTarget) GetObject(ctx context.Context, ref ports.TargetRef, key s
 }
 
 func (t *BackupTarget) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
+	t.mu.Lock()
+	t.deletes = append(t.deletes, key)
+	t.mu.Unlock()
 	if t.FailWith != nil {
 		return t.FailWith
 	}
+	if t.FailDeleteWith != nil {
+		return t.FailDeleteWith
+	}
 	return blob.DeleteObject(ctx, t.store(ctx, ref), key)
+}
+
+// Deletes are the keys DeleteObject was asked for, refused ones included, in
+// the order it was asked.
+func (t *BackupTarget) Deletes() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.deletes)
 }
 
 // PutObjects writes and deletes in order, as an object store does.

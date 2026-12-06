@@ -148,7 +148,11 @@ import (
 // every field added to the state has been. An older manager would drop it on
 // its next write, and the row would be written in the newest fleet schema until
 // the authority's next document.
-const InstallationSchemaVersion = 28
+// Bumped to 29 for `policy.retain_attestations_remote` (RFC 0082 decision 6),
+// for the write path, as every field added to the state has been. An older
+// manager's `config set` would drop it, and the targets would keep every
+// statement again.
+const InstallationSchemaVersion = 29
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -862,6 +866,11 @@ type Policy struct {
 	// keeps. Zero keeps them all, as before it existed (RFC 0049).
 	RetainAttestations int `yaml:"retain_attestations" json:"retain_attestations,omitempty"`
 
+	// RetainAttestationsRemote is how many of its newest statements this
+	// installation keeps on each backup target. Zero removes nothing from
+	// any target, as before it existed (RFC 0082 decision 6).
+	RetainAttestationsRemote int `yaml:"retain_attestations_remote" json:"retain_attestations_remote,omitempty"`
+
 	// SkipBackupBeforeUpdate turns off the pre-update backup for every
 	// update on this installation.
 	//
@@ -1501,6 +1510,9 @@ func (i Installation) Validate() error {
 	}
 	if i.Policy.RetainAttestations < 0 {
 		v.add("policy.retain_attestations", "must not be negative")
+	}
+	if i.Policy.RetainAttestationsRemote < 0 {
+		v.add("policy.retain_attestations_remote", "must not be negative")
 	}
 	if d := i.Update.RandomizedDelay; d != nil {
 		if err := ValidateUpdateRandomizedDelay(*d); err != nil {

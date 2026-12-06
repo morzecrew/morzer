@@ -243,7 +243,8 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 			assert.Subset(t, report.NotRun, []string{
 				"release.update-available", "manager.version",
 				"backup.target-reachable", "backup.target-freshness",
-				"backup.attestations-pushed", "network.sync_repository",
+				"backup.attestations-pushed", "backup.attestations-retained",
+				"network.sync_repository",
 				"runtime.file-sharing",
 			})
 		}

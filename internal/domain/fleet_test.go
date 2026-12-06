@@ -118,6 +118,27 @@ func TestARowDoesNotAliasItsInputs(t *testing.T) {
 	assert.Equal(t, 2, *row.Health.Running)
 }
 
+// The attestation bounds are copied with the block (RFC 0082 decision 14): a
+// caller editing its counts does not edit a row built from them, and a row read
+// back does not share them with the row it came from.
+func TestTheAttestationBoundsAreACopy(t *testing.T) {
+	kept := 500
+	in := &domain.FleetBackup{Attestations: &domain.FleetAttestations{Kept: &kept}}
+	row := domain.NewFleetRow(domain.FleetRowInputs{
+		Installation: fleetInstallation(), PublishedAt: at("2026-08-13T10:00:00Z"), Backup: in,
+	})
+	read := row.Bounded()
+
+	kept = 1
+	in.Attestations.KeptRemote = &kept
+	require.NotNil(t, row.Backup.Attestations)
+	assert.Equal(t, 500, *row.Backup.Attestations.Kept, "the row shares a count with what built it")
+	assert.Nil(t, row.Backup.Attestations.KeptRemote, "the row shares the object with what built it")
+
+	*row.Backup.Attestations.Kept = 2
+	assert.Equal(t, 500, *read.Backup.Attestations.Kept, "a row read back shares the bounds with the row it came from")
+}
+
 // Free text is bounded, because a row travels to a shared bucket.
 //
 // The text is the manager's own today. That is exactly the argument for

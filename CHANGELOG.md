@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Installation state moves to schema 29, so a 0.23 manager refuses a machine
+this release has run on, and the fleet row moves to schema 8, which a machine
+whose authority reads 7 does not write.
+
+### Added
+
+- **A bound on the attestations each backup target keeps.**
+  `config set retention.attestations_remote=<n>` keeps this installation's
+  newest `n` statements on each target, with the newest that succeeded and
+  everything newer; after each operation the rest leave every target the
+  machine could list, oldest first, each signature before its statement. On a
+  target not marked prefix-only that includes the statements an older manager
+  pushed directly below `attestations/`, where this machine's journal or
+  directory names them; nothing another installation pushed is touched. A
+  statement older than what a target keeps is not sent there again, and no
+  longer keeps `retention.attestations` from removing it here; `attest push`
+  says how many it left. The machine's example policy grants `s3:DeleteObject`
+  on the installation's attestation prefix for it. A target that refuses a
+  delete gets one warning per operation and the operation succeeds.
+  `doctor`'s new `backup.attestations-retained` says how many statements each
+  target holds and how many the next operation would remove. The first
+  operation after the bound is set removes everything past it at once, unless
+  the target refuses a delete: it then stops at that statement, and the next
+  operation starts again from the oldest. Unset, nothing is removed from a
+  target, as before.
+
+- **The fleet row reports both attestation bounds.** The `backup` block gains
+  `attestations`, with `kept` and `kept_remote`, each a count or `null` when
+  unset, so an authority can find the machines whose statements pile up. A
+  machine whose authority's documents say it reads schema 7 leaves it out.
+
 ### Fixed
 
 - A boot step with `on_failure: hold-services` keeps the services down when it

@@ -204,7 +204,7 @@ func TestTheIntervalBoundsAndTheFleetIntervalAreValidated(t *testing.T) {
 // and of the document only which fields it set and which it held to a bound:
 // never a value the authority sent (decision 21).
 func TestTheRowCarriesTheIntervalsInForceAndNeverWhatTheDocumentAsked(t *testing.T) {
-	assert.Equal(t, 7, domain.FleetSchemaVersion)
+	assert.GreaterOrEqual(t, domain.FleetSchemaVersion, 7, "the intervals are a schema 7 field")
 
 	inst := intervalsInstallation(domain.SyncIntervals{Interval: "7s", HintInterval: "45s", FleetInterval: "17m"})
 	inst.Sync.Hint = "_morzer.demo.example.com"
