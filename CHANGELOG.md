@@ -66,6 +66,14 @@ whose authority reads 7 does not write.
   `<PRODUCT>_IMAGE_` or `<PRODUCT>_PARAM_` variable there is now refused, as it
   is in a Compose file.
 
+### Security
+
+- A private age key given where a recipient belongs, to `config set
+  sync.recipient`, as `init`'s recovery recipient or as a recipient of `state
+  publish`, is refused with "that is an age private key, not a recipient",
+  and the error quotes none of it. It used to repeat the whole key to the
+  terminal and to any log that kept the error.
+
 ### Fixed
 
 - A `release build` or `release pack` refused by the checks after it writes
@@ -73,6 +81,12 @@ whose authority reads 7 does not write.
   or none, and with `--version` the manifest and `VERSION` it found. The tree
   used to keep the new list and the stamped version, so it looked built and
   `minisign` signed it without complaint. (#619)
+  
+- `fleet ls` and `state ls` no longer report a machine's facts as a row that
+  could not be read. The facts and their signature sit beside the row, and
+  every fleet with a machine that publishes facts reported a problem for each
+  one and exited non-zero; they are now left to `state facts`. A `facts.age`
+  anywhere else under `fleet/` is still reported.
 
 - A boot step with `on_failure: hold-services` keeps the services down when it
   fails at boot. The engine starts a service it restarts on its own, such as

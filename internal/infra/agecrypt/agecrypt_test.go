@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
+
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
@@ -280,4 +282,41 @@ type countingWriter struct{ n int64 }
 func (w *countingWriter) Write(p []byte) (int, error) {
 	w.n += int64(len(p))
 	return len(p), nil
+}
+
+// A private key pasted where a recipient belongs is refused without quoting
+// any of it: its first characters say what it is, and its last six are a
+// checksum computed from the key, so neither belongs in an error that is
+// printed and logged.
+func TestARecipientRefusalQuotesNoPartOfAPrivateKey(t *testing.T) {
+	classic, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hybrid, err := age.GenerateHybridIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	validators := map[string]func(string) error{
+		"agecrypt": agecrypt.ValidateRecipient,
+		"sopsage":  sopsage.ValidateRecipient,
+	}
+	for _, key := range []string{classic.String(), hybrid.String(), " " + classic.String() + "\n"} {
+		for name, validate := range validators {
+			err := validate(key)
+			if err == nil {
+				t.Fatalf("%s accepted a private key as a recipient", name)
+			}
+			text := err.Error() + " " + domain.AsError(err).Hint
+			trimmed := strings.TrimSpace(key)
+			for _, part := range []string{trimmed[:12], trimmed[len(trimmed)-6:]} {
+				if strings.Contains(text, part) {
+					t.Errorf("%s quoted %q of a private key: %s", name, part, text)
+				}
+			}
+			if !strings.Contains(text, "private key") {
+				t.Errorf("%s did not say it was given a private key: %s", name, text)
+			}
+		}
+	}
 }
