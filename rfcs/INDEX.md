@@ -18,7 +18,7 @@ A list rather than a table, deliberately: the index table below is parsed, and a
 second table of the same shape is a second set of rows for the same numbers.
 
 **Being listed here is not the same as being scheduled.** Of the entries below,
-only **0076–0078**, **0080** and 0079's spikes have
+only **0076–0078**, **0080**'s P2 and 0079's spikes have
 work anybody can pick up: each is ruled, though not scheduled for a release.
 0071 waits for a release ready to
 declare its mark, and the rest of 0074 waits on RFC 0080's values
@@ -71,8 +71,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   come first, and RFC 0074's P5 follows its P3.
 - **[0080 — Values a release reads about its host and runtime, and files per platform](0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform.md).**
   📝 Proposed 2026-12-05 for #528 and ruled the same day, decisions 1–7 as
-  leaned. Not scheduled. P1, the values, can start, and RFC 0074's P2 waits
-  for it. P2, files per platform, needs nothing else.
+  leaned. P1, the values, shipped in #620. P2, files per platform, needs
+  nothing else and can start; it is not scheduled.
 
 **An RFC retires from this section the moment it is ✅ Complete or ❌ Rejected**,
 and its row in the index below carries it from then on. The file never moves and
