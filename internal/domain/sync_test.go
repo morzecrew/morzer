@@ -360,3 +360,28 @@ func TestARefusedGitBackupTargetIsNotQuoted(t *testing.T) {
 	assert.NotContains(t, err.Error(), "pw1a2b", "the refusal quoted a token")
 	assert.Contains(t, err.Error(), "never backups")
 }
+
+// Only the facts pair beside a row is the machine's own: a facts.age
+// anywhere else under fleet/ is somebody else's object, which `fleet ls`
+// reports.
+func TestIsFactsKeyNamesOnlyThePairBesideARow(t *testing.T) {
+	doc, sig, err := domain.FactsKeys("demo", "inst_01M72B61SSWFT54B6KTJC26YD0")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name string
+		key  string
+		want bool
+	}{
+		{"the facts beside a row", doc, true},
+		{"their signature", sig, true},
+		{"the row itself", "fleet/demo/inst_01M72B61SSWFT54B6KTJC26YD0/status.json", false},
+		{"facts one level up", "fleet/demo/facts.age", false},
+		{"facts one level down", "fleet/demo/inst_01M72B61SSWFT54B6KTJC26YD0/x/facts.age", false},
+		{"facts outside fleet/", "attestations/demo/facts.age", false},
+		{"a name ending in facts.age", "fleet/demo/inst_01M72B61SSWFT54B6KTJC26YD0/oldfacts.age", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, domain.IsFactsKey(tc.key))
+		})
+	}
+}
