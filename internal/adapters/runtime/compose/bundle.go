@@ -255,9 +255,9 @@ func envFileEntries(v any, file string, dir *os.Root, variables map[string]bool)
 // `export`, ends at `=` or `:`, or at a newline as a bare NAME. A quoted value
 // may span lines, a backslash escaping the next character, and the line goes
 // on after it as the next statement. An unquoted one ends at the line, or at a
-// space and a `#`. A single-quoted value is literal, and inside a
-// double-quoted one `\$` is a literal dollar, written `$$` as
-// collectVariables reads one.
+// space and a `#`. A single-quoted value is literal. Inside a double-quoted
+// one `\$` is a literal dollar, written `$$` as collectVariables reads one,
+// and another escape keeps its backslash, so it joins no `$` to a name.
 func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok bool) {
 	if p == "" || strings.Contains(p, "$") || path.IsAbs(p) {
 		return nil, nil, false
@@ -306,11 +306,9 @@ func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok boo
 			for ; i < len(value) && value[i] != value[0]; i++ {
 				if value[i] == '\\' && i+1 < len(value) {
 					i++
-					switch value[i] {
-					case value[0]:
-					case '$':
+					if value[i] == '$' {
 						text.WriteByte('$')
-					default:
+					} else {
 						text.WriteByte('\\')
 					}
 				}

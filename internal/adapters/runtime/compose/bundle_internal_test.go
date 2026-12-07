@@ -437,6 +437,31 @@ func TestAStaticEnvFileValueIsReadAsComposeReadsIt(t *testing.T) {
 			read: true, names: []string{"A"},
 		},
 		{
+			name: "a bare name ends at its line",
+			env:  "BARE\nV=${DEMO_PLATFORM}\n", compose: "V: darwin",
+			read: true, names: []string{"BARE", "V"}, variables: platform,
+		},
+		{
+			name: "an empty value ends at its line",
+			env:  "E=\nV=${DEMO_PLATFORM}\n", compose: `E: "", V: darwin`,
+			read: true, names: []string{"E", "V"}, variables: platform,
+		},
+		{
+			name: "an empty value can end the file",
+			env:  "V=", compose: `V: ""`,
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a name may hold dots, dashes and brackets",
+			env:  "a.b-c[0]=${DEMO_PLATFORM}\n", compose: "a.b-c[0]: darwin",
+			read: true, names: []string{"a.b-c[0]"}, variables: platform,
+		},
+		{
+			name:    "a backslash ending the file inside quotes is refused",
+			env:     `V="a\`,
+			compose: `refused: line 1: unterminated quoted value "a\`,
+		},
+		{
 			name: "the empty name's value is interpolated",
 			env:  "=${DEMO_PLATFORM}\n", compose: `"": darwin`,
 			read: true, variables: platform,
