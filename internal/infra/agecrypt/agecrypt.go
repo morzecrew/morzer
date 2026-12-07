@@ -142,12 +142,29 @@ func ValidateRecipient(key string) error {
 }
 
 func parseRecipient(key string) (age.Recipient, error) {
+	if isIdentity(key) {
+		return nil, privateKeyError()
+	}
 	r, err := age.ParseX25519Recipient(strings.TrimSpace(key))
 	if err != nil {
 		return nil, domain.SecretsError(err, "%q is not a valid age recipient", short(key)).
 			WithHint("age public keys start with `age1` and are 62 characters long")
 	}
 	return r, nil
+}
+
+// isIdentity reports whether key is an age private key, or a plugin's
+// identity, pasted where a recipient belongs. Refused before age parses it:
+// age's error quotes the whole input, and even a shortened quote keeps the
+// last six characters, a checksum computed from the key.
+func isIdentity(key string) bool {
+	upper := strings.ToUpper(strings.TrimSpace(key))
+	return strings.HasPrefix(upper, "AGE-SECRET-KEY-") || strings.HasPrefix(upper, "AGE-PLUGIN-")
+}
+
+func privateKeyError() error {
+	return domain.SecretsError(nil, "that is an age private key, not a recipient").
+		WithHint("give its public half, which starts with `age1`: `age-keygen -y <file>` prints it")
 }
 
 // short abbreviates a key for a message that already says enough.

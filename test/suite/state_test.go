@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -395,4 +397,42 @@ func TestTheIntervalsAreNotSentToAManagerThatCannotReadThem(t *testing.T) {
 	assert.Contains(t, domain.AsError(err).Message, "schema 6")
 	_, err = a.statePublish(t, a.publishOpts("parameters:\n  log_level: debug\n"))
 	require.NoError(t, err)
+}
+
+// A private key given where a recipient belongs is refused as a usage error,
+// and the error quotes none of it.
+func TestStatePublishQuotesNoPartOfAPrivateKeyGivenAsARecipient(t *testing.T) {
+	a := newAuthorityRig(t)
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	opts := a.publishOpts("parameters:\n  log_level: debug\n")
+	opts.Recipients = []string{identity.String()}
+
+	_, err = a.statePublish(t, opts)
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err))
+	key := identity.String()
+	text := err.Error() + " " + domain.AsError(err).Hint
+	for _, part := range []string{key[:12], key[len(key)-6:]} {
+		assert.NotContains(t, text, part)
+	}
+	assert.Contains(t, text, "private key")
+}
+
+// The same for `config set sync.recipient`: a private key pasted as the
+// authority's recipient is refused as a usage error that quotes none of it.
+func TestSyncRecipientQuotesNoPartOfAPrivateKey(t *testing.T) {
+	a := newAuthorityRig(t)
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	key := identity.String()
+
+	err = setSettings(t, a.h, map[string]string{"sync.recipient": key})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err))
+	text := err.Error() + " " + domain.AsError(err).Hint
+	for _, part := range []string{key[:12], key[len(key)-6:]} {
+		assert.NotContains(t, text, part)
+	}
+	assert.Contains(t, text, "private key")
 }

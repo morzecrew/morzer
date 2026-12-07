@@ -750,8 +750,22 @@ func FactsKeys(product, installationID string) (doc, sig string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	doc = strings.TrimSuffix(row, FleetFileName) + "facts.age"
+	doc = strings.TrimSuffix(row, FleetFileName) + FactsFileName
 	return doc, doc + ".minisig", nil
+}
+
+// FactsFileName is the facts document's name, beside the fleet row.
+const FactsFileName = "facts.age"
+
+// IsFactsKey reports whether key is the facts document beside an
+// installation's fleet row, or its signature.
+func IsFactsKey(key string) bool {
+	dir, ok := strings.CutSuffix(strings.TrimSuffix(key, ".minisig"), FactsFileName)
+	if !ok {
+		return false
+	}
+	_, _, err := ParseFleetKey(dir + FleetFileName)
+	return err == nil
 }
 
 // FactsComment is the facts signature's trusted comment, which names the

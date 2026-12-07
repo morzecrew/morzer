@@ -158,7 +158,7 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	}
 	for _, r := range opts.Recipients {
 		if err := agecrypt.ValidateRecipient(r); err != nil {
-			return report, domain.Usage("%q is not an age recipient", r)
+			return report, recipientUsage(err)
 		}
 	}
 
@@ -742,4 +742,12 @@ func (d *Deps) readFacts(
 			WithHint("they are the ones its row names, and their signature is not the machine's for this installation")
 	}
 	return row, sealed, false, nil
+}
+
+// recipientUsage turns a recipient the validator refused into a usage error,
+// in the validator's own words: they never quote a private key, and the
+// operator's input may be one.
+func recipientUsage(err error) error {
+	refused := domain.AsError(err)
+	return domain.Usage("%s", refused.Message).WithHint("%s", refused.Hint)
 }
