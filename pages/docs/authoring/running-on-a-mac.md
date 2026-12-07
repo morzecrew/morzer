@@ -58,6 +58,25 @@ runtimes:
 
 A Mac then refuses `--profile tun`, and runs the release without it.
 
+A service that is only part of the release on Linux, rather than a topology an
+operator picks, belongs in a file of its own that names the platform. A kill
+switch that drops traffic when a tunnel goes down has no tunnel to guard on a
+Mac:
+
+```yaml
+runtimes:
+  compose:
+    files:
+      - compose/compose.yaml
+      - {file: compose/killswitch.yaml, platforms: [linux]}
+```
+
+A Mac leaves that file out, so it never starts the container, and removes the
+container on an installation moved there from Linux. A `configuration` entry
+takes `platforms` the same way, and two entries may write one file, one for
+each platform. Either needs `compatibility.min_manager_version` of at least
+`0.24.0`. See [files for some platforms](../reference/manifest.md#files-for-some-platforms).
+
 ## Write hooks for both hosts
 
 Hooks run on the host, as root. On a Mac that host has macOS's tools, not

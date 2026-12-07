@@ -130,6 +130,13 @@ VPN or TUN profile on a Mac would route the VM and look like success, so a
 release marks such a profile Linux-only, and it is refused on a Mac. No
 installation routes a Mac's own traffic.
 
+A file can be Linux-only too, and that differs from a profile. A profile
+narrowed to Linux is a choice a Mac refuses: the operator asked for a topology
+the Mac cannot run. A file restricted to Linux is left out on a Mac without
+asking anyone, and the release runs there without what it defines. The first
+is for what an operator selects, the second for what the release always runs
+where it can.
+
 ## Bundled images go through a relay
 
 A release whose images travel in the bundle loads them on a Mac as it does on

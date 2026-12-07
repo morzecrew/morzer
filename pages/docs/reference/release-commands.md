@@ -144,6 +144,13 @@ for that bundle. The variables checked include those of a service another
 `extends`, and those a static env file's values interpolate, unless its entry
 says `format: raw`.
 
+A release with [files for some platforms](manifest.md#files-for-some-platforms)
+has its files read once for each platform it runs on that the runtime runs on,
+each profile's files joined, so `quadlet` is not read for `darwin`. Each
+problem names the platforms it was found on, such as `linux: …`, and one found
+on several is one line. Where every platform has the same files, they are read
+once, and a problem names no platform.
+
 A runtime file reading `${<PRODUCT>_PLATFORM}` or
 `${<PRODUCT>_ARCHITECTURE}` needs `compatibility.min_manager_version` of at
 least `0.24.0`, since an older manager sets neither. `verify`, `build`, `pack`,
@@ -208,6 +215,9 @@ paths stay this machine's layout. A failure names where it happened, such as
 `configuration[0].template (compose darwin/arm64): …`. A template failing the
 same way in several places is one line naming each. When nothing is left to
 render, the check fails rather than passing on templates it never rendered.
+A `configuration` entry naming its platforms renders only on those, and one no
+manager runs on where it names, `[darwin]` in a release declaring only `amd64`
+say, fails the same way.
 
 **The values are invented.** A template that branches on them
 (`{{- if .Domains }}`) exercises only the branch they choose, so a clean render
