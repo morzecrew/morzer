@@ -296,7 +296,7 @@ func newInitCommand(app *App) *cobra.Command {
 	f.StringVar(&backupSchedule, "backup-schedule", "", "systemd OnCalendar expression for scheduled backups")
 	f.BoolVar(&generate, "generate-secrets", true, "generate every secret the release declares a generator for")
 	f.StringArrayVar(&signingKeys, "signing-key", nil,
-		"public key a release signature must verify against, minisign's line or mldsa65:<base64>; "+
+		"public key a release signature must verify against, minisign's line, mldsa65:<base64> or mldsa87:<base64>; "+
 			"repeat for several, and a required signature needs a minisign one. "+
 			"Without one, init trusts the key the release ships. On a repair it is checked "+
 			"beside the installation's keys and not recorded, and requires a signature only "+
