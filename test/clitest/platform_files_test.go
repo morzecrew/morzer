@@ -1,0 +1,63 @@
+package clitest_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/test/clitest"
+)
+
+// RFC 0080 P2 through `release verify`: a runtime file or a configuration
+// entry restricted to the platforms it is for.
+
+// madeForBothWithLinuxFile is the example bundle made for both platforms, at the
+// floor that reads a file's platforms, with a Compose file for Linux alone that
+// interpolates a parameter nothing declares.
+func madeForBothWithLinuxFile(t *testing.T) *clitest.Runner {
+	t.Helper()
+	r := clitest.New(t)
+	editBundle(t, r, "manifest.yaml", "requirements:\n", "requirements:\n  platforms: [linux, darwin]\n")
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.0.0"`,
+		`min_manager_version: "`+domain.PlatformFilesMinManagerVersion+`"`)
+	editBundle(t, r, "manifest.yaml", "      - compose/compose.yaml\n",
+		"      - compose/compose.yaml\n      - {file: compose/compose.linux.yaml, platforms: [linux]}\n")
+	require.NoError(t, os.WriteFile(filepath.Join(r.Bundle, "compose", "compose.linux.yaml"),
+		[]byte("services:\n  app:\n    labels:\n      tun: \"${DEMO_PARAM_TUN}\"\n"), 0o600))
+	return r
+}
+
+// Each platform's files are judged apart, a problem names the platforms it was
+// found on, one found on both is one line, and files every platform keeps are
+// read once and labelled as before (decision 18; logs/rfc-0080.md).
+func TestVerifyJudgesTheFilesOfEachPlatform(t *testing.T) {
+	r := madeForBothWithLinuxFile(t)
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains("- linux: DEMO_PARAM_TUN is interpolated, and no image or parameter in the manifest sets it").
+		NoOutputContains("darwin: DEMO_PARAM_TUN")
+
+	editBundle(t, r, "compose/compose.yaml", "    restart: unless-stopped\n",
+		"    restart: unless-stopped\n    labels: {both: \"${DEMO_PARAM_BOTH}\"}\n")
+	failed := r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains("- linux, darwin: DEMO_PARAM_BOTH is interpolated")
+	assert.Equal(t, 1, strings.Count(failed.Stdout+failed.Stderr, "DEMO_PARAM_BOTH is interpolated"))
+
+	editBundle(t, r, "manifest.yaml", "{file: compose/compose.linux.yaml, platforms: [linux]}", "compose/compose.linux.yaml")
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains("- DEMO_PARAM_TUN is interpolated", "- DEMO_PARAM_BOTH is interpolated")
+}
+
+// Quadlet runs on Linux alone, so a Quadlet file restricted to Linux leaves no
+// set on a Mac to judge, and its absence there refuses nothing
+// (logs/rfc-0080.md, the platforms runtime files are judged on).
+func TestVerifyJudgesARuntimeOnlyWhereItRuns(t *testing.T) {
+	r := onBothPlatforms(t)
+	editBundle(t, r, "manifest.yaml", "quadlet/demo-db.container]",
+		"{file: quadlet/demo-db.container, platforms: [linux]}]")
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+}
