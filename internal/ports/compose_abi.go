@@ -27,6 +27,11 @@ var ComposeVars = []string{
 	// Only when the installation has one, which is why the builder sets it
 	// conditionally and a Compose file should carry a `:-` fallback.
 	"DOMAIN",
+	// The host's, as a template reads them in `.Host` (RFC 0080). No
+	// RUNTIME: a Compose file is read by one runtime, so it would always say
+	// the same (decision 3).
+	"PLATFORM",
+	"ARCHITECTURE",
 }
 
 // ComposeVarPatterns are the families whose names come from the release

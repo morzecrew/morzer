@@ -576,6 +576,13 @@ func (d *Deps) platform() string {
 	return runtime.GOOS
 }
 
+// host is what a release is told about this machine: the platform the gates
+// compare it with, and the architecture this manager was built for (RFC 0080
+// decision 2).
+func (d *Deps) host() ports.HostInfo {
+	return ports.HostInfo{Platform: d.platform(), Architecture: runtime.GOARCH}
+}
+
 // replaceableByOthers says who other than root and uid could replace the file
 // at path, or "" when nobody could.
 func (d *Deps) replaceableByOthers(path string, uid int) (string, error) {
@@ -1126,6 +1133,9 @@ func (d *Deps) hookEnv(
 		ConfigFile:      d.Paths.ApplicationFile(),
 		DryRun:          dryRun,
 		LogLevel:        "info",
+		Platform:        d.host().Platform,
+		Architecture:    d.host().Architecture,
+		Runtime:         inst.RuntimeName(),
 		// Best effort: a hook environment is built on paths that do
 		// not fail, and a parameter that cannot resolve is already
 		// refused by the steps that matter -- render, apply, health.
@@ -1705,6 +1715,10 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		"RELEASE_DIR": rel.Root,
 		"VERSION":     rel.Version().String(),
 		"PROFILE":     strings.Join(profiles, ","),
+		// The host's, and not the runtime, which a file read by one runtime
+		// always knows (RFC 0080 decision 3).
+		"PLATFORM":     d.host().Platform,
+		"ARCHITECTURE": d.host().Architecture,
 	}
 	if len(inst.Domains) > 0 {
 		values["DOMAIN"] = inst.Domains[0]
@@ -1887,6 +1901,7 @@ func (d *Deps) templateData(
 		Secrets:    secretPaths,
 		Domains:    inst.Domains,
 		Parameters: params,
+		Host:       d.host(),
 	}, nil
 }
 

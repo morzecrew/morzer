@@ -38,6 +38,34 @@ whose authority reads 7 does not write.
   unset, so an authority can find the machines whose statements pile up. A
   machine whose authority's documents say it reads schema 7 leaves it out.
 
+- **Templates, runtime files and hooks can tell where they run.** A
+  configuration template reads `.Host.Platform` (`linux` or `darwin`),
+  `.Host.Architecture` (`amd64` or `arm64`) and `.Installation.Runtime`
+  (`compose` or `quadlet`). A Compose file or a Quadlet unit reads
+  `<PRODUCT>_PLATFORM` and `<PRODUCT>_ARCHITECTURE`. Hooks, backup and restore
+  hooks, preflight and command checks, and boot steps get those two and
+  `<PRODUCT>_RUNTIME`. A container gets none of them. A release reading any of
+  them declares `compatibility.min_manager_version: "0.24.0"`. Loading refuses
+  a template that reads `.Host` or `.Installation.Runtime` without it, wherever
+  in the template it is read. `release verify`, `build`, `pack`, `push` and
+  `archive` refuse a runtime file that reads either variable without it, and
+  warn about files they could not follow. A boot step's environment file gains
+  the three at its next rewrite.
+
+### Changed
+
+- `release verify --render-check` renders each template once for every
+  runtime, platform and architecture a manager runs the release on, with the
+  profiles that runtime deploys there. It skips `darwin/amd64` and `quadlet` on
+  `darwin`, and names in each failure where it happened. A release that leaves
+  nothing to render fails the check.
+
+- `release verify` and the commands that bless a bundle check the variables of
+  a service another `extends`, and those a static env file's values
+  interpolate, unless its entry says `format: raw`. An undeclared
+  `<PRODUCT>_IMAGE_` or `<PRODUCT>_PARAM_` variable there is now refused, as it
+  is in a Compose file.
+
 ### Fixed
 
 - A boot step with `on_failure: hold-services` keeps the services down when it

@@ -69,6 +69,39 @@ func TestRenderResolvesTheWholeContext(t *testing.T) {
 	}
 }
 
+// RFC 0080: a template can tell the platform and architecture it renders on,
+// and the runtime the installation runs on, whichever they are.
+func TestTheHostAndTheRuntimeRender(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin"} {
+		for _, arch := range []string{"amd64", "arm64"} {
+			for _, runtime := range []string{"compose", "quadlet", "launchd"} {
+				data := testData()
+				data.Host = ports.HostInfo{Platform: platform, Architecture: arch}
+				data.Installation.Runtime = runtime
+				out, err := render(t, "{{ .Host.Platform }}/{{ .Host.Architecture }}/{{ .Installation.Runtime }}", data)
+				if err != nil {
+					t.Fatalf("Render: %v", err)
+				}
+				if want := platform + "/" + arch + "/" + runtime; string(out) != want {
+					t.Errorf("rendered %q, want %q", out, want)
+				}
+			}
+		}
+	}
+
+	// An installation from before schema 9 records no runtime, and runs the
+	// one there was (decision 2).
+	data := testData()
+	data.Installation.Runtime = ""
+	out, err := render(t, "{{ .Installation.Runtime }}", data)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if string(out) != "compose" {
+		t.Errorf("an installation recording no runtime renders %q, want compose", out)
+	}
+}
+
 // TestAMissingFieldIsRefusedRatherThanRendered is why missingkey=error is set.
 // Without it a typo renders as "<no value>" and ships.
 func TestAMissingFieldIsRefusedRatherThanRendered(t *testing.T) {

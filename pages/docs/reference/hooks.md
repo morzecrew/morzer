@@ -50,6 +50,9 @@ is the release's name whatever the installation is called, so an installation
 | `<PRODUCT>_DRY_RUN` | `1` during a plan, `0` otherwise. |
 | `<PRODUCT>_RESULT_FD` | The descriptor to write the structured result to. Always `3`. |
 | `<PRODUCT>_BOOT_STAGE` | The stage a [boot step](#a-boot-step) runs at, `before-network` or `before-services`. Absent from every hook. |
+| `<PRODUCT>_PLATFORM` | The host's platform, `linux` or `darwin`, as a template's `.Host.Platform`. |
+| `<PRODUCT>_ARCHITECTURE` | The host's architecture, `amd64` or `arm64`, as a template's `.Host.Architecture`. |
+| `<PRODUCT>_RUNTIME` | The runtime the installation runs under, `compose` or `quadlet`, as a template's `.Installation.Runtime`. |
 
 `DRY_RUN` is **always present**, including as `0`. A hook that tested for the
 variable's existence rather than its value would otherwise mutate during a plan.
@@ -58,6 +61,11 @@ The domains are the installation's as they stand when the hook runs, so after
 [`config set installation.domains`](parameters.md#changing-the-domains) the next
 hook sees the new ones. Managers before 0.13.0 set none of the three: a release
 whose hooks need them declares `min_manager_version: "0.13.0"`.
+
+Managers before 0.24.0 set none of `PLATFORM`, `ARCHITECTURE` and `RUNTIME`.
+Nothing can check what a hook reads, so read them with a fallback,
+`${DEMO_PLATFORM:-linux}`, or declare `min_manager_version: "0.24.0"`
+([where the release runs](variables.md#where-the-release-runs)).
 
 ### On a Mac
 
@@ -149,6 +157,9 @@ Left out:
 - **Parameters, the domains and the runtime's variables.** A service receives
   parameters and the domain the way the release's Compose file passes them, as
   it does when it runs as part of the deployment.
+- **`PLATFORM`, `ARCHITECTURE` and `RUNTIME`.** On a Mac a container is a Linux
+  process in Docker Desktop's virtual machine, so the host's platform would be
+  the wrong answer inside it.
 
 The values are passed on the `docker compose run` command line, which other
 users on the machine can read. None of them is a secret.
@@ -202,7 +213,10 @@ parameter change. So it gets the table above with these differences:
   belongs in the release's services.
 - `RESULT_FD` is absent: systemd opens no descriptor 3, so a step that writes
   to it gets `EBADF`. Don't.
-- The runtime's variables, `COMPOSE_PROJECT` among them, are absent.
+- The variables the runtime supplies, `COMPOSE_PROJECT` among them, are
+  absent: they describe an engine that may not be up yet. `PLATFORM`,
+  `ARCHITECTURE` and `RUNTIME` are present, since they mean the same at boot.
+  A step's file gains them the next time it is rewritten.
 - `DRY_RUN` is always `0`.
 
 The exit status is the result: `0` succeeds, `2` succeeds as nothing to do,

@@ -74,6 +74,12 @@ func TestReadingATemplateFindsWhatItNamesAndNothingDeclares(t *testing.T) {
 			`{{ define "x" }}{{ .Anything }}{{ end }}{{ template "x" .Paths }}`, ""},
 		{"a variable other than $ is left alone",
 			`{{ $p := .Paths }}{{ $p.Anything }}`, ""},
+		// RFC 0080: the host is its platform and architecture, and nothing
+		// that identifies the machine (decision 8).
+		{"the host and the runtime",
+			`{{ .Host.Platform }} {{ .Host.Architecture }} {{ .Installation.Runtime }}`, ""},
+		{"a host field nothing has",
+			`{{ .Host.Hostname }}`, `.Host.Hostname: .Host has no field Hostname`},
 	}
 	rel, schema := syntheticRelease()
 	for _, tc := range cases {

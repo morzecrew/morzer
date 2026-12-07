@@ -6,7 +6,13 @@ import (
 	"testing"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
+
+// composeOnLinux is a pair every fixture here declares.
+var composeOnLinux = ports.RenderPair{
+	Runtime: "compose", Host: ports.HostInfo{Platform: "linux", Architecture: "amd64"},
+}
 
 func syntheticRelease() (domain.Release, domain.SecretSchema) {
 	rel := domain.Release{
@@ -52,7 +58,7 @@ func TestTheSyntheticContextFillsEveryFieldTheTemplateSees(t *testing.T) {
 	rel, schema := syntheticRelease()
 
 	var missing []string
-	walkView(reflect.ValueOf(newView(SyntheticData(rel, schema))), "", &missing)
+	walkView(reflect.ValueOf(newView(SyntheticData(rel, schema, composeOnLinux))), "", &missing)
 
 	for _, path := range missing {
 		t.Errorf("the synthetic context leaves %s empty, so `--render-check` "+
@@ -93,7 +99,7 @@ func walkView(v reflect.Value, path string, missing *[]string) {
 // all and the check would pass every bundle it was given.
 func TestTheSyntheticContextDoesNotInventTheBundlesOwnDeclarations(t *testing.T) {
 	rel, schema := syntheticRelease()
-	data := SyntheticData(rel, schema)
+	data := SyntheticData(rel, schema, composeOnLinux)
 
 	if _, ok := data.Secrets["db_password"]; !ok {
 		t.Error("the declared secret is missing from the synthetic context")
@@ -190,7 +196,7 @@ func TestARenderFailureNamesItsTemplateOnce(t *testing.T) {
 	rel := domain.Release{}
 	rel.Manifest.Metadata.Name = "demo"
 
-	err := CheckRender(rel, domain.SecretSchema{}, name,
+	err := CheckRender(rel, domain.SecretSchema{}, composeOnLinux, name,
 		[]byte("port: {{ .Parameters.nothing.at.all }}\n"))
 	if err == nil {
 		t.Fatal("a template referring to nothing rendered without complaint")
@@ -208,7 +214,7 @@ func TestARenderFailureNamesItsTemplateOnce(t *testing.T) {
 // CI otherwise never renders.
 func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 	rel, schema := syntheticRelease()
-	if got := SyntheticData(rel, schema).Profiles; !reflect.DeepEqual(got, []string{"embedded"}) {
+	if got := SyntheticData(rel, schema, composeOnLinux).Profiles; !reflect.DeepEqual(got, []string{"embedded"}) {
 		t.Errorf("with nothing combinable the synthetic selection is %v, want the first name", got)
 	}
 
@@ -218,7 +224,7 @@ func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 	decl.Combinable = []string{"xhttp-reality", "xdns"}
 	rel.Manifest.Runtimes["compose"] = decl
 
-	data := SyntheticData(rel, schema)
+	data := SyntheticData(rel, schema, composeOnLinux)
 	want := []string{"embedded", "xhttp-reality", "xdns"}
 	if !reflect.DeepEqual(data.Profiles, want) || !reflect.DeepEqual(data.Installation.Profiles, want) {
 		t.Errorf("the synthetic selection is %v, recorded %v; want %v in layering order",
@@ -229,7 +235,7 @@ func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 	// `.Profile` left in the bundle fails here rather than at an apply.
 	decl.Combinable = []string{"xdns"}
 	rel.Manifest.Runtimes["compose"] = decl
-	if got := SyntheticData(rel, schema).Profiles; !reflect.DeepEqual(got, []string{"embedded", "xdns"}) {
+	if got := SyntheticData(rel, schema, composeOnLinux).Profiles; !reflect.DeepEqual(got, []string{"embedded", "xdns"}) {
 		t.Errorf("with one combinable profile the synthetic selection is %v, want [embedded xdns]", got)
 	}
 
@@ -237,7 +243,40 @@ func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 	delete(decl.Profiles, "external-db")
 	delete(decl.Profiles, "xhttp-reality")
 	rel.Manifest.Runtimes["compose"] = decl
-	if got := SyntheticData(rel, schema).Profiles; !reflect.DeepEqual(got, []string{"xdns"}) {
+	if got := SyntheticData(rel, schema, composeOnLinux).Profiles; !reflect.DeepEqual(got, []string{"xdns"}) {
 		t.Errorf("with only combinable profiles the synthetic selection is %v, want [xdns]", got)
+	}
+}
+
+// Each pair renders with a selection its runtime deploys on its platform: that
+// runtime's own profiles, less those it narrows away from the platform
+// (logs/rfc-0080.md, the selection each pair renders with). Every runtime's
+// together rendered a darwin pair with a Linux-only profile, which no host
+// deploys, and a template asserting it never runs there failed the check.
+func TestEachPairSelectsWhatItsRuntimeRunsThere(t *testing.T) {
+	rel, schema := syntheticRelease()
+	decl := rel.Manifest.Runtimes["compose"]
+	decl.Profiles["tun"] = []string{"compose/tun.yaml"}
+	decl.Combinable = []string{"tun"}
+	decl.Platforms = map[string][]domain.Platform{"tun": {domain.PlatformLinux}}
+	rel.Manifest.Runtimes["compose"] = decl
+	rel.Manifest.Runtimes["quadlet"] = domain.RuntimeDecl{Files: []string{"quadlet/demo-app.container"}}
+
+	for _, tc := range []struct {
+		runtime, platform string
+		want              []string
+	}{
+		{"compose", "linux", []string{"embedded", "tun"}},
+		{"compose", "darwin", []string{"embedded"}},
+		{"quadlet", "linux", nil},
+	} {
+		pair := ports.RenderPair{Runtime: tc.runtime, Host: ports.HostInfo{Platform: tc.platform, Architecture: "arm64"}}
+		data := SyntheticData(rel, schema, pair)
+		if !reflect.DeepEqual(data.Profiles, tc.want) || !reflect.DeepEqual(data.Installation.Profiles, tc.want) {
+			t.Errorf("%s selects %v, recorded %v; want %v", pair, data.Profiles, data.Installation.Profiles, tc.want)
+		}
+		if data.Installation.Runtime != tc.runtime || data.Host != pair.Host {
+			t.Errorf("%s renders as %q on %+v", pair, data.Installation.Runtime, data.Host)
+		}
 	}
 }

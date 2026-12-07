@@ -45,7 +45,7 @@ func TestARenderFailureSaysWhereAndWhatInTheTemplatesTerms(t *testing.T) {
 	}
 	rel, schema := syntheticRelease()
 	for _, tc := range cases {
-		err := CheckRender(rel, schema, "t", []byte(tc.body))
+		err := CheckRender(rel, schema, composeOnLinux, "t", []byte(tc.body))
 		if err == nil {
 			t.Fatalf("%s rendered", tc.body)
 		}

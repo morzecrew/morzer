@@ -181,3 +181,35 @@ func TestDerivedValueCallsReadsEveryTreeAndOnlyCalls(t *testing.T) {
 	assert.Equal(t, []string{"hash", "intRange"}, domain.DerivedValueCalls("t.tmpl", raw))
 	assert.Empty(t, domain.DerivedValueCalls("t.tmpl", []byte(`{{ join .Domains "," }}`)))
 }
+
+// RFC 0080 decision 20: the floor finds `.Host` and `.Installation.Runtime`
+// by the field's name at any dot, so one read after `with`, through a
+// variable or inside a define is found as surely as a plain chain.
+func TestPlatformValueFieldsFindsAFieldAtAnyDot(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"a plain chain", `{{ .Host.Platform }}`, []string{".Host"}},
+		{"the runtime", `{{ .Installation.Runtime }}`, []string{".Installation.Runtime"}},
+		{"after with", `{{ with .Installation }}{{ .Runtime }}{{ end }}`, []string{".Installation.Runtime"}},
+		{"through a variable", `{{ $i := .Installation }}{{ $i.Runtime }}`, []string{".Installation.Runtime"}},
+		{
+			"inside a define", `{{ define "x" }}{{ .Runtime }}{{ end }}{{ template "x" .Installation }}`,
+			[]string{".Installation.Runtime"},
+		},
+		{"inside a block", `{{ block "x" .Installation }}{{ .Runtime }}{{ end }}`, []string{".Installation.Runtime"}},
+		{"in parentheses", `{{ (.Installation).Runtime }}`, []string{".Installation.Runtime"}},
+		{"from the root in a range", `{{ range .Domains }}{{ $.Host.Architecture }}{{ end }}`, []string{".Host"}},
+		{
+			"both in one template", `{{ if eq .Host.Platform "darwin" }}{{ .Installation.Runtime }}{{ end }}`,
+			[]string{".Host", ".Installation.Runtime"},
+		},
+		{"a variable named Host is not the field, nor is text", `{{ $Host := 1 }}{{ $Host }} Host .Runtime`, nil},
+		{"another field", `{{ .Paths.Data }}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, domain.PlatformValueFields("t.tmpl", []byte(tc.body)))
+		})
+	}
+}

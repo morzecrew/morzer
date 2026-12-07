@@ -121,7 +121,7 @@ func checkArchivable(app *App, rel domain.Release) error {
 		return domain.ValidationError(err, "cannot read %s", sums)
 	}
 
-	if err := checkBundleIntegrity(rel, app.bundleRuntimes); err != nil {
+	if err := checkBundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err); err != nil {
 		return err
 	}
 

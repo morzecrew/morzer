@@ -1532,6 +1532,9 @@ func (e *Engine) hookEnv(phase ports.HookPhase, backupDir string, hook ports.Hoo
 		BackupDir:      backupDir,
 		SecretsDir:     e.paths.SecretsRenderDir(),
 		ConfigFile:     e.paths.ApplicationFile(),
+		Platform:       hook.Host.Platform,
+		Architecture:   hook.Host.Architecture,
+		Runtime:        e.installation.RuntimeName(),
 		Extra:          e.runtimeHookVars(),
 	}
 	if env.Extra == nil {

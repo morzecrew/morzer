@@ -1308,6 +1308,7 @@ func (d *Deps) backupHook(st *engine.State, rel domain.Release, inst domain.Inst
 		OperationType: st.OpType,
 		Parameters:    d.parametersOrEmpty(rel, inst),
 		LogLevel:      "info",
+		Host:          d.host(),
 	}
 }
 

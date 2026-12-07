@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -131,6 +132,22 @@ func TestApplyWritesAndEnablesTheStepUnitsAndTheirEnvironment(t *testing.T) {
 	modules, err := os.ReadFile(h.Paths.BootEnvFile("modules"))
 	require.NoError(t, err)
 	assert.Contains(t, string(modules), `DEMO_BOOT_STAGE="before-services"`)
+}
+
+// A step is told the host and the runtime as a hook is: each means the same at
+// boot (logs/rfc-0080.md, a boot step's environment).
+func TestABootStepIsToldTheHostAndTheRuntime(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	h.Deps.Platform = "linux"
+	applyBaseline(t, h)
+
+	env, err := os.ReadFile(h.Paths.BootEnvFile("modules"))
+	require.NoError(t, err)
+	for _, line := range []string{
+		`DEMO_PLATFORM="linux"`, `DEMO_ARCHITECTURE="` + runtime.GOARCH + `"`, `DEMO_RUNTIME="compose"`,
+	} {
+		assert.Contains(t, string(env), line+"\n")
+	}
 }
 
 // A profile turned off takes its step away, unit and environment file, and the

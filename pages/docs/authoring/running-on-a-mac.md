@@ -75,6 +75,33 @@ Linux's, and no `/proc` or `systemctl`.
   has checked. A hook that names `/usr/local/bin/docker` runs whatever that
   path holds, which root has not checked.
 
+## Branch on the platform
+
+What differs between the hosts can live in one release. A configuration
+template reads the platform as `.Host.Platform`:
+
+```gotemplate
+{{- if eq .Host.Platform "linux" }}
+tun_device: xray0
+{{- end }}
+```
+
+A hook reads it as `<PRODUCT>_PLATFORM`, with a fallback for a manager that
+does not set it:
+
+```sh
+if [ "${DEMO_PLATFORM:-linux}" = darwin ]; then
+  stat -f %z "$file"
+else
+  stat -c %s "$file"
+fi
+```
+
+A container is not told the platform: inside it, a Mac is Docker Desktop's
+Linux VM. A release reading `.Host` in a template, or `<PRODUCT>_PLATFORM` in a
+Compose file, needs `compatibility.min_manager_version` of at least `0.24.0`.
+See [where the release runs](../reference/variables.md#where-the-release-runs).
+
 ## Do not rely on `owner`
 
 On a Mac, a secret's `owner` is not enforced: every container that mounts a

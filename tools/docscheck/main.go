@@ -577,7 +577,27 @@ func collectYAMLFields(t reflect.Type, origin string, out map[string]string) {
 	}
 }
 
-// checkHookEnv asserts every variable the hook ABI defines is documented.
+// hooksPage and variablesPage are where the hook ABI and the Compose
+// interpolation ABI are documented, each in full: a name found on some other
+// page is not where an author of a hook or a Compose file looks
+// (logs/rfc-0080.md, the docs-check that §6 asks for).
+const (
+	hooksPage     = "reference/hooks.md"
+	variablesPage = "reference/variables.md"
+)
+
+// onPage is the page of pages at rel, or none.
+func onPage(pages []page, rel string) []page {
+	for _, p := range pages {
+		if p.Rel == rel {
+			return []page{p}
+		}
+	}
+	return nil
+}
+
+// checkHookEnv asserts every variable the hook ABI defines is documented on
+// the hooks page.
 //
 // The names come from the function that builds them, called with a populated
 // environment, so a variable added there without a doc entry fails here. Pages
@@ -585,6 +605,7 @@ func collectYAMLFields(t reflect.Type, origin string, out map[string]string) {
 // real prefix is the product's own name, so the suffix is what is matched.
 func checkHookEnv(rep *report, pages []page) {
 	rep.checks++
+	pages = onPage(pages, hooksPage)
 
 	version, _ := domain.ParseVersion("1.0.0")
 	vars := ports.HookEnvVars(ports.HookEnv{
@@ -604,6 +625,9 @@ func checkHookEnv(rep *report, pages []page) {
 		ConfigFile:      "config",
 		LogLevel:        "info",
 		BootStage:       domain.BootBeforeNetwork,
+		Platform:        "linux",
+		Architecture:    "amd64",
+		Runtime:         "runtime",
 	})
 
 	keys := make([]string, 0, len(vars))
@@ -620,7 +644,7 @@ func checkHookEnv(rep *report, pages []page) {
 }
 
 // checkRuntimeHookVars asserts every variable a *runtime* adds to the hook ABI
-// is documented.
+// is documented on the hooks page, as the core set is.
 //
 // The hook environment is no longer one list. A runtime supplies its own
 // variables through ports.HookVarSupplier -- `COMPOSE_PROJECT` is the first,
@@ -636,6 +660,7 @@ func checkHookEnv(rep *report, pages []page) {
 // anything.
 func checkRuntimeHookVars(rep *report, pages []page) {
 	rep.checks++
+	pages = onPage(pages, hooksPage)
 
 	suppliers := map[string]ports.HookVarSupplier{
 		compose.Name: compose.New(nil),
@@ -659,7 +684,7 @@ func checkRuntimeHookVars(rep *report, pages []page) {
 }
 
 // checkComposeVars asserts every variable a Compose file may interpolate is
-// documented.
+// documented on the variables page.
 //
 // The second of the three ABIs a bundle author writes against, and the one that
 // went undocumented longest: `<PRODUCT>_VERSION`, `_PROFILE` and `_DOMAIN`
@@ -671,6 +696,7 @@ func checkRuntimeHookVars(rep *report, pages []page) {
 // the builder actually emits.
 func checkComposeVars(rep *report, pages []page) {
 	rep.checks++
+	pages = onPage(pages, variablesPage)
 
 	for _, suffix := range ports.ComposeVars {
 		if !namedWithPrefix(pages, suffix) {

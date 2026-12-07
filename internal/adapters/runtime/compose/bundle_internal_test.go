@@ -243,3 +243,248 @@ func TestAStaticEnvFileIsReadAsComposeReadsIt(t *testing.T) {
 	require.Len(t, got.EnvFiles["app"], 1)
 	assert.Equal(t, []string{"A", "B", "C", "E", "PASSWORD"}, got.EnvFiles["app"][0].Names)
 }
+
+// TestReadBundleCollectsWhatAnExtendedServiceReads: Compose merges the
+// extended service into the one extending it, so what it interpolates reaches
+// the deployment, and the floor and the image and parameter check judge it.
+// The other services of a file only extended reach nothing (logs/rfc-0080.md,
+// what the reader collects from an extended service).
+func TestReadBundleCollectsWhatAnExtendedServiceReads(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o600))
+	}
+	write("compose/compose.yaml", "services:\n  app:\n    extends: {service: common, file: common.yaml}\n")
+	write("compose/common.yaml", "services:\n  common:\n    image: ${DEMO_IMAGE_COMMON}\n"+
+		"    labels: {platform: \"${DEMO_PLATFORM:-linux}\"}\n  other:\n    image: ${DEMO_IMAGE_OTHER}\n")
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose/compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"DEMO_IMAGE_COMMON", "DEMO_PLATFORM"}, got.Variables)
+}
+
+// TestReadBundleCollectsWhatAStaticEnvFileReads: Compose interpolates an env
+// file's values unless its entry says `format: raw`, so `X=${DEMO_PLATFORM}`
+// there reads the variable as a Compose file would (logs/rfc-0080.md,
+// variables read inside an env file).
+func TestReadBundleCollectsWhatAStaticEnvFileReads(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"), []byte(`services:
+  app:
+    image: x
+    env_file: [./read.env, {path: ./raw.env, format: raw}]
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "read.env"),
+		[]byte("# ${DEMO_COMMENTED}\nARCH=${DEMO_ARCHITECTURE}\nPRICE=$$5\nLITERAL='${DEMO_QUOTED}'\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "raw.env"), []byte("P=${DEMO_PLATFORM}\n"), 0o600))
+
+	got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"DEMO_ARCHITECTURE"}, got.Variables)
+}
+
+// TestAStaticEnvFileValueIsReadAsComposeReadsIt: each row is an env file run
+// through `docker compose config` on Compose 5.7.1 with DEMO_PLATFORM=darwin,
+// and compose is what it printed, `$$` being its literal dollar (#620). A
+// value Compose interpolates reads the variable, a literal one does not, and a
+// file Compose refuses is one verify cannot read.
+func TestAStaticEnvFileValueIsReadAsComposeReadsIt(t *testing.T) {
+	platform := []string{"DEMO_PLATFORM"}
+	for _, tc := range []struct {
+		name, env, compose string
+		read               bool
+		names, variables   []string
+	}{
+		{
+			name: "a dollar before an escaped backslash leaves the variable live",
+			env:  `V="$\\${DEMO_PLATFORM}"` + "\n", compose: `$$\darwin`,
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a double-quoted value goes on to the next line",
+			env:  "V=\"first\n${DEMO_PLATFORM} \"\n", compose: "first\ndarwin ",
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a single-quoted value goes on to the next line, and sets no name there",
+			env:  "V='first\nkey=${DEMO_PLATFORM}'\n", compose: "first\nkey=$${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a space and a hash start a comment",
+			env:  "V=ok # ${DEMO_PLATFORM}\n", compose: "ok",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a comment can follow a closing double quote",
+			env:  `V="ok" # ${DEMO_PLATFORM}` + "\n", compose: "ok",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a hash right after a closing double quote starts a comment",
+			env:  `V="ok"#${DEMO_PLATFORM}` + "\n", compose: "ok",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a hash with no space before it is part of the value",
+			env:  "V=ok#${DEMO_PLATFORM}\n", compose: "ok#darwin",
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a tab and a hash are part of the value",
+			env:  "V=ok\t# ${DEMO_PLATFORM}\n", compose: "ok\t# darwin",
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a hash first in the value is part of it",
+			env:  "V= # ${DEMO_PLATFORM}\n", compose: "# darwin",
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a hash inside double quotes is part of the value",
+			env:  `V="a # ${DEMO_PLATFORM}"` + "\n", compose: "a # darwin",
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a hash and a dollar inside single quotes are literal",
+			env:  `V='a # ${DEMO_PLATFORM}'` + "\n", compose: "a # $${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "an escaped double quote does not close the value",
+			env:  `V="a \" ${DEMO_PLATFORM}"` + "\n", compose: `a " darwin`,
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "an escaped single quote does not close a single-quoted value",
+			env:  `V='a\'${DEMO_PLATFORM}'` + "\n", compose: "a'$${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "an escaped backslash in double quotes leaves the dollar live",
+			env:  `V="\\${DEMO_PLATFORM}"` + "\n", compose: `\darwin`,
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a backslash escapes nothing unquoted",
+			env:  `V=\\${DEMO_PLATFORM}` + "\n", compose: `\\darwin`,
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a backslash before a dollar unquoted is a backslash",
+			env:  `V=\${DEMO_PLATFORM}` + "\n", compose: `\darwin`,
+			read: true, names: []string{"V"}, variables: platform,
+		},
+		{
+			name: "a backslash before a dollar in double quotes makes it literal",
+			env:  `V="\${DEMO_PLATFORM}"` + "\n", compose: "$${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "an escaped backslash then an escaped dollar is literal",
+			env:  `V="\\\${DEMO_PLATFORM}"` + "\n", compose: `\$${DEMO_PLATFORM}`,
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a backslash before a brace escapes nothing",
+			env:  `V="$\{DEMO_PLATFORM}"` + "\n", compose: `$$\{DEMO_PLATFORM}`,
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a doubled dollar unquoted is literal",
+			env:  "V=$${DEMO_PLATFORM}\n", compose: "$${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a doubled dollar in double quotes is literal",
+			env:  `V="$${DEMO_PLATFORM}"` + "\n", compose: "$${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a doubled dollar in single quotes is literal",
+			env:  `V='$${DEMO_PLATFORM}'` + "\n", compose: "$$$${DEMO_PLATFORM}",
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a statement after a closing quote is read",
+			env:  `V="a" B=${DEMO_PLATFORM}` + "\n", compose: "B: darwin, V: a",
+			read: true, names: []string{"B", "V"}, variables: platform,
+		},
+		{
+			name:    "other text after a closing quote is refused",
+			env:     `V="a"b${DEMO_PLATFORM}` + "\n",
+			compose: `refused: line 1: unexpected character "$" in variable name "b${DEMO_PLATFORM}"`,
+		},
+		{
+			name:    "an unterminated double quote is refused",
+			env:     "V=\"a ${DEMO_PLATFORM}\n",
+			compose: `refused: line 2: unterminated quoted value "a ${DEMO_PLATFORM}`,
+		},
+		{
+			name:    "an unterminated single quote is refused",
+			env:     "V='a ${DEMO_PLATFORM}\n",
+			compose: `refused: line 2: unterminated quoted value 'a ${DEMO_PLATFORM}`,
+		},
+		{
+			name:    "a space inside a name is refused",
+			env:     "A B=${DEMO_PLATFORM}\n",
+			compose: "refused: line 1: key cannot contain a space",
+		},
+		{
+			name: "a bare name at the end of the file is the value of the empty name",
+			env:  "A=1\nBARE", compose: `"": BARE, A: 1`,
+			read: true, names: []string{"A"},
+		},
+		{
+			name: "a bare name ends at its line",
+			env:  "BARE\nV=${DEMO_PLATFORM}\n", compose: "V: darwin",
+			read: true, names: []string{"BARE", "V"}, variables: platform,
+		},
+		{
+			name: "an empty value ends at its line",
+			env:  "E=\nV=${DEMO_PLATFORM}\n", compose: `E: "", V: darwin`,
+			read: true, names: []string{"E", "V"}, variables: platform,
+		},
+		{
+			name: "an empty value can end the file",
+			env:  "V=", compose: `V: ""`,
+			read: true, names: []string{"V"},
+		},
+		{
+			name: "a name may hold dots, dashes and brackets",
+			env:  "a.b-c[0]=${DEMO_PLATFORM}\n", compose: "a.b-c[0]: darwin",
+			read: true, names: []string{"a.b-c[0]"}, variables: platform,
+		},
+		{
+			name:    "a backslash ending the file inside quotes is refused",
+			env:     `V="a\`,
+			compose: `refused: line 1: unterminated quoted value "a\`,
+		},
+		{
+			name: "the empty name's value is interpolated",
+			env:  "=${DEMO_PLATFORM}\n", compose: `"": darwin`,
+			read: true, variables: platform,
+		},
+		{
+			name: "a CRLF line ending reads as a newline",
+			env:  "V=\"a ${DEMO_PLATFORM}\"\r\nNEXT=b\r\n", compose: "NEXT: b, V: a darwin",
+			read: true, names: []string{"NEXT", "V"}, variables: platform,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(root, "compose.yaml"),
+				[]byte("services:\n  app:\n    image: x\n    env_file: [./read.env]\n"), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "read.env"), []byte(tc.env), 0o600))
+
+			got, err := (&Runtime{}).ReadBundle("demo", root, []string{"compose.yaml"})
+			require.NoError(t, err)
+			require.Len(t, got.EnvFiles["app"], 1)
+			entry := got.EnvFiles["app"][0]
+			assert.Equal(t, tc.read, entry.Read, "Compose printed %s", tc.compose)
+			assert.Equal(t, tc.names, entry.Names, "Compose printed %s", tc.compose)
+			assert.Equal(t, tc.variables, got.Variables, "Compose printed %s", tc.compose)
+		})
+	}
+}

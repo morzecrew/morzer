@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -80,9 +81,9 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 		defer cancel()
 	}
 	// Intel Macs are not supported (RFC 0055 decision 12).
-	if platform := runtime.GOOS + "/" + runtime.GOARCH; platform != "linux/amd64" && platform != "linux/arm64" && platform != "darwin/arm64" {
+	if platform := runtime.GOOS + "/" + runtime.GOARCH; !slices.Contains(domain.ManagerBuilds, platform) {
 		return ManagerUpdate{}, domain.ValidationError(nil,
-			"no manager release is published for %s, only linux/amd64, linux/arm64 and darwin/arm64", platform)
+			"no manager release is published for %s, only %s", platform, domain.JoinAnd(domain.ManagerBuilds))
 	}
 	if d.ManagerUnpacker == nil {
 		return ManagerUpdate{}, domain.Internal(nil, "this build cannot replace itself")

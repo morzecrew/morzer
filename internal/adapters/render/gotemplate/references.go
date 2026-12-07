@@ -7,6 +7,7 @@ import (
 	tparse "text/template/parse"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // CheckReferences refuses a template that names something no installation's
@@ -29,7 +30,7 @@ func CheckReferences(rel domain.Release, schema domain.SecretSchema, name string
 		return err
 	}
 
-	w := refWalker{root: reflect.ValueOf(newView(SyntheticData(rel, schema)))}
+	w := refWalker{root: reflect.ValueOf(newView(SyntheticData(rel, schema, ports.RenderPair{})))}
 	for _, t := range tmpl.Templates() {
 		if t.Tree == nil || t.Root == nil {
 			continue

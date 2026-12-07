@@ -268,20 +268,70 @@ func (m *Manifest) ResolveHealthChecks(params Parameters, profiles []string) ([]
 var DerivingFunctions = []string{"hash", "intRange", "pick", "shuffle"}
 
 // DerivedValueCalls names the deriving functions a configuration template
-// calls, in any template the file defines, sorted. The renderer is an adapter
-// this package cannot import, so the tree is parsed without checking function
-// names. A template that does not parse calls none here: the syntax check is
-// what reports it.
+// calls, in any template the file defines, sorted. A name in text or a comment
+// is not a call.
 func DerivedValueCalls(name string, raw []byte) []string {
+	var found []string
+	walkTemplate(name, raw, func(node tparse.Node) {
+		if n, ok := node.(*tparse.IdentifierNode); ok && slices.Contains(DerivingFunctions, n.Ident) {
+			found = append(found, n.Ident)
+		}
+	})
+	slices.Sort(found)
+	return slices.Compact(found)
+}
+
+// platformValueFields are the render-context fields RFC 0080 adds, by the
+// name a template reads and as the docs write them. No other field of the
+// context carries either name (RFC 0080 decision 20).
+var platformValueFields = map[string]string{"Host": ".Host", "Runtime": ".Installation.Runtime"}
+
+// PlatformValueFields names the fields of RFC 0080 a configuration template
+// reads, as the docs write them, sorted. Found by the field's name wherever it
+// is read -- a chain, a variable's chain, a parenthesised pipeline's -- at any
+// dot and in every template the file defines, resolving no scope (decision
+// 20): a field read after `with` moved the dot is read all the same, and a
+// map key of the same name only raises the floor.
+func PlatformValueFields(name string, raw []byte) []string {
+	var found []string
+	field := func(ident string) {
+		if shown, ok := platformValueFields[ident]; ok {
+			found = append(found, shown)
+		}
+	}
+	walkTemplate(name, raw, func(node tparse.Node) {
+		var idents []string
+		switch n := node.(type) {
+		case *tparse.FieldNode:
+			idents = n.Ident
+		case *tparse.VariableNode:
+			// The first is the variable's own name, `$` or `$i`.
+			idents = n.Ident[1:]
+		case *tparse.ChainNode:
+			idents = n.Field
+		}
+		for _, ident := range idents {
+			field(ident)
+		}
+	})
+	slices.Sort(found)
+	return slices.Compact(found)
+}
+
+// walkTemplate calls visit on every node of every template a configuration
+// template file defines. The renderer is an adapter this package cannot
+// import, so the tree is parsed without checking function names. A template
+// that does not parse is not walked: the syntax check is what reports it.
+func walkTemplate(name string, raw []byte, visit func(tparse.Node)) {
 	trees := map[string]*tparse.Tree{}
 	t := tparse.New(name)
 	t.Mode = tparse.SkipFuncCheck
 	if _, err := t.Parse(string(raw), "", "", trees); err != nil {
-		return nil
+		return
 	}
-	var found []string
 	var walk func(tparse.Node)
 	walk = func(node tparse.Node) {
+		visit(node)
 		switch n := node.(type) {
 		case *tparse.ListNode:
 			if n != nil {
@@ -317,16 +367,10 @@ func DerivedValueCalls(name string, raw []byte) []string {
 			walk(n.Node)
 		case *tparse.TemplateNode:
 			walk(n.Pipe)
-		case *tparse.IdentifierNode:
-			if slices.Contains(DerivingFunctions, n.Ident) {
-				found = append(found, n.Ident)
-			}
 		}
 	}
 	walk(t.Root)
 	for _, tree := range trees {
 		walk(tree.Root)
 	}
-	slices.Sort(found)
-	return slices.Compact(found)
 }

@@ -62,7 +62,9 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 		// What has no meaning at boot (decision 24): nothing is journaled,
 		// there is no previous release, no secret is delivered (decision
 		// 18), systemd opens no fd 3, and the runtime's variables describe
-		// an engine that may not be up.
+		// an engine that may not be up. The host and the runtime the
+		// installation runs under mean the same at boot, and stay (RFC 0080;
+		// logs/rfc-0080.md).
 		env.SecretsDir, env.Extra, env.BootStage, env.Parameters = "", nil, step.Stage, parameters
 		vars := ports.HookEnvVars(env)
 		delete(vars, env.Var("RESULT_FD"))

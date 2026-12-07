@@ -140,7 +140,19 @@ nothing. `<PRODUCT>` is `metadata.name` in capitals. So is a secret whose
 An `include` is followed as Compose follows it, relative to the file that
 includes it. One that leaves the bundle, such as a remote one, or whose path
 Compose would interpolate first, is not read, so the services are not checked
-for that bundle.
+for that bundle. The variables checked include those of a service another
+`extends`, and those a static env file's values interpolate, unless its entry
+says `format: raw`.
+
+A runtime file reading `${<PRODUCT>_PLATFORM}` or
+`${<PRODUCT>_ARCHITECTURE}` needs `compatibility.min_manager_version` of at
+least `0.24.0`, since an older manager sets neither. `verify`, `build`, `pack`,
+`push` and `archive` refuse one that declares less, in a Compose file or a
+Quadlet unit. A file they cannot follow, an interpolated `include`, `extends`
+file or `env_file` among them, is not checked, so while the floor is not
+declared they warn that it was not, and still exit 0. The env file the manager
+writes for a secret is not one of them. See
+[where the release runs](variables.md#where-the-release-runs).
 
 A secret declaring [`env`](manifest.md#env) is checked against the Compose
 files as well: its services must name `${<PRODUCT>_ENV_FILE_<SERVICE>}` as
@@ -158,7 +170,7 @@ did not write it.
 | --- | --- |
 | `--digest` | Expected content digest. A mismatch is an error. |
 | `--signing-key` | minisign public key the bundle's signature must verify against. Repeat for several. |
-| `--render-check` | Also render each template against a synthetic context. A smoke test — see below. |
+| `--render-check` | Also render each template against a synthetic context, for each runtime, platform and architecture the release runs on. A smoke test — see below. |
 
 It reports **every** violation in one pass rather than the first, because a
 bundle author fixing one problem should not discover the next one on the retry.
@@ -186,6 +198,17 @@ It builds a plausible render context — an installation id, a domain, the
 production path layout, your declared parameters resolved, your declared
 secrets — and renders every template against it.
 
+It renders each template once for every runtime your release declares, on
+every platform it runs on, and every architecture in
+`requirements.architectures`, or `amd64` and `arm64` when that names none.
+That way a template that branches on [where it runs](variables.md#where-the-release-runs)
+is rendered down each branch. It skips what no manager runs: `darwin/amd64`,
+since no manager is built for an Intel Mac, and `quadlet` on `darwin`. The
+paths stay this machine's layout. A failure names where it happened, such as
+`configuration[0].template (compose darwin/arm64): …`. A template failing the
+same way in several places is one line naming each. When nothing is left to
+render, the check fails rather than passing on templates it never rendered.
+
 **The values are invented.** A template that branches on them
 (`{{- if .Domains }}`) exercises only the branch they choose, so a clean render
 check does not mean the template will render on a customer's machine. That is
@@ -207,7 +230,10 @@ sorted order. Where the release lists
 [`combinable`](manifest.md#combinable-profiles) profiles, it renders with the
 first profile outside the list and every combinable one together, the branch
 an operator reaches with everything on. Then a `.Profile` left in such a
-bundle fails here rather than on a customer's machine.
+bundle fails here rather than on a customer's machine. Each runtime renders
+with its own profiles, without any it
+[narrows](manifest.md#platforms) away from the platform being
+rendered.
 
 A parameter you declared without a default gets an invented value that satisfies
 its type, rather than the empty string an unset parameter really resolves to.
