@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -159,6 +160,30 @@ func TestALaterFileOverlaysAnEarlierOne(t *testing.T) {
 	assert.Equal(t, []string{"killswitch", "dns"}, x.DependsOn)
 	assert.Equal(t, nativeplan.Program{Image: "xray", Path: "xray"}, x.Program, "a field it leaves out stays")
 	assert.Equal(t, []string{"dns", "killswitch", "xray"}, p.Start())
+}
+
+// Every other field a later file writes replaces the earlier one's.
+func TestALaterFileReplacesWhatItWrites(t *testing.T) {
+	p := mustParse(t, services, `services:
+  killswitch:
+    program: {image: xray, path: killswitch}
+    working_dir: /srv/guard
+    user: root
+    group: wheel
+    restart: always
+    stop_timeout: 5s
+    health: [{type: http, url: "http://127.0.0.1:9/ready"}]
+`)
+	k := p.Services["killswitch"]
+	assert.Equal(t, nativeplan.Program{Image: "xray", Path: "killswitch"}, k.Program)
+	assert.Equal(t, "/srv/guard", k.WorkingDir)
+	assert.Equal(t, []string{"root", "wheel", "always"}, []string{k.User, k.Group, k.Restart})
+	assert.Equal(t, 5*time.Second, k.StopTimeout)
+	assert.Equal(t, "http://127.0.0.1:9/ready", k.Health[0].URL)
+
+	task := mustParse(t, services+"  task: {program: {release: bin/t}, user: u}\n", "services:\n  task: {oneshot: true}\n")
+	assert.True(t, task.Services["task"].OneShot)
+	assert.Equal(t, []string{"killswitch", "xray"}, task.Start())
 }
 
 // locator answers for both programs of the example, each payload or copy at a

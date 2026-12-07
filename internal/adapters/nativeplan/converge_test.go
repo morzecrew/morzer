@@ -175,6 +175,20 @@ func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
 		converge(t, p, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 
+// A stopped service is started, not restarted, whether its definition changed
+// or ForceRecreate names it.
+func TestAStoppedServiceIsStartedWhatever(t *testing.T) {
+	p, m := installed(t)
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	l := newLocator()
+	l.digests["killswitch"] = "sha256:22"
+	assert.Equal(t, []string{"write killswitch", "start killswitch"}, converge(t, p, m, l, ports.UpOptions{}))
+
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	assert.Equal(t, []string{"start killswitch"},
+		converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
+}
+
 func TestARenamedGuardIsRemovedLast(t *testing.T) {
 	p, m := installed(t)
 	renamed := mustParse(t, `services:

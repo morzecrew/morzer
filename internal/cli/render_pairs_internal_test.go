@@ -92,6 +92,17 @@ func TestRenderPairs(t *testing.T) {
 	}
 }
 
+// unplaced is a runtime whose adapter names no platforms.
+type unplaced struct{ ports.Runtime }
+
+func (unplaced) Name() string { return "kube" }
+
+// An adapter that names no platforms runs wherever the release does.
+func TestARuntimeNamingNoPlatformsRunsEverywhere(t *testing.T) {
+	both := []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}
+	assert.Equal(t, both, runtimeRunsOn("kube", []ports.Runtime{unplaced{}}, both))
+}
+
 // A runtime this build registers names the platform it was built for: one that
 // did not would have `--render-check` and verify skip what a real host deploys.
 // Run by the Linux and macOS lanes alike.
