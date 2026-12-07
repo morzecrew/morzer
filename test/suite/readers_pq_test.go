@@ -137,6 +137,15 @@ func TestFleetListReportsASignatureSetBesideARow(t *testing.T) {
 	}
 	assert.True(t, orphan, "a set with no row beside it was not reported")
 	assert.Equal(t, 1, report.Problems())
+
+	// A row the listing shows and the fetch cannot read still carries the
+	// set the listing found beside it.
+	h.Deps.Objects = getMissing{ObjectStore: h.Deps.Objects, suffix: "/status.json"}
+	report, err = ops.FleetList(ctx, h.Deps, ops.FleetListOptions{Roster: rosterFor(inst)})
+	require.NoError(t, err)
+	row := rowAt(t, report, inst.ID)
+	assert.NotEmpty(t, row.Problem)
+	assert.Equal(t, domain.CoverageUnverified, coverageOf(row.Signatures)[domain.SuiteMLDSA65])
 }
 
 func TestSupportInspectReportsASignatureSetBesideAnArchive(t *testing.T) {

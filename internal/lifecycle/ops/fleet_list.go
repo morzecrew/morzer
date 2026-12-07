@@ -666,6 +666,10 @@ func (d *Deps) fleetRowAt(
 		// Present, and nothing more is claimed yet. See FleetSignature.
 		status.Signature = FleetSigned
 	}
+	// From the listing, so a row whose fetch fails still says what lies
+	// beside it; set again once the signature is judged.
+	setPresent := present[key+ports.SignaturesExt]
+	status.Signatures = domain.SiblingCoverage(domain.PurposeFleet, status.Signature.coverage(), setPresent)
 
 	body, err := d.Objects.GetObject(ctx, target, key)
 	if err != nil {
@@ -691,8 +695,7 @@ func (d *Deps) fleetRowAt(
 			status.Problem = why
 		}
 	}
-	status.Signatures = domain.SiblingCoverage(domain.PurposeFleet, status.Signature.coverage(),
-		present[key+ports.SignaturesExt])
+	status.Signatures = domain.SiblingCoverage(domain.PurposeFleet, status.Signature.coverage(), setPresent)
 	if status.Problem != "" {
 		return status
 	}
