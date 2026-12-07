@@ -6,7 +6,7 @@
   (§10). Rows 1–4 are `LOCKED`. Row 14's minisign half shipped in #555 and
   the signature half of row 20 in #558, ahead of P1, which shipped in #626.
   Decisions 21 to 38 record what those builds and #626's review added, from
-  [logs/rfc-0078.md](../logs/rfc-0078.md), accepted by the author in #TBD.
+  [logs/rfc-0078.md](../logs/rfc-0078.md), accepted by the author in #631.
   P2, the manager's root, can start.
 - **Scope:** Adds ML-DSA signatures **beside** every minisign signature morzer
   makes or checks, without replacing minisign, `SHA256SUMS`, the verifier
