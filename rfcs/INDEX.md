@@ -63,9 +63,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
   📝 Proposed together 2026-12-05 and ruled the same day, every `OPEN` row as
   leaned. Not scheduled. The first work is 0076's P1, a read-only `doctor`
-  report, and the reader phases 0077 P1 and 0078 P1, which can share a
-  release. 0078's P1 shipped in #626, and its P2, the manager's root, can
-  start.
+  report. The reader phases have shipped: 0077's P1 in #625, whose P2 ships
+  in the release after, and 0078's P1 in #626, whose P2, the manager's root,
+  can start.
 - **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
   📝 Proposed 2026-12-05 for #534, as RFC 0074's P4, and ruled the same day,
   every `OPEN` row as leaned. Not scheduled. Spikes S1–S5 on a Windows runner
