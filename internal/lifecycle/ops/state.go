@@ -154,7 +154,10 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	}
 	for _, r := range opts.Recipients {
 		if err := agecrypt.ValidateRecipient(r); err != nil {
-			return report, domain.Usage("%q is not an age recipient", r)
+			// The validator's own words, which never quote a private
+			// key; r itself may be one.
+			refused := domain.AsError(err)
+			return report, domain.Usage("%s", refused.Message).WithHint("%s", refused.Hint)
 		}
 	}
 

@@ -462,6 +462,13 @@ func ValidateRecipient(key string) error {
 	if key == "" {
 		return domain.SecretsError(nil, "the recipient key is empty")
 	}
+	// A private key is refused before age parses it: age's error quotes the
+	// whole input, and even a shortened quote keeps the last six
+	// characters, a checksum computed from the key.
+	if upper := strings.ToUpper(key); strings.HasPrefix(upper, "AGE-SECRET-KEY-") || strings.HasPrefix(upper, "AGE-PLUGIN-") {
+		return domain.SecretsError(nil, "that is an age private key, not a recipient").
+			WithHint("give its public half, which starts with `age1`: `age-keygen -y <file>` prints it")
+	}
 	if _, err := age.ParseX25519Recipient(key); err != nil {
 		return domain.SecretsError(err, "%q is not a valid age recipient", truncateKey(key)).
 			WithHint("age public keys start with `age1` and are 62 characters long")
