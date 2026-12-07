@@ -36,7 +36,7 @@ func (r *Runtime) ExecInteractive(
 
 	cmd := osexec.CommandContext(ctx, full[0], full[1:]...) //nolint:gosec // the operator's own command, by design
 	cmd.Dir = cfg.WorkingDir
-	cmd.Env = exec.FilteredEnv(exec.PassthroughEnv, cfg.Env)
+	cmd.Env = exec.FilteredEnv(exec.PassthroughEnv, envFor(cfg, full))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.Stdin, streams.Stdout, streams.Stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = interactiveStopGrace
