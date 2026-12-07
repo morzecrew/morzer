@@ -37,7 +37,7 @@ func TestVerifyRefusesANamedVolumeBesideNoData(t *testing.T) {
 	}}
 	runtimes := []ports.Runtime{compose.New(nil), quadlet.New(nil)}
 
-	err := checkRuntimeFiles(rel, domain.SecretSchema{}, runtimes, io.Discard)
+	_, err := checkRuntimeFiles(rel, domain.SecretSchema{}, runtimes, io.Discard)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `compose: the files define the named volume "uploads"`)
 	assert.Contains(t, err.Error(), `quadlet: the files define the named volume "cache"`)
@@ -46,6 +46,6 @@ func TestVerifyRefusesANamedVolumeBesideNoData(t *testing.T) {
 	assert.NotContains(t, err.Error(), "%h", "a specifier that expands to a path was taken for a volume")
 
 	rel.Manifest.Backup.Data = ""
-	require.NoError(t, checkRuntimeFiles(rel, domain.SecretSchema{}, runtimes, io.Discard),
-		"a release that keeps data may define volumes")
+	_, err = checkRuntimeFiles(rel, domain.SecretSchema{}, runtimes, io.Discard)
+	require.NoError(t, err, "a release that keeps data may define volumes")
 }

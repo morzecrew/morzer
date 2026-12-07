@@ -78,16 +78,27 @@ func TestVerifyFindsASecretsServiceOnAnyPlatform(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(failed.Stdout+failed.Stderr, `restarts service "tunn"`))
 }
 
-// A runtime the table rules out everywhere the release runs is judged there, as
-// it was before a file could name its platforms (logs/rfc-0080.md, a runtime
-// ruled out everywhere).
+// A runtime that runs nowhere the release does is judged there, as it was
+// before a file could name its platforms, while the release declares less than
+// the manager that knows where each runtime runs (logs/rfc-0080.md, a runtime
+// ruled out everywhere). Declaring that manager, the release is refused it
+// (logs/rfc-0074.md, a runtime the release cannot run).
 func TestVerifyStillJudgesARuntimeRuledOutEverywhere(t *testing.T) {
 	r := onBothPlatforms(t)
 	editBundle(t, r, "manifest.yaml", "  platforms: [linux, darwin]\n", "  platforms: [darwin]\n")
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "`+domain.PlatformValuesMinManagerVersion+`"`,
+		`min_manager_version: "0.23.0"`)
 	editBundle(t, r, "quadlet/demo-app.container", "Image=${DEMO_IMAGE_APP}\n",
 		"Image=${DEMO_IMAGE_APP}\nEnvironment=X=${DEMO_PARAM_NOPE}\n")
 	r.Run("release", "verify", r.Bundle).Failed().
-		OutputContains("- quadlet: DEMO_PARAM_NOPE is interpolated")
+		OutputContains("- quadlet: DEMO_PARAM_NOPE is interpolated").
+		NoOutputContains("requirements.platforms does not list")
+
+	editBundle(t, r, "manifest.yaml", `min_manager_version: "0.23.0"`,
+		`min_manager_version: "`+domain.NativeRuntimesMinManagerVersion+`"`)
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains("- quadlet runs on linux, which requirements.platforms does not list").
+		NoOutputContains("DEMO_PARAM_NOPE")
 }
 
 // Quadlet runs on Linux alone, so a Quadlet file restricted to Linux leaves no
