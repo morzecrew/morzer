@@ -479,9 +479,13 @@ func (d *Deps) fleetRowsOn(
 	// Dropping them rather than reporting them is the right reading of
 	// decision 4: a key outside this namespace is not a fleet row that could
 	// not be read, it is somebody else's object.
+	//
+	// The facts pair beside a row is dropped too: it is the machine's own,
+	// read by `state facts` and not a row (RFC 0057 decision 14). Read as a
+	// row, it made every fleet that publishes facts report a problem.
 	keys := make([]string, 0, len(listed))
 	for _, key := range listed {
-		if strings.HasPrefix(key, domain.FleetPrefix+"/") {
+		if strings.HasPrefix(key, domain.FleetPrefix+"/") && !domain.IsFactsKey(key) {
 			keys = append(keys, key)
 		}
 	}
