@@ -1031,23 +1031,7 @@ func renderConfiguration(
 		return nil, err
 	}
 
-	out := make(map[string][]byte, len(rel.Manifest.Configuration))
-	for _, cfg := range rel.Manifest.Configuration {
-		// Checked here as well as inside the renderer, as the apply
-		// step does: this refuses the "../" spelling with a message
-		// about the manifest, while os.Root refuses what only an open
-		// can see.
-		if _, err := rel.Path(cfg.Template); err != nil {
-			return nil, err
-		}
-		body, err := d.Renderer.Render(ctx,
-			ports.TemplateRef{Root: rel.Root, Name: cfg.Template}, data)
-		if err != nil {
-			return nil, err
-		}
-		out[d.configTarget(cfg.Target)] = body
-	}
-	return out, nil
+	return renderTemplates(ctx, d, rel, data)
 }
 
 // collectJournal writes the operation journal newest-first, one record a line.
