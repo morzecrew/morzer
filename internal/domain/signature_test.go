@@ -128,24 +128,27 @@ func TestASignatureFileIsReadStrictly(t *testing.T) {
 		raw  []byte
 		says string
 	}{
-		"five entries":   {sigFile(t, "release", five...), "at most 4"},
-		"none":           {sigFile(t, "release"), "no signatures"},
-		"unknown suite":  {sigFile(t, "release", entry("ed448", "0123456789abcdef", 114)), "ed448"},
-		"minisign entry": {sigFile(t, "release", entry(domain.SuiteMinisign, "0123456789abcdef", 64)), "minisign"},
-		"mldsa65 short":  {sigFile(t, "release", entry(domain.SuiteMLDSA65, "0123456789abcdef", 3308)), "3309"},
-		"mldsa87 long":   {sigFile(t, "release", entry(domain.SuiteMLDSA87, "0123456789abcdef", 4628)), "4627"},
-		"slhdsa short":   {sigFile(t, "release", entry(domain.SuiteSLHDSA, "0123456789abcdef", 29791)), "29792"},
-		"duplicate key":  {sigFile(t, "release", good, good), "more than once"},
-		"other purpose":  {sigFile(t, "manager", good), `"manager"`},
-		"key id upper":   {sigFile(t, "release", entry(domain.SuiteMLDSA65, "0123456789ABCDEF", 3309)), "key_id"},
-		"key id short":   {sigFile(t, "release", entry(domain.SuiteMLDSA65, "0123", 3309)), "key_id"},
-		"wrong format":   {[]byte(`{"format":"morzer.signatures/v2","purpose":"release","signatures":[` + good + `]}`), "v2"},
-		"unknown field":  {[]byte(`{"format":"morzer.signatures/v1","purpose":"release","extra":1,"signatures":[` + good + `]}`), "extra"},
-		"entry field":    {sigFile(t, "release", `{"suite":"mldsa65","key_id":"0123456789abcdef","signature":"AAAA","at":1}`), "at"},
-		"bad base64":     {sigFile(t, "release", `{"suite":"mldsa65","key_id":"0123456789abcdef","signature":"*"}`), "base64"},
-		"trailing data":  {append(sigFile(t, "release", good), []byte(` {}`)...), "after"},
-		"not json":       {[]byte("untrusted comment: minisign"), "PQSUMS.sigs"},
-		"past the bound": {append(sigFile(t, "release", good), bytes.Repeat([]byte(" "), 64<<10)...), "65536"},
+		"five entries":  {sigFile(t, "release", five...), "at most 4"},
+		"none":          {sigFile(t, "release"), "no signatures"},
+		"unknown suite": {sigFile(t, "release", entry("ed448", "0123456789abcdef", 114)), "ed448"},
+		// An unknown suite has no length to hold its signature to, so an
+		// empty one is refused by the suite, not by a length of zero.
+		"unknown suite, empty": {sigFile(t, "release", entry("ed448", "0123456789abcdef", 0)), "does not know"},
+		"minisign entry":       {sigFile(t, "release", entry(domain.SuiteMinisign, "0123456789abcdef", 64)), "minisign"},
+		"mldsa65 short":        {sigFile(t, "release", entry(domain.SuiteMLDSA65, "0123456789abcdef", 3308)), "3309"},
+		"mldsa87 long":         {sigFile(t, "release", entry(domain.SuiteMLDSA87, "0123456789abcdef", 4628)), "4627"},
+		"slhdsa short":         {sigFile(t, "release", entry(domain.SuiteSLHDSA, "0123456789abcdef", 29791)), "29792"},
+		"duplicate key":        {sigFile(t, "release", good, good), "more than once"},
+		"other purpose":        {sigFile(t, "manager", good), `"manager"`},
+		"key id upper":         {sigFile(t, "release", entry(domain.SuiteMLDSA65, "0123456789ABCDEF", 3309)), "key_id"},
+		"key id short":         {sigFile(t, "release", entry(domain.SuiteMLDSA65, "0123", 3309)), "key_id"},
+		"wrong format":         {[]byte(`{"format":"morzer.signatures/v2","purpose":"release","signatures":[` + good + `]}`), "v2"},
+		"unknown field":        {[]byte(`{"format":"morzer.signatures/v1","purpose":"release","extra":1,"signatures":[` + good + `]}`), "extra"},
+		"entry field":          {sigFile(t, "release", `{"suite":"mldsa65","key_id":"0123456789abcdef","signature":"AAAA","at":1}`), "at"},
+		"bad base64":           {sigFile(t, "release", `{"suite":"mldsa65","key_id":"0123456789abcdef","signature":"*"}`), "base64"},
+		"trailing data":        {append(sigFile(t, "release", good), []byte(` {}`)...), "after"},
+		"not json":             {[]byte("untrusted comment: minisign"), "PQSUMS.sigs"},
+		"past the bound":       {append(sigFile(t, "release", good), bytes.Repeat([]byte(" "), 64<<10)...), "65536"},
 	} {
 		_, err := domain.ParseSignatureFile("PQSUMS.sigs", c.raw, domain.PurposeRelease)
 		if assert.Error(t, err, name) {

@@ -525,6 +525,50 @@ func TestTheManifestsAreReadNoFurtherThanTheBound(t *testing.T) {
 	}
 }
 
+// The ML-DSA member bounds its own read of PQSUMS.sigs. In the chain the
+// checksum member has streamed the file through its digest first, so the bound
+// is what holds for the member asked alone, and for a file that grows between
+// the two reads.
+func TestTheSignatureSetIsReadNoFurtherThanTheBound(t *testing.T) {
+	dir, _, pk := dualSignedBundle(t)
+	path := filepath.Join(dir, ports.PQSignatureFileName)
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, syscall.Mkfifo(path, 0o644))
+	written := make(chan int, 1)
+	go func() {
+		w, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			written <- -1
+			return
+		}
+		defer func() { _ = w.Close() }()
+		chunk := bytes.Repeat([]byte(" "), 4096)
+		n := 0
+		for n < 16<<20 {
+			k, err := w.Write(chunk)
+			n += k
+			if err != nil {
+				break
+			}
+		}
+		written <- n
+	}()
+	done := make(chan error, 1)
+	go func() {
+		_, err := mldsaverify.New().VerifyCoverage(context.Background(), ports.BundlePath(dir),
+			ports.Expectation{PublicKeys: []string{pk}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "larger than 65536 bytes")
+	case <-time.After(20 * time.Second):
+		t.Fatal("reading the signature set blocked")
+	}
+	assert.Less(t, <-written, 8<<20, "the verifier read on past the bound")
+}
+
 // A manager release's signature set over SHA256SUMS (RFC 0078 D13): read and
 // parsed from P1, after the minisign signature, and verified against roots this
 // binary carries, of which P1 compiles in none. ForKey's roots stand in for
@@ -552,7 +596,7 @@ func TestAManagerReleasesSignatureSetIsReadAndJudged(t *testing.T) {
 		"a set signed for a release":     {set: setOver(root, "morzer-release"), roots: []domain.PublicKey{parsedRoot}, want: "does not verify"},
 		"a set that is not one":          {set: func([]byte) []byte { return []byte("{}") }, want: ports.ManagerSignaturesFileName},
 		"a set for another purpose":      {set: func(s []byte) []byte { return sigsFile("release", pqEntry(t, other, s, "morzer-release")) }, want: "purpose"},
-		"a set past the signature bound": {set: func([]byte) []byte { return bytes.Repeat([]byte(" "), domain.MaxSignatureFileSize+1) }, want: "larger"},
+		"a set past the signature bound": {set: func([]byte) []byte { return bytes.Repeat([]byte(" "), domain.MaxSignatureFileSize+1) }, want: "the signature set at"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sk, key := minisignKeypair(t)

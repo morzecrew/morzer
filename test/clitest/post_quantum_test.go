@@ -231,3 +231,13 @@ func TestAttestVerifyReportsASignatureSetThroughTheBinary(t *testing.T) {
 		map[string]string{"minisign-ed25519": "verified", "mldsa65": "unverified"}, nil)
 	r.Run("attest", "verify").ExitCode(0).StdoutContains("mldsa65 unverified")
 }
+
+// config set refuses a required signature with no minisign key before the
+// lock, with the command that would make it possible, rather than leaving it
+// to the write.
+func TestARequiredSignatureNeedsAMinisignKeyInConfig(t *testing.T) {
+	_, pk := pqKeypair(t, 1)
+	r := clitest.NewInstalled(t, "--signing-key", pk, "--require-signature=false")
+	r.Run("config", "set", "release.require_signature=true").ExitCode(domain.ExitUsage).
+		StderrContains("needs a trusted minisign signing key")
+}
