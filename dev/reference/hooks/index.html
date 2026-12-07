@@ -2914,6 +2914,18 @@ is the release's name whatever the installation is called, so an installation
 <td><code>&lt;PRODUCT&gt;_BOOT_STAGE</code></td>
 <td>The stage a <a href="#a-boot-step">boot step</a> runs at, <code>before-network</code> or <code>before-services</code>. Absent from every hook.</td>
 </tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_PLATFORM</code></td>
+<td>The host's platform, <code>linux</code> or <code>darwin</code>, as a template's <code>.Host.Platform</code>.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_ARCHITECTURE</code></td>
+<td>The host's architecture, <code>amd64</code> or <code>arm64</code>, as a template's <code>.Host.Architecture</code>.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_RUNTIME</code></td>
+<td>The runtime the installation runs under, <code>compose</code> or <code>quadlet</code>, as a template's <code>.Installation.Runtime</code>.</td>
+</tr>
 </tbody>
 </table>
 <p><code>DRY_RUN</code> is <strong>always present</strong>, including as <code>0</code>. A hook that tested for the
@@ -2922,6 +2934,10 @@ variable's existence rather than its value would otherwise mutate during a plan.
 <a href="../parameters/#changing-the-domains"><code>config set installation.domains</code></a> the next
 hook sees the new ones. Managers before 0.13.0 set none of the three: a release
 whose hooks need them declares <code>min_manager_version: "0.13.0"</code>.</p>
+<p>Managers before 0.24.0 set none of <code>PLATFORM</code>, <code>ARCHITECTURE</code> and <code>RUNTIME</code>.
+Nothing can check what a hook reads, so read them with a fallback,
+<code>${DEMO_PLATFORM:-linux}</code>, or declare <code>min_manager_version: "0.24.0"</code>
+(<a href="../variables/#where-the-release-runs">where the release runs</a>).</p>
 <h3 id="on-a-mac">On a Mac<a class="headerlink" href="#on-a-mac" title="Permanent link">&para;</a></h3>
 <p>Beyond these, a hook gets the manager's own environment, with three changes on
 a Mac:</p>
@@ -3036,6 +3052,9 @@ product prefix.</p>
 <li><strong>Parameters, the domains and the runtime's variables.</strong> A service receives
   parameters and the domain the way the release's Compose file passes them, as
   it does when it runs as part of the deployment.</li>
+<li><strong><code>PLATFORM</code>, <code>ARCHITECTURE</code> and <code>RUNTIME</code>.</strong> On a Mac a container is a Linux
+  process in Docker Desktop's virtual machine, so the host's platform would be
+  the wrong answer inside it.</li>
 </ul>
 <p>The values are passed on the <code>docker compose run</code> command line, which other
 users on the machine can read. None of them is a secret.</p>
@@ -3082,7 +3101,10 @@ parameter change. So it gets the table above with these differences:</p>
   belongs in the release's services.</li>
 <li><code>RESULT_FD</code> is absent: systemd opens no descriptor 3, so a step that writes
   to it gets <code>EBADF</code>. Don't.</li>
-<li>The runtime's variables, <code>COMPOSE_PROJECT</code> among them, are absent.</li>
+<li>The variables the runtime supplies, <code>COMPOSE_PROJECT</code> among them, are
+  absent: they describe an engine that may not be up yet. <code>PLATFORM</code>,
+  <code>ARCHITECTURE</code> and <code>RUNTIME</code> are present, since they mean the same at boot.
+  A step's file gains them the next time it is rewritten.</li>
 <li><code>DRY_RUN</code> is always <code>0</code>.</li>
 </ul>
 <p>The exit status is the result: <code>0</code> succeeds, <code>2</code> succeeds as nothing to do,

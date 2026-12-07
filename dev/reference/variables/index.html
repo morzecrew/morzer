@@ -1971,6 +1971,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#where-the-release-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where the release runs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2446,6 +2457,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#where-the-release-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where the release runs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2610,6 +2632,14 @@ variable that is not here resolves to its <code>:-</code> fallback or to empty.<
 <td><code>&lt;PRODUCT&gt;_DOMAIN</code></td>
 <td>The canonical domain. <strong>Absent</strong> when the installation has none, so carry a <code>:-</code> fallback.</td>
 </tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_PLATFORM</code></td>
+<td>The host's platform: <code>linux</code> or <code>darwin</code>, the words <code>requirements.platforms</code> uses. Needs <a href="#where-the-release-runs">0.24.0</a>.</td>
+</tr>
+<tr>
+<td><code>&lt;PRODUCT&gt;_ARCHITECTURE</code></td>
+<td>The host's architecture: <code>amd64</code> or <code>arm64</code>, the words <code>requirements.architectures</code> uses. Needs <a href="#where-the-release-runs">0.24.0</a>.</td>
+</tr>
 </tbody>
 </table>
 <p>Three families take their names from your release:</p>
@@ -2706,7 +2736,7 @@ available:</p>
 <tbody>
 <tr>
 <td><code>.Installation</code></td>
-<td><code>.ID</code>, <code>.Product</code>, <code>.Profile</code>, <code>.Profiles</code>, <code>.Domains</code>, <code>.Domain</code> (the first), <code>.URL</code>. Its profile fields are the recorded selection, which a one-run <code>--profile</code> does not change.</td>
+<td><code>.ID</code>, <code>.Product</code>, <code>.Profile</code>, <code>.Profiles</code>, <code>.Domains</code>, <code>.Domain</code> (the first), <code>.URL</code>, <code>.Runtime</code>. Its profile fields are the recorded selection, which a one-run <code>--profile</code> does not change. <code>.Runtime</code> is the runtime it runs under, which <code>init</code> fixes.</td>
 </tr>
 <tr>
 <td><code>.Release</code></td>
@@ -2735,6 +2765,10 @@ available:</p>
 <tr>
 <td><code>.Parameters</code></td>
 <td>Every declared <a href="../parameters/">parameter</a>, holding the operator's value or the release's default.</td>
+</tr>
+<tr>
+<td><code>.Host</code></td>
+<td><code>.Platform</code>, <code>linux</code> or <code>darwin</code>, and <code>.Architecture</code>, <code>amd64</code> or <code>arm64</code>: the machine the template renders on, and nothing that tells one machine from another.</td>
 </tr>
 </tbody>
 </table>
@@ -2864,6 +2898,57 @@ fixed id, so its output is the same on every run.</p>
 loading the bundle, refuse one that declares less, naming the template and the
 function. An older manager does not have them, and would otherwise fail
 partway through <code>apply</code>.</p>
+<h3 id="where-the-release-runs">Where the release runs<a class="headerlink" href="#where-the-release-runs" title="Permanent link">&para;</a></h3>
+<p>A template can branch on the machine and the runtime, so one release can carry
+what differs between them:</p>
+<div class="highlight"><pre><span></span><code>{{- if eq .Host.Platform "linux" }}
+  "inbounds": [{"protocol": "tun", "settings": {"name": "xray0"}}],
+{{- else }}
+  "inbounds": [{"protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+{{- end }}
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.Host.Platform</code></td>
+<td><code>linux</code> or <code>darwin</code></td>
+</tr>
+<tr>
+<td><code>.Host.Architecture</code></td>
+<td><code>amd64</code> or <code>arm64</code></td>
+</tr>
+<tr>
+<td><code>.Installation.Runtime</code></td>
+<td><code>compose</code> or <code>quadlet</code>; <code>compose</code> for an installation from before runtimes were recorded</td>
+</tr>
+</tbody>
+</table>
+<p>A Compose file or a Quadlet unit reads the first two as
+<code>&lt;PRODUCT&gt;_PLATFORM</code> and <code>&lt;PRODUCT&gt;_ARCHITECTURE</code>. It does not get the runtime,
+because only one runtime reads a given file. A <a href="../hooks/">hook</a> gets all three.
+A container gets none: on a Mac it is a Linux process in Docker Desktop's
+virtual machine, so the host's platform would be the wrong answer inside it.</p>
+<p>A release that reads any of them needs <code>compatibility.min_manager_version</code> of at
+least <code>0.24.0</code>, since an older manager does not set them:</p>
+<ul>
+<li>A configuration template is checked when the bundle loads, so
+  <code>release verify</code>, <code>apply</code> and every manager from 0.24.0 refuse one that
+  declares less. The check finds <code>Host</code> and <code>Runtime</code> wherever the template
+  reads them, including after <code>with</code> or inside a <code>define</code>.</li>
+<li>A runtime file is checked by <code>release verify</code>, <code>build</code>, <code>pack</code>, <code>push</code> and
+  <code>archive</code>. A file they cannot follow, such as an interpolated <code>include</code> or
+  <code>env_file</code>, is not checked, and they warn while the floor is not declared.</li>
+</ul>
+<p>A bundle that skips those commands reaches an older manager with the variable
+unset. In a Compose file, give it a fallback, <code>${DEMO_PLATFORM:-linux}</code>.
+systemd has no fallback form, so a Quadlet unit that reads either needs the
+floor.</p>
 <div class="admonition danger">
 <p class="admonition-title"><code>.Secrets</code> holds paths, never values</p>
 <p>A configuration file in <code>/etc</code> must never contain a credential. The render

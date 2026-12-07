@@ -3389,7 +3389,18 @@ nothing. <code>&lt;PRODUCT&gt;</code> is <code>metadata.name</code> in capitals.
 An <code>include</code> is followed as Compose follows it, relative to the file that
 includes it. One that leaves the bundle, such as a remote one, or whose path
 Compose would interpolate first, is not read, so the services are not checked
-for that bundle.</p>
+for that bundle. The variables checked include those of a service another
+<code>extends</code>, and those a static env file's values interpolate, unless its entry
+says <code>format: raw</code>.</p>
+<p>A runtime file reading <code>${&lt;PRODUCT&gt;_PLATFORM}</code> or
+<code>${&lt;PRODUCT&gt;_ARCHITECTURE}</code> needs <code>compatibility.min_manager_version</code> of at
+least <code>0.24.0</code>, since an older manager sets neither. <code>verify</code>, <code>build</code>, <code>pack</code>,
+<code>push</code> and <code>archive</code> refuse one that declares less, in a Compose file or a
+Quadlet unit. A file they cannot follow, an interpolated <code>include</code>, <code>extends</code>
+file or <code>env_file</code> among them, is not checked, so while the floor is not
+declared they warn that it was not, and still exit 0. The env file the manager
+writes for a secret is not one of them. See
+<a href="../variables/#where-the-release-runs">where the release runs</a>.</p>
 <p>A secret declaring <a href="../manifest/#env"><code>env</code></a> is checked against the Compose
 files as well: its services must name <code>${&lt;PRODUCT&gt;_ENV_FILE_&lt;SERVICE&gt;}</code> as
 their <code>env_file</code>, two services must not map to one variable, and a service's
@@ -3418,7 +3429,7 @@ did not write it.</p>
 </tr>
 <tr>
 <td><code>--render-check</code></td>
-<td>Also render each template against a synthetic context. A smoke test — see below.</td>
+<td>Also render each template against a synthetic context, for each runtime, platform and architecture the release runs on. A smoke test — see below.</td>
 </tr>
 </tbody>
 </table>
@@ -3441,6 +3452,16 @@ schema stays unknown and its schema checks are skipped; see the
 <p>It builds a plausible render context — an installation id, a domain, the
 production path layout, your declared parameters resolved, your declared
 secrets — and renders every template against it.</p>
+<p>It renders each template once for every runtime your release declares, on
+every platform it runs on, and every architecture in
+<code>requirements.architectures</code>, or <code>amd64</code> and <code>arm64</code> when that names none.
+That way a template that branches on <a href="../variables/#where-the-release-runs">where it runs</a>
+is rendered down each branch. It skips what no manager runs: <code>darwin/amd64</code>,
+since no manager is built for an Intel Mac, and <code>quadlet</code> on <code>darwin</code>. The
+paths stay this machine's layout. A failure names where it happened, such as
+<code>configuration[0].template (compose darwin/arm64): …</code>. A template failing the
+same way in several places is one line naming each. When nothing is left to
+render, the check fails rather than passing on templates it never rendered.</p>
 <p><strong>The values are invented.</strong> A template that branches on them
 (<code>{{- if .Domains }}</code>) exercises only the branch they choose, so a clean render
 check does not mean the template will render on a customer's machine. That is
@@ -3459,7 +3480,10 @@ sorted order. Where the release lists
 <a href="../manifest/#combinable-profiles"><code>combinable</code></a> profiles, it renders with the
 first profile outside the list and every combinable one together, the branch
 an operator reaches with everything on. Then a <code>.Profile</code> left in such a
-bundle fails here rather than on a customer's machine.</p>
+bundle fails here rather than on a customer's machine. Each runtime renders
+with its own profiles, without any it
+<a href="../manifest/#platforms">narrows</a> away from the platform being
+rendered.</p>
 <p>A parameter you declared without a default gets an invented value that satisfies
 its type, rather than the empty string an unset parameter really resolves to.
 Otherwise <code>{{ required "choose a port" .Parameters.http_port }}</code> would fail the
