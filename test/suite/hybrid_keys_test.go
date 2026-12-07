@@ -157,6 +157,12 @@ func TestARowWithoutARecipientFromACurrentManagerSaysWhy(t *testing.T) {
 	assert.NotContains(t, refusal.Hint, "older than desired state",
 		"a row from a manager that reads desired state is blamed on its age")
 	assert.Contains(t, refusal.Hint, "hybrid")
+
+	// A row of schema 1, written before desired state, still is.
+	a.rewriteRow(t, func(row map[string]any) { row["schema"] = 1 })
+	_, err = a.publishSerial(t, 100, "parameters:\n  log_level: debug\n")
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "older than desired state")
 }
 
 // sync.recipient takes a hybrid key, and an identity typed there is refused

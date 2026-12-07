@@ -1850,9 +1850,6 @@ func (d *Deps) sopsHybridChecks() []preflight.Check {
 					"%s", probe.Problem)
 			}
 			version := "sops"
-			if d.Tools == nil {
-				return preflight.OK("%s round-trips a hybrid age key", version)
-			}
 			if info, err := d.Tools.Lookup(ctx, tools.SOPS); err == nil {
 				version += " " + info.Version.String()
 			}
