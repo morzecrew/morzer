@@ -1,0 +1,210 @@
+package ops
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
+	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// The report of what protects each purpose (RFC 0076 §5.4, P1): one check per
+// purpose, its columns in the message. Each reads local state alone, so the
+// console's doctor runs them too, and names counts, kinds, suites and key ids,
+// never a whole key.
+//
+// Until a crypto section exists every purpose is in its lowest mode, which
+// requires nothing, so `unknown` is reported and is no problem. The one
+// warning is a secret state whose keys are of more than one suite: it opens
+// through its classical keys alone (RFC 0077 decision 1).
+
+// unconfigured is the configured column before the crypto section exists.
+const unconfigured = "compatible (no crypto section)"
+
+// cryptoChecks are the report's checks. probed is what secrets.sops-hybrid
+// found earlier in the same run, read when crypto.secrets runs.
+func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult) []preflight.Check {
+	return []preflight.Check{
+		cryptoCheck("secrets", "what protects the secret state", func(ctx context.Context) events.CheckResult {
+			found, mixed := d.secretsFound(ctx)
+			msg := columns(unconfigured, found, probeVerified(*probed), "recovery proved not recorded")
+			if mixed {
+				return preflight.Warn("keep keys of one suite: remove the others with `morzer secret recipients remove`",
+					"%s", msg)
+			}
+			return preflight.OK("%s", msg)
+		}),
+		cryptoCheck("release", "what protects the releases this installation installs", func(ctx context.Context) events.CheckResult {
+			return preflight.OK("%s", columns(unconfigured, keyList(inst.Policy.SigningKeys), d.releaseVerified(ctx, inst)))
+		}),
+		cryptoCheck("manager", "what protects a self-update", func(context.Context) events.CheckResult {
+			var keys []string
+			if d.ManagerUnpacker != nil {
+				keys = d.ManagerUnpacker.Keys()
+			}
+			return preflight.OK("%s", columns("compatible (compiled in)", keyList(keys), "unknown"))
+		}),
+		cryptoCheck("machine", "what protects what this machine signs", func(context.Context) events.CheckResult {
+			return preflight.OK("%s", columns(unconfigured, keyList(nonEmpty(inst.Signing.PublicKey)), "unknown"))
+		}),
+		cryptoCheck("authority", "what protects the documents this machine follows", func(context.Context) events.CheckResult {
+			return preflight.OK("%s", columns(unconfigured, keyList(nonEmpty(inst.Sync.Authority)), authorityVerified(inst.Sync)))
+		}),
+	}
+}
+
+func cryptoCheck(purpose, description string, run func(context.Context) events.CheckResult) preflight.Check {
+	return preflight.Check{ID: "crypto." + purpose, Category: preflight.CategoryCrypto, Description: description, Run: run}
+}
+
+// columns is a purpose's columns in §5.4's order.
+func columns(configured, found, verified string, more ...string) string {
+	return strings.Join(append([]string{"configured " + configured, "found " + found, "verified " + verified}, more...), "; ")
+}
+
+// secretsFound counts the header's keys by kind and by suite, and says whether
+// they parse to more than one suite. Kinds are as Recipients gives them.
+func (d *Deps) secretsFound(ctx context.Context) (string, bool) {
+	recipients, err := d.Secrets.Recipients(ctx)
+	if err != nil {
+		return fmt.Sprintf("unknown (cannot read the recipients: %s)", domain.AsError(err).Message), false
+	}
+	if len(recipients) == 0 {
+		return "none", false
+	}
+	kinds := map[ports.RecipientKind]int{}
+	suites := map[string]int{}
+	for _, r := range recipients {
+		kinds[r.Kind]++
+		suite := "unknown"
+		if _, s, err := agecrypt.ParseRecipient(r.PublicKey); err == nil {
+			suite = string(s)
+		}
+		suites[suite]++
+	}
+
+	var byKind []string
+	for _, kind := range []ports.RecipientKind{ports.RecipientMachine, ports.RecipientRecovery, ports.RecipientOperator} {
+		if kinds[kind] > 0 {
+			byKind = append(byKind, fmt.Sprintf("%d %s", kinds[kind], kind))
+		}
+	}
+	found := fmt.Sprintf("%d %s: %s", len(recipients), plural(len(recipients), "recipient"), strings.Join(byKind, ", "))
+	if len(suites) == 1 {
+		for suite := range suites {
+			return found + ", all " + suite, false
+		}
+	}
+	// age-x25519 before age-mlkem768x25519, and unknown last.
+	names := make([]string, 0, len(suites))
+	for suite := range suites {
+		names = append(names, suite)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if (names[i] == "unknown") != (names[j] == "unknown") {
+			return names[j] == "unknown"
+		}
+		return names[i] > names[j]
+	})
+	var bySuite []string
+	for _, suite := range names {
+		bySuite = append(bySuite, fmt.Sprintf("%d %s", suites[suite], suite))
+	}
+	_, unknown := suites["unknown"]
+	parsed := len(suites)
+	if unknown {
+		parsed--
+	}
+	return found + "; " + strings.Join(bySuite, ", "), parsed > 1
+}
+
+// probeVerified is the verified column for secrets: what secrets.sops-hybrid
+// found in this run, which is evidence where `sops --version` is not.
+func probeVerified(probed events.CheckResult) string {
+	switch probed.Status {
+	case events.CheckOK:
+		return probed.Message
+	case "":
+		return "unknown (nothing probed sops in this run)"
+	default:
+		return "failed: " + probed.Message
+	}
+}
+
+// releaseVerified is the signature the release record says was verified when
+// the installed release was staged. It holds a minisign key id alone, so any
+// other suite the installation trusts is not recorded (RFC 0078 log, D8).
+func (d *Deps) releaseVerified(ctx context.Context, inst domain.Installation) string {
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return "unknown (cannot read the release record)"
+	}
+	if current.IsZero() {
+		return "unknown (no release is installed)"
+	}
+	var parts []string
+	seen := map[domain.SignatureSuite]bool{}
+	if c := current.SignatureVerified; c != nil {
+		parts = append(parts, fmt.Sprintf("%s by %s when %s staged it", domain.SuiteMinisign, c.KeyID, c.OperationID))
+		seen[domain.SuiteMinisign] = true
+	}
+	for _, key := range inst.Policy.SigningKeys {
+		if k, err := domain.ParsePublicKey(key); err == nil && !seen[k.Suite] {
+			seen[k.Suite] = true
+			parts = append(parts, string(k.Suite)+" not recorded")
+		}
+	}
+	if len(parts) == 0 {
+		return "none recorded for the installed release"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// authorityVerified is the applied document, which counts only when its key
+// is the authority pinned now (SyncConfig.AuthorityFleetSchema's rule).
+func authorityVerified(sync domain.SyncConfig) string {
+	if sync.Authority == "" {
+		return "none"
+	}
+	a := sync.Applied
+	if a == nil || a.AuthorityKeyID != domain.MinisignKeyID(sync.Authority) {
+		return "no document by this key applied"
+	}
+	at, _ := a.At.MarshalText()
+	return fmt.Sprintf("document %d by %s, applied %s", a.Serial, a.AuthorityKeyID, at)
+}
+
+// keyList is keys by suite and id; a key the domain's parser refuses is
+// unknown, counted and never guessed.
+func keyList(keys []string) string {
+	if len(keys) == 0 {
+		return "none"
+	}
+	named := make([]string, len(keys))
+	for i, key := range keys {
+		named[i] = "unknown"
+		if k, err := domain.ParsePublicKey(key); err == nil {
+			named[i] = string(k.Suite) + " " + k.ID()
+		}
+	}
+	return fmt.Sprintf("%d %s: %s", len(keys), plural(len(keys), "key"), strings.Join(named, ", "))
+}
+
+func nonEmpty(key string) []string {
+	if key == "" {
+		return nil
+	}
+	return []string{key}
+}
+
+func plural(n int, noun string) string {
+	if n == 1 {
+		return noun
+	}
+	return noun + "s"
+}

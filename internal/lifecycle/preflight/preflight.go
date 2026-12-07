@@ -162,6 +162,10 @@ const (
 
 	// CategoryManager is about the manager binary itself (RFC 0046).
 	CategoryManager = "manager"
+
+	// CategoryCrypto is what protects each purpose: the keys and suites it
+	// uses and what verified them (RFC 0076 §5.4).
+	CategoryCrypto = "crypto"
 )
 
 // Architecture checks that the release supports this CPU architecture.

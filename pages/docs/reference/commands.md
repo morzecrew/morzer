@@ -560,6 +560,40 @@ These checks **fail** rather than warn:
 | `system.boot-steps` | The applied release's [boot steps](manifest.md#boot) under this selection, on Linux. Fails while a step with `on_failure: hold-services` failed at this boot, since the services stay down until it is [restarted or reset](manifest.md#holding-the-services) and the boot job runs again. Warns for a step whose unit is missing, disabled, or differs from what the applied release renders, and for a step unit no declared step wants, which `init --repair --install-units` puts right; for a `continue` step that failed at this boot, whose journal says why (`journalctl -b -u <unit>`); for a step that has not run at this boot, which runs at the next, unless `morzer stop` skipped it; for a `before-network` step where the kernel command line or the initrd's modules say the initrd brings up the network before it; and where the machine manages no units, so no step is installed. Each line about a declared step names the step, its stage and its unit; one about a unit no step wants names the unit, and on a machine that manages no units the line names the steps. |
 | `manager.binary` | Fails when the installed units run a manager binary another user could replace: the units run it as root, so whoever can swap it gets root at the next timer tick. The binary, and every directory and link on the way to it, must be owned by root and writable by no group or other user. Every command a unit runs counts: those in its file and its drop-ins, and those systemd reports for it. Units it cannot read fail it too. The remedy installs the manager into `/usr/local/bin` for root and runs `init --repair` with it. |
 
+### What protects what
+
+Five checks under `crypto` say what protects each purpose of the
+installation: the keys it uses, their suites, and what verified them. They
+read local state alone, so the console runs them too. Each message holds the
+columns in this order, separated by `;`:
+
+- `configured`: the mode the purpose is held to. It reads
+  `compatible (no crypto section)`, or `compatible (compiled in)` for
+  `crypto.manager`, since no setting chooses a mode yet. `compatible` requires
+  no evidence, so `unknown` in the columns after it is not a problem.
+- `found`: how many keys, and each key's suite. For the secret state, how many
+  recipients of each kind, and their suite (`age-x25519` or
+  `age-mlkem768x25519`). For the others, each key's suite (`minisign-ed25519`,
+  `mldsa65` or `mldsa87`) and its id. A key this manager cannot parse is
+  counted as `unknown`. Never a whole key.
+- `verified`: what checked the keys, when anything recorded it.
+- `recovery proved`, on `crypto.secrets` alone: `not recorded`, since nothing
+  records that the offline recovery key was tested yet.
+
+| Check | Found | Verified |
+| --- | --- | --- |
+| `crypto.secrets` | The recipients in the secret state's header, by [kind](secret-commands.md#secret-recipients) and suite | What `secrets.sops-hybrid` found in the same run: the sops version that round-trips a hybrid key, or the step that failed |
+| `crypto.release` | The keys [`release trust`](release-commands.md#release-trust) lists, `policy.signing_keys` | The signature the release record says was checked when the installed release was staged. A suite the record cannot hold reads `not recorded` |
+| `crypto.manager` | The keys this binary verifies a `self-update` against | `unknown`: each self-update checks them, and nothing records it |
+| `crypto.machine` | `signing.public_key` in state, the key this machine signs with | `unknown` |
+| `crypto.authority` | [`sync.authority`](parameters.md#installation-settings-are-not-parameters) | The applied document, when the key pinned now signed it |
+
+Each is ok, except that `crypto.secrets` warns while the recipients are of
+more than one suite. sops writes such a file without complaint, and it then
+opens through its X25519 keys alone, so the hybrid keys beside them protect
+nothing. The remedy is to keep keys of one suite, with
+[`secret recipients remove`](secret-commands.md#secret-recipients-remove).
+
 ### On a Mac
 
 A Mac adds these checks, for what is weaker there (see

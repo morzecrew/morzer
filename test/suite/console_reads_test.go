@@ -247,6 +247,15 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 				"network.sync_repository",
 				"runtime.file-sharing",
 			})
+			// The crypto report reads local state alone, so the console
+			// shows it (RFC 0076 P1).
+			ran := map[string]bool{}
+			for _, r := range report.Results {
+				ran[r.ID] = true
+			}
+			for _, id := range cryptoIDs {
+				assert.True(t, ran[id], "the console's doctor left out %s", id)
+			}
 		}
 	}
 	assert.Empty(t, w.seen(), "a read attempted a write")

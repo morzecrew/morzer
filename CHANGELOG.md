@@ -84,6 +84,16 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   temporary directory, and warns naming the step that failed. `tools.sops`
   warns below sops 3.13.3, the version hybrid keys are tested with.
 
+- **`doctor` says what protects each purpose.** Five checks under `crypto`,
+  `crypto.secrets`, `crypto.release`, `crypto.manager`, `crypto.machine` and
+  `crypto.authority`, give each purpose's mode, the keys found and their
+  suites, and what verified them; `crypto.secrets` adds whether a recovery is
+  proved. Every purpose reads `compatible`, which requires nothing, so
+  `unknown` there is no problem. `crypto.secrets` warns while the secret
+  state's recipients are of more than one suite. The checks read local state
+  alone and the console's `doctor` shows them. `doctor --json` gains these five
+  results, and the scheduled run's metrics a series for each.
+
 ### Changed
 
 - Building from source needs Go 1.27 or newer, for the standard library's

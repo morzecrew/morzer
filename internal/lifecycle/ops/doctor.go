@@ -231,7 +231,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		// no runtime's name. `sops` stays spelled: the secret provider is
 		// not the runtime, and nothing about a second runtime changes it.
 		checks = append(checks, d.installToolChecks()...)
-		return append(checks, d.sopsHybridChecks()...)
+		return append(checks, d.sopsHybridChecks(&events.CheckResult{})...)
 	}
 
 	checks = append(checks,
@@ -240,7 +240,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkIdentity(),
 		d.checkSecretsDecryptable(),
 	)
-	checks = append(checks, d.sopsHybridChecks()...)
+	// What the probe found is read by crypto.secrets, later in the run.
+	var probed events.CheckResult
+	checks = append(checks, d.sopsHybridChecks(&probed)...)
 	checks = append(checks,
 		d.checkRecoveryRecipient(),
 		d.checkSecretsOnEphemeralStorage(),
@@ -355,6 +357,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		checks = append(checks, d.checkSourceCredentials(inst))
 	}
 	checks = append(checks, checkMode(inst))
+	checks = append(checks, d.cryptoChecks(inst, &probed)...)
 	if d.Runtime != nil {
 		checks = append(checks, d.checkDeclaredRuntime(inst))
 	}
@@ -1831,8 +1834,9 @@ func (d *Deps) sopsToolCheck() preflight.Check {
 	return check
 }
 
-// sopsHybridChecks is the probe, when the secret store writes with sops.
-func (d *Deps) sopsHybridChecks() []preflight.Check {
+// sopsHybridChecks is the probe, when the secret store writes with sops. Its
+// result is left in seen.
+func (d *Deps) sopsHybridChecks(seen *events.CheckResult) []preflight.Check {
 	prober, ok := d.Secrets.(ports.SOPSProber)
 	if !ok {
 		return nil
@@ -1843,7 +1847,8 @@ func (d *Deps) sopsHybridChecks() []preflight.Check {
 		Description: "sops encrypts to and decrypts through a hybrid age key",
 		// A warning at most (RFC 0077 §5.3): an installation of X25519
 		// keys needs none of it, and only a hybrid one is refused for it.
-		Run: func(ctx context.Context) events.CheckResult {
+		Run: func(ctx context.Context) (res events.CheckResult) {
+			defer func() { *seen = res }()
 			probe := prober.ProbeHybrid(ctx)
 			if !probe.Verified {
 				return preflight.Warn(fmt.Sprintf("install sops %s or later before using a hybrid post-quantum age key", sopsFloor),
