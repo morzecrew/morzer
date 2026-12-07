@@ -1,0 +1,255 @@
+package nativeplan_test
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// manager is a service manager that records each call, and answers Installed
+// from what the calls left.
+type manager struct {
+	installed map[string]nativeplan.Installed
+	calls     []string
+	fail      string
+}
+
+func newManager() *manager { return &manager{installed: map[string]nativeplan.Installed{}} }
+
+func (m *manager) Installed(context.Context) ([]nativeplan.Installed, error) {
+	return slices.Collect(maps.Values(m.installed)), nil
+}
+
+func (m *manager) record(call, service string) error {
+	m.calls = append(m.calls, call+" "+service)
+	if m.fail == call+" "+service {
+		return errors.New("refused")
+	}
+	return nil
+}
+
+func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
+	i := m.installed[def.Service]
+	i.Service, i.Digest = def.Service, def.Digest
+	m.installed[def.Service] = i
+	return m.record("write", def.Service)
+}
+
+func (m *manager) Start(_ context.Context, s string) error {
+	i := m.installed[s]
+	i.Running = true
+	m.installed[s] = i
+	return m.record("start", s)
+}
+
+func (m *manager) Restart(_ context.Context, s string) error { return m.record("restart", s) }
+
+func (m *manager) Remove(_ context.Context, s string) error {
+	delete(m.installed, s)
+	return m.record("remove", s)
+}
+
+// waiter records each wait in the manager's calls, so the two read as one
+// sequence, and fails the checks of the service named.
+type waiter struct {
+	m    *manager
+	fail string
+}
+
+func (w waiter) WaitReady(_ context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	var out []ports.HealthResult
+	for _, s := range specs {
+		w.m.calls = append(w.m.calls, "wait "+s.Check.Name)
+		out = append(out, ports.HealthResult{Name: s.Check.Name, OK: s.Check.Name != w.fail, Message: "refused"})
+	}
+	return out, nil
+}
+
+func (waiter) CheckOnce(context.Context, []ports.CheckSpec) ([]ports.HealthResult, error) {
+	return nil, nil
+}
+
+var cfg = ports.RuntimeConfig{Env: env}
+
+// converge runs one Up, then clears the calls, so a test reads only the next.
+func converge(t *testing.T, p nativeplan.Plan, m *manager, l *locator, opts ports.UpOptions) []string {
+	t.Helper()
+	m.calls = nil
+	require.NoError(t, p.Converge(context.Background(), m, waiter{m: m}, cfg, l.locate, opts))
+	return m.calls
+}
+
+func installed(t *testing.T) (nativeplan.Plan, *manager) {
+	t.Helper()
+	p, m := mustParse(t, services), newManager()
+	converge(t, p, m, newLocator(), ports.UpOptions{})
+	return p, m
+}
+
+func TestAFirstUpWritesAndStartsEachInOrder(t *testing.T) {
+	p, m := mustParse(t, services), newManager()
+	assert.Equal(t, []string{
+		"write killswitch", "start killswitch",
+		"write xray", "start xray", "wait xray.health[0]",
+	}, converge(t, p, m, newLocator(), ports.UpOptions{}))
+	assert.Empty(t, converge(t, p, m, newLocator(), ports.UpOptions{}), "an Up with nothing changed does nothing")
+}
+
+// §5.4's whole point: a payload update restarts the proxy and leaves the kill
+// switch running, and an undo does the same back.
+func TestAPayloadUpdateRestartsItsServiceAlone(t *testing.T) {
+	p, m := installed(t)
+	l := newLocator()
+	l.digests["xray"] = "sha256:bb"
+	assert.Equal(t, []string{"write xray", "restart xray", "wait xray.health[0]"},
+		converge(t, p, m, l, ports.UpOptions{}))
+
+	assert.Equal(t, []string{"write xray", "restart xray", "wait xray.health[0]"},
+		converge(t, p, m, newLocator(), ports.UpOptions{}), "the undo")
+}
+
+// A restart does not cascade: the proxy keeps running while the kill switch it
+// depends on is replaced.
+func TestAChangedDependencyLeavesItsDependantRunning(t *testing.T) {
+	p, m := installed(t)
+	l := newLocator()
+	l.digests["killswitch"] = "sha256:22"
+	assert.Equal(t, []string{"write killswitch", "restart killswitch"}, converge(t, p, m, l, ports.UpOptions{}))
+}
+
+// A dependant starts once what it depends on is healthy, not merely started.
+func TestADependantWaitsForItsDependency(t *testing.T) {
+	p, m := mustParse(t, services, "services:\n  killswitch:\n    health: [{type: tcp, address: \"127.0.0.1:9\"}]\n"),
+		newManager()
+	calls := converge(t, p, m, newLocator(), ports.UpOptions{})
+	assert.Less(t, slices.Index(calls, "wait killswitch.health[0]"), slices.Index(calls, "start xray"))
+	assert.Less(t, slices.Index(calls, "start killswitch"), slices.Index(calls, "wait killswitch.health[0]"))
+}
+
+func TestForceRecreateRestartsWhatItNames(t *testing.T) {
+	p, m := installed(t)
+	assert.Equal(t, []string{"restart xray", "wait xray.health[0]"},
+		converge(t, p, m, newLocator(), ports.UpOptions{ForceRecreate: true, Services: []string{"xray"}}))
+	assert.Equal(t, []string{"restart killswitch", "restart xray", "wait xray.health[0]"},
+		converge(t, p, m, newLocator(), ports.UpOptions{ForceRecreate: true}))
+}
+
+func TestAnUpOfOneServiceBringsWhatItDependsOn(t *testing.T) {
+	p, m := mustParse(t, services), newManager()
+	assert.Equal(t, []string{"write killswitch", "start killswitch", "write xray", "start xray", "wait xray.health[0]"},
+		converge(t, p, m, newLocator(), ports.UpOptions{Services: []string{"xray"}}))
+
+	p, m = mustParse(t, services), newManager()
+	assert.Equal(t, []string{"write killswitch", "start killswitch"},
+		converge(t, p, m, newLocator(), ports.UpOptions{Services: []string{"killswitch"}}))
+
+	m.calls = nil
+	err := p.Converge(context.Background(), m, waiter{m: m}, cfg, newLocator().locate,
+		ports.UpOptions{Services: []string{"ghost"}})
+	require.Error(t, err)
+	assert.Equal(t, domain.CodeUsage, domain.AsError(err).Code)
+	assert.Empty(t, m.calls)
+}
+
+// What the manager has is reconciled from, not what the last Up did: a stopped
+// service is started, one with no recorded digest is rewritten, and one the
+// plan no longer has is removed once the rest are up.
+func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
+	p, m := installed(t)
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["xray"] = nativeplan.Installed{Service: "xray", Running: true}
+	m.installed["guard"] = nativeplan.Installed{Service: "guard", Running: true}
+
+	assert.Equal(t, []string{"start killswitch", "write xray", "restart xray", "wait xray.health[0]"},
+		converge(t, p, m, newLocator(), ports.UpOptions{}), "an orphan is left without RemoveOrphans")
+	assert.Equal(t, []string{"remove guard"},
+		converge(t, p, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+}
+
+func TestARenamedGuardIsRemovedLast(t *testing.T) {
+	p, m := installed(t)
+	renamed := mustParse(t, `services:
+  guard:
+    program: {release: bin/killswitch}
+    user: proxy
+  xray:
+    program: {image: xray, path: xray}
+    args: [run, -c, "${DEMO_PARAM_CONFIG}"]
+    environment:
+      XRAY_LOCATION_ASSET: "${DEMO_PARAM_ASSETS:-/usr/share/xray}"
+    user: proxy
+    depends_on: [guard]
+    health:
+      - type: tcp
+        address: 127.0.0.1:1080
+`)
+	_ = p
+	assert.Equal(t, []string{"write guard", "start guard", "remove killswitch"},
+		converge(t, renamed, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+}
+
+func TestConvergeStopsAtTheFirstFailure(t *testing.T) {
+	p, m := mustParse(t, services), newManager()
+	err := p.Converge(context.Background(), m, waiter{m: m, fail: "xray.health[0]"}, cfg, newLocator().locate,
+		ports.UpOptions{RemoveOrphans: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `service "xray" did not become healthy: xray.health[0]: refused`)
+
+	m = newManager()
+	m.fail = "start killswitch"
+	err = p.Converge(context.Background(), m, waiter{m: m}, cfg, newLocator().locate, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Equal(t, []string{"write killswitch", "start killswitch"}, m.calls, "nothing depending on it starts")
+}
+
+func TestAnEnvSecretIsRefusedBeforeAnyCall(t *testing.T) {
+	p, m := mustParse(t, services), newManager()
+	err := p.Converge(context.Background(), m, waiter{m: m},
+		ports.RuntimeConfig{Env: env, EnvFiles: map[string]string{"xray": "/run/secrets/xray.env"}},
+		newLocator().locate, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the services xray take a secret as an environment variable")
+	assert.Empty(t, m.calls)
+
+	err = p.Converge(context.Background(), m, waiter{m: m}, ports.RuntimeConfig{}, newLocator().locate, ports.UpOptions{})
+	require.Error(t, err, "a value nothing sets")
+	assert.Contains(t, err.Error(), "DEMO_PARAM_CONFIG")
+	assert.Empty(t, m.calls)
+}
+
+func TestAOneShotRunsItsProgramWithTheCallersArgv(t *testing.T) {
+	p := mustParse(t, services+`  migrate:
+    program: {image: xray, path: migrate}
+    args: [up]
+    environment: {MODE: normal}
+    user: proxy
+    oneshot: true
+`)
+	def, err := p.OneShot("migrate", env, newLocator().locate,
+		ports.RunOptions{Argv: []string{"down", "1"}, Env: map[string]string{"MODE": "repair"}})
+	require.NoError(t, err)
+	assert.Equal(t, "/var/lib/payloads/xray/sha256:aa/migrate", def.Program)
+	assert.Equal(t, "/var/lib/payloads/xray/sha256:aa", def.WorkingDir)
+	assert.Equal(t, []string{"down", "1"}, def.Args)
+	assert.Equal(t, map[string]string{"MODE": "repair"}, def.Environment)
+
+	def, err = p.OneShot("killswitch", env, newLocator().locate, ports.RunOptions{Env: map[string]string{"X": "1"}})
+	require.NoError(t, err, "any declared service may be run once")
+	assert.Equal(t, map[string]string{"X": "1"}, def.Environment)
+
+	_, err = p.OneShot("migrate", env, newLocator().locate, ports.RunOptions{Mounts: []ports.Mount{{Source: "/tmp/in"}}})
+	require.ErrorIs(t, err, domain.ErrUnsupported)
+
+	_, err = p.OneShot("ghost", env, newLocator().locate, ports.RunOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.CodeUsage, domain.AsError(err).Code)
+}

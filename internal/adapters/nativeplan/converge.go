@@ -1,0 +1,210 @@
+package nativeplan
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// Installed is a service of the installation its service manager has: the
+// digest its definition records, empty when none records one, and whether it
+// runs.
+type Installed struct {
+	Service string
+	Digest  string
+	Running bool
+}
+
+// Manager is a native service manager, scoped to one installation's services.
+//
+// Each method returns once its transition is done, or once the service's stop
+// timeout has passed. What on disk and what loaded are two facts on launchd and
+// one on SCM is the adapter's; Installed reports both as one answer, and the
+// next Converge reconciles from it rather than from what it last did (§5.4).
+type Manager interface {
+	Installed(ctx context.Context) ([]Installed, error)
+	// Write replaces a service's definition; a running service keeps the
+	// old one until it is restarted.
+	Write(ctx context.Context, def Definition) error
+	Start(ctx context.Context, service string) error
+	Restart(ctx context.Context, service string) error
+	Remove(ctx context.Context, service string) error
+}
+
+// Converge brings the manager to the plan, restarting only what changed
+// (decision 4).
+//
+// In start order, each service in scope is written and started when the
+// manager has none, written and restarted when its digest differs, restarted
+// when ForceRecreate names it, started when it is not running, and otherwise
+// left alone. A restart does not cascade: a dependant whose own definition is
+// unchanged keeps running while its dependency is replaced. Each service it
+// starts is waited for, its health checks passing, before the next, so a
+// dependant never starts before what it depends on is ready. Services the
+// plan does not start are removed last, once the rest are up, so a renamed
+// guard leaves no gap (logs/rfc-0074.md, converge).
+//
+// Nothing is called before the refusals: an `env` secret the adapter cannot
+// deliver, and a definition that does not resolve.
+func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter,
+	cfg ports.RuntimeConfig, locate Locate, opts ports.UpOptions) error {
+	if len(cfg.EnvFiles) > 0 && !p.rules.EnvSecrets {
+		return domain.ValidationError(nil, "the services %s take a secret as an environment variable, "+
+			"which this runtime cannot deliver", domain.JoinAnd(slices.Sorted(maps.Keys(cfg.EnvFiles)))).
+			WithHint("deliver the secret as a file; a service definition is readable by every local user")
+	}
+	defs, err := p.Resolve(cfg.Env, locate)
+	if err != nil {
+		return err
+	}
+	for _, s := range opts.Services {
+		if _, ok := p.Services[s]; !ok {
+			return domain.Usage("the release defines no service %q", s)
+		}
+	}
+	installed, err := m.Installed(ctx)
+	if err != nil {
+		return err
+	}
+	have := make(map[string]Installed, len(installed))
+	for _, i := range installed {
+		have[i.Service] = i
+	}
+
+	scope := p.scope(opts.Services)
+	for _, name := range p.start {
+		if !scope[name] {
+			continue
+		}
+		def, now := defs[name], have[name]
+		_, known := have[name]
+		forced := opts.ForceRecreate && (len(opts.Services) == 0 || slices.Contains(opts.Services, name))
+		var steps []func() error
+		switch {
+		case !known:
+			steps = []func() error{func() error { return m.Write(ctx, def) }, func() error { return m.Start(ctx, name) }}
+		case now.Digest != def.Digest:
+			steps = []func() error{func() error { return m.Write(ctx, def) }, p.bring(ctx, m, now)}
+		case forced:
+			steps = []func() error{p.bring(ctx, m, now)}
+		case !now.Running:
+			steps = []func() error{func() error { return m.Start(ctx, name) }}
+		default:
+			continue
+		}
+		for _, step := range steps {
+			if err := step(); err != nil {
+				return err
+			}
+		}
+		if err := p.wait(ctx, health, def); err != nil {
+			return err
+		}
+	}
+
+	if !opts.RemoveOrphans {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(have)) {
+		if !slices.Contains(p.start, name) {
+			if err := m.Remove(ctx, name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// bring restarts a running service and starts a stopped one.
+func (p Plan) bring(ctx context.Context, m Manager, now Installed) func() error {
+	if now.Running {
+		return func() error { return m.Restart(ctx, now.Service) }
+	}
+	return func() error { return m.Start(ctx, now.Service) }
+}
+
+// scope is the services an `Up` limited to names converges: those, and what
+// they depend on, as Compose starts a service's dependencies. No names is
+// every service.
+func (p Plan) scope(names []string) map[string]bool {
+	in := map[string]bool{}
+	if len(names) == 0 {
+		for _, s := range p.start {
+			in[s] = true
+		}
+		return in
+	}
+	queue := slices.Clone(names)
+	for len(queue) > 0 {
+		s := queue[0]
+		queue = queue[1:]
+		if in[s] {
+			continue
+		}
+		in[s] = true
+		queue = append(queue, p.Services[s].DependsOn...)
+	}
+	return in
+}
+
+// wait holds until a started service's health checks pass. A service with no
+// check is ready once its manager says it is running, which Start returning
+// already means.
+func (p Plan) wait(ctx context.Context, health ports.HealthWaiter, def Definition) error {
+	checks := p.Services[def.Service].Health
+	if len(checks) == 0 {
+		return nil
+	}
+	specs := make([]ports.CheckSpec, len(checks))
+	for i, c := range checks {
+		if c.Name == "" {
+			c.Name = fmt.Sprintf("%s.health[%d]", def.Service, i)
+		}
+		specs[i] = ports.CheckSpec{Check: c, WorkingDir: def.WorkingDir}
+	}
+	results, err := health.WaitReady(ctx, specs)
+	if err != nil {
+		return domain.RuntimeError(err, "service %q did not become healthy: %v", def.Service, err)
+	}
+	for _, r := range results {
+		if !r.OK {
+			return domain.RuntimeError(nil, "service %q did not become healthy: %s: %s", def.Service, r.Name, r.Message)
+		}
+	}
+	return nil
+}
+
+// OneShot is what RunOneShot runs a service by: its program once, with the
+// caller's argv in place of its args, and the caller's environment over its
+// own. Any declared service may be run so, as Quadlet's row 60 has it. A
+// task's input files are refused, since nothing here can put a host file into
+// a program's view (§5.4).
+func (p Plan) OneShot(service string, env map[string]string, locate Locate, opts ports.RunOptions) (Definition, error) {
+	if len(opts.Mounts) > 0 {
+		return Definition{}, domain.ValidationError(domain.ErrUnsupported,
+			"service %q is a native program, which cannot be given a task's input files", service)
+	}
+	s, ok := p.Services[service]
+	if !ok {
+		return Definition{}, domain.Usage("the release defines no service %q", service)
+	}
+	if len(opts.Argv) > 0 {
+		s.Args = nil
+	}
+	def, err := p.resolve(s, env, locate)
+	if err != nil {
+		return Definition{}, err
+	}
+	if len(opts.Argv) > 0 {
+		def.Args = slices.Clone(opts.Argv)
+	}
+	if len(opts.Env) > 0 && def.Environment == nil {
+		def.Environment = map[string]string{}
+	}
+	maps.Copy(def.Environment, opts.Env)
+	return def, nil
+}
