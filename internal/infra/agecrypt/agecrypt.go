@@ -154,13 +154,18 @@ func parseRecipient(key string) (age.Recipient, error) {
 	return r, nil
 }
 
-// isIdentity reports whether key is an age private key, or a plugin's
+// isIdentity reports whether key holds an age private key, or a plugin's
 // identity, pasted where a recipient belongs. Refused before age parses it:
 // age's error quotes the whole input, and even a shortened quote keeps the
 // last six characters, a checksum computed from the key.
+//
+// Anywhere in the input, not only at its start: the key file pasted whole
+// opens with age-keygen's comment, and a key copied out of JSON or YAML keeps
+// its quotes (RFC 0077 log, E16). A recipient never holds either prefix, since
+// bech32 has no hyphen.
 func isIdentity(key string) bool {
-	upper := strings.ToUpper(strings.TrimSpace(key))
-	return strings.HasPrefix(upper, "AGE-SECRET-KEY-") || strings.HasPrefix(upper, "AGE-PLUGIN-")
+	upper := strings.ToUpper(key)
+	return strings.Contains(upper, "AGE-SECRET-KEY-") || strings.Contains(upper, "AGE-PLUGIN-")
 }
 
 func privateKeyError() error {

@@ -550,3 +550,67 @@ func TestBackupsOfAHybridInstallationOpenAndImportIsRefused(t *testing.T) {
 	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err), "refused as %v", err)
 	requireNothingCreated(t, rebuilt)
 }
+
+// An age identity typed where a recipient belongs is refused at every way in
+// without its bech32 body in the message, the hint or the chain (T29). Each
+// suite's key line, and two near misses a prefix test does not see: the key
+// file pasted whole, whose first line is age-keygen's comment, and the key in
+// the quotes a JSON or YAML file wraps it in.
+func TestNoRecipientRefusalRepeatsAnIdentity(t *testing.T) {
+	ctx := context.Background()
+	type typed struct{ name, text, body string }
+	var inputs []typed
+	for _, s := range []agecrypt.Suite{agecrypt.SuiteX25519, agecrypt.SuiteHybrid} {
+		identity, public, err := agecrypt.GenerateIdentity(s)
+		require.NoError(t, err)
+		body := identityBody(identity)
+		inputs = append(inputs,
+			typed{string(s) + " key", identity, body},
+			typed{string(s) + " key file", "# created: 2026-12-07T00:00:00Z\n# public key: " + public + "\n" + identity + "\n", body},
+			typed{string(s) + " quoted key", `"` + identity + `"`, body},
+		)
+	}
+
+	machine := newMachine(t, t.TempDir())
+	h := newHarness(t)
+	h.install()
+	authority := newAuthorityRig(t)
+	for way, try := range map[string]func(string) error{
+		"ParseRecipient": func(k string) error {
+			_, _, err := agecrypt.ParseRecipient(k)
+			return err
+		},
+		"secret recipients add": func(k string) error {
+			return machine.Deps.Secrets.AddRecipient(ctx, ports.Recipient{PublicKey: k, Kind: ports.RecipientRecovery})
+		},
+		"init --recovery-recipient": func(k string) error {
+			_, err := ops.Init(ctx, machine.Deps, ops.InitOptions{
+				Product: "demo", ReleasePath: testBundlePath(t), Profiles: []string{"embedded"},
+				Domains: []string{"demo.example"}, RecoveryRecipient: k,
+			})
+			return err
+		},
+		"state publish --recipient": func(k string) error {
+			opts := authority.publishOpts("parameters:\n  log_level: debug\n")
+			opts.Serial, opts.Recipients = 100, []string{k}
+			_, err := authority.statePublish(t, opts)
+			return err
+		},
+		"config set sync.recipient": func(k string) error {
+			return setSettings(t, h, map[string]string{"sync.recipient": k})
+		},
+	} {
+		for _, in := range inputs {
+			t.Run(way+"/"+in.name, func(t *testing.T) {
+				err := try(in.text)
+				require.Error(t, err, "an identity was taken as a recipient")
+				refusal := domain.AsError(err)
+				for _, text := range []string{err.Error(), refusal.Message, refusal.Hint} {
+					assert.NotContains(t, text, in.body, "the refusal repeats the identity")
+				}
+				assert.Contains(t, refusal.Message, "private key", "the refusal does not say what it was given")
+			})
+		}
+	}
+	assert.NoFileExists(t, machine.Paths.InstallationFile())
+}
