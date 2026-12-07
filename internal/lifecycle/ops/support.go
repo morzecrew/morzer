@@ -1031,8 +1031,9 @@ func renderConfiguration(
 		return nil, err
 	}
 
-	out := make(map[string][]byte, len(rel.Manifest.Configuration))
-	for _, cfg := range rel.Manifest.Configuration {
+	entries := rel.Manifest.ConfigurationOn(d.platform())
+	out := make(map[string][]byte, len(entries))
+	for _, cfg := range entries {
 		// Checked here as well as inside the renderer, as the apply
 		// step does: this refuses the "../" spelling with a message
 		// about the manifest, while os.Root refuses what only an open

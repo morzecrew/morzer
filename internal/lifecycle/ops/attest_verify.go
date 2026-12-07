@@ -347,8 +347,9 @@ func (d *Deps) currentReleaseFor(ctx context.Context) (domain.Release, error) {
 // the digest differ, which is the finding, and it keeps the decision about what
 // a missing file *means* in one place instead of two.
 func configOnDisk(d *Deps, rel domain.Release) map[string][]byte {
-	out := make(map[string][]byte, len(rel.Manifest.Configuration))
-	for _, cfg := range rel.Manifest.Configuration {
+	entries := rel.Manifest.ConfigurationOn(d.platform())
+	out := make(map[string][]byte, len(entries))
+	for _, cfg := range entries {
 		target := d.configTarget(cfg.Target)
 		body, err := os.ReadFile(target)
 		if err != nil {

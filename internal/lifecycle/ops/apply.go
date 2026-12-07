@@ -557,8 +557,12 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			return nil, err
 		}
 
-		out := make(map[string][]byte, len(rel.Manifest.Configuration))
-		for _, cfg := range rel.Manifest.Configuration {
+		// The entries this host renders: one restricted to another
+		// platform is neither rendered, compared, claimed nor attested
+		// here (RFC 0080 decision 11).
+		entries := rel.Manifest.ConfigurationOn(d.platform())
+		out := make(map[string][]byte, len(entries))
+		for _, cfg := range entries {
 			// Checked here as well as inside the renderer: this refuses
 			// the "../" spelling with a message about the manifest,
 			// while os.Root refuses what only an open can see.
@@ -671,7 +675,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 
 			backups := make(map[string]configBackup, len(rendered))
 			modes := make(map[string]uint32, len(rendered))
-			for _, cfg := range rel.Manifest.Configuration {
+			for _, cfg := range rel.Manifest.ConfigurationOn(d.platform()) {
 				modes[d.configTarget(cfg.Target)] = cfg.Mode.Perm()
 			}
 
