@@ -230,12 +230,13 @@ func sumsPaths(t *testing.T, dir string) []string {
 
 // A manager reads a bundle's SHA256SUMS no further than verify.MaxSumsSize
 // before anything has vouched for it, so build refuses to write a longer list
-// rather than ship a bundle every manager refuses. Long paths reach the bound
-// with few files: the archive's own limits admit names of 255 bytes.
+// rather than ship a bundle every manager refuses. Long names reach the bound
+// with fewer files: the archive's own limits admit names of 255 bytes. The
+// paths stay under 1,024 bytes, Darwin's PATH_MAX.
 func TestSumsRefuseAListNoManagerWouldRead(t *testing.T) {
 	dir := t.TempDir()
 	deep := dir
-	for i := 0; i < 14; i++ {
+	for i := 0; i < 2; i++ {
 		deep = filepath.Join(deep, strings.Repeat(string(rune('a'+i)), 250))
 	}
 	if err := os.MkdirAll(deep, 0o755); err != nil {
@@ -244,7 +245,7 @@ func TestSumsRefuseAListNoManagerWouldRead(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "manifest.yaml"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 1200; i++ {
+	for i := 0; i < 5800; i++ {
 		name := filepath.Join(deep, fmt.Sprintf("%04d-%s", i, strings.Repeat("f", 200)))
 		if err := os.WriteFile(name, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
