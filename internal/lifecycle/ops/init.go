@@ -163,11 +163,13 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	// Stored as the verifier reads them. A key with whitespace around it --
 	// a trailing newline from `$(cat key.pub)` -- still parses, and kept as
 	// typed it could never be matched by `release trust remove`, which trims
-	// what it is given. A copy, so the caller's slice is left as it was.
+	// what it is given. Canonical as `release trust add` stores them, so a
+	// minisign key named with its suite is stored bare (RFC 0078 D3). A
+	// copy, so the caller's slice is left as it was.
 	if len(opts.SigningKeys) > 0 {
 		trimmed := make([]string, len(opts.SigningKeys))
 		for i, key := range opts.SigningKeys {
-			trimmed[i] = strings.TrimSpace(key)
+			trimmed[i] = canonicalKey(key)
 		}
 		opts.SigningKeys = trimmed
 	}

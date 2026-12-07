@@ -178,6 +178,16 @@ func TestReleaseTrustTakesTypedKeys(t *testing.T) {
 		r.Run("release", "trust", "remove", pk).ExitCode(0)
 	})
 
+	t.Run("init stores a minisign key named with its suite bare", func(t *testing.T) {
+		r := clitest.New(t)
+		signBundle(t, sk, r.Bundle)
+		r.Run(initArgs(r, "--signing-key", "minisign-ed25519:"+mk, "--signing-key", pk)...).ExitCode(0)
+		keys, ok := r.Run("--json", "release", "trust", "list").ExitCode(0).Field("data.keys").([]any)
+		if !ok || len(keys) != 2 || keys[0] != mk || keys[1] != pk {
+			t.Fatalf("stored %v, want exactly [%s %s…]", keys, mk, pk[:20])
+		}
+	})
+
 	t.Run("init refuses a required signature with only an ML-DSA key", func(t *testing.T) {
 		r := clitest.New(t)
 		r.Run("init", "--product", "demo", "--no-recovery-recipient",
