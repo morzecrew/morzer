@@ -199,8 +199,8 @@ is recovered with.
 | `fleet_interval` | how often this row is published instead, as a duration such as `15m0s`, when the timer runs on an interval, a document's included; never beside `fleet_schedule` |
 | `published_at` | when this row was written |
 
-Rows are schema 8, which added the `backup` block's `attestations`, and an
-`age_recipient` a hybrid key fills. Schema 7
+Rows are schema 8, which added the `backup` block's `attestations` and
+widened `age_recipient` from 300 bytes to 1,959, a hybrid key's length. Schema 7
 added `fleet_interval` and the `sync` block's `hint_interval` and `intervals`.
 Schema 6 added the `sync` block's `last_hint`,
 `hint_state` and `release`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`
