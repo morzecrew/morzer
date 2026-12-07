@@ -143,6 +143,24 @@ type RecoverableSecretStore interface {
 	StateRecipients(state []byte) ([]string, error)
 }
 
+// SOPSProber is an optional capability of a secret store that writes with
+// sops: whether this host's sops encrypts to a hybrid age key and decrypts
+// through its identity (RFC 0077 §5.3). `sops --version` alone is not that
+// evidence, so a store answers by doing it.
+type SOPSProber interface {
+	ProbeHybrid(ctx context.Context) SOPSProbe
+}
+
+// SOPSProbe is what the probe found.
+type SOPSProbe struct {
+	// Verified is a round trip through a throwaway hybrid key whose header
+	// named that key alone.
+	Verified bool
+
+	// Problem says which step failed, when Verified is false.
+	Problem string
+}
+
 // GenSpec parameterises generation.
 type GenSpec struct {
 	Generator domain.Generator

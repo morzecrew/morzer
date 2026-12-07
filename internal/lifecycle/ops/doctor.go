@@ -230,7 +230,8 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		// checker structurally cannot find, because the sentence contains
 		// no runtime's name. `sops` stays spelled: the secret provider is
 		// not the runtime, and nothing about a second runtime changes it.
-		return append(checks, d.installToolChecks()...)
+		checks = append(checks, d.installToolChecks()...)
+		return append(checks, d.sopsHybridChecks()...)
 	}
 
 	checks = append(checks,
@@ -238,6 +239,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		preflight.Directories(d.Paths),
 		d.checkIdentity(),
 		d.checkSecretsDecryptable(),
+	)
+	checks = append(checks, d.sopsHybridChecks()...)
+	checks = append(checks,
 		d.checkRecoveryRecipient(),
 		d.checkSecretsOnEphemeralStorage(),
 		d.checkSigningIdentity(),
@@ -1801,10 +1805,60 @@ func (d *Deps) installToolChecks() []preflight.Check {
 	return append(d.runtimeToolChecks(), d.sopsToolCheck())
 }
 
-// sopsToolCheck is sops at any version: the secret state is written with it,
-// and morzer asks for no minimum.
+// sopsFloor is the sops a hybrid age key is held to: the one CI's contract
+// suite runs and the docs name (RFC 0077 decision 6).
+var sopsFloor = domain.MustParseVersion("3.13.3")
+
+// sopsToolCheck is sops present, the secret state being written with it, and
+// a warning below sopsFloor. Never a refusal on the version: X25519 state
+// works on any sops this manager has used, and stopping init for a key suite
+// the installation may never hold would refuse a machine that works.
 func (d *Deps) sopsToolCheck() preflight.Check {
-	return preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
+	check := preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
+	present := check.Run
+	check.Run = func(ctx context.Context) events.CheckResult {
+		res := present(ctx)
+		if res.Status != events.CheckOK {
+			return res
+		}
+		info, err := d.Tools.Lookup(ctx, tools.SOPS)
+		if err == nil && !info.Version.IsZero() && info.Version.LessThan(sopsFloor) {
+			return preflight.Warn(fmt.Sprintf("upgrade sops to %s or later before using a hybrid post-quantum age key", sopsFloor),
+				"%s, older than %s, the sops hybrid age keys are tested with", info.Version, sopsFloor)
+		}
+		return res
+	}
+	return check
+}
+
+// sopsHybridChecks is the probe, when the secret store writes with sops.
+func (d *Deps) sopsHybridChecks() []preflight.Check {
+	prober, ok := d.Secrets.(ports.SOPSProber)
+	if !ok {
+		return nil
+	}
+	return []preflight.Check{{
+		ID:          "secrets.sops-hybrid",
+		Category:    preflight.CategorySecrets,
+		Description: "sops encrypts to and decrypts through a hybrid age key",
+		// A warning at most (RFC 0077 §5.3): an installation of X25519
+		// keys needs none of it, and only a hybrid one is refused for it.
+		Run: func(ctx context.Context) events.CheckResult {
+			probe := prober.ProbeHybrid(ctx)
+			if !probe.Verified {
+				return preflight.Warn(fmt.Sprintf("install sops %s or later before using a hybrid post-quantum age key", sopsFloor),
+					"%s", probe.Problem)
+			}
+			version := "sops"
+			if d.Tools == nil {
+				return preflight.OK("%s round-trips a hybrid age key", version)
+			}
+			if info, err := d.Tools.Lookup(ctx, tools.SOPS); err == nil {
+				version += " " + info.Version.String()
+			}
+			return preflight.OK("%s round-trips a hybrid age key", version)
+		},
+	}}
 }
 
 // runtimeToolChecksFor holds one runtime to its tools, each check fatal, as

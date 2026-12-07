@@ -16,7 +16,11 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
+	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/infra/tools"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // RFC 0077 P1, readers and refusals: a hybrid post-quantum age key is read
@@ -404,6 +408,94 @@ func TestInitRefusesARecoveryRecipientOfTheOtherSuite(t *testing.T) {
 			}
 		})
 	}
+}
+
+// olderSops is the harness's tools with sops at 3.12.0, which reads hybrid
+// keys and is below the floor CI tests (decision 6).
+type olderSops struct{ toolsHere }
+
+func (r olderSops) Run(ctx context.Context, cmd infraexec.Command) (infraexec.Result, error) {
+	if cmd.Argv[0] == "/usr/bin/sops" {
+		return infraexec.Result{Stdout: "sops 3.12.0 (latest)\n"}, nil
+	}
+	return r.toolsHere.Run(ctx, cmd)
+}
+
+// sops below the floor is a warning, never a refusal: X25519 state works on
+// any sops, and init goes on.
+func TestASopsBelowTheFloorWarnsAndInitGoesOn(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.Deps.Tools = tools.NewRegistry(olderSops{toolsHere{infraexec.New()}})
+
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "tools.sops")
+	assert.Equal(t, string(events.CheckWarn), check.Status, check.Message)
+	assert.Contains(t, check.Message, "3.12.0")
+	assert.Contains(t, check.Remedy, "3.13.3")
+
+	h.Events.Reset()
+	// Past its preflight and into its steps. The fake store writes no
+	// identity file, so create-identity's verify ends the run there.
+	_, err = ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, ReleasePath: testBundlePath(t)})
+	require.NotErrorIs(t, err, domain.ErrPreflight, "init refused a sops below the floor")
+	var warned bool
+	for _, e := range h.Events.OfKind(events.KindCheck) {
+		warned = warned || (e.Check.ID == "tools.sops" && e.Check.Status == events.CheckWarn)
+	}
+	assert.True(t, warned, "init's preflight did not say sops is below the floor")
+}
+
+// probingStore is the fake store with sops' probe answered as a test says.
+type probingStore struct {
+	*fakes.SecretStore
+	probe ports.SOPSProbe
+	runs  *int
+}
+
+func (s probingStore) ProbeHybrid(context.Context) ports.SOPSProbe {
+	*s.runs++
+	return s.probe
+}
+
+// doctor runs the probe once on either path, and a failed probe is a warning
+// naming the step, never a failure.
+func TestDoctorProbesSopsWithAHybridKeyOnce(t *testing.T) {
+	for name, installed := range map[string]bool{"no installation": false, "an installation": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			if installed {
+				h.install()
+			}
+			runs := 0
+			h.Deps.Secrets = probingStore{h.Secrets, ports.SOPSProbe{Problem: "sops did not decrypt through a hybrid identity: boom"}, &runs}
+
+			report, err := ops.Doctor(context.Background(), h.Deps)
+			require.NoError(t, err)
+			check := findCheck(t, report, "secrets.sops-hybrid")
+			assert.Equal(t, string(events.CheckWarn), check.Status)
+			assert.Contains(t, check.Message, "did not decrypt")
+			assert.NotEmpty(t, check.Remedy)
+			assert.Equal(t, 1, runs, "the probe ran %d times in one doctor run", runs)
+
+			h.Deps.Secrets = probingStore{h.Secrets, ports.SOPSProbe{Verified: true}, &runs}
+			report, err = ops.Doctor(context.Background(), h.Deps)
+			require.NoError(t, err)
+			assert.Equal(t, string(events.CheckOK), findCheck(t, report, "secrets.sops-hybrid").Status)
+		})
+	}
+}
+
+// The real probe against the real sops, named for contract-strict.
+func TestSecretStoreContract_DoctorProbesSopsWithAHybridKey(t *testing.T) {
+	requireSOPS(t)
+	m := newMachine(t, t.TempDir())
+	report, err := ops.Doctor(context.Background(), m.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "secrets.sops-hybrid")
+	assert.Equal(t, string(events.CheckOK), check.Status, check.Message)
+	assert.Contains(t, check.Message, "sops 3.")
 }
 
 // doctor reads a hybrid machine identity, and shows its key abbreviated.
