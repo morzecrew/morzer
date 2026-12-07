@@ -920,6 +920,15 @@ const PlatformValuesMinManagerVersion = "0.24.0"
 // 16). P1's and P2's minor when both ship in one.
 const PlatformFilesMinManagerVersion = "0.24.0"
 
+// NativeRuntimesMinManagerVersion is the first manager that reads a native
+// runtime's service files and knows which platforms each runtime runs on (RFC
+// 0074 decision 7). A native adapter reports it through what it reads of a
+// bundle, since this package names no runtime. A release declaring it is
+// refused a runtime that runs on none of its platforms, where one declaring
+// less is judged as before (logs/rfc-0074.md, a runtime the release cannot
+// run).
+const NativeRuntimesMinManagerVersion = "0.24.0"
+
 // ManagerBuilds is every platform/architecture a manager is released for: what
 // `self-update` can fetch, and what `release verify --render-check` renders a
 // template for (RFC 0080 decision 6). No Intel Mac (RFC 0055 decision 12).

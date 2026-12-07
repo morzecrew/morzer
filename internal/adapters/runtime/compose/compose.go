@@ -184,6 +184,12 @@ func subcommand(argv []string) string {
 // point of the port method is that nothing higher up has to.
 func (r *Runtime) Name() string { return "compose" }
 
+// Platforms is both a manager is built for: Compose runs on Linux, and on a
+// Mac through Docker Desktop (RFC 0055).
+func (r *Runtime) Platforms() []domain.Platform {
+	return []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}
+}
+
 // EnvFileLine writes VAR="value" with a backslash, a quote and a dollar
 // escaped. Unquoted, Compose interpolates `$` in an env file's value, and a
 // single-quoted value cannot hold a `'` (logs/rfc-0064-p1.md, step 0).

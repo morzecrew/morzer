@@ -122,6 +122,10 @@ var (
 // Name is the key a manifest declares this runtime under.
 func (r *Runtime) Name() string { return Name }
 
+// Platforms is Linux alone: Quadlet is systemd's, and only the Linux manager
+// carries the adapter (runtimes_linux.go in internal/cli).
+func (r *Runtime) Platforms() []domain.Platform { return []domain.Platform{domain.PlatformLinux} }
+
 // EnvFileLine writes the value as it is: Podman's --env-file, which Quadlet
 // makes of EnvironmentFile= under [Container], takes the rest of the line
 // literally, quotes and backslashes included (logs/rfc-0064-p1.md, step 0).

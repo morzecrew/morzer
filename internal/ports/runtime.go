@@ -834,6 +834,22 @@ type BundleFiles struct {
 	// file's top-level `volumes:`, external ones included, and on Quadlet a
 	// `.volume` unit or a `Volume=` whose source is a name (RFC 0063).
 	Volumes []string
+
+	// Payloads are the `images` keys the files run as native programs,
+	// sorted: each must be declared, and have a payload for every platform
+	// the runtime runs on (RFC 0074 decision 23).
+	Payloads []string
+
+	// MinManagerVersion is the oldest manager that reads the files, or empty
+	// when every manager does (RFC 0074 decision 7).
+	MinManagerVersion string
+}
+
+// PlatformNamer is a runtime that names the platforms it runs on, which the
+// release commands judge its files and render its templates on (RFC 0074
+// decision 8). A runtime without it runs wherever a release does.
+type PlatformNamer interface {
+	Platforms() []domain.Platform
 }
 
 // EnvFileEntry is one entry of a service's `env_file:`, in either spelling.
