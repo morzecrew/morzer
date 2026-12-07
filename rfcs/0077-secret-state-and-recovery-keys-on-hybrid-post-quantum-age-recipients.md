@@ -6,7 +6,7 @@
   day (§10). Rows 17–19 were proposed by execution the same day and ruled
   as leaned, and rows 20–22 were proposed by review of #556 and ruled as
   leaned. P1 shipped in #625. Rows 23–32 record what its build added, from
-  [logs/rfc-0077.md](../logs/rfc-0077.md), accepted by the author in #TBD.
+  [logs/rfc-0077.md](../logs/rfc-0077.md), accepted by the author in #630.
   P2, new keys, ships in the release after P1's. Rows 1–3 are `LOCKED`.
 - **Scope:** Moves every age recipient morzer generates or accepts from
   X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,
