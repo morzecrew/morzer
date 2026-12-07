@@ -297,3 +297,21 @@ func TestAKeyListedTwiceStillEncrypts(t *testing.T) {
 		t.Errorf("decrypted %q (%v)", out.String(), err)
 	}
 }
+
+// TestTheFleetRowBoundHoldsEverySuite: the row's age_recipient is bounded at
+// domain.MaxAgeRecipient, which has to hold a recipient of every suite this
+// package parses, and need hold nothing longer.
+func TestTheFleetRowBoundHoldsEverySuite(t *testing.T) {
+	longest := 0
+	for _, s := range []agecrypt.Suite{agecrypt.SuiteX25519, agecrypt.SuiteHybrid} {
+		_, public, err := agecrypt.GenerateIdentity(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		longest = max(longest, len(public))
+	}
+	if domain.MaxAgeRecipient != longest {
+		t.Errorf("the row bounds age_recipient at %d bytes; the longest recipient is %d",
+			domain.MaxAgeRecipient, longest)
+	}
+}

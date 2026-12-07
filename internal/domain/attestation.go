@@ -342,6 +342,13 @@ func Attest(rec OperationRecord, in AttestationInputs) Statement {
 // enough that no amount of it changes what the document is.
 const MaxAttestedText = 300
 
+// MaxAgeRecipient bounds a fleet row's age_recipient, in both directions: the
+// longest recipient of any suite agecrypt parses, a hybrid ML-KEM-768 + X25519
+// key of 1,959 bytes (RFC 0077 P1). Cut to MaxAttestedText, the key would name
+// a recipient nobody can encrypt to. The bound still holds the field to a
+// public key's size: anything longer is not one.
+const MaxAgeRecipient = 1959
+
 // boundedText makes a string safe to put in a document that travels.
 //
 // RFC 0025 §10 named this risk and P1 did not act on it: **a step's text is not
@@ -368,9 +375,13 @@ const MaxAttestedText = 300
 // The journal keeps the full text. Only the copy that leaves is bounded, which
 // is the right split: diagnosing a failure happens on the machine, and the
 // statement exists to be read somewhere else.
-func boundedText(s string) string {
+func boundedText(s string) string { return boundedTextN(s, MaxAttestedText) }
+
+// boundedTextN is boundedText with a bound of n bytes, for the field whose
+// content is longer than a sentence by nature.
+func boundedTextN(s string, n int) string {
 	var b strings.Builder
-	b.Grow(min(len(s), MaxAttestedText))
+	b.Grow(min(len(s), n))
 
 	for _, r := range s {
 		// Unicode's Cc (C0 and C1) plus the format characters that
@@ -379,7 +390,7 @@ func boundedText(s string) string {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			continue
 		}
-		if b.Len()+utf8.RuneLen(r) > MaxAttestedText {
+		if b.Len()+utf8.RuneLen(r) > n {
 			return b.String() + "… [truncated]"
 		}
 		b.WriteRune(r)

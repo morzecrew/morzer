@@ -176,6 +176,36 @@ func TestARowReadBackIsBoundedWhole(t *testing.T) {
 	assert.NotContains(t, row.Sync.Pending[0], "\x1b", "an escape sequence survived in sync.pending")
 }
 
+// An age recipient is bounded by the longest suite's, in both directions
+// (RFC 0077 P1): a hybrid key is 1,959 bytes, and a row that cut it would name
+// a recipient nobody can encrypt to. Every other field keeps the common bound.
+func TestAnAgeRecipientIsBoundedByTheLongestSuite(t *testing.T) {
+	// The length age v1.3.2 gives a hybrid recipient; agecrypt's tests
+	// hold MaxAgeRecipient to every suite's.
+	whole := "age1pq1" + strings.Repeat("q", 1959-len("age1pq1"))
+	over := whole + "q"
+
+	for name, bound := range map[string]func(key string) domain.FleetRow{
+		"written": func(key string) domain.FleetRow {
+			inst := fleetInstallation()
+			inst.Signing.PublicKey = key
+			return domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: key})
+		},
+		"read back": func(key string) domain.FleetRow {
+			return domain.FleetRow{AgeRecipient: key, SigningKey: key}.Bounded()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, whole, bound(whole).AgeRecipient, "a key of the longest suite was cut")
+			cut := bound(over)
+			assert.True(t, strings.HasSuffix(cut.AgeRecipient, "… [truncated]"),
+				"a recipient past the bound was not marked as cut")
+			assert.LessOrEqual(t, len(cut.SigningKey), domain.MaxAttestedText+len("… [truncated]"),
+				"the signing key took the recipient's bound")
+		})
+	}
+}
+
 // The pending values come back as a copy: a caller that edits them must not
 // edit the installation it read.
 func TestPendingParametersAreACopy(t *testing.T) {

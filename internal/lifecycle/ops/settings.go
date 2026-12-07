@@ -610,7 +610,10 @@ var settings = map[string]setting{
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
 			raw = strings.TrimSpace(raw)
 			if err := agecrypt.ValidateRecipient(raw); err != nil {
-				return domain.Usage("%q is not an age recipient", raw)
+				// The validator's own words, which abbreviate a key;
+				// raw may be a private key typed in the wrong place.
+				refused := domain.AsError(err)
+				return domain.Usage("%s", refused.Message).WithHint("%s", refused.Hint)
 			}
 			if raw != i.Sync.Recipient {
 				// Facts made for another recipient are not offered to
