@@ -157,14 +157,13 @@ func pushIndexWithSets(t *testing.T, repoRef string, index, sig, sets []byte) {
 // The index's signature set is a third layer, read when it is there and held
 // to the layers' bound; an artifact without one reads as it always did.
 func TestAnIndexsSignatureSetIsAnOptionalThirdLayer(t *testing.T) {
-	ctx := context.Background()
 	index, sig := []byte(`{"schema":1}`+"\n"), []byte("untrusted comment: x\nsig\n")
 
 	t.Run("read when present", func(t *testing.T) {
 		_, repo := pushRegistry(t)
 		sets := []byte(`{"format":"morzer.signatures/v1"}`)
 		pushIndexWithSets(t, repo, index, sig, sets)
-		got, found, err := newPushSource(t).FetchIndex(ctx, channelRef(repo))
+		got, found, err := newPushSource(t).FetchIndex(context.Background(), channelRef(repo))
 		require.NoError(t, err)
 		require.True(t, found)
 		assert.Empty(t, got.Problem)
@@ -177,7 +176,7 @@ func TestAnIndexsSignatureSetIsAnOptionalThirdLayer(t *testing.T) {
 		reg, repo := pushRegistry(t)
 		pushIndexWithSets(t, repo, index, sig, bytes.Repeat([]byte("x"), oci.MaxIndexLayerSize+1))
 		before := reg.BlobReads()
-		got, found, err := newPushSource(t).FetchIndex(ctx, channelRef(repo))
+		got, found, err := newPushSource(t).FetchIndex(context.Background(), channelRef(repo))
 		require.NoError(t, err)
 		require.True(t, found)
 		assert.Contains(t, got.Problem, "over the limit")
@@ -189,7 +188,7 @@ func TestAnIndexsSignatureSetIsAnOptionalThirdLayer(t *testing.T) {
 	t.Run("two layers read as before", func(t *testing.T) {
 		_, repo := pushRegistry(t)
 		pushIndexLayers(t, repo, index, sig)
-		got, found, err := newPushSource(t).FetchIndex(ctx, channelRef(repo))
+		got, found, err := newPushSource(t).FetchIndex(context.Background(), channelRef(repo))
 		require.NoError(t, err)
 		require.True(t, found)
 		assert.Empty(t, got.Problem)
