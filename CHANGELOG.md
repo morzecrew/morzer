@@ -91,6 +91,18 @@ whose authority reads 7 does not write.
   `sync.authority`, a roster entry and `support inspect --key` take a minisign
   key only.
 
+### Security
+
+- A private age key given where a recipient belongs, to `config set
+  sync.recipient`, as `init`'s recovery recipient or as a recipient of `state
+  publish`, is refused with "that is an age private key, not a recipient",
+  and the error quotes none of it. It used to repeat the whole key to the
+  terminal and to any log that kept the error.
+- A bundle's `SHA256SUMS` is read no further than 4 MiB before anything has
+  vouched for it, and `attest verify` reads a statement no further than 1 MiB:
+  `--path` reads whatever directory an auditor was handed. Either was read
+  whole before.
+
 ### Fixed
 
 - `fleet ls` and `state ls` no longer report a machine's facts as a row that
@@ -129,18 +141,6 @@ whose authority reads 7 does not write.
 - The authoring guide says systemd-networkd deletes the `ip rule`s a
   `before-network` step adds when it starts, and which drop-in keeps them
   (#611).
-
-### Security
-
-- A private age key given where a recipient belongs, to `config set
-  sync.recipient`, as `init`'s recovery recipient or as a recipient of `state
-  publish`, is refused with "that is an age private key, not a recipient",
-  and the error quotes none of it. It used to repeat the whole key to the
-  terminal and to any log that kept the error.
-- A bundle's `SHA256SUMS` is read no further than 4 MiB before anything has
-  vouched for it, and `attest verify` reads a statement no further than 1 MiB:
-  `--path` reads whatever directory an auditor was handed. Either was read
-  whole before.
 
 ## [0.23.0] - 2026-12-06
 
