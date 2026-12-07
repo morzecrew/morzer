@@ -1434,7 +1434,8 @@ func newSelfUpdateCommand(app *App) *cobra.Command {
 			"installation's lock. No flag or setting skips the signature.\n\n" +
 			"It only moves forward: an older release is refused, and moving back is a\n" +
 			"re-run of install.sh. With --from it reads a release's archive,\n" +
-			"SHA256SUMS and SHA256SUMS.minisig from a directory and asks nobody.\n" +
+			"SHA256SUMS and SHA256SUMS.minisig from a directory and asks nobody;\n" +
+			"a SHA256SUMS.sigs there is read too, and refuses the release if malformed.\n" +
 			"--dry-run does everything but take the locks and replace the binary.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1454,7 +1455,8 @@ func newSelfUpdateCommand(app *App) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&to, "to", "", "the release to install instead of the newest")
-	cmd.Flags().StringVar(&from, "from", "", "a directory holding the release's archive, SHA256SUMS and SHA256SUMS.minisig")
+	cmd.Flags().StringVar(&from, "from", "", "a directory holding the release's archive, SHA256SUMS and SHA256SUMS.minisig, "+
+		"and SHA256SUMS.sigs when the release publishes one")
 	cmd.Flags().BoolVar(&check, "check", false, "only say whether a newer manager is published, as version --check does")
 	return cmd
 }

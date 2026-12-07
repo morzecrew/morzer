@@ -373,6 +373,11 @@ const (
 	// SignaturesExt is the suffix of a signature set beside the file it
 	// signs (RFC 0078 §5.2).
 	SignaturesExt = ".sigs"
+
+	// ManagerSignaturesFileName is a manager release's post-quantum
+	// signature set over its SumsFileName (RFC 0078 §5.4). A product
+	// bundle's is PQSignatureFileName, over PQSUMS.
+	ManagerSignaturesFileName = SumsFileName + SignaturesExt
 )
 
 // Expectation is what a bundle must satisfy.

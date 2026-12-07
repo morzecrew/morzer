@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,6 +25,7 @@ import (
 
 	gominisign "github.com/jedisct1/go-minisign"
 
+	"github.com/morzecrew/morzer/internal/adapters/verify/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/exec"
@@ -54,16 +56,21 @@ const (
 type Unpacker struct {
 	key    string
 	runner exec.Runner
+
+	// roots are the ML-DSA keys a release's signature set is verified
+	// against. This binary compiles in none until RFC 0078's P2, so the
+	// set is read and parsed, and an entry is reported unverified.
+	roots []domain.PublicKey
 }
 
 // New verifies against ReleaseKey.
 func New(runner exec.Runner) *Unpacker { return ForKey(releaseKey, runner) }
 
-// ForKey verifies against another key, which is what tests sign with. Nothing
-// outside tests calls it: decision 6 is that a self-update trusts the one key
-// this binary was built with.
-func ForKey(key string, runner exec.Runner) *Unpacker {
-	return &Unpacker{key: key, runner: runner}
+// ForKey verifies against another key, and roots in place of P2's, which is
+// what tests sign with. Nothing outside tests calls it: decision 6 is that a
+// self-update trusts the one key this binary was built with.
+func ForKey(key string, runner exec.Runner, roots ...domain.PublicKey) *Unpacker {
+	return &Unpacker{key: key, runner: runner, roots: roots}
 }
 
 var _ ports.ManagerUnpacker = (*Unpacker)(nil)
@@ -192,7 +199,35 @@ func (u *Unpacker) verifiedSums(dir string) ([]byte, error) {
 			WithHint("do not install it. The release was signed by a different key, or the files were " +
 				"changed; check the release page before installing anything: https://github.com/morzecrew/morzer/releases")
 	}
+	if err := u.checkSignatureSet(dir, signed); err != nil {
+		return nil, err
+	}
 	return signed, nil
+}
+
+// checkSignatureSet judges the release's post-quantum signature set over the
+// same bytes the minisign signature covered (RFC 0078 D2, D13). Absent, it
+// changes nothing; present, a malformed set or one that does not verify
+// against a root refuses the release.
+func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
+	path := filepath.Join(dir, ports.ManagerSignaturesFileName)
+	raw, err := readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	}
+	entries, err := domain.ParseSignatureFile(ports.ManagerSignaturesFileName, raw, domain.PurposeManager)
+	if err == nil {
+		results := mldsa.CheckSet(sums, domain.PurposeManager, entries, u.roots)
+		_, err = domain.JudgeSignatureSet(ports.ManagerSignaturesFileName, domain.PurposeManager, entries, u.roots, results, false)
+	}
+	if err != nil {
+		return domain.AsError(err).WithHint("do not install it; check the release page before installing anything: " +
+			"https://github.com/morzecrew/morzer/releases")
+	}
+	return nil
 }
 
 // Version implements ports.ManagerUnpacker.

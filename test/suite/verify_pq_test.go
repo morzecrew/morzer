@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 	"github.com/morzecrew/morzer/internal/adapters/verify"
 	"github.com/morzecrew/morzer/internal/adapters/verify/checksum"
 	"github.com/morzecrew/morzer/internal/adapters/verify/minisign"
@@ -520,6 +521,57 @@ func TestTheManifestsAreReadNoFurtherThanTheBound(t *testing.T) {
 				t.Fatal("reading the manifest blocked")
 			}
 			assert.Less(t, <-written, 8<<20, "the verifier read on past the bound")
+		})
+	}
+}
+
+// A manager release's signature set over SHA256SUMS (RFC 0078 D13): read and
+// parsed from P1, after the minisign signature, and verified against roots this
+// binary carries, of which P1 compiles in none. ForKey's roots stand in for
+// P2's.
+func TestAManagerReleasesSignatureSetIsReadAndJudged(t *testing.T) {
+	v := domain.MustParseVersion("0.13.0")
+	root, rootKey := pqKeypair(t, 1)
+	other, _ := pqKeypair(t, 2)
+	parsedRoot, err := domain.ParsePublicKey(rootKey)
+	require.NoError(t, err)
+	setOver := func(sk *mldsa.PrivateKey, context string) func([]byte) []byte {
+		return func(sums []byte) []byte { return sigsFile("manager", pqEntry(t, sk, sums, context)) }
+	}
+
+	for name, c := range map[string]struct {
+		set   func(sums []byte) []byte
+		roots []domain.PublicKey
+		want  string
+	}{
+		"no set":                         {},
+		"a set and no root":              {set: setOver(other, "morzer-manager")},
+		"a set by the root":              {set: setOver(root, "morzer-manager"), roots: []domain.PublicKey{parsedRoot}},
+		"no set beside a root":           {roots: []domain.PublicKey{parsedRoot}},
+		"a set by another key":           {set: setOver(other, "morzer-manager"), roots: []domain.PublicKey{parsedRoot}, want: "does not verify"},
+		"a set signed for a release":     {set: setOver(root, "morzer-release"), roots: []domain.PublicKey{parsedRoot}, want: "does not verify"},
+		"a set that is not one":          {set: func([]byte) []byte { return []byte("{}") }, want: ports.ManagerSignaturesFileName},
+		"a set for another purpose":      {set: func(s []byte) []byte { return sigsFile("release", pqEntry(t, other, s, "morzer-release")) }, want: "purpose"},
+		"a set past the signature bound": {set: func([]byte) []byte { return bytes.Repeat([]byte(" "), domain.MaxSignatureFileSize+1) }, want: "larger"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sk, key := minisignKeypair(t)
+			dir := publishManager(t, sk, "0.13.0", "0.13.0")
+			if c.set != nil {
+				sums, err := os.ReadFile(filepath.Join(dir, ports.SumsFileName))
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(dir, ports.ManagerSignaturesFileName), c.set(sums), 0o600))
+			}
+			dst := filepath.Join(t.TempDir(), "morzer")
+			err := signed.ForKey(key, nil, c.roots...).Unpack(context.Background(), dir, v, dst)
+			if c.want == "" {
+				require.NoError(t, err)
+				assert.FileExists(t, dst)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Message, c.want)
+			assert.NoFileExists(t, dst, "a refused release was unpacked")
 		})
 	}
 }
