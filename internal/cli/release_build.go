@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -88,13 +89,21 @@ func newReleaseBuildCommand(app *App) *cobra.Command {
 				})
 				return nil
 			}
+			rewrites := []string{ports.SumsFileName}
+			if !stamp.IsZero() {
+				rewrites = append(rewrites, release.ManifestFileName, release.VersionFileName)
+			}
+			putBack, err := putBackOnRefusal(dir, rewrites...)
+			if err != nil {
+				return err
+			}
 			if !stamp.IsZero() {
 				if err := release.Stamp(dir, stamp); err != nil {
-					return err
+					return putBack(err)
 				}
 			}
 			if err := release.WriteSums(dir); err != nil {
-				return err
+				return putBack(err)
 			}
 
 			// Reloaded rather than reused: the tree gained a file and
@@ -102,10 +111,10 @@ func newReleaseBuildCommand(app *App) *cobra.Command {
 			// describes a bundle that no longer exists.
 			rel, err := release.Load(dir)
 			if err != nil {
-				return err
+				return putBack(err)
 			}
 			if err := checkBundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err); err != nil {
-				return err
+				return putBack(err)
 			}
 
 			if err := app.render(views.Built{
@@ -238,4 +247,57 @@ func clearStaleSignature(app *App, dir string, force bool) error {
 	fmt.Fprintf(app.Stream.Err,
 		"removed %s; sign the new checksum list before archiving\n", ports.SignatureFileName)
 	return nil
+}
+
+// putBackOnRefusal keeps the files a build or pack is about to rewrite, and
+// returns what puts them back when the command is refused afterwards. Left as
+// the refused command wrote them, they make the tree look built: the checksum
+// list covers every file, and minisign signs it without complaint (#619). A
+// file that was absent is removed again.
+func putBackOnRefusal(dir string, names ...string) (func(cause error) error, error) {
+	type kept struct {
+		path   string
+		absent bool
+		data   []byte
+		mode   fs.FileMode
+	}
+	files := make([]kept, 0, len(names))
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			files = append(files, kept{path: path, absent: true})
+			continue
+		}
+		var info fs.FileInfo
+		if err == nil {
+			info, err = os.Stat(path)
+		}
+		if err != nil {
+			return nil, domain.ValidationError(err, "cannot read %s", path)
+		}
+		files = append(files, kept{path: path, data: data, mode: info.Mode().Perm()})
+	}
+	return func(cause error) error {
+		var stuck []string
+		for _, f := range files {
+			var err error
+			if f.absent {
+				if err = os.Remove(f.path); errors.Is(err, fs.ErrNotExist) {
+					err = nil
+				}
+			} else {
+				err = atomicfs.WriteFile(f.path, f.data, f.mode)
+			}
+			if err != nil {
+				stuck = append(stuck, f.path)
+			}
+		}
+		if len(stuck) > 0 {
+			return domain.Internal(cause,
+				"%s could not be put back after the refusal, and is left as the refused command wrote it",
+				strings.Join(stuck, ", "))
+		}
+		return cause
+	}, nil
 }
