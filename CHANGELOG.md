@@ -66,6 +66,14 @@ whose authority reads 7 does not write.
   `<PRODUCT>_IMAGE_` or `<PRODUCT>_PARAM_` variable there is now refused, as it
   is in a Compose file.
 
+### Security
+
+- A private age key given where a recipient belongs, to `config set
+  sync.recipient`, as `init`'s recovery recipient or as a recipient of `state
+  publish`, is refused with "that is an age private key, not a recipient",
+  and the error quotes none of it. It used to repeat the whole key to the
+  terminal and to any log that kept the error.
+
 ### Fixed
 
 - `fleet ls` and `state ls` no longer report a machine's facts as a row that
