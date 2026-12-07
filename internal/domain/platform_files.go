@@ -62,6 +62,25 @@ func (f RuntimeFile) MarshalJSON() ([]byte, error) {
 	return json.Marshal(alias(f))
 }
 
+// UnmarshalYAML decodes a `platforms` key written null as a list written
+// empty, which validation refuses, as RuntimeFile's mapping does: a manager
+// before the floor refuses the key whatever its value, so null must not read
+// as the key left out.
+func (c *ConfigurationFile) UnmarshalYAML(unmarshal func(any) error) error {
+	type plain ConfigurationFile
+	if err := unmarshal((*plain)(c)); err != nil {
+		return err
+	}
+	var keys map[string]any
+	if err := unmarshal(&keys); err != nil {
+		return err
+	}
+	if _, written := keys["platforms"]; written && c.Platforms == nil {
+		c.Platforms = []Platform{}
+	}
+	return nil
+}
+
 // On reports whether the file is layered on platform.
 func (f RuntimeFile) On(platform string) bool { return onPlatform(f.Platforms, platform) }
 

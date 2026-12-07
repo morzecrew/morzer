@@ -65,6 +65,25 @@ func TestAFilesMappingWithoutPlatformsIsRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), "runtimes.compose.files[1].platforms: must list at least one platform")
 }
 
+// A `platforms` key written null is written: a manager before the floor
+// refuses the key whatever its value, so null is refused as an empty list is,
+// and never read as the key left out.
+func TestPlatformsWrittenNullIsRefused(t *testing.T) {
+	for _, floor := range []string{"0.23.0", domain.PlatformFilesMinManagerVersion} {
+		_, err := release.ParseManifest([]byte(platformFilesManifest(floor, "      - compose/compose.yaml\n",
+			"configuration:\n  - {template: templates/t.tmpl, target: /etc/demo/t, platforms: null}\n")),
+			"manifest.yaml")
+		require.Error(t, err, floor)
+		assert.Contains(t, err.Error(), "configuration[0].platforms: must list at least one platform", floor)
+
+		_, err = release.ParseManifest([]byte(platformFilesManifest(floor,
+			"      - compose/compose.yaml\n      - {file: compose/killswitch.yaml, platforms: null}\n", "")),
+			"manifest.yaml")
+		require.Error(t, err, floor)
+		assert.Contains(t, err.Error(), "runtimes.compose.files[1].platforms: must list at least one platform", floor)
+	}
+}
+
 func TestPlatformFilesBelowTheFloorAreRefused(t *testing.T) {
 	_, err := release.ParseManifest([]byte(platformFilesManifest("0.23.0",
 		"      - compose/compose.yaml\n"+
