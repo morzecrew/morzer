@@ -5,7 +5,7 @@
   each its lean. Rows 14 to 20 were proposed by review of #553 and ruled
   as leaned. P1 shipped in #620, which RFC 0074's P2 waited for. Decisions
   21 to 29 record what its build and reviews added, from
-  [logs/rfc-0080.md](../logs/rfc-0080.md), accepted by the author in #TBD.
+  [logs/rfc-0080.md](../logs/rfc-0080.md), accepted by the author in #621.
   P2, files per platform, is independent of RFC 0074 and can start now.
 - **Scope:** Gives a release three values it cannot read today, and a way to
   leave a file out on a platform. Templates get `.Host.Platform`,
