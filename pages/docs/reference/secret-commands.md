@@ -239,7 +239,11 @@ Lists recipients, with their kind and comment.
 morzer secret recipients add <age-public-key>
 ```
 
-Adds a recipient and re-encrypts the state for it.
+Adds a recipient and re-encrypts the state for it. The key may be X25519
+(`age1…`) or hybrid post-quantum (`age1pq1…`), and must be the kind the state's
+recipients already are: a key of the other kind is refused before anything is
+decrypted, since sops would encrypt to the mixture and the X25519 keys alone
+would open it. See [one kind of key per set](../explanation/secrets.md#one-kind-of-key-per-set).
 
 | Flag | Meaning |
 | --- | --- |

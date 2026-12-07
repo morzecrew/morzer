@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Installation state moves to schema 29, so a 0.23 manager refuses a machine
 this release has run on, and the fleet row moves to schema 8, which a machine
-whose authority reads 7 does not write.
+whose authority reads 7 does not write. Schema 8 also reads an `age_recipient`
+up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 
 ### Added
 
@@ -52,7 +53,33 @@ whose authority reads 7 does not write.
   warn about files they could not follow. A boot step's environment file gains
   the three at its next rewrite.
 
+- **Hybrid post-quantum age keys are read wherever an age key is.** A
+  recipient, a fleet row's `age_recipient` and the machine identity may be
+  age's `age1pq1…` key as well as an X25519 `age1…`. This release mints none:
+  `init` still makes X25519, and the row leaves a hybrid machine key out rather
+  than cut it.
+
+- **A set of age recipients holds keys of one suite.** sops encrypts to both,
+  and then the X25519 keys alone open the file, so each write of the secret
+  state, a backup, a support bundle or a desired-state document refuses a mixed
+  set before any work, as `init` refuses a recovery key of the other suite.
+
+- **`doctor` probes sops with a hybrid key.** `secrets.sops-hybrid` round-trips
+  a two-value document through a throwaway hybrid identity in a private
+  temporary directory, and warns naming the step that failed. `tools.sops`
+  warns below sops 3.13.3, the version hybrid keys are tested with.
+
 ### Changed
+
+- `installation import` judges the keys an export names, in its recipient list
+  and its secret state's header, before it creates anything. A hybrid export
+  is refused as incompatible, exit 9, which a later release imports; a mixed
+  one, and an X25519 export onto a machine whose identity is hybrid, are
+  refused too.
+
+- `secret recipients list` shows a hybrid key by its first 12 and last 6
+  characters; `--json` carries it whole, as do messages that print a key for
+  copying.
 
 - `release verify --render-check` renders each template once for every
   runtime, platform and architecture a manager runs the release on, with the
@@ -98,6 +125,15 @@ whose authority reads 7 does not write.
 - The authoring guide says systemd-networkd deletes the `ip rule`s a
   `before-network` step adds when it starts, and which drop-in keeps them
   (#611).
+
+- `state publish`, refusing a fleet row without an `age_recipient`, no longer
+  says the machine's manager is older than desired state when its row says it
+  reads it. It names the two causes, a hybrid machine key or one its secret
+  store could not read, and `morzer doctor` on that machine.
+
+- `config set sync.recipient` refusing a value that is not an age recipient
+  says why, as the secret store's check does, and no longer repeats the value.
+
 
 ## [0.23.0] - 2026-12-06
 

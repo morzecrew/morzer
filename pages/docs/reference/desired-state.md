@@ -539,14 +539,18 @@ In order:
    signed on the target, since a pair is written once. A pair it did not sign
    does not count, so one planted at a high serial cannot stop it.
 4. Reads the installation's fleet row, and refuses one that does not verify
-   against the roster's key.
+   against the roster's key, or that carries no `age_recipient`. A row of a
+   manager that reads desired state carries none when its machine key is
+   hybrid, which this release leaves off the row, or when its secret store
+   could not read the key; `morzer doctor` on that machine says which.
 5. Stamps the envelope: the serial, the issue time, and the expiry, at least a
    minute later, and `fleet_schema`, the newest row schema it reads, when the
    row shows a manager later than 0.22.0. One of 0.22.0 or before, or a
    development build, would refuse the field, so its document goes without
    it. `--json` carries the `fleet_schema` stated.
 6. Encrypts the whole document to the row's `age_recipient`, and to any
-   `--recipient`. It refuses a ciphertext over 1 MiB, the most a machine
+   `--recipient`, which must all be one kind of age key: X25519 or hybrid
+   post-quantum, never [both](../explanation/secrets.md#one-kind-of-key-per-set). It refuses a ciphertext over 1 MiB, the most a machine
    reads.
 7. Signs the ciphertext with the trusted comment that names it.
 8. Writes the ciphertext, then the signature, then prunes.
@@ -633,8 +637,8 @@ never its address.
 A machine tells the authority what it needs to address documents to it and to
 others about it, such as a public key and the address it is reached at. The
 release names a task under [`published`](manifest.md#published), and the
-machine sets `sync.recipient`, the authority's age recipient. Without either,
-nothing is published.
+machine sets `sync.recipient`, the authority's age recipient, X25519 or hybrid
+post-quantum. Without either, nothing is published.
 
 After every successful apply, start, update, rollback, restore and
 configuration change, the task runs with no arguments. A release that declares

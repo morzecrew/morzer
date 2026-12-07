@@ -84,6 +84,29 @@ and it is executed end to end by the test suite on every run — a machine's
 entire root deleted and rebuilt from an export plus the offline key. A recovery
 path nobody has run is a recovery path you find out about during an incident.
 
+## One kind of key per set
+
+age has two kinds of key. The classical one is X25519, `age1…` and 62
+characters. The hybrid one adds ML-KEM-768 to X25519, `age1pq1…` and 1,959
+characters, so a copy of the ciphertext recorded today cannot be opened by a
+quantum computer later. The manager reads either wherever it reads a key: the
+machine identity, a recovery key, a recipient of the secret state, of a support
+bundle or of a desired-state document.
+
+A set of recipients holds keys of one kind. sops encrypts to a list holding
+both without complaint, and the file it writes then opens through the X25519
+key alone, so the hybrid keys beside it protect nothing. Every write of the
+secret state, every backup, support bundle and desired-state document therefore
+refuses a set that mixes them, before it does any work, and names two keys that
+disagree. There is no path across one key at a time: `secret recipients add
+age1pq1…` on an X25519 installation is refused.
+
+This release reads hybrid keys; it does not make them. `init` mints an X25519
+machine key and takes a recovery recipient of the same kind, and `installation
+import` refuses a hybrid export as incompatible, which a later release imports.
+`doctor` checks that the host's sops round-trips a hybrid key, and warns when
+sops is older than 3.13.3, the version hybrid keys are tested with.
+
 ## Where plaintext exists, and for how long
 
 Deliberately short, and deliberately enumerated:
