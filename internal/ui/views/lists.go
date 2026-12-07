@@ -263,7 +263,7 @@ func backupDoc(d *ui.Doc, m ports.BackupManifest) *ui.Doc {
 func recipientsDoc(d *ui.Doc, recipients []ports.Recipient) *ui.Doc {
 	rows := make([][]string, 0, len(recipients))
 	for _, r := range recipients {
-		rows = append(rows, []string{r.PublicKey, string(r.Kind), r.Comment})
+		rows = append(rows, []string{domain.DisplayKey(r.PublicKey), string(r.Kind), r.Comment})
 	}
 
 	d.Table(0, ui.Table{

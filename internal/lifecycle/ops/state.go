@@ -106,6 +106,10 @@ type StatePublishReport struct {
 	DryRun bool `json:"dry_run,omitempty"`
 }
 
+// fleetSchemaDesiredState is the first fleet row schema whose manager reads
+// desired state and publishes the recipient it is encrypted to (RFC 0057).
+const fleetSchemaDesiredState = 2
+
 // fleetSchemaIntervals is the first fleet row schema whose manager reads a
 // document's sync and fleet sections (RFC 0070 decision 21).
 const fleetSchemaIntervals = 7
@@ -213,8 +217,16 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		return report, err
 	}
 	if row.AgeRecipient == "" || agecrypt.ValidateRecipient(row.AgeRecipient) != nil {
-		return report, domain.Usage("the row of %s %s carries no age recipient", opts.Product, opts.InstallationID).
-			WithHint("it was published by a manager older than desired state; upgrade that machine")
+		refusal := domain.Usage("the row of %s %s carries no age recipient", opts.Product, opts.InstallationID)
+		if row.Schema < fleetSchemaDesiredState {
+			return report, refusal.WithHint("it was published by a manager older than desired state; upgrade that machine")
+		}
+		// A manager that reads desired state leaves the key out when it
+		// is hybrid, which a row carries whole only from RFC 0077 P3
+		// (decision 19), or when its secret store could not say.
+		return report, refusal.WithHint("its manager reads desired state but published no key to encrypt " +
+			"to: a hybrid machine key is left off the row until a release carries it whole, and so is " +
+			"one its secret store could not read; run `morzer doctor` on that machine")
 	}
 	// A manager that publishes a row below schema 7 refuses a document
 	// carrying either section whole, as invalid: they go only to one

@@ -94,11 +94,9 @@ func TestEveryWayAnIdentityFileCanBeUnusable(t *testing.T) {
 		"no path configured at all": {"", "no age identity file"},
 		"a path that is not there":  {filepath.Join(dir, "absent"), "does not exist"},
 		"a file that is not a key":  {notAKey, "not valid"},
-		// age's own parser refuses a file with no key lines, so this
-		// never reaches the "contains no keys" branch below it. That
-		// branch is defence in depth against a future parser that
-		// returns an empty slice instead, and is deliberately
-		// unreachable today.
+		// age's own parser refuses a file with no key lines, which is
+		// what lets agecrypt.PublicKeyFromIdentity read the first key
+		// without checking that there is one.
 		"a file with only comments": {empty, "not valid"},
 	}
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -174,6 +175,12 @@ func configuredPushKeys(inst domain.Installation) []string {
 // machineRecipient is this machine's own age recipient, or empty when the
 // store cannot say. Published on every row, so an authority can address a
 // machine before it follows anything (RFC 0057 §5.4).
+//
+// Only an X25519 key, which every reader takes whole. A hybrid key is left
+// out rather than cut: an authority reading the schema before 8 bounds the
+// field to 300 bytes, and a row carrying part of a key names a recipient
+// nobody can encrypt to. RFC 0077 P3 makes a hybrid key need the schema whose
+// readers take it whole (decision 19).
 func (d *Deps) machineRecipient(ctx context.Context) string {
 	if d.Secrets == nil {
 		return ""
@@ -183,9 +190,13 @@ func (d *Deps) machineRecipient(ctx context.Context) string {
 		return ""
 	}
 	for _, r := range recipients {
-		if r.Kind == ports.RecipientMachine {
+		if r.Kind != ports.RecipientMachine {
+			continue
+		}
+		if _, suite, err := agecrypt.ParseRecipient(r.PublicKey); err == nil && suite == agecrypt.SuiteX25519 {
 			return r.PublicKey
 		}
+		return ""
 	}
 	return ""
 }

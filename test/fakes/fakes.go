@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -993,10 +994,21 @@ func NewSecretStore() *SecretStore {
 		Fail:     map[string]error{},
 		Now:      time.Now,
 		recipients: []ports.Recipient{
-			{PublicKey: "age1fakemachinekey000000000000000000000000000000000000000000",
-				Kind: ports.RecipientMachine},
+			{PublicKey: fakeMachineKey(), Kind: ports.RecipientMachine},
 		},
 	}
+}
+
+// fakeMachineKey is a real X25519 recipient whose identity nobody keeps. Real
+// because the code under test parses it -- the fleet row publishes only a key
+// that parses as X25519 (RFC 0077 decision 19) -- and a placeholder would test
+// the branch a broken key takes instead.
+func fakeMachineKey() string {
+	_, public, err := agecrypt.GenerateIdentity(agecrypt.SuiteX25519)
+	if err != nil {
+		panic(err)
+	}
+	return public
 }
 
 var _ ports.SecretStore = (*SecretStore)(nil)
@@ -1198,12 +1210,21 @@ func (s *SecretStore) AddRecipient(ctx context.Context, r ports.Recipient) error
 	if err := s.fail("AddRecipient"); err != nil {
 		return err
 	}
+	if err := s.ValidateRecipient(r.PublicKey); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	keys := []string{r.PublicKey}
 	for _, existing := range s.recipients {
 		if existing.PublicKey == r.PublicKey {
 			return nil
 		}
+		keys = append(keys, existing.PublicKey)
+	}
+	// One suite, as the real store holds (RFC 0077 §5.2).
+	if _, err := agecrypt.ValidateSet(agecrypt.Unique(keys)); err != nil {
+		return err
 	}
 	s.recipients = append(s.recipients, r)
 	return nil
@@ -1281,6 +1302,13 @@ func (s *SecretStore) ReencryptFor(ctx context.Context, recipients []ports.Recip
 		}
 		next = append(next, r)
 	}
+	keys := make([]string, 0, len(next))
+	for _, r := range next {
+		keys = append(keys, r.PublicKey)
+	}
+	if _, err := agecrypt.ValidateSet(keys); err != nil {
+		return err
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1334,10 +1362,7 @@ func (s *SecretStore) EnsureIdentity(ctx context.Context) (string, error) {
 			return r.PublicKey, nil
 		}
 	}
-	machine := ports.Recipient{
-		PublicKey: "age1fakemachinekey000000000000000000000000000000000000000000",
-		Kind:      ports.RecipientMachine,
-	}
+	machine := ports.Recipient{PublicKey: fakeMachineKey(), Kind: ports.RecipientMachine}
 	s.recipients = append(s.recipients, machine)
 	return machine.PublicKey, nil
 }
@@ -1358,11 +1383,11 @@ func (s *SecretStore) IdentityPublicKey(ctx context.Context) (string, error) {
 	return "", domain.SecretsError(domain.ErrNotFound, "no machine identity exists")
 }
 
-// ValidateRecipient applies the same shape check the real store does, so a
-// test using an obviously bogus key fails the way production would.
+// ValidateRecipient is the real store's parse, both suites, so a test using a
+// key production would refuse fails the way production would.
 func (s *SecretStore) ValidateRecipient(key string) error {
-	if !strings.HasPrefix(key, "age1") || len(key) < 20 {
-		return domain.SecretsError(nil, "%q is not a valid age recipient", key)
+	if strings.TrimSpace(key) == "" {
+		return domain.SecretsError(nil, "the recipient key is empty")
 	}
-	return nil
+	return agecrypt.ValidateRecipient(key)
 }

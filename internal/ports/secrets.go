@@ -136,6 +136,29 @@ type RecoverableSecretStore interface {
 	// export carried. It validates the shape before writing: overwriting
 	// state with something unreadable is not recoverable by re-running.
 	ImportState(ctx context.Context, state []byte) error
+
+	// StateRecipients returns the public keys exported state is encrypted
+	// to, read from its metadata without decrypting it, so an import can
+	// judge the set before it creates anything (RFC 0077 P1).
+	StateRecipients(state []byte) ([]string, error)
+}
+
+// SOPSProber is an optional capability of a secret store that writes with
+// sops: whether this host's sops encrypts to a hybrid age key and decrypts
+// through its identity (RFC 0077 §5.3). `sops --version` alone is not that
+// evidence, so a store answers by doing it.
+type SOPSProber interface {
+	ProbeHybrid(ctx context.Context) SOPSProbe
+}
+
+// SOPSProbe is what the probe found.
+type SOPSProbe struct {
+	// Verified is a round trip through a throwaway hybrid key whose header
+	// named that key alone.
+	Verified bool
+
+	// Problem says which step failed, when Verified is false.
+	Problem string
 }
 
 // GenSpec parameterises generation.

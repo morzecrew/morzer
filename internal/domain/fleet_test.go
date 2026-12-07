@@ -176,6 +176,36 @@ func TestARowReadBackIsBoundedWhole(t *testing.T) {
 	assert.NotContains(t, row.Sync.Pending[0], "\x1b", "an escape sequence survived in sync.pending")
 }
 
+// An age recipient is bounded by the longest suite's, in both directions
+// (RFC 0077 P1): a hybrid key is 1,959 bytes, and a row that cut it would name
+// a recipient nobody can encrypt to. Every other field keeps the common bound.
+func TestAnAgeRecipientIsBoundedByTheLongestSuite(t *testing.T) {
+	// The length age v1.3.2 gives a hybrid recipient; agecrypt's tests
+	// hold MaxAgeRecipient to every suite's.
+	whole := "age1pq1" + strings.Repeat("q", 1959-len("age1pq1"))
+	over := whole + "q"
+
+	for name, bound := range map[string]func(key string) domain.FleetRow{
+		"written": func(key string) domain.FleetRow {
+			inst := fleetInstallation()
+			inst.Signing.PublicKey = key
+			return domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: key})
+		},
+		"read back": func(key string) domain.FleetRow {
+			return domain.FleetRow{AgeRecipient: key, SigningKey: key}.Bounded()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, whole, bound(whole).AgeRecipient, "a key of the longest suite was cut")
+			cut := bound(over)
+			assert.True(t, strings.HasSuffix(cut.AgeRecipient, "… [truncated]"),
+				"a recipient past the bound was not marked as cut")
+			assert.LessOrEqual(t, len(cut.SigningKey), domain.MaxAttestedText+len("… [truncated]"),
+				"the signing key took the recipient's bound")
+		})
+	}
+}
+
 // The pending values come back as a copy: a caller that edits them must not
 // edit the installation it read.
 func TestPendingParametersAreACopy(t *testing.T) {
@@ -354,4 +384,16 @@ func TestARowSaysHowOftenItsMachinePublishesAndFetches(t *testing.T) {
 	inst.Sync.Target = "git+https://git.example.invalid/acme/fleet.git"
 	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
 	assert.NotEmpty(t, row.FleetSchedule, "a machine whose git sync.target runs the fleet timer claimed no schedule")
+}
+
+// A key in a human line is whole when an operator can compare it by eye, as an
+// X25519 key's 62 characters are, and abbreviated when not, as a hybrid key's
+// 1,959 are (RFC 0077 log, E14).
+func TestDisplayKeyAbbreviatesOnlyWhatNobodyReadsWhole(t *testing.T) {
+	const x25519 = "age14zamz0thlnq8atx3t3lanyx2hfl0tdvpphtrfyad4m6fjxcmhgpsvqu82q"
+	assert.Equal(t, x25519, domain.DisplayKey(x25519))
+
+	hybrid := "age1pq1" + strings.Repeat("q", 1946) + "suffix"
+	shown := domain.DisplayKey(hybrid)
+	assert.Equal(t, "age1pq1qqqqq…suffix", shown)
 }

@@ -137,7 +137,7 @@ A machine can tell you what documents for it, and documents for other machines
 about it, need to carry, such as its public key and the address it is reached
 at. Its release names a task that prints those under
 [`published`](../reference/manifest.md#published). Give the machine your age
-recipient:
+recipient, an X25519 `age1…` or a hybrid post-quantum `age1pq1…` key:
 
 ```sh
 morzer config set sync.recipient=age1...

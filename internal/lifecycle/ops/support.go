@@ -689,6 +689,15 @@ func supportRecipients(src *supportSource) ([]string, *SupportOmission, error) {
 				WithHintFrom(err)
 		}
 	}
+	// And as one set, so a mixture of suites is named here too, and by
+	// the preview, rather than by the encryption after the archive is
+	// built (RFC 0077 §5.2). A key declared twice is encrypted to once.
+	if _, err := agecrypt.ValidateSet(agecrypt.Unique(declared)); err != nil {
+		return nil, nil, domain.ValidationError(err,
+			"`extensions.%q.recipients` mixes age suites: %s",
+			domain.SupportExtension, domain.AsError(err).Message).
+			WithHintFrom(err)
+	}
 	return declared, nil, nil
 }
 
