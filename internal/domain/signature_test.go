@@ -223,6 +223,14 @@ func TestASignatureSetIsJudgedPerSuite(t *testing.T) {
 		assert.Contains(t, domain.AsError(err).Message, "mldsa65")
 	})
 
+	t.Run("required and present with none of the suite is refused, naming the suite", func(t *testing.T) {
+		k87, err := domain.ParsePublicKey(typed(domain.SuiteMLDSA87, keyBytes(2592, 7)))
+		require.NoError(t, err)
+		_, err = judge([]domain.SignatureEntry{byTrusted}, []domain.PublicKey{k87}, nil, true)
+		require.Error(t, err)
+		assert.Contains(t, domain.AsError(err).Message, "carries no mldsa87 signature")
+	})
+
 	t.Run("a result for a key of another suite verifies nothing here", func(t *testing.T) {
 		k87, err := domain.ParsePublicKey(typed(domain.SuiteMLDSA87, keyBytes(2592, 7)))
 		require.NoError(t, err)

@@ -221,6 +221,9 @@ func TestTheTwoManifestsMustAgree(t *testing.T) {
 		"PQSUMS listed twice": {func(t *testing.T, dir string) {
 			editPQSums(t, dir, func(s string) string { return s + strings.SplitAfter(s, "\n")[0] })
 		}, "more than once"},
+		"a malformed PQSUMS line": {func(t *testing.T, dir string) {
+			editPQSums(t, dir, func(s string) string { return s + "garbage\n" })
+		}, "PQSUMS: malformed line"},
 		"PQSUMS.sigs without PQSUMS": {func(t *testing.T, dir string) {
 			require.NoError(t, os.Remove(filepath.Join(dir, ports.PQSumsFileName)))
 		}, "PQSUMS.sigs"},
@@ -237,6 +240,16 @@ func TestTheTwoManifestsMustAgree(t *testing.T) {
 			})
 		}
 	}
+
+	// Unsigned, a bundle may lack SHA256SUMS; not once it has a second list
+	// that SHA256SUMS is what lists.
+	t.Run("PQSUMS with no SHA256SUMS is refused", func(t *testing.T) {
+		dir, _, _ := dualSignedBundle(t)
+		require.NoError(t, os.Remove(filepath.Join(dir, ports.SumsFileName)))
+		err := productionChain().Verify(ctx, ports.BundlePath(dir), ports.Expectation{})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "but no SHA256SUMS to list it")
+	})
 
 	t.Run("an unlisted PQSUMS is refused by old and new", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "bundle")
