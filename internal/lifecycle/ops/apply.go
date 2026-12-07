@@ -533,6 +533,50 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 	}
 }
 
+// renderTemplates renders rel's configuration templates with data, keyed by
+// the file each is written to. Apply, its plan, drift and the support bundle
+// all render through it, so all of them refuse what it refuses.
+func renderTemplates(ctx context.Context, d *Deps, rel domain.Release, data ports.TemplateData) (map[string][]byte, error) {
+	// The entries this host renders: one restricted to another platform
+	// is neither rendered, compared, claimed nor attested here (RFC 0080
+	// decision 11), so two entries writing one file on disjoint
+	// platforms are not a duplicate.
+	entries := rel.Manifest.ConfigurationOn(d.platform())
+	out := make(map[string][]byte, len(entries))
+	// One file declared twice, however it is spelled, is refused before
+	// anything is written (RFC 0048 decision 14). Keyed by target, the
+	// second render would replace the first unseen; spelled two ways,
+	// the file would be written, kept and put back twice, and the
+	// second copy would hold the first render, not the file it replaced.
+	files := make(map[string]string, len(entries))
+	for _, cfg := range entries {
+		target := d.configTarget(cfg.Target)
+		switch other, ok := files[filepath.Clean(target)]; {
+		case ok && other == target:
+			return nil, domain.ValidationError(nil, "configuration target %s is declared twice", target).
+				WithHint("the release's manifest declares that file twice; its vendor can fix the release")
+		case ok:
+			return nil, domain.ValidationError(nil,
+				"configuration targets %s and %s are the same file", other, target).
+				WithHint("the release's manifest declares that file twice; its vendor can fix the release")
+		}
+		files[filepath.Clean(target)] = target
+		// Checked here as well as inside the renderer: this refuses
+		// the "../" spelling with a message about the manifest,
+		// while os.Root refuses what only an open can see.
+		if _, err := rel.Path(cfg.Template); err != nil {
+			return nil, err
+		}
+		rendered, err := d.Renderer.Render(ctx,
+			ports.TemplateRef{Root: rel.Root, Name: cfg.Template}, data)
+		if err != nil {
+			return nil, err
+		}
+		out[target] = rendered
+	}
+	return out, nil
+}
+
 // stepRenderConfiguration renders the release's configuration templates.
 //
 // The previous contents are captured before writing, so compensation can put
@@ -557,26 +601,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			return nil, err
 		}
 
-		// The entries this host renders: one restricted to another
-		// platform is neither rendered, compared, claimed nor attested
-		// here (RFC 0080 decision 11).
-		entries := rel.Manifest.ConfigurationOn(d.platform())
-		out := make(map[string][]byte, len(entries))
-		for _, cfg := range entries {
-			// Checked here as well as inside the renderer: this refuses
-			// the "../" spelling with a message about the manifest,
-			// while os.Root refuses what only an open can see.
-			if _, err := rel.Path(cfg.Template); err != nil {
-				return nil, err
-			}
-			rendered, err := d.Renderer.Render(ctx,
-				ports.TemplateRef{Root: rel.Root, Name: cfg.Template}, data)
-			if err != nil {
-				return nil, err
-			}
-			out[d.configTarget(cfg.Target)] = rendered
-		}
-		return out, nil
+		return renderTemplates(ctx, d, rel, data)
 	}
 
 	return engine.Step{
@@ -648,19 +673,6 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			if err != nil {
 				return err
 			}
-			// Two spellings of one target are one file, written twice and
-			// backed up twice: the second backup and kept copy would hold
-			// the first render, not the file it replaced.
-			spelled := make(map[string]string, len(rendered))
-			for _, target := range slices.Sorted(maps.Keys(rendered)) {
-				if other, ok := spelled[filepath.Clean(target)]; ok {
-					return domain.ValidationError(nil,
-						"configuration targets %s and %s are the same file", other, target).
-						WithHint("the release's manifest declares that file twice; its vendor can fix the release")
-				}
-				spelled[filepath.Clean(target)] = target
-			}
-
 			// Into state for the attestation, which digests it
 			// under the installation's salt. The bytes stay here;
 			// only the digest travels.

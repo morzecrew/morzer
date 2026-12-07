@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -265,8 +266,44 @@ func TestATickRefusesAFileThatAppearsAfterItsGate(t *testing.T) {
 
 // Two spellings of one target are one file, written twice and kept and put
 // back twice, so the second would replace the copy of the operator's file:
-// refused before anything is written.
+// refused before anything is written, whichever spelling comes first.
 func TestARenderRefusesTwoSpellingsOfOneTarget(t *testing.T) {
+	for _, otherFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("other spelling first: %v", otherFirst), func(t *testing.T) {
+			h := newHarness(t)
+			h.install()
+			h.setHookEnv()
+			applyBaseline(t, h)
+			src := stageUpgradeSource(t, h)
+			target := addTarget(t, src)
+			path := filepath.Join(src, "manifest.yaml")
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			other := filepath.Dir(target) + "/./" + filepath.Base(target)
+			block := "  - template: templates/other.conf.tmpl\n    target: " + other + "\n"
+			at, with := "configuration:\n", "configuration:\n"+block
+			if !otherFirst {
+				at = "    target: " + target + "\n"
+				with = at + block
+			}
+			out := strings.Replace(string(data), at, with, 1)
+			require.NotEqual(t, string(data), out)
+			require.NoError(t, os.WriteFile(path, []byte(out), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(src, "templates", "other.conf.tmpl"), []byte("other\n"), 0o644))
+			writeOperatorFile(t, target, "the operator's own block\n")
+
+			_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Error(), "the same file")
+			assert.Equal(t, "the operator's own block\n", readFile(t, target))
+		})
+	}
+}
+
+// And one spelling written twice is refused the same way. Keyed by target, the
+// second render used to replace the first unseen, so the file held whichever
+// template came last.
+func TestARenderRefusesOneTargetDeclaredTwice(t *testing.T) {
 	h := newHarness(t)
 	h.install()
 	h.setHookEnv()
@@ -276,8 +313,7 @@ func TestARenderRefusesTwoSpellingsOfOneTarget(t *testing.T) {
 	path := filepath.Join(src, "manifest.yaml")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	other := filepath.Dir(target) + "/./" + filepath.Base(target)
-	block := "  - template: templates/other.conf.tmpl\n    target: " + other + "\n"
+	block := "  - template: templates/other.conf.tmpl\n    target: " + target + "\n"
 	require.NoError(t, os.WriteFile(path,
 		[]byte(strings.Replace(string(data), "configuration:\n", "configuration:\n"+block, 1)), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(src, "templates", "other.conf.tmpl"), []byte("other\n"), 0o644))
@@ -285,8 +321,13 @@ func TestARenderRefusesTwoSpellingsOfOneTarget(t *testing.T) {
 
 	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
 	require.Error(t, err)
-	assert.Contains(t, domain.AsError(err).Error(), "the same file")
+	assert.Contains(t, domain.AsError(err).Error(), target+" is declared twice")
 	assert.Equal(t, "the operator's own block\n", readFile(t, target))
+
+	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src, Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	assert.Contains(t, renderPlanStep(t, h).Description, "cannot render: configuration target "+target+" is declared twice",
+		"the plan showed one of the two renders as the file")
 }
 
 // A rollback that returns to a release declaring a target the release it
