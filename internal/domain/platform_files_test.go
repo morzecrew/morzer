@@ -81,6 +81,23 @@ func TestAFilesEntryIsPublishedAsItWasWritten(t *testing.T) {
 	assert.NotContains(t, string(out), "platforms", "an entry naming no platforms publishes none")
 }
 
+// The support bundle writes the manifest as YAML, and an entry naming no
+// platforms is written as one, not as a list written empty, which would read
+// as an entry on none and be refused if loaded again.
+func TestAFilesEntryIsWrittenAsYAMLAsItWasWritten(t *testing.T) {
+	decl := RuntimeDecl{Files: []RuntimeFile{{File: "compose.yaml"}, restricted("killswitch.yaml", PlatformLinux)}}
+	out, err := yaml.Marshal(decl)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "- compose.yaml\n")
+	var back RuntimeDecl
+	require.NoError(t, yaml.Unmarshal(out, &back))
+	assert.Equal(t, decl.Files, back.Files)
+
+	out, err = yaml.Marshal(ConfigurationFile{Template: "t.tmpl", Target: "/etc/demo/t"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "platforms", "an entry naming no platforms writes none")
+}
+
 // The files a host layers leave out an entry that does not name its platform,
 // keep the order of the rest, and still check the selection against no
 // platform (decision 10).

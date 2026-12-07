@@ -750,7 +750,7 @@ type ConfigurationFile struct {
 	// Platforms are the platforms the entry is rendered on, absent every one
 	// the release runs on (RFC 0080 decision 11). Load and `release verify`
 	// read the template whatever its platforms.
-	Platforms []Platform `yaml:"platforms" json:"platforms,omitempty"`
+	Platforms []Platform `yaml:"platforms,omitempty" json:"platforms,omitempty"`
 }
 
 type SecretsSpec struct {

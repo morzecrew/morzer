@@ -81,6 +81,17 @@ func (c *ConfigurationFile) UnmarshalYAML(unmarshal func(any) error) error {
 	return nil
 }
 
+// MarshalYAML writes a file as MarshalJSON does. The support bundle writes the
+// manifest as YAML, and a plain path written as a mapping with an empty list
+// would read as a file on no platform.
+func (f RuntimeFile) MarshalYAML() (any, error) {
+	if f.Platforms == nil {
+		return f.File, nil
+	}
+	type alias RuntimeFile
+	return alias(f), nil
+}
+
 // On reports whether the file is layered on platform.
 func (f RuntimeFile) On(platform string) bool { return onPlatform(f.Platforms, platform) }
 
