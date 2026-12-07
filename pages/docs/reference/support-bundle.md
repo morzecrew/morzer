@@ -254,7 +254,15 @@ RWQAjdUPyq2+wfrTz2Sea5r7DjoThqJQH69EfC+RnVHvBAchqC0iptOI
 `--key` takes the key itself or a file holding one. A key this
 installation has **retired** is reported as its own outcome rather than as
 valid — it establishes where the archive came from, not that it is
-current.
+current. An archive is signed with the machine's minisign key, so a
+post-quantum key given as `--key` checks nothing: it is refused with a
+warning, and the signature reported not checked.
+
+The report ends with a `signatures` line, such as
+`minisign ✓, mldsa65 absent`, and `--json` carries it as `signatures`.
+`mldsa65` is `unverified` when a post-quantum signature file `<archive>.sigs`
+sits beside the archive. Nothing writes one yet and no key could check it, so
+it is noted and never read.
 
 ## Checking something you are sending by hand
 

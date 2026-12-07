@@ -52,6 +52,21 @@ whose authority reads 7 does not write.
   warn about files they could not follow. A boot step's environment file gains
   the three at its next rewrite.
 
+- **Post-quantum signatures, read beside minisign's.** A bundle may carry
+  `PQSUMS`, in `SHA256SUMS`'s format, and `PQSUMS.sigs`, ML-DSA signatures over
+  it; `SHA256SUMS` lists both, so an older manager checksums them and reads
+  neither. Each list is checked against the files, and the two must name the
+  same files with the same digests. An installation trusts an ML-DSA key as
+  `mldsa65:<base64>` or `mldsa87:<base64>`, with `release trust add` or
+  `--signing-key`. A channel index may carry the same kind of set as a third
+  layer, `application/vnd.morzer.channel.index.v1.sigs`. `self-update` fetches
+  a release's `SHA256SUMS.sigs` and reads it, and `--from` reads one in the
+  directory. `release verify` reports what it found for each suite, as a
+  `signatures` line and field, and `attest verify`, `fleet ls` and
+  `support inspect` report a set beside what they read. Nothing writes these
+  files yet, a required signature is still a minisign one, and a missing set
+  changes nothing.
+
 ### Changed
 
 - Building from source needs Go 1.27 or newer, for the standard library's
@@ -68,6 +83,13 @@ whose authority reads 7 does not write.
   interpolate, unless its entry says `format: raw`. An undeclared
   `<PRODUCT>_IMAGE_` or `<PRODUCT>_PARAM_` variable there is now refused, as it
   is in a Compose file.
+
+- A minisign key can be written `minisign-ed25519:<line>` wherever a key is
+  accepted, and is stored as the bare line. `release trust remove` keeps the
+  last minisign key, not the last key, while a signature is required, and
+  `init` refuses a required signature given only ML-DSA keys.
+  `sync.authority`, a roster entry and `support inspect --key` take a minisign
+  key only.
 
 ### Fixed
 
@@ -107,6 +129,13 @@ whose authority reads 7 does not write.
 - The authoring guide says systemd-networkd deletes the `ip rule`s a
   `before-network` step adds when it starts, and which drop-in keeps them
   (#611).
+
+### Security
+
+- A bundle's `SHA256SUMS` is read no further than 4 MiB before anything has
+  vouched for it, and `attest verify` reads a statement no further than 1 MiB:
+  `--path` reads whatever directory an auditor was handed. Either was read
+  whole before.
 
 ## [0.23.0] - 2026-12-06
 

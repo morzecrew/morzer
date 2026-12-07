@@ -160,7 +160,7 @@ morzer init --release ./bundle --profile embedded --domain example.com \
 | `--generate-secrets` | Generate every secret the release declares a generator for. Default `true`. |
 | `--install-units` | Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available. Default `true`. |
 | `--backup-schedule` | systemd `OnCalendar` expression for scheduled backups. |
-| `--signing-key` | minisign public key a release signature must verify against. Repeat for several. Given one, `init` requires a signature and ignores a key the release ships. On a repair it is checked beside the installation's keys and not recorded, and requires a signature only with `--require-signature`. |
+| `--signing-key` | Public key a release signature must verify against: minisign's key line, or a [post-quantum](release-commands.md#post-quantum-signatures) `mldsa65:<base64>` or `mldsa87:<base64>` beside it. Repeat for several; a required signature needs a minisign key, so one given alone is refused unless `--require-signature=false`. Given one, `init` requires a signature and ignores a key the release ships. On a repair it is checked beside the installation's keys and not recorded, and requires a signature only with `--require-signature`. |
 | `--require-signature` | Refuse any release that is not signed by a trusted key. On whenever a key is trusted, given or [shipped by the release](#the-key-a-release-ships); `--require-signature=false` turns it off and trusts no key the release ships. |
 | `--sync-target` | Target an authority publishes this installation's [desired state](desired-state.md) to, as `config set sync.target` takes it. Sync stays off until `sync.enabled` is set. |
 | `--sync-authority` | minisign public key a desired-state document must be signed with, as `config set sync.authority` takes it. |
@@ -1132,7 +1132,7 @@ exit 2. See [upgrading the manager](../operating/upgrading-the-manager.md).
 ```sh
 morzer self-update                     # the newest published release
 morzer self-update --to 0.13.1
-morzer self-update --from ./downloads  # offline: the archive, SHA256SUMS and SHA256SUMS.minisig
+morzer self-update --from ./downloads  # offline: the archive, SHA256SUMS, SHA256SUMS.minisig and any SHA256SUMS.sigs
 morzer self-update --check             # what version --check says, and nothing else
 ```
 
@@ -1142,12 +1142,18 @@ order:
 1. It resolves the release: the newest published one, the one `--to` names, or
    with `--from` the one whose archive for this platform that directory's
    `SHA256SUMS` lists. With `--from` it asks nobody.
-2. It downloads that release's archive for this platform, `SHA256SUMS` and
-   `SHA256SUMS.minisig`, unless `--from` has them.
+2. It downloads that release's archive for this platform, `SHA256SUMS`,
+   `SHA256SUMS.minisig` and, when the release publishes one, `SHA256SUMS.sigs`,
+   unless `--from` has them. Only a 404 is a release without
+   `SHA256SUMS.sigs`; any other failure to fetch it is an error.
 3. It verifies the signature over `SHA256SUMS` against `morzer.pub`, the key
    compiled into this binary, and the archive against its own line. No flag,
    setting or environment variable changes the key or skips either check, and
-   no `minisign` tool is needed.
+   no `minisign` tool is needed. A `SHA256SUMS.sigs` is read too, up to
+   64 KiB, in the [signature file](release-commands.md#post-quantum-signatures)
+   format with `purpose` `manager`, and one that is malformed refuses the
+   release. This manager carries no post-quantum key yet, so its signatures
+   are not verified.
 4. It unpacks the new binary beside this one and runs it with
    `version --json`. The binary has to report the release it was fetched as.
 5. It locks the binary's directory, so two `self-update` runs never race,
