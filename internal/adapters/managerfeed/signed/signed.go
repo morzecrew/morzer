@@ -75,6 +75,15 @@ func ForKey(key string, runner exec.Runner, roots ...domain.PublicKey) *Unpacker
 
 var _ ports.ManagerUnpacker = (*Unpacker)(nil)
 
+// Keys implements ports.ManagerUnpacker.
+func (u *Unpacker) Keys() []string {
+	keys := []string{strings.TrimSpace(lastLine(u.key))}
+	for _, root := range u.roots {
+		keys = append(keys, root.String())
+	}
+	return keys
+}
+
 // Target implements ports.ManagerUnpacker.
 func (u *Unpacker) Target(dir string) (domain.Version, error) {
 	lines, err := sums(dir)

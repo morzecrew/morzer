@@ -54,4 +54,9 @@ type ManagerUnpacker interface {
 
 	// Version runs the binary at path and returns the version it reports.
 	Version(ctx context.Context, path string) (domain.Version, error)
+
+	// Keys are the keys a manager release is verified against, as text
+	// domain.ParsePublicKey reads: the minisign key this binary embeds,
+	// then any ML-DSA root.
+	Keys() []string
 }
