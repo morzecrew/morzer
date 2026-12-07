@@ -14,6 +14,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -181,6 +182,15 @@ func (s *Store) AddRecipient(ctx context.Context, r ports.Recipient) error {
 		return s.annotate(annotations, r)
 	}
 	keys = append(keys, r.PublicKey)
+	// Before the decrypt: a key of another suite cannot join the set, and
+	// sops would encrypt to the mixture without complaint (RFC 0077 §5.2).
+	if _, err := agecrypt.ValidateSet(agecrypt.Unique(keys)); err != nil {
+		if errors.Is(err, agecrypt.ErrMixedSuites) {
+			return domain.AsError(err).WithHint("every recipient of the secret state is of one " +
+				"suite; add a key of the suite its recipients already use")
+		}
+		return err
+	}
 
 	if err := s.reencrypt(ctx, keys); err != nil {
 		return err
@@ -301,6 +311,9 @@ func (s *Store) ReencryptFor(ctx context.Context, recipients []ports.Recipient) 
 		}
 		keys = append(keys, key)
 	}
+	if _, err := agecrypt.ValidateSet(keys); err != nil {
+		return err
+	}
 
 	if err := s.reencrypt(ctx, keys); err != nil {
 		return err
@@ -358,6 +371,13 @@ func (s *Store) ImportState(ctx context.Context, state []byte) error {
 			"the exported secret state names no age recipients").
 			WithHint("nothing would be able to decrypt it; the export is unusable")
 	}
+	keys := make([]string, 0, len(header.SOPS.Age))
+	for _, entry := range header.SOPS.Age {
+		keys = append(keys, entry.Recipient)
+	}
+	if _, err := agecrypt.ValidateSet(agecrypt.Unique(keys)); err != nil {
+		return err
+	}
 
 	unlock, err := s.exclusive(ctx)
 	if err != nil {
@@ -404,25 +424,16 @@ func PublicKeyFromIdentityFile(path string) (string, error) {
 		return "", domain.SecretsError(err, "cannot read the age identity at %s", path)
 	}
 
-	identities, err := age.ParseIdentities(strings.NewReader(string(data)))
+	public, _, err := agecrypt.PublicKeyFromIdentity(data)
 	if err != nil {
-		// Unwrapped deliberately -- age's message quotes the line it
+		// Unwrapped deliberately -- age's message can quote the line it
 		// could not parse, and that line is the private key. See the
 		// same rule in agecrypt.Decrypt and sftp.clientConfig.
 		return "", domain.SecretsError(nil,
 			"the age identity at %s is not valid", path).
 			WithHint("the file should contain a line starting with AGE-SECRET-KEY-")
 	}
-	if len(identities) == 0 {
-		return "", domain.SecretsError(nil, "the age identity at %s contains no keys", path)
-	}
-
-	x25519, ok := identities[0].(*age.X25519Identity)
-	if !ok {
-		return "", domain.SecretsError(nil,
-			"the age identity at %s is not an X25519 key", path)
-	}
-	return x25519.Recipient().String(), nil
+	return public, nil
 }
 
 // GenerateIdentity creates a new age identity and writes it to path with 0400
@@ -458,6 +469,10 @@ func GenerateIdentity(path string) (publicKey string, err error) {
 // the file would either fail the re-encryption, or -- worse, if it happened to
 // parse -- silently encrypt the state to a key nobody holds.
 func ValidateRecipient(key string) error {
+	// A hybrid key, which the X25519 parse below refuses (RFC 0077).
+	if _, suite, err := agecrypt.ParseRecipient(key); err == nil && suite == agecrypt.SuiteHybrid {
+		return nil
+	}
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return domain.SecretsError(nil, "the recipient key is empty")

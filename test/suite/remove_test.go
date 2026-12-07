@@ -558,6 +558,10 @@ func TestARemovalWithBackupPushesItBeforePurging(t *testing.T) {
 	assert.Contains(t, names, report.Backup, "the backup never left the machine before the purge")
 }
 
+// offsiteRecovery is a real X25519 recipient whose identity nobody keeps: the
+// secret store parses every key it is given, as the real one does.
+const offsiteRecovery = "age1askw0rtwzvd34khamwtwtk53y3lpvyyjz2mtje9kc52zgkdwnqjq7rulzu"
+
 // withOffsiteTarget gives the installation a file target outside everything
 // the removal deletes, and a recovery recipient, so `--backup --purge` leaves
 // a copy something can read.
@@ -572,7 +576,7 @@ func withOffsiteTarget(t *testing.T, h *harness, inst domain.Installation) (doma
 	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "file://" + offsite}}
 	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
 	require.NoError(t, h.Secrets.AddRecipient(ctx, ports.Recipient{
-		PublicKey: "age1recoveryrecipientplaceholder", Kind: ports.RecipientRecovery,
+		PublicKey: offsiteRecovery, Kind: ports.RecipientRecovery,
 	}))
 	return inst, offsite
 }
@@ -637,7 +641,7 @@ func TestABackupPurgeLeavesACopySomethingCanRead(t *testing.T) {
 		h, inst := removable(t)
 		inst, _ = withOffsiteTarget(t, h, inst)
 		require.NoError(t, h.Secrets.RemoveRecipient(context.Background(), ports.Recipient{
-			PublicKey: "age1recoveryrecipientplaceholder", Kind: ports.RecipientRecovery,
+			PublicKey: offsiteRecovery, Kind: ports.RecipientRecovery,
 		}))
 		recipients, err := h.Secrets.Recipients(context.Background())
 		require.NoError(t, err)
