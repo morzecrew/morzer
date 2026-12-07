@@ -515,3 +515,32 @@ func TestSecretStoreContract_DoctorReadsAHybridMachineIdentity(t *testing.T) {
 	decryptable := findCheck(t, report, "secrets.decryptable")
 	assert.Equal(t, string(events.CheckOK), decryptable.Status, decryptable.Message)
 }
+
+// A hybrid installation's backups are encrypted to its hybrid keys, and the
+// export inside one opens through the hybrid recovery identity; importing it
+// is then refused as incompatible, with nothing created.
+func TestBackupsOfAHybridInstallationOpenAndImportIsRefused(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	recoveryPath, recoveryPub := hybridIdentityFile(t)
+	origin := initHybridOrigin(t, ctx, recoveryPub)
+	require.NoError(t, origin.Deps.Secrets.Set(ctx, "db_password", domain.NewSecret("a-value")))
+
+	origin.wireBackupEngine(ctx)
+	ref, err := origin.Deps.Backup.Create(ctx, ports.Scope{Components: ports.AllComponents, Reason: "manual"}, nil)
+	require.NoError(t, err, "a hybrid installation's backup")
+	rescued := t.TempDir()
+	copyTree(t, ref.Path, filepath.Join(rescued, ref.ID))
+
+	rebuilt := newMachine(t, t.TempDir())
+	stageBackups(t, rebuilt, rescued)
+	found, err := ops.ExportFromBackup(rebuilt.Paths, ops.ExportFromBackupOptions{IdentityFile: recoveryPath})
+	require.NoError(t, err, "the hybrid recovery identity did not open the backup's export")
+
+	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+		SourcePath: "backup " + ref.ID, Export: found.Export, IdentityFile: recoveryPath,
+	})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err), "refused as %v", err)
+	requireNothingCreated(t, rebuilt)
+}
