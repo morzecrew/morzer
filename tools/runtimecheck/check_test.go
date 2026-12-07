@@ -78,6 +78,11 @@ func TestAVocabularyLeakIsCaught(t *testing.T) {
 		// loudest leak in the real tree is a file name, not a symbol.
 		"file quadlet_helpers.go",
 		"package composeui",
+
+		// The native runtimes' words, before either adapter runs a service
+		// (RFC 0074 decision 38).
+		"func launchdLabel",
+		`literal "scm"`,
 	}
 	for _, w := range want {
 		if !hasSymbol(found, w) {
