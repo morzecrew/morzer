@@ -264,15 +264,21 @@ func putBackOnRefusal(dir string, names ...string) (func(cause error) error, err
 	files := make([]kept, 0, len(names))
 	for _, name := range names {
 		path := filepath.Join(dir, name)
-		data, err := os.ReadFile(path)
+		info, err := os.Stat(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			files = append(files, kept{path: path, absent: true})
 			continue
 		}
-		var info fs.FileInfo
-		if err == nil {
-			info, err = os.Stat(path)
+		if err != nil {
+			return nil, domain.ValidationError(err, "cannot read %s", path)
 		}
+		// Checked before the read: pack loads only the manifest first, so
+		// nothing has refused a FIFO here, and reading one with no writer
+		// would wait for ever.
+		if !info.Mode().IsRegular() {
+			return nil, domain.ValidationError(nil, "%s is not a regular file", path)
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, domain.ValidationError(err, "cannot read %s", path)
 		}
