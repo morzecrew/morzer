@@ -193,16 +193,8 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	if err := d.checkSigningKeys(opts.SigningKeys); err != nil {
 		return Result{}, err
 	}
-	// A required signature is a minisign one until RFC 0078's P4, so keys
-	// of another suite alone could satisfy no policy that requires one. A
-	// repair over an installation keeps the keys it trusts beside these; one
-	// with none to repair creates it, as init does.
-	if (!opts.Repair || !exists) && len(opts.SigningKeys) > 0 && !opts.SignatureNotRequired &&
-		!domain.HasMinisignKey(opts.SigningKeys) {
-		return Result{}, domain.Usage(
-			"--signing-key names no minisign key, and a required signature is a minisign one").
-			WithHint("pass the vendor's minisign key as well, or --require-signature=false " +
-				"to check the post-quantum signature without requiring one")
+	if err := refuseKeysNoRequiredSignatureTakes(opts, exists); err != nil {
+		return Result{}, err
 	}
 	// And the authority to follow, by the same rules `config set` has, so
 	// a malformed one is refused before anything exists.
@@ -415,6 +407,11 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 				return err
 			}
 			if err := d.refuseInitOnUnencryptedDisk(ctx, d.State, stillExists, opts); err != nil {
+				return err
+			}
+			// A repair that saw an installation creates one if it was
+			// removed while this waited.
+			if err := refuseKeysNoRequiredSignatureTakes(opts, stillExists); err != nil {
 				return err
 			}
 		}
@@ -1732,3 +1729,19 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 // keyUnitsInstalled says install-units completed, so its compensator has
 // something of its own to undo.
 const keyUnitsInstalled = "units-installed"
+
+// refuseKeysNoRequiredSignatureTakes refuses signing keys that could satisfy no
+// required signature. A required signature is a minisign one until RFC 0078's
+// P4, so keys of another suite alone satisfy no policy that requires one. A
+// repair over an installation keeps the keys it trusts beside these; one with
+// none to repair creates it, as init does.
+func refuseKeysNoRequiredSignatureTakes(opts InitOptions, exists bool) error {
+	if (!opts.Repair || !exists) && len(opts.SigningKeys) > 0 && !opts.SignatureNotRequired &&
+		!domain.HasMinisignKey(opts.SigningKeys) {
+		return domain.Usage(
+			"--signing-key names no minisign key, and a required signature is a minisign one").
+			WithHint("pass the vendor's minisign key as well, or --require-signature=false " +
+				"to check the post-quantum signature without requiring one")
+	}
+	return nil
+}
