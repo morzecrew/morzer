@@ -256,7 +256,9 @@ installation has **retired** is reported as its own outcome rather than as
 valid — it establishes where the archive came from, not that it is
 current. An archive is signed with the machine's minisign key, so a
 post-quantum key given as `--key` checks nothing: it is refused with a
-warning, and the signature reported not checked.
+warning, and the signature reported not checked. With nothing checked, an
+encrypted archive and no `--identity` leave nothing to report, so the
+archive is refused, naming `--identity`.
 
 The report ends with a `signatures` line, such as
 `minisign ✓, mldsa65 absent`, and `--json` carries it as `signatures`.

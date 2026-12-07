@@ -187,4 +187,18 @@ func TestSupportInspectTakesOnlyAMinisignKey(t *testing.T) {
 	typed := inspect("minisign-ed25519:" + strings.TrimSpace(written.SigningKey))
 	assert.Equal(t, ops.SignatureSourceExpectedKey, typed.Source)
 	assert.Equal(t, domain.SignedByCurrentKey, typed.Result.Outcome)
+
+	// Encrypted, with no identity: the key checked nothing, so nothing was
+	// established and the archive is refused, as it is with no key at all.
+	_, public := vendorIdentity(t)
+	declareRecipients(t, producer, public)
+	encrypted := bundleInto(t, producer, t.TempDir())
+	require.True(t, encrypted.Encrypted)
+	_, err := ops.SupportInspect(context.Background(), vendor.Deps, ops.SupportInspectOptions{
+		Path:        encrypted.Path,
+		ExpectedKey: "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, domain.MLDSA65PublicKeySize)),
+	})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "encrypted")
+	assert.Contains(t, domain.AsError(err).Hint, "--identity")
 }
