@@ -4,7 +4,7 @@
   2026-12-05 and ruled by the author the same day: rows 6, 8, 9, 11, 12 and
   14, each its lean. P1 shipped in #632. Rows 16–26 record what its build
   added, from [logs/rfc-0076.md](../logs/rfc-0076.md), accepted by the author
-  in #TBD. P2, the section, lands with the first writer of 0077 P3 or 0078
+  in #634. P2, the section, lands with the first writer of 0077 P3 or 0078
   P3. Rows 1–4 are `LOCKED` because RFCs 0077 and 0078 are written on top of
   them.
 - **Scope:** What RFCs [0077](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
