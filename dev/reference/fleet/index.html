@@ -3115,7 +3115,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>age_recipient</code></td>
-<td>this machine's age public key, which an authority encrypts <a href="../desired-state/">desired-state documents</a> to; trusted only from a row that verifies against the <a href="#the-roster">roster</a></td>
+<td>this machine's age public key, which an authority encrypts <a href="../desired-state/">desired-state documents</a> to; trusted only from a row that verifies against the <a href="#the-roster">roster</a>. Read whole up to 1,959 bytes, a hybrid post-quantum key's length; this release writes only an X25519 key here, and leaves a hybrid machine key out rather than cut it</td>
 </tr>
 <tr>
 <td><code>sync</code></td>
@@ -3147,7 +3147,8 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 8, which added the <code>backup</code> block's <code>attestations</code>. Schema 7
+<p>Rows are schema 8, which added the <code>backup</code> block's <code>attestations</code> and
+widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid key's length. Schema 7
 added <code>fleet_interval</code> and the <code>sync</code> block's <code>hint_interval</code> and <code>intervals</code>.
 Schema 6 added the <code>sync</code> block's <code>last_hint</code>,
 <code>hint_state</code> and <code>release</code>. Schema 5 added <code>fleet_schedule</code>, the <code>sync</code> block's <code>interval</code>

@@ -3210,6 +3210,12 @@ an installation id will confuse every backup either of them takes.</p>
   directories and a new machine key exist is the worst moment for it.</li>
 <li>A secret provider that cannot be re-opened under another identity is refused
   by name. Recovery needs one that can; <code>sops-age</code> is it.</li>
+<li>The keys an export names, in its recipient list and in its secret state's
+  header together, are judged before anything is created. A set mixing X25519
+  and hybrid post-quantum keys is refused. A hybrid export is refused as
+  incompatible, exit <code>9</code>: this release reads hybrid keys, and a later one
+  imports them. An X25519 export onto a machine whose identity is hybrid is
+  refused, since the import keeps the identity it finds; move it aside first.</li>
 </ul>
 <h4 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h4>
 <p>It restores identity, not software, and not data. After importing:</p>

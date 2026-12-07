@@ -3606,14 +3606,18 @@ publish</code> runs without a prompt.</p>
    signed on the target, since a pair is written once. A pair it did not sign
    does not count, so one planted at a high serial cannot stop it.</li>
 <li>Reads the installation's fleet row, and refuses one that does not verify
-   against the roster's key.</li>
+   against the roster's key, or that carries no <code>age_recipient</code>. A row of a
+   manager that reads desired state carries none when its machine key is
+   hybrid, which this release leaves off the row, or when its secret store
+   could not read the key; <code>morzer doctor</code> on that machine says which.</li>
 <li>Stamps the envelope: the serial, the issue time, and the expiry, at least a
    minute later, and <code>fleet_schema</code>, the newest row schema it reads, when the
    row shows a manager later than 0.22.0. One of 0.22.0 or before, or a
    development build, would refuse the field, so its document goes without
    it. <code>--json</code> carries the <code>fleet_schema</code> stated.</li>
 <li>Encrypts the whole document to the row's <code>age_recipient</code>, and to any
-   <code>--recipient</code>. It refuses a ciphertext over 1 MiB, the most a machine
+   <code>--recipient</code>, which must all be one kind of age key: X25519 or hybrid
+   post-quantum, never <a href="../../explanation/secrets/#one-kind-of-key-per-set">both</a>. It refuses a ciphertext over 1 MiB, the most a machine
    reads.</li>
 <li>Signs the ciphertext with the trusted comment that names it.</li>
 <li>Writes the ciphertext, then the signature, then prunes.</li>
@@ -3731,8 +3735,8 @@ never its address.</p>
 <p>A machine tells the authority what it needs to address documents to it and to
 others about it, such as a public key and the address it is reached at. The
 release names a task under <a href="../manifest/#published"><code>published</code></a>, and the
-machine sets <code>sync.recipient</code>, the authority's age recipient. Without either,
-nothing is published.</p>
+machine sets <code>sync.recipient</code>, the authority's age recipient, X25519 or hybrid
+post-quantum. Without either, nothing is published.</p>
 <p>After every successful apply, start, update, rollback, restore and
 configuration change, the task runs with no arguments. A release that declares
 <a href="../manifest/#published"><code>published.refresh: publish</code></a> also has it run before

@@ -2937,7 +2937,11 @@ refused</strong> — either would produce a state nothing on the machine could r
 <h3 id="secret-recipients-add">secret recipients add<a class="headerlink" href="#secret-recipients-add" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>add<span class="w"> </span>&lt;age-public-key&gt;
 </code></pre></div>
-<p>Adds a recipient and re-encrypts the state for it.</p>
+<p>Adds a recipient and re-encrypts the state for it. The key may be X25519
+(<code>age1…</code>) or hybrid post-quantum (<code>age1pq1…</code>), and must be the kind the state's
+recipients already are: a key of the other kind is refused before anything is
+decrypted, since sops would encrypt to the mixture and the X25519 keys alone
+would open it. See <a href="../../explanation/secrets/#one-kind-of-key-per-set">one kind of key per set</a>.</p>
 <table>
 <thead>
 <tr>

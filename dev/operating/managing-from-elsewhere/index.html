@@ -2829,7 +2829,7 @@ publish a corrected document, which takes a newer serial.</p>
 about it, need to carry, such as its public key and the address it is reached
 at. Its release names a task that prints those under
 <a href="../../reference/manifest/#published"><code>published</code></a>. Give the machine your age
-recipient:</p>
+recipient, an X25519 <code>age1…</code> or a hybrid post-quantum <code>age1pq1…</code> key:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.recipient<span class="o">=</span>age1...
 </code></pre></div>
 <p>It then runs the task after every successful apply, start, update, rollback,
