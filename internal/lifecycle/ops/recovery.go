@@ -13,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
@@ -475,6 +476,10 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 				"pass --force if that is what you mean")
 	}
 
+	if err := checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile()); err != nil {
+		return Result{}, err
+	}
+
 	// The recovery identity is checked against the export's recipients
 	// before anything is created. The alternative is discovering, after the
 	// directories and a new machine key exist, that the key in the
@@ -606,6 +611,55 @@ func importSummary(e domain.InstallationExport, recoveryKey, machineKey string) 
 		out["release"] = e.Release
 	}
 	return out
+}
+
+// checkImportSuites judges the suites of an export before anything is created
+// (RFC 0077 rows 16 and 17).
+//
+// On the union of the export's two lists: the recipients adoption keeps, and
+// the keys its SOPS header names, which restore writes first (log, E13). A
+// mixed union is refused, a hybrid one is a hybrid installation this release
+// reads and does not import, and a classical one over a machine identity of
+// the other suite would leave adoption writing a mixed set: create-identity
+// keeps the identity it finds.
+func checkImportSuites(
+	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, identityPath string,
+) error {
+	keys, err := store.StateRecipients([]byte(export.Secrets.State))
+	if err != nil {
+		return err
+	}
+	for _, r := range export.Secrets.Recipients {
+		keys = append(keys, r.PublicKey)
+	}
+	suite, err := agecrypt.ValidateSet(agecrypt.Unique(keys))
+	if err != nil {
+		if errors.Is(err, agecrypt.ErrMixedSuites) {
+			return domain.AsError(err).WithHint("the installation it came from holds a set of recipients " +
+				"of two suites, which no release imports; make its recipients one suite there and export again")
+		}
+		return err
+	}
+	if suite == agecrypt.SuiteHybrid {
+		// No version named: none imports it yet (log, E5).
+		return domain.IncompatibleError(nil,
+			"this export's secret state is encrypted to hybrid post-quantum age keys, "+
+				"which this release reads but does not import").
+			WithHint("a newer release of the manager imports a hybrid installation")
+	}
+	machine, err := store.IdentityPublicKey(ctx)
+	if err != nil {
+		// No identity yet, which create-identity mints in the export's
+		// suite; one it cannot read, it refuses to replace.
+		return nil
+	}
+	if _, own, err := agecrypt.ParseRecipient(machine); err == nil && own != suite {
+		return domain.SecretsError(nil,
+			"this machine's age identity is %s and this export's keys are %s", own, suite).
+			WithHint("an import keeps the identity it finds, and one set of recipients holds keys of one "+
+				"suite; move the identity at %s aside to import onto a new one", identityPath)
+	}
+	return nil
 }
 
 // checkRecoveryKey refuses an identity the export was not encrypted for.

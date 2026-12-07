@@ -136,6 +136,11 @@ type RecoverableSecretStore interface {
 	// export carried. It validates the shape before writing: overwriting
 	// state with something unreadable is not recoverable by re-running.
 	ImportState(ctx context.Context, state []byte) error
+
+	// StateRecipients returns the public keys exported state is encrypted
+	// to, read from its metadata without decrypting it, so an import can
+	// judge the set before it creates anything (RFC 0077 P1).
+	StateRecipients(state []byte) ([]string, error)
 }
 
 // GenSpec parameterises generation.

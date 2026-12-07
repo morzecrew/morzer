@@ -361,19 +361,14 @@ func (s *Store) ImportState(ctx context.Context, state []byte) error {
 		return domain.SecretsError(nil, "refusing to import empty secret state")
 	}
 
-	var header sopsFileHeader
-	if err := yaml.Unmarshal(state, &header); err != nil {
-		return domain.SecretsError(err, "the exported secret state is not a SOPS document").
-			WithHint("the export may be truncated; check the file it came from")
+	keys, err := s.StateRecipients(state)
+	if err != nil {
+		return err
 	}
-	if len(header.SOPS.Age) == 0 {
+	if len(keys) == 0 {
 		return domain.SecretsError(nil,
 			"the exported secret state names no age recipients").
 			WithHint("nothing would be able to decrypt it; the export is unusable")
-	}
-	keys := make([]string, 0, len(header.SOPS.Age))
-	for _, entry := range header.SOPS.Age {
-		keys = append(keys, entry.Recipient)
 	}
 	if _, err := agecrypt.ValidateSet(agecrypt.Unique(keys)); err != nil {
 		return err
@@ -387,6 +382,21 @@ func (s *Store) ImportState(ctx context.Context, state []byte) error {
 	// 0600, the same mode saveWithRecipients writes. Encryption is not a
 	// licence to widen filesystem permissions.
 	return atomicfs.WriteFile(s.file, state, 0o600)
+}
+
+// StateRecipients returns the age recipients the SOPS metadata of exported
+// state names, without decrypting it.
+func (s *Store) StateRecipients(state []byte) ([]string, error) {
+	var header sopsFileHeader
+	if err := yaml.Unmarshal(state, &header); err != nil {
+		return nil, domain.SecretsError(err, "the exported secret state is not a SOPS document").
+			WithHint("the export may be truncated; check the file it came from")
+	}
+	keys := make([]string, 0, len(header.SOPS.Age))
+	for _, entry := range header.SOPS.Age {
+		keys = append(keys, entry.Recipient)
+	}
+	return keys, nil
 }
 
 // reencrypt rewrites the file for a new recipient set.
