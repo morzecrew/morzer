@@ -196,6 +196,17 @@ func TestReleaseTrustTakesTypedKeys(t *testing.T) {
 			StderrContains("minisign")
 	})
 
+	t.Run("a repair that creates the installation refuses it before anything exists", func(t *testing.T) {
+		r := clitest.New(t)
+		r.Run("init", "--repair", "--product", "demo", "--no-recovery-recipient",
+			"--install-units=false", "--signing-key", pk).
+			ExitCode(domain.ExitUsage).
+			StderrContains("names no minisign key")
+		if _, err := os.Stat(r.Path("etc", "demo")); !os.IsNotExist(err) {
+			t.Errorf("the refused repair left %s behind (%v)", r.Path("etc", "demo"), err)
+		}
+	})
+
 	t.Run("a key no verifier checks is refused", func(t *testing.T) {
 		r := clitest.NewInstalled(t)
 		r.Run("release", "trust", "add", "slhdsa-sha2-256s:"+base64.StdEncoding.EncodeToString(make([]byte, 64))).

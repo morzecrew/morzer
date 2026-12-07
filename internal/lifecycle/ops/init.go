@@ -194,8 +194,10 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 		return Result{}, err
 	}
 	// A required signature is a minisign one until RFC 0078's P4, so keys
-	// of another suite alone could satisfy no policy that requires one.
-	if !opts.Repair && len(opts.SigningKeys) > 0 && !opts.SignatureNotRequired &&
+	// of another suite alone could satisfy no policy that requires one. A
+	// repair over an installation keeps the keys it trusts beside these; one
+	// with none to repair creates it, as init does.
+	if (!opts.Repair || !exists) && len(opts.SigningKeys) > 0 && !opts.SignatureNotRequired &&
 		!domain.HasMinisignKey(opts.SigningKeys) {
 		return Result{}, domain.Usage(
 			"--signing-key names no minisign key, and a required signature is a minisign one").
