@@ -737,9 +737,10 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			// release declares the manager that knows where each runtime
 			// runs, and judged there, as before, while it declares less
 			// (logs/rfc-0074.md, a runtime the release cannot run).
-			if !declaredFloor.LessThan(domain.MustParseVersion(domain.NativeRuntimesMinManagerVersion)) {
+			namer, says := runtime.(ports.PlatformNamer)
+			if says && !declaredFloor.LessThan(domain.MustParseVersion(domain.NativeRuntimesMinManagerVersion)) {
 				problems = append(problems, fmt.Sprintf("%s runs on %s, which requirements.platforms does not list",
-					runtime.Name(), domain.JoinPlatforms(runtime.(ports.PlatformNamer).Platforms())))
+					runtime.Name(), domain.JoinPlatforms(namer.Platforms())))
 				continue
 			}
 			platforms = rel.Manifest.Requirements.RunsOn()
