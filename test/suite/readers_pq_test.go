@@ -58,6 +58,18 @@ func TestAttestVerifyReportsASignatureSetBesideAStatement(t *testing.T) {
 	assert.Equal(t, coverageWith(domain.CoverageUnverified), coverageOf(report.Statements[0].Signatures))
 	assert.Empty(t, report.Statements[0].Unreadable)
 	assert.Zero(t, report.Problems())
+
+	// A signature that cannot be read is a problem, and the set beside it
+	// is still reported.
+	require.NoError(t, os.Remove(files[0]+".minisig"))
+	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone"), files[0]+".minisig"))
+	report, err = ops.AttestVerify(ctx, h.Deps, ops.VerifyOptions{})
+	require.NoError(t, err)
+	require.Len(t, report.Statements, 1)
+	assert.Contains(t, report.Statements[0].Unreadable, "link to nothing")
+	assert.Equal(t, map[domain.SignatureSuite]domain.Coverage{
+		domain.SuiteMinisign: domain.CoverageUnverified, domain.SuiteMLDSA65: domain.CoverageUnverified,
+	}, coverageOf(report.Statements[0].Signatures))
 }
 
 // RFC 0078 row 20: `--path` reads whatever directory an auditor was handed.

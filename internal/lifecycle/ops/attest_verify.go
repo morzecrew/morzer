@@ -161,8 +161,10 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 			item.Signature = domain.VerifySignature(inst.Signing, hasSig, func(key string) bool {
 				return d.Checker != nil && d.Checker.Check(body, signature, key)
 			})
-			item.Signatures = domain.SiblingCoverage(domain.PurposeAttestation, item.Signature.Coverage(), hasSignatureSet(file))
 		}
+		// Beside an unreadable signature too, whose zero result reads as
+		// minisign unverified.
+		item.Signatures = domain.SiblingCoverage(domain.PurposeAttestation, item.Signature.Coverage(), hasSignatureSet(file))
 
 		parsed = append(parsed, stmt)
 		report.Statements = append(report.Statements, item)
