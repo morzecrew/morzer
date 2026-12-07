@@ -9,6 +9,10 @@ import (
 	"testing"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/logging"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
@@ -294,5 +298,24 @@ func TestOneInstallationIsStillFound(t *testing.T) {
 	}
 	if paths.Product != "demo" {
 		t.Errorf("product = %q, want demo", paths.Product)
+	}
+}
+
+// The channel index's signature set is checked through the Checker the command
+// line wires (RFC 0078 D7), and no test reaching that path can run the binary
+// against a registry: a Checker that could not check a set would refuse every
+// index carrying one once an ML-DSA key is trusted, and nothing else would say.
+func TestTheWiredCheckerChecksASignatureSet(t *testing.T) {
+	app := &App{Deps: &ops.Deps{}}
+	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
+	logger, redactor := logging.New(logging.Options{})
+	if err := app.wire(t.Context(), events.NewBus(), redactor, logger); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := app.Deps.Checker.(ports.SetChecker); !ok {
+		t.Errorf("the wired Checker is %T, which checks no signature set", app.Deps.Checker)
+	}
+	if _, ok := app.Deps.Verifier.(ports.CoverageReporter); !ok {
+		t.Errorf("the wired Verifier is %T, which reports no coverage", app.Deps.Verifier)
 	}
 }

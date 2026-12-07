@@ -239,5 +239,5 @@ func TestARequiredSignatureNeedsAMinisignKeyInConfig(t *testing.T) {
 	_, pk := pqKeypair(t, 1)
 	r := clitest.NewInstalled(t, "--signing-key", pk, "--require-signature=false")
 	r.Run("config", "set", "release.require_signature=true").ExitCode(domain.ExitUsage).
-		StderrContains("needs a trusted minisign signing key")
+		StderrContains("needs a trusted minisign signing key", "morzer release trust add")
 }
