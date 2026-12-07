@@ -144,6 +144,13 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 
 ### Fixed
 
+- A release whose `configuration` declares one target twice, spelled the same
+  way both times, is refused before anything is written, as two spellings of
+  one file already were. The second template used to replace the first
+  without a word, so the file held whichever came last. A dry run's plan,
+  `config diff`, `doctor`'s drift check and the support bundle say so rather
+  than show one of the two renders as the file.
+
 - A `release build` or `release pack` refused by the checks after it writes
   `SHA256SUMS` puts the tree back as it found it: the checksum list it found,
   or none, and with `--version` the manifest and `VERSION` it found. The tree
