@@ -148,7 +148,8 @@ func parseRecipient(key string) (age.Recipient, error) {
 	r, err := age.ParseX25519Recipient(strings.TrimSpace(key))
 	if err != nil {
 		return nil, domain.SecretsError(err, "%q is not a valid age recipient", short(key)).
-			WithHint("age public keys start with `age1` and are 62 characters long")
+			WithHint("an age public key starts with `age1`, and a hybrid post-quantum one with `age1pq1`; " +
+				"copy it whole, on one line")
 	}
 	return r, nil
 }

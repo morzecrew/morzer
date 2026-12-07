@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
@@ -214,5 +215,20 @@ func TestASetOnAMixedFileDoesNotRewriteIt(t *testing.T) {
 	}
 	if string(before) != string(after) {
 		t.Error("the mixed file was rewritten")
+	}
+}
+
+// The hint for a key that is not one holds for both suites: a hybrid key cut
+// short by a terminal is told what a hybrid key starts with, not that age
+// keys are 62 characters, which only an X25519 key is.
+func TestTheRefusalHintHoldsForEitherSuite(t *testing.T) {
+	cut := hybridIdentity(t, filepath.Join(t.TempDir(), "identity"))[:120]
+	err := sopsage.ValidateRecipient(cut)
+	if err == nil {
+		t.Fatal("a hybrid key cut short was accepted")
+	}
+	hint := domain.AsError(err).Hint
+	if !strings.Contains(hint, "`age1pq1`") || strings.Contains(hint, "62 characters") {
+		t.Errorf("the hint does not hold for a hybrid key: %q", hint)
 	}
 }
