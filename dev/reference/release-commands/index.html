@@ -3565,7 +3565,9 @@ image's blobs.</p>
 leaves the first three copied. Blobs are content-addressed, so what that leaves
 is <em>orphans</em> rather than corruption — and because the checksum list is
 regenerated only after every image succeeds, the tree fails <code>release verify</code>
-until a later pack finishes. Staging the whole layout to make a stronger promise
+until a later pack finishes. A pack refused by the checks that follow the
+checksum list puts back the <code>SHA256SUMS</code> it found, or removes the one it wrote,
+so the same holds there. Staging the whole layout to make a stronger promise
 would double the disk for a multi-gigabyte bundle.</p>
 <h3 id="platform-selection">Platform selection<a class="headerlink" href="#platform-selection" title="Permanent link">&para;</a></h3>
 <p>A registry reference may resolve to a multi-platform index. <code>--platform</code> picks
@@ -3619,7 +3621,10 @@ located unambiguously — a flow-style mapping, say — is refused rather than
 guessed at.</p>
 <p>Writes <strong>in place</strong> — the bundle directory is modified. Copying a tree whose
 <code>images/</code> layout may be tens of gigabytes to protect a checksum file is a poor
-trade, so there is no <code>--out</code>.</p>
+trade, so there is no <code>--out</code>. A build refused by the checks that follow the
+checksum list puts back the <code>SHA256SUMS</code>, <code>manifest.yaml</code> and <code>VERSION</code> it
+found, and removes a <code>SHA256SUMS</code> that was not there, so a refused tree never
+looks built.</p>
 <p>The manifest is validated <em>before</em> anything is written. A checksum list over a
 broken tree is evidence that the tree is exactly as broken as it is, signed and
 shipped.</p>
