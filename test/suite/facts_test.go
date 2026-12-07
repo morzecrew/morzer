@@ -1007,3 +1007,21 @@ func TestARefreshBeforeAPublishFitsInsideThePublish(t *testing.T) {
 	f.h.Locker.RefuseNth = nil
 	assert.Equal(t, before, *f.state(t).Facts, "facts were recorded under a lock another operation held")
 }
+
+// Facts sit beside the row under fleet/, and `fleet ls` reads the row and
+// its signature there, so the facts pair is the machine's own and is not a
+// row that could not be read: listed as one, it made every fleet that
+// publishes facts report a problem and exit non-zero.
+func TestFleetListDoesNotReadAMachinesFactsAsARow(t *testing.T) {
+	f := newFactsRig(t)
+	f.publishRow(t)
+
+	report, err := ops.FleetList(context.Background(), f.h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: f.target}, Roster: f.roster,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, report.Rows)
+	for _, row := range report.Rows {
+		assert.Empty(t, row.Problem, "%s was reported as a problem", row.Key)
+	}
+}
