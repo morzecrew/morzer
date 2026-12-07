@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
@@ -243,6 +244,9 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 		// discovered after the identity exists would leave a
 		// half-configured installation.
 		if err := d.Secrets.ValidateRecipient(opts.RecoveryRecipient); err != nil {
+			return Result{}, err
+		}
+		if err := d.checkRecoverySuite(ctx, opts.RecoveryRecipient); err != nil {
 			return Result{}, err
 		}
 	}
@@ -635,6 +639,32 @@ func stepCreateIdentity(d *Deps) engine.Step {
 			return nil
 		},
 	}
+}
+
+// checkRecoverySuite refuses a recovery recipient of another suite than the
+// machine key create-identity keeps: the identity already at the path, or the
+// X25519 one it mints (RFC 0077 log, E4). Refused here, before anything is
+// created, rather than by add-recovery-recipient after the identity exists.
+// A hybrid installation is RFC 0077 P2's to make.
+func (d *Deps) checkRecoverySuite(ctx context.Context, recipient string) error {
+	machine := agecrypt.SuiteX25519
+	if pub, err := d.Secrets.IdentityPublicKey(ctx); err == nil {
+		if _, s, err := agecrypt.ParseRecipient(pub); err == nil {
+			machine = s
+		}
+	}
+	_, recovery, err := agecrypt.ParseRecipient(recipient)
+	if err != nil || recovery == machine {
+		return err
+	}
+	refusal := domain.Usage("the recovery recipient is %s and this machine's age key is %s; "+
+		"one set of recipients holds keys of one suite", recovery, machine)
+	if machine == agecrypt.SuiteX25519 {
+		return refusal.WithHint("pass an X25519 recovery key, such as one " +
+			"`morzer secret recipients generate-recovery-key` makes")
+	}
+	return refusal.WithHint("pass a recovery key of the identity's suite, or move the identity at %s "+
+		"aside so init makes an X25519 one", d.Paths.AgeIdentityFile())
 }
 
 // stepCreateSigningKey mints the machine's signing identity.

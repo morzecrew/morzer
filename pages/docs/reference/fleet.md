@@ -198,7 +198,7 @@ is recovered with.
 | `drift` | how many configuration targets differ — a count, never a diff |
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |
-| `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster) |
+| `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster). Read whole up to 1,959 bytes, a hybrid post-quantum key's length; this release writes only an X25519 key here, and leaves a hybrid machine key out rather than cut it |
 | `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, an unfinished operation that held the run back, or a run that did not start for another reason |
@@ -207,7 +207,8 @@ is recovered with.
 | `fleet_interval` | how often this row is published instead, as a duration such as `15m0s`, when the timer runs on an interval, a document's included; never beside `fleet_schedule` |
 | `published_at` | when this row was written |
 
-Rows are schema 8, which added the `backup` block's `attestations`. Schema 7
+Rows are schema 8, which added the `backup` block's `attestations` and
+widened `age_recipient` from 300 bytes to 1,959, a hybrid key's length. Schema 7
 added `fleet_interval` and the `sync` block's `hint_interval` and `intervals`.
 Schema 6 added the `sync` block's `last_hint`,
 `hint_state` and `release`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`

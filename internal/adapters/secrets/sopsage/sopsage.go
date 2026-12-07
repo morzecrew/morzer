@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -321,6 +322,13 @@ func (s *Store) saveWithRecipients(ctx context.Context, doc document, recipients
 		if err != nil {
 			return err
 		}
+	}
+	// One suite, so a write to a file somebody mixed by hand refuses rather
+	// than re-encrypting to the mixture: sops takes it, and the file it
+	// writes opens through the classical keys alone (RFC 0077 §5.2).
+	recipients = agecrypt.Unique(recipients)
+	if _, err := agecrypt.ValidateSet(recipients); err != nil {
+		return err
 	}
 
 	argv := []string{

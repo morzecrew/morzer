@@ -144,11 +144,12 @@ has not upgraded gets a plaintext archive — and is told so, in the same
 breath as the path, on every run.
 
 **A declaration that cannot be used is refused, and no archive is written.**
-A missing `recipients:` list, an empty one, or a key that is not an age
-recipient all stop the command before anything is collected. Falling back
-to plaintext would hand an unencrypted archive to the operator who most
-clearly asked for an encrypted one, at the moment they are attaching it to
-a ticket.
+A missing `recipients:` list, an empty one, a key that is not an age
+recipient, or a list mixing X25519 and hybrid post-quantum keys all stop the
+command before anything is collected. Either kind of key alone is accepted.
+Falling back to plaintext would hand an unencrypted archive to the operator
+who most clearly asked for an encrypted one, at the moment they are attaching
+it to a ticket.
 
 Run `--preview` first and read the keys. The refusal catches a key that is
 malformed; nothing can catch one that is well-formed and belongs to the

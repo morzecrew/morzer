@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -31,9 +32,23 @@ import (
 // leftovers cannot tell you which case actually broke.
 type SecretStoreFactory func(t *testing.T) ports.SecretStore
 
-// RunSecretStoreSuite runs every SecretStore contract test.
-func RunSecretStoreSuite(t *testing.T, newStore SecretStoreFactory) {
+// RunSecretStoreSuite runs every SecretStore contract test, against a store
+// whose machine key is of suite: every recipient a case adds is of that suite
+// too, since a set of recipients holds keys of one (RFC 0077 §5.2).
+func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStoreFactory) {
 	t.Helper()
+
+	// recipient is a fresh key of suite, or of the other one.
+	recipient := func(t *testing.T, s agecrypt.Suite) string {
+		t.Helper()
+		_, public, err := agecrypt.GenerateIdentity(s)
+		require.NoError(t, err)
+		return public
+	}
+	other := agecrypt.SuiteHybrid
+	if suite == agecrypt.SuiteHybrid {
+		other = agecrypt.SuiteX25519
+	}
 
 	t.Run("empty store loads without error", func(t *testing.T) {
 		store := newStore(t)
@@ -517,7 +532,7 @@ func RunSecretStoreSuite(t *testing.T, newStore SecretStoreFactory) {
 		require.NoError(t, store.Set(ctx, "anything", domain.NewSecret("a-value-to-encrypt")))
 
 		recipient := ports.Recipient{
-			PublicKey: "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
+			PublicKey: recipient(t, suite),
 			Kind:      ports.RecipientRecovery,
 		}
 
@@ -541,7 +556,7 @@ func RunSecretStoreSuite(t *testing.T, newStore SecretStoreFactory) {
 		store := newStore(t)
 		ctx := context.Background()
 		require.NoError(t, store.AddRecipient(ctx, ports.Recipient{
-			PublicKey: "age1d369794a45rmk3s5kt2s7wn99m2q2zxnxcltshmxt5ydvhafysaq6r63rm",
+			PublicKey: recipient(t, suite),
 			Kind:      ports.RecipientRecovery,
 		}))
 		require.NoError(t, store.Set(ctx, "first", domain.NewSecret("a-value-to-encrypt")))
@@ -578,12 +593,12 @@ func RunSecretStoreSuite(t *testing.T, newStore SecretStoreFactory) {
 		// Two keys the store has never seen, so a set that merely
 		// merged would be visibly larger than one that replaced.
 		require.NoError(t, store.AddRecipient(ctx, ports.Recipient{
-			PublicKey: "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p",
+			PublicKey: recipient(t, suite),
 			Kind:      ports.RecipientOperator,
 		}))
 
 		recovery := ports.Recipient{
-			PublicKey: "age1d369794a45rmk3s5kt2s7wn99m2q2zxnxcltshmxt5ydvhafysaq6r63rm",
+			PublicKey: recipient(t, suite),
 			Kind:      ports.RecipientRecovery,
 			Comment:   "offline key",
 		}
@@ -649,6 +664,48 @@ func RunSecretStoreSuite(t *testing.T, newStore SecretStoreFactory) {
 			"a validation failure must not partially apply the new recipient set")
 	})
 
+	t.Run("the header names the machine's whole key, as the machine's", func(t *testing.T) {
+		store := newStore(t)
+		ctx := context.Background()
+		require.NoError(t, store.Set(ctx, "anything", domain.NewSecret("a-value-to-encrypt")))
+		machine, err := store.EnsureIdentity(ctx)
+		require.NoError(t, err)
+		_, got, err := agecrypt.ParseRecipient(machine)
+		require.NoError(t, err)
+		require.Equal(t, suite, got, "the store's machine key is not of the suite under test")
+
+		recipients, err := store.Recipients(ctx)
+		require.NoError(t, err)
+		require.Len(t, recipients, 1)
+		assert.Equal(t, machine, recipients[0].PublicKey, "the key was not read back whole")
+		assert.Equal(t, ports.RecipientMachine, recipients[0].Kind)
+	})
+
+	t.Run("a key of the other suite is refused, and nothing is written", func(t *testing.T) {
+		store := newStore(t)
+		ctx := context.Background()
+		require.NoError(t, store.Set(ctx, "kept", domain.NewSecret("a-value-to-encrypt")))
+		machine, err := store.EnsureIdentity(ctx)
+		require.NoError(t, err)
+		before, err := store.Recipients(ctx)
+		require.NoError(t, err)
+		stranger := ports.Recipient{PublicKey: recipient(t, other), Kind: ports.RecipientRecovery}
+
+		err = store.AddRecipient(ctx, stranger)
+		require.ErrorIs(t, err, agecrypt.ErrMixedSuites, "adding a key of the other suite")
+		err = store.ReencryptFor(ctx, []ports.Recipient{{PublicKey: machine, Kind: ports.RecipientMachine}, stranger})
+		require.ErrorIs(t, err, agecrypt.ErrMixedSuites, "re-encrypting for both suites")
+
+		after, err := store.Recipients(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, before, after, "a refused set changed the recipients")
+		set, err := store.Load(ctx)
+		require.NoError(t, err)
+		got, ok := set.Get("kept")
+		require.True(t, ok)
+		assert.Equal(t, "a-value-to-encrypt", got.Reveal())
+	})
+
 	t.Run("reencrypt may drop the machine key, unlike RemoveRecipient", func(t *testing.T) {
 		store := newStore(t)
 		ctx := context.Background()
@@ -661,7 +718,7 @@ func RunSecretStoreSuite(t *testing.T, newStore SecretStoreFactory) {
 		// machine means encrypting for keys that do not include the one
 		// belonging to the host that is gone.
 		recovery := ports.Recipient{
-			PublicKey: "age1d369794a45rmk3s5kt2s7wn99m2q2zxnxcltshmxt5ydvhafysaq6r63rm",
+			PublicKey: recipient(t, suite),
 			Kind:      ports.RecipientRecovery,
 		}
 		require.NoError(t, store.ReencryptFor(ctx, []ports.Recipient{recovery}),

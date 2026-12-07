@@ -278,7 +278,7 @@ A shell it cannot place a file for gets the script on stdout instead, and exits
 | Tool | Why | Checked by |
 | --- | --- | --- |
 | `docker` and `docker compose` | The runtime the manager coordinates. | preflight, `doctor` |
-| `sops` | Encrypting and decrypting the secret state. | preflight, `doctor` |
+| `sops` | Encrypting and decrypting the secret state. 3.13.3 or later for a hybrid post-quantum age key; an older one warns. | preflight, `doctor` |
 | A tmpfs at `/run` | Decrypted secrets are written there. Standard on systemd hosts. | `doctor` |
 | FileVault, on a Mac | A Mac has no tmpfs, so decrypted secrets and the age identity are on its disk. | `init`, every render, `doctor` |
 | systemd | Optional. Boot-time convergence and scheduled backups. On a Mac, launchd does this; see [Platforms](../explanation/platforms.md#what-runs-at-boot-and-on-schedule). | `doctor` |

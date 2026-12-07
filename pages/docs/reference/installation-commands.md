@@ -251,6 +251,12 @@ its key would make the rebuild ceremonial.
   directories and a new machine key exist is the worst moment for it.
 - A secret provider that cannot be re-opened under another identity is refused
   by name. Recovery needs one that can; `sops-age` is it.
+- The keys an export names, in its recipient list and in its secret state's
+  header together, are judged before anything is created. A set mixing X25519
+  and hybrid post-quantum keys is refused. A hybrid export is refused as
+  incompatible, exit `9`: this release reads hybrid keys, and a later one
+  imports them. An X25519 export onto a machine whose identity is hybrid is
+  refused, since the import keeps the identity it finds; move it aside first.
 
 #### What it does not do
 

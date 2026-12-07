@@ -8,6 +8,7 @@ package suite
 import (
 	"context"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/target"
 	"github.com/morzecrew/morzer/internal/adapters/target/localdir"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/infra/lock"
 	"github.com/morzecrew/morzer/internal/infra/state"
@@ -32,7 +34,7 @@ import (
 )
 
 func TestSecretStoreContract_Fake(t *testing.T) {
-	contract.RunSecretStoreSuite(t, func(t *testing.T) ports.SecretStore {
+	contract.RunSecretStoreSuite(t, agecrypt.SuiteX25519, func(t *testing.T) ports.SecretStore {
 		return fakes.NewSecretStore()
 	})
 }
@@ -62,7 +64,7 @@ func TestSecretStoreContract_SOPSAge(t *testing.T) {
 		t.Skip("sops is not installed; skipping the real SecretStore contract suite")
 	}
 
-	contract.RunSecretStoreSuite(t, func(t *testing.T) ports.SecretStore {
+	contract.RunSecretStoreSuite(t, agecrypt.SuiteX25519, func(t *testing.T) ports.SecretStore {
 		dir := t.TempDir()
 		identity := filepath.Join(dir, "age", "identity")
 
@@ -73,6 +75,47 @@ func TestSecretStoreContract_SOPSAge(t *testing.T) {
 		return sopsage.New(infraexec.New(), filepath.Join(dir, "secrets.sops.yaml"), identity,
 			sopsage.WithLocker(locker))
 	})
+}
+
+// TestSecretStoreContract_SOPSAgeHybrid is the same suite on a hybrid machine
+// identity, placed by hand as RFC 0077 P1 reads one (P2 makes init mint it).
+func TestSecretStoreContract_SOPSAgeHybrid(t *testing.T) {
+	if _, err := exec.LookPath("sops"); err != nil {
+		t.Skip("sops is not installed; skipping the real SecretStore contract suite")
+	}
+
+	contract.RunSecretStoreSuite(t, agecrypt.SuiteHybrid, func(t *testing.T) ports.SecretStore {
+		dir := t.TempDir()
+		identity := filepath.Join(dir, "age", "identity")
+		placeHybridIdentity(t, identity)
+
+		locker := lock.New(filepath.Join(dir, "locks")).WithPollInterval(10 * time.Millisecond)
+		return sopsage.New(infraexec.New(), filepath.Join(dir, "secrets.sops.yaml"), identity,
+			sopsage.WithLocker(locker))
+	})
+}
+
+// TestSOPSContract_MixedListIsAcceptedBySOPS pins what RFC 0077 decision 1
+// rests on: sops encrypts to a list of both suites without complaint, and the
+// X25519 identity alone opens what it wrote. If a sops release starts refusing
+// the list, this fails, and the refusal every write makes is worth revisiting.
+func TestSOPSContract_MixedListIsAcceptedBySOPS(t *testing.T) {
+	if _, err := exec.LookPath("sops"); err != nil {
+		t.Skip("sops is not installed; skipping the sops contract")
+	}
+	dir := t.TempDir()
+	identity := filepath.Join(dir, "x25519")
+	classical, err := sopsage.GenerateIdentity(identity)
+	require.NoError(t, err)
+
+	mixed := sopsEncryptTo(t, classical, hybridKey(t))
+	file := filepath.Join(dir, "mixed.sops.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(mixed), 0o600))
+	cmd := exec.Command("sops", "--decrypt", "--output-type", "json", file)
+	cmd.Env = append(os.Environ(), "SOPS_AGE_KEY_FILE="+identity, "SOPS_DISABLE_VERSION_CHECK=true")
+	out, err := cmd.Output()
+	require.NoError(t, err, "the X25519 identity no longer opens a file sops encrypted to both suites")
+	assert.Contains(t, string(out), "a-value")
 }
 
 func TestSecretStoreRenderGateContract_SOPSAge(t *testing.T) {

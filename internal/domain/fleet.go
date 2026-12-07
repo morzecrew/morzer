@@ -43,7 +43,8 @@ const (
 	// (#482), and `sync.release` (RFC 0068). 7 added `fleet_interval`,
 	// `sync.hint_interval` and `sync.intervals` (RFC 0070 decision 21).
 	// 8 added `backup.attestations` (RFC 0082 decision 15), which needs
-	// it for nothing.
+	// it for nothing, and an `age_recipient` a hybrid key fills, bounded at
+	// MaxAgeRecipient rather than cut to MaxAttestedText (RFC 0077 P1).
 	//
 	// From 7 on, each bump also adds its fields to fleetSchemaFields,
 	// saying which need it, so a machine writes the schema before it for
@@ -123,7 +124,8 @@ type FleetRow struct {
 	// AgeRecipient is this machine's age public key, which an authority
 	// encrypts its desired-state documents to (RFC 0057 §5.4). Schema 2.
 	// Trusted only as far as the row is: through the roster's key for
-	// this installation, never through the row's own SigningKey.
+	// this installation, never through the row's own SigningKey. Bounded
+	// at MaxAgeRecipient from schema 8, so a hybrid key is read whole.
 	AgeRecipient string `json:"age_recipient,omitempty"`
 
 	// Sync is what this installation did with an authority's documents
@@ -523,7 +525,7 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		// and this row checks its shape -- FleetKey validates the product
 		// and the id, and Validate only checks fields are non-empty.
 		SigningKey:   boundedText(in.Installation.Signing.PublicKey),
-		AgeRecipient: boundedText(in.AgeRecipient),
+		AgeRecipient: boundedTextN(in.AgeRecipient, MaxAgeRecipient),
 		Sync:         fleetSync(in.Installation),
 		FactsDigest:  boundedText(in.FactsDigest),
 		PublishedAt:  in.PublishedAt,
@@ -940,7 +942,7 @@ func (r FleetRow) Bounded() FleetRow {
 	r.Staged = boundedText(r.Staged)
 	r.ManagerVersion = boundedText(r.ManagerVersion)
 	r.SigningKey = boundedText(r.SigningKey)
-	r.AgeRecipient = boundedText(r.AgeRecipient)
+	r.AgeRecipient = boundedTextN(r.AgeRecipient, MaxAgeRecipient)
 	r.FactsDigest = boundedText(r.FactsDigest)
 	r.FactsProblem = boundedText(r.FactsProblem)
 	r.FleetSchedule = boundedText(r.FleetSchedule)

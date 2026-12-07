@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/test/clitest"
 )
 
@@ -307,6 +308,27 @@ func TestSecretRecipientsRefusesAKeyThatIsNotOne(t *testing.T) {
 
 	r.Run("secret", "recipients", "add", "not-an-age-key").
 		ExitCode(domain.ExitSecrets)
+}
+
+// TestSecretRecipientsRefusesAKeyOfTheOtherSuite. sops would encrypt to an
+// X25519 installation's keys and a hybrid one together, and the X25519 keys
+// alone would open the file (RFC 0077 decision 1). Refused before the state is
+// decrypted, naming the rule, with the state's bytes as they were.
+func TestSecretRecipientsRefusesAKeyOfTheOtherSuite(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	state := r.Path("etc", "demo", "secrets.sops.yaml")
+	before, err := os.ReadFile(state)
+	require.NoError(t, err, "the fixture has no secret state, so this proves nothing")
+	_, hybrid, err := agecrypt.GenerateIdentity(agecrypt.SuiteHybrid)
+	require.NoError(t, err)
+
+	r.Run("secret", "recipients", "add", hybrid, "--kind", "recovery").
+		ExitCode(domain.ExitSecrets).
+		OutputContains("age-x25519 but", "add a key of the suite its recipients already use").
+		NoOutputContains(hybrid)
+	after, err := os.ReadFile(state)
+	require.NoError(t, err)
+	require.Equal(t, string(before), string(after), "a refused recipient rewrote the secret state")
 }
 
 func TestReleaseListAndShow(t *testing.T) {

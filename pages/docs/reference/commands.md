@@ -154,7 +154,7 @@ morzer init --release ./bundle --profile embedded --domain example.com \
 | `--profile` | Deployment profile from the release manifest. Repeat, or separate with commas, for several where the release lists them as [`combinable`](manifest.md#combinable-profiles). With `--release`, a selection the release cannot deploy is refused before anything is created. |
 | `--runtime` | The runtime to install with, one the release declares. Required when it declares several ([Choosing between runtimes](manifest.md#choosing-between-runtimes)), and checked when it declares one. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without `--release`. |
 | `--domain` | Public domain. Repeat for several; the first is canonical. |
-| `--recovery-recipient` | Offline age public key that can also decrypt the secret state. |
+| `--recovery-recipient` | Offline age public key that can also decrypt the secret state. It must be the kind of key the machine's is: X25519, which `init` makes, or the kind of an identity already at the path. A key of the other kind is refused before anything is created, since a set of recipients holds [one kind](../explanation/secrets.md#one-kind-of-key-per-set). |
 | `--no-recovery-recipient` | Proceed without one. Losing this machine then loses its secrets. |
 | `--allow-unencrypted-disk` | On a Mac, go on with FileVault off, and record [`secrets.allow_unencrypted_disk`](parameters.md#installation-settings-are-not-parameters). Without it, `init` refuses there before it writes anything, exit 6. On Linux it records the setting, and nothing reads it. |
 | `--generate-secrets` | Generate every secret the release declares a generator for. Default `true`. |
@@ -523,7 +523,7 @@ not answer, and the start at boot runs it once it does; see
 deployment lock while it is running, so a backup in progress is not reported as
 unfinished.
 
-Nine checks are advisory by design, and warn rather than fail:
+Ten checks are advisory by design, and warn rather than fail:
 
 | Check | What it means |
 | --- | --- |
@@ -535,7 +535,13 @@ Nine checks are advisory by design, and warn rather than fail:
 | `secrets.ephemeral-storage` | The directory decrypted secrets are written to is not tmpfs, so they touch disk and are not reliably erasable. A container with no tmpfs mounted is a legitimate way to run this. |
 | `release.channel-index` | The followed channel's [signed index](../operating/updating.md#a-channel-that-stops-moving), as the last poll found it: ok with its sequence, release and expiry, and a warning when it has expired, when the channel's tag still serves another release than it names, when the last index found was not accepted, or when the channel publishes one this machine pins no key to check. It reads no registry. Present only on a machine that follows a channel. |
 | `release.source-credentials` | A server in [`release source list`](release-commands.md#release-source) names a secret that is not set, so the next fetch from it will be refused. The machine runs meanwhile. Present only when a server is configured. |
+| `secrets.sops-hybrid` | Whether this host's sops encrypts to, and decrypts through, a hybrid post-quantum age key: a throwaway key, a two-value document in a private temporary directory, and a check that the header sops wrote names that key alone. `sops --version` is not that evidence. Ok names the version. An installation of X25519 keys needs none of it, so a failed probe warns, naming the step. |
 | `runtime.images-local` | Some of the release's **pulled** images are not present locally, so this machine would not come up without network access. Images that travel in the bundle are not counted here — they are either loaded or the deployment is refused, which is `images.bundled` below. See [Installing without a network](../operating/installing-offline.md). |
+
+`tools.sops`, which `init` checks and `doctor` checks on a machine with no
+installation, fails when sops is missing and warns when it is older than
+3.13.3, the version hybrid post-quantum age keys are tested with. X25519 keys
+work on any sops.
 
 The rotation remedy names the command that will actually work: `secret rotate`
 for a secret the release declares a generator for, and `secret set` for one it
