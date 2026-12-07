@@ -47,10 +47,10 @@ func TestAFilesEntryIsAPathOrAMapping(t *testing.T) {
 func TestATypoInAFilesMappingIsRefusedWhereItIs(t *testing.T) {
 	_, err := release.ParseManifest([]byte(platformFilesManifest(domain.PlatformFilesMinManagerVersion,
 		"      - compose/compose.yaml\n"+
-			"      - {file: compose/killswitch.yaml, platfroms: [linux]}\n", "")),
+			"      - {file: compose/killswitch.yaml, platform: [linux]}\n", "")),
 		"manifest.yaml")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `unknown field "platfroms"`)
+	assert.Contains(t, err.Error(), `unknown field "platform"`)
 	assert.Contains(t, err.Error(), "[10:")
 }
 

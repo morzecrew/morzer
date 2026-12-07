@@ -51,9 +51,9 @@ func TestAFilesEntryDecodesFromAPathOrAMapping(t *testing.T) {
 		decl.Files)
 	assert.Equal(t, []RuntimeFile{restricted("tun.yaml", PlatformLinux), {File: "tun-dns.yaml"}}, decl.Profiles["tun"])
 
-	_, err = decode("files: [{file: killswitch.yaml, platfroms: [linux]}]\n")
+	_, err = decode("files: [{file: killswitch.yaml, platform: [linux]}]\n")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `unknown field "platfroms"`)
+	assert.Contains(t, err.Error(), `unknown field "platform"`)
 
 	// A mapping with no platforms arrives as a list written empty, which
 	// validation refuses, rather than as a second spelling of a plain path.
