@@ -114,14 +114,14 @@ func TestEveryManifestRuleIsEnforcedByName(t *testing.T) {
 		},
 		"a compose file outside the bundle": {
 			func(m *Manifest) {
-				m.Runtimes[LegacyRuntimeName] = RuntimeDecl{Files: []string{"../../etc/passwd"}}
+				m.Runtimes[LegacyRuntimeName] = RuntimeDecl{Files: []RuntimeFile{{File: "../../etc/passwd"}}}
 			},
 			"runtimes.compose.files[0]",
 		},
 		"a profile that selects nothing": {
 			func(m *Manifest) {
 				d := m.Runtimes[LegacyRuntimeName]
-				d.Profiles = map[string][]string{"embedded": {}}
+				d.Profiles = map[string][]RuntimeFile{"embedded": {}}
 				m.Runtimes[LegacyRuntimeName] = d
 			},
 			"runtimes.compose.profiles.embedded",
@@ -129,7 +129,7 @@ func TestEveryManifestRuleIsEnforcedByName(t *testing.T) {
 		"a profile file outside the bundle": {
 			func(m *Manifest) {
 				d := m.Runtimes[LegacyRuntimeName]
-				d.Profiles = map[string][]string{"embedded": {"/etc/passwd"}}
+				d.Profiles = map[string][]RuntimeFile{"embedded": {{File: "/etc/passwd"}}}
 				m.Runtimes[LegacyRuntimeName] = d
 			},
 			"runtimes.compose.profiles.embedded[0]",
@@ -527,7 +527,7 @@ func TestDefaultsAreAppliedBeforeValidation(t *testing.T) {
 		Kind:       KindApplicationRelease,
 		Metadata:   Metadata{Name: "demo", Version: MustParseVersion("1.0.0")},
 		Providers:  Providers{Runtime: Provider{Name: "compose"}},
-		Runtimes:   Runtimes{LegacyRuntimeName: {Files: []string{"compose/compose.yaml"}}},
+		Runtimes:   Runtimes{LegacyRuntimeName: {Files: []RuntimeFile{{File: "compose/compose.yaml"}}}},
 		Images: map[string]ImageSpec{
 			"app": {Ref: "registry.example/demo/app@sha256:" + strings.Repeat("a", 64)},
 		},

@@ -27,10 +27,10 @@ func syntheticRelease() (domain.Release, domain.SecretSchema) {
 	// returned "" for every real bundle and this test did not notice --
 	// the render-check had quietly stopped exercising profile branches.
 	rel.Manifest.Runtimes = domain.Runtimes{"compose": {
-		Files: []string{"compose/compose.yaml"},
-		Profiles: map[string][]string{
-			"embedded":    {"compose/compose.embedded.yaml"},
-			"external-db": {"compose/compose.external-db.yaml"},
+		Files: []domain.RuntimeFile{{File: "compose/compose.yaml"}},
+		Profiles: map[string][]domain.RuntimeFile{
+			"embedded":    {{File: "compose/compose.embedded.yaml"}},
+			"external-db": {{File: "compose/compose.external-db.yaml"}},
 		},
 	}}
 	rel.Manifest.Parameters = map[string]domain.ParameterSpec{
@@ -219,8 +219,8 @@ func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 	}
 
 	decl := rel.Manifest.Runtimes["compose"]
-	decl.Profiles["xdns"] = []string{"compose/xdns.yaml"}
-	decl.Profiles["xhttp-reality"] = []string{"compose/xhttp-reality.yaml"}
+	decl.Profiles["xdns"] = []domain.RuntimeFile{{File: "compose/xdns.yaml"}}
+	decl.Profiles["xhttp-reality"] = []domain.RuntimeFile{{File: "compose/xhttp-reality.yaml"}}
 	decl.Combinable = []string{"xhttp-reality", "xdns"}
 	rel.Manifest.Runtimes["compose"] = decl
 
@@ -256,11 +256,11 @@ func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 func TestEachPairSelectsWhatItsRuntimeRunsThere(t *testing.T) {
 	rel, schema := syntheticRelease()
 	decl := rel.Manifest.Runtimes["compose"]
-	decl.Profiles["tun"] = []string{"compose/tun.yaml"}
+	decl.Profiles["tun"] = []domain.RuntimeFile{{File: "compose/tun.yaml"}}
 	decl.Combinable = []string{"tun"}
 	decl.Platforms = map[string][]domain.Platform{"tun": {domain.PlatformLinux}}
 	rel.Manifest.Runtimes["compose"] = decl
-	rel.Manifest.Runtimes["quadlet"] = domain.RuntimeDecl{Files: []string{"quadlet/demo-app.container"}}
+	rel.Manifest.Runtimes["quadlet"] = domain.RuntimeDecl{Files: []domain.RuntimeFile{{File: "quadlet/demo-app.container"}}}
 
 	for _, tc := range []struct {
 		runtime, platform string

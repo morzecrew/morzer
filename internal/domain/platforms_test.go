@@ -86,8 +86,10 @@ func TestAProfileIsRefusedOnAPlatformItIsNotMadeFor(t *testing.T) {
 	assert.Equal(t, []string{"embedded", "external-db", "xdns", "xhttp-reality"}, m.ProfileNamesOn("linux"))
 	assert.Equal(t, []string{"embedded", "external-db", "xhttp-reality"}, m.ProfileNamesOn("darwin"))
 
-	// Which files a selection layers does not depend on where it runs.
-	files, err := decl.FilesFor([]string{"xdns"})
+	// The files of a selection are read whatever platform it is checked
+	// against: a profile narrowed to Linux still resolves on darwin, so what
+	// runs can be read, stopped and removed there (RFC 0080 decision 10).
+	files, err := decl.FilesFor([]string{"xdns"}, "darwin")
 	require.NoError(t, err)
 	assert.Contains(t, files, "compose/xdns.yaml")
 }

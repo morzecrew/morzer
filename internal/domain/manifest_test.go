@@ -26,7 +26,7 @@ func validManifest() Manifest {
 		},
 		Providers: Providers{Runtime: Provider{Name: "compose"}},
 		Runtimes: Runtimes{LegacyRuntimeName: {
-			Files:   []string{"compose/compose.yaml"},
+			Files:   []RuntimeFile{{File: "compose/compose.yaml"}},
 			Options: map[string]string{"project": "demo"},
 		}},
 		Images: map[string]ImageSpec{
@@ -119,7 +119,7 @@ func TestPathsMayNotEscapeTheReleaseRoot(t *testing.T) {
 	for _, path := range cases {
 		t.Run(path, func(t *testing.T) {
 			m := validManifest()
-			m.Runtimes[LegacyRuntimeName] = RuntimeDecl{Files: []string{path}}
+			m.Runtimes[LegacyRuntimeName] = RuntimeDecl{Files: []RuntimeFile{{File: path}}}
 
 			err := m.Validate()
 			require.Error(t, err, "%q must be rejected", path)
@@ -267,7 +267,7 @@ func TestApplyDefaults(t *testing.T) {
 		APIVersion: APIVersionV1Alpha1,
 		Kind:       KindApplicationRelease,
 		Metadata:   Metadata{Name: "demo", Version: MustParseVersion("1.0.0")},
-		Runtimes:   Runtimes{LegacyRuntimeName: {Files: []string{"compose/compose.yaml"}}},
+		Runtimes:   Runtimes{LegacyRuntimeName: {Files: []RuntimeFile{{File: "compose/compose.yaml"}}}},
 		Images:     map[string]ImageSpec{"app": {Ref: "r/a@sha256:" + strings.Repeat("a", 64)}},
 		Configuration: []ConfigurationFile{
 			{Template: "templates/a.yaml", Target: "/etc/demo/a.yaml"},

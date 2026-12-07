@@ -63,7 +63,7 @@ func TestALegacyRuntimeBlockIsRefusedAndNamesTheMigration(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := validManifest()
-			m.Runtimes = Runtimes{"compose": {Files: []string{"compose.yaml"}}}
+			m.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}}}
 			mutate(&m)
 
 			err := m.Validate()
@@ -81,8 +81,8 @@ func TestARuntimesMapDeclaresItsOwnKeys(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
 	m.Runtimes = Runtimes{
-		"quadlet": {Files: []string{"app.container"}},
-		"compose": {Files: []string{"compose.yaml"}},
+		"quadlet": {Files: []RuntimeFile{{File: "app.container"}}},
+		"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}},
 	}
 
 	declared := m.DeclaredRuntimes()
@@ -98,7 +98,7 @@ func TestARuntimesMapDeclaresItsOwnKeys(t *testing.T) {
 func TestDeclaringBothBlocksIsRefused(t *testing.T) {
 	m := validManifest()
 	m.Runtime.Files = []string{"compose.yaml"}
-	m.Runtimes = Runtimes{"compose": {Files: []string{"other.yaml"}}}
+	m.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "other.yaml"}}}}
 
 	err := m.Validate()
 
@@ -139,7 +139,7 @@ func TestALegacyBlockCarryingAPathEscapeIsRefusedBeforeThePathMatters(t *testing
 func TestRuntimesMapPathsAreCheckedAndNamedByRuntime(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
-	m.Runtimes = Runtimes{"quadlet": {Files: []string{"/etc/passwd"}}}
+	m.Runtimes = Runtimes{"quadlet": {Files: []RuntimeFile{{File: "/etc/passwd"}}}}
 
 	err := m.Validate()
 
@@ -173,7 +173,7 @@ func TestTheProviderNameIsDerivedFromASingleDeclaredRuntime(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
 	m.Providers.Runtime.Name = ""
-	m.Runtimes = Runtimes{"quadlet": {Files: []string{"app.container"}}}
+	m.Runtimes = Runtimes{"quadlet": {Files: []RuntimeFile{{File: "app.container"}}}}
 
 	m.ApplyDefaults()
 
@@ -186,8 +186,8 @@ func TestTheProviderNameStaysEmptyForATwoRuntimeRelease(t *testing.T) {
 	m.Runtime = RuntimeSpec{}
 	m.Providers.Runtime.Name = ""
 	m.Runtimes = Runtimes{
-		"compose": {Files: []string{"compose.yaml"}},
-		"quadlet": {Files: []string{"app.container"}},
+		"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}},
+		"quadlet": {Files: []RuntimeFile{{File: "app.container"}}},
 	}
 
 	m.ApplyDefaults()
@@ -201,10 +201,10 @@ func TestTheProviderNameStaysEmptyForATwoRuntimeRelease(t *testing.T) {
 func TestResolvingAnUndeclaredRuntimeRefusesAndSaysWhatIsDeclared(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
-	m.Runtimes = Runtimes{"compose": {Files: []string{"compose.yaml"}}}
+	m.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}}}
 	rel := Release{Manifest: m, Root: "/opt/demo/releases/1"}
 
-	_, err := rel.RuntimeFilePaths("quadlet", nil)
+	_, err := rel.RuntimeFilePaths("quadlet", nil, "linux")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does not support the quadlet runtime")
@@ -218,10 +218,10 @@ func TestResolvingAnUndeclaredRuntimeRefusesAndSaysWhatIsDeclared(t *testing.T) 
 func TestResolvingADeclaredRuntimeReturnsItsFiles(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
-	m.Runtimes = Runtimes{"quadlet": {Files: []string{"app.container"}}}
+	m.Runtimes = Runtimes{"quadlet": {Files: []RuntimeFile{{File: "app.container"}}}}
 	rel := Release{Manifest: m, Root: "/opt/demo/releases/1"}
 
-	paths, err := rel.RuntimeFilePaths("quadlet", nil)
+	paths, err := rel.RuntimeFilePaths("quadlet", nil, "linux")
 
 	require.NoError(t, err)
 	require.Len(t, paths, 1)
@@ -232,11 +232,11 @@ func TestResolvingADeclaredRuntimeReturnsItsFiles(t *testing.T) {
 // declaration exactly as under the old one.
 func TestAnUnknownProfileRefusesUnderARuntimeDeclaration(t *testing.T) {
 	decl := RuntimeDecl{
-		Files:    []string{"compose.yaml"},
-		Profiles: map[string][]string{"prod": {"compose.prod.yaml"}},
+		Files:    []RuntimeFile{{File: "compose.yaml"}},
+		Profiles: map[string][]RuntimeFile{"prod": {{File: "compose.prod.yaml"}}},
 	}
 
-	_, err := decl.FilesFor([]string{"staging"})
+	_, err := decl.FilesFor([]string{"staging"}, "linux")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown deployment profile")
@@ -247,11 +247,11 @@ func TestAnUnknownProfileRefusesUnderARuntimeDeclaration(t *testing.T) {
 
 func TestAProfileFileAlreadyListedIsNotPassedTwice(t *testing.T) {
 	decl := RuntimeDecl{
-		Files:    []string{"compose.yaml", "shared.yaml"},
-		Profiles: map[string][]string{"prod": {"shared.yaml", "compose.prod.yaml"}},
+		Files:    []RuntimeFile{{File: "compose.yaml"}, {File: "shared.yaml"}},
+		Profiles: map[string][]RuntimeFile{"prod": {{File: "shared.yaml"}, {File: "compose.prod.yaml"}}},
 	}
 
-	files, err := decl.FilesFor([]string{"prod"})
+	files, err := decl.FilesFor([]string{"prod"}, "linux")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"compose.yaml", "shared.yaml", "compose.prod.yaml"}, files,
@@ -278,7 +278,7 @@ func TestAnInstallationWithNoRecordedRuntimeReadsAsTheLegacyOne(t *testing.T) {
 func TestARuntimesOnlyReleaseSurvivesDefaultingAndValidation(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
-	m.Runtimes = Runtimes{"compose": {Files: []string{"compose.yaml"}}}
+	m.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}}}
 
 	m.ApplyDefaults()
 	require.Empty(t, m.Runtime.Project,
@@ -301,8 +301,8 @@ func TestATwoRuntimeManifestValidatesAfterItsOwnDefaulting(t *testing.T) {
 	m.Runtime = RuntimeSpec{}
 	m.Providers.Runtime.Name = ""
 	m.Runtimes = Runtimes{
-		"compose": {Files: []string{"compose.yaml"}},
-		"quadlet": {Files: []string{"app.container"}},
+		"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}},
+		"quadlet": {Files: []RuntimeFile{{File: "app.container"}}},
 	}
 
 	m.ApplyDefaults()
@@ -318,7 +318,7 @@ func TestASingleRuntimeManifestStillRequiresTheProviderName(t *testing.T) {
 	m := validManifest()
 	m.Runtime = RuntimeSpec{}
 	m.Providers.Runtime.Name = ""
-	m.Runtimes = Runtimes{"compose": {Files: []string{"compose.yaml"}}}
+	m.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}}}
 
 	// Deliberately not ApplyDefaults: that would derive the name. This is
 	// the manifest as a vendor could hand it to `release verify`.
@@ -336,7 +336,7 @@ func TestARuntimeWithAnEmptyNameIsRefused(t *testing.T) {
 		m := validManifest()
 		m.Runtime = RuntimeSpec{}
 		m.Providers.Runtime.Name = "compose"
-		m.Runtimes = Runtimes{name: {Files: []string{"compose.yaml"}}}
+		m.Runtimes = Runtimes{name: {Files: []RuntimeFile{{File: "compose.yaml"}}}}
 
 		err := m.Validate()
 
@@ -424,11 +424,11 @@ func TestAnInstallationRefusesAMalformedRecordedRuntime(t *testing.T) {
 func TestProfileNamesAreTheUnionAcrossDeclaredRuntimes(t *testing.T) {
 	m := validManifest()
 	m.Runtimes = Runtimes{
-		"compose": {Files: []string{"c.yaml"}, Profiles: map[string][]string{
-			"embedded": {"a.yaml"}, "external-db": {"b.yaml"},
+		"compose": {Files: []RuntimeFile{{File: "c.yaml"}}, Profiles: map[string][]RuntimeFile{
+			"embedded": {{File: "a.yaml"}}, "external-db": {{File: "b.yaml"}},
 		}},
-		"quadlet": {Files: []string{"q.container"}, Profiles: map[string][]string{
-			"embedded": {"x.container"}, "ha": {"y.container"},
+		"quadlet": {Files: []RuntimeFile{{File: "q.container"}}, Profiles: map[string][]RuntimeFile{
+			"embedded": {{File: "x.container"}}, "ha": {{File: "y.container"}},
 		}},
 	}
 
@@ -439,12 +439,12 @@ func TestProfileNamesAreTheUnionAcrossDeclaredRuntimes(t *testing.T) {
 
 	// The empty case, decided rather than inherited.
 	bare := validManifest()
-	bare.Runtimes = Runtimes{"compose": {Files: []string{"c.yaml"}}}
+	bare.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "c.yaml"}}}}
 	assert.Empty(t, bare.ProfileNames())
 
 	// And the deprecated block contributes nothing, because it is not read.
 	legacy := validManifest()
-	legacy.Runtimes = Runtimes{"compose": {Files: []string{"c.yaml"}}}
+	legacy.Runtimes = Runtimes{"compose": {Files: []RuntimeFile{{File: "c.yaml"}}}}
 	legacy.Runtime.Profiles = map[string][]string{"ghost": {"g.yaml"}}
 	assert.Empty(t, legacy.ProfileNames(),
 		"a profile declared in the block that stopped being read is not offered")

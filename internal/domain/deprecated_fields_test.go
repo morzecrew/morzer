@@ -33,7 +33,7 @@ func currentManifest() domain.Manifest {
 		Kind:       domain.KindApplicationRelease,
 		Metadata:   domain.Metadata{Name: "demo"},
 		Runtimes: domain.Runtimes{"compose": {
-			Files:   []string{"compose.yaml"},
+			Files:   []domain.RuntimeFile{{File: "compose.yaml"}},
 			Options: map[string]string{"project": "demo"},
 		}},
 	}

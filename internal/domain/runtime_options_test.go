@@ -43,7 +43,7 @@ func TestTheLegacyProjectIsNoLongerFoldedIntoAnOption(t *testing.T) {
 func TestARuntimesReleaseInheritsNoProjectFromTheDeprecatedBlock(t *testing.T) {
 	m := Manifest{
 		Metadata: Metadata{Name: "demo"},
-		Runtimes: Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+		Runtimes: Runtimes{"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}}},
 	}
 	m.ApplyDefaults()
 
@@ -60,7 +60,7 @@ func TestAProjectLeftBesideRuntimesIsRefused(t *testing.T) {
 		Kind:       KindApplicationRelease,
 		Metadata:   Metadata{Name: "demo", Version: MustParseVersion("1.0.0")},
 		Runtime:    RuntimeSpec{Project: "myapp"},
-		Runtimes:   Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+		Runtimes:   Runtimes{"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}}},
 		Images:     map[string]ImageSpec{"app": {Ref: "example.test/app@sha256:" + strings.Repeat("a", 64)}},
 	}
 	m.ApplyDefaults()
@@ -117,7 +117,7 @@ func manifestWithOptions(options map[string]string) Manifest {
 		Kind:       KindApplicationRelease,
 		Metadata:   Metadata{Name: "demo", Version: MustParseVersion("1.0.0")},
 		Runtimes: Runtimes{"compose": {
-			Files:   []string{"compose.yaml"},
+			Files:   []RuntimeFile{{File: "compose.yaml"}},
 			Options: options,
 		}},
 		Images: map[string]ImageSpec{"app": {Ref: "example.test/app@sha256:" + strings.Repeat("a", 64)}},

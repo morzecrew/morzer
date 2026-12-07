@@ -14,8 +14,8 @@ import (
 func TestADiffReportsCombinableAsOneEntry(t *testing.T) {
 	manifest := func(combinable ...string) domain.Manifest {
 		return domain.Manifest{Runtimes: domain.Runtimes{"compose": {
-			Files:      []string{"compose.yaml"},
-			Profiles:   map[string][]string{"xdns": {"x.yaml"}, "xhttp-reality": {"r.yaml"}},
+			Files:      []domain.RuntimeFile{{File: "compose.yaml"}},
+			Profiles:   map[string][]domain.RuntimeFile{"xdns": {{File: "x.yaml"}}, "xhttp-reality": {{File: "r.yaml"}}},
 			Combinable: combinable,
 		}}}
 	}
@@ -33,7 +33,7 @@ func TestADiffReportsCombinableAsOneEntry(t *testing.T) {
 	// other.
 	named := func(combinable ...string) domain.Manifest {
 		m := manifest(combinable...)
-		m.Runtimes["compose"].Profiles["combinable"] = []string{"c.yaml"}
+		m.Runtimes["compose"].Profiles["combinable"] = []domain.RuntimeFile{{File: "c.yaml"}}
 		return m
 	}
 	assert.Equal(t, []Change{{Name: "combinable", Kind: ChangeAdded}},
@@ -60,7 +60,7 @@ func TestTheReportsSelectionIsComparedAsASet(t *testing.T) {
 // decisions 2 and 3).
 func TestADiffReportsPlatforms(t *testing.T) {
 	manifest := func(release []domain.Platform, tun ...domain.Platform) domain.Manifest {
-		decl := domain.RuntimeDecl{Files: []string{"compose.yaml"}, Profiles: map[string][]string{"tun": {"t.yaml"}}}
+		decl := domain.RuntimeDecl{Files: []domain.RuntimeFile{{File: "compose.yaml"}}, Profiles: map[string][]domain.RuntimeFile{"tun": {{File: "t.yaml"}}}}
 		if len(tun) > 0 {
 			decl.Platforms = map[string][]domain.Platform{"tun": tun}
 		}
@@ -83,7 +83,7 @@ func TestADiffReportsPlatforms(t *testing.T) {
 	// Two runtimes narrowing one name: a change to the second shows too.
 	two := func(second domain.Platform) domain.Manifest {
 		narrowed := func(p domain.Platform) domain.RuntimeDecl {
-			return domain.RuntimeDecl{Files: []string{"f"}, Profiles: map[string][]string{"tun": {"t"}},
+			return domain.RuntimeDecl{Files: []domain.RuntimeFile{{File: "f"}}, Profiles: map[string][]domain.RuntimeFile{"tun": {{File: "t"}}},
 				Platforms: map[string][]domain.Platform{"tun": {p}}}
 		}
 		return domain.Manifest{Runtimes: domain.Runtimes{

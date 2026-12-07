@@ -14,7 +14,7 @@ import (
 func manifestWithSteps(steps ...BootStepSpec) Manifest {
 	m := validManifest()
 	decl := m.Runtimes[LegacyRuntimeName]
-	decl.Profiles = map[string][]string{"tun": {"compose/tun.yaml"}, "plain": {"compose/plain.yaml"}}
+	decl.Profiles = map[string][]RuntimeFile{"tun": {{File: "compose/tun.yaml"}}, "plain": {{File: "compose/plain.yaml"}}}
 	m.Runtimes[LegacyRuntimeName] = decl
 	m.Boot = steps
 	m.Compatibility.MinManagerVersion = MustParseVersion(BootMinManagerVersion)

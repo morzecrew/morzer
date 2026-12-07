@@ -30,8 +30,8 @@ func TestVerifyRefusesANamedVolumeBesideNoData(t *testing.T) {
 	rel := domain.Release{Root: root, Manifest: domain.Manifest{
 		Metadata: domain.Metadata{Name: "demo"},
 		Runtimes: domain.Runtimes{
-			"compose": {Files: []string{"compose.yaml"}},
-			"quadlet": {Files: []string{"quadlet/demo-app.container"}},
+			"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
+			"quadlet": {Files: []domain.RuntimeFile{{File: "quadlet/demo-app.container"}}},
 		},
 		Backup: domain.BackupSpec{Data: domain.BackupDataNone},
 	}}

@@ -34,7 +34,7 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 		out := render(domain.Manifest{
 			Metadata: base,
 			Runtimes: domain.Runtimes{"compose": {
-				Files:   []string{"compose.yaml"},
+				Files:   []domain.RuntimeFile{{File: "compose.yaml"}},
 				Options: map[string]string{"project": "myapp"},
 			}},
 		})
@@ -49,11 +49,11 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 		out := render(domain.Manifest{
 			Metadata: base,
 			Runtimes: domain.Runtimes{
-				"compose": {Files: []string{"compose.yaml"}, Profiles: map[string][]string{
-					"external-db": {"b.yaml"}, "embedded": {"a.yaml"},
+				"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}, Profiles: map[string][]domain.RuntimeFile{
+					"external-db": {{File: "b.yaml"}}, "embedded": {{File: "a.yaml"}},
 				}},
-				"quadlet": {Files: []string{"app.container"}, Profiles: map[string][]string{
-					"embedded": {"x.container"}, "ha": {"y.container"},
+				"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}, Profiles: map[string][]domain.RuntimeFile{
+					"embedded": {{File: "x.container"}}, "ha": {{File: "y.container"}},
 				}},
 			},
 		})
@@ -67,9 +67,9 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 	t.Run("combinable profiles are marked", func(t *testing.T) {
 		out := render(domain.Manifest{
 			Metadata: base,
-			Runtimes: domain.Runtimes{"compose": {Files: []string{"compose.yaml"},
-				Profiles: map[string][]string{
-					"embedded": {"a.yaml"}, "xdns": {"x.yaml"}, "xhttp-reality": {"r.yaml"},
+			Runtimes: domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}},
+				Profiles: map[string][]domain.RuntimeFile{
+					"embedded": {{File: "a.yaml"}}, "xdns": {{File: "x.yaml"}}, "xhttp-reality": {{File: "r.yaml"}},
 				},
 				Combinable: []string{"xhttp-reality", "xdns"},
 			}},
@@ -83,8 +83,8 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 	t.Run("platforms are shown", func(t *testing.T) {
 		out := render(domain.Manifest{
 			Metadata: base,
-			Runtimes: domain.Runtimes{"compose": {Files: []string{"compose.yaml"},
-				Profiles:   map[string][]string{"embedded": {"a.yaml"}, "tun": {"t.yaml"}, "xdns": {"x.yaml"}},
+			Runtimes: domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}},
+				Profiles:   map[string][]domain.RuntimeFile{"embedded": {{File: "a.yaml"}}, "tun": {{File: "t.yaml"}}, "xdns": {{File: "x.yaml"}}},
 				Combinable: []string{"xdns"},
 				Platforms: map[string][]domain.Platform{
 					"tun": {domain.PlatformLinux}, "xdns": {domain.PlatformLinux},
@@ -99,7 +99,7 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 
 	t.Run("two runtimes narrowing one profile are both shown", func(t *testing.T) {
 		narrowed := func(p domain.Platform) domain.RuntimeDecl {
-			return domain.RuntimeDecl{Files: []string{"f"}, Profiles: map[string][]string{"tun": {"t"}},
+			return domain.RuntimeDecl{Files: []domain.RuntimeFile{{File: "f"}}, Profiles: map[string][]domain.RuntimeFile{"tun": {{File: "t"}}},
 				Platforms: map[string][]domain.Platform{"tun": {p}}}
 		}
 		out := render(domain.Manifest{Metadata: base, Runtimes: domain.Runtimes{
@@ -112,8 +112,8 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 		out := render(domain.Manifest{
 			Metadata: base,
 			Runtimes: domain.Runtimes{
-				"quadlet": {Files: []string{"app.container"}},
-				"compose": {Files: []string{"compose.yaml"}, Options: map[string]string{"project": "myapp"}},
+				"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
+				"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}, Options: map[string]string{"project": "myapp"}},
 			},
 		})
 		// Sorted, so two runs of `release show` on one bundle agree.
@@ -156,7 +156,7 @@ func TestReleaseShowListsTheBootSteps(t *testing.T) {
 	require.NoError(t, ui.Render(&b, ui.ModePlain, nil, views.Release{
 		Manifest: domain.Manifest{
 			Metadata: domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.2.0")},
-			Runtimes: domain.Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+			Runtimes: domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}}},
 			Boot: []domain.BootStepSpec{
 				{Name: "killswitch", Stage: domain.BootBeforeNetwork, Command: []string{"hooks/ks", "--dns", "1.1.1.1"},
 					Profiles: []string{"tun"}, Platforms: []domain.Platform{domain.PlatformLinux}},

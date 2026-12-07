@@ -42,7 +42,7 @@ func TestAPortBelowTheUnprivilegedStartWarns(t *testing.T) {
 	t.Cleanup(func() { portStartFile = saved })
 
 	rel := domain.Release{Manifest: domain.Manifest{
-		Runtimes:     domain.Runtimes{"compose": domain.RuntimeDecl{Files: []string{"compose.yaml"}}},
+		Runtimes:     domain.Runtimes{"compose": domain.RuntimeDecl{Files: []domain.RuntimeFile{{File: "compose.yaml"}}}},
 		Requirements: domain.Requirements{Ports: []domain.PortSpec{"443", "80", "18080"}},
 	}}
 	run := func(start string) events.CheckResult {

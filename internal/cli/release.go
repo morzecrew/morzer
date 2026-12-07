@@ -639,11 +639,14 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		if !ok {
 			continue
 		}
-		files := decl.Files
+		var files []string
+		for _, f := range decl.Files {
+			files = append(files, f.File)
+		}
 		for _, profile := range slices.Sorted(maps.Keys(decl.Profiles)) {
 			for _, f := range decl.Profiles[profile] {
-				if !slices.Contains(files, f) {
-					files = append(files, f)
+				if !slices.Contains(files, f.File) {
+					files = append(files, f.File)
 				}
 			}
 		}
