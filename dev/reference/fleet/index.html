@@ -2879,6 +2879,13 @@ fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.minisig
 <p>The signature is detached and covers the bytes as published, so checking one is
 <code>minisign -Vm status.json -P &lt;key&gt;</code> — the same gesture as an
 <a href="../attestations/">attestation</a>, not a second thing to learn.</p>
+<p>A <code>status.json.sigs</code> beside a row is a post-quantum signature file, which
+nothing writes yet. <code>fleet ls</code> treats it as the row's own, as it does the
+<code>.minisig</code>, reports one with no row beside it as a problem, and notes one
+beside a row in the <code>signature</code> column as <code>mldsa65 unverified</code>, since no key
+could check it yet. <code>--json</code> carries each row's <code>signatures</code>, a list of
+<code>suite</code> and <code>result</code>. The same file beside <code>facts.age</code> is the facts', not a
+row.</p>
 <p><code>morzer init</code> installs a timer for this on any machine that has a backup
 target — see <a href="#publishing-on-a-schedule">Publishing on a schedule</a>. Running it
 by hand is safe at any time and safe to repeat.</p>
@@ -3320,7 +3327,7 @@ with these keys, are the fleet</em>.</p>
 </tr>
 <tr>
 <td><code>key</code></td>
-<td>the minisign public key it signs with — the single base64 line, not the whole <code>.pub</code> file; optional, see below</td>
+<td>the minisign public key it signs with — the single base64 line, not the whole <code>.pub</code> file, or the same line after <code>minisign-ed25519:</code>; optional, see below. A post-quantum key is refused here: a roster of this schema holds one key per machine</td>
 </tr>
 </tbody>
 </table>

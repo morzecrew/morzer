@@ -3270,7 +3270,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>sync.authority</code></td>
-<td>The minisign public key a document must be signed with. Changing it is journalled, and clears the serials this machine applied and refused, so a new authority starts a watermark of its own.</td>
+<td>The minisign public key a document must be signed with, the bare line or after <code>minisign-ed25519:</code>; a post-quantum key is refused, since this holds one key. Changing it is journalled, and clears the serials this machine applied and refused, so a new authority starts a watermark of its own.</td>
 </tr>
 <tr>
 <td><code>sync.recipient</code></td>

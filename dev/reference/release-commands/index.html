@@ -2083,6 +2083,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Verification">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#post-quantum-signatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Post-quantum signatures
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3087,6 +3104,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Verification">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#post-quantum-signatures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Post-quantum signatures
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3425,7 +3459,7 @@ did not write it.</p>
 </tr>
 <tr>
 <td><code>--signing-key</code></td>
-<td>minisign public key the bundle's signature must verify against. Repeat for several.</td>
+<td>Public key the bundle's signatures must verify against: minisign's key line, or <code>mldsa65:&lt;base64&gt;</code> or <code>mldsa87:&lt;base64&gt;</code> for a <a href="#post-quantum-signatures">post-quantum</a> one. Each suite named needs a signature by one of its keys. Repeat for several.</td>
 </tr>
 <tr>
 <td><code>--render-check</code></td>
@@ -3502,6 +3536,13 @@ Without <code>--signing-key</code>, the check proves only that the bundle and it
 agree, and the summary says so. With it, the shipped key must be the given key
 that signed, which catches a stale <code>minisign.pub</code>. The report names the shipped
 key's id, and <code>--json</code> carries it as <code>shipped_key_id</code>.</p>
+<p>The report also says what was found for each signature suite, as a
+<code>signatures</code> line such as <code>minisign ✓, mldsa65 absent</code>, with or without
+<code>--signing-key</code>. <code>--json</code> carries it as <code>signatures</code>, a list of <code>suite</code>,
+<code>result</code> (<code>verified</code>, <code>unverified</code>, <code>absent</code> or <code>unavailable</code>) and, for a
+signature that verified, <code>key_id</code>. An ML-DSA key given with <code>--signing-key</code>
+requires a <code>PQSUMS.sigs</code> signed by it; see
+<a href="#post-quantum-signatures">Post-quantum signatures</a>.</p>
 <h2 id="release-pack">release pack<a class="headerlink" href="#release-pack" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>pack<span class="w"> </span>&lt;bundle-dir&gt;<span class="w"> </span><span class="o">[</span>--platform<span class="w"> </span>linux/amd64<span class="o">]</span><span class="w"> </span><span class="o">[</span>--force<span class="o">]</span>
 </code></pre></div>
@@ -3793,7 +3834,7 @@ have <code>update --check</code> offer a version the bundle does not carry.</p>
 </tr>
 <tr>
 <td><code>--signing-key</code></td>
-<td>A minisign public key the bundle's signature must verify against. Repeat for several. Without it, a missing signature is warned about, as <code>archive</code> does.</td>
+<td>A public key the bundle's signatures must verify against, minisign's or a <a href="#post-quantum-signatures">post-quantum</a> one. Repeat for several. Without it, a missing signature is warned about, as <code>archive</code> does.</td>
 </tr>
 <tr>
 <td><code>--tag-images</code></td>
@@ -4064,7 +4105,7 @@ an index planted there with a high sequence cannot stop you re-signing. A read
 of the tag that the registry refuses stops the command, since it says nothing
 about what is there.</p>
 <p>The artifact has type <code>application/vnd.morzer.channel.index.v1</code> and two
-layers:</p>
+layers, and may carry a third:</p>
 <table>
 <thead>
 <tr>
@@ -4081,9 +4122,21 @@ layers:</p>
 <td><code>index.json.minisig</code></td>
 <td><code>application/vnd.morzer.channel.index.v1.minisig</code></td>
 </tr>
+<tr>
+<td><code>index.json.sigs</code></td>
+<td><code>application/vnd.morzer.channel.index.v1.sigs</code></td>
+</tr>
 </tbody>
 </table>
-<p>Each layer is read up to 64 KiB. <code>--json</code> carries <code>channel</code>, <code>reference</code>,
+<p>Each layer is read up to 64 KiB. The third, optional, holds ML-DSA signatures
+over <code>index.json</code>, in the <a href="#post-quantum-signatures">signature file</a> format
+with <code>purpose</code> <code>channel-index</code> and the context <code>morzer-channel-index</code>. A
+follower checks it after the minisign signature, against its trusted ML-DSA
+keys: a set that is malformed, or whose signatures verify against none of the
+trusted keys of their suite, refuses the index, and the one accepted before
+stands. With no trusted key of its suite the minisign signature decides. A
+manager before this one skips the layer by its media type. <code>release index</code>
+does not write it yet. <code>--json</code> carries <code>channel</code>, <code>reference</code>,
 <code>sequence</code>, <code>issued_at</code>, <code>expires_at</code>, <code>release</code> with its <code>version</code> and
 <code>digest</code>, <code>key_id</code>, <code>manifest_digest</code>, and <code>replaced</code> when an index was
 replaced, with the reason.</p>
@@ -4370,6 +4423,79 @@ an OIDC identity a self-hosted vendor may not have, while a minisign key is one
 base64 line an operator can paste into a config. The manager only ever verifies
 — there is no <code>morzer sign</code>, because the signing key belongs in a vendor's
 release pipeline rather than on a deployment host.</p>
+<h3 id="post-quantum-signatures">Post-quantum signatures<a class="headerlink" href="#post-quantum-signatures" title="Permanent link">&para;</a></h3>
+<p>A bundle may carry ML-DSA signatures beside its minisign one, in two files a
+manager before this one checksums like any other and never reads:</p>
+<div class="highlight"><pre><span></span><code>release/
+├── SHA256SUMS           # lists PQSUMS and PQSUMS.sigs too
+├── SHA256SUMS.minisig
+├── PQSUMS               # SHA256SUMS's format: every file but these four
+├── PQSUMS.sigs          # ML-DSA signatures over PQSUMS
+└── ...
+</code></pre></div>
+<p>Each list is checked against the files on its own, and with its <code>PQSUMS</code> and
+<code>PQSUMS.sigs</code> lines set aside, <code>SHA256SUMS</code> must name exactly the files
+<code>PQSUMS</code> names, with the same digests, so neither can vouch for a file the
+other does not. A bundle with <code>PQSUMS.sigs</code> and no <code>PQSUMS</code>, or with either and
+no <code>SHA256SUMS</code>, is refused. Both lists are read up to 4 MiB, and <code>release
+build</code> refuses to write a <code>SHA256SUMS</code> longer than that.</p>
+<p><code>PQSUMS.sigs</code> is <abbr title="JavaScript Object Notation">JSON</abbr>, at most 64 KiB and four signatures:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"morzer.signatures/v1"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"purpose"</span><span class="p">:</span><span class="w"> </span><span class="s2">"release"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"signatures"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mldsa65"</span><span class="p">,</span><span class="w"> </span><span class="nt">"key_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"faada7f4f7dec83d"</span><span class="p">,</span><span class="w"> </span><span class="nt">"signature"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;base64&gt;"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Each signature is over <code>PQSUMS</code>'s bytes, with the context <code>morzer-release</code>,
+in standard base64 and exactly its suite's length. <code>key_id</code> is the first 16
+hexadecimal digits of the SHA-256 of the suite's name, a zero byte and the
+public key. A field this manager does not know, a suite it does not know, or
+two signatures by one key make the file malformed. An <code>slhdsa-sha2-256s</code>
+signature is read and reported <code>unavailable</code>: this manager has no verifier for
+it.</p>
+<p>An installation trusts an ML-DSA key as <code>mldsa65:&lt;base64&gt;</code> or
+<code>mldsa87:&lt;base64&gt;</code>, given to <a href="#release-trust"><code>release trust add</code></a> or
+<code>--signing-key</code>, beside its minisign key:</p>
+<table>
+<thead>
+<tr>
+<th><code>PQSUMS.sigs</code></th>
+<th>No trusted key of its suite</th>
+<th>A trusted key of its suite</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Absent</td>
+<td>Installs</td>
+<td>Installs</td>
+</tr>
+<tr>
+<td>A signature by a trusted key verifies</td>
+<td>—</td>
+<td>Installs</td>
+</tr>
+<tr>
+<td>None verifies</td>
+<td>Installs, reported <code>unverified</code></td>
+<td>Refused</td>
+</tr>
+<tr>
+<td>Malformed</td>
+<td>Refused</td>
+<td>Refused</td>
+</tr>
+</tbody>
+</table>
+<p><a href="#release-verify"><code>release verify</code></a> and <code>push</code> are stricter about their own
+<code>--signing-key</code>: a key of a suite the bundle carries no signature of is
+refused, so a vendor's CI fails when the post-quantum step did not run.</p>
+<p>A required signature is a minisign one until a later release requires both:
+<code>--require-signature</code>, <code>update.auto_apply</code> and <code>sync.allow_release</code> need a
+trusted minisign key, <code>init</code> refuses a required signature given only ML-DSA
+keys, and <code>release trust remove</code> keeps the last minisign key.</p>
 <h2 id="release-ingest">release ingest<a class="headerlink" href="#release-ingest" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>ingest
 </code></pre></div>
@@ -4514,8 +4640,8 @@ bundled image is in the store as <code>&lt;repo&gt;:morzer-sha256-&lt;hex&gt;</c
 its colon replaced.</p>
 <h2 id="release-trust">release trust<a class="headerlink" href="#release-trust" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w"> </span>list
-morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w"> </span>add<span class="w"> </span>&lt;minisign-public-key&gt;
-morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w"> </span>remove<span class="w"> </span>&lt;minisign-public-key&gt;
+morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w"> </span>add<span class="w"> </span>&lt;public-key&gt;
+morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w"> </span>remove<span class="w"> </span>&lt;public-key&gt;
 </code></pre></div>
 <p><code>release trust list</code> shows the keys this installation accepts a release
 signature from, and whether a signature is required at all. <code>init</code> sets both;
@@ -4531,7 +4657,12 @@ morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w
   that does not parse. <code>init</code> does the same for <code>--signing-key</code>. Adding a key
   that is already trusted changes nothing and says so, so a rotation script can
   be re-run.</li>
-<li><strong><code>release trust remove</code> refuses the last key while a signature is required</strong>, because no
+<li><strong>A key is minisign's line, or names its suite</strong>: <code>mldsa65:&lt;base64&gt;</code> or
+  <code>mldsa87:&lt;base64&gt;</code> for a <a href="#post-quantum-signatures">post-quantum</a> key, and
+  <code>minisign-ed25519:&lt;line&gt;</code> for a minisign one, which is stored as the bare
+  line so an older manager still reads it. Messages name an ML-DSA key by its
+  suite and id.</li>
+<li><strong><code>release trust remove</code> refuses the last minisign key while a signature is required</strong>, because no
   release could be installed afterwards, and <code>update.auto_apply</code> needs a
   required signature. Trust the replacement first. Removing a key that is not
   trusted is an error naming the keys that are.</li>

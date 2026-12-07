@@ -2564,7 +2564,8 @@ takes any lock or replaces anything. On a machine without the internet,
 download the release's archive for that machine's platform (on amd64 Linux,
 <code>morzer_${VERSION}_linux_amd64.tar.zst</code>, and on a Mac,
 <code>morzer_${VERSION}_darwin_arm64.tar.zst</code>), <code>SHA256SUMS</code> and
-<code>SHA256SUMS.minisig</code> into one directory elsewhere, carry them over, and run
+<code>SHA256SUMS.minisig</code>, and <code>SHA256SUMS.sigs</code> when the release has one, into one
+directory elsewhere, carry them over, and run
 <code>morzer self-update --from &lt;directory&gt;</code>. The
 <a href="../../reference/commands/#self-update">command reference</a> has the refusals.</p>
 <p>It replaces the binary it was run as. When an installation's units run another
