@@ -61,6 +61,23 @@ func TestVerifyJudgesTheFilesOfEachPlatform(t *testing.T) {
 		NoOutputContains("darwin: DEMO_PARAM_TUN")
 }
 
+// A secret may restart a service that only one platform's files define, as it
+// may one behind a profile: elsewhere `secret set` restarts what is there and
+// leaves that service out. A service no platform's files define is still
+// refused, once and with no platform named.
+func TestVerifyFindsASecretsServiceOnAnyPlatform(t *testing.T) {
+	r := madeForBothWithLinuxFile(t)
+	require.NoError(t, os.WriteFile(filepath.Join(r.Bundle, "compose", "compose.linux.yaml"),
+		[]byte("services:\n  tun:\n    image: ${DEMO_IMAGE_APP}\n"), 0o600))
+	editBundle(t, r, "secrets.schema.yaml", "services: [app, db]", "services: [app, db, tun]")
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+
+	editBundle(t, r, "secrets.schema.yaml", "services: [app, db, tun]", "services: [app, db, tunn]")
+	failed := r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains(`- secret "db_password" restarts service "tunn", which no runtime file defines`)
+	assert.Equal(t, 1, strings.Count(failed.Stdout+failed.Stderr, `restarts service "tunn"`))
+}
+
 // A runtime the table rules out everywhere the release runs is judged there, as
 // it was before a file could name its platforms (logs/rfc-0080.md, a runtime
 // ruled out everywhere).

@@ -611,7 +611,8 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // be created on any of them (logs/quadlet-adapter.md, "The wiring"), and with
 // more than one each problem names its runtime. A platform whose files differ
 // from another's is read apart, and each problem names the platforms it was
-// found on (RFC 0080 decision 18). Only the two variable families
+// found on (RFC 0080 decision 18), except a secret's service, which any
+// platform's files may define. Only the two variable families
 // the manifest names are judged: any other name in the product's namespace
 // falls back to its default everywhere, which may be what was meant.
 //
@@ -647,17 +648,6 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			}
 		}
 		found = append(found, envFileProblems(rel, schema, read, "")...)
-		// A file that includes others defines services this did not
-		// read, and refusing one of those would refuse a correct bundle.
-		if !read.ServicesPartial {
-			for _, s := range schema.Secrets {
-				for _, svc := range s.Services {
-					if !slices.Contains(read.Services, svc) {
-						found = append(found, fmt.Sprintf("secret %q restarts service %q, which no runtime file defines", s.Name, svc))
-					}
-				}
-			}
-		}
 		// A named volume is data, and the declaration must not hide it from
 		// the backup that would otherwise capture it (RFC 0063 decision 6).
 		if rel.Manifest.Backup.KeepsNoData() {
@@ -712,15 +702,17 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			sets, platforms = sets[:1], nil
 		}
 
-		var messages []string
+		var messages, services []string
 		foundOn := map[string][]string{}
-		partial := false
+		partial, servicesPartial := false, false
 		for i, files := range sets {
 			read, err := reader.ReadBundle(rel.Name(), rel.Root, files)
 			if err != nil {
 				return err
 			}
 			partial = partial || read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)
+			servicesPartial = servicesPartial || read.ServicesPartial
+			services = append(services, read.Services...)
 			for _, msg := range judge(read) {
 				if _, seen := foundOn[msg]; !seen {
 					messages = append(messages, msg)
@@ -729,6 +721,21 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					foundOn[msg] = append(foundOn[msg], string(platforms[i]))
 				} else {
 					foundOn[msg] = nil
+				}
+			}
+		}
+		// A secret's service is looked for in every platform's files at
+		// once: one that only some platforms define is left out elsewhere,
+		// as one behind a profile is. A file that includes others defines
+		// services this did not read, and refusing one of those would
+		// refuse a correct bundle.
+		if !servicesPartial {
+			for _, s := range schema.Secrets {
+				for _, svc := range s.Services {
+					if !slices.Contains(services, svc) {
+						msg := fmt.Sprintf("secret %q restarts service %q, which no runtime file defines", s.Name, svc)
+						messages, foundOn[msg] = append(messages, msg), nil
+					}
 				}
 			}
 		}
