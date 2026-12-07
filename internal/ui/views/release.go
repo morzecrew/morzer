@@ -42,6 +42,9 @@ type Verified struct {
 	// ShippedKeyID is the id of the key the bundle ships as minisign.pub,
 	// which its signature verified against. Absent when it ships none.
 	ShippedKeyID string `json:"shipped_key_id,omitempty"`
+
+	// Signatures is what was found for each signature suite (RFC 0078 D8).
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
 }
 
 func init() {
@@ -216,6 +219,9 @@ func verifiedDoc(d *ui.Doc, v Verified) *ui.Doc {
 	fields := []ui.Field{{Label: "digest", Value: v.Digest}}
 	if v.ShippedKeyID != "" {
 		fields = append(fields, ui.Field{Label: "shipped key", Value: v.ShippedKeyID})
+	}
+	if len(v.Signatures) > 0 {
+		fields = append(fields, ui.Field{Label: "signatures", Value: domain.CoverageLine(v.Signatures)})
 	}
 	d.Fields(2, fields)
 	return d

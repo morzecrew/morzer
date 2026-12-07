@@ -1462,7 +1462,7 @@ func (i Installation) Validate() error {
 		// A release moved from elsewhere is only one a pinned key signed,
 		// fetched from the channel the operator consented to contact
 		// (RFC 0068 decision 4).
-		if !i.Policy.RequireSignature || !hasMinisignKey(i.Policy.SigningKeys) {
+		if !i.Policy.RequireSignature || !HasMinisignKey(i.Policy.SigningKeys) {
 			v.add("sync.allow_release", "needs policy.require_signature with a minisign signing key")
 		}
 		if i.Update.Channel == "" || !i.Update.Check {
@@ -1530,7 +1530,7 @@ func (i Installation) Validate() error {
 	case i.Policy.RequireSignature && len(i.Policy.SigningKeys) == 0:
 		v.add("policy.require_signature",
 			"is set but policy.signing_keys is empty, so no bundle could ever satisfy it")
-	case i.Policy.RequireSignature && !hasMinisignKey(i.Policy.SigningKeys):
+	case i.Policy.RequireSignature && !HasMinisignKey(i.Policy.SigningKeys):
 		// A required signature is a minisign one until RFC 0078's P4: a
 		// post-quantum signature is checked beside it, never instead.
 		v.add("policy.require_signature",

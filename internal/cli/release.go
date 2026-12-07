@@ -373,14 +373,20 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 
 			// The signature check is opt-in here rather than driven by
 			// policy: `release verify` runs on a build machine with no
-			// installation, so there is no policy to read.
+			// installation, so there is no policy to read. Coverage is
+			// reported either way, each suite as found (RFC 0078 §5.4):
+			// without a key, a signature present is unverified.
+			expect := ports.Expectation{}
 			if len(signingKeys) > 0 {
-				if err := app.Deps.Verifier.Verify(cmd.Context(),
-					ports.BundlePath(rel.Root), ports.Expectation{
-						PublicKeys: signingKeys,
-						Required:   true,
-						Authoring:  true,
-					}); err != nil {
+				expect = ports.Expectation{PublicKeys: signingKeys, Required: true, Authoring: true}
+			}
+			var coverage []domain.SuiteCoverage
+			if reporter, ok := app.Deps.Verifier.(ports.CoverageReporter); ok {
+				if coverage, err = reporter.VerifyCoverage(cmd.Context(), ports.BundlePath(rel.Root), expect); err != nil {
+					return err
+				}
+			} else if len(signingKeys) > 0 {
+				if err := app.Deps.Verifier.Verify(cmd.Context(), ports.BundlePath(rel.Root), expect); err != nil {
 					return err
 				}
 			}
@@ -404,6 +410,7 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 				Digest:       rel.Digest,
 				RenderCheck:  renderCheck,
 				ShippedKeyID: shippedKeyID,
+				Signatures:   coverage,
 			}); err != nil {
 				return err
 			}
@@ -430,7 +437,8 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 
 	cmd.Flags().StringVar(&expectDigest, "digest", "", "expected content digest; a mismatch is an error")
 	cmd.Flags().StringArrayVar(&signingKeys, "signing-key", nil,
-		"minisign public key the bundle's signature must verify against; repeat for several")
+		"public key the bundle's signatures must verify against, minisign's line or mldsa65:<base64>; "+
+			"each suite named needs a signature by one of its keys; repeat for several")
 	cmd.Flags().BoolVar(&renderCheck, "render-check", false,
 		"also render each template against a synthetic context, for each runtime, platform and "+
 			"architecture the release runs on; a smoke test, not a promise about a real installation")

@@ -17,7 +17,6 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
-	"strings"
 
 	"github.com/morzecrew/morzer/internal/adapters/verify"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -52,7 +51,7 @@ func (v *Verifier) Verify(ctx context.Context, bundle ports.BundlePath, expect p
 // a key of the suite with --signing-key (D11); a present one is decided by
 // domain.JudgeSignatureSet (D2).
 func (v *Verifier) VerifyCoverage(_ context.Context, bundle ports.BundlePath, expect ports.Expectation) ([]domain.SuiteCoverage, error) {
-	trusted, err := trustedKeys(expect.PublicKeys)
+	trusted, err := domain.ParseTrustedKeys(expect.PublicKeys)
 	if err != nil {
 		return nil, err
 	}
@@ -115,28 +114,6 @@ func (v *Verifier) CheckKey(key string) error {
 			WithHint("an ML-DSA public key is `mldsa65:<base64>` or `mldsa87:<base64>`, on one line")
 	}
 	return nil
-}
-
-// trustedKeys parses the configured keys of every suite but minisign's, which
-// the minisign verifier judges, reporting a bad one by position. A key of a
-// suite this manager cannot check is a configuration error, as a malformed
-// minisign key is: skipped, it would be a key the operator trusts that checks
-// nothing.
-func trustedKeys(raw []string) ([]domain.PublicKey, error) {
-	var out []domain.PublicKey
-	for i, s := range raw {
-		if strings.TrimSpace(s) == "" || domain.KeySuite(s) == domain.SuiteMinisign {
-			continue
-		}
-		key, err := domain.ParsePublicKey(s)
-		if err != nil {
-			return nil, domain.ValidationError(err,
-				"policy.signing_keys[%d] is not a key this manager can check: %s", i, domain.AsError(err).Message).
-				WithHint("remove it with `morzer release trust remove`, and trust a minisign, mldsa65 or mldsa87 key")
-		}
-		out = append(out, key)
-	}
-	return out, nil
 }
 
 // CheckSet verifies entries over data for purpose, and reports for each

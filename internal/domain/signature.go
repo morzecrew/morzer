@@ -143,15 +143,37 @@ func KeySuite(text string) SignatureSuite {
 	return SuiteMinisign
 }
 
-// hasMinisignKey reports whether keys hold one a minisign signature could be
+// HasMinisignKey reports whether keys hold one a minisign signature could be
 // checked against: shape only, as the rest of Validate is.
-func hasMinisignKey(keys []string) bool {
+func HasMinisignKey(keys []string) bool {
 	for _, k := range keys {
 		if strings.TrimSpace(k) != "" && KeySuite(k) == SuiteMinisign {
 			return true
 		}
 	}
 	return false
+}
+
+// ParseTrustedKeys parses the configured keys of every suite but minisign's,
+// which the minisign verifier judges, reporting a bad one by position. A key
+// of a suite this manager cannot check is a configuration error, as a
+// malformed minisign key is: skipped, it would be a key the operator trusts
+// that checks nothing.
+func ParseTrustedKeys(raw []string) ([]PublicKey, error) {
+	var out []PublicKey
+	for i, s := range raw {
+		if strings.TrimSpace(s) == "" || KeySuite(s) == SuiteMinisign {
+			continue
+		}
+		key, err := ParsePublicKey(s)
+		if err != nil {
+			return nil, ValidationError(err,
+				"policy.signing_keys[%d] is not a key this manager can check: %s", i, AsError(err).Message).
+				WithHint("remove it with `morzer release trust remove`, and trust a minisign, mldsa65 or mldsa87 key")
+		}
+		out = append(out, key)
+	}
+	return out, nil
 }
 
 // SignatureEntry is one signature in a signature file.

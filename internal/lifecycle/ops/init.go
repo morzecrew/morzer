@@ -191,6 +191,15 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 	if err := d.checkSigningKeys(opts.SigningKeys); err != nil {
 		return Result{}, err
 	}
+	// A required signature is a minisign one until RFC 0078's P4, so keys
+	// of another suite alone could satisfy no policy that requires one.
+	if !opts.Repair && len(opts.SigningKeys) > 0 && !opts.SignatureNotRequired &&
+		!domain.HasMinisignKey(opts.SigningKeys) {
+		return Result{}, domain.Usage(
+			"--signing-key names no minisign key, and a required signature is a minisign one").
+			WithHint("pass the vendor's minisign key as well, or --require-signature=false " +
+				"to check the post-quantum signature without requiring one")
+	}
 	// And the authority to follow, by the same rules `config set` has, so
 	// a malformed one is refused before anything exists.
 	var follow domain.Installation
