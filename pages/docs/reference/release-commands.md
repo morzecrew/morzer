@@ -136,7 +136,8 @@ The runtime files are read too, with no Docker. A
 parameter in the manifest sets is refused, because on every machine it falls
 back to whatever default the file carries and the manifest's digest pin decides
 nothing. `<PRODUCT>` is `metadata.name` in capitals. So is a secret whose
-`services` names a service no Compose file defines, profiles' files included.
+`services` names a service no Compose file defines, profiles' files and every
+platform's included.
 An `include` is followed as Compose follows it, relative to the file that
 includes it. One that leaves the bundle, such as a remote one, or whose path
 Compose would interpolate first, is not read, so the services are not checked
@@ -146,10 +147,15 @@ says `format: raw`.
 
 A release with [files for some platforms](manifest.md#files-for-some-platforms)
 has its files read once for each platform it runs on that the runtime runs on,
-each profile's files joined, so `quadlet` is not read for `darwin`. Each
-problem names the platforms it was found on, such as `linux: …`, and one found
-on several is one line. Where every platform has the same files, they are read
-once, and a problem names no platform.
+each profile's files joined, so `quadlet` is not read for `darwin` in a release
+that also runs on `linux`. A runtime that runs on none of them, such as
+`quadlet` in a release made for `darwin` alone, is read for each, as it was
+before a file could name its platforms. Each problem names the platforms it was
+found on, such as `linux: …`, and one found on several is one line. Where every
+platform has the same files, they are read once, and a problem names no
+platform. A secret's service is the exception: it is looked for in every
+platform's files at once, since `secret set` on a platform without that service
+restarts the services it has.
 
 A runtime file reading `${<PRODUCT>_PLATFORM}` or
 `${<PRODUCT>_ARCHITECTURE}` needs `compatibility.min_manager_version` of at
