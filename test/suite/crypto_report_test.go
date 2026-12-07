@@ -211,6 +211,13 @@ func TestTheCryptoReportNamesTheReleaseKeys(t *testing.T) {
 		"found 2 keys: "+keyID(t, minisignKey)+", "+keyID(t, pqKey)+"; "+
 		"verified minisign-ed25519 by "+minisignID+" when op_01STAGED staged it, mldsa65 not recorded", check.Message)
 	assert.Contains(t, check.Message, "mldsa65 ", "a typed key's suite is named, not called unknown")
+
+	// With no signature recorded, every trusted suite says so, minisign's too.
+	current.SignatureVerified = nil
+	require.NoError(t, h.Deps.State.SetCurrentRelease(ctx, current))
+	check = doctorCheck(t, h, "crypto.release")
+	assert.True(t, strings.HasSuffix(check.Message,
+		"; verified minisign-ed25519 not recorded, mldsa65 not recorded"), check.Message)
 }
 
 func TestTheCryptoReportSaysWhenNoReleaseIsInstalled(t *testing.T) {

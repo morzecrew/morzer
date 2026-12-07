@@ -148,10 +148,11 @@ func (d *Deps) releaseVerified(ctx context.Context, inst domain.Installation) st
 		return "unknown (no release is installed)"
 	}
 	var parts []string
+	seen := map[domain.SignatureSuite]bool{}
 	if c := current.SignatureVerified; c != nil {
 		parts = append(parts, fmt.Sprintf("%s by %s when %s staged it", domain.SuiteMinisign, c.KeyID, c.OperationID))
+		seen[domain.SuiteMinisign] = true
 	}
-	seen := map[domain.SignatureSuite]bool{domain.SuiteMinisign: true}
 	for _, key := range inst.Policy.SigningKeys {
 		if k, err := domain.ParsePublicKey(key); err == nil && !seen[k.Suite] {
 			seen[k.Suite] = true
