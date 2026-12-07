@@ -308,6 +308,17 @@ func TestAPostQuantumSignatureSetIsChecked(t *testing.T) {
 		assert.Equal(t, "minisign ✓, mldsa65 ✓", domain.CoverageLine(cov))
 	})
 
+	// release verify asks for coverage, and the checksum member reports none:
+	// a file that no longer matches its digest still refuses the bundle there.
+	t.Run("a member that reports no coverage still refuses", func(t *testing.T) {
+		dir, mk, pk := dualSignedBundle(t)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "VERSION"), []byte("9.9.9\n"), 0o644))
+		_, err := productionChain().VerifyCoverage(ctx, ports.BundlePath(dir),
+			ports.Expectation{PublicKeys: []string{mk, pk}, Required: true})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "VERSION")
+	})
+
 	t.Run("with no ML-DSA key trusted it is unverified and accepted", func(t *testing.T) {
 		dir, mk, _ := dualSignedBundle(t)
 		cov, err := productionChain().VerifyCoverage(ctx, ports.BundlePath(dir),
