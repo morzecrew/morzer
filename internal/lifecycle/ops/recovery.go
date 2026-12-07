@@ -672,12 +672,12 @@ func checkRecoveryKey(export domain.InstallationExport, key, path string) error 
 
 	known := make([]string, 0, len(export.Secrets.Recipients))
 	for _, r := range export.Secrets.Recipients {
-		known = append(known, fmt.Sprintf("%s (%s)", r.PublicKey, r.Kind))
+		known = append(known, fmt.Sprintf("%s (%s)", domain.DisplayKey(r.PublicKey), r.Kind))
 	}
 	return domain.SecretsError(nil,
 		"the identity at %s is not a recipient of this export", path).
 		WithHint("its public key is %s; the export can be opened by: %s",
-			key, strings.Join(known, ", "))
+			domain.DisplayKey(key), strings.Join(known, ", "))
 }
 
 // hasRecoveryRecipient reports whether this machine's secret state can already

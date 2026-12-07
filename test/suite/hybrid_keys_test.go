@@ -14,6 +14,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
@@ -403,4 +404,22 @@ func TestInitRefusesARecoveryRecipientOfTheOtherSuite(t *testing.T) {
 			}
 		})
 	}
+}
+
+// doctor reads a hybrid machine identity, and shows its key abbreviated.
+func TestSecretStoreContract_DoctorReadsAHybridMachineIdentity(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	_, recoveryPub := hybridIdentityFile(t)
+	origin := initHybridOrigin(t, ctx, recoveryPub)
+	machine, err := origin.Secrets.IdentityPublicKey(ctx)
+	require.NoError(t, err)
+
+	report, err := ops.Doctor(ctx, origin.Deps)
+	require.NoError(t, err)
+	identity := findCheck(t, report, "secrets.identity")
+	assert.Equal(t, string(events.CheckOK), identity.Status, identity.Message)
+	assert.Equal(t, domain.DisplayKey(machine), identity.Message)
+	decryptable := findCheck(t, report, "secrets.decryptable")
+	assert.Equal(t, string(events.CheckOK), decryptable.Status, decryptable.Message)
 }

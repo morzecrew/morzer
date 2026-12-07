@@ -642,7 +642,7 @@ func (d *Deps) checkIdentity() preflight.Check {
 				e := domain.AsError(err)
 				return preflight.Fail(e.Hint, "%s", e.Message)
 			}
-			return preflight.OK("%s", pub)
+			return preflight.OK("%s", domain.DisplayKey(pub))
 		},
 	}
 }

@@ -217,3 +217,16 @@ func (e InstallationExport) NonMachineRecipients() []ExportedRecipient {
 	}
 	return out
 }
+
+// DisplayKey is an age public key as a table or a doctor detail shows it:
+// whole when an operator can compare it by eye, as an X25519 key's 62
+// characters are, and abbreviated when nobody reads it whole, as a hybrid
+// key's 1,959 are (RFC 0077 log, E14). Never for a key printed as a value to
+// copy, and never in JSON, which carry keys whole.
+func DisplayKey(k string) string {
+	const whole = 62
+	if len(k) <= whole {
+		return k
+	}
+	return k[:12] + "…" + k[len(k)-6:]
+}

@@ -385,3 +385,15 @@ func TestARowSaysHowOftenItsMachinePublishesAndFetches(t *testing.T) {
 	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, PublishedAt: at("2026-08-13T10:00:00Z")})
 	assert.NotEmpty(t, row.FleetSchedule, "a machine whose git sync.target runs the fleet timer claimed no schedule")
 }
+
+// A key in a human line is whole when an operator can compare it by eye, as an
+// X25519 key's 62 characters are, and abbreviated when not, as a hybrid key's
+// 1,959 are (RFC 0077 log, E14).
+func TestDisplayKeyAbbreviatesOnlyWhatNobodyReadsWhole(t *testing.T) {
+	const x25519 = "age14zamz0thlnq8atx3t3lanyx2hfl0tdvpphtrfyad4m6fjxcmhgpsvqu82q"
+	assert.Equal(t, x25519, domain.DisplayKey(x25519))
+
+	hybrid := "age1pq1" + strings.Repeat("q", 1946) + "suffix"
+	shown := domain.DisplayKey(hybrid)
+	assert.Equal(t, "age1pq1qqqqq…suffix", shown)
+}

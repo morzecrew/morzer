@@ -624,3 +624,19 @@ func TestATargetListNamesItsProxies(t *testing.T) {
 	require.Contains(t, out, "s3://fleet (through a proxy)")
 	require.Contains(t, out, "s3://fleet goes through socks5h://127.0.0.1:1080, then socks5h://127.0.0.1:1081")
 }
+
+// A hybrid recipient is abbreviated in the table, where 1,959 characters is a
+// line nobody compares, and an X25519 one is listed whole as before (RFC 0077
+// log, E14). JSON carries both whole.
+func TestTheRecipientsTableAbbreviatesAHybridKey(t *testing.T) {
+	const x25519 = "age14zamz0thlnq8atx3t3lanyx2hfl0tdvpphtrfyad4m6fjxcmhgpsvqu82q"
+	hybrid := "age1pq1" + strings.Repeat("q", 1946) + "suffix"
+
+	out := render(t, 100, []ports.Recipient{
+		{PublicKey: x25519, Kind: ports.RecipientMachine},
+		{PublicKey: hybrid, Kind: ports.RecipientRecovery},
+	})
+	require.Contains(t, out, x25519)
+	require.Contains(t, out, domain.DisplayKey(hybrid))
+	require.NotContains(t, out, hybrid[:100], "the table printed the hybrid key whole")
+}
