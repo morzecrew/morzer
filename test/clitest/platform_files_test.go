@@ -61,3 +61,26 @@ func TestVerifyJudgesARuntimeOnlyWhereItRuns(t *testing.T) {
 		"{file: quadlet/demo-db.container, platforms: [linux]}]")
 	r.Run("release", "verify", r.Bundle).ExitCode(0)
 }
+
+// An entry's template renders for the platforms it names alone, and one no
+// manager runs anywhere it names fails rather than passing unrendered
+// (decision 14; logs/rfc-0080.md, an entry with no pair).
+func TestRenderCheckRendersAnEntryForItsPlatforms(t *testing.T) {
+	r := onBothPlatforms(t)
+	editBundle(t, r, "manifest.yaml", "    mode: \"0640\"\n", "    mode: \"0640\"\n"+
+		"  - {template: templates/mac.conf.tmpl, target: /etc/demo/mac.conf, platforms: [darwin]}\n")
+	mac := filepath.Join(r.Bundle, "templates", "mac.conf.tmpl")
+	require.NoError(t, os.WriteFile(mac,
+		[]byte(`{{ if ne .Host.Platform "darwin" }}{{ required "only a Mac renders this" "" }}{{ end }}`+"\n"), 0o600))
+	r.Run("release", "verify", r.Bundle, "--render-check").ExitCode(0)
+
+	require.NoError(t, os.WriteFile(mac, []byte(`{{ required "broken" "" }}`+"\n"), 0o600))
+	r.Run("release", "verify", r.Bundle, "--render-check").Failed().
+		OutputContains("configuration[1].template (compose darwin/arm64): ", "broken").
+		NoOutputContains("linux/amd64): ")
+
+	require.NoError(t, os.WriteFile(mac, []byte("mac\n"), 0o600))
+	editBundle(t, r, "manifest.yaml", "architectures: [amd64, arm64]", "architectures: [amd64]")
+	r.Run("release", "verify", r.Bundle, "--render-check").Failed().
+		OutputContains("configuration[1].template: renders on darwin alone, where no manager runs the release")
+}

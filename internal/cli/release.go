@@ -949,7 +949,8 @@ func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
 // here. That is the half of this check that carries information a parse cannot.
 //
 // Each template renders once per runtime, platform and architecture a manager
-// runs the release on (RFC 0080 decision 6). A template's failures with the
+// runs the release on (RFC 0080 decision 6), and an entry that names its
+// platforms on those alone (decision 14). A template's failures with the
 // same message are one line naming every pair they happened on, and a release
 // rendered for one pair has no label at all (logs/rfc-0080.md).
 func checkTemplatesRender(rel domain.Release) error {
@@ -974,9 +975,24 @@ func checkTemplatesRender(rel domain.Release) error {
 			problems = append(problems, fmt.Sprintf("%s: %s", field, domain.AsError(err).Message))
 			continue
 		}
+		// An entry renders for the platforms it names alone (RFC 0080
+		// decision 14), and one no pair is left for fails rather than
+		// passing on nothing, as a release with none does.
+		var on []ports.RenderPair
+		for _, pair := range pairs {
+			if c.On(pair.Host.Platform) {
+				on = append(on, pair)
+			}
+		}
+		if len(on) == 0 {
+			problems = append(problems, fmt.Sprintf("%s: renders on %s alone, where no manager runs the release, "+
+				"so it is never checked; managers are built for %s", field, domain.JoinPlatforms(c.Platforms),
+				domain.JoinAnd(domain.ManagerBuilds)))
+			continue
+		}
 		var messages []string
 		failedOn := map[string][]string{}
-		for _, pair := range pairs {
+		for _, pair := range on {
 			if err := gotemplate.CheckRender(rel, schema, pair, c.Template, raw); err != nil {
 				msg := domain.AsError(err).Message
 				if failedOn[msg] == nil {
