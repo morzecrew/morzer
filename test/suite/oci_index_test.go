@@ -132,3 +132,67 @@ func plainRepository(t *testing.T, repoRef string) *remote.Repository {
 	repo.PlainHTTP = true
 	return repo
 }
+
+// pushIndexWithSets publishes an index artifact with a third layer, the
+// post-quantum signature set (RFC 0078 D7), as `oras push` would.
+func pushIndexWithSets(t *testing.T, repoRef string, index, sig, sets []byte) {
+	t.Helper()
+	ctx := context.Background()
+	repo := plainRepository(t, repoRef)
+	var layers []ocispec.Descriptor
+	for _, part := range []struct {
+		mediaType string
+		data      []byte
+	}{{oci.IndexMediaType, index}, {oci.IndexSignatureMediaType, sig}, {oci.IndexSignaturesMediaType, sets}} {
+		desc, err := oras.PushBytes(ctx, repo, part.mediaType, part.data)
+		require.NoError(t, err)
+		layers = append(layers, desc)
+	}
+	manifest, err := oras.PackManifest(ctx, repo, oras.PackManifestVersion1_1, oci.IndexArtifactType,
+		oras.PackManifestOptions{Layers: layers})
+	require.NoError(t, err)
+	require.NoError(t, repo.Tag(ctx, manifest, "stable.index"))
+}
+
+// The index's signature set is a third layer, read when it is there and held
+// to the layers' bound; an artifact without one reads as it always did.
+func TestAnIndexsSignatureSetIsAnOptionalThirdLayer(t *testing.T) {
+	ctx := context.Background()
+	index, sig := []byte(`{"schema":1}`+"\n"), []byte("untrusted comment: x\nsig\n")
+
+	t.Run("read when present", func(t *testing.T) {
+		_, repo := pushRegistry(t)
+		sets := []byte(`{"format":"morzer.signatures/v1"}`)
+		pushIndexWithSets(t, repo, index, sig, sets)
+		got, found, err := newPushSource(t).FetchIndex(ctx, channelRef(repo))
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Empty(t, got.Problem)
+		assert.Equal(t, index, got.Index)
+		assert.Equal(t, sig, got.Signature)
+		assert.Equal(t, sets, got.Signatures)
+	})
+
+	t.Run("past the bound it is a problem", func(t *testing.T) {
+		reg, repo := pushRegistry(t)
+		pushIndexWithSets(t, repo, index, sig, bytes.Repeat([]byte("x"), oci.MaxIndexLayerSize+1))
+		before := reg.BlobReads()
+		got, found, err := newPushSource(t).FetchIndex(ctx, channelRef(repo))
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Contains(t, got.Problem, "over the limit")
+		assert.Empty(t, got.Index)
+		assert.Empty(t, got.Signatures)
+		assert.LessOrEqual(t, reg.BlobReads()-before, int64(2), "the oversized layer was downloaded")
+	})
+
+	t.Run("two layers read as before", func(t *testing.T) {
+		_, repo := pushRegistry(t)
+		pushIndexLayers(t, repo, index, sig)
+		got, found, err := newPushSource(t).FetchIndex(ctx, channelRef(repo))
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Empty(t, got.Problem)
+		assert.Nil(t, got.Signatures)
+	})
+}

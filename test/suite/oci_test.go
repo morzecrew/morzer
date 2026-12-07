@@ -223,8 +223,9 @@ func (r *fakeRegistry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 // publishIndex puts an index artifact under every channel's index tag, with
-// the two layers a vendor's `release index` pushes. Nil data removes it.
-func (r *fakeRegistry) publishIndex(data, signature []byte) {
+// the two layers a vendor's `release index` pushes, and the post-quantum set as
+// a third when one is given (RFC 0078 D7). Nil data removes it.
+func (r *fakeRegistry) publishIndex(data, signature []byte, sets ...[]byte) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if data == nil {
@@ -244,13 +245,23 @@ func (r *fakeRegistry) publishIndex(data, signature []byte) {
 			"digest":    digestOf(config),
 			"size":      len(config),
 		},
-		"layers": []map[string]any{
+		"layers": append([]map[string]any{
 			{"mediaType": oci.IndexMediaType, "digest": digestOf(data), "size": len(data)},
 			{"mediaType": oci.IndexSignatureMediaType, "digest": digestOf(signature), "size": len(signature)},
-		},
+		}, setsLayers(r.indexBlobs, sets)...),
 	})
 	require.NoError(r.t, err)
 	r.index, r.indexDig = manifest, digestOf(manifest)
+}
+
+// setsLayers is the third layer for each set given, its blob added to blobs.
+func setsLayers(blobs map[string][]byte, sets [][]byte) []map[string]any {
+	var out []map[string]any
+	for _, set := range sets {
+		blobs[digestOf(set)] = set
+		out = append(out, map[string]any{"mediaType": oci.IndexSignaturesMediaType, "digest": digestOf(set), "size": len(set)})
+	}
+	return out
 }
 
 // ociRef builds the reference form ParseRef produces: everything after

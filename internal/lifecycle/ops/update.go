@@ -311,7 +311,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		if opts.Unattended {
 			// An index record that cannot be read is this machine's own
 			// failure, refused as such, and never a held index.
-			if opts.named != nil && len(inst.Policy.SigningKeys) > 0 {
+			if opts.named != nil && consultsIndex(inst.Policy) {
 				if _, err := d.channelIndexRecords(); err != nil {
 					return err
 				}
