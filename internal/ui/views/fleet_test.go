@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui/views"
 )
 
@@ -401,4 +402,19 @@ func fleetFixtures() []fixture {
 		value:  views.Fleet{Targets: []string{"s3://fleet.example/rows"}, Limitations: []string{"no roster was given"}},
 		fields: []string{"no rows have been published here", "no roster"},
 	}}
+}
+
+// RFC 0078 §5.4: a row with a post-quantum set beside it says so in its
+// signature cell, and its --json row carries the coverage the report found.
+func TestARowNotesASignatureSetBesideIt(t *testing.T) {
+	cov := []domain.SuiteCoverage{
+		{Suite: domain.SuiteMinisign, Result: domain.CoverageVerified},
+		{Suite: domain.SuiteMLDSA65, Result: domain.CoverageUnverified},
+	}
+	fleet := views.FleetOf(ops.FleetReport{Targets: []string{"file:///offsite"}, Rows: []ops.FleetRowStatus{
+		{Target: "file:///offsite", Key: "fleet/acme/inst_1/status.json", Product: "acme", InstallationID: "inst_1",
+			Signature: ops.FleetVerified, Signatures: cov},
+	}})
+	assert.Equal(t, cov, fleet.Rows[0].Signatures)
+	assert.Contains(t, fleetLine(t, render(t, 160, fleet), "acme/inst_1"), "verified, mldsa65 unverified")
 }

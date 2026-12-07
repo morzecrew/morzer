@@ -141,6 +141,18 @@ type SupportSignature struct {
 	Bound string `json:"bound,omitempty"`
 }
 
+// coverage is what inspecting established as RFC 0078's coverage: a signature
+// nothing was checked against is present and unverified.
+func (s SupportSignature) coverage() domain.Coverage {
+	switch {
+	case !s.Present:
+		return domain.CoverageAbsent
+	case s.Source == SignatureSourceNone:
+		return domain.CoverageUnverified
+	}
+	return s.Result.Coverage()
+}
+
 // SupportInspectReport is what `support inspect` prints and returns.
 type SupportInspectReport struct {
 	Path      string `json:"path"`
@@ -151,6 +163,11 @@ type SupportInspectReport struct {
 	ManagerVersion string `json:"manager_version"`
 
 	Signature SupportSignature `json:"signature"`
+
+	// Signatures is what was found for each signature suite (RFC 0078
+	// §5.4): minisign as Signature says, and whether a post-quantum set
+	// sits beside the archive, which nothing can verify before P3.
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
 
 	Entries    []SupportEntry    `json:"entries"`
 	Omitted    []SupportOmission `json:"omitted,omitempty"`
@@ -242,6 +259,8 @@ func SupportInspect(
 		return SupportInspectReport{}, sigErr
 	}
 	report.Signature = verifySupportSignature(ctx, d, opts, body, sig)
+	report.Signatures = domain.SiblingCoverage(domain.PurposeSupport, report.Signature.coverage(),
+		hasSignatureSet(opts.Path))
 
 	plain := body
 	if report.Encrypted {
@@ -550,6 +569,12 @@ func verifySupportSignature(
 	// was signed by the key their customer gave them.
 	if strings.TrimSpace(opts.ExpectedKey) != "" {
 		key, err := resolveExpectedKey(opts.ExpectedKey)
+		// One key, and an archive carries the machine's minisign
+		// signature only until a key per suite signs it (RFC 0078 D4).
+		if parsed, perr := domain.ParsePublicKey(key); err == nil && perr == nil && parsed.Suite != domain.SuiteMinisign {
+			err = domain.Usage("--key names a %s key, and a support archive carries "+
+				"only the machine's minisign signature", parsed.Suite)
+		}
 		if err != nil {
 			// Reported as unchecked rather than failing the inspect:
 			// the listing half is still worth printing, and a caller

@@ -211,3 +211,23 @@ func TestTheAuthorityKeyStaysMinisign(t *testing.T) {
 	r.Run("config", "set", "sync.authority="+pk).ExitCode(domain.ExitUsage).
 		StderrContains("sync.authority", "minisign")
 }
+
+// attest verify reports each statement's coverage through the mapping the
+// command line does, and notes a set beside a statement on its row (RFC 0078
+// §5.4); the set is not read, so junk there refuses nothing.
+func TestAttestVerifyReportsASignatureSetThroughTheBinary(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	r.Run("config", "set", "http_port=9000").ExitCode(0)
+	res := r.Run("--json", "attest", "verify").ExitCode(0)
+	assertCoverage(t, res.Field("data.statements.0.signatures"),
+		map[string]string{"minisign-ed25519": "verified", "mldsa65": "absent"}, nil)
+
+	file, _ := res.Field("data.statements.0.file").(string)
+	if err := os.WriteFile(file+ports.SignaturesExt, []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = r.Run("--json", "attest", "verify").ExitCode(0)
+	assertCoverage(t, res.Field("data.statements.0.signatures"),
+		map[string]string{"minisign-ed25519": "verified", "mldsa65": "unverified"}, nil)
+	r.Run("attest", "verify").ExitCode(0).StdoutContains("mldsa65 unverified")
+}

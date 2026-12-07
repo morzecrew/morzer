@@ -227,6 +227,19 @@ func verifiedDoc(d *ui.Doc, v Verified) *ui.Doc {
 	return d
 }
 
+// setNote is the post-quantum half of an artifact's coverage, for a reader
+// that prints a line per artifact: given only when a set sits beside it, since
+// in RFC 0078's P1 every other artifact's would read "absent".
+func setNote(coverage []domain.SuiteCoverage) string {
+	var present []domain.SuiteCoverage
+	for _, c := range coverage {
+		if c.Suite != domain.SuiteMinisign && c.Result != domain.CoverageAbsent {
+			present = append(present, c)
+		}
+	}
+	return domain.CoverageLine(present)
+}
+
 // Built is what `release build` and `release archive` answer.
 //
 // Root, version and digest are the published keys; the name is new to the

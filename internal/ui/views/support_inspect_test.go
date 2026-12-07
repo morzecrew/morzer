@@ -205,3 +205,16 @@ func TestTheIndexIsAccountedForSeparately(t *testing.T) {
 	assert.Contains(t, flatten(out), "1 component(s)")
 	assert.Contains(t, flatten(out), "plus the index (1.0 KiB)")
 }
+
+// RFC 0078 §5.4: one archive, so its coverage is printed whatever it is.
+func TestInspectPrintsWhatWasFoundForEachSuite(t *testing.T) {
+	out := render(t, 100, ops.SupportInspectReport{
+		Signature: ops.SupportSignature{Present: true, Source: ops.SignatureSourceInstallation,
+			Result: domain.SignatureResult{Outcome: domain.SignedByCurrentKey, Key: "RWQkey"}},
+		Signatures: []domain.SuiteCoverage{
+			{Suite: domain.SuiteMinisign, Result: domain.CoverageVerified},
+			{Suite: domain.SuiteMLDSA65, Result: domain.CoverageAbsent},
+		},
+	})
+	assert.Contains(t, flatten(out), "minisign ✓, mldsa65 absent")
+}

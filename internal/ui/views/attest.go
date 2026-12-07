@@ -33,6 +33,9 @@ type StatementVerdict struct {
 	Outcome   string                 `json:"outcome,omitempty"`
 	Signature domain.SignatureResult `json:"signature"`
 
+	// Signatures is what was found for each signature suite (RFC 0078 §5.4).
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
+
 	Unreadable string `json:"unreadable,omitempty"`
 }
 
@@ -134,7 +137,11 @@ func verificationDoc(d *ui.Doc, v Verification) *ui.Doc {
 	rows := make([]ui.CheckRow, 0, len(v.Statements)+len(v.Chain)+len(v.Live)+1)
 
 	for _, s := range v.Statements {
-		rows = append(rows, statementRow(s))
+		row := statementRow(s)
+		if note := setNote(s.Signatures); note != "" {
+			row.Message += "; " + note
+		}
+		rows = append(rows, row)
 	}
 	for _, b := range v.Chain {
 		rows = append(rows, ui.CheckRow{

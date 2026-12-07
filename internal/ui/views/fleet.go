@@ -51,6 +51,9 @@ type FleetRow struct {
 	// only that a signature is *there*, never that it checks out.
 	Signature string `json:"signature"`
 
+	// Signatures is what was found for each signature suite (RFC 0078 §5.4).
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
+
 	// Expected says the roster names this installation.
 	Expected bool `json:"expected,omitempty"`
 
@@ -107,6 +110,7 @@ func FleetOf(r ops.FleetReport) Fleet {
 			InstallationID: row.InstallationID,
 			Row:            row.Row,
 			Signature:      string(row.Signature),
+			Signatures:     row.Signatures,
 			Expected:       row.Expected,
 			Absent:         row.Absent,
 			Age:            row.Age,
@@ -343,6 +347,9 @@ func fleetAbsent(v Fleet) int {
 func fleetSignature(r FleetRow) string {
 	if r.Absent {
 		return "—"
+	}
+	if note := setNote(r.Signatures); note != "" {
+		return r.Signature + ", " + note
 	}
 	return r.Signature
 }

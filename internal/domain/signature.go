@@ -418,6 +418,31 @@ func (s SignatureSuite) label() string {
 	return string(s)
 }
 
+// SiblingCoverage is the coverage of an artifact whose post-quantum set no key
+// can verify yet (RFC 0078 D5): minisign as its reader found it, and the
+// purpose's suite unverified when a set sits beside the artifact and absent
+// when none does. The set is not read: nothing could check it.
+func SiblingCoverage(purpose SignaturePurpose, minisign Coverage, setPresent bool) []SuiteCoverage {
+	set := CoverageAbsent
+	if setPresent {
+		set = CoverageUnverified
+	}
+	return []SuiteCoverage{{Suite: SuiteMinisign, Result: minisign}, {Suite: purpose.suite(), Result: set}}
+}
+
+// Coverage is a minisign signature's outcome as coverage: verified by a key
+// this installation signs or signed with, absent when there is none, and
+// otherwise present and verified by no key it knows.
+func (r SignatureResult) Coverage() Coverage {
+	switch r.Outcome {
+	case SignedByCurrentKey, SignedByPredecessor:
+		return CoverageVerified
+	case Unsigned:
+		return CoverageAbsent
+	}
+	return CoverageUnverified
+}
+
 // CoverageLine renders coverage for a terminal: "minisign ✓, mldsa65 ✓", or
 // "mldsa65 absent".
 func CoverageLine(coverage []SuiteCoverage) string {
