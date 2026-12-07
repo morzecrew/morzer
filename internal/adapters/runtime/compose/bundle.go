@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/goccy/go-yaml"
 
@@ -246,17 +247,17 @@ func envFileEntries(v any, file string, dir *os.Root, variables map[string]bool)
 	return out
 }
 
-// doubleQuotedEscapes drops what Compose takes literally inside a
-// double-quoted env file value, so what is left interpolates as Compose does.
-var doubleQuotedEscapes = strings.NewReplacer(`\\`, "", `\$`, "")
-
 // staticEnvFile is the variables an env file sets, and the values Compose
-// would interpolate, read when its path is static and inside the bundle.
-// Compose's format, measured on Compose 5.5.1: a `#` comment, a blank line, and
-// a name ending at the first `=` or `:`, after an optional `export`, with
-// whitespace around it dropped; a bare NAME too. A single-quoted value is
-// taken as written, and inside a double-quoted one `\$` is a literal dollar
-// and `\\` a backslash, measured on Compose 5.7.1 (#620).
+// would interpolate, read when its path is static and inside the bundle; a
+// file Compose refuses is not read either. It parses statements as Compose
+// does, measured on Compose 5.7.1 (#620). Space and `#` comments come between
+// statements. A name, of letters, digits and `_.-[]` after an optional
+// `export`, ends at `=` or `:`, or at a newline as a bare NAME. A quoted value
+// may span lines, a backslash escaping the next character, and the line goes
+// on after it as the next statement. An unquoted one ends at the line, or at a
+// space and a `#`. A single-quoted value is literal, and inside a
+// double-quoted one `\$` is a literal dollar, written `$$` as
+// collectVariables reads one.
 func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok bool) {
 	if p == "" || strings.Contains(p, "$") || path.IsAbs(p) {
 		return nil, nil, false
@@ -269,25 +270,59 @@ func staticEnvFile(p, file string, dir *os.Root) (names, values []string, ok boo
 	if err != nil {
 		return nil, nil, false
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+	blank := func(r rune) bool { return r != '\n' && unicode.IsSpace(r) }
+	for src := string(raw); ; {
+		if src = strings.TrimLeftFunc(src, unicode.IsSpace); strings.HasPrefix(src, "#") {
+			_, src, _ = strings.Cut(src, "\n")
 			continue
 		}
-		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
-		name := line
-		if end := strings.IndexAny(line, "=:"); end >= 0 {
-			name = line[:end]
-			switch value := strings.TrimSpace(line[end+1:]); {
-			case strings.HasPrefix(value, "'"):
-			case strings.HasPrefix(value, `"`):
-				values = append(values, doubleQuotedEscapes.Replace(value))
-			default:
-				values = append(values, value)
-			}
+		if rest, cut := strings.CutPrefix(src, "export"); cut && strings.IndexFunc(rest, unicode.IsSpace) == 0 {
+			src = rest
 		}
-		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
+		end := strings.IndexFunc(src, func(r rune) bool {
+			return !blank(r) && !unicode.IsLetter(r) && !unicode.IsNumber(r) && !strings.ContainsRune("_.-[]", r)
+		})
+		if end < 0 {
+			break // the end, or a bare name ending the file: Compose sets it as the empty name's value
+		}
+		name := strings.TrimSpace(src[:end])
+		if !strings.ContainsRune("=:\n", rune(src[end])) || strings.ContainsFunc(name, unicode.IsSpace) {
+			return nil, nil, false
+		}
+		if name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
+		}
+		value := strings.TrimLeftFunc(src[end+1:], blank)
+		switch {
+		case src[end] == '\n':
+			src = src[end+1:]
+		case value == "" || value[0] != '"' && value[0] != '\'':
+			value, src, _ = strings.Cut(value, "\n")
+			value, _, _ = strings.Cut(value, " #")
+			values = append(values, value)
+		default:
+			var text strings.Builder
+			i := 1
+			for ; i < len(value) && value[i] != value[0]; i++ {
+				if value[i] == '\\' && i+1 < len(value) {
+					i++
+					switch value[i] {
+					case value[0]:
+					case '$':
+						text.WriteByte('$')
+					default:
+						text.WriteByte('\\')
+					}
+				}
+				text.WriteByte(value[i])
+			}
+			if i == len(value) {
+				return nil, nil, false
+			}
+			if value[0] == '"' {
+				values = append(values, text.String())
+			}
+			src = value[i+1:]
 		}
 	}
 	slices.Sort(names)
