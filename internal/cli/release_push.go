@@ -163,7 +163,8 @@ func newReleasePushCommand(app *App) *cobra.Command {
 	cmd.Flags().StringArrayVar(&channels, "channel", nil,
 		"tag to move to the version once it is in place; repeat for several, moved in order")
 	cmd.Flags().StringArrayVar(&signingKeys, "signing-key", nil,
-		"minisign public key the bundle's signature must verify against; repeat for several")
+		"public key the bundle's signatures must verify against, minisign's line or mldsa65:<base64>; "+
+			"each suite named needs a signature by one of its keys; repeat for several")
 	cmd.Flags().StringArrayVar(&tagImages, "tag-images", nil,
 		"tag each registry image under this repository prefix before the version is written; repeat for several")
 	return cmd

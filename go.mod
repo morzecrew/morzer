@@ -1,6 +1,6 @@
 module github.com/morzecrew/morzer
 
-go 1.26.0
+go 1.27.0
 
 require (
 	filippo.io/age v1.3.2
@@ -11,6 +11,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/exp/teatest v0.0.0-20260803091719-3755ebad01b1
+	github.com/cloudflare/circl v1.6.3
 	github.com/go-git/go-git/v5 v5.19.4
 	github.com/goccy/go-yaml v1.19.2
 	github.com/jedisct1/go-minisign v0.0.0-20260527172527-a09352b57a22
@@ -49,7 +50,6 @@ require (
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
-	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/cyphar/filepath-securejoin v0.6.1 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect

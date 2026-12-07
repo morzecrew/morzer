@@ -296,7 +296,8 @@ func newInitCommand(app *App) *cobra.Command {
 	f.StringVar(&backupSchedule, "backup-schedule", "", "systemd OnCalendar expression for scheduled backups")
 	f.BoolVar(&generate, "generate-secrets", true, "generate every secret the release declares a generator for")
 	f.StringArrayVar(&signingKeys, "signing-key", nil,
-		"minisign public key a release signature must verify against; repeat for several. "+
+		"public key a release signature must verify against, minisign's line, mldsa65:<base64> or mldsa87:<base64>; "+
+			"repeat for several, and a required signature needs a minisign one. "+
 			"Without one, init trusts the key the release ships. On a repair it is checked "+
 			"beside the installation's keys and not recorded, and requires a signature only "+
 			"with --require-signature")
@@ -1434,7 +1435,8 @@ func newSelfUpdateCommand(app *App) *cobra.Command {
 			"installation's lock. No flag or setting skips the signature.\n\n" +
 			"It only moves forward: an older release is refused, and moving back is a\n" +
 			"re-run of install.sh. With --from it reads a release's archive,\n" +
-			"SHA256SUMS and SHA256SUMS.minisig from a directory and asks nobody.\n" +
+			"SHA256SUMS and SHA256SUMS.minisig from a directory and asks nobody;\n" +
+			"a SHA256SUMS.sigs there is read too, and refuses the release if malformed.\n" +
 			"--dry-run does everything but take the locks and replace the binary.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1454,7 +1456,8 @@ func newSelfUpdateCommand(app *App) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&to, "to", "", "the release to install instead of the newest")
-	cmd.Flags().StringVar(&from, "from", "", "a directory holding the release's archive, SHA256SUMS and SHA256SUMS.minisig")
+	cmd.Flags().StringVar(&from, "from", "", "a directory holding the release's archive, SHA256SUMS and SHA256SUMS.minisig, "+
+		"and SHA256SUMS.sigs when the release publishes one")
 	cmd.Flags().BoolVar(&check, "check", false, "only say whether a newer manager is published, as version --check does")
 	return cmd
 }

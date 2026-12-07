@@ -57,6 +57,13 @@ func WriteSums(dir string) error {
 		return domain.ValidationError(domain.ErrNotFound,
 			"%s contains nothing to check", dir)
 	}
+	// Past the bound, every manager refuses the bundle at its first read.
+	if b.Len() > ports.MaxSumsSize {
+		return domain.ValidationError(nil,
+			"the checksum list for %s would be %d bytes, past the %d a manager reads", dir,
+			b.Len(), ports.MaxSumsSize).
+			WithHint("ship fewer files, or shorter paths")
+	}
 	return atomicfs.WriteFile(filepath.Join(dir, ports.SumsFileName), []byte(b.String()), 0o644)
 }
 

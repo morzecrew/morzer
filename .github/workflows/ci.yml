@@ -42,7 +42,7 @@ concurrency:
 env:
   # Pinned deliberately. An unpinned linter turns an unrelated upstream release
   # into a red build on an untouched branch.
-  GOLANGCI_LINT_VERSION: "2.12.2"
+  GOLANGCI_LINT_VERSION: "2.14.0"
   ACTIONLINT_VERSION: "1.7.12"
   SOPS_VERSION: "3.13.3"
   # Pinned like the rest, and for the reason above rather than for tidiness:
@@ -207,7 +207,7 @@ jobs:
       matrix:
         # The declared floor in go.mod, and whatever is current. Testing only
         # the latest toolchain silently raises the floor for everyone else.
-        go: ["1.26.0", "stable"]
+        go: ["1.27.0", "stable"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

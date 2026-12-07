@@ -1,6 +1,10 @@
 package ports
 
-import "context"
+import (
+	"context"
+
+	"github.com/morzecrew/morzer/internal/domain"
+)
 
 // Signer is this machine's own signing identity: it produces detached
 // signatures over bytes the machine is about to hand to somebody else.
@@ -114,6 +118,18 @@ type SignatureChecker interface {
 	// false -- there is no outcome it could otherwise produce that the
 	// caller would treat differently.
 	Check(data []byte, signature []byte, publicKey string) bool
+}
+
+// SetChecker verifies a signature set, a `.sigs` file's entries, against
+// trusted keys of any suite (RFC 0078 §5.1). Optional and type-asserted, beside
+// SignatureChecker.
+type SetChecker interface {
+	// CheckSet verifies entries over data for purpose and reports, per
+	// trusted key, whether a signature by it verified: at most one
+	// verification per trusted key, found by its key id. It never decides
+	// policy; domain.JudgeSignatureSet does.
+	CheckSet(data []byte, purpose domain.SignaturePurpose, entries []domain.SignatureEntry,
+		trusted []domain.PublicKey) []domain.KeyResult
 }
 
 // CommentChecker is a SignatureChecker that also returns the trusted comment a

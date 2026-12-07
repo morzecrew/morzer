@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"encoding/base64"
 	"sort"
 	"strings"
 )
@@ -202,29 +201,19 @@ func validateRosterKey(key string) error {
 	if trimmed == "" {
 		return nil
 	}
-	if strings.ContainsAny(trimmed, " \t\r\n") {
-		return ValidationError(nil, "it is not a single line").
+	parsed, err := ParsePublicKey(trimmed)
+	if err != nil {
+		return ValidationError(nil, "%s", AsError(err).Message).
 			WithHint("a roster key is the one base64 line minisign prints, " +
 				"not the whole public-key file -- `morzer fleet publish " +
 				"--dry-run --json` prints the line on the machine itself")
 	}
-	raw, err := base64.StdEncoding.DecodeString(trimmed)
-	if err != nil {
-		return ValidationError(nil, "it is not base64").
-			WithHint("a roster key is the one base64 line minisign prints; " +
-				"`morzer fleet publish --dry-run --json` prints it on the " +
-				"machine itself")
-	}
-	if len(raw) != minisignPublicKeyBytes {
+	if parsed.Suite != SuiteMinisign {
 		return ValidationError(nil,
-			"it decodes to %d bytes and a minisign public key is %d",
-			len(raw), minisignPublicKeyBytes).
-			WithHint("a truncated or over-long key verifies nothing, so every " +
-				"row from this installation would read as unverifiable")
+			"it is a %s key, and a schema %d roster entry holds the machine's minisign key; "+
+				"a key per suite comes with roster schema 2", parsed.Suite, FleetRosterSchemaVersion).
+			WithHint("fleet rows are verified with the machine's minisign key, which " +
+				"`morzer fleet publish --dry-run --json` prints on the machine itself")
 	}
 	return nil
 }
-
-// minisignPublicKeyBytes is what a minisign public key decodes to: two bytes
-// of signature algorithm, eight of key id, thirty-two of key.
-const minisignPublicKeyBytes = 42

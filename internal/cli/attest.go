@@ -211,6 +211,7 @@ func verificationView(r ops.VerifyReport) views.Verification {
 			Kind:       s.Kind,
 			Outcome:    s.Outcome,
 			Signature:  s.Signature,
+			Signatures: s.Signatures,
 			Unreadable: s.Unreadable,
 		})
 	}

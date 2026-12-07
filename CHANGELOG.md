@@ -53,6 +53,25 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   warn about files they could not follow. A boot step's environment file gains
   the three at its next rewrite.
 
+- **Post-quantum signatures, read beside minisign's.** A bundle may carry
+  `PQSUMS`, in `SHA256SUMS`'s format, and `PQSUMS.sigs`, ML-DSA signatures over
+  it; `SHA256SUMS` lists both, so an older manager checksums them and reads
+  neither. Each list is checked against the files, and the two must name the
+  same files with the same digests. An installation trusts an ML-DSA key as
+  `mldsa65:<base64>` or `mldsa87:<base64>`, with `release trust add` or
+  `--signing-key`. A channel index may carry the same kind of set as a third
+  layer, `application/vnd.morzer.channel.index.v1.sigs`. `self-update` fetches
+  a release's `SHA256SUMS.sigs` and reads it, and `--from` reads one in the
+  directory. `release verify` reports what it found for each suite, as a
+  `signatures` line and field, and `attest verify`, `fleet ls` and
+  `support inspect` report a set beside what they read. Nothing writes these
+  files yet, a required signature is still a minisign one, and a missing set
+  changes nothing.
+
+### Changed
+
+- Building from source needs Go 1.27 or newer, for the standard library's
+  ML-DSA, which verifies post-quantum release signatures.
 - **Hybrid post-quantum age keys are read wherever an age key is.** A
   recipient, a fleet row's `age_recipient` and the machine identity may be
   age's `age1pq1…` key as well as an X25519 `age1…`. This release mints none:
@@ -93,11 +112,25 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `<PRODUCT>_IMAGE_` or `<PRODUCT>_PARAM_` variable there is now refused, as it
   is in a Compose file.
 
+- A minisign key can be written `minisign-ed25519:<line>` wherever a key is
+  accepted, and is stored as the bare line. `release trust remove` keeps the
+  last minisign key, not the last key, while a signature is required, and
+  `init` refuses a required signature given only ML-DSA keys.
+  `sync.authority`, a roster entry and `support inspect --key` take a minisign
+  key only.
+
 ### Security
 
 - A private age key given where a recipient belongs, to `config set
   sync.recipient`, as `init`'s recovery recipient or as a recipient of `state
   publish`, is refused with "that is an age private key, not a recipient",
+  and the error quotes none of it. It used to repeat the whole key to the
+  terminal and to any log that kept the error.
+  
+- A bundle's `SHA256SUMS` is read no further than 4 MiB before anything has
+  vouched for it, and `release build` refuses to write a longer one. `attest
+  verify` reads a statement no further than 1 MiB: `--path` reads whatever
+  directory an auditor was handed. Either was read whole before.
   and the error quotes none of it. That holds for a key pasted with the rest
   of its file, or still inside the quotes it was copied from. It used to repeat
   the whole key to the terminal and to any log that kept the error.

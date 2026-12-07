@@ -169,7 +169,7 @@ did not write it.
 | Flag | Meaning |
 | --- | --- |
 | `--digest` | Expected content digest. A mismatch is an error. |
-| `--signing-key` | minisign public key the bundle's signature must verify against. Repeat for several. |
+| `--signing-key` | Public key the bundle's signatures must verify against: minisign's key line, or `mldsa65:<base64>` or `mldsa87:<base64>` for a [post-quantum](#post-quantum-signatures) one. Each suite named needs a signature by one of its keys. Repeat for several. |
 | `--render-check` | Also render each template against a synthetic context, for each runtime, platform and architecture the release runs on. A smoke test — see below. |
 
 It reports **every** violation in one pass rather than the first, because a
@@ -255,6 +255,14 @@ Without `--signing-key`, the check proves only that the bundle and its key
 agree, and the summary says so. With it, the shipped key must be the given key
 that signed, which catches a stale `minisign.pub`. The report names the shipped
 key's id, and `--json` carries it as `shipped_key_id`.
+
+The report also says what was found for each signature suite, as a
+`signatures` line such as `minisign ✓, mldsa65 absent`, with or without
+`--signing-key`. `--json` carries it as `signatures`, a list of `suite`,
+`result` (`verified`, `unverified`, `absent` or `unavailable`) and, for a
+signature that verified, `key_id`. An ML-DSA key given with `--signing-key`
+requires a `PQSUMS.sigs` signed by it; see
+[Post-quantum signatures](#post-quantum-signatures).
 
 ## release pack
 
@@ -460,7 +468,7 @@ have `update --check` offer a version the bundle does not carry.
 | Flag | Meaning |
 | --- | --- |
 | `--channel` | A tag to move to the version once it is in place. Repeat for several; they move in order, and the first failure stops the rest. |
-| `--signing-key` | A minisign public key the bundle's signature must verify against. Repeat for several. Without it, a missing signature is warned about, as `archive` does. |
+| `--signing-key` | A public key the bundle's signatures must verify against, minisign's or a [post-quantum](#post-quantum-signatures) one. Repeat for several. Without it, a missing signature is warned about, as `archive` does. |
 | `--tag-images` | A repository prefix. Each image the release pulls from a registry under it is tagged before the version is written; see [Tagging the images it pins](#tagging-the-images-it-pins). Repeat for several. |
 | `--dry-run` | Run every check and every registry read, write nothing, and refuse what the push would refuse. |
 
@@ -631,14 +639,23 @@ of the tag that the registry refuses stops the command, since it says nothing
 about what is there.
 
 The artifact has type `application/vnd.morzer.channel.index.v1` and two
-layers:
+layers, and may carry a third:
 
 | Layer | Media type |
 | --- | --- |
 | `index.json` | `application/vnd.morzer.channel.index.v1+json` |
 | `index.json.minisig` | `application/vnd.morzer.channel.index.v1.minisig` |
+| `index.json.sigs` | `application/vnd.morzer.channel.index.v1.sigs` |
 
-Each layer is read up to 64 KiB. `--json` carries `channel`, `reference`,
+Each layer is read up to 64 KiB. The third, optional, holds ML-DSA signatures
+over `index.json`, in the [signature file](#post-quantum-signatures) format
+with `purpose` `channel-index` and the context `morzer-channel-index`. A
+follower checks it after the minisign signature, against its trusted ML-DSA
+keys: a set that is malformed, or whose signatures verify against none of the
+trusted keys of their suite, refuses the index, and the one accepted before
+stands. With no trusted key of its suite the minisign signature decides. A
+manager before this one skips the layer by its media type. `release index`
+does not write it yet. `--json` carries `channel`, `reference`,
 `sequence`, `issued_at`, `expires_at`, `release` with its `version` and
 `digest`, `key_id`, `manifest_digest`, and `replaced` when an index was
 replaced, with the reason.
@@ -912,6 +929,67 @@ base64 line an operator can paste into a config. The manager only ever verifies
 — there is no `morzer sign`, because the signing key belongs in a vendor's
 release pipeline rather than on a deployment host.
 
+### Post-quantum signatures
+
+A bundle may carry ML-DSA signatures beside its minisign one, in two files a
+manager before this one checksums like any other and never reads:
+
+```text
+release/
+├── SHA256SUMS           # lists PQSUMS and PQSUMS.sigs too
+├── SHA256SUMS.minisig
+├── PQSUMS               # SHA256SUMS's format: every file but these four
+├── PQSUMS.sigs          # ML-DSA signatures over PQSUMS
+└── ...
+```
+
+Each list is checked against the files on its own, and with its `PQSUMS` and
+`PQSUMS.sigs` lines set aside, `SHA256SUMS` must name exactly the files
+`PQSUMS` names, with the same digests, so neither can vouch for a file the
+other does not. A bundle with `PQSUMS.sigs` and no `PQSUMS`, or with either and
+no `SHA256SUMS`, is refused. Both lists are read up to 4 MiB, and `release
+build` refuses to write a `SHA256SUMS` longer than that.
+
+`PQSUMS.sigs` is JSON, at most 64 KiB and four signatures:
+
+```json
+{
+  "format": "morzer.signatures/v1",
+  "purpose": "release",
+  "signatures": [
+    {"suite": "mldsa65", "key_id": "faada7f4f7dec83d", "signature": "<base64>"}
+  ]
+}
+```
+
+Each signature is over `PQSUMS`'s bytes, with the context `morzer-release`,
+in standard base64 and exactly its suite's length. `key_id` is the first 16
+hexadecimal digits of the SHA-256 of the suite's name, a zero byte and the
+public key. A field this manager does not know, a suite it does not know, or
+two signatures by one key make the file malformed. An `slhdsa-sha2-256s`
+signature is read and reported `unavailable`: this manager has no verifier for
+it.
+
+An installation trusts an ML-DSA key as `mldsa65:<base64>` or
+`mldsa87:<base64>`, given to [`release trust add`](#release-trust) or
+`--signing-key`, beside its minisign key:
+
+| `PQSUMS.sigs` | No trusted key of its suite | A trusted key of its suite |
+| --- | --- | --- |
+| Absent | Installs | Installs |
+| A signature by a trusted key verifies | — | Installs |
+| None verifies | Installs, reported `unverified` | Refused |
+| Malformed | Refused | Refused |
+
+[`release verify`](#release-verify) and `push` are stricter about their own
+`--signing-key`: a key of a suite the bundle carries no signature of is
+refused, so a vendor's CI fails when the post-quantum step did not run.
+
+A required signature is a minisign one until a later release requires both:
+`--require-signature`, `update.auto_apply` and `sync.allow_release` need a
+trusted minisign key, `init` refuses a required signature given only ML-DSA
+keys, and `release trust remove` keeps the last minisign key.
+
 ## release ingest
 
 ```sh
@@ -1055,8 +1133,8 @@ its colon replaced.
 
 ```sh
 morzer release trust list
-morzer release trust add <minisign-public-key>
-morzer release trust remove <minisign-public-key>
+morzer release trust add <public-key>
+morzer release trust remove <public-key>
 ```
 
 `release trust list` shows the keys this installation accepts a release
@@ -1076,7 +1154,12 @@ morzer release trust remove RWQ...old
   that does not parse. `init` does the same for `--signing-key`. Adding a key
   that is already trusted changes nothing and says so, so a rotation script can
   be re-run.
-- **`release trust remove` refuses the last key while a signature is required**, because no
+- **A key is minisign's line, or names its suite**: `mldsa65:<base64>` or
+  `mldsa87:<base64>` for a [post-quantum](#post-quantum-signatures) key, and
+  `minisign-ed25519:<line>` for a minisign one, which is stored as the bare
+  line so an older manager still reads it. Messages name an ML-DSA key by its
+  suite and id.
+- **`release trust remove` refuses the last minisign key while a signature is required**, because no
   release could be installed afterwards, and `update.auto_apply` needs a
   required signature. Trust the replacement first. Removing a key that is not
   trusted is an error naming the keys that are.

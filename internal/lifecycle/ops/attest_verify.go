@@ -51,6 +51,11 @@ type StatementReport struct {
 
 	Signature domain.SignatureResult `json:"signature"`
 
+	// Signatures is what was found for each signature suite (RFC 0078
+	// §5.4): minisign as Signature says, and whether a post-quantum set
+	// sits beside the statement, which nothing can verify before P3.
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
+
 	// Unreadable marks a file that is not a statement at all, kept in the
 	// report rather than skipped: a directory of audit records containing
 	// something unparseable is itself a finding.
@@ -115,7 +120,9 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 	for _, file := range files {
 		item := StatementReport{File: file}
 
-		body, err := os.ReadFile(file)
+		// Bounded as every object read off a target is (RFC 0078 row
+		// 20): --path reads whatever directory an auditor was handed.
+		body, err := readBoundedFile(file, ports.MaxObjectBytes)
 		if err != nil {
 			item.Unreadable = domain.AsError(err).Message
 			report.Statements = append(report.Statements, item)
@@ -155,6 +162,9 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 				return d.Checker != nil && d.Checker.Check(body, signature, key)
 			})
 		}
+		// Beside an unreadable signature too, whose zero result reads as
+		// minisign unverified.
+		item.Signatures = domain.SiblingCoverage(domain.PurposeAttestation, item.Signature.Coverage(), hasSignatureSet(file))
 
 		parsed = append(parsed, stmt)
 		report.Statements = append(report.Statements, item)
@@ -232,6 +242,13 @@ func readSignature(file string) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 	return body, err == nil, err
+}
+
+// hasSignatureSet reports a post-quantum set beside file, from an lstat: in P1
+// no key could check it, so it is never read (RFC 0078 D5).
+func hasSignatureSet(file string) bool {
+	_, err := os.Lstat(file + ports.SignaturesExt)
+	return err == nil
 }
 
 // liveImages asks the runtime what each service is actually running.

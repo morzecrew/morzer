@@ -588,6 +588,16 @@ var settings = map[string]setting{
 			if err := d.checkSigningKeys([]string{raw}); err != nil {
 				return err
 			}
+			// One key, and documents and fleet rows are verified with it
+			// as minisign's: a key of another suite here could only replace
+			// the key they are checked with (RFC 0078 D4).
+			if raw != "" && !domain.HasMinisignKey([]string{raw}) {
+				return domain.ValidationError(nil,
+					"sync.authority holds the authority's minisign key, and this is a %s key", domain.KeySuite(raw)).
+					WithHint("an authority's post-quantum key has no place to be pinned yet; " +
+						"set its minisign key, which `morzer state key generate` prints")
+			}
+			raw = canonicalKey(raw)
 			if raw != i.Sync.Authority {
 				// The ref's tip too: a read under the old key refused what
 				// the new key may accept (RFC 0069 decision 6). And the
@@ -908,7 +918,7 @@ func checkReleasePolicy(before, after domain.Installation) error {
 	}
 	var missing string
 	switch {
-	case !after.Policy.RequireSignature || len(after.Policy.SigningKeys) == 0:
+	case !after.Policy.RequireSignature || !domain.HasMinisignKey(after.Policy.SigningKeys):
 		missing = "release.require_signature"
 	case after.Update.Channel == "":
 		missing = "update.channel"
@@ -955,9 +965,10 @@ func countOrEmpty(n int) string {
 // release.require_signature=false` would meet the signature first and be
 // refused for a state the same command ends.
 func checkSignaturePolicy(before, after domain.Installation) error {
-	if after.Policy.RequireSignature && len(after.Policy.SigningKeys) == 0 {
-		return domain.Usage("release.require_signature needs a trusted signing key, and this installation trusts none").
-			WithHint("trust the vendor's key first with `morzer release trust add <key>`")
+	if after.Policy.RequireSignature && !domain.HasMinisignKey(after.Policy.SigningKeys) {
+		// A required signature is a minisign one until RFC 0078's P4.
+		return domain.Usage("release.require_signature needs a trusted minisign signing key, and this installation trusts none").
+			WithHint("trust the vendor's minisign key first with `morzer release trust add <key>`")
 	}
 	if !after.Update.AutoApply || after.Policy.RequireSignature {
 		return nil

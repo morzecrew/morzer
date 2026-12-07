@@ -296,23 +296,15 @@ var (
 
 // Check reports whether signature was made over data by publicKey.
 func (c *Checker) Check(data []byte, signature []byte, publicKey string) bool {
-	pk, err := gominisign.NewPublicKey(strings.TrimSpace(publicKey))
-	if err != nil {
-		return false
-	}
-	sig, err := gominisign.DecodeSignature(string(signature))
-	if err != nil {
-		return false
-	}
-	ok, err := pk.Verify(data, sig)
-	return err == nil && ok
+	_, ok := c.CheckComment(data, signature, publicKey)
+	return ok
 }
 
 // CheckComment is Check, returning the trusted comment when the signature
 // verified. Verify checks the global signature over the comment too, so the
 // text is the signer's.
 func (c *Checker) CheckComment(data []byte, signature []byte, publicKey string) (string, bool) {
-	pk, err := gominisign.NewPublicKey(strings.TrimSpace(publicKey))
+	pk, err := checkedKey(publicKey)
 	if err != nil {
 		return "", false
 	}
@@ -324,4 +316,17 @@ func (c *Checker) CheckComment(data []byte, signature []byte, publicKey string) 
 		return "", false
 	}
 	return strings.TrimPrefix(sig.TrustedComment, "trusted comment: "), true
+}
+
+// checkedKey reads a minisign key however it is written, bare or with its
+// suite named (RFC 0078 D3); a key of another suite is no minisign key.
+func checkedKey(text string) (gominisign.PublicKey, error) {
+	parsed, err := domain.ParsePublicKey(text)
+	if err != nil {
+		return gominisign.PublicKey{}, err
+	}
+	if parsed.Suite != domain.SuiteMinisign {
+		return gominisign.PublicKey{}, domain.ValidationError(nil, "it is a %s key", parsed.Suite)
+	}
+	return gominisign.NewPublicKey(parsed.String())
 }

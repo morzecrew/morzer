@@ -41,7 +41,7 @@ const Downloads = "https://github.com/morzecrew/morzer/releases/download"
 // DefaultTimeout bounds asking for the list.
 const DefaultTimeout = 30 * time.Second
 
-// DownloadTimeout bounds fetching a release's three files, which on a slow
+// DownloadTimeout bounds fetching a release's files, which on a slow
 // link takes longer than a list.
 const DownloadTimeout = 10 * time.Minute
 
@@ -102,7 +102,7 @@ func (f *Feed) Download(ctx context.Context, v domain.Version, dir string) error
 	ctx, cancel := context.WithTimeout(ctx, DownloadTimeout)
 	defer cancel()
 	archive := ports.ManagerArchive(v)
-	for _, name := range []string{ports.SumsFileName, ports.SignatureFileName, archive} {
+	for _, name := range []string{ports.SumsFileName, ports.SignatureFileName, ports.ManagerSignaturesFileName, archive} {
 		// The sums list every archive the release carries, so one that
 		// carries none for this machine, as a release without macOS's
 		// acceptance record does, is told from one not published
@@ -111,12 +111,21 @@ func (f *Feed) Download(ctx context.Context, v domain.Version, dir string) error
 			return domain.ValidationError(nil, "release %s publishes no archive for %s/%s", v, runtime.GOOS, runtime.GOARCH).
 				WithHint("name a release that does with --to; the releases are listed at https://github.com/morzecrew/morzer/releases")
 		}
-		if err := f.download(ctx, f.downloads+"/v"+v.String()+"/"+name, filepath.Join(dir, name)); err != nil {
+		err := f.download(ctx, f.downloads+"/v"+v.String()+"/"+name, filepath.Join(dir, name))
+		// A release from before RFC 0078 publishes no signature set, and
+		// only a 404 says so: a rate limit is never no signature (D13).
+		if name == ports.ManagerSignaturesFileName && errors.Is(err, errNotPublished) {
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
+
+// errNotPublished is a 404: what was asked for is not there.
+var errNotPublished = errors.New("not published")
 
 // lists reports whether a sums file has a line for name, read as the signed
 // unpacker reads it.
@@ -184,7 +193,11 @@ func (f *Feed) get(ctx context.Context, url, what string) (io.ReadCloser, error)
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		e := domain.ValidationError(nil, "%s answered %s", what, resp.Status)
+		var cause error
+		if resp.StatusCode == http.StatusNotFound {
+			cause = errNotPublished
+		}
+		e := domain.ValidationError(cause, "%s answered %s", what, resp.Status)
 		switch resp.StatusCode {
 		case http.StatusForbidden, http.StatusTooManyRequests:
 			return nil, e.WithHint("GitHub allows 60 unauthenticated " +

@@ -34,7 +34,7 @@ DOWNLOAD="https://github.com/${REPO}/releases/download"
 PUBKEY='untrusted comment: minisign public key 6244CB37DB91DD52
 RWRS3ZHbN8tEYuF9Se2e+JzQMiUCoLbABbJtzSxBThI/U4Bhw+AR+IbQ'
 
-# The kernel a Go 1.26 static binary needs. Warned about, never enforced: the
+# The kernel a Go 1.27 static binary needs. Warned about, never enforced: the
 # binary may well run, and refusing on a number read out of `uname -r` would
 # refuse containers whose kernel string is the host's.
 MIN_KERNEL_MAJOR=3

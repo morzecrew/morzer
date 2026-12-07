@@ -221,9 +221,13 @@ type PublishedIndex struct {
 	Index     []byte
 	Signature []byte
 
+	// Signatures is the index's post-quantum signature set, the optional
+	// third layer (RFC 0078 D7); nil when the artifact has none.
+	Signatures []byte
+
 	// Problem says why the artifact under the tag is not an index, when it
 	// is not one: no such layer, a layer over the bound, bytes that do not
-	// match their digest. Index and Signature are then empty.
+	// match their digest. Index, Signature and Signatures are then empty.
 	Problem string
 }
 
@@ -295,6 +299,19 @@ type SignatureReporter interface {
 	VerifySigned(ctx context.Context, bundle BundlePath, expect Expectation) (keyID string, err error)
 }
 
+// CoverageReporter is a Verifier that can say, per signature suite, what it
+// found (RFC 0078 D8): a signature verified against a trusted key, present
+// with no trusted key to check it against, absent, or of a suite this manager
+// cannot verify.
+//
+// Optional, like SignatureReporter and apart from it: the key a release
+// record names stays the one a SignatureReporter reports.
+type CoverageReporter interface {
+	// VerifyCoverage is Verify, returning what was found for each suite it
+	// checks.
+	VerifyCoverage(ctx context.Context, bundle BundlePath, expect Expectation) ([]domain.SuiteCoverage, error)
+}
+
 // ShippedKeyReader is a Verifier that can read the public key a bundle ships
 // as PublicKeyFileName, and check the bundle's signature against it.
 //
@@ -342,6 +359,32 @@ const (
 	// the signature covers it. An installation with no trusted key may
 	// trust it on first use (RFC 0052); nothing else does.
 	PublicKeyFileName = "minisign.pub"
+
+	// MaxSumsSize bounds SumsFileName and PQSumsFileName: a manager reads
+	// neither further before anything has vouched for it (RFC 0078 D1),
+	// and `release build` refuses to write a longer list, so a bundle it
+	// builds is one every manager reads. 20,000 entries, the extraction
+	// limit, fit at about 200 bytes a line.
+	MaxSumsSize = 4 << 20
+
+	// PQSumsFileName is the bundle's second manifest (RFC 0078 rows 8 and
+	// 11), in SumsFileName's format, listing every file except the four
+	// manifest and signature files. SumsFileName lists it, and with its
+	// line and PQSignatureFileName's set aside must agree with it exactly.
+	PQSumsFileName = "PQSUMS"
+
+	// PQSignatureFileName is the post-quantum signature set over
+	// PQSumsFileName's bytes.
+	PQSignatureFileName = PQSumsFileName + SignaturesExt
+
+	// SignaturesExt is the suffix of a signature set beside the file it
+	// signs (RFC 0078 §5.2).
+	SignaturesExt = ".sigs"
+
+	// ManagerSignaturesFileName is a manager release's post-quantum
+	// signature set over its SumsFileName (RFC 0078 §5.4). A product
+	// bundle's is PQSignatureFileName, over PQSUMS.
+	ManagerSignaturesFileName = SumsFileName + SignaturesExt
 )
 
 // Expectation is what a bundle must satisfy.
@@ -360,13 +403,16 @@ type Expectation struct {
 	// Required makes a missing signature an error. It comes from
 	// installation policy (require_signature), or from a vendor's
 	// --signing-key on a build machine, never from the bundle -- a bundle
-	// asserting it needs no signature would defeat the check.
+	// asserting it needs no signature would defeat the check. From an
+	// installation it means a minisign signature (RFC 0078 D3).
 	Required bool
 
 	// Authoring marks a check a vendor asked for on a build machine, where
 	// Required comes from their --signing-key rather than from an
-	// installation. It changes only the wording of a refusal: there is no
-	// require_signature there to point at.
+	// installation. There, a signature of each suite the keys name is
+	// required, and a suite they name no key of has no opinion (RFC 0078
+	// D11); otherwise it changes only the wording of a refusal, as there
+	// is no require_signature there to point at.
 	Authoring bool
 }
 

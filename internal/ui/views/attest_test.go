@@ -101,3 +101,23 @@ func TestTheLogSaysSignedAndNeverValid(t *testing.T) {
 	assert.NotContains(t, strings.ToLower(flat), "valid",
 		"the listing claimed validity, which only `attest verify` establishes")
 }
+
+// RFC 0078 §5.4: a statement with a post-quantum set beside it says so on its
+// row; one without says nothing, since in P1 every statement's would read
+// "absent".
+func TestAStatementNotesASignatureSetBesideIt(t *testing.T) {
+	verdict := func(set domain.Coverage) views.StatementVerdict {
+		return views.StatementVerdict{
+			File: "/var/lib/demo/attestations/op_01K2Z9.json", Kind: "apply", Outcome: "succeeded",
+			Signature: domain.SignatureResult{Outcome: domain.SignedByCurrentKey},
+			Signatures: []domain.SuiteCoverage{
+				{Suite: domain.SuiteMinisign, Result: domain.CoverageVerified},
+				{Suite: domain.SuiteMLDSA65, Result: set},
+			},
+		}
+	}
+	out := render(t, 120, views.Verification{Statements: []views.StatementVerdict{verdict(domain.CoverageUnverified)}})
+	assert.Contains(t, flatten(out), "mldsa65 unverified")
+	out = render(t, 120, views.Verification{Statements: []views.StatementVerdict{verdict(domain.CoverageAbsent)}})
+	assert.NotContains(t, out, "mldsa65")
+}

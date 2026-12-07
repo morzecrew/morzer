@@ -234,6 +234,16 @@ Stated here rather than discovered during an incident:
   that was never written or that somebody removed. `morzer fleet ls --expect`
   is what answers both, and without it the `signature` column says a signature
   is present rather than that it checks out.
+- Every signature that is required is a classical one. A product bundle and a
+  channel index may carry ML-DSA signatures beside minisign's
+  ([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)),
+  and a manager refuses one that does not verify against a post-quantum key it
+  trusts; but a key of that suite is trusted only if an operator adds one,
+  `--require-signature` still means a minisign signature, the manager's own
+  releases are checked against `morzer.pub` alone, and attestations, fleet
+  rows, facts, support archives and desired-state documents are signed with
+  minisign only. A forger who can break Ed25519 can still produce what those
+  accept.
 
 ## Dependency advisories with no code change
 

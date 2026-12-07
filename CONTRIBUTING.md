@@ -197,13 +197,20 @@ able to let an uncovered change through.
 
 ## Go version
 
-The floor is whatever `go.mod` declares — currently 1.26.0, driven by the
-`golang.org/x` modules, which all moved their own directive to 1.26.0 together.
-A module's `go` directive is a requirement, not a preference, so taking any
-`golang.org/x` update raises this floor whether or not the code needs it.
+The floor is whatever `go.mod` declares — currently 1.27.0, driven by
+`crypto/mldsa`, which is new in Go 1.27 and verifies the post-quantum release
+signatures (RFC 0078). A module's `go` directive is a requirement, not a
+preference, so taking any `golang.org/x` update can raise this floor whether or
+not the code needs it.
 
 CI tests that floor and `stable`. If you raise it, move all of these together,
 because the number is published in each of them: `go.mod`, the CI matrix, the
 README badge and its build line, `pages/docs/get-started/installation.md`, the
-macOS refusal in `install.sh`, and the assertion on that refusal in
-`test/installer/install_test.go`.
+kernel comment in `install.sh`, and the `golang` image pinned in
+`spikes/macos-host/run.sh`.
+
+The `golangci-lint` pin in `.github/workflows/ci.yml` moves with it when it has
+to: a release built with an older Go than the directive refuses to load the
+module at all, and one built with an older patch release can fail to read the
+newer toolchain's export data. Run the pinned release against the new floor and
+the current patch release before raising it.

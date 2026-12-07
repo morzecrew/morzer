@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"encoding/base64"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,6 +36,9 @@ func validRoster() domain.FleetRoster {
 
 func TestARosterValidatesWhatItCanCheck(t *testing.T) {
 	require.NoError(t, validRoster().Validate())
+	typed := validRoster()
+	typed.Installations[0].PublicKey = "minisign-ed25519:" + fixtureKey
+	require.NoError(t, typed.Validate(), "a minisign key written with its suite is the same key")
 
 	cases := map[string]struct {
 		roster domain.FleetRoster
@@ -129,6 +133,19 @@ func TestARosterValidatesWhatItCanCheck(t *testing.T) {
 				},
 			},
 			says: "minisign public key is 42",
+		},
+		// A schema 1 entry holds one key, and fleet rows are verified with
+		// the machine's minisign key; a key per suite is schema 2's (RFC
+		// 0078 P3), so an ML-DSA key here could only replace the key rows
+		// are checked with.
+		"an ML-DSA key in a schema 1 entry": {
+			roster: domain.FleetRoster{
+				Schema: domain.FleetRosterSchemaVersion,
+				Installations: []domain.FleetRosterEntry{
+					{Product: "demo", ID: "inst_01A", PublicKey: "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, 1952))},
+				},
+			},
+			says: "roster schema 2",
 		},
 	}
 

@@ -18,12 +18,14 @@ import (
 
 // A channel's signed index (RFC 0037 §5.2) is an artifact of its own under the
 // channel's tag plus ".index", carrying the index and its signature as two
-// layers. These are the types a hand-made one must use too; the publishing
-// guide passes them to `oras push`.
+// layers, and optionally its post-quantum signature set as a third (RFC 0078
+// D7). These are the types a hand-made one must use too; the publishing guide
+// passes them to `oras push`.
 const (
-	IndexArtifactType       = "application/vnd.morzer.channel.index.v1"
-	IndexMediaType          = "application/vnd.morzer.channel.index.v1+json"
-	IndexSignatureMediaType = "application/vnd.morzer.channel.index.v1.minisig"
+	IndexArtifactType        = "application/vnd.morzer.channel.index.v1"
+	IndexMediaType           = "application/vnd.morzer.channel.index.v1+json"
+	IndexSignatureMediaType  = "application/vnd.morzer.channel.index.v1.minisig"
+	IndexSignaturesMediaType = "application/vnd.morzer.channel.index.v1.sigs"
 )
 
 // MaxIndexLayerSize bounds each layer of an index artifact. An index is a few
@@ -69,13 +71,15 @@ func (s *Source) FetchIndex(ctx context.Context, ref ports.Ref) (ports.Published
 		return out, true, nil
 	}
 
-	var indexLayer, sigLayer *ocispec.Descriptor
+	var indexLayer, sigLayer, setsLayer *ocispec.Descriptor
 	for i, layer := range manifest.Layers {
 		switch layer.MediaType {
 		case IndexMediaType:
 			indexLayer = &manifest.Layers[i]
 		case IndexSignatureMediaType:
 			sigLayer = &manifest.Layers[i]
+		case IndexSignaturesMediaType:
+			setsLayer = &manifest.Layers[i]
 		}
 	}
 	if indexLayer == nil || sigLayer == nil {
@@ -93,7 +97,17 @@ func (s *Source) FetchIndex(ctx context.Context, ref ports.Ref) (ports.Published
 		out.Problem = problem
 		return out, true, err
 	}
-	out.Index, out.Signature = index, sig
+	// The post-quantum set is optional (RFC 0078 D7): an artifact without
+	// it is an index as it always was, and one that has it holds it to the
+	// same bound as the other two.
+	var sets []byte
+	if setsLayer != nil {
+		if sets, problem, err = readIndexLayer(ctx, repo, *setsLayer, reference); err != nil || problem != "" {
+			out.Problem = problem
+			return out, true, err
+		}
+	}
+	out.Index, out.Signature, out.Signatures = index, sig, sets
 	return out, true, nil
 }
 

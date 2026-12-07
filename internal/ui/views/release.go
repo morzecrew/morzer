@@ -42,6 +42,9 @@ type Verified struct {
 	// ShippedKeyID is the id of the key the bundle ships as minisign.pub,
 	// which its signature verified against. Absent when it ships none.
 	ShippedKeyID string `json:"shipped_key_id,omitempty"`
+
+	// Signatures is what was found for each signature suite (RFC 0078 D8).
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
 }
 
 func init() {
@@ -217,8 +220,24 @@ func verifiedDoc(d *ui.Doc, v Verified) *ui.Doc {
 	if v.ShippedKeyID != "" {
 		fields = append(fields, ui.Field{Label: "shipped key", Value: v.ShippedKeyID})
 	}
+	if len(v.Signatures) > 0 {
+		fields = append(fields, ui.Field{Label: "signatures", Value: domain.CoverageLine(v.Signatures)})
+	}
 	d.Fields(2, fields)
 	return d
+}
+
+// setNote is the post-quantum half of an artifact's coverage, for a reader
+// that prints a line per artifact: given only when a set sits beside it, since
+// in RFC 0078's P1 every other artifact's would read "absent".
+func setNote(coverage []domain.SuiteCoverage) string {
+	var present []domain.SuiteCoverage
+	for _, c := range coverage {
+		if c.Suite != domain.SuiteMinisign && c.Result != domain.CoverageAbsent {
+			present = append(present, c)
+		}
+	}
+	return domain.CoverageLine(present)
 }
 
 // Built is what `release build` and `release archive` answer.

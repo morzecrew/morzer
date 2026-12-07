@@ -139,3 +139,47 @@ func TestDownloadRefusesAReleaseWithNoArchiveForThisMachine(t *testing.T) {
 	assert.Equal(t, "release 0.13.0 publishes no archive for "+runtime.GOOS+"/"+runtime.GOARCH, domain.AsError(err).Message)
 	assert.Contains(t, domain.AsError(err).Hint, "--to")
 }
+
+// A release's post-quantum signature set is fetched beside its signature, and
+// only a 404 is a release without one (RFC 0078 D13): a rate limit or a server
+// error is never read as no signature.
+func TestDownloadFetchesTheSignatureSetWhenPublished(t *testing.T) {
+	v := domain.MustParseVersion("0.13.0")
+	sets := "/v0.13.0/" + ports.ManagerSignaturesFileName
+	feed := func(t *testing.T, status int) *github.Feed {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v0.13.0/" + ports.SumsFileName:
+				_, _ = w.Write([]byte("0000  " + ports.ManagerArchive(v) + "\n"))
+			case sets:
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte("set"))
+			default:
+				_, _ = w.Write([]byte("a file"))
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return github.At(srv.URL, srv.URL, srv.Client())
+	}
+
+	t.Run("published", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, feed(t, http.StatusOK).Download(context.Background(), v, dir))
+		got, err := os.ReadFile(filepath.Join(dir, ports.ManagerSignaturesFileName))
+		require.NoError(t, err)
+		assert.Equal(t, "set", string(got))
+	})
+	t.Run("not published", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, feed(t, http.StatusNotFound).Download(context.Background(), v, dir))
+		assert.NoFileExists(t, filepath.Join(dir, ports.ManagerSignaturesFileName))
+		assert.FileExists(t, filepath.Join(dir, ports.ManagerArchive(v)))
+	})
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusForbidden, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			err := feed(t, status).Download(context.Background(), v, t.TempDir())
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Message, ports.ManagerSignaturesFileName)
+		})
+	}
+}

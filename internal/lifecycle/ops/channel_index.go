@@ -179,11 +179,16 @@ func exportedChannelIndexes(ctx context.Context, d *Deps) domain.ChannelIndexes 
 // has expired no longer judges anything, and is the warning instead (decision
 // 3), so a vendor who stops re-signing does not block every later release.
 func judgedIndex(inst domain.Installation, rec domain.ChannelIndexRecord, now time.Time) *domain.AcceptedIndex {
-	if len(inst.Policy.SigningKeys) == 0 || rec.Accepted == nil || rec.Accepted.Expired(now) {
+	if !consultsIndex(inst.Policy) || rec.Accepted == nil || rec.Accepted.Expired(now) {
 		return nil
 	}
 	return rec.Accepted
 }
+
+// consultsIndex is a machine that checks the channel's index: one that trusts
+// a minisign key, which signs every index (decision 26, RFC 0078 D7). An
+// ML-DSA key alone checks no index, as no key does.
+func consultsIndex(p domain.Policy) bool { return domain.HasMinisignKey(p.SigningKeys) }
 
 // indexPoll is what one poll found under the channel's index tag.
 type indexPoll struct {
@@ -206,7 +211,7 @@ type indexPoll struct {
 // a registry that cannot be reached fails the poll, as a failed peek does; one
 // that refuses the read counts as having no index, and says why.
 func (d *Deps) readChannelIndex(ctx context.Context, inst domain.Installation, ref ports.Ref) (indexPoll, error) {
-	poll := indexPoll{consulted: len(inst.Policy.SigningKeys) > 0}
+	poll := indexPoll{consulted: consultsIndex(inst.Policy)}
 	reader, ok := d.Source.(ports.ChannelIndexReader)
 	if !ok {
 		return poll, nil
@@ -308,6 +313,9 @@ func (d *Deps) acceptChannelIndex(
 	}) {
 		return prev, "the update channel's index is not signed by a key this installation trusts"
 	}
+	if refused := d.refusedIndexSet(inst, published); refused != "" {
+		return prev, refused
+	}
 	idx, err := domain.ParseChannelIndex(published.Index)
 	if err != nil {
 		return prev, "the update channel's index cannot be read: " + domain.AsError(err).Message
@@ -336,12 +344,39 @@ func (d *Deps) acceptChannelIndex(
 	}
 }
 
+// refusedIndexSet is why the index's post-quantum signature set refuses it, or
+// empty (RFC 0078 D2, D7). Absent, it changes nothing. Present, it is refused
+// when malformed, or when no entry verifies against a trusted key of its
+// suite; with no trusted key of the suite the minisign signature decides.
+func (d *Deps) refusedIndexSet(inst domain.Installation, published ports.PublishedIndex) string {
+	if published.Signatures == nil {
+		return ""
+	}
+	name := domain.ChannelIndexFile + ports.SignaturesExt
+	entries, err := domain.ParseSignatureFile(name, published.Signatures, domain.PurposeChannelIndex)
+	if err != nil {
+		return "the update channel's index cannot be read: " + domain.AsError(err).Message
+	}
+	trusted, err := domain.ParseTrustedKeys(inst.Policy.SigningKeys)
+	if err != nil {
+		return "the update channel's index cannot be checked: " + domain.AsError(err).Message
+	}
+	var results []domain.KeyResult
+	if checker, ok := d.Checker.(ports.SetChecker); ok {
+		results = checker.CheckSet(published.Index, domain.PurposeChannelIndex, entries, trusted)
+	}
+	if _, err := domain.JudgeSignatureSet(name, domain.PurposeChannelIndex, entries, trusted, results, false); err != nil {
+		return "the update channel's index is refused: " + domain.AsError(err).Message
+	}
+	return ""
+}
+
 // expiryDue reports an accepted index that has expired and was not notified
 // yet, and marks it notified: each index's expiry is notified once (decision
 // 28).
 func expiryDue(inst domain.Installation, rec *domain.ChannelIndexRecord, now time.Time) bool {
 	acc := rec.Accepted
-	if len(inst.Policy.SigningKeys) == 0 || acc == nil || !acc.Expired(now) || rec.ExpiryNotified == acc.Sequence {
+	if !consultsIndex(inst.Policy) || acc == nil || !acc.Expired(now) || rec.ExpiryNotified == acc.Sequence {
 		return false
 	}
 	rec.ExpiryNotified = acc.Sequence
@@ -508,7 +543,7 @@ func (d *Deps) refuseHeldForIndex(ctx context.Context, staged domain.Release, ch
 // (decision 3), and so does an index that names another release: the tag
 // still serves something the vendor no longer says it points at.
 func (d *Deps) heldForIndex(inst domain.Installation, candidate domain.UpdateCandidate) string {
-	if len(inst.Policy.SigningKeys) == 0 {
+	if !consultsIndex(inst.Policy) {
 		return ""
 	}
 	records, err := d.channelIndexRecords()

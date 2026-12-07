@@ -2,10 +2,8 @@ package domain
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
-	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
@@ -731,13 +729,13 @@ func ParseDesiredStateKey(prefix, key string) (serial int64, sig bool, ok bool) 
 
 // MinisignKeyID is the id of a minisign public key as minisign prints it: the
 // eight id bytes read as a little-endian integer, in uppercase hex. Empty when
-// key is not one.
+// key is not an Ed25519 minisign key, an ML-DSA key included.
 func MinisignKeyID(key string) string {
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(key))
-	if err != nil || len(raw) != 42 || raw[0] != 'E' || raw[1] != 'd' {
+	k, err := ParsePublicKey(key)
+	if err != nil || k.Suite != SuiteMinisign || k.Bytes[0] != 'E' || k.Bytes[1] != 'd' {
 		return ""
 	}
-	return fmt.Sprintf("%016X", binary.LittleEndian.Uint64(raw[2:10]))
+	return k.ID()
 }
 
 // FactsLimit bounds a facts task's output (RFC 0057 §5.10).

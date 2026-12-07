@@ -120,6 +120,18 @@ func (s FleetSignature) Finding() bool {
 	}
 }
 
+// coverage is the verdict as RFC 0078's coverage: only a roster verifies, and
+// a signature nothing checked is present and unverified.
+func (s FleetSignature) coverage() domain.Coverage {
+	switch s {
+	case FleetVerified:
+		return domain.CoverageVerified
+	case FleetUnsigned, FleetMissingSignature, "":
+		return domain.CoverageAbsent
+	}
+	return domain.CoverageUnverified
+}
+
 // FleetListOptions selects the target, the staleness threshold and the roster.
 type FleetListOptions struct {
 	TargetOptions
@@ -235,6 +247,11 @@ type FleetRowStatus struct {
 	// Signature is what the reader established. Empty on an absent row,
 	// which has no signature because it has no row.
 	Signature FleetSignature `json:"signature"`
+
+	// Signatures is what was found for each signature suite (RFC 0078
+	// §5.4): minisign as Signature says, and whether a post-quantum set
+	// sits beside the row, which nothing can verify before P3.
+	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
 
 	// Expected says the roster names this installation.
 	//
@@ -485,7 +502,7 @@ func (d *Deps) fleetRowsOn(
 	// row, it made every fleet that publishes facts report a problem.
 	keys := make([]string, 0, len(listed))
 	for _, key := range listed {
-		if strings.HasPrefix(key, domain.FleetPrefix+"/") && !domain.IsFactsKey(key) {
+		if strings.HasPrefix(key, domain.FleetPrefix+"/") && !domain.IsFactsKey(strings.TrimSuffix(key, ports.SignaturesExt)) {
 			keys = append(keys, key)
 		}
 	}
@@ -511,13 +528,19 @@ func (d *Deps) fleetRowsOn(
 	var fetched int
 
 	for _, key := range keys {
-		if strings.HasSuffix(key, fleetSigExt) {
+		// A post-quantum set beside a row is the row's, as its
+		// .minisig is (RFC 0078 §5.2).
+		ext := fleetSigExt
+		if strings.HasSuffix(key, ports.SignaturesExt) {
+			ext = ports.SignaturesExt
+		}
+		if strings.HasSuffix(key, ext) {
 			// A signature whose row is there is accounted for by
 			// that row. One whose row is *not* there is a finding
 			// worth a line: a publisher that wrote the signature
 			// and not the document, or a document somebody removed
 			// and a signature they did not.
-			if !present[strings.TrimSuffix(key, fleetSigExt)] {
+			if !present[strings.TrimSuffix(key, ext)] {
 				out = append(out, FleetRowStatus{
 					Target: target.String(), Key: domain.BoundedText(key),
 					Problem: "a signature with no row beside it",
@@ -643,6 +666,10 @@ func (d *Deps) fleetRowAt(
 		// Present, and nothing more is claimed yet. See FleetSignature.
 		status.Signature = FleetSigned
 	}
+	// From the listing, so a row whose fetch fails still says what lies
+	// beside it; set again once the signature is judged.
+	setPresent := present[key+ports.SignaturesExt]
+	status.Signatures = domain.SiblingCoverage(domain.PurposeFleet, status.Signature.coverage(), setPresent)
 
 	body, err := d.Objects.GetObject(ctx, target, key)
 	if err != nil {
@@ -666,8 +693,11 @@ func (d *Deps) fleetRowAt(
 		status.Signature = verdict
 		if verdict.Finding() {
 			status.Problem = why
-			return status
 		}
+	}
+	status.Signatures = domain.SiblingCoverage(domain.PurposeFleet, status.Signature.coverage(), setPresent)
+	if status.Problem != "" {
+		return status
 	}
 
 	var row domain.FleetRow

@@ -40,6 +40,14 @@ The signature is detached and covers the bytes as published, so checking one is
 `minisign -Vm status.json -P <key>` — the same gesture as an
 [attestation](attestations.md), not a second thing to learn.
 
+A `status.json.sigs` beside a row is a post-quantum signature file, which
+nothing writes yet. `fleet ls` treats it as the row's own, as it does the
+`.minisig`, reports one with no row beside it as a problem, and notes one
+beside a row in the `signature` column as `mldsa65 unverified`, since no key
+could check it yet. `--json` carries each row's `signatures`, a list of
+`suite` and `result`. The same file beside `facts.age` is the facts', not a
+row.
+
 `morzer init` installs a timer for this on any machine that has a backup
 target — see [Publishing on a schedule](#publishing-on-a-schedule). Running it
 by hand is safe at any time and safe to repeat.
@@ -328,7 +336,7 @@ installations:
 | `schema` | the roster's own version, stated rather than inferred |
 | `product` | which product this installation runs |
 | `id` | its installation id — the one in the key it publishes at. `inst_` and a ULID; an installation created by an older morzer keeps the `op_` id it was given |
-| `key` | the minisign public key it signs with — the single base64 line, not the whole `.pub` file; optional, see below |
+| `key` | the minisign public key it signs with — the single base64 line, not the whole `.pub` file, or the same line after `minisign-ed25519:`; optional, see below. A post-quantum key is refused here: a roster of this schema holds one key per machine |
 
 Keep it in version control beside whatever else describes the fleet. It is the
 anchor for every verdict the reader prints, so it wants reviewing when a machine

@@ -192,3 +192,28 @@ func TestCheckCommentReturnsOnlyAVerifiedComment(t *testing.T) {
 	_, ok = checker.CheckComment(data, sig.Encoded, otherKey.Line)
 	assert.False(t, ok, "a signature was accepted against another key")
 }
+
+// A minisign key is one key however it is written (RFC 0078 D3): with its
+// suite named it checks what the bare line checks, and a key of another suite
+// checks nothing, whichever reader holds it.
+func TestTheCheckerReadsATypedMinisignKey(t *testing.T) {
+	ctx := context.Background()
+	signer := New(filepath.Join(t.TempDir(), "machine.key"), "machine")
+	key, err := signer.EnsureKey(ctx)
+	require.NoError(t, err)
+	data := []byte("a statement")
+	sig, err := signer.Sign(ctx, data, "a comment")
+	require.NoError(t, err)
+
+	checker := NewChecker()
+	typed := "minisign-ed25519:" + key.Line
+	assert.True(t, checker.Check(data, sig.Encoded, typed), "a typed minisign key checked nothing")
+	comment, ok := checker.CheckComment(data, sig.Encoded, typed)
+	assert.True(t, ok)
+	assert.Equal(t, "a comment", comment)
+
+	pk := "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, domain.MLDSA65PublicKeySize))
+	assert.False(t, checker.Check(data, sig.Encoded, pk))
+	_, ok = checker.CheckComment(data, sig.Encoded, pk)
+	assert.False(t, ok)
+}

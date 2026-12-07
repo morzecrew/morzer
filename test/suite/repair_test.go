@@ -734,3 +734,25 @@ func TestARepairWithABundleWithoutTheInstallationsRuntimeLeavesTheInstalledRelea
 	require.NoError(t, err)
 	assert.Equal(t, "compose", inst.RuntimeName(), "a repair carries the runtime")
 }
+
+// A repair that saw an installation and then waited for the lock is asked
+// about its keys again once it holds it: an installation removed meanwhile
+// leaves a repair that creates one, and ML-DSA keys alone could satisfy no
+// required signature, so it is refused before the signing key exists.
+func TestARepairWhoseInstallationIsRemovedWhileItWaitsChecksItsKeysAgain(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	_, pk := pqKeypair(t, 7)
+	moved := whileWaiting(h, func() {
+		require.NoError(t, os.Remove(h.Paths.InstallationState()))
+	})
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, SigningKeys: []string{pk}, NoRecoveryKey: true,
+	})
+	require.True(t, *moved, "nothing raced the repair: %v", err)
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err), err.Error())
+	assert.Contains(t, err.Error(), "names no minisign key")
+	assert.NoFileExists(t, h.Paths.SigningKeyFile(), "the refused repair created a signing key")
+}

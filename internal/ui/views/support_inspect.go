@@ -59,6 +59,9 @@ func inspectSupportDoc(d *ui.Doc, r ops.SupportInspectReport) *ui.Doc {
 
 	d.Blank()
 	inspectSignature(d, r.Signature)
+	if len(r.Signatures) > 0 {
+		d.Fields(2, []ui.Field{{Label: "signatures", Value: domain.CoverageLine(r.Signatures)}})
+	}
 	return d
 }
 

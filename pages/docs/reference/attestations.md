@@ -173,7 +173,14 @@ outcomes, and the third is the one worth understanding:
 
 A signature that is there and cannot be read is none of these: one larger than
 64 KiB is refused without being read, and the statement is reported unreadable,
-which is a problem.
+which is a problem. So is a statement larger than 1 MiB.
+
+`--json` also carries each statement's `signatures`, what was found for each
+signature suite: `minisign-ed25519` as the outcome above, and `mldsa65`
+`unverified` when a post-quantum signature file `<statement>.sigs` sits beside
+the statement, `absent` when none does. Nothing writes one yet and no key could
+check it, so it is noted from the directory and never read, and the row says
+`mldsa65 unverified` only beside a statement that has one.
 
 A predecessor match is reported as passing, because a rebuilt or rotated machine
 is a normal history rather than a fault. What it establishes is that the bytes

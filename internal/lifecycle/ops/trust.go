@@ -45,7 +45,7 @@ func TrustList(ctx context.Context, d *Deps) (TrustReport, error) {
 // takes no lock for a plan, so a plan reaches the same check a real run does
 // rather than a copy of it made before the lock.
 func TrustAdd(ctx context.Context, d *Deps, opts Options, key string) (Result, error) {
-	key = strings.TrimSpace(key)
+	key = canonicalKey(key)
 	if err := d.checkSigningKeys([]string{key}); err != nil {
 		return Result{}, err
 	}
@@ -70,11 +70,11 @@ func TrustAdd(ctx context.Context, d *Deps, opts Options, key string) (Result, e
 	case err != nil:
 		return Result{}, err
 	case !added:
-		return Result{Summary: "release signatures by " + key + " are already trusted"}, nil
+		return Result{Summary: "release signatures by " + keyLabel(key) + " are already trusted"}, nil
 	case opts.DryRun:
-		return Result{Summary: "would trust release signatures by " + key}, nil
+		return Result{Summary: "would trust release signatures by " + keyLabel(key)}, nil
 	}
-	return Result{Summary: "release signatures by " + key + " are now trusted"}, nil
+	return Result{Summary: "release signatures by " + keyLabel(key) + " are now trusted"}, nil
 }
 
 // TrustRemove stops trusting release signatures made with key.
@@ -83,7 +83,7 @@ func TrustAdd(ctx context.Context, d *Deps, opts Options, key string) (Result, e
 // satisfy: a machine requiring a signature with no key to check one against
 // refuses every release, and unattended updates require exactly that policy.
 func TrustRemove(ctx context.Context, d *Deps, opts Options, key string) (Result, error) {
-	key = strings.TrimSpace(key)
+	key = canonicalKey(key)
 	err := d.withLock(ctx, d.newOpID(), domain.OpTypeConfig, opts, func(ctx context.Context) error {
 		current, err := d.loadInstallation(ctx)
 		if err != nil {
@@ -100,9 +100,9 @@ func TrustRemove(ctx context.Context, d *Deps, opts Options, key string) (Result
 	case err != nil:
 		return Result{}, err
 	case opts.DryRun:
-		return Result{Summary: "would stop trusting release signatures by " + key}, nil
+		return Result{Summary: "would stop trusting release signatures by " + keyLabel(key)}, nil
 	}
-	return Result{Summary: "release signatures by " + key + " are no longer trusted"}, nil
+	return Result{Summary: "release signatures by " + keyLabel(key) + " are no longer trusted"}, nil
 }
 
 // untrust returns the keys that remain once key is removed, or why it cannot be.
@@ -116,24 +116,57 @@ func untrust(inst domain.Installation, key string) ([]string, error) {
 		return nil, e.WithHint("the trusted keys are: %s", strings.Join(trusted, ", "))
 	}
 	remaining := slices.DeleteFunc(slices.Clone(trusted), sameKey(key))
-	if len(remaining) == 0 && inst.Policy.RequireSignature {
+	if inst.Policy.RequireSignature && !domain.HasMinisignKey(remaining) {
 		hint := "trust the replacement first with `morzer release trust add <key>`"
 		if inst.Update.AutoApply {
 			hint += "; update.auto_apply needs a required signature too"
 		}
+		// A required signature is a minisign one until RFC 0078's P4:
+		// an ML-DSA key left behind could satisfy none (D3).
+		only := "the only trusted key"
+		if len(remaining) > 0 {
+			only = "the only trusted minisign key"
+		}
 		return nil, domain.ValidationError(nil,
-			"%s is the only trusted key, and this installation requires a signature, "+
-				"so no release could be installed without it", key).WithHint("%s", hint)
+			"%s is %s, and this installation requires a signature, "+
+				"so no release could be installed without it", keyLabel(key), only).WithHint("%s", hint)
 	}
 	return remaining, nil
 }
 
-// sameKey matches a stored key as the verifier reads it, trimmed. `init` kept
-// keys as typed until it trimmed them, so an installation can hold one with the
-// whitespace it was typed with, and an exact match would neither find it to
-// remove nor notice that adding it again adds nothing.
+// sameKey matches a stored key as the verifier reads it: trimmed, and one key
+// whichever way it is written, so a minisign key given with its suite matches
+// the bare line stored. `init` kept keys as typed until it trimmed them, so an
+// installation can hold one with the whitespace it was typed with, and an
+// exact match would neither find it to remove nor notice that adding it again
+// adds nothing.
 func sameKey(key string) func(string) bool {
-	return func(stored string) bool { return strings.TrimSpace(stored) == key }
+	want, err := domain.ParsePublicKey(key)
+	return func(stored string) bool {
+		if got, gotErr := domain.ParsePublicKey(stored); err == nil && gotErr == nil {
+			return got.Equal(want)
+		}
+		return strings.TrimSpace(stored) == strings.TrimSpace(key)
+	}
+}
+
+// canonicalKey is a key as it is stored: trimmed, and in its canonical text
+// when it parses, which writes a minisign key bare so a manager from before
+// typed keys reads every line it could before (RFC 0078 D3).
+func canonicalKey(key string) string {
+	if parsed, err := domain.ParsePublicKey(key); err == nil {
+		return parsed.String()
+	}
+	return strings.TrimSpace(key)
+}
+
+// keyLabel names a key in a message: a minisign key by its line, as always,
+// and any other by its suite and id rather than kilobytes of base64.
+func keyLabel(key string) string {
+	if parsed, err := domain.ParsePublicKey(key); err == nil && parsed.Suite != domain.SuiteMinisign {
+		return string(parsed.Suite) + " key " + parsed.ID()
+	}
+	return key
 }
 
 // checkSigningKeys asks the verifier whether each key is one it could check a

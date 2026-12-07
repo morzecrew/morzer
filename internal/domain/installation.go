@@ -841,8 +841,10 @@ type Policy struct {
 	// there to pass one; setting it is a journalled downgrade.
 	AllowUnencryptedDisk bool `yaml:"allow_unencrypted_disk,omitempty" json:"allow_unencrypted_disk,omitempty"`
 
-	// SigningKeys are the minisign public keys a bundle's signature must
-	// verify against.
+	// SigningKeys are the public keys a bundle's signatures must verify
+	// against: a bare line is a minisign key, and `<suite>:<base64>` a key
+	// of that suite (RFC 0078 row 17). Each suite is checked over its own
+	// keys, and require_signature means a minisign one.
 	//
 	// They live with the installation rather than with the release for the
 	// obvious reason: a bundle naming the key that may sign it would be a
@@ -1460,8 +1462,8 @@ func (i Installation) Validate() error {
 		// A release moved from elsewhere is only one a pinned key signed,
 		// fetched from the channel the operator consented to contact
 		// (RFC 0068 decision 4).
-		if !i.Policy.RequireSignature || len(i.Policy.SigningKeys) == 0 {
-			v.add("sync.allow_release", "needs policy.require_signature with a signing key")
+		if !i.Policy.RequireSignature || !HasMinisignKey(i.Policy.SigningKeys) {
+			v.add("sync.allow_release", "needs policy.require_signature with a minisign signing key")
 		}
 		if i.Update.Channel == "" || !i.Update.Check {
 			v.add("sync.allow_release", "needs update.channel and update.check, which staging a release contacts")
@@ -1524,9 +1526,15 @@ func (i Installation) Validate() error {
 	// where it would be enforced. Requiring a signature with no key to check
 	// it against would fail every operation with a message about bundles,
 	// when the problem is one line of installation.yaml.
-	if i.Policy.RequireSignature && len(i.Policy.SigningKeys) == 0 {
+	switch {
+	case i.Policy.RequireSignature && len(i.Policy.SigningKeys) == 0:
 		v.add("policy.require_signature",
 			"is set but policy.signing_keys is empty, so no bundle could ever satisfy it")
+	case i.Policy.RequireSignature && !HasMinisignKey(i.Policy.SigningKeys):
+		// A required signature is a minisign one until RFC 0078's P4: a
+		// post-quantum signature is checked beside it, never instead.
+		v.add("policy.require_signature",
+			"is set but policy.signing_keys holds no minisign key, and a required signature is a minisign one")
 	}
 	for n, key := range i.Policy.SigningKeys {
 		if strings.TrimSpace(key) == "" {
