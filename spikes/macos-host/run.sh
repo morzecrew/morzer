@@ -21,7 +21,7 @@ report=$here/report.txt
 image=busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
 # go.mod's version, pinned, so the darwin binary is cross-compiled on Linux the
 # way goreleaser builds a release.
-golang=golang:1.26.0@sha256:fb612b7831d53a89cbc0aaa7855b69ad7b0caf603715860cf538df854d047b84
+golang=golang:1.27.0@sha256:4013ae0f9e7994f8535c58c811f8f863fbed38b72e0d51e6592156f758d66146
 label=dev.morzer.spike
 daemons=/Library/LaunchDaemons
 # launchd starts a daemon with this PATH, and a manager under it sees no other.

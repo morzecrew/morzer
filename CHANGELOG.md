@@ -54,6 +54,9 @@ whose authority reads 7 does not write.
 
 ### Changed
 
+- Building from source needs Go 1.27 or newer, for the standard library's
+  ML-DSA, which verifies post-quantum release signatures.
+
 - `release verify --render-check` renders each template once for every
   runtime, platform and architecture a manager runs the release on, with the
   profiles that runtime deploys there. It skips `darwin/amd64` and `quadlet` on
