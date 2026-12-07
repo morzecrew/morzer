@@ -86,20 +86,26 @@ func newReleasePackCommand(app *App) *cobra.Command {
 			// then fails `release verify` until a later pack
 			// completes, which is the reviewable guarantee -- `pack`
 			// writes in place, so "a partially packed bundle cannot
-			// exist" is a promise it could not keep.
-			if err := release.WriteSums(dir); err != nil {
+			// exist" is a promise it could not keep. A refusal after the
+			// list is written puts back the one it found, so that
+			// promise holds there too.
+			putBack, err := putBackOnRefusal(dir, ports.SumsFileName)
+			if err != nil {
 				return err
+			}
+			if err := release.WriteSums(dir); err != nil {
+				return putBack(err)
 			}
 			rel, err := release.Load(dir)
 			if err != nil {
-				return err
+				return putBack(err)
 			}
 			// The same checks `verify` runs, not merely a load: a
 			// mismatch belongs on the vendor's machine rather than
 			// the customer's, and this is the command that has just
 			// rewritten the tree the checksum list describes.
 			if err := checkBundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err); err != nil {
-				return err
+				return putBack(err)
 			}
 
 			if app.json != nil {

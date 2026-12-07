@@ -865,3 +865,55 @@ func TestRetentionFallsBackThroughThePolicyNotPastIt(t *testing.T) {
 
 	r.Run("release", "list").ExitCode(0).OutputContains("1.5.0")
 }
+
+// A build the integrity check refuses has already stamped the version and
+// written SHA256SUMS. Left behind, they make the tree look built: the list
+// covers every file, and minisign signs it without complaint (#619). So a
+// refused build puts back what it found, a checksum list it found included.
+func TestARefusedBuildLeavesTheTreeAsItFoundIt(t *testing.T) {
+	read := func(t *testing.T, path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		return data
+	}
+	breakTemplate := func(t *testing.T, r *clitest.Runner) {
+		t.Helper()
+		// Load passes over it; the integrity check after the writes does not.
+		require.NoError(t, os.WriteFile(
+			filepath.Join(r.Bundle, "templates", "application.yaml.tmpl"),
+			[]byte("server:\n  url: {{ .Installation.URL\n"), 0o600))
+	}
+
+	t.Run("with no checksum list before", func(t *testing.T) {
+		r := clitest.New(t)
+		sums := filepath.Join(r.Bundle, "SHA256SUMS")
+		if err := os.Remove(sums); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		manifest := read(t, filepath.Join(r.Bundle, "manifest.yaml"))
+		version := read(t, filepath.Join(r.Bundle, "VERSION"))
+		breakTemplate(t, r)
+
+		r.Run("release", "build", r.Bundle, "--version", "9.9.9").Failed().
+			OutputContains("does not parse")
+
+		assert.NoFileExists(t, sums, "a refused build left a checksum list")
+		assert.Equal(t, string(manifest), string(read(t, filepath.Join(r.Bundle, "manifest.yaml"))),
+			"a refused build left the version it stamped")
+		assert.Equal(t, string(version), string(read(t, filepath.Join(r.Bundle, "VERSION"))))
+	})
+
+	t.Run("with a checksum list before", func(t *testing.T) {
+		r := clitest.New(t)
+		r.Run("release", "build", r.Bundle).ExitCode(0)
+		sums := filepath.Join(r.Bundle, "SHA256SUMS")
+		before := read(t, sums)
+		breakTemplate(t, r)
+
+		r.Run("release", "build", r.Bundle).Failed().OutputContains("does not parse")
+
+		assert.Equal(t, string(before), string(read(t, sums)),
+			"a refused build left a checksum list over the refused tree")
+	})
+}

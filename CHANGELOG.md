@@ -76,6 +76,12 @@ whose authority reads 7 does not write.
 
 ### Fixed
 
+- A `release build` or `release pack` refused by the checks after it writes
+  `SHA256SUMS` puts the tree back as it found it: the checksum list it found,
+  or none, and with `--version` the manifest and `VERSION` it found. The tree
+  used to keep the new list and the stamped version, so it looked built and
+  `minisign` signed it without complaint. (#619)
+  
 - `fleet ls` and `state ls` no longer report a machine's facts as a row that
   could not be read. The facts and their signature sit beside the row, and
   every fleet with a machine that publishes facts reported a problem for each

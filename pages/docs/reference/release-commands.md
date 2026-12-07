@@ -294,7 +294,9 @@ On a partial write: `pack` writes in place, so a failure on the fourth image
 leaves the first three copied. Blobs are content-addressed, so what that leaves
 is *orphans* rather than corruption — and because the checksum list is
 regenerated only after every image succeeds, the tree fails `release verify`
-until a later pack finishes. Staging the whole layout to make a stronger promise
+until a later pack finishes. A pack refused by the checks that follow the
+checksum list puts back the `SHA256SUMS` it found, or removes the one it wrote,
+so the same holds there. Staging the whole layout to make a stronger promise
 would double the disk for a multi-gigabyte bundle.
 
 ### Platform selection
@@ -339,7 +341,10 @@ guessed at.
 
 Writes **in place** — the bundle directory is modified. Copying a tree whose
 `images/` layout may be tens of gigabytes to protect a checksum file is a poor
-trade, so there is no `--out`.
+trade, so there is no `--out`. A build refused by the checks that follow the
+checksum list puts back the `SHA256SUMS`, `manifest.yaml` and `VERSION` it
+found, and removes a `SHA256SUMS` that was not there, so a refused tree never
+looks built.
 
 The manifest is validated *before* anything is written. A checksum list over a
 broken tree is evidence that the tree is exactly as broken as it is, signed and
