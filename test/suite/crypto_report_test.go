@@ -220,6 +220,27 @@ func TestTheCryptoReportSaysWhenNoReleaseIsInstalled(t *testing.T) {
 
 	check := doctorCheck(t, h, "crypto.release")
 	assert.Contains(t, check.Message, "; verified unknown (no release is installed)")
+
+	h.Deps.State = unreadableRelease{h.Deps.State}
+	check = doctorCheck(t, h, "crypto.release")
+	assert.Contains(t, check.Message, "; verified unknown (cannot read the release record)")
+}
+
+// unreadableRelease is a state store whose release record cannot be read.
+type unreadableRelease struct{ ports.StateStore }
+
+func (unreadableRelease) CurrentRelease(context.Context) (domain.ReleaseRecord, error) {
+	return domain.ReleaseRecord{}, errors.New("unreadable")
+}
+
+func TestTheCryptoReportSaysWhenThereAreNoRecipients(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.Deps.Secrets = headerStore{h.Secrets, nil}
+
+	check := doctorCheck(t, h, "crypto.secrets")
+	assert.Equal(t, events.CheckOK, check.Status, check.Message)
+	assert.Contains(t, check.Message, "; found none; ")
 }
 
 // The keys a self-update verifies against are the unpacker's, roots included.
