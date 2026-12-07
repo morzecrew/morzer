@@ -68,10 +68,6 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   files yet, a required signature is still a minisign one, and a missing set
   changes nothing.
 
-### Changed
-
-- Building from source needs Go 1.27 or newer, for the standard library's
-  ML-DSA, which verifies post-quantum release signatures.
 - **Hybrid post-quantum age keys are read wherever an age key is.** A
   recipient, a fleet row's `age_recipient` and the machine identity may be
   age's `age1pq1…` key as well as an X25519 `age1…`. This release mints none:
@@ -89,6 +85,9 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   warns below sops 3.13.3, the version hybrid keys are tested with.
 
 ### Changed
+
+- Building from source needs Go 1.27 or newer, for the standard library's
+  ML-DSA, which verifies post-quantum release signatures.
 
 - `installation import` judges the keys an export names, in its recipient list
   and its secret state's header, before it creates anything. A hybrid export
@@ -124,16 +123,14 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 - A private age key given where a recipient belongs, to `config set
   sync.recipient`, as `init`'s recovery recipient or as a recipient of `state
   publish`, is refused with "that is an age private key, not a recipient",
-  and the error quotes none of it. It used to repeat the whole key to the
-  terminal and to any log that kept the error.
-  
+  and the error quotes none of it. That holds for a key pasted with the rest
+  of its file, or still inside the quotes it was copied from. It used to repeat
+  the whole key to the terminal and to any log that kept the error.
+
 - A bundle's `SHA256SUMS` is read no further than 4 MiB before anything has
   vouched for it, and `release build` refuses to write a longer one. `attest
   verify` reads a statement no further than 1 MiB: `--path` reads whatever
   directory an auditor was handed. Either was read whole before.
-  and the error quotes none of it. That holds for a key pasted with the rest
-  of its file, or still inside the quotes it was copied from. It used to repeat
-  the whole key to the terminal and to any log that kept the error.
 
 ### Fixed
 
@@ -142,7 +139,7 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   or none, and with `--version` the manifest and `VERSION` it found. The tree
   used to keep the new list and the stamped version, so it looked built and
   `minisign` signed it without complaint. (#619)
-  
+
 - `fleet ls` and `state ls` no longer report a machine's facts as a row that
   could not be read. The facts and their signature sit beside the row, and
   every fleet with a machine that publishes facts reported a problem for each
