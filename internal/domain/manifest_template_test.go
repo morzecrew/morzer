@@ -186,20 +186,30 @@ func TestDerivedValueCallsReadsEveryTreeAndOnlyCalls(t *testing.T) {
 // by the field's name at any dot, so one read after `with`, through a
 // variable or inside a define is found as surely as a plain chain.
 func TestPlatformValueFieldsFindsAFieldAtAnyDot(t *testing.T) {
-	for body, want := range map[string][]string{
-		`{{ .Host.Platform }}`:                                                    {".Host"},
-		`{{ .Installation.Runtime }}`:                                             {".Installation.Runtime"},
-		`{{ with .Installation }}{{ .Runtime }}{{ end }}`:                         {".Installation.Runtime"},
-		`{{ $i := .Installation }}{{ $i.Runtime }}`:                               {".Installation.Runtime"},
-		`{{ define "x" }}{{ .Runtime }}{{ end }}{{ template "x" .Installation }}`: {".Installation.Runtime"},
-		`{{ block "x" .Installation }}{{ .Runtime }}{{ end }}`:                    {".Installation.Runtime"},
-		`{{ (.Installation).Runtime }}`:                                           {".Installation.Runtime"},
-		`{{ range .Domains }}{{ $.Host.Architecture }}{{ end }}`:                  {".Host"},
-		`{{ if eq .Host.Platform "darwin" }}{{ .Installation.Runtime }}{{ end }}`: {".Host", ".Installation.Runtime"},
-		// A variable named Host is not the field, nor is text.
-		`{{ $Host := 1 }}{{ $Host }} Host .Runtime`: nil,
-		`{{ .Paths.Data }}`:                         nil,
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"a plain chain", `{{ .Host.Platform }}`, []string{".Host"}},
+		{"the runtime", `{{ .Installation.Runtime }}`, []string{".Installation.Runtime"}},
+		{"after with", `{{ with .Installation }}{{ .Runtime }}{{ end }}`, []string{".Installation.Runtime"}},
+		{"through a variable", `{{ $i := .Installation }}{{ $i.Runtime }}`, []string{".Installation.Runtime"}},
+		{
+			"inside a define", `{{ define "x" }}{{ .Runtime }}{{ end }}{{ template "x" .Installation }}`,
+			[]string{".Installation.Runtime"},
+		},
+		{"inside a block", `{{ block "x" .Installation }}{{ .Runtime }}{{ end }}`, []string{".Installation.Runtime"}},
+		{"in parentheses", `{{ (.Installation).Runtime }}`, []string{".Installation.Runtime"}},
+		{"from the root in a range", `{{ range .Domains }}{{ $.Host.Architecture }}{{ end }}`, []string{".Host"}},
+		{
+			"both in one template", `{{ if eq .Host.Platform "darwin" }}{{ .Installation.Runtime }}{{ end }}`,
+			[]string{".Host", ".Installation.Runtime"},
+		},
+		{"a variable named Host is not the field, nor is text", `{{ $Host := 1 }}{{ $Host }} Host .Runtime`, nil},
+		{"another field", `{{ .Paths.Data }}`, nil},
 	} {
-		assert.Equal(t, want, domain.PlatformValueFields("t.tmpl", []byte(body)), body)
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, domain.PlatformValueFields("t.tmpl", []byte(tc.body)))
+		})
 	}
 }
