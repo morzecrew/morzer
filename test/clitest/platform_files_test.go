@@ -50,6 +50,27 @@ func TestVerifyJudgesTheFilesOfEachPlatform(t *testing.T) {
 	editBundle(t, r, "manifest.yaml", "{file: compose/compose.linux.yaml, platforms: [linux]}", "compose/compose.linux.yaml")
 	r.Run("release", "verify", r.Bundle).Failed().
 		OutputContains("- DEMO_PARAM_TUN is interpolated", "- DEMO_PARAM_BOTH is interpolated")
+
+	// A profile's file restricted to a platform is left out of the others'
+	// sets as a runtime's is, and every profile is joined within each.
+	editBundle(t, r, "manifest.yaml", "      - compose/compose.linux.yaml\n", "")
+	editBundle(t, r, "manifest.yaml", "embedded: [compose/compose.embedded.yaml]",
+		"embedded: [compose/compose.embedded.yaml, {file: compose/compose.linux.yaml, platforms: [linux]}]")
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains("- linux: DEMO_PARAM_TUN is interpolated").
+		NoOutputContains("darwin: DEMO_PARAM_TUN")
+}
+
+// A runtime the table rules out everywhere the release runs is judged there, as
+// it was before a file could name its platforms (logs/rfc-0080.md, a runtime
+// ruled out everywhere).
+func TestVerifyStillJudgesARuntimeRuledOutEverywhere(t *testing.T) {
+	r := onBothPlatforms(t)
+	editBundle(t, r, "manifest.yaml", "  platforms: [linux, darwin]\n", "  platforms: [darwin]\n")
+	editBundle(t, r, "quadlet/demo-app.container", "Image=${DEMO_IMAGE_APP}\n",
+		"Image=${DEMO_IMAGE_APP}\nEnvironment=X=${DEMO_PARAM_NOPE}\n")
+	r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains("- quadlet: DEMO_PARAM_NOPE is interpolated")
 }
 
 // Quadlet runs on Linux alone, so a Quadlet file restricted to Linux leaves no
