@@ -131,9 +131,6 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   reads it. It names the two causes, a hybrid machine key or one its secret
   store could not read, and `morzer doctor` on that machine.
 
-- `config set sync.recipient` refusing a value that is not an age recipient
-  says why, as the secret store's check does, and no longer repeats the value.
-
 
 ## [0.23.0] - 2026-12-06
 
