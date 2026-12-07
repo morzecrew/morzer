@@ -136,3 +136,23 @@ A root user on the same machine. Anyone with root can read the age identity and
 every rendered secret, and nothing here changes that. The model protects secrets
 at rest, in transit, in logs and in backups — not from someone who already owns
 the machine.
+
+A quantum computer, for now. No purpose can yet be held to post-quantum keys,
+so each is as strong as the classical keys it uses:
+
+- **The secret state, backups, support bundles and desired-state documents**
+  are X25519 unless every recipient is hybrid, and no release makes a hybrid
+  key yet. A copy recorded today could be opened by a quantum computer later,
+  and re-encrypting afterwards does not undo a copy already taken.
+- **A release and the channel index** need a minisign signature. An ML-DSA
+  signature beside it is checked when the installation trusts a key of its
+  suite, but none is required.
+- **A self-update** is checked against the minisign key built into the binary.
+  No ML-DSA key ships with it yet.
+- **What this machine signs**, its attestations, fleet row and facts, carries a
+  minisign signature alone.
+- **A document this machine follows** is checked against the authority's
+  minisign key alone.
+
+`doctor`'s [`crypto` checks](../reference/commands.md#what-protects-what) say
+which keys protect each purpose on this machine.
