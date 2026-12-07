@@ -493,6 +493,34 @@ func signSumsAsIs(t *testing.T, dir string, sk gominisign.PrivateKey) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ports.SignatureFileName), encoded, 0o644))
 }
 
+// floodFIFO replaces path with a FIFO whose writer offers 16 MiB of fill and
+// sends how much the reader took before it stopped reading.
+func floodFIFO(t *testing.T, path string, fill byte) <-chan int {
+	t.Helper()
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, syscall.Mkfifo(path, 0o644))
+	written := make(chan int, 1)
+	go func() {
+		w, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			written <- -1
+			return
+		}
+		defer func() { _ = w.Close() }()
+		chunk := bytes.Repeat([]byte{fill}, 4096)
+		n := 0
+		for n < 16<<20 {
+			k, err := w.Write(chunk)
+			n += k
+			if err != nil {
+				break
+			}
+		}
+		written <- n
+	}()
+	return written
+}
+
 // Refused without being read whole: a FIFO offering more than the bound, whose
 // writer counts what the reader took.
 func TestTheManifestsAreReadNoFurtherThanTheBound(t *testing.T) {
@@ -500,27 +528,7 @@ func TestTheManifestsAreReadNoFurtherThanTheBound(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir, mk, pk := dualSignedBundle(t)
 			path := filepath.Join(dir, name)
-			require.NoError(t, os.Remove(path))
-			require.NoError(t, syscall.Mkfifo(path, 0o644))
-			written := make(chan int, 1)
-			go func() {
-				w, err := os.OpenFile(path, os.O_WRONLY, 0)
-				if err != nil {
-					written <- -1
-					return
-				}
-				defer func() { _ = w.Close() }()
-				chunk := bytes.Repeat([]byte("\n"), 4096)
-				n := 0
-				for n < 16<<20 {
-					k, err := w.Write(chunk)
-					n += k
-					if err != nil {
-						break
-					}
-				}
-				written <- n
-			}()
+			written := floodFIFO(t, path, '\n')
 			done := make(chan error, 1)
 			go func() {
 				done <- productionChain().Verify(context.Background(), ports.BundlePath(dir),
@@ -545,27 +553,7 @@ func TestTheManifestsAreReadNoFurtherThanTheBound(t *testing.T) {
 func TestTheSignatureSetIsReadNoFurtherThanTheBound(t *testing.T) {
 	dir, _, pk := dualSignedBundle(t)
 	path := filepath.Join(dir, ports.PQSignatureFileName)
-	require.NoError(t, os.Remove(path))
-	require.NoError(t, syscall.Mkfifo(path, 0o644))
-	written := make(chan int, 1)
-	go func() {
-		w, err := os.OpenFile(path, os.O_WRONLY, 0)
-		if err != nil {
-			written <- -1
-			return
-		}
-		defer func() { _ = w.Close() }()
-		chunk := bytes.Repeat([]byte(" "), 4096)
-		n := 0
-		for n < 16<<20 {
-			k, err := w.Write(chunk)
-			n += k
-			if err != nil {
-				break
-			}
-		}
-		written <- n
-	}()
+	written := floodFIFO(t, path, ' ')
 	done := make(chan error, 1)
 	go func() {
 		_, err := mldsaverify.New().VerifyCoverage(context.Background(), ports.BundlePath(dir),
