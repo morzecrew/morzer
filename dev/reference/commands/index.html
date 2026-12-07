@@ -1821,6 +1821,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#what-protects-what" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What protects what
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#on-a-mac" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3011,6 +3022,17 @@
   
     <nav class="md-nav" aria-label="doctor">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-protects-what" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What protects what
+      </span>
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#on-a-mac" class="md-nav__link">
@@ -4283,6 +4305,66 @@ does not — pointing at <code>rotate</code> there would point at a command that
 </tr>
 </tbody>
 </table>
+<h3 id="what-protects-what">What protects what<a class="headerlink" href="#what-protects-what" title="Permanent link">&para;</a></h3>
+<p>Five checks under <code>crypto</code> say what protects each purpose of the
+installation: the keys it uses, their suites, and what verified them. They
+read local state alone, so the console runs them too. Each message holds the
+columns in this order, separated by <code>;</code>:</p>
+<ul>
+<li><code>configured</code>: the mode the purpose is held to. It reads
+  <code>compatible (no crypto section)</code>, or <code>compatible (compiled in)</code> for
+  <code>crypto.manager</code>, since no setting chooses a mode yet. <code>compatible</code> requires
+  no evidence, so <code>unknown</code> in the columns after it is not a problem.</li>
+<li><code>found</code>: how many keys, and each key's suite. For the secret state, how many
+  recipients of each kind, and their suite (<code>age-x25519</code> or
+  <code>age-mlkem768x25519</code>). For the others, each key's suite (<code>minisign-ed25519</code>,
+  <code>mldsa65</code> or <code>mldsa87</code>) and its id. A key this manager cannot parse is
+  counted as <code>unknown</code>. Never a whole key.</li>
+<li><code>verified</code>: what checked the keys, when anything recorded it.</li>
+<li><code>recovery proved</code>, on <code>crypto.secrets</code> alone: <code>not recorded</code>, since nothing
+  records that the offline recovery key was tested yet.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Found</th>
+<th>Verified</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>crypto.secrets</code></td>
+<td>The recipients in the secret state's header, by <a href="../secret-commands/#secret-recipients">kind</a> and suite</td>
+<td>What <code>secrets.sops-hybrid</code> found in the same run: the sops version that round-trips a hybrid key, or the step that failed</td>
+</tr>
+<tr>
+<td><code>crypto.release</code></td>
+<td>The keys <a href="../release-commands/#release-trust"><code>release trust</code></a> lists, <code>policy.signing_keys</code></td>
+<td>The signature the release record says was checked when the installed release was staged. A suite the record cannot hold reads <code>not recorded</code></td>
+</tr>
+<tr>
+<td><code>crypto.manager</code></td>
+<td>The keys this binary verifies a <code>self-update</code> against</td>
+<td><code>unknown</code>: each self-update checks them, and nothing records it</td>
+</tr>
+<tr>
+<td><code>crypto.machine</code></td>
+<td><code>signing.public_key</code> in state, the key this machine signs with</td>
+<td><code>unknown</code></td>
+</tr>
+<tr>
+<td><code>crypto.authority</code></td>
+<td><a href="../parameters/#installation-settings-are-not-parameters"><code>sync.authority</code></a></td>
+<td>The applied document, when the key pinned now signed it</td>
+</tr>
+</tbody>
+</table>
+<p>Each is ok, except that <code>crypto.secrets</code> warns while the recipients are of
+more than one suite. sops writes such a file without complaint, and it then
+opens through its X25519 keys alone, so the hybrid keys beside them protect
+nothing. The remedy is to keep keys of one suite, with
+<a href="../secret-commands/#secret-recipients-remove"><code>secret recipients remove</code></a>.</p>
 <h3 id="on-a-mac">On a Mac<a class="headerlink" href="#on-a-mac" title="Permanent link">&para;</a></h3>
 <p>A Mac adds these checks, for what is weaker there (see
 <a href="../../explanation/platforms/">Platforms</a>):</p>
