@@ -4,12 +4,14 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // MaxSumsSize bounds the reads of a bundle's SHA256SUMS and PQSUMS, which
-// nothing vouches for yet (RFC 0078 D1): the extraction limits' 20,000 entries
-// at about 200 bytes a line.
-const MaxSumsSize = 4 << 20
+// nothing vouches for yet: ports.MaxSumsSize, which `release build` also
+// refuses to write past.
+const MaxSumsSize = ports.MaxSumsSize
 
 // ErrPastBound is a file larger than the bound it was read to.
 var ErrPastBound = errors.New("larger than its bound")

@@ -360,6 +360,13 @@ const (
 	// trust it on first use (RFC 0052); nothing else does.
 	PublicKeyFileName = "minisign.pub"
 
+	// MaxSumsSize bounds SumsFileName and PQSumsFileName: a manager reads
+	// neither further before anything has vouched for it (RFC 0078 D1),
+	// and `release build` refuses to write a longer list, so a bundle it
+	// builds is one every manager reads. 20,000 entries, the extraction
+	// limit, fit at about 200 bytes a line.
+	MaxSumsSize = 4 << 20
+
 	// PQSumsFileName is the bundle's second manifest (RFC 0078 rows 8 and
 	// 11), in SumsFileName's format, listing every file except the four
 	// manifest and signature files. SumsFileName lists it, and with its

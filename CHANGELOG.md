@@ -99,9 +99,9 @@ whose authority reads 7 does not write.
   and the error quotes none of it. It used to repeat the whole key to the
   terminal and to any log that kept the error.
 - A bundle's `SHA256SUMS` is read no further than 4 MiB before anything has
-  vouched for it, and `attest verify` reads a statement no further than 1 MiB:
-  `--path` reads whatever directory an auditor was handed. Either was read
-  whole before.
+  vouched for it, and `release build` refuses to write a longer one. `attest
+  verify` reads a statement no further than 1 MiB: `--path` reads whatever
+  directory an auditor was handed. Either was read whole before.
 
 ### Fixed
 

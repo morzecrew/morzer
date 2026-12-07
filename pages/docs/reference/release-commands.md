@@ -942,7 +942,8 @@ Each list is checked against the files on its own, and with its `PQSUMS` and
 `PQSUMS.sigs` lines set aside, `SHA256SUMS` must name exactly the files
 `PQSUMS` names, with the same digests, so neither can vouch for a file the
 other does not. A bundle with `PQSUMS.sigs` and no `PQSUMS`, or with either and
-no `SHA256SUMS`, is refused. Both lists are read up to 4 MiB.
+no `SHA256SUMS`, is refused. Both lists are read up to 4 MiB, and `release
+build` refuses to write a `SHA256SUMS` longer than that.
 
 `PQSUMS.sigs` is JSON, at most 64 KiB and four signatures:
 
