@@ -8,11 +8,16 @@ package checksum
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
+	"github.com/morzecrew/morzer/internal/adapters/verify"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -96,44 +101,52 @@ func digestOf(path string) (string, error) {
 // The list must also be complete -- see unlisted. A sums file that names only
 // some of the bundle proves only that those files are unmodified, which is not
 // the claim the signature chain is documented to make.
+//
+// Both lists are read to verify.MaxSumsSize, and only one that does not exist
+// is absent: one that cannot be read, its bound included, is refused, since
+// reading it as absent would let an oversized file switch the check off (RFC
+// 0078 D1). A bundle carrying PQSUMS must have the two lists agree; see agree.
 func VerifySumsFile(dir string) error {
 	sumsPath := filepath.Join(dir, SumsFileName)
-	data, err := os.ReadFile(sumsPath)
-	if err != nil {
-		// Absent is fine: the file is optional.
+	data, err := verify.ReadBounded(sumsPath, verify.MaxSumsSize)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Absent is fine: the file is optional. The second list is not
+		// without it, since SHA256SUMS is what lists the second.
+		for _, name := range []string{ports.PQSumsFileName, ports.PQSignatureFileName} {
+			if _, statErr := os.Lstat(filepath.Join(dir, name)); statErr == nil {
+				return domain.ValidationError(nil,
+					"the bundle has %s but no %s to list it", name, SumsFileName).
+					WithHint("%s is written last and lists every other file, %s included",
+						SumsFileName, ports.PQSumsFileName)
+			}
+		}
 		return nil
 	}
+	if err != nil {
+		return unreadableList(err, sumsPath)
+	}
+	pq, hasPQ, err := readPQSums(dir)
+	if err != nil {
+		return err
+	}
 
-	listed := make(map[string]bool)
+	listed := make(map[string]string)
 	var problems []string
 	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		name, want, problem := parseLine(line)
+		if problem != "" {
+			problems = append(problems, problem)
+		}
+		if name == "" {
 			continue
 		}
+		listed[name] = want
 
-		// Format: "<hex>  <path>", the second space possibly a "*" for
-		// binary mode, as produced by sha256sum.
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			problems = append(problems, "malformed line: "+truncate(line, 60))
-			continue
-		}
-		want := fields[0]
-		name := strings.TrimPrefix(strings.Join(fields[1:], " "), "*")
-
-		// A checksum entry pointing outside the bundle would have the
-		// verifier reading host files on the bundle's instruction.
-		clean := filepath.Clean(name)
-		if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
-			problems = append(problems, name+": path escapes the bundle")
-			continue
-		}
-
-		listed[clean] = true
-
-		got, err := atomicfs.DigestFile(filepath.Join(dir, clean))
-		if err != nil {
+		// PQSUMS was read once, bounded; its digest is of those bytes.
+		var got string
+		if hasPQ && name == ports.PQSumsFileName {
+			got = ports.DigestString("sha256", sha256Sum(pq))
+		} else if got, err = atomicfs.DigestFile(filepath.Join(dir, name)); err != nil {
 			problems = append(problems, name+": missing or unreadable")
 			continue
 		}
@@ -143,6 +156,9 @@ func VerifySumsFile(dir string) error {
 	}
 
 	problems = append(problems, unlisted(dir, listed)...)
+	if hasPQ {
+		problems = append(problems, agree(listed, pq)...)
+	}
 
 	if len(problems) > 0 {
 		return domain.ValidationError(domain.ErrDigestMismatch,
@@ -153,6 +169,117 @@ func VerifySumsFile(dir string) error {
 				SumsFileName)
 	}
 	return nil
+}
+
+// parseLine reads one `sha256sum` line as a clean name and its digest. A
+// blank line or a comment is neither; a line that is not one, or names a path
+// outside the bundle, is a problem.
+func parseLine(line string) (name, digest, problem string) {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") {
+		return "", "", ""
+	}
+
+	// Format: "<hex>  <path>", the second space possibly a "*" for
+	// binary mode, as produced by sha256sum.
+	fields := strings.Fields(line)
+	if len(fields) < 2 {
+		return "", "", "malformed line: " + truncate(line, 60)
+	}
+	raw := strings.TrimPrefix(strings.Join(fields[1:], " "), "*")
+
+	// A checksum entry pointing outside the bundle would have the
+	// verifier reading host files on the bundle's instruction.
+	clean := filepath.Clean(raw)
+	if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
+		return "", "", raw + ": path escapes the bundle"
+	}
+	return clean, strings.ToLower(fields[0]), ""
+}
+
+// readPQSums reads the bundle's second list, when it has one. Its signature
+// set without it is refused: there is nothing for the set to have signed.
+func readPQSums(dir string) (data []byte, present bool, err error) {
+	path := filepath.Join(dir, ports.PQSumsFileName)
+	data, err = verify.ReadBounded(path, verify.MaxSumsSize)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Lstat(filepath.Join(dir, ports.PQSignatureFileName)); statErr == nil {
+			return nil, false, domain.ValidationError(nil,
+				"the bundle has %s but no %s for it to sign", ports.PQSignatureFileName, ports.PQSumsFileName).
+				WithHint("the signature set covers %s; do not install a bundle that lost it",
+					ports.PQSumsFileName)
+		}
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, unreadableList(err, path)
+	}
+	return data, true, nil
+}
+
+// agree holds the bundle's two lists to each other (RFC 0078 row 11):
+// SHA256SUMS with its PQSUMS and PQSUMS.sigs lines set aside must name exactly
+// PQSUMS's files, with the same digests, so neither list vouches for a file
+// the other does not. SHA256SUMS is complete and checked against the files, so
+// a PQSUMS that agrees with it is too.
+func agree(sums map[string]string, pq []byte) []string {
+	var problems []string
+	pqListed := make(map[string]string)
+	for _, line := range strings.Split(string(pq), "\n") {
+		name, digest, problem := parseLine(line)
+		switch {
+		case problem != "":
+			problems = append(problems, ports.PQSumsFileName+": "+problem)
+		case name == "":
+		case manifestFiles[name]:
+			problems = append(problems, fmt.Sprintf("%s lists %s, which it cannot", ports.PQSumsFileName, name))
+		case pqListed[name] != "":
+			problems = append(problems, fmt.Sprintf("%s lists %s more than once", ports.PQSumsFileName, name))
+		default:
+			pqListed[name] = digest
+		}
+	}
+	for name, digest := range sums {
+		if name == ports.PQSumsFileName || name == ports.PQSignatureFileName {
+			continue
+		}
+		switch got, ok := pqListed[name]; {
+		case !ok:
+			problems = append(problems, fmt.Sprintf("%s: listed in %s but not in %s", name, SumsFileName, ports.PQSumsFileName))
+		case got != digest:
+			problems = append(problems, fmt.Sprintf("%s: %s and %s disagree on its digest", name, ports.PQSumsFileName, SumsFileName))
+		}
+	}
+	for name := range pqListed {
+		if _, ok := sums[name]; !ok {
+			problems = append(problems, fmt.Sprintf("%s: listed in %s but not in %s", name, ports.PQSumsFileName, SumsFileName))
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+// manifestFiles are the four files PQSUMS cannot list: the two lists and the
+// signatures over them.
+var manifestFiles = map[string]bool{
+	SumsFileName: true, ports.SignatureFileName: true,
+	ports.PQSumsFileName: true, ports.PQSignatureFileName: true,
+}
+
+func unreadableList(err error, path string) error {
+	if errors.Is(err, verify.ErrPastBound) {
+		return domain.ValidationError(nil,
+			"%s is larger than %d bytes, which no bundle's list is", path, verify.MaxSumsSize).
+			WithHint("do not install this bundle; a list of every file in the " +
+				"largest bundle the extractor admits is smaller")
+	}
+	return domain.ValidationError(err, "cannot read %s", path).
+		WithHint("the file should be sha256sum output; check the bundle arrived complete")
+}
+
+func sha256Sum(data []byte) []byte {
+	sum := sha256.Sum256(data)
+	return sum[:]
 }
 
 // unlisted reports bundle files that SHA256SUMS does not mention.
@@ -173,7 +300,7 @@ func VerifySumsFile(dir string) error {
 // Directories carry no content of their own and are not listed by `sha256sum`;
 // everything else in the tree must appear, symlinks included, because a symlink
 // is read through by whatever opens it.
-func unlisted(dir string, listed map[string]bool) []string {
+func unlisted(dir string, listed map[string]string) []string {
 	var problems []string
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -219,7 +346,7 @@ func unlisted(dir string, listed map[string]bool) []string {
 		// it is that nothing on a deployment host reads any of these --
 		// no git runs there -- so an added `.git/hooks/pre-commit` is
 		// inert in a way an added `compose.yaml` is not.
-		if !listed[filepath.Clean(rel)] {
+		if _, ok := listed[filepath.Clean(rel)]; !ok {
 			problems = append(problems, filepath.ToSlash(rel)+
 				": present in the bundle but not listed")
 		}

@@ -32,6 +32,7 @@ import (
 
 	gominisign "github.com/jedisct1/go-minisign"
 
+	"github.com/morzecrew/morzer/internal/adapters/verify"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -64,29 +65,60 @@ var _ ports.SignatureReporter = (*Verifier)(nil)
 // when it had no keys to check against or the bundle carried no signature it
 // needed.
 func (v *Verifier) VerifySigned(ctx context.Context, bundle ports.BundlePath, expect ports.Expectation) (string, error) {
+	signer, _, err := v.verify(bundle, expect)
+	return signer, err
+}
+
+var _ ports.CoverageReporter = (*Verifier)(nil)
+
+// VerifyCoverage is Verify, reporting what it found for minisign: verified
+// against a trusted key, present with none to check it against, or absent.
+func (v *Verifier) VerifyCoverage(ctx context.Context, bundle ports.BundlePath, expect ports.Expectation) ([]domain.SuiteCoverage, error) {
+	signer, present, err := v.verify(bundle, expect)
+	if err != nil {
+		return nil, err
+	}
+	c := domain.SuiteCoverage{Suite: domain.SuiteMinisign, Result: domain.CoverageAbsent}
+	switch {
+	case signer != "":
+		c.Result, c.KeyID = domain.CoverageVerified, signer
+	case present:
+		c.Result = domain.CoverageUnverified
+	}
+	return []domain.SuiteCoverage{c}, nil
+}
+
+// Judges says which keys CheckKey is asked about: minisign's (RFC 0078 D3).
+func (v *Verifier) Judges(suite domain.SignatureSuite) bool { return suite == domain.SuiteMinisign }
+
+// verify is VerifySigned, also saying whether the bundle carries a signature.
+func (v *Verifier) verify(bundle ports.BundlePath, expect ports.Expectation) (signer string, present bool, err error) {
 	keys, err := parseKeys(expect.PublicKeys)
 	if err != nil {
-		return "", err
-	}
-
-	if len(keys) == 0 {
-		if expect.Required {
-			// Reachable only through a hand-edited installation:
-			// Installation.Validate refuses this combination at load,
-			// precisely so it does not become a runtime surprise.
-			return "", domain.ValidationError(nil,
-				"installation policy requires a signature but configures no signing keys").
-				WithHint("trust one with `morzer release trust add <key>`; " +
-					"installation.yaml is a report, and editing it changes nothing")
-		}
-		// No keys means no opinion. The checksum verifier still runs.
-		return "", nil
+		return "", false, err
 	}
 
 	sigPath, sumsPath, err := locate(string(bundle), expect.SignaturePath)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
+
+	if len(keys) == 0 {
+		// A vendor naming only keys of another suite asks nothing of this
+		// one (RFC 0078 D11).
+		if expect.Required && (!expect.Authoring || !hasKey(expect.PublicKeys)) {
+			// Reachable only through a hand-edited installation:
+			// Installation.Validate refuses this combination at load,
+			// precisely so it does not become a runtime surprise.
+			return "", false, domain.ValidationError(nil,
+				"installation policy requires a signature but configures no minisign signing keys").
+				WithHint("trust one with `morzer release trust add <key>`; " +
+					"installation.yaml is a report, and editing it changes nothing")
+		}
+		// No keys means no opinion. The checksum verifier still runs.
+		return "", sigPath != "", nil
+	}
+
 	if sigPath == "" {
 		if expect.Required && expect.Authoring {
 			sign := fmt.Sprintf("sign it with `minisign -Sm %s`", sumsPath)
@@ -96,13 +128,13 @@ func (v *Verifier) VerifySigned(ctx context.Context, bundle ports.BundlePath, ex
 				sign = fmt.Sprintf("write %s with `morzer release build %s`, then %s",
 					ports.SumsFileName, string(bundle), sign)
 			}
-			return "", domain.ValidationError(nil,
+			return "", false, domain.ValidationError(nil,
 				"--signing-key was given, but this bundle is not signed: it has no %s",
 				ports.SignatureFileName).
 				WithHint("%s, or leave out --signing-key to check the checksums only", sign)
 		}
 		if expect.Required {
-			return "", domain.ValidationError(nil,
+			return "", false, domain.ValidationError(nil,
 				"installation policy requires a signature, but this bundle has none").
 				WithHint("the bundle should contain %s alongside %s. "+
 					"Obtain a signed bundle, or clear require_signature if you "+
@@ -112,18 +144,18 @@ func (v *Verifier) VerifySigned(ctx context.Context, bundle ports.BundlePath, ex
 		// Signing keys configured but nothing signed: a warning shape,
 		// not a failure, because require_signature is the control that
 		// decides whether a signature is mandatory.
-		return "", nil
+		return "", false, nil
 	}
 
-	signer, err := signedBy(keys, sigPath, sumsPath)
+	signer, err = signedBy(keys, sigPath, sumsPath)
 	if err != nil || signer != "" {
-		return signer, err
+		return signer, true, err
 	}
 
 	// Deliberately does not say which key failed or how. A signature that
 	// does not verify is a signature that does not verify; the operator's
 	// next step is the same whichever key it was meant for.
-	return "", domain.ValidationError(domain.ErrValidation,
+	return "", true, domain.ValidationError(domain.ErrValidation,
 		"the bundle's signature does not verify against any configured signing key").
 		WithHint("this bundle was not signed by a key this installation trusts. " +
 			"Do not install it; check where it came from, and check " +
@@ -138,8 +170,13 @@ func signedBy(keys []gominisign.PublicKey, sigPath, sumsPath string) (string, er
 		return "", err
 	}
 
-	signed, err := os.ReadFile(sumsPath)
-	if err != nil {
+	signed, err := verify.ReadBounded(sumsPath, verify.MaxSumsSize)
+	switch {
+	case errors.Is(err, verify.ErrPastBound):
+		return "", domain.ValidationError(nil,
+			"%s is larger than %d bytes, which no bundle's list is", sumsPath, verify.MaxSumsSize).
+			WithHint("do not install this bundle")
+	case err != nil:
 		return "", domain.ValidationError(err,
 			"the bundle has a signature but no %s to verify against", ports.SumsFileName).
 			WithHint("the signature covers %s; without it there is nothing to check",
@@ -297,14 +334,36 @@ func invalidKeyFile(cause error) error {
 var _ ports.KeyChecker = (*Verifier)(nil)
 
 // CheckKey parses one key with the parser verification uses, so a key accepted
-// here is one Verify can use.
+// here is one Verify can use. A key of another suite is not one.
 func (v *Verifier) CheckKey(key string) error {
-	if _, err := gominisign.NewPublicKey(strings.TrimSpace(key)); err != nil {
+	if _, err := minisignKey(key); err != nil {
 		return domain.ValidationError(err, "%q is not a valid minisign public key", key).
 			WithHint("a minisign public key is a single base64 line, " +
 				"as printed by `minisign -G`")
 	}
 	return nil
+}
+
+// minisignKey parses a minisign key, bare or written with its suite.
+func minisignKey(text string) (gominisign.PublicKey, error) {
+	parsed, err := domain.ParsePublicKey(text)
+	if err != nil {
+		return gominisign.PublicKey{}, err
+	}
+	if parsed.Suite != domain.SuiteMinisign {
+		return gominisign.PublicKey{}, domain.ValidationError(nil, "it is a %s key", parsed.Suite)
+	}
+	return gominisign.NewPublicKey(parsed.String())
+}
+
+// hasKey reports whether keys holds any key at all.
+func hasKey(keys []string) bool {
+	for _, k := range keys {
+		if strings.TrimSpace(k) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // keyID renders a key id the way minisign prints it: the eight id bytes read as
@@ -314,8 +373,9 @@ func keyID(key gominisign.PublicKey) string {
 	return fmt.Sprintf("%016X", binary.LittleEndian.Uint64(key.KeyId[:]))
 }
 
-// parseKeys turns configured strings into keys, reporting a bad one by
-// position.
+// parseKeys turns the configured minisign keys into keys, reporting a bad one
+// by position. A key of another suite is another verifier's to judge (RFC 0078
+// D3), and is skipped.
 //
 // A malformed key is a configuration error rather than a verification failure:
 // the difference matters, because one means "fix installation.yaml" and the
@@ -324,10 +384,10 @@ func parseKeys(raw []string) ([]gominisign.PublicKey, error) {
 	out := make([]gominisign.PublicKey, 0, len(raw))
 	for i, s := range raw {
 		s = strings.TrimSpace(s)
-		if s == "" {
+		if s == "" || domain.KeySuite(s) != domain.SuiteMinisign {
 			continue
 		}
-		key, err := gominisign.NewPublicKey(s)
+		key, err := minisignKey(s)
 		if err != nil {
 			return nil, domain.ValidationError(err,
 				"policy.signing_keys[%d] is not a valid minisign public key", i).

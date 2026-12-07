@@ -43,6 +43,12 @@ type VerifierClaims struct {
 	// Signature: a key the operator configured signed this bundle, and the
 	// installation's require_signature policy is enforced.
 	Signature bool
+
+	// SignatureSet: a post-quantum signature set the bundle carries is
+	// checked against the configured keys of its suite, and changes
+	// nothing when none is configured (RFC 0078 D2). The signer returns
+	// the key its set is by.
+	SignatureSet bool
 }
 
 // RunVerifierSuite runs the shared Verifier contract tests.
@@ -160,6 +166,28 @@ func RunVerifierSuite(
 			// The message has to name the configuration, not the
 			// bundle: nothing about the bundle is wrong.
 			assert.Contains(t, err.Error(), "signing keys")
+		})
+	}
+
+	if claims.SignatureSet {
+		t.Run("refuses a signature set by a key that is not configured", func(t *testing.T) {
+			v := newVerifier(t)
+			dir := freshBundle(t)
+			_ = sign(t, dir)
+			other := sign(t, filepath.Join(t.TempDir(), "unrelated"))
+
+			require.Error(t, v.Verify(ctx, ports.BundlePath(dir), ports.Expectation{
+				PublicKeys: keysOf(other),
+			}), "a set by a key of a trusted suite that is not itself trusted must be refused")
+		})
+
+		t.Run("a signature set with no key of its suite configured changes nothing", func(t *testing.T) {
+			v := newVerifier(t)
+			dir := freshBundle(t)
+			_ = sign(t, dir)
+
+			require.NoError(t, v.Verify(ctx, ports.BundlePath(dir), ports.Expectation{}),
+				"nothing is required yet: an unverifiable set is reported, not refused")
 		})
 	}
 }

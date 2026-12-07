@@ -44,6 +44,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/verify"
 	"github.com/morzecrew/morzer/internal/adapters/verify/checksum"
 	"github.com/morzecrew/morzer/internal/adapters/verify/minisign"
+	"github.com/morzecrew/morzer/internal/adapters/verify/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/exec"
@@ -1157,17 +1158,19 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		// nothing else. Two fields, because a build that pushes backups
 		// and not attestations is a decision somebody could want to make.
 		Objects: objects,
-		// Both, always. The checksum verifier answers "is this the
+		// All three, always. The checksum verifier answers "is this the
 		// artifact I was told to expect"; minisign answers "did a key
-		// this machine trusts publish it". A build with only the first
-		// could not make require_signature mean anything.
-		Verifier: verify.NewChain(checksum.New(), minisign.New()),
+		// this machine trusts publish it"; ML-DSA asks the same of a
+		// post-quantum key, beside minisign and never instead (RFC 0078
+		// row 2). A build with only the first could not make
+		// require_signature mean anything.
+		Verifier: verify.NewChain(checksum.New(), minisign.New(), mldsa.New()),
 		// This machine's own key, which is a different thing from the
 		// verifier above it despite the shared format: that one checks
 		// a vendor's signature over a release, and this one signs
 		// statements about this installation. RFC 0028 §2.
 		Signer:         signminisign.New(paths.SigningKeyFile(), paths.Product),
-		Checker:        signminisign.NewChecker(),
+		Checker:        mldsa.NewChecker(signminisign.NewChecker()),
 		Hints:          dnshint.New(),
 		Renderer:       gotemplate.New(),
 		Supervisor:     newSupervisor(runner, paths),
