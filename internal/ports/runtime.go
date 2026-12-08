@@ -706,6 +706,19 @@ type ImageRemover interface {
 	RemoveImage(ctx context.Context, ref string) error
 }
 
+// PayloadCollector removes what a native runtime keeps for an installation's
+// releases that it keeps no longer: the payloads it unpacked and the copies of
+// programs it made (RFC 0074 decision 35).
+//
+// Optional and type-asserted, like ImageRemover, and called where a prune
+// removes a pruned release's images, after the directories. kept is every
+// release the installation keeps, and the caller withholds the call when any
+// of them cannot be read: a release nobody can read names payloads nobody can
+// see. The caller holds the installation's lock.
+type PayloadCollector interface {
+	CollectPayloads(ctx context.Context, kept []domain.Release) error
+}
+
 // ServiceImager reports the image each service of a resolved configuration
 // runs, whether or not anything is running it.
 //

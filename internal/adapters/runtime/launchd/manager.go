@@ -40,6 +40,9 @@ type record struct {
 	// empty, which restarts the service: a crash between a bootstrap and
 	// this record costs one restart (logs/rfc-0074.md, U3).
 	Loaded string `json:"loaded,omitempty"`
+	// Program is the file the plist runs, which collection keeps while the
+	// service is installed (logs/rfc-0074.md, row 41's departure).
+	Program string `json:"program,omitempty"`
 }
 
 // manager is one installation's services under launchd (nativeplan.Manager).
@@ -203,7 +206,7 @@ func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 		return domain.Internal(err, "cannot remove %s", other)
 	}
 	r := m.read(def.Service)
-	r.Digest, r.DependsOn, r.StopTimeout = def.Digest, def.DependsOn, def.StopTimeout
+	r.Digest, r.DependsOn, r.StopTimeout, r.Program = def.Digest, def.DependsOn, def.StopTimeout, def.Program
 	r.Kickstart = !startsAtLoad(def)
 	return m.write(def.Service, r)
 }
