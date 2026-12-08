@@ -290,6 +290,27 @@ func TestAHeldServiceIsLeftAsTheOperatorLeftIt(t *testing.T) {
 	assert.Empty(t, converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
 }
 
+// A service that depends on a held one is left as it is too, however it
+// changed: started, it would run without what it depends on (logs/rfc-0074.md,
+// the review of #641).
+func TestADependantOfAHeldServiceIsLeftAsItIs(t *testing.T) {
+	p, m := installed(t)
+	ks := m.installed["killswitch"]
+	ks.Running, ks.Loaded, ks.Held = false, "", true
+	m.installed["killswitch"] = ks
+	xray := m.installed["xray"]
+	xray.Running = false
+	m.installed["xray"] = xray
+	l := newLocator()
+	l.digests["xray"] = "sha256:33"
+	assert.Equal(t, []string{"write xray"}, converge(t, p, m, l, ports.UpOptions{}))
+
+	xray = m.installed["xray"]
+	xray.Running = true
+	m.installed["xray"] = xray
+	assert.Empty(t, converge(t, p, m, l, ports.UpOptions{ForceRecreate: true}))
+}
+
 // A stopped service is started, not restarted, whether its definition changed
 // or ForceRecreate names it.
 func TestAStoppedServiceIsStartedWhatever(t *testing.T) {

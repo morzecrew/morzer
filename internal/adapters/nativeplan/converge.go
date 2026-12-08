@@ -106,6 +106,16 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		have[i.Service] = i
 	}
 
+	// Held is a service an operator stopped outside morzer, or one that
+	// depends on such a service, directly or through another: started, it
+	// would run without what it depends on (logs/rfc-0074.md, decision 27's
+	// entry from the review of #641).
+	held := map[string]bool{}
+	for _, name := range p.start {
+		held[name] = have[name].Held ||
+			slices.ContainsFunc(p.Services[name].DependsOn, func(d string) bool { return held[d] })
+	}
+
 	scope := p.scope(opts.Services)
 	ready := map[string]bool{}
 	for _, name := range p.start {
@@ -121,9 +131,9 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 			now.AtBoot != def.AtBoot
 		var run func(context.Context, string) error
 		switch {
-		case now.Held:
-			// An operator stopped it outside morzer, and it stays as they
-			// left it (decision 27).
+		case held[name]:
+			// An operator stopped it, or what it depends on, outside
+			// morzer, and it stays as they left it (decision 27).
 		case !now.Running:
 			run = m.Start
 		case now.Loaded != def.Digest || forced:
