@@ -719,6 +719,26 @@ type PayloadCollector interface {
 	CollectPayloads(ctx context.Context, kept []domain.Release) error
 }
 
+// HostChecker gives doctor the checks of a runtime that drives the host
+// itself, which no engine answers for: a native runtime's identities and what
+// it runs programs from (RFC 0074 decisions 26 and 27).
+//
+// Optional and type-asserted. stopped says `morzer stop` holds the
+// installation, so what it stopped is no finding.
+type HostChecker interface {
+	HostChecks(cfg RuntimeConfig, stopped bool) []HostCheck
+}
+
+// HostCheck is one of a runtime's doctor checks. Run gives what passed, or
+// the problems it found and what to do about them.
+type HostCheck struct {
+	ID          string
+	Description string
+	// WarnOnly makes a failure a warning.
+	WarnOnly bool
+	Run      func(ctx context.Context) (passed string, problems []string, remedy string)
+}
+
 // ServiceImager reports the image each service of a resolved configuration
 // runs, whether or not anything is running it.
 //

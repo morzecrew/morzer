@@ -321,6 +321,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 			d.checkDefinitionDrift(inst, rel, ""),
 			d.checkHealth(inst, rel),
 		)
+		checks = append(checks, d.hostChecks(inst, rel)...)
 		if d.Paths.UserLayout() {
 			checks = append(checks, d.checkUnprivilegedPorts(inst, rel))
 		}
@@ -3150,4 +3151,39 @@ func (d *Deps) checkStagedInputs() preflight.Check {
 				len(left), strings.Join(left, ", "))
 		},
 	}
+}
+
+// hostChecks are the runtime's own checks of the installation, from a runtime
+// that drives the host itself (RFC 0074 decision 26). A configuration that
+// will not resolve gives none: the services check reports it already.
+func (d *Deps) hostChecks(inst domain.Installation, rel domain.Release) []preflight.Check {
+	checker, ok := d.Runtime.(ports.HostChecker)
+	if !ok {
+		return nil
+	}
+	cfg, err := d.runtimeConfig(rel, inst, nil)
+	if err != nil {
+		return nil
+	}
+	var out []preflight.Check
+	for _, hc := range checker.HostChecks(cfg, inst.Stopped != nil) {
+		out = append(out, preflight.Check{
+			ID:          hc.ID,
+			Category:    preflight.CategoryRuntime,
+			Description: hc.Description,
+			Fatal:       !hc.WarnOnly,
+			Run: func(ctx context.Context) events.CheckResult {
+				passed, problems, remedy := hc.Run(ctx)
+				switch {
+				case len(problems) == 0:
+					return preflight.OK("%s", passed)
+				case hc.WarnOnly:
+					return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
+				default:
+					return preflight.Fail(remedy, "%s", strings.Join(problems, "; "))
+				}
+			},
+		})
+	}
+	return out
 }
