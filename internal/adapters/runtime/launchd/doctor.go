@@ -3,6 +3,7 @@ package launchd
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -90,39 +91,74 @@ func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (s
 		return "", []string{domain.AsError(err).Message}, unread
 	}
 	for _, service := range slices.Sorted(maps.Keys(installed)) {
-		if program := m.read(service).Program; program != "" {
-			if _, err := os.Stat(program); err != nil {
-				problems = append(problems, fmt.Sprintf("service %s runs %s, which is gone", service, program))
-			}
+		program := m.read(service).Program
+		if program == "" {
+			problems = append(problems, fmt.Sprintf("service %s has no record of what it runs", service))
+		} else if _, err := os.Stat(program); err != nil {
+			problems = append(problems, fmt.Sprintf("service %s runs %s, which is gone", service, program))
 		}
 	}
 	return "every program the services run is here, and the manager's alone", problems,
 		"run `morzer apply`, which puts each back; a directory another user can write to is to be fixed by hand"
 }
 
+// shownUnder is how many of what is under a directory doctor names before
+// it counts the rest.
+const shownUnder = 10
+
 // replaceable is why another user could replace path or what is under it:
-// it, or a directory above it, owned by neither root nor the manager, or
-// writable by group or others without the sticky bit.
+// it, a directory above it or anything below it owned by neither root nor
+// the manager, or writable by group or others without the sticky bit. A
+// symbolic link is not followed; what it names is checked where it is.
 func replaceable(path string) []string {
 	var out []string
 	euid := os.Geteuid()
 	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(dir)
 		if err != nil {
-			out = append(out, fmt.Sprintf("cannot read %s: %v", dir, err))
-			return out
+			return append(out, fmt.Sprintf("cannot read %s: %v", dir, err))
 		}
-		uid, _ := atomicfs.Owner(info)
-		if uid != 0 && uid != euid {
-			out = append(out, fmt.Sprintf("%s is owned by uid %d", dir, uid))
-		}
-		if info.Mode().Perm()&0o022 != 0 && info.Mode()&os.ModeSticky == 0 {
-			out = append(out, fmt.Sprintf("%s is writable by %s", dir, writers(info.Mode())))
-		}
+		out = append(out, exposure(dir, info, euid)...)
 		if dir == filepath.Dir(dir) {
-			return out
+			break
 		}
 	}
+	var under []string
+	err := filepath.WalkDir(path, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			under = append(under, fmt.Sprintf("cannot read %s: %v", p, err))
+			return nil
+		}
+		if p == filepath.Clean(path) || e.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		info, err := e.Info()
+		if err != nil {
+			under = append(under, fmt.Sprintf("cannot read %s: %v", p, err))
+			return nil
+		}
+		under = append(under, exposure(p, info, euid)...)
+		return nil
+	})
+	if err != nil {
+		under = append(under, fmt.Sprintf("cannot read %s: %v", path, err))
+	}
+	if len(under) > shownUnder {
+		under = append(under[:shownUnder], fmt.Sprintf("and %d more under %s", len(under)-shownUnder, path))
+	}
+	return append(out, under...)
+}
+
+// exposure is why another user could replace path, from its info.
+func exposure(path string, info fs.FileInfo, euid int) []string {
+	var out []string
+	if uid, _ := atomicfs.Owner(info); uid != 0 && uid != euid {
+		out = append(out, fmt.Sprintf("%s is owned by uid %d", path, uid))
+	}
+	if info.Mode().Perm()&0o022 != 0 && info.Mode()&os.ModeSticky == 0 {
+		out = append(out, fmt.Sprintf("%s is writable by %s", path, writers(info.Mode())))
+	}
+	return out
 }
 
 func writers(mode os.FileMode) string {

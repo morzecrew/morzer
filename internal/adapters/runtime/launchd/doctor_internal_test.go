@@ -2,6 +2,7 @@ package launchd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,6 +71,24 @@ func TestDoctorChecksWhatTheServicesRun(t *testing.T) {
 	assert.Contains(t, problems, "image xray has no payload for darwin/arm64 here")
 }
 
+// What is under the directories counts too: a copy another user could
+// write, and a service whose record no longer says what it runs.
+func TestDoctorLooksUnderTheDirectories(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	copies, err := filepath.Glob(filepath.Join(programsDir(h.paths), "sha256-*", "*"))
+	require.NoError(t, err)
+	require.NotEmpty(t, copies)
+	require.NoError(t, os.Chmod(copies[0], 0o777))
+	_, problems := h.check(t, "launchd.programs", false)
+	assert.Equal(t, []string{copies[0] + " is writable by its group and every user"}, problems)
+	require.NoError(t, os.Chmod(copies[0], 0o755))
+
+	require.NoError(t, os.Remove(h.r.manager(h.cfg).recordPath("app")))
+	_, problems = h.check(t, "launchd.programs", false)
+	assert.Equal(t, []string{"service app has no record of what it runs"}, problems)
+}
+
 func TestReplaceableAcceptsAStickyDirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "sticky")
 	require.NoError(t, os.Mkdir(dir, 0o755))
@@ -93,4 +112,17 @@ func TestDoctorNamesAHeldService(t *testing.T) {
 	passed, problems := h.check(t, "launchd.held", true)
 	assert.Empty(t, problems)
 	assert.Contains(t, passed, "held by morzer")
+}
+
+// Past shownUnder, what is under a directory is counted, not named.
+func TestReplaceableCountsWhatItDoesNotName(t *testing.T) {
+	dir := t.TempDir()
+	for i := range shownUnder + 2 {
+		path := filepath.Join(dir, fmt.Sprintf("f%02d", i))
+		require.NoError(t, os.WriteFile(path, nil, 0o644))
+		require.NoError(t, os.Chmod(path, 0o666))
+	}
+	got := replaceable(dir)
+	require.Len(t, got, shownUnder+1)
+	assert.Equal(t, "and 2 more under "+dir, got[shownUnder])
 }
