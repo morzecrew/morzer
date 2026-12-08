@@ -226,21 +226,21 @@ var env = map[string]string{"DEMO_PARAM_CONFIG": "/etc/xray/config.json"}
 
 func TestValuesAreInterpolatedAsComposeDoes(t *testing.T) {
 	for _, tc := range []struct {
-		value, want, err string
-		env              map[string]string
+		name, value, want, err string
+		env                    map[string]string
 	}{
-		{value: "$$HOME", want: "$HOME"},
-		{value: "$A/${A}", want: "a/a", env: map[string]string{"A": "a"}},
-		{value: "${A:-d}", want: "d", env: map[string]string{"A": ""}},
-		{value: "${A-d}", want: "", env: map[string]string{"A": ""}},
-		{value: "${A-d}", want: "d"},
-		{value: "${A}", err: "reads A, which is not set, and gives no default"},
-		{value: "${A:?no}", err: "a form a service file does not take"},
-		{value: "${A:-$B}", err: "a default that reads a variable"},
-		{value: "${A", err: "never closes it"},
-		{value: "100$", err: "names no variable; write $$ for a dollar"},
+		{name: "a doubled dollar", value: "$$HOME", want: "$HOME"},
+		{name: "both spellings of a variable", value: "$A/${A}", want: "a/a", env: map[string]string{"A": "a"}},
+		{name: ":- with the variable empty", value: "${A:-d}", want: "d", env: map[string]string{"A": ""}},
+		{name: "- with the variable empty", value: "${A-d}", want: "", env: map[string]string{"A": ""}},
+		{name: "- with the variable unset", value: "${A-d}", want: "d"},
+		{name: "unset with no default", value: "${A}", err: "reads A, which is not set, and gives no default"},
+		{name: "a form not taken", value: "${A:?no}", err: "a form a service file does not take"},
+		{name: "a default reading a variable", value: "${A:-$B}", err: "a default that reads a variable"},
+		{name: "an unclosed brace", value: "${A", err: "never closes it"},
+		{name: "a lone dollar", value: "100$", err: "names no variable; write $$ for a dollar"},
 	} {
-		t.Run(tc.value, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			p := mustParse(t, "services:\n  svc:\n    program: {release: bin/x}\n    user: u\n"+
 				"    environment: {V: '"+tc.value+"'}\n")
 			defs, err := p.Resolve(tc.env, newLocator().locate)
@@ -341,20 +341,22 @@ func TestReadBundleReportsWhatVerifyJudges(t *testing.T) {
 	// The release file a service runs is there, regular and executable.
 	for _, tc := range []struct {
 		name string
-		make func(path string)
+		make func(t *testing.T, path string)
 		want string
 	}{
-		{"missing", func(p string) { require.NoError(t, os.Remove(p)) }, "bin/killswitch is not in the release"},
-		{"a directory", func(p string) { require.NoError(t, os.Remove(p)); require.NoError(t, os.Mkdir(p, 0o755)) },
-			"bin/killswitch is not a regular file"},
-		{"not executable", func(p string) { require.NoError(t, os.Chmod(p, 0o644)) },
+		{"missing", func(t *testing.T, p string) { require.NoError(t, os.Remove(p)) }, "bin/killswitch is not in the release"},
+		{"a directory", func(t *testing.T, p string) {
+			require.NoError(t, os.Remove(p))
+			require.NoError(t, os.Mkdir(p, 0o755))
+		}, "bin/killswitch is not a regular file"},
+		{"not executable", func(t *testing.T, p string) { require.NoError(t, os.Chmod(p, 0o644)) },
 			"bin/killswitch is not executable (mode 0644)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(root, "bin/killswitch")
 			require.NoError(t, os.RemoveAll(path))
 			require.NoError(t, os.WriteFile(path, nil, 0o755))
-			tc.make(path)
+			tc.make(t, path)
 			_, err := nativeplan.ReadBundle(root, []string{"launchd/services.yaml"}, rules)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), `service "killswitch": program.release `+tc.want)
@@ -365,9 +367,11 @@ func TestReadBundleReportsWhatVerifyJudges(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot read the service file launchd/missing.yaml")
 
+	// An interpolation the files cannot take is refused, the program found.
+	require.NoError(t, os.Chmod(filepath.Join(root, "bin/killswitch"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "launchd/bad.yaml"),
-		[]byte("services:\n  svc: {program: {release: bin/x}, user: u, args: [\"${A:?x}\"]}\n"), 0o644))
+		[]byte("services:\n  svc: {program: {release: bin/killswitch}, user: u, args: [\"${A:?x}\"]}\n"), 0o644))
 	_, err = nativeplan.ReadBundle(root, []string{"launchd/bad.yaml"}, rules)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `service "svc"`)
+	assert.Contains(t, err.Error(), `service "svc": "${A:?x}" writes ${A:?x}, a form a service file does not take`)
 }

@@ -137,9 +137,10 @@ func TestAChangedDependencyLeavesItsDependantRunning(t *testing.T) {
 func TestADependantWaitsForItsDependency(t *testing.T) {
 	p, m := mustParse(t, services, "services:\n  killswitch:\n    health: [{type: tcp, address: \"127.0.0.1:9\"}]\n"),
 		newManager()
-	calls := converge(t, p, m, newLocator(), ports.UpOptions{})
-	assert.Less(t, slices.Index(calls, "wait killswitch.health[0]"), slices.Index(calls, "start xray"))
-	assert.Less(t, slices.Index(calls, "start killswitch"), slices.Index(calls, "wait killswitch.health[0]"))
+	assert.Equal(t, []string{
+		"write killswitch", "start killswitch", "wait killswitch.health[0]",
+		"write xray", "start xray", "wait xray.health[0]",
+	}, converge(t, p, m, newLocator(), ports.UpOptions{}))
 }
 
 // §5.4: a service is (re)started once each service it depends on is healthy,

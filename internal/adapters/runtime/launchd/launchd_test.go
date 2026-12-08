@@ -44,18 +44,26 @@ func TestLaunchdReadsItsServiceFiles(t *testing.T) {
 // of it.
 func TestLaunchdRunsNothingYet(t *testing.T) {
 	r, ctx, cfg := launchd.New(), context.Background(), ports.RuntimeConfig{}
-	_, validate := r.Validate(ctx, cfg)
-	_, oneShot := r.RunOneShot(ctx, cfg, "x", ports.RunOptions{})
-	_, exec := r.Exec(ctx, cfg, "x", nil)
-	_, interactive := r.ExecInteractive(ctx, cfg, "x", nil, ports.ExecIO{})
-	_, status := r.Status(ctx, cfg)
-	_, logs := r.Logs(ctx, cfg, ports.LogOptions{})
-	_, stats := r.Stats(ctx, cfg)
-	for _, err := range []error{
-		validate, r.Pull(ctx, cfg, nil), r.Up(ctx, cfg, ports.UpOptions{}), r.Down(ctx, cfg, ports.DownOptions{}),
-		r.Restart(ctx, cfg, nil), r.Stop(ctx, cfg, nil, 0), r.Start(ctx, cfg, nil),
-		oneShot, exec, interactive, status, logs, stats,
+	for _, tc := range []struct {
+		name string
+		call func() error
+	}{
+		{"Validate", func() error { _, err := r.Validate(ctx, cfg); return err }},
+		{"Pull", func() error { return r.Pull(ctx, cfg, nil) }},
+		{"Up", func() error { return r.Up(ctx, cfg, ports.UpOptions{}) }},
+		{"Down", func() error { return r.Down(ctx, cfg, ports.DownOptions{}) }},
+		{"Restart", func() error { return r.Restart(ctx, cfg, nil) }},
+		{"Stop", func() error { return r.Stop(ctx, cfg, nil, 0) }},
+		{"Start", func() error { return r.Start(ctx, cfg, nil) }},
+		{"RunOneShot", func() error { _, err := r.RunOneShot(ctx, cfg, "x", ports.RunOptions{}); return err }},
+		{"Exec", func() error { _, err := r.Exec(ctx, cfg, "x", nil); return err }},
+		{"ExecInteractive", func() error { _, err := r.ExecInteractive(ctx, cfg, "x", nil, ports.ExecIO{}); return err }},
+		{"Status", func() error { _, err := r.Status(ctx, cfg); return err }},
+		{"Logs", func() error { _, err := r.Logs(ctx, cfg, ports.LogOptions{}); return err }},
+		{"Stats", func() error { _, err := r.Stats(ctx, cfg); return err }},
 	} {
-		require.ErrorIs(t, err, domain.ErrUnsupported)
+		t.Run(tc.name, func(t *testing.T) {
+			require.ErrorIs(t, tc.call(), domain.ErrUnsupported)
+		})
 	}
 }
