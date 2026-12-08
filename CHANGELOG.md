@@ -130,7 +130,10 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `apply` refuses a release that keeps data on a runtime that cannot keep
   it, and `release prune` collects the payloads and copies nothing needs.
   `doctor` gains `launchd.identities`, `launchd.programs` and
-  `launchd.held`. Each service's user and group must already exist.
+  `launchd.held`. `apply` creates a service's missing user or group when
+  its name begins with an underscore, hidden and below id 500, and
+  `installation remove` deletes it once no installation on the Mac names
+  it. A service's log is not rotated yet.
 
 ### Changed
 

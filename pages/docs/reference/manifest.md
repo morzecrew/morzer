@@ -330,8 +330,11 @@ services:
   that is not set and has no default is refused. Every other field is taken
   as written and may not hold a `$`.
 - **`user` is required**, and `group` is optional; left out, it is the
-  user's own. Each must exist on the Mac: `apply` refuses a service whose
-  user or group does not, and `doctor` fails for one. `working_dir`, when
+  user's own. A missing one whose name begins with an underscore, such as
+  `_proxy`, is created by `apply`: hidden, with an id below 500, no login
+  shell and no home, and a user created with no `group` gets a group of its
+  own name. Any other must already exist on the Mac: `apply` refuses a
+  service whose user or group does not. `working_dir`, when
   written, is an absolute host path; left out, it is the directory of the
   program's payload or copy.
 - **`depends_on` orders the start**: a service starts once what it depends on
@@ -373,7 +376,10 @@ What the manager does with them:
 - **A service's output goes to `/var/lib/<installation>/logs/<label>.log`**,
   its user's, readable by no one else. `morzer logs` reads it, each line
   framed with the service's name. launchd keeps no time with a line, so
-  `--since` and `logs --json` are refused.
+  `--since` and `logs --json` are refused. Nothing rotates it yet: launchd
+  holds it open, so a log renamed under a running service is still the one
+  it writes. To start one afresh, run `morzer stop`, move the log aside,
+  and run `morzer start`, which creates an empty one.
 - **`morzer stop` disables each label and boots it out**, so neither
   `KeepAlive` nor a reboot starts it; `start` enables and loads it again. A
   label you disable yourself is left as you left it, and `doctor` warns for
@@ -381,6 +387,11 @@ What the manager does with them:
 - **A task runs as a job of its own**, `<label>.run`, never kept alive, and
   removed once it ends. There is no container to enter, so `exec` is
   refused.
+- **`installation remove` deletes the users and groups `apply` created**
+  once no other installation on the Mac names them. Each carries the
+  installations that name it in its own directory record, under
+  `dev.morzer.created`; one without it was there before, and is never
+  changed.
 
 ## runtime (removed in 0.3.0)
 
