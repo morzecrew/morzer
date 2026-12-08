@@ -134,8 +134,9 @@ func (d directory) free() int {
 //
 // A service that names no group runs as its user's primary group. A user
 // created for one gets a group of its own name; one the adapter made before
-// keeps its primary group, whose mark follows the user's (logs/rfc-0074.md,
-// decision 19's entry from the review of #641).
+// keeps its primary group, whose mark follows the user's whether or not the
+// service names a group as well (logs/rfc-0074.md, decision 19's entry from
+// the review of #641).
 func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.Plan, create bool) error {
 	if create {
 		unlock, err := r.hostLock(ctx)
@@ -151,11 +152,20 @@ func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.P
 	for _, name := range slices.Sorted(maps.Keys(p.Services)) {
 		s := p.Services[name]
 		group := s.Group
-		if _, known := d.ids[users][s.User]; group == "" && strings.HasPrefix(s.User, "_") {
-			if gid, ok := d.primary[s.User]; !known {
+		_, known := d.ids[users][s.User]
+		var primary string
+		if gid, ok := d.primary[s.User]; ok && d.marks[users][s.User] != nil {
+			primary = d.groupWithID(gid)
+		}
+		if group == "" && strings.HasPrefix(s.User, "_") {
+			group = primary
+			if !known {
 				group = s.User
-			} else if ok && d.marks[users][s.User] != nil {
-				group = d.groupWithID(gid)
+			}
+		}
+		if primary != "" && primary != group {
+			if err := r.identity(ctx, d, product, groups, primary, nil, create); err != nil {
+				return err
 			}
 		}
 		// The group first, since a user created takes its id.

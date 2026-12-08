@@ -167,3 +167,16 @@ func TestAUserCutShortAfterItsFirstAttributesIsFinished(t *testing.T) {
 		"UserShell": "/usr/bin/false", "NFSHomeDirectory": "/var/empty", "IsHidden": "1", mark: "demo",
 	}, h.f.dir[users]["_proxy"])
 }
+
+// An installation that names a user the adapter made, with a group of its
+// own, still claims the user's primary group: removing the installation that
+// made both must not delete the group under a user another still names.
+func TestAUserJoinedWithAGroupKeepsItsPrimaryGroup(t *testing.T) {
+	h := newHost(t)
+	require.NoError(t, h.r.identities(ctx, "demo", planOf(t, "  a: {program: {release: a}, user: _a}\n"), true))
+	require.NoError(t, h.r.identities(ctx, "other", planOf(t, "  b: {program: {release: b}, user: _a, group: _g}\n"), true))
+	require.NoError(t, h.r.ReleaseHost(ctx, "demo"))
+	assert.Equal(t, "other", h.f.dir[groups]["_a"][mark])
+	assert.Equal(t, "other", h.f.dir[groups]["_g"][mark])
+	assert.Equal(t, h.f.dir[groups]["_a"]["PrimaryGroupID"], h.f.dir[users]["_a"]["PrimaryGroupID"])
+}
