@@ -3431,8 +3431,10 @@ says <code>format: raw</code>.</p>
 has its files read once for each platform it runs on that the runtime runs on,
 each profile's files joined, so <code>quadlet</code> is not read for <code>darwin</code> in a release
 that also runs on <code>linux</code>. A runtime that runs on none of them, such as
-<code>quadlet</code> in a release made for <code>darwin</code> alone, is read for each, as it was
-before a file could name its platforms. Each problem names the platforms it was
+<code>quadlet</code> in a release made for <code>darwin</code> alone, is refused when the release
+declares <code>compatibility.min_manager_version</code> of <code>0.24.0</code> or later; declaring
+less, it is read for each, as it was before a file could name its platforms.
+Each problem names the platforms it was
 found on, such as <code>linux: …</code>, and one found on several is one line. Where every
 platform has the same files, they are read once, and a problem names no
 platform. A secret's service is the exception: it is looked for in every
@@ -3447,6 +3449,19 @@ file or <code>env_file</code> among them, is not checked, so while the floor is 
 declared they warn that it was not, and still exit 0. The env file the manager
 writes for a secret is not one of them. See
 <a href="../variables/#where-the-release-runs">where the release runs</a>.</p>
+<p>A <a href="../manifest/#launchd"><code>launchd</code></a> release's service files are decoded and
+validated as a deployment does, so a file it would refuse for its shape is
+refused here. Its variables are judged as a Compose file's are: one naming an
+image or a parameter must be declared. Any other variable is set only when the
+release is applied, so one read with no default and not set then is refused
+there, not here. On top of the checks above, each <code>images</code> key a service runs must be declared, the release
+must declare <code>compatibility.min_manager_version</code> of at least <code>0.24.0</code> and
+<code>backup.data: none</code>, and no secret may declare <code>env</code>. Then <code>verify</code> reads each
+such image's index, from the bundle's image layout for a bundled image and from
+its registry otherwise, using the machine's registry credentials, and refuses
+one that does not mark exactly one native payload for each platform and
+architecture the release runs <code>launchd</code> on. This is the one check that reaches
+the network, and a release declaring no native runtime makes no request.</p>
 <p>A secret declaring <a href="../manifest/#env"><code>env</code></a> is checked against the Compose
 files as well: its services must name <code>${&lt;PRODUCT&gt;_ENV_FILE_&lt;SERVICE&gt;}</code> as
 their <code>env_file</code>, two services must not map to one variable, and a service's

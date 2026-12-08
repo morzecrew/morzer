@@ -1975,6 +1975,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#launchd" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        launchd
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2973,6 +2984,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         quadlet
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#launchd" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        launchd
       </span>
     </span>
   </a>
@@ -3982,6 +4004,80 @@ side.</p>
 <p><code>release verify</code> reads the files without Podman. Every image and parameter
 variable they name must be declared, and every service a secret restarts must
 be one of the <code>.container</code> files.</p>
+<h3 id="launchd">launchd<a class="headerlink" href="#launchd" title="Permanent link">&para;</a></h3>
+<p>The <code>launchd</code> runtime runs each service as a native program under macOS's own
+service manager, with no container. A release can declare it, and <code>release
+verify</code> reads its files, but no manager runs them yet: <code>init --runtime
+launchd</code> is refused on every machine.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtimes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">launchd</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">native/services.yaml</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">profiles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">tun</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">native/tun.yaml</span><span class="p p-Indicator">]}</span>
+<span class="nt">images</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">xray</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">registry.example/demo/xray@sha256:…</span>
+<span class="nt">backup</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.24.0"</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># native/services.yaml</span>
+<span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">killswitch</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">program</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">release</span><span class="p">:</span><span class="w"> </span><span class="nv">native/killswitch.sh</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hold</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">user</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">root</span>
+<span class="w">  </span><span class="nt">xray</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">program</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="nv">xray</span><span class="p p-Indicator">,</span><span class="nt"> path</span><span class="p">:</span><span class="w"> </span><span class="nv">usr/local/bin/xray</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">run</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">-c</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"${DEMO_PARAM_CONFIG}"</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">user</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">root</span>
+<span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">XRAY_LOCATION_ASSET</span><span class="p">:</span><span class="w"> </span><span class="s">"${DEMO_PARAM_ASSETS:-/usr/share/xray}"</span>
+<span class="w">    </span><span class="nt">depends_on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">killswitch</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">stop_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10s</span>
+<span class="w">    </span><span class="nt">health</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">tcp</span><span class="p p-Indicator">,</span><span class="nt"> address</span><span class="p">:</span><span class="w"> </span><span class="s">"localhost:7890"</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<ul>
+<li><strong>A file is one <code>services:</code> map</strong>, a single <abbr title="YAML Ain't Markup Language">YAML</abbr> document decoded
+  strictly, so an unknown field or a second document is refused. A service's name is lowercase letters, digits and <code>-</code>, starting
+  with a letter, at most 32 characters.</li>
+<li><strong><code>program</code> is one of two things</strong>: <code>image:</code> an <code>images</code> key and <code>path:</code> a
+  file inside its payload, or <code>release:</code> a file inside the release. Neither
+  path may be absolute or leave its root.</li>
+<li><strong>Each <code>images</code> entry a service runs is a native payload</strong>: its reference
+  pins an index by digest, and the index marks exactly one manifest per
+  platform <code>dev.morzer.payload: native</code>. A container image is not one.</li>
+<li><strong><code>args</code> and <code>environment</code> values are interpolated</strong> with the variables a
+  Compose file gets (see <a href="../variables/">Variables</a>): <code>$NAME</code>, <code>${NAME}</code>,
+  <code>${NAME:-default}</code> and <code>${NAME-default}</code>, and <code>$$</code> for a dollar. A variable
+  that is not set and has no default is refused. Every other field is taken
+  as written and may not hold a <code>$</code>.</li>
+<li><strong><code>user</code> is required</strong>, and <code>group</code> is optional. <code>working_dir</code>, when
+  written, is an absolute host path; left out, it is the directory of the
+  program's payload or copy.</li>
+<li><strong><code>depends_on</code> orders the start</strong>: a service starts once what it depends on
+  is up and its <code>health</code> checks pass. A cycle, or a name no file defines, is
+  refused. <code>restart</code> is <code>on-failure</code>, the default, <code>always</code> or <code>no</code>.</li>
+<li><strong><code>health</code> is a list of <code>http</code> or <code>tcp</code> checks</strong> in the shape of
+  <a href="#health"><code>health.checks</code></a>, a <code>tcp</code> check's <code>address</code> written <code>host:port</code>.
+  A <code>command</code> check is refused.</li>
+<li><strong><code>oneshot: true</code> is a task</strong>, which <code>apply</code> never starts and an operation
+  or a task runs. It takes no <code>health</code> or <code>depends_on</code>, and its <code>restart</code> is
+  <code>no</code>, written or left out.</li>
+<li><strong>A profile's file overlays by service name</strong>, as a Compose override does:
+  <code>environment</code> merges by key, <code>depends_on</code> adds, and every other field it
+  writes replaces.</li>
+<li><strong>The release keeps no data</strong>: it declares <code>backup.data: none</code>. A secret
+  reaches a service as a file, never as a variable (<code>env</code>), since a service's
+  definition is readable by every local user.</li>
+<li><strong><code>requirements.platforms</code> lists <code>darwin</code></strong>, and
+  <strong><code>compatibility.min_manager_version</code> is at least 0.24.0</strong>, the first
+  manager that reads these files.</li>
+</ul>
+<p><code>release verify</code> reads the files with each platform's values, and reads each
+payload's index, from the bundle's image layout for a bundled image and from
+its registry otherwise, to check a payload is marked for every platform and
+architecture the release runs launchd on.</p>
 <h2 id="runtime-removed-in-030">runtime (removed in 0.3.0)<a class="headerlink" href="#runtime-removed-in-030" title="Permanent link">&para;</a></h2>
 <p>The original single-runtime block. <strong>It is no longer read.</strong> A manifest carrying
 it is refused, naming what to write instead — the manager will not install a
