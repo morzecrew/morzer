@@ -46,14 +46,21 @@ func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	return m.record("write", def.Service)
 }
 
-func (m *manager) Start(_ context.Context, s string) error {
-	i := m.installed[s]
-	i.Running = true
-	m.installed[s] = i
-	return m.record("start", s)
-}
+func (m *manager) Start(_ context.Context, s string) error { return m.run("start", s) }
 
-func (m *manager) Restart(_ context.Context, s string) error { return m.record("restart", s) }
+func (m *manager) Restart(_ context.Context, s string) error { return m.run("restart", s) }
+
+// run loads a service's written definition, unless the call fails, which
+// leaves whatever ran running.
+func (m *manager) run(call, s string) error {
+	if err := m.record(call, s); err != nil {
+		return err
+	}
+	i := m.installed[s]
+	i.Running, i.Loaded = true, i.Digest
+	m.installed[s] = i
+	return nil
+}
 
 func (m *manager) Remove(_ context.Context, s string) error {
 	delete(m.installed, s)
@@ -123,6 +130,28 @@ func TestAPayloadUpdateRestartsItsServiceAlone(t *testing.T) {
 
 	assert.Equal(t, []string{"write xray", "restart xray", "wait xray.health[0]"},
 		converge(t, p, m, newLocator(), ports.UpOptions{}), "the undo")
+}
+
+// A restart that fails leaves the old definition running under the new one,
+// so an undo rewrites the file and leaves the process alone, and a retry
+// loads what was written (§5.4).
+func TestARestartThatFailedIsConverged(t *testing.T) {
+	p, m := installed(t)
+	update := newLocator()
+	update.digests["xray"] = "sha256:bb"
+	failRestart := func() {
+		t.Helper()
+		m.fail = "restart xray"
+		require.Error(t, p.Converge(context.Background(), m, waiter{m: m}, cfg, update.locate, ports.UpOptions{}))
+		m.fail = ""
+	}
+
+	failRestart()
+	assert.Equal(t, []string{"write xray"}, converge(t, p, m, newLocator(), ports.UpOptions{}),
+		"the undo puts the old definition back under the process still running it")
+	failRestart()
+	assert.Equal(t, []string{"restart xray", "wait xray.health[0]"}, converge(t, p, m, update, ports.UpOptions{}),
+		"a retry loads what was written")
 }
 
 // A restart does not cascade: the proxy keeps running while the kill switch it

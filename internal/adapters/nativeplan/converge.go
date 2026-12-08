@@ -12,20 +12,25 @@ import (
 
 // Installed is a service of the installation its service manager has: the
 // digest and the dependencies its definition records, the digest empty when
-// none records one, and whether it runs.
+// none records one, whether it runs, and the digest of the definition a
+// running service was started from. Loaded differs from Digest while a
+// written definition waits for a restart, as after one that failed, and is
+// empty when the service is not running or the manager cannot tell, which
+// restarts it (§5.4).
 type Installed struct {
 	Service   string
 	Digest    string
 	DependsOn []string
 	Running   bool
+	Loaded    string
 }
 
 // Manager is a native service manager, scoped to one installation's services.
 //
 // Each method returns once its transition is done, or once the service's stop
-// timeout has passed. What on disk and what loaded are two facts on launchd and
-// one on SCM is the adapter's; Installed reports both as one answer, and the
-// next Converge reconciles from it rather than from what it last did (§5.4).
+// timeout has passed. Installed reports what is on disk and what is loaded,
+// and the next Converge reconciles from both rather than from what it last
+// did (§5.4).
 type Manager interface {
 	Installed(ctx context.Context) ([]Installed, error)
 	// Write replaces a service's definition, recording its digest and its
@@ -40,12 +45,13 @@ type Manager interface {
 // Converge brings the manager to the plan, restarting only what changed
 // (decision 4).
 //
-// In start order, each service in scope is written and started when the
-// manager has none, written and restarted when its digest differs, restarted
-// when ForceRecreate names it, started when it is not running, and otherwise
-// left alone, rewritten without a restart when only its depends_on changed so
-// that the order it is removed in stays current. A restart does not cascade: a dependant whose own definition is
-// unchanged keeps running while its dependency is replaced. Each service it
+// In start order, each service in scope is written when its record differs
+// from the plan's definition, its depends_on included, so that the order it
+// is removed in stays current. It is started when it is not running, and
+// restarted when it runs anything but the plan's definition or when
+// ForceRecreate names it; otherwise it is left running. A restart does not
+// cascade: a dependant whose own definition is unchanged keeps running while
+// its dependency is replaced. Each service it
 // starts is waited for, its health checks passing, before the next, and a
 // service is started only once each service it depends on is ready, one left
 // alone included, so a dependant never starts beside a dependency whose checks
@@ -103,24 +109,22 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		def, now := defs[name], have[name]
 		_, known := have[name]
 		forced := opts.ForceRecreate && (len(opts.Services) == 0 || slices.Contains(opts.Services, name))
-		// A change of order alone is recorded with no restart, so a later
-		// removal goes in the order the services have (§5.4).
-		if known && now.Digest == def.Digest && !sameSet(now.DependsOn, def.DependsOn) {
-			if err := m.Write(ctx, def); err != nil {
-				return err
-			}
-		}
-		var steps []func() error
+		// What is written and what runs are reconciled apart: a restart that
+		// failed leaves the old definition running under the new one (§5.4).
+		write := !known || now.Digest != def.Digest || !sameSet(now.DependsOn, def.DependsOn)
+		var run func(context.Context, string) error
 		switch {
-		case !known:
-			steps = []func() error{func() error { return m.Write(ctx, def) }, func() error { return m.Start(ctx, name) }}
-		case now.Digest != def.Digest:
-			steps = []func() error{func() error { return m.Write(ctx, def) }, p.bring(ctx, m, now)}
-		case forced:
-			steps = []func() error{p.bring(ctx, m, now)}
 		case !now.Running:
-			steps = []func() error{func() error { return m.Start(ctx, name) }}
-		default:
+			run = m.Start
+		case now.Loaded != def.Digest || forced:
+			run = m.Restart
+		}
+		if run == nil {
+			if write {
+				if err := m.Write(ctx, def); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		for _, d := range p.Services[name].DependsOn {
@@ -131,10 +135,13 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 				ready[d] = true
 			}
 		}
-		for _, step := range steps {
-			if err := step(); err != nil {
+		if write {
+			if err := m.Write(ctx, def); err != nil {
 				return err
 			}
+		}
+		if err := run(ctx, name); err != nil {
+			return err
 		}
 		if err := p.wait(waitCtx, health, def); err != nil {
 			return err
@@ -198,14 +205,6 @@ func removalOrder(dropped map[string]Installed) []string {
 // sameSet reports whether a and b hold the same names, in any order.
 func sameSet(a, b []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
-}
-
-// bring restarts a running service and starts a stopped one.
-func (p Plan) bring(ctx context.Context, m Manager, now Installed) func() error {
-	if now.Running {
-		return func() error { return m.Restart(ctx, now.Service) }
-	}
-	return func() error { return m.Start(ctx, now.Service) }
 }
 
 // scope is the services an `Up` limited to names converges: those, and what
