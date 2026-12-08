@@ -4292,6 +4292,18 @@ does not — pointing at <code>rotate</code> there would point at a command that
 <td>Fails when a health check the release declares does not pass while its services run, an unhealthy one included. With nothing running, or a runtime it cannot ask, it does not probe and only warns, as the service check above already says why.</td>
 </tr>
 <tr>
+<td><code>launchd.identities</code></td>
+<td>Under launchd, fails while a user or group a service runs as does not exist on the Mac, naming the service. <code>apply</code> creates a missing one whose name begins with an underscore.</td>
+</tr>
+<tr>
+<td><code>launchd.programs</code></td>
+<td>Under launchd, fails while a payload a service runs is not unpacked, a program copy an installed service runs is gone, or another user could replace either: the store, or a directory above it, owned by neither root nor the manager, or writable by its group or by everyone without the sticky bit. <code>apply</code> puts a missing one back.</td>
+</tr>
+<tr>
+<td><code>launchd.held</code></td>
+<td>Under launchd, warns for a service whose label is disabled while the installation is not stopped: someone ran <code>launchctl disable</code>, and <code>apply</code> leaves it as they left it. Ok while <code>morzer stop</code> holds the installation.</td>
+</tr>
+<tr>
 <td><code>system.platform</code></td>
 <td>Fails when the installed release is not made for this operating system: its <a href="../manifest/#platforms"><code>requirements.platforms</code></a> leaves it out. A Linux installation's state restored on a Mac is how it happens. <code>apply</code> refuses on it too.</td>
 </tr>
@@ -4500,7 +4512,8 @@ so a sidecar the vendor's Compose file starts is included.</p>
 is when they are most wanted. Nothing is stored, rotated or shipped.</p>
 <p>A stream the runtime could not produce — the Docker daemon is down, or a named
 service does not exist — exits 7 with the runtime's own reason, rather than 0
-having printed nothing.</p>
+having printed nothing. Under <a href="../manifest/#launchd">launchd</a>, whose lines
+carry no time, <code>--since</code> and <code>--json</code> are refused.</p>
 <p>Secret values are scrubbed by default, holding bytes to a line boundary so a
 value split across two reads is still caught, and dropping any line over 64 KiB
 rather than passing it through unmatched. It is best effort — a value the

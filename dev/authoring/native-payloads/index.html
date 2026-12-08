@@ -2503,10 +2503,11 @@
 <p>A native payload is a program a manager runs as a service of the host, with no
 container around it. You publish it in the image index you already publish, as
 one more manifest, and mark it so it cannot be taken for a container image.</p>
-<p>No released manager pulls native payloads yet. This page is the contract an
-index has to meet; the manager reads it once the launchd runtime lands
+<p>This page is the contract an index has to meet. A manager running the
+<a href="../../reference/manifest/#launchd">launchd runtime</a> pulls the payload each
+service runs and unpacks it, with the rules below
 (<a href="https://github.com/morzecrew/morzer/blob/main/rfcs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md">RFC 0074</a>).
-Until then a marked manifest changes nothing for anyone pulling the image.</p>
+A marked manifest changes nothing for anyone pulling the image as a container.</p>
 <h2 id="why-a-marker">Why a marker<a class="headerlink" href="#why-a-marker" title="Permanent link">&para;</a></h2>
 <p>A platform in an index says what a manifest was built for, not what it is.
 <code>windows/amd64</code> normally means a Windows container image, and a manager that

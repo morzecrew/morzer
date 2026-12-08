@@ -4658,6 +4658,17 @@ Compose file, are never touched.</p>
 </code></pre></div>
 <p><code>images.skipped</code> is why no image was removed at all, and empty when removal
 ran. <code>dry_run</code> tells a plan from an act; <code>removed</code> reads the same in both.</p>
+<p>Under <a href="../manifest/#launchd">launchd</a> there is no shared image store. Once the
+directories are gone, the installation's payloads that no release left in its
+store names are removed, and so are the program copies no installed service
+runs; a later <code>apply</code> copies one again from its release. <code>images.removed</code>
+stays empty, and <code>images.skipped</code> says why nothing was collected: a directory
+left in the store whose manifest will not load withholds it, as above, and so
+does a service launchd still runs from a definition other than the one written,
+as a restart that failed leaves it, or whose plist and record disagree, as an
+apply cut short leaves them, until <code>morzer apply</code> puts it right. Every
+prune that is not a dry run collects, even one that removes no release, so
+running it again after fixing what <code>images.skipped</code> names finishes the job.</p>
 <p><strong>Releases pruned by an older manager left their images behind, and those are
 not reclaimed.</strong> Their manifests went with their directories, so nothing says
 which images were the manager's. To clear them by hand, list the product's

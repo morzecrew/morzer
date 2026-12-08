@@ -4006,9 +4006,9 @@ variable they name must be declared, and every service a secret restarts must
 be one of the <code>.container</code> files.</p>
 <h3 id="launchd">launchd<a class="headerlink" href="#launchd" title="Permanent link">&para;</a></h3>
 <p>The <code>launchd</code> runtime runs each service as a native program under macOS's own
-service manager, with no container. A release can declare it, and <code>release
-verify</code> reads its files, but no manager runs them yet: <code>init --runtime
-launchd</code> is refused on every machine.</p>
+service manager, with no container. A manager on a Mac runs it as root: each
+service is a LaunchDaemon, labelled <code>dev.morzer.&lt;installation&gt;.&lt;service&gt;</code>,
+whose program runs as the user the service names.</p>
 <div class="highlight"><pre><span></span><code><span class="nt">runtimes</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">launchd</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">native/services.yaml</span><span class="p p-Indicator">]</span>
@@ -4052,7 +4052,12 @@ launchd</code> is refused on every machine.</p>
   <code>${NAME:-default}</code> and <code>${NAME-default}</code>, and <code>$$</code> for a dollar. A variable
   that is not set and has no default is refused. Every other field is taken
   as written and may not hold a <code>$</code>.</li>
-<li><strong><code>user</code> is required</strong>, and <code>group</code> is optional. <code>working_dir</code>, when
+<li><strong><code>user</code> is required</strong>, and <code>group</code> is optional; left out, it is the
+  user's own. A missing one whose name begins with an underscore, such as
+  <code>_proxy</code>, is created by <code>apply</code>: hidden, with an id below 500, no login
+  shell and no home, and a user created with no <code>group</code> gets a group of its
+  own name. Any other must already exist on the Mac: <code>apply</code> refuses a
+  service whose user or group does not. <code>working_dir</code>, when
   written, is an absolute host path; left out, it is the directory of the
   program's payload or copy.</li>
 <li><strong><code>depends_on</code> orders the start</strong>: a service starts once what it depends on
@@ -4078,6 +4083,41 @@ launchd</code> is refused on every machine.</p>
 payload's index, from the bundle's image layout for a bundled image and from
 its registry otherwise, to check a payload is marked for every platform and
 architecture the release runs launchd on.</p>
+<p>What the manager does with them:</p>
+<ul>
+<li><strong><code>apply</code> pulls each payload a service runs</strong> into the installation's
+  store under <code>/opt/&lt;installation&gt;/images</code>, or unpacks a bundled one from the
+  bundle, and copies each <code>release:</code> program, keyed by its bytes' digest,
+  under <code>/opt/&lt;installation&gt;/programs</code>. A service runs from there, so a
+  pruned release takes nothing a service runs with it.</li>
+<li><strong>Only a service whose definition changed restarts.</strong> A service that
+  depends on nothing, reads no rendered secret and is not a task is loaded
+  at boot from <code>/Library/LaunchDaemons</code>; every other plist is under
+  <code>/var/lib/&lt;installation&gt;/launchd</code>, and the manager's boot job starts it
+  once the secrets are rendered.</li>
+<li><strong>A service's output goes to <code>/var/lib/&lt;installation&gt;/logs/&lt;label&gt;.log</code></strong>,
+  its user's, readable by no one else. <code>morzer logs</code> reads it, each line
+  framed with the service's name. launchd keeps no time with a line, so
+  <code>--since</code> and <code>logs --json</code> are refused. Nothing rotates it yet: launchd
+  holds it open, so a log renamed under a running service is still the one
+  it writes. To start one afresh, run <code>morzer stop</code>, move the log aside,
+  and run <code>morzer start</code>, which creates an empty one.</li>
+<li><strong><code>morzer stop</code> disables each label and boots it out</strong>, so neither
+  <code>KeepAlive</code> nor a reboot starts it; <code>start</code> enables and loads it again. A
+  label you disable yourself is left as you left it, and so is every
+  service that depends on it, which would otherwise run without it;
+  <code>doctor</code> warns for the label.</li>
+<li><strong>A task runs as a job of its own</strong>, <code>&lt;label&gt;.run</code>, never kept alive, and
+  removed once it ends. What its service depends on is started first and
+  waited for, as <code>apply</code> starts it, and one that <code>morzer stop</code> or you
+  stopped refuses the task until <code>morzer start</code>. There is no container to
+  enter, so <code>exec</code> is refused.</li>
+<li><strong><code>installation remove</code> deletes the users and groups <code>apply</code> created</strong>
+  once no other installation on the Mac names them. Each carries the
+  installations that name it in its own directory record, under
+  <code>dev.morzer.created</code>; one without it was there before, and is never
+  changed.</li>
+</ul>
 <h2 id="runtime-removed-in-030">runtime (removed in 0.3.0)<a class="headerlink" href="#runtime-removed-in-030" title="Permanent link">&para;</a></h2>
 <p>The original single-runtime block. <strong>It is no longer read.</strong> A manifest carrying
 it is refused, naming what to write instead — the manager will not install a
@@ -5656,11 +5696,15 @@ user:</p>
   file to another user, so an installation
   <a href="../../operating/running-as-your-own-user/">run as its own user</a> refuses a
   secret whose owner is someone else.</li>
-<li><strong>On macOS, <code>owner</code> is not enforced.</strong> Docker Desktop reads the Mac's files
-  as the user who runs it, whatever uid the container runs as. A container
-  reads a secret only when that user can, and then every container uid can.
-  So the manager gives every rendered secret to that user, and <code>doctor</code> warns
-  <code>secrets.owner</code> while a secret declares an owner.</li>
+<li><strong>On macOS with Docker Desktop, <code>owner</code> is not enforced.</strong> Docker Desktop
+  reads the Mac's files as the user who runs it, whatever uid the container
+  runs as. A container reads a secret only when that user can, and then every
+  container uid can. So the manager gives every rendered secret to that user,
+  and <code>doctor</code> warns <code>secrets.owner</code> while a secret declares an owner.</li>
+<li><strong>Under launchd, <code>owner</code> is enforced.</strong> Each service opens its file on the
+  host as the user it runs as, so a service that does not run as root reads
+  only a secret whose <code>owner</code> it is. The secrets directory is <code>0711</code> there, so
+  that user can pass through it to the file.</li>
 </ul>
 <p>A schema that declares <code>owner</code> needs the manifest to declare
 <code>compatibility.min_manager_version: "0.6.0"</code> or later. An older manager then
