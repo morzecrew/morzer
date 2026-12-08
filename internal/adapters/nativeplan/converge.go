@@ -260,8 +260,15 @@ func (p Plan) OneShot(service string, env map[string]string, locate Locate, opts
 	if !ok {
 		return Definition{}, domain.Usage("the release defines no service %q", service)
 	}
+	// What the caller replaces is never read, so it need not resolve.
 	if len(opts.Argv) > 0 {
 		s.Args = nil
+	}
+	if len(opts.Env) > 0 {
+		s.Environment = maps.Clone(s.Environment)
+		for k := range opts.Env {
+			delete(s.Environment, k)
+		}
 	}
 	def, err := p.resolve(s, env, locate)
 	if err != nil {

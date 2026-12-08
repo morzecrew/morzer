@@ -354,6 +354,20 @@ func TestAOneShotRunsItsProgramWithTheCallersArgv(t *testing.T) {
 	require.NoError(t, err, "any declared service may be run once")
 	assert.Equal(t, map[string]string{"X": "1"}, def.Environment)
 
+	// A value the caller replaces is not read, so it need not be set.
+	repair := mustParse(t, services+`  repair:
+    program: {image: xray, path: repair}
+    environment: {MODE: "${DEMO_MODE}"}
+    user: proxy
+    oneshot: true
+`)
+	def, err = repair.OneShot("repair", env, newLocator().locate, ports.RunOptions{Env: map[string]string{"MODE": "repair"}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"MODE": "repair"}, def.Environment)
+	_, err = repair.OneShot("repair", env, newLocator().locate, ports.RunOptions{})
+	require.Error(t, err, "a value the task reads is still refused unset")
+	assert.Contains(t, err.Error(), "DEMO_MODE")
+
 	_, err = p.OneShot("migrate", env, newLocator().locate, ports.RunOptions{Mounts: []ports.Mount{{Source: "/tmp/in"}}})
 	require.ErrorIs(t, err, domain.ErrUnsupported)
 
