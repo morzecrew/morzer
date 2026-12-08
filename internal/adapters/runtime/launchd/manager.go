@@ -43,6 +43,10 @@ type record struct {
 	// Program is the file the plist runs, which collection keeps while the
 	// service is installed (logs/rfc-0074.md, row 41's departure).
 	Program string `json:"program,omitempty"`
+	// User and Group own the service's log, which a load creates again
+	// when it is gone.
+	User  string `json:"user,omitempty"`
+	Group string `json:"group,omitempty"`
 }
 
 // manager is one installation's services under launchd (nativeplan.Manager).
@@ -192,7 +196,7 @@ func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 	if err != nil {
 		return err
 	}
-	if err := m.logFile(ctx, def, filepath.Base(log), false); err != nil {
+	if err := m.logFile(ctx, def.User, def.Group, filepath.Base(log), false); err != nil {
 		return err
 	}
 	to, other := m.ownPlist(def.Service), m.bootPlist(def.Service)
@@ -207,16 +211,17 @@ func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 	}
 	r := m.read(def.Service)
 	r.Digest, r.DependsOn, r.StopTimeout, r.Program = def.Digest, def.DependsOn, def.StopTimeout, def.Program
+	r.User, r.Group = def.User, def.Group
 	r.Kickstart = !startsAtLoad(def)
 	return m.write(def.Service, r)
 }
 
 // logFile creates the log file name under the log directory, or keeps the
-// one there, emptied when fresh, as the service's user's and group's at 0600:
-// launchd opens it as the service's user, so one it cannot open would keep
-// the service from starting (U13).
-func (m *manager) logFile(ctx context.Context, def nativeplan.Definition, name string, fresh bool) error {
-	uid, gid, err := m.ids(ctx, def.User, def.Group)
+// one there, emptied when fresh, as user's and group's at 0600: launchd opens
+// it as the service's user, so one it cannot open would keep the service from
+// starting (U13).
+func (m *manager) logFile(ctx context.Context, user, group, name string, fresh bool) error {
+	uid, gid, err := m.ids(ctx, user, group)
 	if err != nil {
 		return err
 	}
@@ -256,11 +261,14 @@ func (m *manager) Start(ctx context.Context, service string) error { return m.lo
 func (m *manager) Restart(ctx context.Context, service string) error { return m.load(ctx, service) }
 
 // load bootstraps the service's plist, booting out what launchd holds under
-// its label first, kickstarts one that loading does not run, and records
-// the digest it loaded.
+// its label first and creating its log again if it is gone, kickstarts one
+// that loading does not run, and records the digest it loaded.
 func (m *manager) load(ctx context.Context, service string) error {
 	r := m.read(service)
 	if err := m.unload(ctx, service, r); err != nil {
+		return err
+	}
+	if err := m.logFile(ctx, r.User, r.Group, filepath.Base(m.logPath(service)), false); err != nil {
 		return err
 	}
 	path := m.bootPlist(service)

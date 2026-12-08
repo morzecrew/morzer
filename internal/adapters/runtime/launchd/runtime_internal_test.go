@@ -218,3 +218,18 @@ func TestAnImageWithNoPayloadIsRefused(t *testing.T) {
 	h.cfg.Images = nil
 	require.ErrorContains(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "which the manifest does not declare")
 }
+
+// A log moved aside while the services are stopped is created again before
+// launchd loads the service, which it would otherwise refuse to spawn as a
+// user who cannot create it.
+func TestStartCreatesALogMovedAside(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	log := filepath.Join(h.paths.VarDir, "logs", Label("demo", "app")+".log")
+	require.NoError(t, os.Rename(log, log+".1"))
+	require.NoError(t, h.r.Start(ctx, h.cfg, nil))
+	info, err := os.Stat(log)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}

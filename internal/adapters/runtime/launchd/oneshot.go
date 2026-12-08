@@ -63,7 +63,7 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		return ports.ExitResult{}, err
 	}
 	for _, name := range []string{filepath.Base(stdout), filepath.Base(stderr)} {
-		if err := m.logFile(ctx, def, name, true); err != nil {
+		if err := m.logFile(ctx, def.User, def.Group, name, true); err != nil {
 			return ports.ExitResult{}, err
 		}
 	}
