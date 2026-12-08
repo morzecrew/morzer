@@ -2,6 +2,7 @@ package launchd
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -10,7 +11,9 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/infra/lock"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -134,6 +137,13 @@ func (d directory) free() int {
 // keeps its primary group, whose mark follows the user's (logs/rfc-0074.md,
 // decision 19's entry from the review of #641).
 func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.Plan, create bool) error {
+	if create {
+		unlock, err := r.hostLock(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = unlock() }()
+	}
 	d, err := r.readDirectory(ctx)
 	if err != nil {
 		return err
@@ -215,6 +225,29 @@ func (r *Runtime) identity(ctx context.Context, d directory, product, kind, name
 	return nil
 }
 
+// hostLock holds the host's identities while they are read and changed, so
+// two installations applying at once cannot give one free id to two of them,
+// nor one's removal rewrite a mark another's Up is adding to. It locks the
+// directory every installation's boot plists share, which leaves no file in
+// it, and waits for another holder until ctx ends (logs/rfc-0074.md, the
+// unlisted entry from the review of #641).
+func (r *Runtime) hostLock(ctx context.Context) (func() error, error) {
+	if err := atomicfs.MkdirAll(r.daemonDir, 0o755); err != nil {
+		return nil, err
+	}
+	for {
+		unlock, err := lock.Directory(r.daemonDir)
+		if !errors.Is(err, domain.ErrLocked) {
+			return unlock, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, domain.Interrupted("waiting for another installation to finish with the host's users and groups")
+		case <-time.After(r.poll):
+		}
+	}
+}
+
 // noun is "user" or "group".
 func noun(kind string) string { return strings.ToLower(strings.TrimSuffix(kind, "s")) }
 
@@ -223,6 +256,11 @@ func noun(kind string) string { return strings.ToLower(strings.TrimSuffix(kind, 
 // may be among them (decision 19). An identity without the mark is the
 // host's own and is never changed.
 func (r *Runtime) ReleaseHost(ctx context.Context, product string) error {
+	unlock, err := r.hostLock(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unlock() }()
 	d, err := r.readDirectory(ctx)
 	if err != nil {
 		return err

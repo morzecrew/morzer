@@ -1,16 +1,20 @@
 package launchd
 
 import (
+	"context"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/lock"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -129,4 +133,22 @@ func TestAUserNamedAloneKeepsItsPrimaryGroup(t *testing.T) {
 	assert.NotContains(t, h.f.dir[groups], "_a", "a group nothing runs as")
 	assert.Equal(t, "demo,other", h.f.dir[groups]["_g"][mark])
 	assert.Equal(t, "demo,other", h.f.dir[users]["_a"][mark])
+}
+
+// The host's identities are changed under one lock, so two installations
+// applying at once cannot both take the same free id: a holder waits.
+func TestIdentitiesWaitForTheHostLock(t *testing.T) {
+	h := newHost(t)
+	require.NoError(t, os.MkdirAll(h.r.daemonDir, 0o755))
+	unlock, err := lock.Directory(h.r.daemonDir)
+	require.NoError(t, err)
+	short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	require.ErrorIs(t, h.r.Up(short, h.cfg, ports.UpOptions{}), domain.ErrInterrupted)
+	require.ErrorIs(t, h.r.ReleaseHost(short, "demo"), domain.ErrInterrupted)
+	assert.Empty(t, h.f.wrote)
+
+	require.NoError(t, unlock())
+	h.up(t)
+	assert.Contains(t, h.f.dir[users], "_proxy")
 }
