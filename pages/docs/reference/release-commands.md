@@ -1157,7 +1157,8 @@ runs; a later `apply` copies one again from its release. `images.removed`
 stays empty, and `images.skipped` says why nothing was collected: a directory
 left in the store whose manifest will not load withholds it, as above, and so
 does a service launchd still runs from a definition other than the one written,
-as a restart that failed leaves it, until `morzer apply` loads it. Every
+as a restart that failed leaves it, or whose plist and record disagree, as an
+apply cut short leaves them, until `morzer apply` puts it right. Every
 prune that is not a dry run collects, even one that removes no release, so
 running it again after fixing what `images.skipped` names finishes the job.
 

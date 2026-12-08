@@ -19,7 +19,9 @@ var _ ports.PayloadCollector = (*Runtime)(nil)
 // of copies, since the copy it runs cannot be told from the others. A job
 // launchd holds from a definition other than the one written, as a restart
 // whose bootout failed leaves it, withholds the whole collection: it may run
-// a payload or a copy its record no longer names, until an Up loads it.
+// a payload or a copy its record no longer names, until an Up loads it. So
+// does a plist that is not the one recorded, as an apply stopped between the
+// two writes leaves it, and a record gone or unreadable, which names nothing.
 func (r *Runtime) CollectPayloads(ctx context.Context, kept []domain.Release) error {
 	m := r.manager(ports.RuntimeConfig{Product: r.paths.Product})
 	jobs, err := m.jobs(ctx)
@@ -27,6 +29,11 @@ func (r *Runtime) CollectPayloads(ctx context.Context, kept []domain.Release) er
 		return err
 	}
 	for _, j := range jobs {
+		if j.Digest == "" {
+			return domain.RuntimeError(nil, "launchd service %q is not as the last apply wrote it, "+
+				"so nothing was collected", j.Service).
+				WithHint("run `morzer apply`, which writes it again; the next prune collects")
+		}
 		if rec := m.read(j.Service); j.loaded && rec.Loaded != rec.Digest {
 			return domain.RuntimeError(nil, "launchd service %q runs a definition other than the one written, "+
 				"so nothing was collected", j.Service).

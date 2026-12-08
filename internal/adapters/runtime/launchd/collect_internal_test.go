@@ -92,3 +92,31 @@ func TestCollectPayloadsWaitsForALoadedJobToBeReloaded(t *testing.T) {
 	require.NoError(t, h.r.CollectPayloads(context.Background(), nil))
 	assert.NoDirExists(t, orphan.Root)
 }
+
+// An installed plist that is not the one recorded, which an apply stopped
+// between the two writes leaves, may name a copy the record does not, and a
+// record gone or unreadable names nothing: either withholds the collection.
+func TestCollectPayloadsWaitsForAPlistAndRecordThatAgree(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, m *manager){
+		"a plist written after its record": func(t *testing.T, m *manager) {
+			path := m.ownPlist("app")
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(path, append(data, "<!-- newer -->\n"...), 0o644))
+		},
+		"a record gone": func(t *testing.T, m *manager) {
+			require.NoError(t, os.Remove(m.recordPath("app")))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost(t)
+			h.up(t)
+			spoil(t, h.r.manager(h.cfg))
+			orphan, err := nativepayload.CopyProgram(programsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
+			require.NoError(t, err)
+			err = h.r.CollectPayloads(context.Background(), nil)
+			require.ErrorContains(t, err, `launchd service "app" is not as the last apply wrote it`)
+			assert.DirExists(t, orphan.Root)
+		})
+	}
+}
