@@ -36,10 +36,12 @@ const (
 )
 
 // directory is what the host's directory services hold: each user's and
-// group's id, and the installations in the mark of each that carries one.
+// group's id, each user's primary group, and the installations in the mark
+// of each that carries one.
 type directory struct {
-	ids   map[string]map[string]int
-	marks map[string]map[string][]string
+	ids     map[string]map[string]int
+	primary map[string]int
+	marks   map[string]map[string][]string
 }
 
 func (r *Runtime) dscl(ctx context.Context, args ...string) (string, error) {
@@ -58,19 +60,12 @@ func (r *Runtime) dscl(ctx context.Context, args ...string) (string, error) {
 func (r *Runtime) readDirectory(ctx context.Context) (directory, error) {
 	d := directory{ids: map[string]map[string]int{}, marks: map[string]map[string][]string{}}
 	for kind, attr := range map[string]string{users: "UniqueID", groups: "PrimaryGroupID"} {
-		out, err := r.dscl(ctx, "-list", "/"+kind, attr)
-		if err != nil {
+		var err error
+		if d.ids[kind], err = r.listIDs(ctx, kind, attr); err != nil {
 			return directory{}, err
 		}
-		d.ids[kind] = map[string]int{}
-		for _, line := range strings.Split(out, "\n") {
-			if f := strings.Fields(line); len(f) == 2 {
-				if id, err := strconv.Atoi(f[1]); err == nil {
-					d.ids[kind][f[0]] = id
-				}
-			}
-		}
-		if out, err = r.dscl(ctx, "-list", "/"+kind, mark); err != nil {
+		out, err := r.dscl(ctx, "-list", "/"+kind, mark)
+		if err != nil {
 			return directory{}, err
 		}
 		d.marks[kind] = map[string][]string{}
@@ -80,7 +75,36 @@ func (r *Runtime) readDirectory(ctx context.Context) (directory, error) {
 			}
 		}
 	}
-	return d, nil
+	var err error
+	d.primary, err = r.listIDs(ctx, users, "PrimaryGroupID")
+	return d, err
+}
+
+// listIDs is each record of kind holding attr, with attr's number.
+func (r *Runtime) listIDs(ctx context.Context, kind, attr string) (map[string]int, error) {
+	out, err := r.dscl(ctx, "-list", "/"+kind, attr)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]int{}
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) == 2 {
+			if id, err := strconv.Atoi(f[1]); err == nil {
+				ids[f[0]] = id
+			}
+		}
+	}
+	return ids, nil
+}
+
+// groupWithID is the name of the group whose id is gid, or "".
+func (d directory) groupWithID(gid int) string {
+	for name, id := range d.ids[groups] {
+		if id == gid {
+			return name
+		}
+	}
+	return ""
 }
 
 // free is the highest id below topID no user or group holds, or 0.
@@ -102,9 +126,13 @@ func (d directory) free() int {
 // identities gives each service of p the user and group it names (decision
 // 19). One the host has without the mark is the host's own, and left as it
 // is; one with the mark gains product in it. A missing one is created when
-// create, its name beginning with an underscore, and refused otherwise. A
-// service that names no group has, for a user of morzer's, the group of the
-// user's own name. Without create it only refuses, as Validate does.
+// create, its name beginning with an underscore, and refused otherwise.
+// Without create it only refuses, as Validate does.
+//
+// A service that names no group runs as its user's primary group. A user
+// created for one gets a group of its own name; one the adapter made before
+// keeps its primary group, whose mark follows the user's (logs/rfc-0074.md,
+// decision 19's entry from the review of #641).
 func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.Plan, create bool) error {
 	d, err := r.readDirectory(ctx)
 	if err != nil {
@@ -113,9 +141,12 @@ func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.P
 	for _, name := range slices.Sorted(maps.Keys(p.Services)) {
 		s := p.Services[name]
 		group := s.Group
-		if _, known := d.ids[users][s.User]; group == "" && strings.HasPrefix(s.User, "_") &&
-			(!known || d.marks[users][s.User] != nil) {
-			group = s.User
+		if _, known := d.ids[users][s.User]; group == "" && strings.HasPrefix(s.User, "_") {
+			if gid, ok := d.primary[s.User]; !known {
+				group = s.User
+			} else if ok && d.marks[users][s.User] != nil {
+				group = d.groupWithID(gid)
+			}
 		}
 		// The group first, since a user created takes its id.
 		if group != "" {

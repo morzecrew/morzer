@@ -117,3 +117,16 @@ func TestNoFreeIDIsAnError(t *testing.T) {
 	err := h.r.Up(ctx, h.cfg, ports.UpOptions{})
 	require.ErrorContains(t, err, `no id below 500 is free for the service group "_proxy"`)
 }
+
+// A service that names no group runs as its user's primary group, so a user
+// the adapter made earlier with a group keeps it and no other is made; an
+// installation naming the user marks that group too.
+func TestAUserNamedAloneKeepsItsPrimaryGroup(t *testing.T) {
+	h := newHost(t)
+	require.NoError(t, h.r.identities(ctx, "demo", planOf(t, "  a: {program: {release: a}, user: _a, group: _g}\n"), true))
+	require.NoError(t, h.r.identities(ctx, "demo", planOf(t, "  a: {program: {release: a}, user: _a}\n"), true))
+	require.NoError(t, h.r.identities(ctx, "other", planOf(t, "  a: {program: {release: a}, user: _a}\n"), true))
+	assert.NotContains(t, h.f.dir[groups], "_a", "a group nothing runs as")
+	assert.Equal(t, "demo,other", h.f.dir[groups]["_g"][mark])
+	assert.Equal(t, "demo,other", h.f.dir[users]["_a"][mark])
+}
