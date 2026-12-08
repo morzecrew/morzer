@@ -577,7 +577,7 @@ func stepCreateDirectories(d *Deps) engine.Step {
 		OnFailure:   engine.Abort,
 		Timeout:     time.Minute,
 		Check: func(ctx context.Context, st *engine.State) (bool, error) {
-			for _, dir := range d.Paths.ManagedDirs() {
+			for _, dir := range d.withSecretsDirMode(d.Paths.ManagedDirs()) {
 				info, err := os.Stat(dir.Path)
 				if err != nil || !info.IsDir() {
 					return false, nil
@@ -589,7 +589,7 @@ func stepCreateDirectories(d *Deps) engine.Step {
 			return true, nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			for _, dir := range d.Paths.ManagedDirs() {
+			for _, dir := range d.withSecretsDirMode(d.Paths.ManagedDirs()) {
 				// MkdirExact, not MkdirAll: the modes are a
 				// security property. The 0700 secret directory
 				// created under a permissive umask would be a

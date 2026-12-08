@@ -1541,11 +1541,15 @@ secrets:
   file to another user, so an installation
   [run as its own user](../operating/running-as-your-own-user.md) refuses a
   secret whose owner is someone else.
-- **On macOS, `owner` is not enforced.** Docker Desktop reads the Mac's files
-  as the user who runs it, whatever uid the container runs as. A container
-  reads a secret only when that user can, and then every container uid can.
-  So the manager gives every rendered secret to that user, and `doctor` warns
-  `secrets.owner` while a secret declares an owner.
+- **On macOS with Docker Desktop, `owner` is not enforced.** Docker Desktop
+  reads the Mac's files as the user who runs it, whatever uid the container
+  runs as. A container reads a secret only when that user can, and then every
+  container uid can. So the manager gives every rendered secret to that user,
+  and `doctor` warns `secrets.owner` while a secret declares an owner.
+- **Under launchd, `owner` is enforced.** Each service opens its file on the
+  host as the user it runs as, so a service that does not run as root reads
+  only a secret whose `owner` it is. The secrets directory is `0711` there, so
+  that user can pass through it to the file.
 
 A schema that declares `owner` needs the manifest to declare
 `compatibility.min_manager_version: "0.6.0"` or later. An older manager then

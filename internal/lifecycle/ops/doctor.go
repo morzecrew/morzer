@@ -236,7 +236,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 
 	checks = append(checks,
 		d.checkUnfinishedOperations(),
-		preflight.Directories(d.Paths),
+		preflight.Directories(d.withSecretsDirMode(d.Paths.ManagedDirs())),
 		d.checkIdentity(),
 		d.checkSecretsDecryptable(),
 	)

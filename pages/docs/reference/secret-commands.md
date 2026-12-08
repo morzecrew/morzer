@@ -212,10 +212,14 @@ Renders secrets to the tmpfs directory the product reads. `apply` does this as
 one of its steps; running it directly is for recovering a `/run` that was
 cleared by a reboot without a full converge.
 
-Each file is `0400` in a `0700` directory. It lists every file it wrote, with
-its mode and its owner as `uid:gid`, which is the one user a container can read
-the file as. With `--json`, each file carries `name`, `path`, `mode`, `size`,
-`uid` and `gid`; never a value.
+Each file is `0400` in a `0700` directory. Under launchd the directory is
+`0711`: each service opens its own file on the host, as the user it runs as,
+and passes through the directory to reach it. Any local user can then learn a
+secret file's size and time from its name, but not its value.
+
+It lists every file it wrote, with its mode and its owner as `uid:gid`, which
+is the one user a container can read the file as. With `--json`, each file
+carries `name`, `path`, `mode`, `size`, `uid` and `gid`; never a value.
 
 A declaration with an [`owner`](manifest.md#owner) has its file given to that
 user. A manager that cannot do that, because it is not root, refuses with exit

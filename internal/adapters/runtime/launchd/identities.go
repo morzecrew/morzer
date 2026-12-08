@@ -17,7 +17,14 @@ import (
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
-var _ ports.HostReleaser = (*Runtime)(nil)
+var (
+	_ ports.HostReleaser     = (*Runtime)(nil)
+	_ ports.HostSecretReader = (*Runtime)(nil)
+)
+
+// ReadsSecretsOnHost marks that each service opens its secret file on the
+// host, as the user it runs as.
+func (*Runtime) ReadsSecretsOnHost() {}
 
 // dsclPath is the directory services command line, through which the adapter
 // creates, marks and deletes a service's user and group (decision 19).

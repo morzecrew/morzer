@@ -493,7 +493,7 @@ func (d *Deps) PrepareRunDir(ctx context.Context) error {
 				WithHint("take %s out of the group that owns %s; `ls -ld %s` names it", strings.Join(writers, ", "), parent, parent)
 		}
 	}
-	for _, dir := range d.Paths.EphemeralDirs() {
+	for _, dir := range d.withSecretsDirMode(d.Paths.EphemeralDirs()) {
 		mkdir := atomicfs.MkdirExactNoFollow
 		if dir.Path == d.Paths.RunDir && d.RunDirWriters != nil {
 			mkdir = atomicfs.MkdirMineNoFollow
@@ -573,6 +573,28 @@ func (d *Deps) RenderOwner() (uid, gid int, err error) {
 		return user()
 	}
 	return -1, -1, nil
+}
+
+// SecretsDirMode is the secrets directory's mode: 0700, or 0711 where the
+// selected runtime's services read their files on the host, each as its own
+// user, passing through the directory to a file only its owner can read. Any
+// local user can then learn a secret file's size and time from its name, and
+// never what it holds (RFC 0055 S2; logs/rfc-0074.md, decision 15 attempt 2).
+func (d *Deps) SecretsDirMode() fs.FileMode {
+	if _, ok := d.Runtime.(ports.HostSecretReader); ok {
+		return 0o711
+	}
+	return 0o700
+}
+
+// withSecretsDirMode is dirs with the secrets directory at SecretsDirMode.
+func (d *Deps) withSecretsDirMode(dirs []domain.ManagedDir) []domain.ManagedDir {
+	for i := range dirs {
+		if dirs[i].Path == d.Paths.SecretsRenderDir() {
+			dirs[i].Mode = uint32(d.SecretsDirMode())
+		}
+	}
+	return dirs
 }
 
 // giveDataDir gives DataDir to the user the engine reads the host as, where

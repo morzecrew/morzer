@@ -174,6 +174,8 @@ func newHarnessAt(t *testing.T, product string, layout func(dir, product string)
 		Redactor:       redactor,
 		Now:            func() time.Time { return time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC) },
 	}
+	// As the composition root wires the real store.
+	h.Secrets.RenderDirMode = h.Deps.SecretsDirMode
 
 	return h
 }

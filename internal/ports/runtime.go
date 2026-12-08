@@ -750,6 +750,16 @@ type HostReleaser interface {
 	ReleaseHost(ctx context.Context, product string) error
 }
 
+// HostSecretReader is a runtime whose services read their rendered secrets on
+// the host, each as its own user, rather than through a mount an engine makes:
+// launchd. Each passes through the secrets directory to reach its file, so the
+// directory lets every user through (logs/rfc-0074.md, decision 15 attempt 2).
+//
+// Optional and type-asserted, a marker with nothing to call.
+type HostSecretReader interface {
+	ReadsSecretsOnHost()
+}
+
 // ServiceImager reports the image each service of a resolved configuration
 // runs, whether or not anything is running it.
 //

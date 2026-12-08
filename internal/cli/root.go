@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -1090,7 +1091,12 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// (logs/rfc-0074.md, what P2 registers).
 	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner), launchdruntime.New()}
 	var deps *ops.Deps
-	storeOpts := []sopsage.Option{sopsage.WithLocker(locker)}
+	storeOpts := []sopsage.Option{
+		sopsage.WithLocker(locker),
+		// Asked at each render too: under launchd each service passes
+		// through the directory to its own file.
+		sopsage.WithRenderDirMode(func() fs.FileMode { return deps.SecretsDirMode() }),
+	}
 	if engineUser != nil {
 		// Asked at each render, of the runtime the installation selected:
 		// one with no engine gives no secret to the engine's user (RFC 0074

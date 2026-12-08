@@ -133,7 +133,8 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `launchd.held`. `apply` creates a service's missing user or group when
   its name begins with an underscore, hidden and below id 500, and
   `installation remove` deletes it once no installation on the Mac names
-  it. A service's log is not rotated yet.
+  it. A service reads a secret whose `owner` it runs as through a secrets
+  directory at `0711`. A service's log is not rotated yet.
 
 ### Changed
 

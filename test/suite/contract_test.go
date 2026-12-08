@@ -55,6 +55,14 @@ func TestSecretStoreRenderOwnerContract_Fake(t *testing.T) {
 	})
 }
 
+func TestSecretStoreRenderDirModeContract_Fake(t *testing.T) {
+	contract.RunRenderDirModeSuite(t, func(t *testing.T, mode func() fs.FileMode) ports.SecretStore {
+		store := fakes.NewSecretStore()
+		store.RenderDirMode = mode
+		return store
+	})
+}
+
 // TestSecretStoreContract_SOPSAge runs the same suite against the real
 // adapter. It needs the sops binary, so it skips rather than fails when sops
 // is absent: a developer without it should still get a green run for
@@ -149,6 +157,23 @@ func TestSecretStoreRenderOwnerContract_SOPSAge(t *testing.T) {
 
 		return sopsage.New(infraexec.New(), filepath.Join(dir, "secrets.sops.yaml"), identity,
 			sopsage.WithRenderOwner(owner))
+	})
+}
+
+func TestSecretStoreRenderDirModeContract_SOPSAge(t *testing.T) {
+	if _, err := exec.LookPath("sops"); err != nil {
+		t.Skip("sops is not installed; skipping the real SecretStore contract suite")
+	}
+
+	contract.RunRenderDirModeSuite(t, func(t *testing.T, mode func() fs.FileMode) ports.SecretStore {
+		dir := t.TempDir()
+		identity := filepath.Join(dir, "age", "identity")
+
+		_, err := sopsage.GenerateIdentity(identity)
+		require.NoError(t, err)
+
+		return sopsage.New(infraexec.New(), filepath.Join(dir, "secrets.sops.yaml"), identity,
+			sopsage.WithRenderDirMode(mode))
 	})
 }
 

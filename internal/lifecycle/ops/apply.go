@@ -319,7 +319,7 @@ func stepPreflight(d *Deps, inst domain.Installation, rel domain.Release, opts O
 				preflight.Memory(rel.Manifest.Requirements.Memory),
 				preflight.CPUs(rel.Manifest.Requirements.CPUs),
 				preflight.RequiredParameters(rel.Manifest.Parameters, inst.Parameters),
-				preflight.Directories(d.Paths),
+				preflight.Directories(d.withSecretsDirMode(d.Paths.ManagedDirs())),
 				preflight.BundledImages(rel.Manifest.BundledImageRefs(), d.imagePresence()),
 			)
 			if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.SelectedEngineUser() != nil {
@@ -451,14 +451,17 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 		Verify: func(ctx context.Context, st *engine.State) error {
 			// The permissions are the security property, so they are
 			// verified rather than assumed: a 0644 secret file is a
-			// leak whether or not the write reported success.
-			ok, detail, err := atomicfs.CheckMode(d.Paths.SecretsRenderDir(), os.ModeDir|0o700)
+			// leak whether or not the write reported success. Under
+			// launchd the directory lets every user through, and the
+			// owner checks below keep each file its reader's alone.
+			mode := d.SecretsDirMode()
+			ok, detail, err := atomicfs.CheckMode(d.Paths.SecretsRenderDir(), os.ModeDir|mode)
 			if err != nil {
 				return err
 			}
 			if !ok {
 				return domain.SecretsError(nil,
-					"the secret directory %s is not 0700: %s", d.Paths.SecretsRenderDir(), detail)
+					"the secret directory %s is not %04o: %s", d.Paths.SecretsRenderDir(), mode, detail)
 			}
 			// The directory too, since a container lists it on the way
 			// to the file (RFC 0055 decision 16).

@@ -89,6 +89,43 @@ func TestARuntimeWithNoEngineGivesTheEngineUserNothing(t *testing.T) {
 	assert.Equal(t, self, ownerOf(t, h.Paths.DataDir()))
 }
 
+// Under launchd each service opens its secret file on the host as its own
+// user, so the secrets directory lets every user through to a file that stays
+// 0400 and its owner's: the render's own check passes, and doctor finds the
+// layout as it should be (logs/rfc-0074.md, decision 15 attempt 2).
+func TestARuntimeWhoseServicesReadOnTheHostLetsThemThroughTheSecretsDirectory(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Deps.Runtime = hostSecretReader{h.Runtime, h.Runtime}
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+
+	info, err := os.Stat(h.Paths.SecretsRenderDir())
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o711), info.Mode().Perm())
+	for _, name := range []string{"db_password", "session_key"} {
+		info, err := os.Stat(filepath.Join(h.Paths.SecretsRenderDir(), name))
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o400), info.Mode().Perm(), name)
+	}
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	found := findResult(t, report, "storage.directories")
+	assert.Equal(t, "ok", found.Status, found.Message)
+}
+
+// hostSecretReader is a runtime with no engine whose services read their
+// secrets on the host, as launchd's do, keeping the volumes this release keeps
+// data in.
+type hostSecretReader struct {
+	ports.Runtime
+	ports.VolumeInspector
+}
+
+func (hostSecretReader) ReadsSecretsOnHost() {}
+
 func ownerOf(t *testing.T, path string) [2]int {
 	t.Helper()
 	info, err := os.Stat(path)
