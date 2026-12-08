@@ -293,6 +293,31 @@ func (p Plan) wait(ctx context.Context, health ports.HealthWaiter, def Definitio
 	return nil
 }
 
+// Prepare readies what a run of service depends on, as an Up readies a
+// dependant's: each is converged, then waited for until its checks pass, so
+// a migration finds its database up, as `compose run` and Quadlet's transient
+// unit start it (ops.runOneShot). The service itself is not started.
+func (p Plan) Prepare(ctx context.Context, m Manager, health ports.HealthWaiter, cfg ports.RuntimeConfig,
+	locate Locate, service string) error {
+	deps := p.Services[service].DependsOn
+	if len(deps) == 0 {
+		return nil
+	}
+	if err := p.Converge(ctx, m, health, cfg, locate, ports.UpOptions{Services: deps}); err != nil {
+		return err
+	}
+	defs, err := p.Resolve(cfg, locate)
+	if err != nil {
+		return err
+	}
+	for _, d := range deps {
+		if err := p.wait(ctx, health, defs[d]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // OneShot is what RunOneShot runs a service by: its program once, with the
 // caller's argv in place of its args, and the caller's environment over its
 // own. Any declared service may be run so, as Quadlet's row 60 has it. A

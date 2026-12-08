@@ -45,6 +45,9 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if err := r.identities(ctx, cfg.Product, p, true); err != nil {
 		return ports.ExitResult{}, err
 	}
+	if err := p.Prepare(ctx, r.manager(cfg), r.health, cfg, r.locate(cfg), service); err != nil {
+		return ports.ExitResult{}, err
+	}
 	// A service declared to restart would otherwise run forever under
 	// KeepAlive, and a run is never loaded at boot.
 	def.Restart, def.AtBoot = "no", false

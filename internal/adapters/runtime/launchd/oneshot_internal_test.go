@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,4 +121,27 @@ func TestRunOneShotThatFailsEarlyLeavesNothing(t *testing.T) {
 	left, err := filepath.Glob(filepath.Join(h.paths.VarDir, "*", "*.run*"))
 	require.NoError(t, err)
 	assert.Empty(t, left)
+}
+
+// A service run once starts what it depends on first, as an Up starts a
+// dependant's, and is not itself started.
+func TestRunOneShotStartsWhatTheServiceDependsOn(t *testing.T) {
+	h := newHost(t)
+	h.f.task = fakeTask{exit: "0"}
+	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{})
+	require.NoError(t, err)
+	installed, err := h.r.manager(h.cfg).Installed(ctx)
+	require.NoError(t, err)
+	var running []string
+	for _, i := range installed {
+		if i.Running {
+			running = append(running, i.Service)
+		}
+	}
+	assert.Equal(t, []string{"killswitch"}, running)
+	calls := h.f.took()
+	start := slices.IndexFunc(calls, func(c string) bool { return strings.Contains(c, "demo.killswitch") })
+	run := slices.Index(calls, "kickstart system/dev.morzer.demo.app.run")
+	require.GreaterOrEqual(t, start, 0)
+	assert.Less(t, start, run, "what it depends on is up before it runs")
 }
