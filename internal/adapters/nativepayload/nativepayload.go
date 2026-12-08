@@ -110,12 +110,9 @@ func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref stri
 		return Payload{}, domain.ValidationError(nil,
 			"%q/%q is not a platform a payload can be stored for", platform.OS, platform.Architecture)
 	}
-	pinned, ok := domain.ImageSpec{Ref: ref}.Digest()
-	index, err := digest.Parse(pinned)
-	if !ok || err != nil {
-		return Payload{}, domain.ValidationError(err,
-			"image %s's reference %q pins no digest", name, ref).
-			WithHint("a native payload is read only from an index pinned by digest")
+	index, err := pinnedIndex(name, ref)
+	if err != nil {
+		return Payload{}, err
 	}
 
 	dir := filepath.Join(s.Dir, name)
@@ -162,6 +159,33 @@ func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref stri
 		return Payload{}, err
 	}
 	return Payload{Root: root, Digest: manifest.String()}, nil
+}
+
+// pinnedIndex is the digest ref pins, which is the index a payload is chosen
+// from.
+func pinnedIndex(name, ref string) (digest.Digest, error) {
+	pinned, ok := domain.ImageSpec{Ref: ref}.Digest()
+	index, err := digest.Parse(pinned)
+	if !ok || err != nil {
+		return "", domain.ValidationError(err,
+			"image %s's reference %q pins no digest", name, ref).
+			WithHint("a native payload is read only from an index pinned by digest")
+	}
+	return index, nil
+}
+
+// HasPayload checks that the index ref pins, read from src, marks exactly one
+// native payload for os and architecture, by the rules Pull chooses by: what
+// `release verify` asks of each image a native service runs (decision 23).
+// Only the index is fetched; the manifest's own marker is Pull's to check.
+func HasPayload(ctx context.Context, src oras.ReadOnlyTarget, name, ref, os, architecture string) error {
+	index, err := pinnedIndex(name, ref)
+	if err != nil {
+		return err
+	}
+	p := pull{src: src, name: name, ref: ref, platform: ocispec.Platform{OS: os, Architecture: architecture}}
+	_, err = p.index(ctx, index)
+	return err
 }
 
 // platformPart is what an os or an architecture may be, since both become
@@ -246,9 +270,30 @@ func (p pull) os() string { return p.platform.OS + "/" + p.platform.Architecture
 // for the platform, after checking the manifest says so too.
 func (p pull) choose(ctx context.Context, index digest.Digest) (digest.Digest, ocispec.Manifest, error) {
 	var none ocispec.Manifest
+	chosen, err := p.index(ctx, index)
+	if err != nil {
+		return "", none, err
+	}
+	var manifest ocispec.Manifest
+	if err := p.document(ctx, chosen, &manifest); err != nil {
+		return "", none, err
+	}
+	if manifest.Annotations[MarkerKey] != MarkerValue {
+		return "", none, domain.ValidationError(nil,
+			"image %s's manifest for %s is marked native in the index, but the manifest itself does not "+
+				"carry %s: %s", p.name, p.os(), MarkerKey, MarkerValue).
+			WithHint("mark the manifest when it is built, as well as its entry in the index")
+	}
+	return chosen.Digest, manifest, nil
+}
+
+// index reads the pinned index and returns the descriptor of the one manifest
+// it marks native for the platform.
+func (p pull) index(ctx context.Context, index digest.Digest) (ocispec.Descriptor, error) {
+	var none ocispec.Descriptor
 	desc, err := p.src.Resolve(ctx, index.String())
 	if err != nil {
-		return "", none, ocisource.RegistryError(err, p.ref)
+		return none, ocisource.RegistryError(err, p.ref)
 	}
 	// The pin is the digest, whatever the source answered with.
 	desc = ocispec.Descriptor{MediaType: desc.MediaType, Digest: index, Size: desc.Size}
@@ -257,14 +302,14 @@ func (p pull) choose(ctx context.Context, index digest.Digest) (digest.Digest, o
 		Manifests []ocispec.Descriptor `json:"manifests"`
 	}
 	if err := p.document(ctx, desc, &doc); err != nil {
-		return "", none, err
+		return none, err
 	}
 	mediaType := doc.MediaType
 	if mediaType == "" {
 		mediaType = desc.MediaType
 	}
 	if mediaType != ocispec.MediaTypeImageIndex && mediaType != mediaTypeDockerList {
-		return "", none, domain.ValidationError(nil,
+		return none, domain.ValidationError(nil,
 			"image %s's reference %s is %s, not an image index", p.name, p.ref, mediaType).
 			WithHint("a native payload is chosen from an index by platform; pin the image's index")
 	}
@@ -281,13 +326,13 @@ func (p pull) choose(ctx context.Context, index digest.Digest) (digest.Digest, o
 	}
 	switch len(matches) {
 	case 0:
-		return "", none, domain.ValidationError(nil,
+		return none, domain.ValidationError(nil,
 			"image %s has no native payload for %s", p.name, p.os()).
 			WithHint("the index %s lists no manifest for %s annotated %s: %s; "+
 				"a container image is not a native payload", p.ref, p.os(), MarkerKey, MarkerValue)
 	case 1:
 	default:
-		return "", none, domain.ValidationError(nil,
+		return none, domain.ValidationError(nil,
 			"image %s has %d native payloads for %s", p.name, len(matches), p.os()).
 			WithHint("the index %s must mark exactly one manifest per platform", p.ref)
 	}
@@ -296,24 +341,14 @@ func (p pull) choose(ctx context.Context, index digest.Digest) (digest.Digest, o
 	// Its digest names the payload's directory, so it is checked here
 	// rather than left to the fetch.
 	if err := chosen.Digest.Validate(); err != nil {
-		return "", none, domain.ValidationError(err,
+		return none, domain.ValidationError(err,
 			"image %s's native payload for %s names %q, which is not a digest", p.name, p.os(), chosen.Digest)
 	}
 	if chosen.MediaType != ocispec.MediaTypeImageManifest && chosen.MediaType != mediaTypeDockerManifest {
-		return "", none, domain.ValidationError(nil,
+		return none, domain.ValidationError(nil,
 			"image %s's native payload for %s is %q, not an image manifest", p.name, p.os(), chosen.MediaType)
 	}
-	var manifest ocispec.Manifest
-	if err := p.document(ctx, chosen, &manifest); err != nil {
-		return "", none, err
-	}
-	if manifest.Annotations[MarkerKey] != MarkerValue {
-		return "", none, domain.ValidationError(nil,
-			"image %s's manifest for %s is marked native in the index, but the manifest itself does not "+
-				"carry %s: %s", p.name, p.os(), MarkerKey, MarkerValue).
-			WithHint("mark the manifest when it is built, as well as its entry in the index")
-	}
-	return chosen.Digest, manifest, nil
+	return chosen, nil
 }
 
 // layers refuses any layer a native payload may not have, before a blob of

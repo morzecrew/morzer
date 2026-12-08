@@ -291,6 +291,10 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 			"and parameter variables and the services secrets restart against the\n" +
 			"manifest, refuses a template or runtime file reading the host's platform,\n" +
 			"architecture or runtime below the manager version that sets them,\n" +
+			"refuses a runtime the release runs on no platform of, or one given\n" +
+			"what it cannot hold, checks that each image a native service runs\n" +
+			"has a payload marked for every platform and architecture it runs on,\n" +
+			"reading the image's index from the bundle or its registry,\n" +
 			"computes the content digest, and verifies SHA256SUMS when the bundle\n" +
 			"ships one.\n\n" +
 			"The path is a bundle directory, or the tar.zst archive `release archive`\n" +
@@ -344,7 +348,13 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 				fmt.Fprintf(app.Stream.Err, "warning: %s; `release build` refuses it\n", p)
 			}
 
-			if err := checkBundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err); err != nil {
+			needs, err := bundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err)
+			if err != nil {
+				return err
+			}
+			// Verify's alone, since it reads a registry, which the
+			// commands that produce a bundle need not reach.
+			if err := checkNativePayloads(cmd.Context(), rel, needs); err != nil {
 				return err
 			}
 			// A warning, since an image that reads its password from the
@@ -366,7 +376,7 @@ func newReleaseVerifyCommand(app *App) *cobra.Command {
 			// is not the file the vendor signed would report on the
 			// wrong bytes.
 			if renderCheck {
-				if err := checkTemplatesRender(rel); err != nil {
+				if err := checkTemplatesRender(rel, app.bundleRuntimes); err != nil {
 					return err
 				}
 			}
@@ -473,8 +483,15 @@ func checkShippedKey(app *App, root string) (string, error) {
 // warn takes what it says without refusing: the runtime files it could not
 // follow, below the floor that sets the host's variables.
 func checkBundleIntegrity(rel domain.Release, runtimes []ports.Runtime, warn io.Writer) error {
+	_, err := bundleIntegrity(rel, runtimes, warn)
+	return err
+}
+
+// bundleIntegrity is checkBundleIntegrity, returning the native payloads the
+// runtime files need, which `verify` alone goes on to look for.
+func bundleIntegrity(rel domain.Release, runtimes []ports.Runtime, warn io.Writer) (payloadNeeds, error) {
 	if err := checkProviders(rel.Manifest); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Every declared template must at least parse. Checking it here rather
@@ -482,30 +499,31 @@ func checkBundleIntegrity(rel domain.Release, runtimes []ports.Runtime, warn io.
 	// `apply`, and a parse failure there is the failure this moves earlier,
 	// not a place to add work.
 	if err := checkTemplatesParse(rel); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Before anything is blamed for naming a secret in it, a schema that
 	// cannot be read is reported as itself.
 	schema, err := release.LoadSecretSchema(rel)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if undeclared := rel.Manifest.ManagedSecretsUndeclared(schema); len(undeclared) > 0 {
-		return domain.ValidationError(nil,
+		return nil, domain.ValidationError(nil,
 			"managed.secrets names %s, which the secret schema does not declare",
 			strings.Join(undeclared, ", "))
 	}
 	if err := checkTemplateReferences(rel, schema); err != nil {
-		return err
+		return nil, err
 	}
-	if err := checkRuntimeFiles(rel, schema, runtimes, warn); err != nil {
-		return err
+	needs, err := checkRuntimeFiles(rel, schema, runtimes, warn)
+	if err != nil {
+		return nil, err
 	}
 
 	// A per-file sums list is what a third party can check with sha256sum,
 	// independently of this tool.
-	return checksum.VerifySumsFile(rel.Root)
+	return needs, checksum.VerifySumsFile(rel.Root)
 }
 
 // checkProviders refuses a provider name this manager does not have, where the
@@ -603,7 +621,11 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // checkRuntimeFiles refuses what the bundle's runtime files depend on and the
 // manifest does not declare: an image or parameter variable nothing sets, a
 // service a secret's rotation would restart that no file defines, and a named
-// volume beside `backup.data: none`.
+// volume beside `backup.data: none`; a payload image the manifest does not
+// declare, and files below the manager version their adapter says they need
+// (RFC 0074 decision 7); and what a runtime cannot hold: data, for one that can
+// neither inspect nor capture a volume, and a secret as a variable, for one
+// with no env file (decisions 5 and 15).
 //
 // The files are read by each runtime's adapter, which knows what they mean, and
 // a runtime with no adapter here, or one that cannot read its files alone, is
@@ -620,7 +642,8 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // PlatformValuesMinManagerVersion does not set: a file reading either needs
 // the floor (RFC 0080 decision 7). Files the reader could not follow are not
 // judged, and below the floor that is said on warn (decision 15).
-func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes []ports.Runtime, warn io.Writer) error {
+func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes []ports.Runtime,
+	warn io.Writer) (payloadNeeds, error) {
 	declaredRuntimes := rel.Manifest.DeclaredRuntimes()
 	prefix := ports.HookEnv{Product: rel.Name()}.Prefix() + "_"
 	declared := ops.ReleaseVariables(rel.Name(), rel.Manifest)
@@ -647,6 +670,17 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					v, floor, floor, declaresFloor))
 			}
 		}
+		if read.MinManagerVersion != "" &&
+			declaredFloor.LessThan(domain.MustParseVersion(read.MinManagerVersion)) {
+			found = append(found, fmt.Sprintf("the files are read by a manager of %s or later, so "+
+				"compatibility.min_manager_version must be at least %s, and the manifest declares %s",
+				read.MinManagerVersion, read.MinManagerVersion, declaresFloor))
+		}
+		for _, image := range read.Payloads {
+			if _, ok := rel.Manifest.Images[image]; !ok {
+				found = append(found, fmt.Sprintf("a service runs a program of image %q, which images does not declare", image))
+			}
+		}
 		found = append(found, envFileProblems(rel, schema, read, "")...)
 		// A named volume is data, and the declaration must not hide it from
 		// the backup that would otherwise capture it (RFC 0063 decision 6).
@@ -660,6 +694,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	}
 
 	var problems []string
+	needs := payloadNeeds{}
 	for _, runtime := range runtimes {
 		reader, ok := runtime.(ports.BundleReader)
 		if !ok {
@@ -674,12 +709,40 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			named = runtime.Name()
 		}
 
+		// What the runtime cannot hold, whatever its files say: the
+		// capability decides, so neither Compose nor Quadlet, which have
+		// all three, is asked anything new (logs/rfc-0074.md, refusals by
+		// capability).
+		_, inspects := runtime.(ports.VolumeInspector)
+		_, captures := runtime.(ports.VolumeCapturer)
+		if !inspects && !captures && !rel.Manifest.Backup.KeepsNoData() {
+			problems = append(problems, fmt.Sprintf("%s keeps no data a backup can capture, so the release "+
+				"must declare backup.data: none", runtime.Name()))
+		}
+		if _, ok := runtime.(ports.EnvFileFormatter); !ok {
+			for _, s := range schema.Secrets {
+				if s.Env != "" {
+					problems = append(problems, fmt.Sprintf("%s cannot give secret %q to a service as the "+
+						"variable %s; deliver it as a file", runtime.Name(), s.Name, s.Env))
+				}
+			}
+		}
+
 		// The files each platform the runtime runs on layers, every profile
 		// joined, and read once when no platform's differ (RFC 0080 decision
 		// 18; logs/rfc-0080.md).
-		platforms := runtimeRunsOn(runtime.Name(), rel.Manifest.Requirements.RunsOn())
+		platforms := runtimeRunsOn(runtime.Name(), runtimes, rel.Manifest.Requirements.RunsOn())
 		if len(platforms) == 0 {
-			// Ruled out everywhere the release runs: judged there, as before.
+			// Ruled out everywhere the release runs: refused once the
+			// release declares the manager that knows where each runtime
+			// runs, and judged there, as before, while it declares less
+			// (logs/rfc-0074.md, a runtime the release cannot run).
+			namer, says := runtime.(ports.PlatformNamer)
+			if says && !declaredFloor.LessThan(domain.MustParseVersion(domain.NativeRuntimesMinManagerVersion)) {
+				problems = append(problems, fmt.Sprintf("%s runs on %s, which requirements.platforms does not list",
+					runtime.Name(), domain.JoinPlatforms(namer.Platforms())))
+				continue
+			}
 			platforms = rel.Manifest.Requirements.RunsOn()
 		}
 		sets := make([][]string, len(platforms))
@@ -697,6 +760,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				}
 			}
 		}
+		runsOn := platforms
 		perPlatform := slices.ContainsFunc(sets, func(set []string) bool { return !slices.Equal(set, sets[0]) })
 		if !perPlatform {
 			sets, platforms = sets[:1], nil
@@ -708,7 +772,24 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		for i, files := range sets {
 			read, err := reader.ReadBundle(rel.Name(), rel.Root, files)
 			if err != nil {
-				return err
+				// With more than one runtime, which one's files these are.
+				if e := domain.AsError(err); named != "" {
+					labelled := *e
+					labelled.Message = named + ": " + e.Message
+					return nil, &labelled
+				}
+				return nil, err
+			}
+			on := runsOn
+			if platforms != nil {
+				on = platforms[i : i+1]
+			}
+			for _, image := range read.Payloads {
+				for _, p := range on {
+					if !slices.Contains(needs[image], p) {
+						needs[image] = append(needs[image], p)
+					}
+				}
 			}
 			partial = partial || read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)
 			servicesPartial = servicesPartial || read.ServicesPartial
@@ -759,15 +840,16 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	}
 
 	if len(problems) > 0 {
-		return domain.ValidationError(nil,
+		return nil, domain.ValidationError(nil,
 			"the bundle's runtime files and its manifest disagree:\n  - %s",
 			strings.Join(problems, "\n  - ")).
 			WithHint("declare the image or parameter, or correct the variable; " +
 				"a secret's services must be ones the runtime files define; " +
 				"a release declaring backup.data: none defines no named volume; " +
-				"a release reading the host's platform or architecture declares the manager that sets them")
+				"a release reading the host's platform or architecture declares the manager that sets them; " +
+				"a runtime runs on a platform the release declares, and holds only what it can")
 	}
-	return nil
+	return needs, nil
 }
 
 // envFileUnread reports whether a service reads an env file the reader could
@@ -960,7 +1042,7 @@ func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
 // platforms on those alone (decision 14). A template's failures with the
 // same message are one line naming every pair they happened on, and a release
 // rendered for one pair has no label at all (logs/rfc-0080.md).
-func checkTemplatesRender(rel domain.Release) error {
+func checkTemplatesRender(rel domain.Release, runtimes []ports.Runtime) error {
 	// A declared-but-broken schema is this function's failure to report,
 	// not a reason to render against an empty secret map: every
 	// `secretFile` call would then fail with a message about the secret
@@ -969,7 +1051,7 @@ func checkTemplatesRender(rel domain.Release) error {
 	if err != nil {
 		return err
 	}
-	pairs, err := renderPairs(rel)
+	pairs, err := renderPairs(rel, runtimes)
 	if err != nil {
 		return err
 	}

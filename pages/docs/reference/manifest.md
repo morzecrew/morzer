@@ -276,6 +276,86 @@ compatibility:
 variable they name must be declared, and every service a secret restarts must
 be one of the `.container` files.
 
+### launchd
+
+The `launchd` runtime runs each service as a native program under macOS's own
+service manager, with no container. A release can declare it, and `release
+verify` reads its files, but no manager runs them yet: `init --runtime
+launchd` is refused on every machine.
+
+```yaml
+runtimes:
+  launchd:
+    files: [native/services.yaml]
+    profiles: {tun: [native/tun.yaml]}
+images:
+  xray: registry.example/demo/xray@sha256:…
+backup:
+  data: none
+compatibility:
+  min_manager_version: "0.24.0"
+```
+
+```yaml
+# native/services.yaml
+services:
+  killswitch:
+    program: {release: native/killswitch.sh}
+    args: [hold]
+    user: root
+  xray:
+    program: {image: xray, path: usr/local/bin/xray}
+    args: [run, -c, "${DEMO_PARAM_CONFIG}"]
+    user: root
+    environment:
+      XRAY_LOCATION_ASSET: "${DEMO_PARAM_ASSETS:-/usr/share/xray}"
+    depends_on: [killswitch]
+    stop_timeout: 10s
+    health:
+      - {type: tcp, address: "localhost:7890"}
+```
+
+- **A file is one `services:` map**, a single YAML document decoded
+  strictly, so an unknown field or a second document is refused. A service's name is lowercase letters, digits and `-`, starting
+  with a letter, at most 32 characters.
+- **`program` is one of two things**: `image:` an `images` key and `path:` a
+  file inside its payload, or `release:` a file inside the release. Neither
+  path may be absolute or leave its root.
+- **Each `images` entry a service runs is a native payload**: its reference
+  pins an index by digest, and the index marks exactly one manifest per
+  platform `dev.morzer.payload: native`. A container image is not one.
+- **`args` and `environment` values are interpolated** with the variables a
+  Compose file gets (see [Variables](variables.md)): `$NAME`, `${NAME}`,
+  `${NAME:-default}` and `${NAME-default}`, and `$$` for a dollar. A variable
+  that is not set and has no default is refused. Every other field is taken
+  as written and may not hold a `$`.
+- **`user` is required**, and `group` is optional. `working_dir`, when
+  written, is an absolute host path; left out, it is the directory of the
+  program's payload or copy.
+- **`depends_on` orders the start**: a service starts once what it depends on
+  is up and its `health` checks pass. A cycle, or a name no file defines, is
+  refused. `restart` is `on-failure`, the default, `always` or `no`.
+- **`health` is a list of `http` or `tcp` checks** in the shape of
+  [`health.checks`](#health), a `tcp` check's `address` written `host:port`.
+  A `command` check is refused.
+- **`oneshot: true` is a task**, which `apply` never starts and an operation
+  or a task runs. It takes no `health` or `depends_on`, and its `restart` is
+  `no`, written or left out.
+- **A profile's file overlays by service name**, as a Compose override does:
+  `environment` merges by key, `depends_on` adds, and every other field it
+  writes replaces.
+- **The release keeps no data**: it declares `backup.data: none`. A secret
+  reaches a service as a file, never as a variable (`env`), since a service's
+  definition is readable by every local user.
+- **`requirements.platforms` lists `darwin`**, and
+  **`compatibility.min_manager_version` is at least 0.24.0**, the first
+  manager that reads these files.
+
+`release verify` reads the files with each platform's values, and reads each
+payload's index, from the bundle's image layout for a bundled image and from
+its registry otherwise, to check a payload is marked for every platform and
+architecture the release runs launchd on.
+
 ## runtime (removed in 0.3.0)
 
 The original single-runtime block. **It is no longer read.** A manifest carrying

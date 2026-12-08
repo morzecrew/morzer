@@ -19,7 +19,11 @@ import (
 // one is inventoried and shrinking -- it is the second adapter arriving and
 // teaching the layers above it a second private language, one `if kind ==
 // "quadlet"` at a time. A rule that only names the incumbent would permit
-// exactly that.
+// exactly that. `launchd` and `scm` joined before either native runtime ran a
+// service, for the same reason (RFC 0074 decision 38). `launchd` is also RFC
+// 0055's supervisor's name, so a mention of it is classified in the inventory,
+// not renamed; and `scm` is short enough to sit inside a word, so a name such
+// as `isCmd` is reported too and wants another spelling.
 // Two of these are also ordinary English. `compose` is a verb, so a
 // `composeMessage` helper would be reported, and there is no allowlist entry
 // that would be honest for it -- the inventory is a list of leaks, and that is
@@ -28,7 +32,7 @@ import (
 // whichever sense the author meant. There are none today; if one arrives and
 // renaming it is genuinely wrong, that is the point to add a fourth class
 // rather than to weaken the match.
-var runtimeWords = []string{"compose", "docker", "podman", "quadlet"}
+var runtimeWords = []string{"compose", "docker", "podman", "quadlet", "launchd", "scm"}
 
 // namesARuntime returns the runtime word a name contains, or the empty string.
 //

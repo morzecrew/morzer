@@ -394,6 +394,32 @@ func TestAnIndexWithoutExactlyOneMarkedPayloadIsRefused(t *testing.T) {
 	}
 }
 
+// Decision 23: verify asks the index what Pull would choose from it, and reads
+// nothing else. The chosen manifest's blob is dropped, so a check that fetched
+// it would fail.
+func TestHasPayloadReadsTheIndexAlone(t *testing.T) {
+	ctx := context.Background()
+	l := newLayout(t)
+	native := l.manifest(true, l.layer(file{name: "bin/xray", body: "x", mode: 0o755}))
+	attestation := entry(l.manifest(false, l.layer(file{name: "sbom.json", body: "{}"})),
+		ocispec.Platform{OS: "unknown", Architecture: "unknown"}, false)
+	ref := l.index(entry(native, darwinArm, true), entry(l.manifest(false), windows, false), attestation)
+	l.drop(native.Digest)
+
+	require.NoError(t, nativepayload.HasPayload(ctx, l.store, "xray", ref, "darwin", "arm64"),
+		"an unmarked entry beside the marked one is not counted")
+	err := nativepayload.HasPayload(ctx, l.store, "xray", ref, "windows", "amd64")
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.Contains(t, err.Error(), "image xray has no native payload for windows/amd64")
+
+	twice := l.index(entry(native, darwinArm, true), entry(native, darwinArm, true))
+	err = nativepayload.HasPayload(ctx, l.store, "xray", twice, "darwin", "arm64")
+	assert.Contains(t, err.Error(), "image xray has 2 native payloads for darwin/arm64")
+
+	err = nativepayload.HasPayload(ctx, l.store, "xray", repo+":latest", "darwin", "arm64")
+	assert.Contains(t, err.Error(), "pins no digest")
+}
+
 // §5.3: gzip tar layers alone, in v1. The blobs are dropped from the layout,
 // so the refusal naming the layer's type is proof no blob was fetched first.
 func TestALayerThatIsNotGzipTarIsRefusedBeforeAnyBlobIsFetched(t *testing.T) {

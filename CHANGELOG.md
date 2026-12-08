@@ -106,6 +106,19 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   alone and the console's `doctor` shows them. `doctor --json` gains these five
   results, and the scheduled run's metrics a series for each.
 
+- **A release can declare the `launchd` runtime**, whose services are native
+  programs that macOS's service manager runs, with no container. Its files
+  are `services:` maps naming each service's program, from a native payload
+  or from the release, with its arguments, environment, user, dependencies,
+  restart policy and `http` or `tcp` checks. `release verify` and the
+  commands that bless a bundle read them as a deployment would, and refuse
+  one without `backup.data: none`, with an `env` secret, below
+  `min_manager_version` 0.24.0, or made for no platform `launchd` runs on.
+  `release verify` also reads each payload's index, from the bundle or its
+  registry, and refuses one that marks no native payload for a platform and
+  architecture the release runs `launchd` on. No manager runs `launchd` yet,
+  so `init --runtime launchd` is refused.
+
 ### Changed
 
 - Building from source needs Go 1.27 or newer, for the standard library's
@@ -126,6 +139,11 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   profiles that runtime deploys there. It skips `darwin/amd64` and `quadlet` on
   `darwin`, and names in each failure where it happened. A release that leaves
   nothing to render fails the check.
+
+- A release declaring `min_manager_version` 0.24.0 or later is refused a
+  runtime that runs on none of its `requirements.platforms`, such as `quadlet`
+  in a release made for `darwin` alone. One declaring less has that runtime's
+  files judged on every platform it runs on, as before.
 
 - `release verify` and the commands that bless a bundle check the variables of
   a service another `extends`, and those a static env file's values

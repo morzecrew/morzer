@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	launchdruntime "github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
+	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -23,6 +25,10 @@ func pairRelease(runtimes []string, platforms []domain.Platform, archs []string)
 	rel.Manifest.Requirements.Architectures = archs
 	return rel
 }
+
+// adapters is every runtime this build reads a bundle with, as
+// App.bundleRuntimes holds them.
+var adapters = []ports.Runtime{compose.New(nil), quadlet.New(nil), launchdruntime.New()}
 
 func pairNames(pairs []ports.RenderPair) []string {
 	out := make([]string, len(pairs))
@@ -54,17 +60,21 @@ func TestRenderPairs(t *testing.T) {
 		{"quadlet runs on linux alone",
 			[]string{"compose", "quadlet"}, both, []string{"arm64"},
 			[]string{"compose linux/arm64", "compose darwin/arm64", "quadlet linux/arm64"}},
-		// A runtime the table does not name renders on every platform the
-		// release runs on (decision 19).
-		{"a runtime the table does not name renders everywhere",
-			[]string{"launchd"}, both, []string{"arm64"},
-			[]string{"launchd linux/arm64", "launchd darwin/arm64"}},
+		// Each adapter names its platforms (RFC 0074 decision 8), and a
+		// runtime this build has no adapter for renders on every platform
+		// the release runs on (RFC 0080 decision 19).
+		{"launchd renders on darwin alone",
+			[]string{"compose", "launchd"}, both, []string{"arm64"},
+			[]string{"compose linux/arm64", "compose darwin/arm64", "launchd darwin/arm64"}},
+		{"a runtime with no adapter renders everywhere",
+			[]string{"kube"}, both, []string{"arm64"},
+			[]string{"kube linux/arm64", "kube darwin/arm64"}},
 		{"an architecture no manager is built for renders nothing",
 			[]string{"compose"}, nil, []string{"amd64", "riscv64"},
 			[]string{"compose linux/amd64"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pairs, err := renderPairs(pairRelease(tc.runtimes, tc.platforms, tc.archs))
+			pairs, err := renderPairs(pairRelease(tc.runtimes, tc.platforms, tc.archs), adapters)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, pairNames(pairs))
 		})
@@ -76,22 +86,31 @@ func TestRenderPairs(t *testing.T) {
 		pairRelease([]string{"quadlet"}, []domain.Platform{domain.PlatformDarwin}, nil),
 		pairRelease([]string{"compose"}, []domain.Platform{domain.PlatformDarwin}, []string{"amd64"}),
 	} {
-		_, err := renderPairs(rel)
+		_, err := renderPairs(rel, adapters)
 		require.Error(t, err)
 		assert.Contains(t, domain.AsError(err).Message, "no manager runs")
 	}
 }
 
-// The table says where each runtime runs, and a build that registered a runtime
-// its table does not place on this platform would have the check skip pairs a
-// real host deploys. Run by the Linux and macOS lanes alike.
-func TestEveryRuntimeThisBuildRegistersIsInItsTable(t *testing.T) {
-	names := []string{compose.Name}
-	for _, r := range hostRuntimes(nil, nil, nil, 1000) {
-		names = append(names, r.Name())
-	}
-	for _, name := range names {
-		assert.Contains(t, runtimePlatforms[name], domain.Platform(runtime.GOOS),
-			"%s runs on %s and the table does not say so", name, runtime.GOOS)
+// unplaced is a runtime whose adapter names no platforms.
+type unplaced struct{ ports.Runtime }
+
+func (unplaced) Name() string { return "kube" }
+
+// An adapter that names no platforms runs wherever the release does.
+func TestARuntimeNamingNoPlatformsRunsEverywhere(t *testing.T) {
+	both := []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}
+	assert.Equal(t, both, runtimeRunsOn("kube", []ports.Runtime{unplaced{}}, both))
+}
+
+// A runtime this build registers names the platform it was built for: one that
+// did not would have `--render-check` and verify skip what a real host deploys.
+// Run by the Linux and macOS lanes alike.
+func TestEveryRuntimeThisBuildRegistersRunsHere(t *testing.T) {
+	for _, r := range append([]ports.Runtime{compose.New(nil)}, hostRuntimes(nil, nil, nil, 1000)...) {
+		namer, ok := r.(ports.PlatformNamer)
+		require.True(t, ok, "%s names no platforms", r.Name())
+		assert.Contains(t, namer.Platforms(), domain.Platform(runtime.GOOS),
+			"%s runs on %s and does not say so", r.Name(), runtime.GOOS)
 	}
 }

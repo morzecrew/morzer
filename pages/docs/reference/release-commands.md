@@ -149,8 +149,10 @@ A release with [files for some platforms](manifest.md#files-for-some-platforms)
 has its files read once for each platform it runs on that the runtime runs on,
 each profile's files joined, so `quadlet` is not read for `darwin` in a release
 that also runs on `linux`. A runtime that runs on none of them, such as
-`quadlet` in a release made for `darwin` alone, is read for each, as it was
-before a file could name its platforms. Each problem names the platforms it was
+`quadlet` in a release made for `darwin` alone, is refused when the release
+declares `compatibility.min_manager_version` of `0.24.0` or later; declaring
+less, it is read for each, as it was before a file could name its platforms.
+Each problem names the platforms it was
 found on, such as `linux: …`, and one found on several is one line. Where every
 platform has the same files, they are read once, and a problem names no
 platform. A secret's service is the exception: it is looked for in every
@@ -166,6 +168,20 @@ file or `env_file` among them, is not checked, so while the floor is not
 declared they warn that it was not, and still exit 0. The env file the manager
 writes for a secret is not one of them. See
 [where the release runs](variables.md#where-the-release-runs).
+
+A [`launchd`](manifest.md#launchd) release's service files are decoded and
+validated as a deployment does, so a file it would refuse for its shape is
+refused here. Its variables are judged as a Compose file's are: one naming an
+image or a parameter must be declared. Any other variable is set only when the
+release is applied, so one read with no default and not set then is refused
+there, not here. On top of the checks above, each `images` key a service runs must be declared, the release
+must declare `compatibility.min_manager_version` of at least `0.24.0` and
+`backup.data: none`, and no secret may declare `env`. Then `verify` reads each
+such image's index, from the bundle's image layout for a bundled image and from
+its registry otherwise, using the machine's registry credentials, and refuses
+one that does not mark exactly one native payload for each platform and
+architecture the release runs `launchd` on. This is the one check that reaches
+the network, and a release declaring no native runtime makes no request.
 
 A secret declaring [`env`](manifest.md#env) is checked against the Compose
 files as well: its services must name `${<PRODUCT>_ENV_FILE_<SERVICE>}` as

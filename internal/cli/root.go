@@ -28,6 +28,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 	"github.com/morzecrew/morzer/internal/adapters/render/gotemplate"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	launchdruntime "github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	signminisign "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
@@ -1077,7 +1078,9 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// every runtime this build has, whichever this host or user can run,
 	// since reading a runtime's files runs none of it. A release checked
 	// on a Mac, or as root in a build container, is checked as on Linux.
-	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner)}
+	// launchd's adapter reads its files here before any host runs them
+	// (logs/rfc-0074.md, what P2 registers).
+	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner), launchdruntime.New()}
 	var deps *ops.Deps
 	storeOpts := []sopsage.Option{sopsage.WithLocker(locker)}
 	if engineUser != nil {
