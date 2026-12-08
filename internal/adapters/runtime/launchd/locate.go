@@ -18,11 +18,21 @@ func programsDir(p domain.Paths) string { return filepath.Join(p.OptDir, "progra
 // left, never fetching, and a release file's as a copy under its digest,
 // which it writes when there is none.
 func (r *Runtime) locate(cfg ports.RuntimeConfig) nativeplan.Locate {
+	return r.locator(cfg, nativepayload.CopyProgram)
+}
+
+// lookup is locate writing nothing: a release file's copy is where it would
+// be, there or not.
+func (r *Runtime) lookup(cfg ports.RuntimeConfig) nativeplan.Locate {
+	return r.locator(cfg, nativepayload.ProgramAt)
+}
+
+func (r *Runtime) locator(cfg ports.RuntimeConfig, program func(dir, src string) (nativepayload.Program, error)) nativeplan.Locate {
 	p := r.installation(cfg)
 	store := nativepayload.New(imagesDir(p))
 	return func(prog nativeplan.Program) (nativeplan.Located, error) {
 		if prog.Release != "" {
-			c, err := nativepayload.CopyProgram(programsDir(p), filepath.Join(cfg.WorkingDir, prog.Release))
+			c, err := program(programsDir(p), filepath.Join(cfg.WorkingDir, prog.Release))
 			if err != nil {
 				return nativeplan.Located{}, err
 			}

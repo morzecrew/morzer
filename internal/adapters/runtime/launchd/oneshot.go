@@ -111,9 +111,8 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 			WithHint("run `launchctl print system/%s` while it runs, or check the program is signed and its user exists",
 				m.label(service))
 	}
-	code, _, _ := strings.Cut(props["last exit code"], ":")
-	n, err := strconv.Atoi(strings.TrimSpace(code))
-	if err != nil {
+	n, ok := exitStatus(props)
+	if !ok {
 		return out, domain.RuntimeError(nil, "launchd reported no exit status for %s: %q", what, props["last exit code"])
 	}
 	out.ExitCode = n

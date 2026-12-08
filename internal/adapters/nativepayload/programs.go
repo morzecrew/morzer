@@ -29,21 +29,11 @@ type Program struct {
 // release program and the release root). A copy already there is the
 // postcondition; a new one is written under a staging name and renamed.
 func CopyProgram(dir, src string) (Program, error) {
-	info, err := os.Lstat(src)
-	if err != nil {
-		return Program{}, domain.ValidationError(err, "cannot read the program %s", src)
-	}
-	if !info.Mode().IsRegular() {
-		return Program{}, domain.ValidationError(nil, "the program %s is not a regular file", src)
-	}
-	sum, err := fileDigest(src)
+	out, err := ProgramAt(dir, src)
 	if err != nil {
 		return Program{}, err
 	}
-	name := filepath.Base(src)
-	root := filepath.Join(dir, "sha256-"+sum)
-	path := filepath.Join(root, name)
-	out := Program{Path: path, Root: root, Digest: "sha256:" + sum}
+	sum, name, root, path := strings.TrimPrefix(out.Digest, "sha256:"), filepath.Base(src), out.Root, out.Path
 
 	if err := atomicfs.MkdirAll(dir, 0o755); err != nil {
 		return Program{}, err
@@ -78,6 +68,24 @@ func CopyProgram(dir, src string) (Program, error) {
 		return Program{}, domain.Internal(err, "cannot place the copy of %s", src)
 	}
 	return out, nil
+}
+
+// ProgramAt is where CopyProgram puts a copy of the release file at src under
+// dir, read without writing anything.
+func ProgramAt(dir, src string) (Program, error) {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return Program{}, domain.ValidationError(err, "cannot read the program %s", src)
+	}
+	if !info.Mode().IsRegular() {
+		return Program{}, domain.ValidationError(nil, "the program %s is not a regular file", src)
+	}
+	sum, err := fileDigest(src)
+	if err != nil {
+		return Program{}, err
+	}
+	root := filepath.Join(dir, "sha256-"+sum)
+	return Program{Path: filepath.Join(root, filepath.Base(src)), Root: root, Digest: "sha256:" + sum}, nil
 }
 
 func fileDigest(path string) (string, error) {

@@ -1,0 +1,198 @@
+package launchd
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/adapters/launchctl"
+	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+var _ ports.DefinitionDrifter = (*Runtime)(nil)
+
+// Status reports each installed service from `launchctl print`, in the order
+// they start (§5.5). A plist launchd has not loaded reads as stopped, so a
+// stopped service is never taken for an absent one. Each service is its own
+// instance, named as the service, and a declared check is reported unknown
+// rather than run (logs/rfc-0074.md, what Status reports).
+func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceState, error) {
+	jobs, err := r.manager(cfg).jobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	checks := map[string]bool{}
+	if p, err := r.plan(cfg); err == nil {
+		for name, s := range p.Services {
+			checks[name] = len(s.Health) > 0
+		}
+	}
+	out := make([]ports.ServiceState, 0, len(jobs))
+	for _, j := range startOrder(jobs) {
+		st := ports.ServiceState{Name: j.Service, Container: j.Service, Health: ports.HealthNone}
+		if checks[j.Service] {
+			st.Health = ports.HealthUnknown
+		}
+		last := j.props["last exit code"]
+		code, exited := exitStatus(j.props)
+		switch {
+		case !j.loaded && j.Held:
+			st.State, st.Status = ports.StateExited, "stopped"
+		case !j.loaded:
+			st.State, st.Status = ports.StateExited, "not loaded"
+		case j.props["state"] == "running":
+			st.State, st.Status = ports.StateRunning, "running, pid "+j.props["pid"]
+		case j.props["state"] == "spawn scheduled":
+			st.State, st.ExitCode, st.Status = ports.StateRestarting, code, "waiting to start again, last exit code = "+last
+		case j.props["job state"] == "spawn failed":
+			st.State, st.ExitCode, st.Status = ports.StateExited, code, "could not start, last exit code = "+last
+		case !exited:
+			st.State, st.Status = ports.StateCreated, "loaded, not started"
+		default:
+			st.State, st.ExitCode, st.Status = ports.StateExited, code, "exited, last exit code = "+last
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// startOrder is jobs with each after what it records depending on.
+func startOrder(jobs []job) []job {
+	installed := make([]nativeplan.Installed, len(jobs))
+	byName := map[string]job{}
+	for i, j := range jobs {
+		installed[i], byName[j.Service] = j.Installed, j
+	}
+	names := stopOrder(installed)
+	slices.Reverse(names)
+	out := make([]job, len(names))
+	for i, name := range names {
+		out[i] = byName[name]
+	}
+	return out
+}
+
+// exitStatus is the status a job's last run ended with: its exit code, or 128
+// and the signal that ended it, and false when it has not ended.
+func exitStatus(props map[string]string) (int, bool) {
+	code, _, _ := strings.Cut(props["last exit code"], ":")
+	if n, err := strconv.Atoi(strings.TrimSpace(code)); err == nil {
+		return n, true
+	}
+	// "Terminated: 15", as launchctl names a signal.
+	if _, sig, ok := strings.Cut(props["last terminating signal"], ":"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(sig)); err == nil {
+			return 128 + n, true
+		}
+	}
+	return 0, false
+}
+
+// psPath is the process status program every macOS has.
+const psPath = "/bin/ps"
+
+// Stats samples each running service's process once with `ps`: its CPU
+// share and resident memory (decision 8). A service that is not running has
+// no process and no row, and one that ends between `print` and `ps` neither.
+func (r *Runtime) Stats(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceStats, error) {
+	jobs, err := r.manager(cfg).jobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byPid := map[string]string{}
+	var pids []string
+	for _, j := range startOrder(jobs) {
+		if pid := j.props["pid"]; j.Running && pid != "" {
+			byPid[pid] = j.Service
+			pids = append(pids, pid)
+		}
+	}
+	out := []ports.ServiceStats{}
+	if len(pids) == 0 {
+		return out, nil
+	}
+	res, err := r.runner.Run(ctx, exec.Command{
+		Argv:          []string{psPath, "-o", "pid=,%cpu=,rss=", "-p", strings.Join(pids, ",")},
+		Timeout:       30 * time.Second,
+		CaptureOutput: true,
+	})
+	// ps exits 1 when no pid it was given is running.
+	gone := launchctl.ExitCode(err) == 1 && strings.TrimSpace(res.Stdout) == ""
+	if err != nil && !gone {
+		return nil, domain.RuntimeError(err, "cannot read the services' processes with ps")
+	}
+	for line := range strings.Lines(res.Stdout) {
+		f := strings.Fields(line)
+		if len(f) != 3 || byPid[f[0]] == "" {
+			continue
+		}
+		cpu, cerr := strconv.ParseFloat(f[1], 64)
+		rss, rerr := strconv.ParseInt(f[2], 10, 64)
+		if cerr != nil || rerr != nil {
+			return nil, domain.RuntimeError(nil, "ps reported %q, which is not a pid, a CPU share and a size", strings.TrimSpace(line))
+		}
+		out = append(out, ports.ServiceStats{
+			Service: byPid[f[0]], Container: byPid[f[0]], CPUPercent: cpu, MemoryBytes: rss * 1024,
+		})
+	}
+	return out, nil
+}
+
+// DefinitionDrift compares, for each declared service that has a plist, the
+// plist the configuration renders now with the plist on disk, so an
+// operator's edit is drift as a release's change is (decision 26). Programs
+// are found without writing a copy.
+func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceDefinition, error) {
+	p, err := r.plan(cfg)
+	if err != nil {
+		return nil, err
+	}
+	defs, err := p.Resolve(cfg, r.lookup(cfg))
+	if err != nil {
+		return nil, err
+	}
+	m := r.manager(cfg)
+	installed, err := m.services()
+	if err != nil {
+		return nil, err
+	}
+	var out []ports.ServiceDefinition
+	for _, name := range p.Start() {
+		def, ok := defs[name]
+		if !ok || p.Services[name].OneShot {
+			continue
+		}
+		log := m.logPath(name)
+		data, err := render(m.label(name), log, log, def)
+		if err != nil {
+			return nil, err
+		}
+		d := ports.ServiceDefinition{Service: name, Declared: digest(data)}
+		if atBoot, ok := installed[name]; ok {
+			path := m.ownPlist(name)
+			if atBoot {
+				path = m.bootPlist(name)
+			}
+			onDisk, err := os.ReadFile(path) //nolint:gosec // a plist of the installation's own
+			if err != nil {
+				return nil, domain.Internal(err, "cannot read %s", path)
+			}
+			d.Running = []string{digest(onDisk)}
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}

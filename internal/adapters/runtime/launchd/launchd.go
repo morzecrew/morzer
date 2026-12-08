@@ -11,7 +11,6 @@ package launchd
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -325,16 +324,4 @@ func (r *Runtime) Exec(context.Context, ports.RuntimeConfig, string, []string) (
 
 func (r *Runtime) ExecInteractive(context.Context, ports.RuntimeConfig, string, []string, ports.ExecIO) (int, error) {
 	return 0, unsupported("enter")
-}
-
-func (r *Runtime) Status(context.Context, ports.RuntimeConfig) ([]ports.ServiceState, error) {
-	return nil, domain.RuntimeError(domain.ErrUnsupported, "launchd cannot report status yet")
-}
-
-func (r *Runtime) Logs(context.Context, ports.RuntimeConfig, ports.LogOptions) (io.ReadCloser, error) {
-	return nil, domain.RuntimeError(domain.ErrUnsupported, "launchd cannot read logs yet")
-}
-
-func (r *Runtime) Stats(context.Context, ports.RuntimeConfig) ([]ports.ServiceStats, error) {
-	return nil, domain.RuntimeError(domain.ErrUnsupported, "launchd cannot report resource use yet")
 }

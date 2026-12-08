@@ -34,7 +34,10 @@ type fakeLaunchd struct {
 	refuse map[string]int
 	task   fakeTask
 	// plists is each plist as it was bootstrapped, by label.
-	plists map[string]string
+	plists  map[string]string
+	nextPid int
+	// psGone has ps find none of the pids it is given.
+	psGone bool
 }
 
 // fakeTask is what a task's run does: what it writes, how it ends, or that
@@ -53,6 +56,9 @@ type fakeJob struct {
 	runs     int
 	jobState string
 	lastExit string
+	pid      int
+	// state, when set, is what print reports in place of running or not.
+	state string
 }
 
 func newFakeLaunchd() *fakeLaunchd {
@@ -74,6 +80,9 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if cmd.Argv[0] == psPath {
+		return f.ps(cmd.Argv)
+	}
 	args := cmd.Argv[1:]
 	if args[0] != "print" && args[0] != "print-disabled" {
 		f.calls = append(f.calls, strings.Join(args, " "))
@@ -109,6 +118,15 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 		state := "not running"
 		if job.running {
 			state = "running"
+			if job.pid == 0 {
+				f.nextPid++
+				job.pid = 1000 + f.nextPid
+			}
+		} else {
+			job.pid = 0
+		}
+		if job.state != "" {
+			state = job.state
 		}
 		if job.leaving == 0 {
 			delete(f.jobs, label)
@@ -119,6 +137,9 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 			label, job.path, state, job.runs, job.jobState)
 		if job.lastExit != "" {
 			out += "\tlast exit code = " + job.lastExit + "\n"
+		}
+		if job.pid != 0 {
+			out += fmt.Sprintf("\tpid = %d\n", job.pid)
 		}
 		return exec.Result{Stdout: out + "}\n"}, nil
 	case "print-disabled":
@@ -147,6 +168,23 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 		}
 	}
 	return exec.Result{}, nil
+}
+
+// ps answers `ps -o pid=,%cpu=,rss= -p <pids>` for the running jobs it is
+// given, and exits 1 when it finds none of them.
+func (f *fakeLaunchd) ps(argv []string) (exec.Result, error) {
+	var b strings.Builder
+	for _, pid := range strings.Split(argv[len(argv)-1], ",") {
+		for _, job := range f.jobs {
+			if !f.psGone && job.running && fmt.Sprint(job.pid) == pid {
+				fmt.Fprintf(&b, "%6s   %d.5  %d\n", pid, job.pid-1000, 2048*(job.pid-1000))
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return f.exit(argv, 1, "")
+	}
+	return exec.Result{Stdout: b.String()}, nil
 }
 
 var plistPath = regexp.MustCompile(`<key>(StandardOutPath|StandardErrorPath)</key>\s*<string>([^<]*)</string>`)

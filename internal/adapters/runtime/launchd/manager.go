@@ -131,6 +131,26 @@ func (m *manager) write(service string, r record) error {
 // record says stopped, so every disabled label an Up meets is the operator's
 // (decision 27).
 func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error) {
+	jobs, err := m.jobs(ctx)
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	out := make([]nativeplan.Installed, len(jobs))
+	for i, j := range jobs {
+		out[i] = j.Installed
+	}
+	return out, nil
+}
+
+// job is an installed service with what launchd's `print` said of it.
+type job struct {
+	nativeplan.Installed
+	props  map[string]string
+	loaded bool
+}
+
+// jobs is each installed service, sorted, as launchd reports it.
+func (m *manager) jobs(ctx context.Context) ([]job, error) {
 	services, err := m.services()
 	if err != nil || len(services) == 0 {
 		return nil, err
@@ -139,7 +159,7 @@ func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error)
 	if err != nil {
 		return nil, err
 	}
-	var out []nativeplan.Installed
+	var out []job
 	for _, service := range slices.Sorted(maps.Keys(services)) {
 		r := m.read(service)
 		props, loaded, err := m.ctl.Print(ctx, m.label(service))
@@ -154,7 +174,7 @@ func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error)
 		if i.Running {
 			i.Loaded = r.Loaded
 		}
-		out = append(out, i)
+		out = append(out, job{Installed: i, props: props, loaded: loaded})
 	}
 	return out, nil
 }
