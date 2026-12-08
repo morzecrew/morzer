@@ -319,10 +319,10 @@ func stepPreflight(d *Deps, inst domain.Installation, rel domain.Release, opts O
 				preflight.Memory(rel.Manifest.Requirements.Memory),
 				preflight.CPUs(rel.Manifest.Requirements.CPUs),
 				preflight.RequiredParameters(rel.Manifest.Parameters, inst.Parameters),
-				preflight.Directories(d.Paths),
+				preflight.Directories(d.withSecretsDirMode(d.Paths.ManagedDirs())),
 				preflight.BundledImages(rel.Manifest.BundledImageRefs(), d.imagePresence()),
 			)
-			if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineUser != nil {
+			if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.SelectedEngineUser() != nil {
 				checks = append(checks, d.checkFileSharing(prober, true))
 			}
 
@@ -451,19 +451,22 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 		Verify: func(ctx context.Context, st *engine.State) error {
 			// The permissions are the security property, so they are
 			// verified rather than assumed: a 0644 secret file is a
-			// leak whether or not the write reported success.
-			ok, detail, err := atomicfs.CheckMode(d.Paths.SecretsRenderDir(), os.ModeDir|0o700)
+			// leak whether or not the write reported success. Under
+			// launchd the directory lets every user through, and the
+			// owner checks below keep each file its reader's alone.
+			mode := d.SecretsDirMode()
+			ok, detail, err := atomicfs.CheckMode(d.Paths.SecretsRenderDir(), os.ModeDir|mode)
 			if err != nil {
 				return err
 			}
 			if !ok {
 				return domain.SecretsError(nil,
-					"the secret directory %s is not 0700: %s", d.Paths.SecretsRenderDir(), detail)
+					"the secret directory %s is not %04o: %s", d.Paths.SecretsRenderDir(), mode, detail)
 			}
 			// The directory too, since a container lists it on the way
 			// to the file (RFC 0055 decision 16).
-			if d.EngineUser != nil {
-				uid, gid, err := d.EngineUser()
+			if user := d.SelectedEngineUser(); user != nil {
+				uid, gid, err := user()
 				if err != nil {
 					return err
 				}
@@ -498,8 +501,8 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 				if decl, found := schema.Declaration(f.Name); found && decl.Owner.Set {
 					uid, gid = decl.Owner.IDs()
 				}
-				if d.EngineUser != nil {
-					if uid, gid, err = d.EngineUser(); err != nil {
+				if user := d.SelectedEngineUser(); user != nil {
+					if uid, gid, err = user(); err != nil {
 						return err
 					}
 				}
@@ -639,7 +642,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				// Nor are the same bytes at a mode a container
 				// cannot read them at, where the engine reads the
 				// host as one user (RFC 0055 decision 16).
-				if d.EngineUser != nil {
+				if d.SelectedEngineUser() != nil {
 					if info, err := os.Stat(target); err != nil || info.Mode().Perm()&0o004 == 0 {
 						return false, nil
 					}
@@ -751,7 +754,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				// reads a file only when that user can, and no group holds
 				// that user alone, so every account may read it (RFC 0055
 				// decision 16).
-				if d.EngineUser != nil {
+				if d.SelectedEngineUser() != nil {
 					mode |= 0o004
 				}
 				if err := atomicfs.WriteFile(target, rendered[target], os.FileMode(mode)); err != nil {
@@ -886,6 +889,9 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 			if err != nil {
 				return err
 			}
+			if err := refuseDataItCannotKeep(d.Runtime, rel); err != nil {
+				return err
+			}
 			// Before a migration or any service starts: one handed
 			// something else in place of its secret would run on it
 			// (RFC 0067).
@@ -905,6 +911,21 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 			return nil
 		},
 	}
+}
+
+// refuseDataItCannotKeep refuses a release that keeps data to a runtime that
+// can neither inspect nor capture a volume, as `release verify` refuses it:
+// the capability decides, naming no runtime (RFC 0074 row 5; logs/rfc-0074.md,
+// U6). Compose and Quadlet have both.
+func refuseDataItCannotKeep(rt ports.Runtime, rel domain.Release) error {
+	_, inspects := rt.(ports.VolumeInspector)
+	_, captures := rt.(ports.VolumeCapturer)
+	if inspects || captures || rel.Manifest.Backup.KeepsNoData() {
+		return nil
+	}
+	return domain.ValidationError(nil, "%s keeps no data a backup can capture, and release %s does not declare "+
+		"backup.data: none", rt.Name(), rel.Version()).
+		WithHint("a release that runs on %s must declare backup.data: none; ask its vendor", rt.Name())
 }
 
 // stepPullImages fetches images by digest.

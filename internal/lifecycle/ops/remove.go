@@ -434,8 +434,11 @@ func removeSteps(
 		// decision 16).
 		steps = append(steps, stepRemoveMetricsFiles(inst))
 	}
+	steps = append(steps, stepTakeDownProject(d, inst, deployed, rel, relErr, purge))
+	if releaser, ok := d.Runtime.(ports.HostReleaser); ok {
+		steps = append(steps, stepReleaseHost(d, releaser))
+	}
 	steps = append(steps,
-		stepTakeDownProject(d, inst, deployed, rel, relErr, purge),
 		stepRemoveReleases(d),
 		stepRemoveTree("remove-rendered-secrets", "remove rendered secrets", d.Paths.RunDir),
 	)
@@ -455,6 +458,22 @@ func removeSteps(
 			d.Paths.ManagerDir(), d.managerKept(purge), "",
 			filepath.Base(d.Paths.InstallationState())),
 	)
+}
+
+// stepReleaseHost has the runtime take back what it made on the host for the
+// installation, as launchd's users and groups, once the services that ran as
+// them are down (RFC 0074 decision 19).
+func stepReleaseHost(d *Deps, releaser ports.HostReleaser) engine.Step {
+	return engine.Step{
+		ID:          "release-host",
+		Description: "remove the users and groups the runtime created",
+		Idempotent:  true,
+		OnFailure:   engine.Abort,
+		Timeout:     2 * time.Minute,
+		Execute: func(ctx context.Context, _ *engine.State) error {
+			return releaser.ReleaseHost(ctx, d.Paths.Product)
+		},
+	}
 }
 
 // stepRemoveMetricsFiles removes the files the installation wrote into the

@@ -96,6 +96,25 @@ func TestEachServiceGetsAnEnvFileOfTheSecretsItTakes(t *testing.T) {
 	}
 }
 
+// The services a secret's declaration names are what the runtime is told
+// reads one (RFC 0074 decision 20).
+func TestTheConfigurationNamesTheServicesThatReadASecret(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	inst, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	cfg, err := h.Deps.RuntimeConfigFor(h.Release, inst)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"app", "db"}, cfg.SecretReaders)
+	assert.False(t, cfg.AllReadSecrets)
+	assert.True(t, cfg.ReadsSecret("db"))
+	assert.False(t, cfg.ReadsSecret("proxy"))
+	for name, spec := range h.Release.Manifest.Images {
+		assert.Equal(t, spec.Ref, cfg.Images[name], name)
+	}
+	assert.NotEmpty(t, cfg.Images)
+}
+
 func TestAnEnvValueThatCannotBeOneLineIsRefusedAtRender(t *testing.T) {
 	ctx := context.Background()
 	h := onEnvRelease(t)

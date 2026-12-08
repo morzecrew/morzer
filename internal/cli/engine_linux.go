@@ -12,7 +12,7 @@ import (
 // engineRunner is engine_darwin.go's counterpart: on Linux root runs the
 // docker CLI on PATH, as it always has.
 func engineRunner(runner exec.Runner, _ domain.Paths) (
-	exec.Runner, func(context.Context) (ports.EngineCLI, error), func(context.Context) error,
+	exec.Runner, func(context.Context) (ports.EngineCLI, error), func(context.Context, bool) error,
 ) {
 	return runner, nil, nil
 }

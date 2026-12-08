@@ -10,7 +10,8 @@
 // The rules this adapter exists to enforce:
 //   - secret values never appear in argv (they go over stdin);
 //   - the encrypted file is replaced atomically;
-//   - rendered files are 0400 inside a 0700 directory;
+//   - rendered files are 0400 inside a 0700 directory, or 0711 where each
+//     reader passes through it on the host (WithRenderDirMode);
 //   - the age identity never leaves this process's environment.
 package sopsage
 
@@ -54,6 +55,10 @@ type Store struct {
 	// WithRenderOwner.
 	renderOwner func() (uid, gid int, err error)
 
+	// renderDirMode, when set, is the render directory's mode, asked at
+	// each render. See WithRenderDirMode.
+	renderDirMode func() fs.FileMode
+
 	// renderGate, when set, may refuse a render before anything is read.
 	// See WithRenderGate.
 	renderGate func(context.Context) error
@@ -84,9 +89,18 @@ func WithLocker(l ports.Locker) Option {
 // declared owner aside. It is for an engine that reads the host's files as one
 // user whatever uid a container runs as: Docker Desktop on a Mac, where a
 // container reads a secret only when the user who runs it can, and then every
-// container uid can (RFC 0055 decisions 17 and 19).
+// container uid can (RFC 0055 decisions 17 and 19). An answer of -1, -1 gives
+// nothing away, for a runtime with no engine (RFC 0074 decision 15).
 func WithRenderOwner(owner func() (uid, gid int, err error)) Option {
 	return func(s *Store) { s.renderOwner = owner }
+}
+
+// WithRenderDirMode renders into a directory of the mode mode answers with at
+// each render, instead of 0700: 0711 for a runtime whose services open their
+// secret files on the host, each as its own user, and pass through the
+// directory to reach one (logs/rfc-0074.md, decision 15 attempt 2).
+func WithRenderDirMode(mode func() fs.FileMode) Option {
+	return func(s *Store) { s.renderDirMode = mode }
 }
 
 // WithRenderGate asks gate first in every render, before the state is read or
@@ -541,8 +555,8 @@ func (s *Store) Metadata(ctx context.Context) ([]ports.SecretMetadata, error) {
 // Render writes each declared secret to its own file under targetDir.
 //
 // Two properties matter and are both enforced here rather than assumed: the
-// directory is 0700 and each file is 0400, and files not backed by a
-// declaration are deleted. A stale secret file left behind after a schema
+// directory is 0700, or WithRenderDirMode's, and each file is 0400, and files
+// not backed by a declaration are deleted. A stale secret file left behind after a schema
 // change is a credential on disk with nobody responsible for rotating it.
 func (s *Store) Render(ctx context.Context, targetDir string, schema domain.SecretSchema) ([]ports.RenderedFile, error) {
 	if s.renderGate != nil {
@@ -563,7 +577,11 @@ func (s *Store) Render(ctx context.Context, targetDir string, schema domain.Secr
 		return nil, err
 	}
 
-	if err := atomicfs.MkdirExactNoFollow(targetDir, 0o700); err != nil {
+	dirMode := fs.FileMode(0o700)
+	if s.renderDirMode != nil {
+		dirMode = s.renderDirMode()
+	}
+	if err := atomicfs.MkdirExactNoFollow(targetDir, dirMode); err != nil {
 		return nil, err
 	}
 	// Its entry is in RunDir, which only root can change: it may be given

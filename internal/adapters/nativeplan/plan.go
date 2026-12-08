@@ -28,6 +28,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // Rules is what one adapter makes of a service file.
@@ -83,6 +84,9 @@ type Plan struct {
 	Services map[string]Service
 	rules    Rules
 	start    []string
+	// images is every image a file names, before a later file's program
+	// replaces an earlier one's, sorted.
+	images []string
 }
 
 // Start is the services `Up` starts, in the order it starts them: each after
@@ -216,6 +220,7 @@ func decodeOne(data []byte, v any) error {
 // may supply what the base file leaves out.
 func Parse(files []File, rules Rules) (Plan, error) {
 	merged := map[string]*entry{}
+	var images []string
 	for _, f := range files {
 		var doc struct {
 			Services map[string]*entry `yaml:"services"`
@@ -231,6 +236,9 @@ func Parse(files []File, rules Rules) (Plan, error) {
 			if e == nil {
 				e = &entry{}
 			}
+			if e.Program != nil && e.Program.Image != "" && !slices.Contains(images, e.Program.Image) {
+				images = append(images, e.Program.Image)
+			}
 			if prev, ok := merged[name]; ok {
 				prev.overlay(e)
 			} else {
@@ -239,7 +247,8 @@ func Parse(files []File, rules Rules) (Plan, error) {
 		}
 	}
 
-	p := Plan{Services: make(map[string]Service, len(merged)), rules: rules}
+	slices.Sort(images)
+	p := Plan{Services: make(map[string]Service, len(merged)), rules: rules, images: images}
 	for name, e := range merged {
 		p.Services[name] = e.service(name)
 	}
@@ -486,6 +495,14 @@ type Definition struct {
 	// order restarts nothing.
 	DependsOn []string
 
+	// AtBoot is whether the service manager starts the service by itself at
+	// boot: one that reads no rendered secret, declares no depends_on and is
+	// not a one-shot task. The boot job's Up starts every other, in order,
+	// once it has rendered (decisions 20 and 28). It is not in Digest: a
+	// service that changes kind is rewritten, which may move its definition,
+	// and keeps running.
+	AtBoot bool
+
 	// Digest is the SHA-256 of what decision 4 compares: the program, by
 	// the digest of its bytes, and the values the service is run with. The
 	// program's path on the host is not in it, so a definition does not
@@ -494,11 +511,13 @@ type Definition struct {
 }
 
 // Resolve is the plan's services as their service manager runs them, given
-// the values the files interpolate.
-func (p Plan) Resolve(env map[string]string, locate Locate) (map[string]Definition, error) {
+// the values the files interpolate and the services that read a secret.
+func (p Plan) Resolve(cfg ports.RuntimeConfig, locate Locate) (map[string]Definition, error) {
 	out := make(map[string]Definition, len(p.Services))
 	for _, name := range slices.Sorted(maps.Keys(p.Services)) {
-		def, err := p.resolve(p.Services[name], env, locate)
+		s := p.Services[name]
+		atBoot := !s.OneShot && len(s.DependsOn) == 0 && !cfg.ReadsSecret(name)
+		def, err := p.resolve(s, cfg.Env, locate, atBoot)
 		if err != nil {
 			return nil, err
 		}
@@ -507,14 +526,14 @@ func (p Plan) Resolve(env map[string]string, locate Locate) (map[string]Definiti
 	return out, nil
 }
 
-func (p Plan) resolve(s Service, env map[string]string, locate Locate) (Definition, error) {
+func (p Plan) resolve(s Service, env map[string]string, locate Locate, atBoot bool) (Definition, error) {
 	lookup := func(name string) (string, bool) {
 		v, ok := env[name]
 		return v, ok
 	}
 	def := Definition{
 		Service: s.Name, User: s.User, Group: s.Group, Restart: s.Restart, StopTimeout: s.StopTimeout,
-		DependsOn: slices.Clone(s.DependsOn),
+		DependsOn: slices.Clone(s.DependsOn), AtBoot: atBoot,
 	}
 	for i, a := range s.Args {
 		v, err := expand(a, lookup)

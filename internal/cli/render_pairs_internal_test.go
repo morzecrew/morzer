@@ -107,7 +107,7 @@ func TestARuntimeNamingNoPlatformsRunsEverywhere(t *testing.T) {
 // did not would have `--render-check` and verify skip what a real host deploys.
 // Run by the Linux and macOS lanes alike.
 func TestEveryRuntimeThisBuildRegistersRunsHere(t *testing.T) {
-	for _, r := range append([]ports.Runtime{compose.New(nil)}, hostRuntimes(nil, nil, nil, 1000)...) {
+	for _, r := range append([]ports.Runtime{compose.New(nil)}, hostRuntimes(nil, nil, nil, 1000, domain.Paths{}, nil)...) {
 		namer, ok := r.(ports.PlatformNamer)
 		require.True(t, ok, "%s names no platforms", r.Name())
 		assert.Contains(t, namer.Platforms(), domain.Platform(runtime.GOOS),

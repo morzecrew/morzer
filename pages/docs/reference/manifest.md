@@ -279,9 +279,9 @@ be one of the `.container` files.
 ### launchd
 
 The `launchd` runtime runs each service as a native program under macOS's own
-service manager, with no container. A release can declare it, and `release
-verify` reads its files, but no manager runs them yet: `init --runtime
-launchd` is refused on every machine.
+service manager, with no container. A manager on a Mac runs it as root: each
+service is a LaunchDaemon, labelled `dev.morzer.<installation>.<service>`,
+whose program runs as the user the service names.
 
 ```yaml
 runtimes:
@@ -329,7 +329,12 @@ services:
   `${NAME:-default}` and `${NAME-default}`, and `$$` for a dollar. A variable
   that is not set and has no default is refused. Every other field is taken
   as written and may not hold a `$`.
-- **`user` is required**, and `group` is optional. `working_dir`, when
+- **`user` is required**, and `group` is optional; left out, it is the
+  user's own. A missing one whose name begins with an underscore, such as
+  `_proxy`, is created by `apply`: hidden, with an id below 500, no login
+  shell and no home, and a user created with no `group` gets a group of its
+  own name. Any other must already exist on the Mac: `apply` refuses a
+  service whose user or group does not. `working_dir`, when
   written, is an absolute host path; left out, it is the directory of the
   program's payload or copy.
 - **`depends_on` orders the start**: a service starts once what it depends on
@@ -355,6 +360,41 @@ services:
 payload's index, from the bundle's image layout for a bundled image and from
 its registry otherwise, to check a payload is marked for every platform and
 architecture the release runs launchd on.
+
+What the manager does with them:
+
+- **`apply` pulls each payload a service runs** into the installation's
+  store under `/opt/<installation>/images`, or unpacks a bundled one from the
+  bundle, and copies each `release:` program, keyed by its bytes' digest,
+  under `/opt/<installation>/programs`. A service runs from there, so a
+  pruned release takes nothing a service runs with it.
+- **Only a service whose definition changed restarts.** A service that
+  depends on nothing, reads no rendered secret and is not a task is loaded
+  at boot from `/Library/LaunchDaemons`; every other plist is under
+  `/var/lib/<installation>/launchd`, and the manager's boot job starts it
+  once the secrets are rendered.
+- **A service's output goes to `/var/lib/<installation>/logs/<label>.log`**,
+  its user's, readable by no one else. `morzer logs` reads it, each line
+  framed with the service's name. launchd keeps no time with a line, so
+  `--since` and `logs --json` are refused. Nothing rotates it yet: launchd
+  holds it open, so a log renamed under a running service is still the one
+  it writes. To start one afresh, run `morzer stop`, move the log aside,
+  and run `morzer start`, which creates an empty one.
+- **`morzer stop` disables each label and boots it out**, so neither
+  `KeepAlive` nor a reboot starts it; `start` enables and loads it again. A
+  label you disable yourself is left as you left it, and so is every
+  service that depends on it, which would otherwise run without it;
+  `doctor` warns for the label.
+- **A task runs as a job of its own**, `<label>.run`, never kept alive, and
+  removed once it ends. What its service depends on is started first and
+  waited for, as `apply` starts it, and one that `morzer stop` or you
+  stopped refuses the task until `morzer start`. There is no container to
+  enter, so `exec` is refused.
+- **`installation remove` deletes the users and groups `apply` created**
+  once no other installation on the Mac names them. Each carries the
+  installations that name it in its own directory record, under
+  `dev.morzer.created`; one without it was there before, and is never
+  changed.
 
 ## runtime (removed in 0.3.0)
 
@@ -1501,11 +1541,15 @@ secrets:
   file to another user, so an installation
   [run as its own user](../operating/running-as-your-own-user.md) refuses a
   secret whose owner is someone else.
-- **On macOS, `owner` is not enforced.** Docker Desktop reads the Mac's files
-  as the user who runs it, whatever uid the container runs as. A container
-  reads a secret only when that user can, and then every container uid can.
-  So the manager gives every rendered secret to that user, and `doctor` warns
-  `secrets.owner` while a secret declares an owner.
+- **On macOS with Docker Desktop, `owner` is not enforced.** Docker Desktop
+  reads the Mac's files as the user who runs it, whatever uid the container
+  runs as. A container reads a secret only when that user can, and then every
+  container uid can. So the manager gives every rendered secret to that user,
+  and `doctor` warns `secrets.owner` while a secret declares an owner.
+- **Under launchd, `owner` is enforced.** Each service opens its file on the
+  host as the user it runs as, so a service that does not run as root reads
+  only a secret whose `owner` it is. The secrets directory is `0711` there, so
+  that user can pass through it to the file.
 
 A schema that declares `owner` needs the manifest to declare
 `compatibility.min_manager_version: "0.6.0"` or later. An older manager then

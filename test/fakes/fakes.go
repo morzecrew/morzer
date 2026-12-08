@@ -974,6 +974,10 @@ type SecretStore struct {
 	// file belongs to, read at each render.
 	RenderOwner func() (uid, gid int, err error)
 
+	// RenderDirMode is the real store's WithRenderDirMode: the render
+	// directory's mode, read at each render, 0700 when nil.
+	RenderDirMode func() fs.FileMode
+
 	// RenderGate is the real store's WithRenderGate: asked first in every
 	// render.
 	RenderGate func(context.Context) error
@@ -1176,7 +1180,11 @@ func (s *SecretStore) Render(ctx context.Context, targetDir string, schema domai
 			"required secret(s) not set: %s", strings.Join(missing, ", "))
 	}
 
-	files, err := renderToDisk(targetDir, schema, set)
+	dirMode := fs.FileMode(0o700)
+	if s.RenderDirMode != nil {
+		dirMode = s.RenderDirMode()
+	}
+	files, err := renderToDisk(targetDir, dirMode, schema, set)
 	if err != nil {
 		return files, err
 	}

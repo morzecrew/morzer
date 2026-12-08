@@ -113,11 +113,11 @@ func (s *Supervisor) catchUpOne(ctx context.Context, j overdueJob, all []string)
 	if err := s.waitIdle(ctx, all); err != nil {
 		return false, err
 	}
-	disabled, err := s.disabledJobs(ctx)
+	disabled, err := s.ctl.Disabled(ctx)
 	if err != nil || disabled[j.label] {
 		return false, err
 	}
-	props, loaded, err := s.print(ctx, j.label)
+	props, loaded, err := s.ctl.Print(ctx, j.label)
 	if err != nil || !loaded {
 		return false, err
 	}
@@ -184,7 +184,7 @@ func (s *Supervisor) waitIdle(ctx context.Context, labels []string) error {
 	for {
 		busy := false
 		for _, label := range labels {
-			props, loaded, err := s.print(ctx, label)
+			props, loaded, err := s.ctl.Print(ctx, label)
 			if err != nil {
 				return err
 			}
@@ -225,7 +225,7 @@ func (s *Supervisor) runOnce(ctx context.Context, label string, props map[string
 			return started, ctx.Err()
 		case <-time.After(s.poll):
 		}
-		props, ok, err := s.print(ctx, label)
+		props, ok, err := s.ctl.Print(ctx, label)
 		switch {
 		case err != nil:
 			return started, err

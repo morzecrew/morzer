@@ -216,8 +216,30 @@ func (e *Engine) BeforeHook(ctx context.Context) error {
 	if _, err := e.Settle(ctx); err != nil {
 		return err
 	}
+	return e.allPluginsTrusted()
+}
+
+// PluginsTrusted is BeforeHook without the settle, for a runtime with no
+// engine, which settles no CLI: a hook may still run a docker CLI on the PATH
+// root was given, and it runs every plugin it finds as root. With none there,
+// nothing could run one, and nothing is checked (logs/rfc-0074.md, decision 15
+// attempt 3).
+func (e *Engine) PluginsTrusted() error {
+	if _, err := e.look("docker"); err != nil {
+		return nil
+	}
+	return e.allPluginsTrusted()
+}
+
+// allPluginsTrusted refuses while a plugin in any directory the CLI searches
+// could be replaced by someone other than root.
+func (e *Engine) allPluginsTrusted() error {
 	e.mu.Lock()
-	dirs := append([]string{filepath.Join(e.dir, "cli-plugins"), e.pluginDir}, systemPluginDirs...)
+	dirs := []string{filepath.Join(e.dir, "cli-plugins")}
+	if e.pluginDir != "" {
+		dirs = append(dirs, e.pluginDir)
+	}
+	dirs = append(dirs, systemPluginDirs...)
 	e.mu.Unlock()
 	for _, dir := range dirs {
 		if err := e.pluginsTrusted(dir); err != nil {

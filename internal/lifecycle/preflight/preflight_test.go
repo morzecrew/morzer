@@ -483,7 +483,7 @@ func TestDirectories(t *testing.T) {
 	paths := domain.PathsUnder(root, "demo")
 
 	t.Run("nothing created yet", func(t *testing.T) {
-		check := preflight.Directories(paths)
+		check := preflight.Directories(paths.ManagedDirs())
 		if check.Fatal {
 			t.Error("a wrong layout is reported by doctor and repaired by init; " +
 				"it must not be a blocker on its own")
@@ -510,7 +510,7 @@ func TestDirectories(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		res := preflight.Directories(paths).Run(context.Background())
+		res := preflight.Directories(paths.ManagedDirs()).Run(context.Background())
 		if res.Status != events.CheckOK {
 			t.Fatalf("a correct layout was reported wrong: %s", res.Message)
 		}
@@ -521,7 +521,7 @@ func TestDirectories(t *testing.T) {
 		if err := os.Chmod(dirs[0].Path, 0o777); err != nil {
 			t.Fatal(err)
 		}
-		res := preflight.Directories(paths).Run(context.Background())
+		res := preflight.Directories(paths.ManagedDirs()).Run(context.Background())
 		if res.Status != events.CheckWarn {
 			t.Fatalf("a world-writable managed directory was reported correct")
 		}
@@ -539,7 +539,7 @@ func TestDirectories(t *testing.T) {
 		if err := os.WriteFile(dirs[0].Path, []byte("not a directory"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		res := preflight.Directories(other).Run(context.Background())
+		res := preflight.Directories(other.ManagedDirs()).Run(context.Background())
 		if !strings.Contains(res.Message, "not a directory") {
 			t.Errorf("message %q does not distinguish a file from a missing "+
 				"directory, and the remedies differ", res.Message)

@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/hex"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,6 +188,24 @@ type RuntimeConfig struct {
 	// Profiles are runtime-level service profiles, distinct from the
 	// manifest's deployment profiles (which select files, not services).
 	Profiles []string
+
+	// SecretReaders are the services a secret's declaration names, sorted.
+	// Each reads a rendered secret, a file or an env file, from a directory
+	// a boot clears, so it cannot start before the manager has rendered
+	// again (RFC 0074 decision 20). AllReadSecrets says a declaration names
+	// no service, so any may read one.
+	SecretReaders  []string
+	AllReadSecrets bool
+
+	// Images is the reference the manifest pins for each image it declares,
+	// by name: what a native runtime finds a payload by, where Env carries a
+	// bundled image only as its local alias (RFC 0074 §5.3).
+	Images map[string]string
+}
+
+// ReadsSecret is whether service reads a rendered secret.
+func (c RuntimeConfig) ReadsSecret(service string) bool {
+	return c.AllReadSecrets || slices.Contains(c.SecretReaders, service)
 }
 
 // EnvFileFormatter is a runtime that can hand a container a secret through an
@@ -687,6 +706,60 @@ type ImageRemover interface {
 	RemoveImage(ctx context.Context, ref string) error
 }
 
+// PayloadCollector removes what a native runtime keeps for an installation's
+// releases that it keeps no longer: the payloads it unpacked and the copies of
+// programs it made (RFC 0074 decision 35).
+//
+// Optional and type-asserted, like ImageRemover, and called where a prune
+// removes a pruned release's images, after the directories. kept is every
+// release the installation keeps, and the caller withholds the call when any
+// of them cannot be read: a release nobody can read names payloads nobody can
+// see. The caller holds the installation's lock.
+type PayloadCollector interface {
+	CollectPayloads(ctx context.Context, kept []domain.Release) error
+}
+
+// HostChecker gives doctor the checks of a runtime that drives the host
+// itself, which no engine answers for: a native runtime's identities and what
+// it runs programs from (RFC 0074 decisions 26 and 27).
+//
+// Optional and type-asserted. stopped says `morzer stop` holds the
+// installation, so what it stopped is no finding.
+type HostChecker interface {
+	HostChecks(cfg RuntimeConfig, stopped bool) []HostCheck
+}
+
+// HostCheck is one of a runtime's doctor checks. Run gives what passed, or
+// the problems it found and what to do about them.
+type HostCheck struct {
+	ID          string
+	Description string
+	// WarnOnly makes a failure a warning.
+	WarnOnly bool
+	Run      func(ctx context.Context) (passed string, problems []string, remedy string)
+}
+
+// HostReleaser is a runtime that makes something on the host for an
+// installation beyond its services, as launchd creates the users and groups
+// its services run as, and takes it back when the installation is removed
+// (RFC 0074 decision 19).
+//
+// Optional and type-asserted. `installation remove` calls it once the
+// services are down; what another installation still uses stays.
+type HostReleaser interface {
+	ReleaseHost(ctx context.Context, product string) error
+}
+
+// HostSecretReader is a runtime whose services read their rendered secrets on
+// the host, each as its own user, rather than through a mount an engine makes:
+// launchd. Each passes through the secrets directory to reach its file, so the
+// directory lets every user through (logs/rfc-0074.md, decision 15 attempt 2).
+//
+// Optional and type-asserted, a marker with nothing to call.
+type HostSecretReader interface {
+	ReadsSecretsOnHost()
+}
+
 // ServiceImager reports the image each service of a resolved configuration
 // runs, whether or not anything is running it.
 //
@@ -965,7 +1038,10 @@ type VolumeCapturer interface {
 // A listing passes there where a write fails, so each is tried.
 //
 // Optional like the capabilities around it: an engine that reads the host as
-// root has nothing to probe.
+// root has nothing to probe. A runtime that answers it is also what gives the
+// engine's user the rendered secrets and DataDir, and holds hooks until a docker
+// CLI is settled; one with no engine, launchd on a Mac, does none of it (RFC
+// 0074 decision 15).
 type FileSharingProber interface {
 	// ProbeFileSharing lists each directory in read and writes, then
 	// removes, a file in each in write. An error wrapping

@@ -11,6 +11,7 @@ package contract
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -786,6 +787,25 @@ func RunRenderOwnerSuite(t *testing.T, newStore OwnedSecretStoreFactory) {
 		assert.Equal(t, 2, asked, "the owner was not asked at every render")
 	})
 
+	// A runtime with no engine answers -1, -1: nothing is given away, and
+	// each file is what it would be with no render owner (RFC 0074
+	// decision 15).
+	t.Run("a render owner of -1 gives nothing away", func(t *testing.T) {
+		store := newStore(t, func() (int, int, error) { return -1, -1, nil })
+		ctx := context.Background()
+		require.NoError(t, store.Set(ctx, "plain", domain.NewSecret("a-value")))
+		targetDir := filepath.Join(t.TempDir(), "secrets")
+
+		files, err := store.Render(ctx, targetDir, domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+			{Name: "plain", Required: true},
+		}})
+		require.NoError(t, err)
+		require.Len(t, files, 1)
+		uid, gid := os.Getuid(), os.Getgid()
+		assertOwner(t, targetDir, uid, gid)
+		assertOwner(t, files[0].Path, uid, gid)
+	})
+
 	t.Run("a render owner that cannot be read refuses before anything is written", func(t *testing.T) {
 		store := newStore(t, func() (int, int, error) {
 			return 0, 0, domain.RuntimeError(nil, "no engine socket")
@@ -800,6 +820,47 @@ func RunRenderOwnerSuite(t *testing.T, newStore OwnedSecretStoreFactory) {
 		require.ErrorContains(t, err, "no engine socket")
 		assert.NoDirExists(t, targetDir)
 	})
+}
+
+// ModedSecretStoreFactory builds a store given a render directory mode, as the
+// real one takes WithRenderDirMode.
+type ModedSecretStoreFactory func(t *testing.T, mode func() fs.FileMode) ports.SecretStore
+
+// RunRenderDirModeSuite is the contract of a store rendering for a runtime
+// whose services open their files on the host, each as its own user
+// (logs/rfc-0074.md, decision 15 attempt 2): the directory takes the mode
+// asked at every render, and each file stays 0400.
+func RunRenderDirModeSuite(t *testing.T, newStore ModedSecretStoreFactory) {
+	t.Helper()
+
+	t.Run("the directory takes the mode asked at every render", func(t *testing.T) {
+		mode := fs.FileMode(0o711)
+		store := newStore(t, func() fs.FileMode { return mode })
+		ctx := context.Background()
+		require.NoError(t, store.Set(ctx, "plain", domain.NewSecret("a-value")))
+		targetDir := filepath.Join(t.TempDir(), "secrets")
+		schema := domain.SecretSchema{Secrets: []domain.SecretDeclaration{{Name: "plain", Required: true}}}
+
+		files, err := store.Render(ctx, targetDir, schema)
+		require.NoError(t, err)
+		require.Len(t, files, 1)
+		assertMode(t, targetDir, 0o711)
+		assertMode(t, files[0].Path, 0o400)
+
+		mode = 0o700
+		files, err = store.Render(ctx, targetDir, schema)
+		require.NoError(t, err)
+		require.Len(t, files, 1)
+		assertMode(t, targetDir, 0o700)
+		assertMode(t, files[0].Path, 0o400)
+	})
+}
+
+func assertMode(t *testing.T, path string, want fs.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, want, info.Mode().Perm(), path)
 }
 
 // GatedSecretStoreFactory builds a store given a render gate, as the real one

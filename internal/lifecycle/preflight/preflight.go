@@ -459,8 +459,10 @@ func probePort(ctx context.Context, r domain.PortRequirement) error {
 	return err
 }
 
-// Directories checks that the managed directories exist with the right modes.
-func Directories(paths domain.Paths) Check {
+// Directories checks that the managed directories exist with the right modes:
+// dirs, as the layout's ManagedDirs gives them and the selected runtime sets
+// the secrets directory's.
+func Directories(dirs []domain.ManagedDir) Check {
 	return Check{
 		ID:          "storage.directories",
 		Category:    CategoryStorage,
@@ -468,7 +470,7 @@ func Directories(paths domain.Paths) Check {
 		Fatal:       false,
 		Run: func(context.Context) events.CheckResult {
 			var problems []string
-			for _, dir := range paths.ManagedDirs() {
+			for _, dir := range dirs {
 				info, err := os.Stat(dir.Path)
 				if err != nil {
 					problems = append(problems, dir.Path+": missing")
@@ -488,7 +490,7 @@ func Directories(paths domain.Paths) Check {
 					"run `morzer init --repair` to restore the expected layout",
 					"%s", strings.Join(problems, "; "))
 			}
-			return OK("all %d managed directories are correct", len(paths.ManagedDirs()))
+			return OK("all %d managed directories are correct", len(dirs))
 		},
 	}
 }

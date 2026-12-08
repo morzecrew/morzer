@@ -21,14 +21,23 @@ import (
 // beforeHook is what a hook waits on: the settled CLI, and no plugin it would
 // find that someone other than root could replace (RFC 0055 decision 24).
 func engineRunner(runner exec.Runner, paths domain.Paths) (
-	wrapped exec.Runner, settle func(context.Context) (ports.EngineCLI, error), beforeHook func(context.Context) error,
+	wrapped exec.Runner, settle func(context.Context) (ports.EngineCLI, error),
+	beforeHook func(ctx context.Context, engine bool) error,
 ) {
 	engine := dockerdesktop.NewEngine(runner, paths.ManagerDir())
 	// A refusal here, a command run without root say, leaves the process
 	// reaching registries anonymously, and surfaces at its first docker
 	// command.
 	_ = engine.Prepare()
-	return dockerdesktop.Runner{Runner: runner, Engine: engine}, engine.Settle, engine.BeforeHook
+	// A runtime with no engine settles no CLI, and still checks the plugins
+	// one on root's PATH would run (logs/rfc-0074.md, decision 15 attempt 3).
+	before := func(ctx context.Context, hasEngine bool) error {
+		if hasEngine {
+			return engine.BeforeHook(ctx)
+		}
+		return engine.PluginsTrusted()
+	}
+	return dockerdesktop.Runner{Runner: runner, Engine: engine}, engine.Settle, before
 }
 
 // ingestRelay has an ingest reach the manager's registry through a relay on

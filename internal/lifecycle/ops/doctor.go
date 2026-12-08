@@ -236,7 +236,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 
 	checks = append(checks,
 		d.checkUnfinishedOperations(),
-		preflight.Directories(d.Paths),
+		preflight.Directories(d.withSecretsDirMode(d.Paths.ManagedDirs())),
 		d.checkIdentity(),
 		d.checkSecretsDecryptable(),
 	)
@@ -267,7 +267,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	if d.EngineCLI != nil {
 		checks = append(checks, d.checkEngineCLI(), d.checkEngineVersion())
 	}
-	if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineUser != nil {
+	if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.SelectedEngineUser() != nil {
 		checks = append(checks, d.checkFileSharing(prober, false))
 	}
 	if prober, ok := d.engineScopeProber(); ok {
@@ -321,6 +321,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 			d.checkDefinitionDrift(inst, rel, ""),
 			d.checkHealth(inst, rel),
 		)
+		checks = append(checks, d.hostChecks(inst, rel)...)
 		if d.Paths.UserLayout() {
 			checks = append(checks, d.checkUnprivilegedPorts(inst, rel))
 		}
@@ -1317,7 +1318,7 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 			if err != nil || !schema.DeclaresOwner() {
 				return preflight.OK("no secret declares an owner")
 			}
-			if d.EngineUser == nil {
+			if d.SelectedEngineUser() == nil {
 				return preflight.OK("each declared owner is the one user its file is given to")
 			}
 			return preflight.Warn(
@@ -3150,4 +3151,39 @@ func (d *Deps) checkStagedInputs() preflight.Check {
 				len(left), strings.Join(left, ", "))
 		},
 	}
+}
+
+// hostChecks are the runtime's own checks of the installation, from a runtime
+// that drives the host itself (RFC 0074 decision 26). A configuration that
+// will not resolve gives none: the services check reports it already.
+func (d *Deps) hostChecks(inst domain.Installation, rel domain.Release) []preflight.Check {
+	checker, ok := d.Runtime.(ports.HostChecker)
+	if !ok {
+		return nil
+	}
+	cfg, err := d.runtimeConfig(rel, inst, nil)
+	if err != nil {
+		return nil
+	}
+	var out []preflight.Check
+	for _, hc := range checker.HostChecks(cfg, inst.Stopped != nil) {
+		out = append(out, preflight.Check{
+			ID:          hc.ID,
+			Category:    preflight.CategoryRuntime,
+			Description: hc.Description,
+			Fatal:       !hc.WarnOnly,
+			Run: func(ctx context.Context) events.CheckResult {
+				passed, problems, remedy := hc.Run(ctx)
+				switch {
+				case len(problems) == 0:
+					return preflight.OK("%s", passed)
+				case hc.WarnOnly:
+					return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
+				default:
+					return preflight.Fail(remedy, "%s", strings.Join(problems, "; "))
+				}
+			},
+		})
+	}
+	return out
 }

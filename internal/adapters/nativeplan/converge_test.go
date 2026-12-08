@@ -41,7 +41,7 @@ func (m *manager) record(call, service string) error {
 
 func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	i := m.installed[def.Service]
-	i.Service, i.Digest, i.DependsOn = def.Service, def.Digest, def.DependsOn
+	i.Service, i.Digest, i.DependsOn, i.AtBoot = def.Service, def.Digest, def.DependsOn, def.AtBoot
 	m.installed[def.Service] = i
 	return m.record("write", def.Service)
 }
@@ -240,7 +240,7 @@ func TestAnUpNamingAOneShotTaskIsRefused(t *testing.T) {
 // plan no longer has is removed once the rest are up.
 func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
 	p, m := installed(t)
-	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest, AtBoot: true}
 	m.installed["xray"] = nativeplan.Installed{Service: "xray", Running: true}
 	m.installed["guard"] = nativeplan.Installed{Service: "guard", Running: true}
 
@@ -250,16 +250,77 @@ func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
 		converge(t, p, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 
+// A service that comes to read a secret moves out of what launchd loads at
+// boot: it is rewritten, and keeps running (decision 28).
+func TestAChangeOfKindRewritesWithoutARestart(t *testing.T) {
+	p, m := installed(t)
+	assert.True(t, m.installed["killswitch"].AtBoot)
+	cfg := ports.RuntimeConfig{Env: env, SecretReaders: []string{"killswitch"}}
+	m.calls = nil
+	require.NoError(t, p.Converge(context.Background(), m, waiter{m: m}, cfg, newLocator().locate, ports.UpOptions{}))
+	assert.Equal(t, []string{"write killswitch"}, m.calls)
+	assert.False(t, m.installed["killswitch"].AtBoot)
+	assert.False(t, m.installed["xray"].AtBoot, "it declares depends_on")
+}
+
+// A service a release turns into a one-shot task leaves behind the definition
+// it ran under, which an Up of the whole plan removes as it removes a dropped
+// service; an Up limited to some services leaves it.
+func TestAServiceTurnedIntoATaskIsRemoved(t *testing.T) {
+	_, m := installed(t)
+	other := mustParse(t, strings.Replace(services, "    depends_on: [killswitch]\n", "", 1),
+		"services:\n  killswitch:\n    oneshot: true\n")
+	assert.Equal(t, []string{"write xray"},
+		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true, Services: []string{"xray"}}))
+	assert.Equal(t, []string{"wait xray.health[0]", "remove killswitch"},
+		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+	assert.NotContains(t, m.installed, "killswitch")
+}
+
+// A service an operator holds stopped is rewritten and left down, however it
+// changed or ForceRecreate names it (decision 27).
+func TestAHeldServiceIsLeftAsTheOperatorLeftIt(t *testing.T) {
+	p, m := installed(t)
+	i := m.installed["killswitch"]
+	i.Running, i.Loaded, i.Held = false, "", true
+	m.installed["killswitch"] = i
+	l := newLocator()
+	l.digests["killswitch"] = "sha256:22"
+	assert.Equal(t, []string{"write killswitch"}, converge(t, p, m, l, ports.UpOptions{}))
+	assert.Empty(t, converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
+}
+
+// A service that depends on a held one is left as it is too, however it
+// changed: started, it would run without what it depends on (logs/rfc-0074.md,
+// the review of #641).
+func TestADependantOfAHeldServiceIsLeftAsItIs(t *testing.T) {
+	p, m := installed(t)
+	ks := m.installed["killswitch"]
+	ks.Running, ks.Loaded, ks.Held = false, "", true
+	m.installed["killswitch"] = ks
+	xray := m.installed["xray"]
+	xray.Running = false
+	m.installed["xray"] = xray
+	l := newLocator()
+	l.digests["xray"] = "sha256:33"
+	assert.Equal(t, []string{"write xray"}, converge(t, p, m, l, ports.UpOptions{}))
+
+	xray = m.installed["xray"]
+	xray.Running = true
+	m.installed["xray"] = xray
+	assert.Empty(t, converge(t, p, m, l, ports.UpOptions{ForceRecreate: true}))
+}
+
 // A stopped service is started, not restarted, whether its definition changed
 // or ForceRecreate names it.
 func TestAStoppedServiceIsStartedWhatever(t *testing.T) {
 	p, m := installed(t)
-	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest, AtBoot: true}
 	l := newLocator()
 	l.digests["killswitch"] = "sha256:22"
 	assert.Equal(t, []string{"write killswitch", "start killswitch"}, converge(t, p, m, l, ports.UpOptions{}))
 
-	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest, AtBoot: true}
 	assert.Equal(t, []string{"start killswitch"},
 		converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
 }
@@ -322,7 +383,8 @@ func TestDroppedServicesAreRemovedDependantsFirst(t *testing.T) {
     user: proxy
     oneshot: true
 `)
-	assert.Equal(t, []string{"write dns", "start dns", "remove xray", "remove killswitch"},
+	// A record under a task's name goes too: a task has none of its own.
+	assert.Equal(t, []string{"write dns", "start dns", "remove migrate", "remove xray", "remove killswitch"},
 		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 
 	// Records no plan writes, depending on each other, go by name.

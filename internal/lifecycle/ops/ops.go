@@ -493,7 +493,7 @@ func (d *Deps) PrepareRunDir(ctx context.Context) error {
 				WithHint("take %s out of the group that owns %s; `ls -ld %s` names it", strings.Join(writers, ", "), parent, parent)
 		}
 	}
-	for _, dir := range d.Paths.EphemeralDirs() {
+	for _, dir := range d.withSecretsDirMode(d.Paths.EphemeralDirs()) {
 		mkdir := atomicfs.MkdirExactNoFollow
 		if dir.Path == d.Paths.RunDir && d.RunDirWriters != nil {
 			mkdir = atomicfs.MkdirMineNoFollow
@@ -554,14 +554,58 @@ func (d *Deps) runOneShot(ctx context.Context, cfg ports.RuntimeConfig, service 
 	return d.Runtime.RunOneShot(ctx, cfg, service, opts)
 }
 
+// SelectedEngineUser is EngineUser where the selected runtime's engine reads
+// the host's files as that one user, and nil otherwise. A runtime with no
+// engine, launchd on a Mac, leaves secrets and directories root's, or as RFC
+// 0032's owner says (RFC 0074 decision 15; logs/rfc-0074.md, U1).
+func (d *Deps) SelectedEngineUser() func() (uid, gid int, err error) {
+	if _, ok := d.Runtime.(ports.FileSharingProber); !ok {
+		return nil
+	}
+	return d.EngineUser
+}
+
+// RenderOwner is who the secret store gives each rendered file to: the
+// engine's user where SelectedEngineUser has one, and -1, -1, nobody, where
+// it does not.
+func (d *Deps) RenderOwner() (uid, gid int, err error) {
+	if user := d.SelectedEngineUser(); user != nil {
+		return user()
+	}
+	return -1, -1, nil
+}
+
+// SecretsDirMode is the secrets directory's mode: 0700, or 0711 where the
+// selected runtime's services read their files on the host, each as its own
+// user, passing through the directory to a file only its owner can read. Any
+// local user can then learn a secret file's size and time from its name, and
+// never what it holds (RFC 0055 S2; logs/rfc-0074.md, decision 15 attempt 2).
+func (d *Deps) SecretsDirMode() fs.FileMode {
+	if _, ok := d.Runtime.(ports.HostSecretReader); ok {
+		return 0o711
+	}
+	return 0o700
+}
+
+// withSecretsDirMode is dirs with the secrets directory at SecretsDirMode.
+func (d *Deps) withSecretsDirMode(dirs []domain.ManagedDir) []domain.ManagedDir {
+	for i := range dirs {
+		if dirs[i].Path == d.Paths.SecretsRenderDir() {
+			dirs[i].Mode = uint32(d.SecretsDirMode())
+		}
+	}
+	return dirs
+}
+
 // giveDataDir gives DataDir to the user the engine reads the host as, where
 // that is not root, so a container can write what a hook running as root left
 // there (logs/macos-host.md).
 func (d *Deps) giveDataDir(ctx context.Context) error {
-	if d.EngineUser == nil {
+	user := d.SelectedEngineUser()
+	if user == nil {
 		return nil
 	}
-	uid, gid, err := d.EngineUser()
+	uid, gid, err := user()
 	if err != nil {
 		return err
 	}
@@ -1764,8 +1808,10 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 	// `release show` reports, and what the alias is derived from. This is
 	// the one place the two part company, because this is the only place
 	// the value is handed to something that has to look it up.
+	images := make(map[string]string, len(rel.Manifest.Images))
 	for name, spec := range rel.Manifest.Images {
 		env[envName(rel.Name(), "IMAGE_"+imageVarName(name))] = spec.RuntimeRef()
+		images[name] = spec.Ref
 	}
 
 	// Every service that takes a secret as a variable, as
@@ -1793,6 +1839,8 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		}
 	}
 
+	readers, allRead := schema.Readers()
+
 	declared := rel.Manifest.DeclaredRuntimes()
 
 	if err := d.checkRuntimeOptions(inst, declared[inst.RuntimeName()].Options); err != nil {
@@ -1811,6 +1859,9 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		EnvFiles:   envFiles,
 
 		EnvFileVariables: envVariables,
+		SecretReaders:    readers,
+		AllReadSecrets:   allRead,
+		Images:           images,
 	}, nil
 }
 

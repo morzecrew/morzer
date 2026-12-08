@@ -204,6 +204,25 @@ func PruneReleases(ctx context.Context, d *Deps, keep int, dryRun bool) (PruneRe
 		pruned = append(pruned, e)
 	}
 
+	// A native runtime collects what no kept release names, after the
+	// directories go, rather than removing names from a shared store.
+	if collector, ok := d.Runtime.(ports.PayloadCollector); ok {
+		for _, e := range pruned {
+			if !dryRun {
+				if err := atomicfs.RemoveAll(e.Root); err != nil {
+					return out, err
+				}
+			}
+			out.Removed = append(out.Removed, e.Version.String())
+		}
+		// Whether or not a release went: a collection that failed or was
+		// withheld before is retried by the next prune.
+		if !dryRun {
+			out.Images.Skipped = collectPayloads(ctx, collector, d.Paths.ReleasesDir())
+		}
+		return out, nil
+	}
+
 	// Planned before anything is removed: the manifests that name the
 	// candidates go with their directories.
 	plan := d.planImageRemoval(pruned)
@@ -219,6 +238,36 @@ func PruneReleases(ctx context.Context, d *Deps, keep int, dryRun bool) (PruneRe
 
 	out.Images = removePlannedImages(ctx, plan, dryRun)
 	return out, nil
+}
+
+// collectPayloads has a native runtime collect what no directory left in the
+// installation's release store names, and says why it did not, or did not
+// finish (RFC 0074 decision 35). As for images, every directory counts, a
+// fetch's staging one included, only its manifest is read, and one that will
+// not load withholds the collection: it may name a payload (RFC 0031 §4.2).
+// A native store is the installation's own, so no other installation's
+// releases are read.
+func collectPayloads(ctx context.Context, collector ports.PayloadCollector, store string) string {
+	dirs, err := os.ReadDir(store)
+	if err != nil {
+		return fmt.Sprintf("cannot list %s: %v", store, err)
+	}
+	var kept []domain.Release
+	for _, entry := range dirs {
+		if !entry.IsDir() {
+			continue
+		}
+		root := filepath.Join(store, entry.Name())
+		manifest, err := release.LoadManifest(filepath.Join(root, release.ManifestFileName))
+		if err != nil {
+			return fmt.Sprintf("cannot read the manifest of %s, which may name a payload", root)
+		}
+		kept = append(kept, domain.Release{Manifest: manifest, Root: root})
+	}
+	if err := collector.CollectPayloads(ctx, kept); err != nil {
+		return domain.AsError(err).Message
+	}
+	return ""
 }
 
 // removePlannedImages removes the names a plan allows, and reports what became

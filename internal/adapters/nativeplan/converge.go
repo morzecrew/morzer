@@ -13,7 +13,9 @@ import (
 // Installed is a service of the installation its service manager has: the
 // digest and the dependencies its definition records, the digest empty when
 // none records one, whether it runs, and the digest of the definition a
-// running service was started from. Loaded differs from Digest while a
+// running service was started from, whether its definition is where the
+// manager starts it at boot, and whether an operator holds it stopped outside
+// morzer. Loaded differs from Digest while a
 // written definition waits for a restart, as after one that failed, and is
 // empty when the service is not running or the manager cannot tell, which
 // restarts it (§5.4).
@@ -23,6 +25,8 @@ type Installed struct {
 	DependsOn []string
 	Running   bool
 	Loaded    string
+	AtBoot    bool
+	Held      bool
 }
 
 // Manager is a native service manager, scoped to one installation's services.
@@ -47,7 +51,8 @@ type Manager interface {
 //
 // In start order, each service in scope is written when its record differs
 // from the plan's definition, its depends_on included, so that the order it
-// is removed in stays current. It is started when it is not running, and
+// is removed in stays current, and whether it is started at boot, which
+// restarts nothing (decision 28). It is started when it is not running, and
 // restarted when it runs anything but the plan's definition or when
 // ForceRecreate names it; otherwise it is left running. A restart does not
 // cascade: a dependant whose own definition is unchanged keeps running while
@@ -78,7 +83,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 			"which this runtime cannot deliver", domain.JoinAnd(slices.Sorted(maps.Keys(cfg.EnvFiles)))).
 			WithHint("deliver the secret as a file; a service definition is readable by every local user")
 	}
-	defs, err := p.Resolve(cfg.Env, locate)
+	defs, err := p.Resolve(cfg, locate)
 	if err != nil {
 		return err
 	}
@@ -101,6 +106,16 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		have[i.Service] = i
 	}
 
+	// Held is a service an operator stopped outside morzer, or one that
+	// depends on such a service, directly or through another: started, it
+	// would run without what it depends on (logs/rfc-0074.md, decision 27's
+	// entry from the review of #641).
+	held := map[string]bool{}
+	for _, name := range p.start {
+		held[name] = have[name].Held ||
+			slices.ContainsFunc(p.Services[name].DependsOn, func(d string) bool { return held[d] })
+	}
+
 	scope := p.scope(opts.Services)
 	ready := map[string]bool{}
 	for _, name := range p.start {
@@ -112,9 +127,13 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		forced := opts.ForceRecreate && (len(opts.Services) == 0 || slices.Contains(opts.Services, name))
 		// What is written and what runs are reconciled apart: a restart that
 		// failed leaves the old definition running under the new one (§5.4).
-		write := !known || now.Digest != def.Digest || !sameSet(now.DependsOn, def.DependsOn)
+		write := !known || now.Digest != def.Digest || !sameSet(now.DependsOn, def.DependsOn) ||
+			now.AtBoot != def.AtBoot
 		var run func(context.Context, string) error
 		switch {
+		case held[name]:
+			// An operator stopped it, or what it depends on, outside
+			// morzer, and it stays as they left it (decision 27).
 		case !now.Running:
 			run = m.Start
 		case now.Loaded != def.Digest || forced:
@@ -156,9 +175,12 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	if !opts.RemoveOrphans || len(opts.Services) > 0 {
 		return nil
 	}
+	// A task has no installed definition, so one held under a task's name
+	// is what a release that made the service a task left behind
+	// (logs/rfc-0074.md, review of #640).
 	dropped := map[string]Installed{}
 	for name, i := range have {
-		if _, declared := p.Services[name]; !declared {
+		if s, declared := p.Services[name]; !declared || s.OneShot {
 			dropped[name] = i
 		}
 	}
@@ -271,6 +293,45 @@ func (p Plan) wait(ctx context.Context, health ports.HealthWaiter, def Definitio
 	return nil
 }
 
+// Prepare readies what a run of service depends on, as an Up readies a
+// dependant's: each is converged, then waited for until its checks pass, so
+// a migration finds its database up, as `compose run` and Quadlet's transient
+// unit start it (ops.runOneShot). The service itself is not started. One an
+// operator stopped, directly or through another, refuses the run and stays
+// stopped, as an Up leaves it and its dependants (decision 27).
+func (p Plan) Prepare(ctx context.Context, m Manager, health ports.HealthWaiter, cfg ports.RuntimeConfig,
+	locate Locate, service string) error {
+	deps := p.Services[service].DependsOn
+	if len(deps) == 0 {
+		return nil
+	}
+	installed, err := m.Installed(ctx)
+	if err != nil {
+		return err
+	}
+	scope := p.scope(deps)
+	for _, i := range installed {
+		if i.Held && scope[i.Service] {
+			return domain.ValidationError(nil, "service %q, which %q depends on, is stopped, so it was not run",
+				i.Service, service).
+				WithHint("run `morzer start` to start it again, then run this once more")
+		}
+	}
+	if err := p.Converge(ctx, m, health, cfg, locate, ports.UpOptions{Services: deps}); err != nil {
+		return err
+	}
+	defs, err := p.Resolve(cfg, locate)
+	if err != nil {
+		return err
+	}
+	for _, d := range deps {
+		if err := p.wait(ctx, health, defs[d]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // OneShot is what RunOneShot runs a service by: its program once, with the
 // caller's argv in place of its args, and the caller's environment over its
 // own. Any declared service may be run so, as Quadlet's row 60 has it. A
@@ -295,7 +356,7 @@ func (p Plan) OneShot(service string, env map[string]string, locate Locate, opts
 			delete(s.Environment, k)
 		}
 	}
-	def, err := p.resolve(s, env, locate)
+	def, err := p.resolve(s, env, locate, false)
 	if err != nil {
 		return Definition{}, err
 	}

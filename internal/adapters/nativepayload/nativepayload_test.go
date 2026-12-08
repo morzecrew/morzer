@@ -719,6 +719,31 @@ func TestASecondPullFetchesNothingAndWritesNothing(t *testing.T) {
 	assert.Equal(t, before, snapshot(t, store.Dir))
 }
 
+// Lookup finds what a pull unpacked, for its index and platform alone, and
+// fetches nothing.
+func TestLookupFindsWhatAPullUnpacked(t *testing.T) {
+	x := newXray(t)
+	store := newStore(t)
+	_, found, err := store.Lookup("xray", x.ref, darwinArm)
+	require.NoError(t, err)
+	assert.False(t, found, "nothing is pulled yet")
+
+	pulled, err := store.Pull(context.Background(), x.store, "xray", x.ref, darwinArm)
+	require.NoError(t, err)
+	got, found, err := store.Lookup("xray", x.ref, darwinArm)
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, pulled, got)
+
+	_, found, err = store.Lookup("xray", x.ref, darwinAmd)
+	require.NoError(t, err)
+	assert.False(t, found, "another platform's")
+	_, _, err = store.Lookup("xray", "registry.example/xray:latest", darwinArm)
+	require.Error(t, err, "a reference that pins no index")
+	_, _, err = store.Lookup("../xray", x.ref, darwinArm)
+	require.Error(t, err)
+}
+
 // The payload an index selects depends on the platform as well, so what one
 // platform's pull recorded is not another's answer.
 func TestOneIndexPulledForTwoPlatformsGivesEachItsOwn(t *testing.T) {

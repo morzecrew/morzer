@@ -1,6 +1,7 @@
 package fakes
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -16,8 +17,8 @@ import (
 // contract suite asserts on the mode bits. A fake that only remembered "I was
 // asked to write 0400" would let a real adapter regress to 0644 while the
 // shared suite stayed green.
-func renderToDisk(targetDir string, schema domain.SecretSchema, set domain.SecretSet) ([]ports.RenderedFile, error) {
-	if err := atomicfs.MkdirExact(targetDir, 0o700); err != nil {
+func renderToDisk(targetDir string, dirMode fs.FileMode, schema domain.SecretSchema, set domain.SecretSet) ([]ports.RenderedFile, error) {
+	if err := atomicfs.MkdirExact(targetDir, dirMode); err != nil {
 		return nil, err
 	}
 

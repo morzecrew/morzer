@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -1073,7 +1074,15 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// Every runtime this host can run, the incumbent first as the default.
 	// The installation a command is on picks among them by the name it
 	// records (RFC 0023 G5), below.
-	runtimes := append([]ports.Runtime{runtime}, hostRuntimes(runner, outputSink, redactor.Values(), os.Geteuid())...)
+	// Built ahead of the runtimes, since a native one waits on each
+	// service's checks itself (RFC 0074 §5.4).
+	waiter := health.NewWaiter(
+		health.NewHTTP(),
+		health.NewTCP(),
+		health.NewCommand(runner, redactor.Values()),
+	)
+	runtimes := append([]ports.Runtime{runtime},
+		hostRuntimes(runner, outputSink, redactor.Values(), os.Geteuid(), paths, waiter)...)
 	// What a `release` command reads a bundle's files with: an adapter of
 	// every runtime this build has, whichever this host or user can run,
 	// since reading a runtime's files runs none of it. A release checked
@@ -1082,9 +1091,19 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// (logs/rfc-0074.md, what P2 registers).
 	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner), launchdruntime.New()}
 	var deps *ops.Deps
-	storeOpts := []sopsage.Option{sopsage.WithLocker(locker)}
+	storeOpts := []sopsage.Option{
+		sopsage.WithLocker(locker),
+		// Asked at each render too: under launchd each service passes
+		// through the directory to its own file.
+		sopsage.WithRenderDirMode(func() fs.FileMode { return deps.SecretsDirMode() }),
+	}
 	if engineUser != nil {
-		storeOpts = append(storeOpts, sopsage.WithRenderOwner(engineUser))
+		// Asked at each render, of the runtime the installation selected:
+		// one with no engine gives no secret to the engine's user (RFC 0074
+		// decision 15).
+		storeOpts = append(storeOpts, sopsage.WithRenderOwner(func() (int, int, error) {
+			return deps.RenderOwner()
+		}))
 	}
 	diskEncrypted := diskEncryption(runner)
 	if diskEncrypted != nil {
@@ -1097,7 +1116,12 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	secrets := sopsage.New(runner, paths.SecretsFile(), paths.AgeIdentityFile(), storeOpts...)
 	hookOpts := []hooks.Option{hooks.WithOutputSink(outputSink), hooks.WithRedaction(redactor.Values())}
 	if beforeHook != nil {
-		hookOpts = append(hookOpts, hooks.WithBefore(beforeHook))
+		// A hook waits for a settled docker CLI only under a runtime that
+		// has an engine (RFC 0074 decision 15), and under any runtime while
+		// a plugin a docker CLI would run could be replaced.
+		hookOpts = append(hookOpts, hooks.WithBefore(func(ctx context.Context) error {
+			return beforeHook(ctx, deps.SelectedEngineUser() != nil)
+		}))
 	}
 	hookRunner := hooks.NewRunner(runner, hookOpts...)
 
@@ -1207,11 +1231,7 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		deps.Notifier = a.buildNotifiers(ctx, inst, secrets)
 	}
 
-	deps.Health = health.NewWaiter(
-		health.NewHTTP(),
-		health.NewTCP(),
-		health.NewCommand(runner, redactor.Values()),
-	)
+	deps.Health = waiter
 	deps.Engine = engine.New(stateStore, bus)
 
 	// The backup engine needs a release and an installation, which do not

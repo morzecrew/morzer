@@ -391,6 +391,7 @@ says so.
 | What | Default | `--purge` |
 | --- | --- | --- |
 | systemd units, or launchd's jobs on a Mac | removed | removed |
+| users and groups the `launchd` runtime created, once no other installation names them | removed | removed |
 | containers and networks | removed | removed |
 | named volumes | **kept** | removed |
 | images no release left on the machine names | removed | removed |

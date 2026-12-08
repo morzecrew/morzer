@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/adapters/launchctl"
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -71,8 +71,8 @@ type Supervisor struct {
 	newsyslogDir string
 
 	// launchctl and plutil by their paths: a job's PATH is not the manager's.
-	launchctl string
-	plutil    string
+	ctl    launchctl.Client
+	plutil string
 
 	isRoot func() bool
 
@@ -106,7 +106,7 @@ func New(runner exec.Runner, paths domain.Paths, opts ...Option) *Supervisor {
 		stamp:        paths.StampFile,
 		daemonDir:    DaemonDir,
 		newsyslogDir: NewsyslogDir,
-		launchctl:    "/bin/launchctl",
+		ctl:          launchctl.New(runner, launchctl.Path),
 		plutil:       "/usr/bin/plutil",
 		isRoot:       func() bool { return os.Geteuid() == 0 },
 		now:          time.Now,
@@ -127,7 +127,7 @@ var (
 // Available is true where launchctl runs and the manager is root, since only
 // root writes /Library/LaunchDaemons and loads a job into the system domain.
 func (s *Supervisor) Available(context.Context) bool {
-	if _, err := os.Stat(s.launchctl); err != nil {
+	if _, err := os.Stat(s.ctl.Path()); err != nil {
 		return false
 	}
 	return s.isRoot()
@@ -491,7 +491,7 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 	disabledJobs := func() (map[string]bool, error) {
 		if disabled == nil {
 			var err error
-			disabled, err = s.disabledJobs(ctx)
+			disabled, err = s.ctl.Disabled(ctx)
 			return disabled, err
 		}
 		return disabled, nil
@@ -634,7 +634,7 @@ func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]s
 			return nil, domain.Internal(err, "cannot read what %s runs", path)
 		}
 		add(strings.TrimSpace(res.Stdout))
-		if props, ok, err := s.print(ctx, label); err != nil {
+		if props, ok, err := s.ctl.Print(ctx, label); err != nil {
 			return nil, err
 		} else if ok {
 			add(props["program"])
@@ -644,105 +644,32 @@ func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]s
 }
 
 func (s *Supervisor) Enable(ctx context.Context, label string) error {
-	return s.run(ctx, "enable", "system/"+label)
+	return s.ctl.Enable(ctx, label)
 }
 
 func (s *Supervisor) Disable(ctx context.Context, label string) error {
-	return s.run(ctx, "disable", "system/"+label)
+	return s.ctl.Disable(ctx, label)
 }
 
 // Start runs a loaded job now.
 func (s *Supervisor) Start(ctx context.Context, label string) error {
-	return s.run(ctx, "kickstart", "system/"+label)
+	return s.ctl.Kickstart(ctx, label, false)
 }
 
 // Stop unloads a job until it is loaded again, at the next boot if nothing
 // sooner, which stops a run in progress, as `systemctl stop` does.
 func (s *Supervisor) Stop(ctx context.Context, label string) error {
-	return s.run(ctx, "bootout", "system/"+label)
+	return s.ctl.Bootout(ctx, label)
 }
 
 func (s *Supervisor) bootstrap(ctx context.Context, label string) error {
-	return s.run(ctx, "bootstrap", "system", s.plistPath(label))
-}
-
-func (s *Supervisor) run(ctx context.Context, args ...string) error {
-	_, err := s.runner.Run(ctx, exec.Command{
-		Argv:          append([]string{s.launchctl}, args...),
-		Timeout:       2 * time.Minute,
-		CaptureOutput: true,
-	})
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return domain.Internal(err, "launchctl %s failed: %s",
-				strings.Join(args, " "), firstLine(exitErr.Stderr)).
-				WithHint("this usually means the manager is not running as root")
-		}
-		return domain.Internal(err, "cannot run launchctl %s", strings.Join(args, " "))
-	}
-	return nil
+	return s.ctl.Bootstrap(ctx, s.plistPath(label))
 }
 
 // loaded is whether launchd has the job in the system domain.
 func (s *Supervisor) loaded(ctx context.Context, label string) (bool, error) {
-	_, ok, err := s.print(ctx, label)
+	_, ok, err := s.ctl.Print(ctx, label)
 	return ok, err
-}
-
-// print reads `launchctl print system/<label>`'s own properties, the lines one
-// tab in; those deeper describe the job's endpoints and the like. A job
-// launchd does not have exits non-zero, which is an answer, not a failure.
-func (s *Supervisor) print(ctx context.Context, label string) (map[string]string, bool, error) {
-	res, err := s.runner.Run(ctx, exec.Command{
-		Argv:          []string{s.launchctl, "print", "system/" + label},
-		Timeout:       30 * time.Second,
-		CaptureOutput: true,
-	})
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return nil, false, nil
-		}
-		return nil, false, domain.Internal(err, "cannot ask launchd about %s", label)
-	}
-	props := map[string]string{}
-	for line := range strings.Lines(res.Stdout) {
-		rest, ok := strings.CutPrefix(line, "\t")
-		if !ok || strings.HasPrefix(rest, "\t") {
-			continue
-		}
-		if k, v, ok := strings.Cut(strings.TrimSpace(rest), " = "); ok {
-			if _, seen := props[k]; !seen {
-				props[k] = v
-			}
-		}
-	}
-	return props, true, nil
-}
-
-// disabledJobs is the system domain's jobs an operator switched off, which
-// stay off across boots until enabled. Older releases print `=> true` for a
-// disabled one, newer `=> disabled`.
-func (s *Supervisor) disabledJobs(ctx context.Context) (map[string]bool, error) {
-	res, err := s.runner.Run(ctx, exec.Command{
-		Argv:          []string{s.launchctl, "print-disabled", "system"},
-		Timeout:       30 * time.Second,
-		CaptureOutput: true,
-	})
-	if err != nil {
-		return nil, domain.Internal(err, "cannot ask launchd which jobs are disabled")
-	}
-	out := map[string]bool{}
-	for line := range strings.Lines(res.Stdout) {
-		name, state, ok := strings.Cut(strings.TrimSpace(line), "=>")
-		if !ok {
-			continue
-		}
-		state = strings.TrimSpace(state)
-		out[strings.Trim(strings.TrimSpace(name), `"`)] = state == "disabled" || state == "true"
-	}
-	return out, nil
 }
 
 // Status reports a job's state in systemd's words, which is what `doctor`
@@ -759,13 +686,13 @@ func (s *Supervisor) Status(ctx context.Context, label string) (ports.UnitState,
 	case err != nil:
 		return ports.UnitState{}, domain.Internal(err, "cannot read job %s", label)
 	}
-	disabled, err := s.disabledJobs(ctx)
+	disabled, err := s.ctl.Disabled(ctx)
 	if err != nil {
 		return ports.UnitState{}, err
 	}
 	state := ports.UnitState{Name: label, Loaded: true, Enabled: !disabled[label], Active: "inactive"}
 
-	props, ok, err := s.print(ctx, label)
+	props, ok, err := s.ctl.Print(ctx, label)
 	if err != nil {
 		return ports.UnitState{}, err
 	}
@@ -821,12 +748,4 @@ func validateLabel(label string) error {
 		return domain.Internal(nil, "invalid job label %q", label)
 	}
 	return nil
-}
-
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
 }

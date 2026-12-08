@@ -12,6 +12,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // services is §5.2's example: a proxy run from its payload, behind a kill
@@ -243,7 +244,7 @@ func TestValuesAreInterpolatedAsComposeDoes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := mustParse(t, "services:\n  svc:\n    program: {release: bin/x}\n    user: u\n"+
 				"    environment: {V: '"+tc.value+"'}\n")
-			defs, err := p.Resolve(tc.env, newLocator().locate)
+			defs, err := p.Resolve(ports.RuntimeConfig{Env: tc.env}, newLocator().locate)
 			if tc.err != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), `service "svc": environment V: `)
@@ -257,7 +258,7 @@ func TestValuesAreInterpolatedAsComposeDoes(t *testing.T) {
 }
 
 func TestADefinitionIsWhatTheServiceManagerRuns(t *testing.T) {
-	defs, err := mustParse(t, services).Resolve(env, newLocator().locate)
+	defs, err := mustParse(t, services).Resolve(ports.RuntimeConfig{Env: env}, newLocator().locate)
 	require.NoError(t, err)
 	x := defs["xray"]
 	assert.Equal(t, "/var/lib/payloads/xray/sha256:aa/xray", x.Program)
@@ -272,11 +273,11 @@ func TestADefinitionIsWhatTheServiceManagerRuns(t *testing.T) {
 func TestADigestChangesWithWhatTheServiceRunsAlone(t *testing.T) {
 	p := mustParse(t, services)
 	l := newLocator()
-	before, err := p.Resolve(env, l.locate)
+	before, err := p.Resolve(ports.RuntimeConfig{Env: env}, l.locate)
 	require.NoError(t, err)
 	digests := func(p nativeplan.Plan, l *locator, env map[string]string) (string, string) {
 		t.Helper()
-		defs, err := p.Resolve(env, l.locate)
+		defs, err := p.Resolve(ports.RuntimeConfig{Env: env}, l.locate)
 		require.NoError(t, err)
 		return defs["xray"].Digest, defs["killswitch"].Digest
 	}
@@ -374,4 +375,20 @@ func TestReadBundleReportsWhatVerifyJudges(t *testing.T) {
 	_, err = nativeplan.ReadBundle(root, []string{"launchd/bad.yaml"}, rules)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `service "svc": "${A:?x}" writes ${A:?x}, a form a service file does not take`)
+}
+
+// A profile that gives a service another image leaves the base's image among
+// the payloads: an installation without the profile still runs it.
+func TestReadBundleKeepsAnImageAProfileReplaces(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "launchd"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "launchd/services.yaml"), []byte(services), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "bin"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bin/killswitch"), []byte("#!/bin/sh\n"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "launchd/alt.yaml"),
+		[]byte("services:\n  xray:\n    program: {image: xray-alt, path: xray}\n"), 0o644))
+
+	read, err := nativeplan.ReadBundle(root, []string{"launchd/services.yaml", "launchd/alt.yaml"}, rules)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"xray", "xray-alt"}, read.Payloads)
 }
