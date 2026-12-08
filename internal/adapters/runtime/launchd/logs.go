@@ -63,10 +63,12 @@ func (s stoppingReader) Close() error {
 // stream writes each service's lines, its last Tail when Tail is above zero,
 // then, when following, what each file gains until ctx ends. A file shorter
 // than what was read was truncated, and one that is not the file read before
-// was replaced; either is read again from its start.
+// was replaced; either is read again from its start. A long line still being
+// written is searched for its end once per growth, from where the last
+// search stopped.
 func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width int,
 	opts ports.LogOptions, w io.Writer) error {
-	read := map[string]int64{}
+	read, scanned := map[string]int64{}, map[string]int64{}
 	seen := map[string]os.FileInfo{}
 	for _, name := range names {
 		if info, err := os.Stat(m.logPath(name)); err == nil {
@@ -76,7 +78,7 @@ func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width 
 		if err != nil {
 			return err
 		}
-		if read[name], err = frame(w, m.logPath(name), from, name, width, !opts.Follow); err != nil {
+		if read[name], scanned[name], err = frame(w, m.logPath(name), from, 0, name, width, !opts.Follow); err != nil {
 			return err
 		}
 	}
@@ -92,11 +94,12 @@ func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width 
 				continue
 			}
 			if prev, ok := seen[name]; info.Size() < read[name] || ok && !os.SameFile(prev, info) {
-				read[name] = 0
+				read[name], scanned[name] = 0, 0
 			}
 			seen[name] = info
-			if info.Size() > read[name] {
-				if read[name], err = frame(w, m.logPath(name), read[name], name, width, false); err != nil {
+			if info.Size() > max(read[name], scanned[name]) {
+				if read[name], scanned[name], err = frame(w, m.logPath(name), read[name], scanned[name], name, width,
+					false); err != nil {
 					return err
 				}
 			}
@@ -146,23 +149,24 @@ func tailFrom(path string, n int) (int64, error) {
 
 // frame writes path's lines from offset from, each framed whole however long,
 // and returns the offset after the last it wrote. A last line with no newline
-// yet is left for the next read unless flush. A line is never framed in
+// yet is left for the next read unless flush; scanned is then how far it was
+// searched, which the next call passes as scan to search on from there. A line is never framed in
 // pieces: the stream filter matches whole lines, and a frame inside a line
 // would split a secret it holds into halves neither of which matches; one
 // longer than the filter's bound it drops whole (logs/rfc-0074.md, the log
 // framing entry from the review of #641).
-func frame(w io.Writer, path string, from int64, name string, width int, flush bool) (int64, error) {
+func frame(w io.Writer, path string, from, scan int64, name string, width int, flush bool) (int64, int64, error) {
 	f, err := os.Open(path) //nolint:gosec // a service's log file, under the installation's log directory
 	if errors.Is(err, fs.ErrNotExist) {
-		return from, nil
+		return from, 0, nil
 	}
 	if err != nil {
-		return from, domain.Internal(err, "cannot read %s", path)
+		return from, 0, domain.Internal(err, "cannot read %s", path)
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return from, domain.Internal(err, "cannot read %s", path)
+		return from, 0, domain.Internal(err, "cannot read %s", path)
 	}
 	// What the file held when opened: a line written meanwhile is the next
 	// read's.
@@ -173,40 +177,40 @@ func frame(w io.Writer, path string, from int64, name string, width int, flush b
 		switch {
 		case errors.Is(err, bufio.ErrBufferFull):
 			// A line longer than the buffer: framed once its end is here.
-			end, found, lerr := lineEnd(f, from+int64(len(piece)), size)
+			end, found, lerr := lineEnd(f, max(from+int64(len(piece)), scan), size)
 			if lerr != nil {
-				return from, domain.Internal(lerr, "cannot read %s", path)
+				return from, 0, domain.Internal(lerr, "cannot read %s", path)
 			}
 			if !found && !flush {
-				return from, nil
+				return from, size, nil
 			}
 			if _, err := fmt.Fprintf(w, "%-*s | ", width, name); err != nil {
-				return from, err
+				return from, 0, err
 			}
 			text := end - from
 			if found {
 				text-- // the newline, written below
 			}
 			if _, err := io.Copy(w, io.NewSectionReader(f, from, text)); err != nil {
-				return from, err
+				return from, 0, err
 			}
 			if _, err := io.WriteString(w, "\n"); err != nil {
-				return from, err
+				return from, 0, err
 			}
 			from = end
 			rd.Reset(io.NewSectionReader(f, from, size-from))
 		case err == nil || errors.Is(err, io.EOF) && len(piece) > 0 && flush:
 			if _, werr := fmt.Fprintf(w, "%-*s | %s\n", width, name, bytes.TrimSuffix(piece, []byte("\n"))); werr != nil {
-				return from, werr
+				return from, 0, werr
 			}
 			from += int64(len(piece))
 		case errors.Is(err, io.EOF):
-			return from, nil
+			return from, 0, nil
 		default:
-			return from, domain.Internal(err, "cannot read %s", path)
+			return from, 0, domain.Internal(err, "cannot read %s", path)
 		}
 	}
-	return from, nil
+	return from, 0, nil
 }
 
 // lineEnd is the offset after the newline that ends the line at or after
