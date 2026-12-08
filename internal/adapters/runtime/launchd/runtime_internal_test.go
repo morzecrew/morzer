@@ -1,0 +1,220 @@
+package launchd
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// passing answers every check as passed, and records what it was asked.
+type passing struct{ asked []string }
+
+func (p *passing) WaitReady(_ context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	out := make([]ports.HealthResult, len(specs))
+	for i, s := range specs {
+		p.asked = append(p.asked, s.Check.Name)
+		out[i] = ports.HealthResult{Name: s.Check.Name, OK: true}
+	}
+	return out, nil
+}
+
+func (p *passing) CheckOnce(ctx context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	return p.WaitReady(ctx, specs)
+}
+
+const serviceFile = `services:
+  killswitch:
+    program: {release: bin/killswitch}
+    user: _proxy
+    restart: always
+  app:
+    program: {release: bin/app}
+    user: _proxy
+    depends_on: [killswitch]
+    health:
+      - type: tcp
+        address: 127.0.0.1:1080
+`
+
+type host struct {
+	r      *Runtime
+	f      *fakeLaunchd
+	health *passing
+	paths  domain.Paths
+	cfg    ports.RuntimeConfig
+}
+
+// newHost is the "demo" installation on a fake launchd, its release at
+// 1.0.0 with two programs and the service file above.
+func newHost(t *testing.T) *host {
+	t.Helper()
+	root := t.TempDir()
+	paths := domain.PathsUnder(root, "demo")
+	f, health := newFakeLaunchd(), &passing{}
+	r := New(WithHost(f, paths, health), WithDaemonDir(filepath.Join(root, "LaunchDaemons")))
+	r.ids = func(context.Context, string, string) (int, int, error) { return os.Getuid(), os.Getgid(), nil }
+	r.poll, r.grace = time.Millisecond, 50*time.Millisecond
+	h := &host{r: r, f: f, health: health, paths: paths}
+	h.release(t, "1.0.0", map[string]string{"bin/killswitch": "ks-1", "bin/app": "app-1"})
+	return h
+}
+
+// release writes a release's programs and service file and points cfg at it.
+func (h *host) release(t *testing.T, version string, programs map[string]string) {
+	t.Helper()
+	dir := h.paths.ReleaseDir(version)
+	for name, body := range programs {
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, filepath.Dir(name)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "services.yaml"), []byte(serviceFile), 0o644))
+	h.cfg = ports.RuntimeConfig{
+		Product: "demo", WorkingDir: dir, Files: []string{filepath.Join(dir, "services.yaml")},
+	}
+}
+
+func (h *host) up(t *testing.T) []string {
+	t.Helper()
+	require.NoError(t, h.r.Up(ctx, h.cfg, ports.UpOptions{RemoveOrphans: true}))
+	return h.f.took()
+}
+
+func (h *host) plist(t *testing.T, service string) string {
+	t.Helper()
+	for _, dir := range []string{h.r.daemonDir, filepath.Join(h.paths.VarDir, "launchd")} {
+		if data, err := os.ReadFile(filepath.Join(dir, Label("demo", service)+".plist")); err == nil {
+			return string(data)
+		}
+	}
+	t.Fatalf("no plist for %s", service)
+	return ""
+}
+
+// A first Up writes each plist where its kind says, runs each program from a
+// copy under its digest, and loads them in order, waiting on the checks.
+func TestUpLoadsEachServiceInOrderFromACopy(t *testing.T) {
+	h := newHost(t)
+	assert.Equal(t, []string{
+		"bootstrap system " + filepath.Join(h.r.daemonDir, "dev.morzer.demo.killswitch.plist"),
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", "dev.morzer.demo.app.plist"),
+	}, h.up(t))
+	assert.Len(t, h.health.asked, 1)
+
+	app := h.plist(t, "app")
+	assert.Contains(t, app, filepath.Join(h.paths.OptDir, "programs", "sha256-"))
+	assert.NotContains(t, app, h.cfg.WorkingDir, "nothing runs from the release root, which a prune removes")
+	copies, err := filepath.Glob(filepath.Join(h.paths.OptDir, "programs", "sha256-*", "app"))
+	require.NoError(t, err)
+	require.Len(t, copies, 1)
+	data, err := os.ReadFile(copies[0])
+	require.NoError(t, err)
+	assert.Equal(t, "app-1", string(data))
+
+	assert.Empty(t, h.up(t), "an Up with nothing changed does nothing")
+}
+
+// An update whose program changed restarts that service alone; one whose
+// release root moved and whose bytes did not restarts nothing.
+func TestAnUpdateRestartsOnlyWhatChanged(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	h.release(t, "1.1.0", map[string]string{"bin/killswitch": "ks-1", "bin/app": "app-2"})
+	assert.Equal(t, []string{
+		"bootout system/dev.morzer.demo.app",
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", "dev.morzer.demo.app.plist"),
+	}, h.up(t))
+	assert.Contains(t, h.plist(t, "app"), "sha256-")
+}
+
+// Stop disables, then boots out, so neither KeepAlive nor a reboot starts a
+// stopped service; an Up meanwhile leaves it held; Start enables and loads it
+// from the plist on disk.
+func TestStopHoldsAndStartReleases(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, time.Second))
+	assert.Equal(t, []string{
+		"disable system/dev.morzer.demo.app", "bootout system/dev.morzer.demo.app",
+		"disable system/dev.morzer.demo.killswitch", "bootout system/dev.morzer.demo.killswitch",
+	}, h.f.took())
+
+	assert.Empty(t, h.up(t), "a held service is left as it is")
+
+	require.NoError(t, h.r.Start(ctx, h.cfg, nil))
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.killswitch",
+		"bootstrap system " + filepath.Join(h.r.daemonDir, "dev.morzer.demo.killswitch.plist"),
+		"enable system/dev.morzer.demo.app",
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", "dev.morzer.demo.app.plist"),
+	}, h.f.took())
+
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	assert.Equal(t, []string{"disable system/dev.morzer.demo.app", "bootout system/dev.morzer.demo.app"}, h.f.took())
+	require.ErrorContains(t, h.r.Stop(ctx, h.cfg, []string{"nope"}, 0), `no launchd service "nope"`)
+}
+
+// The port's Restart keeps the definition launchd holds (U12).
+func TestRestartKickstartsWhatRuns(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Restart(ctx, h.cfg, nil))
+	assert.Equal(t, []string{
+		"kickstart -k system/dev.morzer.demo.killswitch", "kickstart -k system/dev.morzer.demo.app",
+	}, h.f.took())
+}
+
+// Down removes every service, each before what it depends on.
+func TestDownRemovesDependantsFirst(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	assert.Equal(t, []string{
+		"bootout system/dev.morzer.demo.app", "enable system/dev.morzer.demo.app",
+		"bootout system/dev.morzer.demo.killswitch", "enable system/dev.morzer.demo.killswitch",
+	}, h.f.took())
+	entries, err := filepath.Glob(filepath.Join(h.r.daemonDir, "*.plist"))
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+// Validate reads the files as a deployment does and touches nothing.
+func TestValidateTouchesNothing(t *testing.T) {
+	h := newHost(t)
+	rendered, err := h.r.Validate(ctx, h.cfg)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"killswitch", "app"}, rendered.Services)
+	assert.Contains(t, string(rendered.Config), "release:bin/app")
+	assert.Empty(t, h.f.took())
+	assert.NoDirExists(t, filepath.Join(h.paths.OptDir, "programs"))
+
+	h.cfg.Files = []string{filepath.Join(h.cfg.WorkingDir, "missing.yaml")}
+	_, err = h.r.Validate(ctx, h.cfg)
+	require.ErrorIs(t, err, domain.ErrValidation)
+}
+
+// A service of an image whose payload is not on the host is refused, naming
+// what pulls it; nothing is fetched.
+func TestAnImageWithNoPayloadIsRefused(t *testing.T) {
+	h := newHost(t)
+	dir := h.cfg.WorkingDir
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "services.yaml"),
+		[]byte("services:\n  xray:\n    program: {image: xray, path: xray}\n    user: _proxy\n"), 0o644))
+	h.cfg.Images = map[string]string{"xray": "registry.example/xray@sha256:" + strings.Repeat("a", 64)}
+	err := h.r.Up(ctx, h.cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `image "xray" has no payload for`)
+	assert.Contains(t, domain.AsError(err).Hint, "morzer apply")
+	assert.Empty(t, h.f.took())
+
+	h.cfg.Images = nil
+	require.ErrorContains(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "which the manifest does not declare")
+}
