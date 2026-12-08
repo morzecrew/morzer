@@ -19,8 +19,10 @@ import (
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"oras.land/oras-go/v2"
 
 	"github.com/morzecrew/morzer/internal/adapters/launchctl"
+	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
@@ -57,6 +59,9 @@ type Runtime struct {
 	// ids is the uid and gid of a service's user and group.
 	ids func(ctx context.Context, user, group string) (uid, gid int, err error)
 
+	// source opens where an image's payload is read from.
+	source func(ctx context.Context, spec domain.ImageSpec, releaseRoot string) (oras.ReadOnlyTarget, error)
+
 	platform  ocispec.Platform
 	daemonDir string
 	poll      time.Duration
@@ -78,6 +83,7 @@ func WithDaemonDir(dir string) Option { return func(r *Runtime) { r.daemonDir = 
 // New returns the launchd adapter.
 func New(opts ...Option) *Runtime {
 	r := &Runtime{
+		source:    nativepayload.Source,
 		platform:  ocispec.Platform{OS: goruntime.GOOS, Architecture: goruntime.GOARCH},
 		daemonDir: DaemonDir,
 		poll:      250 * time.Millisecond,
@@ -170,10 +176,6 @@ func (r *Runtime) Validate(_ context.Context, cfg ports.RuntimeConfig) (ports.Re
 	return ports.Rendered{
 		Config: append(config, '\n'), Services: p.Start(), Environment: map[string][]ports.ResolvedVariable{},
 	}, nil
-}
-
-func (r *Runtime) Pull(context.Context, ports.RuntimeConfig, []string) error {
-	return domain.RuntimeError(domain.ErrUnsupported, "launchd cannot pull a payload yet")
 }
 
 // Up converges launchd to the plan (§5.4, §5.5).
