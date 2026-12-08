@@ -57,6 +57,15 @@ type Manager interface {
 // deliver, and a definition that does not resolve.
 func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter,
 	cfg ports.RuntimeConfig, locate Locate, opts ports.UpOptions) error {
+	// One deadline, from the start of the Up, bounds every wait in it, so
+	// WaitTimeout is the whole wait however many services start
+	// (logs/rfc-0074.md, review of #638). Zero leaves the context's.
+	waitCtx := ctx
+	if opts.WaitTimeout > 0 {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(ctx, opts.WaitTimeout)
+		defer cancel()
+	}
 	if len(cfg.EnvFiles) > 0 && !p.rules.EnvSecrets {
 		return domain.ValidationError(nil, "the services %s take a secret as an environment variable, "+
 			"which this runtime cannot deliver", domain.JoinAnd(slices.Sorted(maps.Keys(cfg.EnvFiles)))).
@@ -85,15 +94,6 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		have[i.Service] = i
 	}
 
-	// One deadline bounds every wait of this Up, so WaitTimeout is the
-	// whole wait however many services start (logs/rfc-0074.md, review of
-	// #638). Zero leaves the context's.
-	waitCtx := ctx
-	if opts.WaitTimeout > 0 {
-		var cancel context.CancelFunc
-		waitCtx, cancel = context.WithTimeout(ctx, opts.WaitTimeout)
-		defer cancel()
-	}
 	scope := p.scope(opts.Services)
 	ready := map[string]bool{}
 	for _, name := range p.start {
