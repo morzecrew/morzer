@@ -40,7 +40,7 @@ func (m *manager) record(call, service string) error {
 
 func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	i := m.installed[def.Service]
-	i.Service, i.Digest = def.Service, def.Digest
+	i.Service, i.Digest, i.DependsOn = def.Service, def.Digest, def.DependsOn
 	m.installed[def.Service] = i
 	return m.record("write", def.Service)
 }
@@ -254,6 +254,31 @@ func TestARenamedGuardIsRemovedLast(t *testing.T) {
 	_, m := installed(t)
 	assert.Equal(t, []string{"write guard", "start guard", "remove killswitch"},
 		converge(t, mustParse(t, renamedGuard), m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+}
+
+// §5.4 stops services in reverse: what a release drops is removed dependants
+// first, by what each recorded when it was written, and a one-shot task it
+// declares is not dropped, though Up never starts it.
+func TestDroppedServicesAreRemovedDependantsFirst(t *testing.T) {
+	_, m := installed(t)
+	m.installed["migrate"] = nativeplan.Installed{Service: "migrate"}
+	other := mustParse(t, `services:
+  dns:
+    program: {release: bin/dns}
+    user: proxy
+  migrate:
+    program: {release: bin/migrate}
+    user: proxy
+    oneshot: true
+`)
+	assert.Equal(t, []string{"write dns", "start dns", "remove xray", "remove killswitch"},
+		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+
+	// Records no plan writes, depending on each other, go by name.
+	m.installed["b"] = nativeplan.Installed{Service: "b", DependsOn: []string{"a"}}
+	m.installed["a"] = nativeplan.Installed{Service: "a", DependsOn: []string{"b"}}
+	assert.Equal(t, []string{"remove a", "remove b"},
+		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 
 // An Up limited to some services removes nothing, since what replaces a

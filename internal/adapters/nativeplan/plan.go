@@ -457,6 +457,12 @@ type Definition struct {
 	Restart     string
 	StopTimeout time.Duration
 
+	// DependsOn is what the service depends on, which the manager records
+	// so that once a release no longer declares the service it is removed
+	// before what it depended on (§5.4). It is not in Digest: a change of
+	// order restarts nothing.
+	DependsOn []string
+
 	// Digest is the SHA-256 of what decision 4 compares: the program, by
 	// the digest of its bytes, and the values the service is run with. The
 	// program's path on the host is not in it, so a definition does not
@@ -485,6 +491,7 @@ func (p Plan) resolve(s Service, env map[string]string, locate Locate) (Definiti
 	}
 	def := Definition{
 		Service: s.Name, User: s.User, Group: s.Group, Restart: s.Restart, StopTimeout: s.StopTimeout,
+		DependsOn: slices.Clone(s.DependsOn),
 	}
 	for i, a := range s.Args {
 		v, err := expand(a, lookup)

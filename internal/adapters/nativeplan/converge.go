@@ -11,12 +11,13 @@ import (
 )
 
 // Installed is a service of the installation its service manager has: the
-// digest its definition records, empty when none records one, and whether it
-// runs.
+// digest and the dependencies its definition records, the digest empty when
+// none records one, and whether it runs.
 type Installed struct {
-	Service string
-	Digest  string
-	Running bool
+	Service   string
+	Digest    string
+	DependsOn []string
+	Running   bool
 }
 
 // Manager is a native service manager, scoped to one installation's services.
@@ -27,8 +28,9 @@ type Installed struct {
 // next Converge reconciles from it rather than from what it last did (§5.4).
 type Manager interface {
 	Installed(ctx context.Context) ([]Installed, error)
-	// Write replaces a service's definition; a running service keeps the
-	// old one until it is restarted.
+	// Write replaces a service's definition, recording its digest and its
+	// dependencies where Installed reads them back; a running service keeps
+	// the old definition until it is restarted.
 	Write(ctx context.Context, def Definition) error
 	Start(ctx context.Context, service string) error
 	Restart(ctx context.Context, service string) error
@@ -138,14 +140,51 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	if !opts.RemoveOrphans || len(opts.Services) > 0 {
 		return nil
 	}
-	for _, name := range slices.Sorted(maps.Keys(have)) {
-		if !slices.Contains(p.start, name) {
-			if err := m.Remove(ctx, name); err != nil {
-				return err
-			}
+	dropped := map[string]Installed{}
+	for name, i := range have {
+		if _, declared := p.Services[name]; !declared {
+			dropped[name] = i
+		}
+	}
+	for _, name := range removalOrder(dropped) {
+		if err := m.Remove(ctx, name); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// removalOrder is the order services a release dropped are removed in:
+// dependants first, by what each recorded when it was written, as §5.4 stops
+// services in reverse, and by name among those free to go. A cycle, which no
+// plan writes, is removed by name.
+func removalOrder(dropped map[string]Installed) []string {
+	var order []string
+	left := maps.Clone(dropped)
+	for len(left) > 0 {
+		var free []string
+		for name := range left {
+			needed := false
+			for otherName, other := range left {
+				if otherName != name && slices.Contains(other.DependsOn, name) {
+					needed = true
+					break
+				}
+			}
+			if !needed {
+				free = append(free, name)
+			}
+		}
+		if len(free) == 0 {
+			free = slices.Collect(maps.Keys(left))
+		}
+		slices.Sort(free)
+		for _, name := range free {
+			delete(left, name)
+		}
+		order = append(order, free...)
+	}
+	return order
 }
 
 // bring restarts a running service and starts a stopped one.
