@@ -62,11 +62,16 @@ func (s stoppingReader) Close() error {
 
 // stream writes each service's lines, its last Tail when Tail is above zero,
 // then, when following, what each file gains until ctx ends. A file shorter
-// than what was read was rotated, and is read again from its start.
+// than what was read was truncated, and one that is not the file read before
+// was replaced; either is read again from its start.
 func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width int,
 	opts ports.LogOptions, w io.Writer) error {
 	read := map[string]int64{}
+	seen := map[string]os.FileInfo{}
 	for _, name := range names {
+		if info, err := os.Stat(m.logPath(name)); err == nil {
+			seen[name] = info
+		}
 		from, err := tailFrom(m.logPath(name), opts.Tail)
 		if err != nil {
 			return err
@@ -86,9 +91,10 @@ func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width 
 			if err != nil {
 				continue
 			}
-			if info.Size() < read[name] {
+			if prev, ok := seen[name]; info.Size() < read[name] || ok && !os.SameFile(prev, info) {
 				read[name] = 0
 			}
+			seen[name] = info
 			if info.Size() > read[name] {
 				if read[name], err = frame(w, m.logPath(name), read[name], name, width, false); err != nil {
 					return err

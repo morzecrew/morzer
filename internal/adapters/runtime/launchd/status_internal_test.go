@@ -223,3 +223,21 @@ func TestLogsRefusesInstants(t *testing.T) {
 	_, err = h.r.Logs(ctx, h.cfg, ports.LogOptions{Services: []string{"nope"}})
 	require.ErrorContains(t, err, `no launchd service "nope"`)
 }
+
+// A followed log moved aside and replaced by a longer one is read from the
+// replacement's start, not from where the old one was read to.
+func TestLogsFollowAReplacedFile(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	h.r.poll = 50 * time.Millisecond
+	path := writeLog(t, h, "app", "a1\n")
+	rc, err := h.r.Logs(ctx, h.cfg, ports.LogOptions{Services: []string{"app"}, Follow: true})
+	require.NoError(t, err)
+	defer func() { _ = rc.Close() }()
+	lines := bufio.NewScanner(rc)
+	require.True(t, lines.Scan())
+	require.NoError(t, os.Rename(path, path+".1"))
+	require.NoError(t, os.WriteFile(path, []byte("new1\nnew2\n"), 0o600))
+	require.True(t, lines.Scan())
+	assert.Equal(t, "app | new1", lines.Text())
+}
