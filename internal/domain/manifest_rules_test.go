@@ -405,6 +405,13 @@ func TestEveryManifestRuleIsEnforcedByName(t *testing.T) {
 			},
 			"health.checks[0].address",
 		},
+		// The prober dials it as written, so with no port it could never pass.
+		"a tcp check with no port": {
+			func(m *Manifest) {
+				m.Health.Checks = []HealthCheck{{Name: "db", Type: HealthTCP, Address: "localhost"}}
+			},
+			"health.checks[0].address",
+		},
 		"a command check with no command": {
 			func(m *Manifest) {
 				m.Health.Checks = []HealthCheck{{Name: "db", Type: HealthCommand}}

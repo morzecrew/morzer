@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/url"
 	"path"
 	"regexp"
@@ -2350,6 +2351,10 @@ func (m *Manifest) Validate() error {
 		case HealthTCP:
 			if c.Address == "" {
 				v.add(field+".address", "is required for type %q", HealthTCP)
+			} else if _, port, err := net.SplitHostPort(c.Address); err != nil || port == "" {
+				// The prober dials it as written, so with no port it could
+				// never pass.
+				v.add(field+".address", "must be host:port, got %q", c.Address)
 			}
 		case HealthCommand:
 			if len(c.Command) == 0 {

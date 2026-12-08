@@ -1233,7 +1233,7 @@ same; the facts and the row are still written to the target on every publish.
 | `type` | Additional field | Meaning |
 | --- | --- | --- |
 | `http` | `url` | Considered healthy on a 2xx response. |
-| `tcp` | `address` | Considered healthy when the connection is accepted. |
+| `tcp` | `address` | Considered healthy when the connection is accepted. Written `host:port`. |
 | `command` | `command` | Considered healthy on exit 0. Release-relative argv. |
 
 `timeout` bounds a **single attempt**. `start_period` is different: it is how
