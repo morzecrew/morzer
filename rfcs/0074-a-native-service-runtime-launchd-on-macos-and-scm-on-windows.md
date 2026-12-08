@@ -12,7 +12,7 @@
   [logs/rfc-0074.md](../logs/rfc-0074.md), accepted by the author in #618.
   P2 shipped in #638, after RFC 0080's P1 (#620). Decisions 41 to 60 record
   what its build and review added, from the same log, accepted by the
-  author in this record's PR. P3 can start.
+  author in #640. P3 can start.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
