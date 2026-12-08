@@ -2581,6 +2581,21 @@ route the VM, and look like success. Mark such a profile Linux-only:</p>
 <span class="w">      </span><span class="nt">tun</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]</span>
 </code></pre></div>
 <p>A Mac then refuses <code>--profile tun</code>, and runs the release without it.</p>
+<p>A service that is only part of the release on Linux, rather than a topology an
+operator picks, belongs in a file of its own that names the platform. A kill
+switch that drops traffic when a tunnel goes down has no tunnel to guard on a
+Mac:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtimes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">compose</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">compose/compose.yaml</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="nv">compose/killswitch.yaml</span><span class="p p-Indicator">,</span><span class="nt"> platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]}</span>
+</code></pre></div>
+<p>A Mac leaves that file out, so it never starts the container, and removes the
+container on an installation moved there from Linux. A <code>configuration</code> entry
+takes <code>platforms</code> the same way, and two entries may write one file, one for
+each platform. Either needs <code>compatibility.min_manager_version</code> of at least
+<code>0.24.0</code>. See <a href="../../reference/manifest/#files-for-some-platforms">files for some platforms</a>.</p>
 <h2 id="write-hooks-for-both-hosts">Write hooks for both hosts<a class="headerlink" href="#write-hooks-for-both-hosts" title="Permanent link">&para;</a></h2>
 <p>Hooks run on the host, as root. On a Mac that host has macOS's tools, not
 Linux's, and no <code>/proc</code> or <code>systemctl</code>.</p>

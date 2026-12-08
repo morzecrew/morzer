@@ -2012,6 +2012,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Platforms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#files-for-some-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Files for some platforms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2999,6 +3016,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Platforms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#files-for-some-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Files for some platforms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -3772,13 +3806,13 @@ declaring several carries a set of files for each.</p>
 <td><code>files</code></td>
 <td>list</td>
 <td style="text-align: center;">✅</td>
-<td>The files this runtime is declared with, release-relative.</td>
+<td>The files this runtime is declared with, release-relative, in the order they are layered. Each is a path, or a mapping of <code>file</code> and the <code>platforms</code> it is for. See <a href="#files-for-some-platforms">Files for some platforms</a>.</td>
 </tr>
 <tr>
 <td><code>profiles</code></td>
 <td>map</td>
 <td style="text-align: center;"></td>
-<td>Named deployment topologies; each is a list of <em>additional</em> files.</td>
+<td>Named deployment topologies; each is a list of <em>additional</em> files, written as <code>files</code> is.</td>
 </tr>
 <tr>
 <td><code>combinable</code></td>
@@ -4099,6 +4133,48 @@ Mac</a> lists what decides that.</p>
 tested on. It only warns, and passes when empty. On a Mac it passes, saying the
 list names Linux distributions. <code>os: [darwin]</code> fails to decode, because each
 <code>os</code> entry is a mapping with an <code>id</code>.</p>
+<h4 id="files-for-some-platforms">Files for some platforms<a class="headerlink" href="#files-for-some-platforms" title="Permanent link">&para;</a></h4>
+<p>A runtime file, a profile's file and a <code>configuration</code> entry can each name the
+platforms they are for. One that names none is for every platform the release
+runs on.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">requirements</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">darwin</span><span class="p p-Indicator">]</span>
+<span class="nt">runtimes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">compose</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">compose/compose.yaml</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="nv">compose/killswitch.yaml</span><span class="p p-Indicator">,</span><span class="nt"> platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]}</span>
+<span class="nt">configuration</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">template</span><span class="p">:</span><span class="w"> </span><span class="nv">templates/resolv.linux.tmpl</span><span class="p p-Indicator">,</span><span class="nt"> target</span><span class="p">:</span><span class="w"> </span><span class="nv">/etc/demo/resolv.conf</span><span class="p p-Indicator">,</span><span class="nt"> platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">template</span><span class="p">:</span><span class="w"> </span><span class="nv">templates/resolv.darwin.tmpl</span><span class="p p-Indicator">,</span><span class="nt"> target</span><span class="p">:</span><span class="w"> </span><span class="nv">/etc/demo/resolv.conf</span><span class="p p-Indicator">,</span><span class="nt"> platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">darwin</span><span class="p p-Indicator">]}</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.24.0"</span>
+</code></pre></div>
+<ul>
+<li><strong>A file is left out on a platform it does not name.</strong> On a Mac, every
+  runtime call gets the files above without <code>killswitch.yaml</code>, the rest in
+  the order written. <code>apply</code> removes the containers a left-out file defined,
+  as it removes any orphan.</li>
+<li><strong>An entry is rendered only on the platforms it names.</strong> On a Mac, the
+  target of a <code>[linux]</code> entry is not the release's. It is not written, <code>config
+  diff</code> does not compare it, the attestation does not digest it, and a file the
+  operator keeps there stays theirs.</li>
+<li><strong>Two entries may name one target when no platform renders both.</strong> Load
+  refuses two that one platform would both render, when either names its
+  platforms.</li>
+<li><strong>A file restricted to a platform is not a profile narrowed to one.</strong> A Mac
+  refuses a profile narrowed to Linux. A file restricted to Linux is left out
+  on a Mac, and what lists it still runs there without it.</li>
+</ul>
+<p>Each list names <code>linux</code> or <code>darwin</code>, at least one, each once, and stays within
+<code>requirements.platforms</code>. A profile's file stays within the profile's
+platforms too. A mapping names its platforms. <code>{file: x}</code> alone is refused,
+since <code>x</code> is how a file for every platform is written. No platform the release
+runs on may be left with no file in <code>files</code>, and no profile may be left with
+none where it runs: narrow the profile instead. A runtime that never runs on a
+platform, Quadlet on a Mac, needs no <code>platforms</code> on its files. Either key needs
+<code>compatibility.min_manager_version</code> of at least <code>0.24.0</code>, because an older
+manager cannot decode it.</p>
 <h3 id="ports">Ports<a class="headerlink" href="#ports" title="Permanent link">&para;</a></h3>
 <p>Each entry names a host port the way a Compose file publishes one, without the
 container side:</p>
@@ -4415,13 +4491,19 @@ credential failure on your customer's machine.</p>
 <td><code>target</code></td>
 <td>path</td>
 <td style="text-align: center;">✅</td>
-<td>Absolute destination on the host. Two entries may not name one file, however it is spelled.</td>
+<td>Absolute destination on the host. Two entries may not name one file, however it is spelled, unless no platform renders both.</td>
 </tr>
 <tr>
 <td><code>mode</code></td>
 <td>quoted octal</td>
 <td style="text-align: center;"></td>
 <td>File mode. Default <code>"0640"</code>.</td>
+</tr>
+<tr>
+<td><code>platforms</code></td>
+<td>list</td>
+<td style="text-align: center;"></td>
+<td>The platforms the entry is rendered on. Absent, every platform the release runs on. See <a href="#files-for-some-platforms">Files for some platforms</a>.</td>
 </tr>
 </tbody>
 </table>

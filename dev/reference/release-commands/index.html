@@ -3419,13 +3419,25 @@ on every commit.</p>
 parameter in the manifest sets is refused, because on every machine it falls
 back to whatever default the file carries and the manifest's digest pin decides
 nothing. <code>&lt;PRODUCT&gt;</code> is <code>metadata.name</code> in capitals. So is a secret whose
-<code>services</code> names a service no Compose file defines, profiles' files included.
+<code>services</code> names a service no Compose file defines, profiles' files and every
+platform's included.
 An <code>include</code> is followed as Compose follows it, relative to the file that
 includes it. One that leaves the bundle, such as a remote one, or whose path
 Compose would interpolate first, is not read, so the services are not checked
 for that bundle. The variables checked include those of a service another
 <code>extends</code>, and those a static env file's values interpolate, unless its entry
 says <code>format: raw</code>.</p>
+<p>A release with <a href="../manifest/#files-for-some-platforms">files for some platforms</a>
+has its files read once for each platform it runs on that the runtime runs on,
+each profile's files joined, so <code>quadlet</code> is not read for <code>darwin</code> in a release
+that also runs on <code>linux</code>. A runtime that runs on none of them, such as
+<code>quadlet</code> in a release made for <code>darwin</code> alone, is read for each, as it was
+before a file could name its platforms. Each problem names the platforms it was
+found on, such as <code>linux: …</code>, and one found on several is one line. Where every
+platform has the same files, they are read once, and a problem names no
+platform. A secret's service is the exception: it is looked for in every
+platform's files at once, since <code>secret set</code> on a platform without that service
+restarts the services it has.</p>
 <p>A runtime file reading <code>${&lt;PRODUCT&gt;_PLATFORM}</code> or
 <code>${&lt;PRODUCT&gt;_ARCHITECTURE}</code> needs <code>compatibility.min_manager_version</code> of at
 least <code>0.24.0</code>, since an older manager sets neither. <code>verify</code>, <code>build</code>, <code>pack</code>,
@@ -3495,7 +3507,10 @@ since no manager is built for an Intel Mac, and <code>quadlet</code> on <code>da
 paths stay this machine's layout. A failure names where it happened, such as
 <code>configuration[0].template (compose darwin/arm64): …</code>. A template failing the
 same way in several places is one line naming each. When nothing is left to
-render, the check fails rather than passing on templates it never rendered.</p>
+render, the check fails rather than passing on templates it never rendered.
+A <code>configuration</code> entry naming its platforms renders only on those, and one no
+manager runs on where it names, <code>[darwin]</code> in a release declaring only <code>amd64</code>
+say, fails the same way.</p>
 <p><strong>The values are invented.</strong> A template that branches on them
 (<code>{{- if .Domains }}</code>) exercises only the branch they choose, so a clean render
 check does not mean the template will render on a customer's machine. That is
