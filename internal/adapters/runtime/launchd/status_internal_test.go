@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -172,11 +173,28 @@ func TestLogsFramesEachServicesLines(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "killswitch | k2\nkillswitch | k3\n", readAll(t, rc))
 
-	long := strings.Repeat("x", fragment+5)
+	long := strings.Repeat("x", 100<<10)
 	writeLog(t, h, "app", long+"\n")
 	rc, err = h.r.Logs(ctx, h.cfg, ports.LogOptions{Services: []string{"app"}, Tail: 1})
 	require.NoError(t, err)
-	assert.Equal(t, "app | "+long[:fragment]+"\napp | xxxxx\n", readAll(t, rc), "a long line is framed in pieces")
+	assert.Equal(t, "app | "+long+"\n", readAll(t, rc), "a long line is framed whole")
+}
+
+// A secret anywhere in a long line is scrubbed by the stream filter, which
+// matches whole lines: a line split into frames would put a newline and a
+// frame inside it, and neither half would match.
+func TestLogsKeepALongLineWholeForTheFilter(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	writeLog(t, h, "app", strings.Repeat("x", (16<<10)-3)+"s3cretTOKEN\n")
+	rc, err := h.r.Logs(ctx, h.cfg, ports.LogOptions{Services: []string{"app"}})
+	require.NoError(t, err)
+	redactor := logging.NewRedactor()
+	redactor.Register("s3cretTOKEN")
+	out := readAll(t, redactor.Stream(rc))
+	assert.NotContains(t, out, "s3c")
+	assert.NotContains(t, out, "TOKEN")
+	assert.Equal(t, 1, strings.Count(out, "\n"))
 }
 
 // A followed stream gives what each file gains, reads a rotated file from its
@@ -240,4 +258,31 @@ func TestLogsFollowAReplacedFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("new1\nnew2\n"), 0o600))
 	require.True(t, lines.Scan())
 	assert.Equal(t, "app | new1", lines.Text())
+}
+
+// A long line still being written is framed once its newline is there, whole,
+// and not before; a flush frames it as it stands.
+func TestFrameWaitsForTheEndOfALongLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	long := strings.Repeat("y", bufSize+10)
+	require.NoError(t, os.WriteFile(path, []byte("a\n"+long), 0o600))
+	var b strings.Builder
+	at, err := frame(&b, path, 0, "app", 3, false)
+	require.NoError(t, err)
+	assert.Equal(t, "app | a\n", b.String())
+
+	b.Reset()
+	_, err = frame(&b, path, at, "app", 3, true)
+	require.NoError(t, err)
+	assert.Equal(t, "app | "+long+"\n", b.String())
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	require.NoError(t, err)
+	_, err = f.WriteString("z\nb\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	b.Reset()
+	_, err = frame(&b, path, at, "app", 3, false)
+	require.NoError(t, err)
+	assert.Equal(t, "app | "+long+"z\napp | b\n", b.String())
 }

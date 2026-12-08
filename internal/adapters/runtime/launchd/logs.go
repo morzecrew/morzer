@@ -2,6 +2,7 @@ package launchd
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,9 +16,8 @@ import (
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
-// fragment is the longest piece of a line framed as one: a longer line is
-// framed in pieces, as Docker splits one.
-const fragment = 16 << 10
+// bufSize is how much of a log frame reads at once.
+const bufSize = 16 << 10
 
 // Logs streams each service's log file, every line framed with the service's
 // name where the port puts a container, padded to the longest (§5.5). launchd
@@ -144,9 +144,13 @@ func tailFrom(path string, n int) (int64, error) {
 	return 0, nil
 }
 
-// frame writes path's lines from offset from, each framed, and returns the
-// offset after the last it wrote. A last line with no newline yet is left for
-// the next read unless flush; a line longer than fragment is framed in pieces.
+// frame writes path's lines from offset from, each framed whole however long,
+// and returns the offset after the last it wrote. A last line with no newline
+// yet is left for the next read unless flush. A line is never framed in
+// pieces: the stream filter matches whole lines, and a frame inside a line
+// would split a secret it holds into halves neither of which matches; one
+// longer than the filter's bound it drops whole (logs/rfc-0074.md, the log
+// framing entry from the review of #641).
 func frame(w io.Writer, path string, from int64, name string, width int, flush bool) (int64, error) {
 	f, err := os.Open(path) //nolint:gosec // a service's log file, under the installation's log directory
 	if errors.Is(err, fs.ErrNotExist) {
@@ -156,29 +160,71 @@ func frame(w io.Writer, path string, from int64, name string, width int, flush b
 		return from, domain.Internal(err, "cannot read %s", path)
 	}
 	defer func() { _ = f.Close() }()
-	if _, err := f.Seek(from, io.SeekStart); err != nil {
+	info, err := f.Stat()
+	if err != nil {
 		return from, domain.Internal(err, "cannot read %s", path)
 	}
-	rd := bufio.NewReaderSize(f, fragment)
-	for {
+	// What the file held when opened: a line written meanwhile is the next
+	// read's.
+	size := info.Size()
+	rd := bufio.NewReaderSize(io.NewSectionReader(f, from, size-from), bufSize)
+	for from < size {
 		piece, err := rd.ReadSlice('\n')
-		whole := err == nil || errors.Is(err, bufio.ErrBufferFull)
-		if len(piece) > 0 && (whole || flush) {
-			text := piece
-			if text[len(text)-1] == '\n' {
-				text = text[:len(text)-1]
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			// A line longer than the buffer: framed once its end is here.
+			end, found, lerr := lineEnd(f, from+int64(len(piece)), size)
+			if lerr != nil {
+				return from, domain.Internal(lerr, "cannot read %s", path)
 			}
-			if _, werr := fmt.Fprintf(w, "%-*s | %s\n", width, name, text); werr != nil {
+			if !found && !flush {
+				return from, nil
+			}
+			if _, err := fmt.Fprintf(w, "%-*s | ", width, name); err != nil {
+				return from, err
+			}
+			text := end - from
+			if found {
+				text-- // the newline, written below
+			}
+			if _, err := io.Copy(w, io.NewSectionReader(f, from, text)); err != nil {
+				return from, err
+			}
+			if _, err := io.WriteString(w, "\n"); err != nil {
+				return from, err
+			}
+			from = end
+			rd.Reset(io.NewSectionReader(f, from, size-from))
+		case err == nil || errors.Is(err, io.EOF) && len(piece) > 0 && flush:
+			if _, werr := fmt.Fprintf(w, "%-*s | %s\n", width, name, bytes.TrimSuffix(piece, []byte("\n"))); werr != nil {
 				return from, werr
 			}
 			from += int64(len(piece))
-		}
-		if err == nil || errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		if errors.Is(err, io.EOF) {
+		case errors.Is(err, io.EOF):
 			return from, nil
+		default:
+			return from, domain.Internal(err, "cannot read %s", path)
 		}
-		return from, domain.Internal(err, "cannot read %s", path)
 	}
+	return from, nil
+}
+
+// lineEnd is the offset after the newline that ends the line at or after
+// from, and whether one is there before size; size when none is.
+func lineEnd(f *os.File, from, size int64) (int64, bool, error) {
+	buf := make([]byte, bufSize)
+	for from < size {
+		n, err := f.ReadAt(buf[:min(int64(len(buf)), size-from)], from)
+		if i := bytes.IndexByte(buf[:n], '\n'); i >= 0 {
+			return from + int64(i) + 1, true, nil
+		}
+		from += int64(n)
+		if errors.Is(err, io.EOF) {
+			break // shorter than it was: truncated while read
+		}
+		if err != nil {
+			return from, false, err
+		}
+	}
+	return size, false, nil
 }
