@@ -233,9 +233,8 @@ func TestAStoppedServiceIsStartedWhatever(t *testing.T) {
 		converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
 }
 
-func TestARenamedGuardIsRemovedLast(t *testing.T) {
-	p, m := installed(t)
-	renamed := mustParse(t, `services:
+// renamedGuard is services with its kill switch renamed guard.
+const renamedGuard = `services:
   guard:
     program: {release: bin/killswitch}
     user: proxy
@@ -249,9 +248,22 @@ func TestARenamedGuardIsRemovedLast(t *testing.T) {
     health:
       - type: tcp
         address: 127.0.0.1:1080
-`)
-	_ = p
+`
+
+func TestARenamedGuardIsRemovedLast(t *testing.T) {
+	_, m := installed(t)
 	assert.Equal(t, []string{"write guard", "start guard", "remove killswitch"},
+		converge(t, mustParse(t, renamedGuard), m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+}
+
+// An Up limited to some services removes nothing, since what replaces a
+// removed guard may lie outside the limit; the next whole Up does.
+func TestAnUpOfSomeServicesRemovesNothing(t *testing.T) {
+	_, m := installed(t)
+	renamed := mustParse(t, renamedGuard)
+	assert.Equal(t, []string{"write guard", "start guard"},
+		converge(t, renamed, m, newLocator(), ports.UpOptions{RemoveOrphans: true, Services: []string{"guard"}}))
+	assert.Equal(t, []string{"remove killswitch"},
 		converge(t, renamed, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 
