@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"path"
 	"regexp"
 	"slices"
@@ -346,8 +347,13 @@ func (p Plan) check(s Service) []string {
 		case domain.HealthTCP:
 			if c.Address == "" {
 				add("%s.address is required for type %q", field, c.Type)
+			} else if literal(field+".address", c.Address) {
+				// The prober dials it as written, so with no port it
+				// could never pass.
+				if _, port, err := net.SplitHostPort(c.Address); err != nil || port == "" {
+					add("%s.address must be host:port, got %q", field, c.Address)
+				}
 			}
-			literal(field+".address", c.Address)
 		case domain.HealthCommand:
 			// Its environment is the hook ABI's, which needs the
 			// operation (logs/rfc-0074.md, per-service command checks).

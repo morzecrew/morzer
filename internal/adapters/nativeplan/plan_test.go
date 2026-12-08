@@ -92,6 +92,8 @@ func TestAServiceIsRefusedWhatItCannotRun(t *testing.T) {
 		{"a check of no type", `{program: {release: bin/x}, user: u, health: [{url: "http://x"}]}`, "health[0].type is required"},
 		{"an http check without its url", `{program: {release: bin/x}, user: u, health: [{type: http}]}`, "health[0].url is required"},
 		{"a tcp check without its address", `{program: {release: bin/x}, user: u, health: [{type: tcp}]}`, "health[0].address is required"},
+		{"a tcp check with no port", `{program: {release: bin/x}, user: u, health: [{type: tcp, address: localhost}]}`,
+			`health[0].address must be host:port, got "localhost"`},
 		{"depending on itself", `{program: {release: bin/x}, user: u, depends_on: [svc]}`, "depends_on names the service itself"},
 		{"depending on nothing defined", `{program: {release: bin/x}, user: u, depends_on: [ghost]}`, `depends_on names "ghost", which no file defines`},
 		{"a one-shot task restarted", `{program: {release: bin/x}, user: u, oneshot: true, restart: always}`, "a one-shot task is never restarted"},
