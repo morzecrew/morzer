@@ -10,10 +10,13 @@
 package nativeplan
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"path"
 	"regexp"
@@ -190,6 +193,20 @@ func (e *entry) service(name string) Service {
 	return s
 }
 
+// decodeOne decodes a file's one YAML document strictly. A second document
+// is refused rather than dropped unread, typos and all.
+func decodeOne(data []byte, v any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data), yaml.Strict(), yaml.DisallowUnknownField())
+	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	var rest any
+	if err := dec.Decode(&rest); !errors.Is(err, io.EOF) {
+		return errors.New("the file holds more than one YAML document")
+	}
+	return nil
+}
+
 // Parse reads service files in the order they layer, overlays them by service
 // name and validates the result.
 //
@@ -202,7 +219,7 @@ func Parse(files []File, rules Rules) (Plan, error) {
 		var doc struct {
 			Services map[string]*entry `yaml:"services"`
 		}
-		if err := yaml.UnmarshalWithOptions(f.Data, &doc, yaml.Strict(), yaml.DisallowUnknownField()); err != nil {
+		if err := decodeOne(f.Data, &doc); err != nil {
 			return Plan{}, domain.ValidationError(err, "%s is not a valid service file:\n  %s",
 				f.Name, strings.ReplaceAll(strings.TrimRight(yaml.FormatError(err, false, true), "\n"), "\n", "\n  ")).
 				WithHint("a service file is a `services:` map; unknown fields are refused, so a typo " +

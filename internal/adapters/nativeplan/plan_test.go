@@ -55,6 +55,17 @@ func TestAServiceFileIsReadStrictly(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "services.yaml is not a valid service file")
 	assert.Contains(t, err.Error(), "usr")
+
+	// A second document would be dropped unread, typos and all. A marker
+	// that starts or ends the one document drops nothing.
+	_, err = parse(t, services+"---\nservcies:\n  svc: {}\n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "services.yaml is not a valid service file")
+	assert.Contains(t, err.Error(), "holds more than one YAML document")
+	mustParse(t, "---\n"+services+"---\n")
+	_, err = parse(t, "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the files define no service")
 }
 
 // Each refusal is one a deployment would otherwise meet on the machine, or a
