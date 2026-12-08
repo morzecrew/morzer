@@ -263,6 +263,19 @@ func TestAChangeOfKindRewritesWithoutARestart(t *testing.T) {
 	assert.False(t, m.installed["xray"].AtBoot, "it declares depends_on")
 }
 
+// A service an operator holds stopped is rewritten and left down, however it
+// changed or ForceRecreate names it (decision 27).
+func TestAHeldServiceIsLeftAsTheOperatorLeftIt(t *testing.T) {
+	p, m := installed(t)
+	i := m.installed["killswitch"]
+	i.Running, i.Loaded, i.Held = false, "", true
+	m.installed["killswitch"] = i
+	l := newLocator()
+	l.digests["killswitch"] = "sha256:22"
+	assert.Equal(t, []string{"write killswitch"}, converge(t, p, m, l, ports.UpOptions{}))
+	assert.Empty(t, converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
+}
+
 // A stopped service is started, not restarted, whether its definition changed
 // or ForceRecreate names it.
 func TestAStoppedServiceIsStartedWhatever(t *testing.T) {

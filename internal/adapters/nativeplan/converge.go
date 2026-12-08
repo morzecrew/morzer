@@ -13,8 +13,9 @@ import (
 // Installed is a service of the installation its service manager has: the
 // digest and the dependencies its definition records, the digest empty when
 // none records one, whether it runs, and the digest of the definition a
-// running service was started from, and whether its definition is where the
-// manager starts it at boot. Loaded differs from Digest while a
+// running service was started from, whether its definition is where the
+// manager starts it at boot, and whether an operator holds it stopped outside
+// morzer. Loaded differs from Digest while a
 // written definition waits for a restart, as after one that failed, and is
 // empty when the service is not running or the manager cannot tell, which
 // restarts it (§5.4).
@@ -25,6 +26,7 @@ type Installed struct {
 	Running   bool
 	Loaded    string
 	AtBoot    bool
+	Held      bool
 }
 
 // Manager is a native service manager, scoped to one installation's services.
@@ -119,6 +121,9 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 			now.AtBoot != def.AtBoot
 		var run func(context.Context, string) error
 		switch {
+		case now.Held:
+			// An operator stopped it outside morzer, and it stays as they
+			// left it (decision 27).
 		case !now.Running:
 			run = m.Start
 		case now.Loaded != def.Digest || forced:
