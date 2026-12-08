@@ -106,7 +106,8 @@ func TestReadStreamIsBounded(t *testing.T) {
 }
 
 // A run that fails before it loads, after its first stream was created,
-// leaves nothing behind either.
+// leaves nothing behind either. killswitch depends on nothing, so the second
+// lookup is its second stream's.
 func TestRunOneShotThatFailsEarlyLeavesNothing(t *testing.T) {
 	h := newHost(t)
 	calls := 0
@@ -116,7 +117,7 @@ func TestRunOneShotThatFailsEarlyLeavesNothing(t *testing.T) {
 		}
 		return os.Getuid(), os.Getgid(), nil
 	}
-	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{})
+	_, err := h.r.RunOneShot(ctx, h.cfg, "killswitch", ports.RunOptions{})
 	require.ErrorContains(t, err, "no such user")
 	left, err := filepath.Glob(filepath.Join(h.paths.VarDir, "*", "*.run*"))
 	require.NoError(t, err)
