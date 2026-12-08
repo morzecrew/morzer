@@ -1073,7 +1073,15 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// Every runtime this host can run, the incumbent first as the default.
 	// The installation a command is on picks among them by the name it
 	// records (RFC 0023 G5), below.
-	runtimes := append([]ports.Runtime{runtime}, hostRuntimes(runner, outputSink, redactor.Values(), os.Geteuid())...)
+	// Built ahead of the runtimes, since a native one waits on each
+	// service's checks itself (RFC 0074 §5.4).
+	waiter := health.NewWaiter(
+		health.NewHTTP(),
+		health.NewTCP(),
+		health.NewCommand(runner, redactor.Values()),
+	)
+	runtimes := append([]ports.Runtime{runtime},
+		hostRuntimes(runner, outputSink, redactor.Values(), os.Geteuid(), paths, waiter)...)
 	// What a `release` command reads a bundle's files with: an adapter of
 	// every runtime this build has, whichever this host or user can run,
 	// since reading a runtime's files runs none of it. A release checked
@@ -1219,11 +1227,7 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		deps.Notifier = a.buildNotifiers(ctx, inst, secrets)
 	}
 
-	deps.Health = health.NewWaiter(
-		health.NewHTTP(),
-		health.NewTCP(),
-		health.NewCommand(runner, redactor.Values()),
-	)
+	deps.Health = waiter
 	deps.Engine = engine.New(stateStore, bus)
 
 	// The backup engine needs a release and an installation, which do not

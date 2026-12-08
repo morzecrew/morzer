@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -15,7 +16,8 @@ import (
 // None for root, whose euid is 0. A Quadlet installation runs as the user who
 // owns it (row 26), so `init` as root refuses the runtime rather than create an
 // installation whose first `apply` the adapter would refuse.
-func hostRuntimes(runner exec.Runner, sink func(exec.Line), redact []string, euid int) []ports.Runtime {
+func hostRuntimes(runner exec.Runner, sink func(exec.Line), redact []string, euid int,
+	_ domain.Paths, _ ports.HealthWaiter) []ports.Runtime {
 	if euid == 0 {
 		return nil
 	}

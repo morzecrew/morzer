@@ -87,6 +87,7 @@ func WithDaemonDir(dir string) Option { return func(r *Runtime) { r.daemonDir = 
 // New returns the launchd adapter.
 func New(opts ...Option) *Runtime {
 	r := &Runtime{
+		ids:       lookupIDs,
 		source:    nativepayload.Source,
 		platform:  ocispec.Platform{OS: goruntime.GOOS, Architecture: goruntime.GOARCH},
 		daemonDir: DaemonDir,
