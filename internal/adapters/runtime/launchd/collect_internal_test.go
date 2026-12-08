@@ -69,3 +69,26 @@ func TestCollectPayloadsWithholdsCopiesARecordDoesNotName(t *testing.T) {
 	require.ErrorContains(t, err, `the record of launchd service "app" names no program`)
 	assert.DirExists(t, orphan.Root)
 }
+
+// A job launchd holds from a definition other than the one written, which a
+// restart whose bootout failed leaves, may still run what the record no
+// longer names, so nothing goes until an Up loads it; a stopped one, which
+// launchd does not hold, withholds nothing.
+func TestCollectPayloadsWaitsForALoadedJobToBeReloaded(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	m := h.r.manager(h.cfg)
+	r := m.read("app")
+	r.Loaded = "sha256:the-definition-before"
+	require.NoError(t, m.write("app", r))
+	orphan, err := nativepayload.CopyProgram(programsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
+	require.NoError(t, err)
+
+	err = h.r.CollectPayloads(context.Background(), nil)
+	require.ErrorContains(t, err, `launchd service "app" runs a definition other than the one written`)
+	assert.DirExists(t, orphan.Root)
+
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	require.NoError(t, h.r.CollectPayloads(context.Background(), nil))
+	assert.NoDirExists(t, orphan.Root)
+}

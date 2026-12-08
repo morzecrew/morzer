@@ -16,8 +16,23 @@ var _ ports.PayloadCollector = (*Runtime)(nil)
 // (decision 35), and each program copy no installed service runs: a copy a
 // kept release names is made again at the next Up that runs it (logs/rfc-0074.md,
 // row 41's departure). A record naming no program withholds the collection
-// of copies, since the copy it runs cannot be told from the others.
-func (r *Runtime) CollectPayloads(_ context.Context, kept []domain.Release) error {
+// of copies, since the copy it runs cannot be told from the others. A job
+// launchd holds from a definition other than the one written, as a restart
+// whose bootout failed leaves it, withholds the whole collection: it may run
+// a payload or a copy its record no longer names, until an Up loads it.
+func (r *Runtime) CollectPayloads(ctx context.Context, kept []domain.Release) error {
+	m := r.manager(ports.RuntimeConfig{Product: r.paths.Product})
+	jobs, err := m.jobs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if rec := m.read(j.Service); j.loaded && rec.Loaded != rec.Digest {
+			return domain.RuntimeError(nil, "launchd service %q runs a definition other than the one written, "+
+				"so nothing was collected", j.Service).
+				WithHint("run `morzer apply`, which loads it; the next prune collects")
+		}
+	}
 	manifests := make([]domain.Manifest, len(kept))
 	for i, rel := range kept {
 		manifests[i] = rel.Manifest
@@ -26,7 +41,6 @@ func (r *Runtime) CollectPayloads(_ context.Context, kept []domain.Release) erro
 		return err
 	}
 
-	m := r.manager(ports.RuntimeConfig{Product: r.paths.Product})
 	services, err := m.services()
 	if err != nil {
 		return err

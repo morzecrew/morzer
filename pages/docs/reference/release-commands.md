@@ -1155,7 +1155,9 @@ directories are gone, the installation's payloads that no release left in its
 store names are removed, and so are the program copies no installed service
 runs; a later `apply` copies one again from its release. `images.removed`
 stays empty, and `images.skipped` says why nothing was collected: a directory
-left in the store whose manifest will not load withholds it, as above. Every
+left in the store whose manifest will not load withholds it, as above, and so
+does a service launchd still runs from a definition other than the one written,
+as a restart that failed leaves it, until `morzer apply` loads it. Every
 prune that is not a dry run collects, even one that removes no release, so
 running it again after fixing what `images.skipped` names finishes the job.
 
