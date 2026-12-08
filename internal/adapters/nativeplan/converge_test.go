@@ -181,6 +181,22 @@ func TestAnUpOfOneServiceBringsWhatItDependsOn(t *testing.T) {
 	assert.Empty(t, m.calls)
 }
 
+// A task is run, never started, so an Up naming one is refused rather than
+// returning having started nothing.
+func TestAnUpNamingAOneShotTaskIsRefused(t *testing.T) {
+	p, m := mustParse(t, services+`  migrate:
+    program: {image: xray, path: migrate}
+    user: proxy
+    oneshot: true
+`), newManager()
+	err := p.Converge(context.Background(), m, waiter{m: m}, cfg, newLocator().locate,
+		ports.UpOptions{Services: []string{"migrate"}})
+	require.Error(t, err)
+	assert.Equal(t, domain.CodeUsage, domain.AsError(err).Code)
+	assert.Contains(t, err.Error(), `service "migrate" is a one-shot task`)
+	assert.Empty(t, m.calls)
+}
+
 // What the manager has is reconciled from, not what the last Up did: a stopped
 // service is started, one with no recorded digest is rewritten, and one the
 // plan no longer has is removed once the rest are up.

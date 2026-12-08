@@ -64,8 +64,13 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		return err
 	}
 	for _, s := range opts.Services {
-		if _, ok := p.Services[s]; !ok {
+		svc, ok := p.Services[s]
+		if !ok {
 			return domain.Usage("the release defines no service %q", s)
+		}
+		if svc.OneShot {
+			return domain.Usage("service %q is a one-shot task, which a task or an operation runs and "+
+				"nothing starts", s)
 		}
 	}
 	installed, err := m.Installed(ctx)
