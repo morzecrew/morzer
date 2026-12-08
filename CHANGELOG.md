@@ -174,6 +174,9 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 
 ### Fixed
 
+- A `tcp` health check whose `address` names no port, such as `localhost`, is
+  refused when the manifest is loaded. Its connection could never be made, so
+  the check failed on every attempt.
 - A release whose `configuration` declares one target twice, spelled the same
   way both times, is refused before anything is written, as two spellings of
   one file already were. The second template used to replace the first
