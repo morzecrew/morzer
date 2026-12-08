@@ -848,9 +848,11 @@ func RunRenderDirModeSuite(t *testing.T, newStore ModedSecretStoreFactory) {
 		assertMode(t, files[0].Path, 0o400)
 
 		mode = 0o700
-		_, err = store.Render(ctx, targetDir, schema)
+		files, err = store.Render(ctx, targetDir, schema)
 		require.NoError(t, err)
+		require.Len(t, files, 1)
 		assertMode(t, targetDir, 0o700)
+		assertMode(t, files[0].Path, 0o400)
 	})
 }
 
