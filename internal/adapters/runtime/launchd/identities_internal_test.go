@@ -152,3 +152,18 @@ func TestIdentitiesWaitForTheHostLock(t *testing.T) {
 	h.up(t)
 	assert.Contains(t, h.f.dir[users], "_proxy")
 }
+
+// A user whose creation failed after some of its attributes were written is
+// given the rest by the next Up, its id written last so that a record holding
+// one is complete.
+func TestAUserCutShortAfterItsFirstAttributesIsFinished(t *testing.T) {
+	h := newHost(t)
+	h.f.refuse["dscl UserShell"] = 1
+	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	delete(h.f.refuse, "dscl UserShell")
+	h.up(t)
+	assert.Equal(t, map[string]string{
+		"UniqueID": "497", "PrimaryGroupID": "498", "RealName": "morzer service _proxy", "Password": "*",
+		"UserShell": "/usr/bin/false", "NFSHomeDirectory": "/var/empty", "IsHidden": "1", mark: "demo",
+	}, h.f.dir[users]["_proxy"])
+}

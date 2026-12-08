@@ -176,8 +176,9 @@ func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.P
 }
 
 // identity gives one user or group; attrs are the pairs it is created with
-// beside its id, name and password. A record the mark is on but no id is one
-// a creation left part way, and is finished as ours.
+// beside its id, name and password. The id is written last, so a record that
+// holds one is complete, and one the mark is on but no id is one a creation
+// left part way, finished as ours.
 func (r *Runtime) identity(ctx context.Context, d directory, product, kind, name string, attrs []string, create bool) error {
 	marked, isMarked := d.marks[kind][name]
 	_, known := d.ids[kind][name]
@@ -211,7 +212,7 @@ func (r *Runtime) identity(ctx context.Context, d directory, product, kind, name
 		if kind == groups {
 			idAttr = "PrimaryGroupID"
 		}
-		pairs := append([]string{idAttr, strconv.Itoa(id), "RealName", "morzer service " + name, "Password", "*"}, attrs...)
+		pairs := append(append([]string{"RealName", "morzer service " + name, "Password", "*"}, attrs...), idAttr, strconv.Itoa(id))
 		for i := 0; i+1 < len(pairs); i += 2 {
 			steps = append(steps, []string{"-create", record, pairs[i], pairs[i+1]})
 		}

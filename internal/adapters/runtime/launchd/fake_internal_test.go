@@ -30,7 +30,8 @@ type fakeLaunchd struct {
 	disabled map[string]bool
 	calls    []string
 	lingers  int
-	// refuse makes a subcommand exit with the code it maps to.
+	// refuse makes a subcommand exit with the code it maps to; "dscl ATTR"
+	// makes a dscl write of ATTR exit so.
 	refuse map[string]int
 	task   fakeTask
 	// plists is each plist as it was bootstrapped, by label.
@@ -217,6 +218,9 @@ func (f *fakeLaunchd) dscl(argv []string) (exec.Result, error) {
 		}
 		return exec.Result{Stdout: b.String()}, nil
 	case "-create":
+		if code, ok := f.refuse["dscl "+args[len(args)-2]]; ok && len(args) == 4 {
+			return f.exit(argv, code, "dscl refused")
+		}
 		if records[name] == nil {
 			records[name] = map[string]string{}
 		}
