@@ -43,8 +43,10 @@ type Manager interface {
 // when ForceRecreate names it, started when it is not running, and otherwise
 // left alone. A restart does not cascade: a dependant whose own definition is
 // unchanged keeps running while its dependency is replaced. Each service it
-// starts is waited for, its health checks passing, before the next, so a
-// dependant never starts before what it depends on is ready. Services the
+// starts is waited for, its health checks passing, before the next, and a
+// service is started only once each service it depends on is ready, one left
+// alone included, so a dependant never starts beside a dependency whose checks
+// fail (logs/rfc-0074.md, review of #638). Services the
 // plan does not start are removed last, once the rest are up, so a renamed
 // guard leaves no gap (logs/rfc-0074.md, converge).
 //
@@ -76,6 +78,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	}
 
 	scope := p.scope(opts.Services)
+	ready := map[string]bool{}
 	for _, name := range p.start {
 		if !scope[name] {
 			continue
@@ -96,6 +99,14 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		default:
 			continue
 		}
+		for _, d := range p.Services[name].DependsOn {
+			if !ready[d] {
+				if err := p.wait(ctx, health, defs[d]); err != nil {
+					return err
+				}
+				ready[d] = true
+			}
+		}
 		for _, step := range steps {
 			if err := step(); err != nil {
 				return err
@@ -104,6 +115,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		if err := p.wait(ctx, health, def); err != nil {
 			return err
 		}
+		ready[name] = true
 	}
 
 	if !opts.RemoveOrphans {

@@ -135,6 +135,27 @@ func TestADependantWaitsForItsDependency(t *testing.T) {
 	assert.Less(t, slices.Index(calls, "start killswitch"), slices.Index(calls, "wait killswitch.health[0]"))
 }
 
+// §5.4: a service is (re)started once each service it depends on is healthy,
+// one this Up left alone included, and a failing check leaves it untouched.
+func TestADependantWaitsForADependencyLeftAlone(t *testing.T) {
+	p, m := mustParse(t, services, "services:\n  killswitch:\n    health: [{type: tcp, address: \"127.0.0.1:9\"}]\n"),
+		newManager()
+	converge(t, p, m, newLocator(), ports.UpOptions{})
+	assert.Empty(t, converge(t, p, m, newLocator(), ports.UpOptions{}), "nothing (re)started, nothing checked")
+	l := newLocator()
+	l.digests["xray"] = "sha256:bb"
+	assert.Equal(t, []string{"wait killswitch.health[0]", "write xray", "restart xray", "wait xray.health[0]"},
+		converge(t, p, m, l, ports.UpOptions{}))
+
+	m.calls = nil
+	l.digests["xray"] = "sha256:cc"
+	err := p.Converge(context.Background(), m, waiter{m: m, fail: "killswitch.health[0]"}, cfg, l.locate,
+		ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `service "killswitch" did not become healthy`)
+	assert.Equal(t, []string{"wait killswitch.health[0]"}, m.calls, "the proxy is left as it was")
+}
+
 func TestForceRecreateRestartsWhatItNames(t *testing.T) {
 	p, m := installed(t)
 	assert.Equal(t, []string{"restart xray", "wait xray.health[0]"},
