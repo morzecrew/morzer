@@ -169,9 +169,12 @@ declared they warn that it was not, and still exit 0. The env file the manager
 writes for a secret is not one of them. See
 [where the release runs](variables.md#where-the-release-runs).
 
-A [`launchd`](manifest.md#launchd) release's service files are read as a
-deployment reads them, so a file it would refuse is refused here. On top of the
-checks above, each `images` key a service runs must be declared, the release
+A [`launchd`](manifest.md#launchd) release's service files are decoded and
+validated as a deployment does, so a file it would refuse for its shape is
+refused here. Its variables are judged as a Compose file's are: one naming an
+image or a parameter must be declared. Any other variable is set only when the
+release is applied, so one read with no default and not set then is refused
+there, not here. On top of the checks above, each `images` key a service runs must be declared, the release
 must declare `compatibility.min_manager_version` of at least `0.24.0` and
 `backup.data: none`, and no secret may declare `env`. Then `verify` reads each
 such image's index, from the bundle's image layout for a bundled image and from

@@ -315,8 +315,8 @@ services:
       - {type: tcp, address: "localhost:7890"}
 ```
 
-- **A file is a `services:` map**, decoded strictly, so an unknown field is
-  refused. A service's name is lowercase letters, digits and `-`, starting
+- **A file is one `services:` map**, a single YAML document decoded
+  strictly, so an unknown field or a second document is refused. A service's name is lowercase letters, digits and `-`, starting
   with a letter, at most 32 characters.
 - **`program` is one of two things**: `image:` an `images` key and `path:` a
   file inside its payload, or `release:` a file inside the release. Neither
@@ -336,9 +336,11 @@ services:
   is up and its `health` checks pass. A cycle, or a name no file defines, is
   refused. `restart` is `on-failure`, the default, `always` or `no`.
 - **`health` is a list of `http` or `tcp` checks** in the shape of
-  [`health.checks`](#health). A `command` check is refused.
+  [`health.checks`](#health), a `tcp` check's `address` written `host:port`.
+  A `command` check is refused.
 - **`oneshot: true` is a task**, which `apply` never starts and an operation
-  or a task runs. It takes no `restart`, `health` or `depends_on`.
+  or a task runs. It takes no `health` or `depends_on`, and its `restart` is
+  `no`, written or left out.
 - **A profile's file overlays by service name**, as a Compose override does:
   `environment` merges by key, `depends_on` adds, and every other field it
   writes replaces.
