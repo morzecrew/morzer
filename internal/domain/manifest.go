@@ -453,8 +453,10 @@ func (r RuntimeSpec) ComposeFiles(profile string) ([]string, error) {
 // What the files *mean* is the adapter's to know -- a `.container` unit and a
 // `compose.yaml` are both paths into the bundle from here.
 type RuntimeDecl struct {
-	Files    []string            `yaml:"files" json:"files"`
-	Profiles map[string][]string `yaml:"profiles" json:"profiles,omitempty"`
+	// Files and each profile's are layered in order, and an entry may name
+	// the platforms it is layered on (RFC 0080 decision 5).
+	Files    []RuntimeFile            `yaml:"files" json:"files"`
+	Profiles map[string][]RuntimeFile `yaml:"profiles" json:"profiles,omitempty"`
 
 	// Combinable names the profiles that may run together, and the order
 	// their files are layered in (RFC 0053 decisions 1 and 3). A selection
@@ -493,30 +495,37 @@ type RuntimeDecl struct {
 }
 
 // FilesFor returns this runtime's files for a selection of deployment
-// profiles: the base files, then the one profile outside `combinable` if any,
-// then the combinable ones in `combinable` order. A file already in the list
-// is not added again.
+// profiles on platform: the base files, then the one profile outside
+// `combinable` if any, then the combinable ones in `combinable` order, less
+// each file restricted to other platforms. A file already in the list is not
+// added again.
 //
 // The same rule RuntimeSpec.ComposeFiles applies, and deliberately the same
 // text: an unknown profile refuses rather than falling back to base, because
 // deploying the wrong topology quietly is worse than stopping.
-func (d RuntimeDecl) FilesFor(profiles []string) ([]string, error) {
-	return d.filesFor(profiles, "this release")
+func (d RuntimeDecl) FilesFor(profiles []string, platform string) ([]string, error) {
+	return d.filesFor(profiles, platform, "this release")
 }
 
-func (d RuntimeDecl) filesFor(profiles []string, release string) ([]string, error) {
-	// No platform: which files a selection layers does not depend on where
-	// it runs, and `release verify --render-check` renders every profile on
-	// whatever machine it runs on.
+func (d RuntimeDecl) filesFor(profiles []string, platform, release string) ([]string, error) {
+	// The selection is checked against no platform, so reading, stopping and
+	// removing what runs work whatever the selection is. The files are the
+	// host's: a file left out on this platform never made a service here,
+	// so stopping and removing need nothing from it (RFC 0080 decision 10).
 	selected, err := d.selection(profiles, "", release)
 	if err != nil {
 		return nil, err
 	}
-	files := append([]string(nil), d.Files...)
+	var files []string
+	for _, f := range d.Files {
+		if f.On(platform) {
+			files = append(files, f.File)
+		}
+	}
 	for _, profile := range selected {
 		for _, f := range d.Profiles[profile] {
-			if !slices.Contains(files, f) {
-				files = append(files, f)
+			if f.On(platform) && !slices.Contains(files, f.File) {
+				files = append(files, f.File)
 			}
 		}
 	}
@@ -737,6 +746,11 @@ type ConfigurationFile struct {
 	Template string   `yaml:"template" json:"template"`
 	Target   string   `yaml:"target" json:"target"`
 	Mode     FileMode `yaml:"mode" json:"mode,omitempty"`
+
+	// Platforms are the platforms the entry is rendered on, absent every one
+	// the release runs on (RFC 0080 decision 11). Load and `release verify`
+	// read the template whatever its platforms.
+	Platforms []Platform `yaml:"platforms,omitempty" json:"platforms,omitempty"`
 }
 
 type SecretsSpec struct {
@@ -899,6 +913,12 @@ const DerivedValuesMinManagerVersion = "0.20.0"
 // decision 7). An older one fails a template at the render and leaves a
 // variable unset; the floor makes it refuse the bundle as too new instead.
 const PlatformValuesMinManagerVersion = "0.24.0"
+
+// PlatformFilesMinManagerVersion is the manager release that reads a runtime
+// file restricted to platforms, `{file: …, platforms: […]}`, and `platforms` on
+// a configuration entry, which an older one cannot decode (RFC 0080 decision
+// 16). P1's and P2's minor when both ship in one.
+const PlatformFilesMinManagerVersion = "0.24.0"
 
 // ManagerBuilds is every platform/architecture a manager is released for: what
 // `self-update` can fetch, and what `release verify --render-check` renders a
@@ -1941,17 +1961,7 @@ func (m *Manifest) Validate() error {
 		if len(decl.Files) == 0 {
 			v.add(base+".files", "must list at least one file")
 		}
-		for i, f := range decl.Files {
-			v.checkRelPath(fmt.Sprintf("%s.files[%d]", base, i), f)
-		}
-		for profile, files := range decl.Profiles {
-			if len(files) == 0 {
-				v.add(base+".profiles."+profile, "must list at least one file")
-			}
-			for i, f := range files {
-				v.checkRelPath(fmt.Sprintf("%s.profiles.%s[%d]", base, profile, i), f)
-			}
-		}
+		v.checkRuntimeFiles(base, decl, m.Requirements.RunsOn())
 		// The runtime-name pattern, and only for names listed here, so no
 		// profile name that loads today is refused. A name that matches
 		// holds no comma, which is what a selection is written with.
@@ -2019,6 +2029,12 @@ func (m *Manifest) Validate() error {
 		v.add("compatibility.min_manager_version",
 			"must be at least %s, because the release declares platforms, which an older "+
 				"manager refuses as an unknown field", minimum)
+	}
+	if minimum := MustParseVersion(PlatformFilesMinManagerVersion); m.declaresPlatformFiles() &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because a runtime file or a configuration entry names its platforms, "+
+				"which an older manager cannot decode", minimum)
 	}
 
 	// parameters
@@ -2109,7 +2125,9 @@ func (m *Manifest) Validate() error {
 		} else if !path.IsAbs(c.Target) {
 			v.add(field+".target", "must be an absolute path, got %q", c.Target)
 		}
+		v.checkFilePlatforms(field+".platforms", c.Platforms, m.Requirements.RunsOn(), "requirements.platforms")
 	}
+	m.checkTargetOverlap(&v)
 
 	// secrets
 	if m.Secrets.Schema != "" {

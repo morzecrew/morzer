@@ -609,7 +609,10 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // a runtime with no adapter here, or one that cannot read its files alone, is
 // not checked. Every runtime the release declares is, since an installation may
 // be created on any of them (logs/quadlet-adapter.md, "The wiring"), and with
-// more than one each problem names its runtime. Only the two variable families
+// more than one each problem names its runtime. A platform whose files differ
+// from another's is read apart, and each problem names the platforms it was
+// found on (RFC 0080 decision 18), except a secret's service, which any
+// platform's files may define. Only the two variable families
 // the manifest names are judged: any other name in the product's namespace
 // falls back to its default everywhere, which may be what was meant.
 //
@@ -629,6 +632,33 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		declaresFloor = declaredFloor.String()
 	}
 
+	// What one read of a runtime's files says, each problem unlabelled.
+	judge := func(read ports.BundleFiles) []string {
+		var found []string
+		for _, v := range read.Variables {
+			judged := strings.HasPrefix(v, prefix+"IMAGE_") || strings.HasPrefix(v, prefix+"PARAM_")
+			if judged && !declared[v] {
+				found = append(found, fmt.Sprintf("%s is interpolated, and no image or parameter in the manifest sets it", v))
+			}
+			if belowFloor && (v == prefix+"PLATFORM" || v == prefix+"ARCHITECTURE") {
+				found = append(found, fmt.Sprintf(
+					"%s is interpolated, which a manager before %s does not set, so "+
+						"compatibility.min_manager_version must be at least %s, and the manifest declares %s",
+					v, floor, floor, declaresFloor))
+			}
+		}
+		found = append(found, envFileProblems(rel, schema, read, "")...)
+		// A named volume is data, and the declaration must not hide it from
+		// the backup that would otherwise capture it (RFC 0063 decision 6).
+		if rel.Manifest.Backup.KeepsNoData() {
+			for _, vol := range read.Volumes {
+				found = append(found, fmt.Sprintf(
+					"the files define the named volume %q, and backup.data: none says the product keeps no data", vol))
+			}
+		}
+		return found
+	}
+
 	var problems []string
 	for _, runtime := range runtimes {
 		reader, ok := runtime.(ports.BundleReader)
@@ -639,62 +669,92 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		if !ok {
 			continue
 		}
-		files := decl.Files
-		for _, profile := range slices.Sorted(maps.Keys(decl.Profiles)) {
-			for _, f := range decl.Profiles[profile] {
-				if !slices.Contains(files, f) {
-					files = append(files, f)
-				}
-			}
-		}
-		read, err := reader.ReadBundle(rel.Name(), rel.Root, files)
-		if err != nil {
-			return err
+		named := ""
+		if len(declaredRuntimes) > 1 {
+			named = runtime.Name()
 		}
 
-		label := ""
-		if len(declaredRuntimes) > 1 {
-			label = runtime.Name() + ": "
+		// The files each platform the runtime runs on layers, every profile
+		// joined, and read once when no platform's differ (RFC 0080 decision
+		// 18; logs/rfc-0080.md).
+		platforms := runtimeRunsOn(runtime.Name(), rel.Manifest.Requirements.RunsOn())
+		if len(platforms) == 0 {
+			// Ruled out everywhere the release runs: judged there, as before.
+			platforms = rel.Manifest.Requirements.RunsOn()
 		}
-		for _, v := range read.Variables {
-			judged := strings.HasPrefix(v, prefix+"IMAGE_") || strings.HasPrefix(v, prefix+"PARAM_")
-			if judged && !declared[v] {
-				problems = append(problems, fmt.Sprintf(
-					"%s%s is interpolated, and no image or parameter in the manifest sets it", label, v))
+		sets := make([][]string, len(platforms))
+		for i, p := range platforms {
+			for _, f := range decl.Files {
+				if f.On(string(p)) {
+					sets[i] = append(sets[i], f.File)
+				}
 			}
-			if belowFloor && (v == prefix+"PLATFORM" || v == prefix+"ARCHITECTURE") {
-				problems = append(problems, fmt.Sprintf(
-					"%s%s is interpolated, which a manager before %s does not set, so "+
-						"compatibility.min_manager_version must be at least %s, and the manifest declares %s",
-					label, v, floor, floor, declaresFloor))
-			}
-		}
-		if belowFloor && (read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)) {
-			fmt.Fprintf(warn, "warning: %sthe runtime files include, extend or read env files verify cannot follow, "+
-				"which were not checked for %sPLATFORM or %sARCHITECTURE; a manager before %s sets "+
-				"neither, so read them with a fallback or declare that version\n", label, prefix, prefix, floor)
-		}
-		problems = append(problems, envFileProblems(rel, schema, read, label)...)
-		// A file that includes others defines services this did not
-		// read, and refusing one of those would refuse a correct bundle.
-		if !read.ServicesPartial {
-			for _, s := range schema.Secrets {
-				for _, svc := range s.Services {
-					if !slices.Contains(read.Services, svc) {
-						problems = append(problems, fmt.Sprintf(
-							"%ssecret %q restarts service %q, which no runtime file defines", label, s.Name, svc))
+			for _, profile := range slices.Sorted(maps.Keys(decl.Profiles)) {
+				for _, f := range decl.Profiles[profile] {
+					if f.On(string(p)) && !slices.Contains(sets[i], f.File) {
+						sets[i] = append(sets[i], f.File)
 					}
 				}
 			}
 		}
-		// A named volume is data, and the declaration must not hide it from
-		// the backup that would otherwise capture it (RFC 0063 decision 6).
-		if rel.Manifest.Backup.KeepsNoData() {
-			for _, vol := range read.Volumes {
-				problems = append(problems, fmt.Sprintf(
-					"%sthe files define the named volume %q, and backup.data: none says the product keeps no data",
-					label, vol))
+		perPlatform := slices.ContainsFunc(sets, func(set []string) bool { return !slices.Equal(set, sets[0]) })
+		if !perPlatform {
+			sets, platforms = sets[:1], nil
+		}
+
+		var messages, services []string
+		foundOn := map[string][]string{}
+		partial, servicesPartial := false, false
+		for i, files := range sets {
+			read, err := reader.ReadBundle(rel.Name(), rel.Root, files)
+			if err != nil {
+				return err
 			}
+			partial = partial || read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)
+			servicesPartial = servicesPartial || read.ServicesPartial
+			services = append(services, read.Services...)
+			for _, msg := range judge(read) {
+				if _, seen := foundOn[msg]; !seen {
+					messages = append(messages, msg)
+				}
+				if platforms != nil {
+					foundOn[msg] = append(foundOn[msg], string(platforms[i]))
+				} else {
+					foundOn[msg] = nil
+				}
+			}
+		}
+		// A secret's service is looked for in every platform's files at
+		// once: one that only some platforms define is left out elsewhere,
+		// as one behind a profile is. A file that includes others defines
+		// services this did not read, and refusing one of those would
+		// refuse a correct bundle.
+		if !servicesPartial {
+			for _, s := range schema.Secrets {
+				for _, svc := range s.Services {
+					if !slices.Contains(services, svc) {
+						msg := fmt.Sprintf("secret %q restarts service %q, which no runtime file defines", s.Name, svc)
+						messages, foundOn[msg] = append(messages, msg), nil
+					}
+				}
+			}
+		}
+		for _, msg := range messages {
+			label := strings.TrimSpace(named + " " + strings.Join(foundOn[msg], ", "))
+			if label != "" {
+				label += ": "
+			}
+			problems = append(problems, label+msg)
+		}
+
+		label := ""
+		if named != "" {
+			label = named + ": "
+		}
+		if belowFloor && partial {
+			fmt.Fprintf(warn, "warning: %sthe runtime files include, extend or read env files verify cannot follow, "+
+				"which were not checked for %sPLATFORM or %sARCHITECTURE; a manager before %s sets "+
+				"neither, so read them with a fallback or declare that version\n", label, prefix, prefix, floor)
 		}
 	}
 
@@ -896,7 +956,8 @@ func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
 // here. That is the half of this check that carries information a parse cannot.
 //
 // Each template renders once per runtime, platform and architecture a manager
-// runs the release on (RFC 0080 decision 6). A template's failures with the
+// runs the release on (RFC 0080 decision 6), and an entry that names its
+// platforms on those alone (decision 14). A template's failures with the
 // same message are one line naming every pair they happened on, and a release
 // rendered for one pair has no label at all (logs/rfc-0080.md).
 func checkTemplatesRender(rel domain.Release) error {
@@ -921,9 +982,24 @@ func checkTemplatesRender(rel domain.Release) error {
 			problems = append(problems, fmt.Sprintf("%s: %s", field, domain.AsError(err).Message))
 			continue
 		}
+		// An entry renders for the platforms it names alone (RFC 0080
+		// decision 14), and one no pair is left for fails rather than
+		// passing on nothing, as a release with none does.
+		var on []ports.RenderPair
+		for _, pair := range pairs {
+			if c.On(pair.Host.Platform) {
+				on = append(on, pair)
+			}
+		}
+		if len(on) == 0 {
+			problems = append(problems, fmt.Sprintf("%s: renders on %s alone, where no manager runs the release, "+
+				"so it is never checked; managers are built for %s", field, domain.JoinPlatforms(c.Platforms),
+				domain.JoinAnd(domain.ManagerBuilds)))
+			continue
+		}
 		var messages []string
 		failedOn := map[string][]string{}
-		for _, pair := range pairs {
+		for _, pair := range on {
 			if err := gotemplate.CheckRender(rel, schema, pair, c.Template, raw); err != nil {
 				msg := domain.AsError(err).Message
 				if failedOn[msg] == nil {

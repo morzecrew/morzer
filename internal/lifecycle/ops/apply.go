@@ -537,14 +537,19 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 // the file each is written to. Apply, its plan, drift and the support bundle
 // all render through it, so all of them refuse what it refuses.
 func renderTemplates(ctx context.Context, d *Deps, rel domain.Release, data ports.TemplateData) (map[string][]byte, error) {
-	out := make(map[string][]byte, len(rel.Manifest.Configuration))
+	// The entries this host renders: one restricted to another platform
+	// is neither rendered, compared, claimed nor attested here (RFC 0080
+	// decision 11), so two entries writing one file on disjoint
+	// platforms are not a duplicate.
+	entries := rel.Manifest.ConfigurationOn(d.platform())
+	out := make(map[string][]byte, len(entries))
 	// One file declared twice, however it is spelled, is refused before
 	// anything is written (RFC 0048 decision 14). Keyed by target, the
 	// second render would replace the first unseen; spelled two ways,
 	// the file would be written, kept and put back twice, and the
 	// second copy would hold the first render, not the file it replaced.
-	files := make(map[string]string, len(rel.Manifest.Configuration))
-	for _, cfg := range rel.Manifest.Configuration {
+	files := make(map[string]string, len(entries))
+	for _, cfg := range entries {
 		target := d.configTarget(cfg.Target)
 		switch other, ok := files[filepath.Clean(target)]; {
 		case ok && other == target:
@@ -682,7 +687,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 
 			backups := make(map[string]configBackup, len(rendered))
 			modes := make(map[string]uint32, len(rendered))
-			for _, cfg := range rel.Manifest.Configuration {
+			for _, cfg := range rel.Manifest.ConfigurationOn(d.platform()) {
 				modes[d.configTarget(cfg.Target)] = cfg.Mode.Perm()
 			}
 

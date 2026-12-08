@@ -491,7 +491,7 @@ func stepPointToPrevious(d *Deps, current, previous domain.ReleaseRecord, previo
 func (d *Deps) keptCopiesNote(rel domain.Release) string {
 	root := filepath.Join(d.Paths.VarDir, "replaced")
 	declared := map[string]bool{}
-	for _, cfg := range rel.Manifest.Configuration {
+	for _, cfg := range rel.Manifest.ConfigurationOn(d.platform()) {
 		declared[filepath.Clean(d.configTarget(cfg.Target))] = true
 	}
 	var notes []string

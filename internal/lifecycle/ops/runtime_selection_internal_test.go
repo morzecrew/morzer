@@ -27,7 +27,7 @@ func releaseDeclaring(runtimes domain.Runtimes) domain.Release {
 
 func TestASingleDeclaredRuntimeIsWhatTheInstallationIsFixedTo(t *testing.T) {
 	got, err := runtimeForRelease(releaseDeclaring(domain.Runtimes{
-		"quadlet": {Files: []string{"app.container"}},
+		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
 	}), "")
 
 	require.NoError(t, err)
@@ -41,8 +41,8 @@ func TestASingleDeclaredRuntimeIsWhatTheInstallationIsFixedTo(t *testing.T) {
 // it.
 func TestAReleaseDeclaringSeveralRuntimesNeedsOneNamed(t *testing.T) {
 	both := releaseDeclaring(domain.Runtimes{
-		"compose": {Files: []string{"compose.yaml"}},
-		"quadlet": {Files: []string{"app.container"}},
+		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
+		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
 	})
 
 	got, err := runtimeForRelease(both, "")
@@ -62,7 +62,7 @@ func TestAReleaseDeclaringSeveralRuntimesNeedsOneNamed(t *testing.T) {
 // whatever the release declares, rather than recorded.
 func TestARuntimeTheReleaseDoesNotDeclareIsRefused(t *testing.T) {
 	_, err := runtimeForRelease(releaseDeclaring(domain.Runtimes{
-		"compose": {Files: []string{"compose.yaml"}},
+		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
 	}), "quadlet")
 	assert.ErrorContains(t, err, "does not declare the quadlet runtime")
 
@@ -179,7 +179,7 @@ func TestAnInstallationIsRefusedByAManagerBuiltForAnotherRuntime(t *testing.T) {
 	inst := domain.Installation{Runtime: "quadlet"}
 	rel := domain.Release{
 		Manifest: domain.Manifest{Runtimes: domain.Runtimes{
-			"quadlet": {Files: []string{"app.container"}},
+			"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
 		}},
 		Root: "/opt/demo/releases/1",
 	}
@@ -198,7 +198,7 @@ func TestAMatchingRuntimeStillBuildsAConfiguration(t *testing.T) {
 	inst := domain.Installation{Runtime: "compose", Product: "demo"}
 	rel := domain.Release{
 		Manifest: domain.Manifest{Runtimes: domain.Runtimes{
-			"compose": {Files: []string{"compose.yaml"}},
+			"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
 		}},
 		Root: "/opt/demo/releases/1",
 	}

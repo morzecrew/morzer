@@ -53,6 +53,18 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   warn about files they could not follow. A boot step's environment file gains
   the three at its next rewrite.
 
+- **A runtime file or a configuration entry can name the platforms it is
+  for.** A `files` entry, a runtime's or a profile's, is a path or
+  `{file: …, platforms: […]}`, and a `configuration` entry takes `platforms`.
+  A host leaves out what does not name its platform: a Mac stops starting a
+  Linux-only service, and removes it from an installation moved from Linux.
+  Two entries may write one target for different platforms. Loading refuses a
+  platform left with no file, two entries one platform would both render, and
+  either key without `compatibility.min_manager_version: "0.24.0"`. `release
+  verify` judges each platform's files apart, naming the platform of each
+  problem, and `--render-check` renders an entry only for its platforms.
+  `release show --json` still prints a plain file as a string.
+
 - **Post-quantum signatures, read beside minisign's.** A bundle may carry
   `PQSUMS`, in `SHA256SUMS`'s format, and `PQSUMS.sigs`, ML-DSA signatures over
   it; `SHA256SUMS` lists both, so an older manager checksums them and reads

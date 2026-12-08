@@ -48,7 +48,7 @@ func (r Release) Path(rel string) (string, error) {
 }
 
 // RuntimeFilePaths resolves one runtime's declared files for a selection of
-// profiles to absolute paths.
+// profiles on platform, the host's, to absolute paths (RFC 0080 decision 10).
 //
 // Named for the runtime rather than for Compose (RFC 0023 §2.1 inventoried the
 // old name as a leak), and taking the runtime as an argument rather than
@@ -59,12 +59,12 @@ func (r Release) Path(rel string) (string, error) {
 // An undeclared runtime refuses and names what the release does declare. That
 // is decision 5 at the point a caller would otherwise get an empty file list
 // and deploy nothing while reporting success.
-func (r Release) RuntimeFilePaths(runtime string, profiles []string) ([]string, error) {
+func (r Release) RuntimeFilePaths(runtime string, profiles []string, platform string) ([]string, error) {
 	decl, err := r.runtimeDecl(runtime)
 	if err != nil {
 		return nil, err
 	}
-	rels, err := decl.filesFor(profiles, "release "+r.Version().String())
+	rels, err := decl.filesFor(profiles, platform, "release "+r.Version().String())
 	if err != nil {
 		return nil, err
 	}

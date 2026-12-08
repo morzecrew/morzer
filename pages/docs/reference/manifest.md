@@ -109,8 +109,8 @@ runtimes:
 
 | Field | Type | Required | Meaning |
 | --- | --- | :---: | --- |
-| `files` | list | ✅ | The files this runtime is declared with, release-relative. |
-| `profiles` | map | | Named deployment topologies; each is a list of *additional* files. |
+| `files` | list | ✅ | The files this runtime is declared with, release-relative, in the order they are layered. Each is a path, or a mapping of `file` and the `platforms` it is for. See [Files for some platforms](#files-for-some-platforms). |
+| `profiles` | map | | Named deployment topologies; each is a list of *additional* files, written as `files` is. |
 | `combinable` | list | | The profiles that may run together, in the order their files are layered. See [Combinable profiles](#combinable-profiles). |
 | `platforms` | map | | Profiles narrowed to some platforms, each a list. See [Platforms](#platforms). |
 | `options` | map | | Settings this runtime understands and the manager does not. Keys are lower-case identifiers, values one short line. |
@@ -376,6 +376,52 @@ tested on. It only warns, and passes when empty. On a Mac it passes, saying the
 list names Linux distributions. `os: [darwin]` fails to decode, because each
 `os` entry is a mapping with an `id`.
 
+#### Files for some platforms
+
+A runtime file, a profile's file and a `configuration` entry can each name the
+platforms they are for. One that names none is for every platform the release
+runs on.
+
+```yaml
+requirements:
+  platforms: [linux, darwin]
+runtimes:
+  compose:
+    files:
+      - compose/compose.yaml
+      - {file: compose/killswitch.yaml, platforms: [linux]}
+configuration:
+  - {template: templates/resolv.linux.tmpl, target: /etc/demo/resolv.conf, platforms: [linux]}
+  - {template: templates/resolv.darwin.tmpl, target: /etc/demo/resolv.conf, platforms: [darwin]}
+compatibility:
+  min_manager_version: "0.24.0"
+```
+
+- **A file is left out on a platform it does not name.** On a Mac, every
+  runtime call gets the files above without `killswitch.yaml`, the rest in
+  the order written. `apply` removes the containers a left-out file defined,
+  as it removes any orphan.
+- **An entry is rendered only on the platforms it names.** On a Mac, the
+  target of a `[linux]` entry is not the release's. It is not written, `config
+  diff` does not compare it, the attestation does not digest it, and a file the
+  operator keeps there stays theirs.
+- **Two entries may name one target when no platform renders both.** Load
+  refuses two that one platform would both render, when either names its
+  platforms.
+- **A file restricted to a platform is not a profile narrowed to one.** A Mac
+  refuses a profile narrowed to Linux. A file restricted to Linux is left out
+  on a Mac, and what lists it still runs there without it.
+
+Each list names `linux` or `darwin`, at least one, each once, and stays within
+`requirements.platforms`. A profile's file stays within the profile's
+platforms too. A mapping names its platforms. `{file: x}` alone is refused,
+since `x` is how a file for every platform is written. No platform the release
+runs on may be left with no file in `files`, and no profile may be left with
+none where it runs: narrow the profile instead. A runtime that never runs on a
+platform, Quadlet on a Mac, needs no `platforms` on its files. Either key needs
+`compatibility.min_manager_version` of at least `0.24.0`, because an older
+manager cannot decode it.
+
 ### Ports
 
 Each entry names a host port the way a Compose file publishes one, without the
@@ -639,8 +685,9 @@ A list of templates rendered onto the host.
 | Field | Type | Required | Meaning |
 | --- | --- | :---: | --- |
 | `template` | path | ✅ | Release-relative template file. |
-| `target` | path | ✅ | Absolute destination on the host. Two entries may not name one file, however it is spelled. |
+| `target` | path | ✅ | Absolute destination on the host. Two entries may not name one file, however it is spelled, unless no platform renders both. |
 | `mode` | quoted octal | | File mode. Default `"0640"`. |
+| `platforms` | list | | The platforms the entry is rendered on. Absent, every platform the release runs on. See [Files for some platforms](#files-for-some-platforms). |
 
 Rendered files contain *paths* to secrets, never secret values.
 

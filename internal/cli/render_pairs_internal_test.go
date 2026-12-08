@@ -17,7 +17,7 @@ func pairRelease(runtimes []string, platforms []domain.Platform, archs []string)
 	var rel domain.Release
 	rel.Manifest.Runtimes = domain.Runtimes{}
 	for _, r := range runtimes {
-		rel.Manifest.Runtimes[r] = domain.RuntimeDecl{Files: []string{r + "/file"}}
+		rel.Manifest.Runtimes[r] = domain.RuntimeDecl{Files: []domain.RuntimeFile{{File: r + "/file"}}}
 	}
 	rel.Manifest.Requirements.Platforms = platforms
 	rel.Manifest.Requirements.Architectures = archs

@@ -98,7 +98,7 @@ func TestAnAPIVersionDeprecationIsReportedOnItsOwn(t *testing.T) {
 	d, seen := warned(t)
 	d.warnDeprecations(domain.Manifest{
 		APIVersion: stale,
-		Runtimes:   domain.Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+		Runtimes:   domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}}},
 	})
 
 	require.Len(t, *seen, 1, "one deprecation, one warning: %v", *seen)
@@ -142,7 +142,7 @@ func TestACurrentManifestProducesNoWarning(t *testing.T) {
 	d, seen := warned(t)
 	d.warnDeprecations(domain.Manifest{
 		APIVersion: domain.APIVersionV1Alpha1,
-		Runtimes:   domain.Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+		Runtimes:   domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}}},
 	})
 
 	assert.Empty(t, *seen)

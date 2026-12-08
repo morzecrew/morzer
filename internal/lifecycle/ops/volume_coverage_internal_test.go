@@ -21,7 +21,7 @@ func TestVolumeCoverageOfAReleaseThatKeepsNoData(t *testing.T) {
 	inst := domain.Installation{ID: "inst_01", Product: "demo"}
 	rel := domain.Release{Root: t.TempDir(), Manifest: domain.Manifest{
 		Metadata: domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.0.0")},
-		Runtimes: domain.Runtimes{"compose": {Files: []string{"compose.yaml"}}},
+		Runtimes: domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}}},
 		Backup:   domain.BackupSpec{Data: domain.BackupDataNone},
 	}}
 	run := func() events.CheckResult { return d.checkVolumeCoverage(inst, rel).Run(context.Background()) }

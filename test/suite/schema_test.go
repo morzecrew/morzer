@@ -348,6 +348,52 @@ func TestTheManifestSchemaNamesOnlyTheOperationsTheLoaderRuns(t *testing.T) {
 	assert.Equal(t, domain.OperationNames, names)
 }
 
+// A runtime file is a path or a mapping naming its platforms (RFC 0080 P2).
+// Reflection sees only the mapping, which is the Go type, so an editor would
+// underline every plain path; and the loader refuses a mapping with no
+// platforms, or with none listed, which the schema says too.
+func TestTheManifestSchemaTakesBothSpellingsOfARuntimeFile(t *testing.T) {
+	var node map[string]any
+	raw, err := os.ReadFile(schemaPath(t, schema.ManifestSchemaFile))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &node))
+	props := object(t, node, "properties")
+	fields := object(t, object(t, object(t, props, "runtimes"), "additionalProperties"), "properties")
+
+	for name, list := range map[string]map[string]any{
+		"files":    object(t, fields, "files"),
+		"profiles": object(t, object(t, fields, "profiles"), "additionalProperties"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			arms, ok := object(t, list, "items")["oneOf"].([]any)
+			require.True(t, ok, "a %s entry has one spelling", name)
+			require.Len(t, arms, 2)
+			path, ok := arms[0].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, "string", path["type"])
+			mapping, ok := arms[1].(map[string]any)
+			require.True(t, ok)
+			assert.ElementsMatch(t, []any{"file", "platforms"}, mapping["required"])
+			assert.EqualValues(t, 1, object(t, object(t, mapping, "properties"), "platforms")["minItems"])
+		})
+	}
+	entry := object(t, object(t, object(t, props, "configuration"), "items"), "properties")
+	assert.EqualValues(t, 1, object(t, entry, "platforms")["minItems"])
+
+	for _, spelling := range []string{"{file: compose/compose.yaml}", "{file: compose/compose.yaml, platforms: []}"} {
+		manifest := `api_version: selfhost/v1alpha1
+kind: application-release
+metadata: {name: demo, version: 1.0.0}
+compatibility: {min_manager_version: "` + domain.PlatformFilesMinManagerVersion + `"}
+runtimes: {compose: {options: {project: demo}, files: [compose/compose.yaml, ` + spelling + `]}}
+images: {app: "registry.example/demo/app@sha256:` + strings.Repeat("0", 63) + `1"}
+`
+		_, err := release.ParseManifest([]byte(manifest), "manifest.yaml")
+		require.Error(t, err, "the loader accepts %s, so the schema has nothing to agree with", spelling)
+		assert.Contains(t, err.Error(), "must list at least one platform")
+	}
+}
+
 // TestTheInstallationSchemaConstrainsWhatTheWriterProduces.
 //
 // Generated from struct shape alone, the schema said every field was optional

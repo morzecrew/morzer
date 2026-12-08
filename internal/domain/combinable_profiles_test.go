@@ -13,12 +13,12 @@ import (
 // beside one of them, the shape §5.1 writes.
 func overlays() RuntimeDecl {
 	return RuntimeDecl{
-		Files: []string{"compose/compose.yaml"},
-		Profiles: map[string][]string{
-			"embedded":      {"compose/embedded.yaml"},
-			"external-db":   {"compose/external-db.yaml"},
-			"xdns":          {"compose/xdns.yaml", "compose/shared.yaml"},
-			"xhttp-reality": {"compose/xhttp-reality.yaml", "compose/shared.yaml"},
+		Files: []RuntimeFile{{File: "compose/compose.yaml"}},
+		Profiles: map[string][]RuntimeFile{
+			"embedded":      {{File: "compose/embedded.yaml"}},
+			"external-db":   {{File: "compose/external-db.yaml"}},
+			"xdns":          {{File: "compose/xdns.yaml"}, {File: "compose/shared.yaml"}},
+			"xhttp-reality": {{File: "compose/xhttp-reality.yaml"}, {File: "compose/shared.yaml"}},
 		},
 		Combinable: []string{"xdns", "xhttp-reality"},
 	}
@@ -97,7 +97,7 @@ func TestWithNothingCombinableASecondProfileIsRefused(t *testing.T) {
 // Layering follows the selection's order, and a file two profiles list, or the
 // base lists, is passed once (decision 3).
 func TestTheFilesOfASelectionAreLayeredInTheReleasesOrder(t *testing.T) {
-	files, err := overlays().FilesFor([]string{"xhttp-reality", "embedded", "xdns"})
+	files, err := overlays().FilesFor([]string{"xhttp-reality", "embedded", "xdns"}, "linux")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{
@@ -109,7 +109,7 @@ func TestTheFilesOfASelectionAreLayeredInTheReleasesOrder(t *testing.T) {
 
 	reordered := overlays()
 	reordered.Combinable = []string{"xhttp-reality", "xdns"}
-	files, err = reordered.FilesFor([]string{"xdns", "xhttp-reality"})
+	files, err = reordered.FilesFor([]string{"xdns", "xhttp-reality"}, "linux")
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"compose/compose.yaml",
@@ -137,7 +137,7 @@ func TestCombinableIsValidatedByFieldPath(t *testing.T) {
 			m := manifestWithCombinable()
 			decl := m.Runtimes[LegacyRuntimeName]
 			decl.Combinable = tc.combinable
-			decl.Profiles["a,b"] = []string{"compose/ab.yaml"}
+			decl.Profiles["a,b"] = []RuntimeFile{{File: "compose/ab.yaml"}}
 			m.Runtimes[LegacyRuntimeName] = decl
 			err := m.Validate()
 			require.Error(t, err)
@@ -164,7 +164,7 @@ func TestCombinableNeedsTheManagerThatReadsIt(t *testing.T) {
 func TestAProfileNameThatLoadsTodayStillLoads(t *testing.T) {
 	m := validManifest()
 	decl := m.Runtimes[LegacyRuntimeName]
-	decl.Profiles = map[string][]string{"Edge Case,1": {"compose/edge.yaml"}}
+	decl.Profiles = map[string][]RuntimeFile{"Edge Case,1": {{File: "compose/edge.yaml"}}}
 	m.Runtimes[LegacyRuntimeName] = decl
 
 	require.NoError(t, m.Validate())
@@ -177,8 +177,8 @@ func TestCombinableNamesAcrossRuntimes(t *testing.T) {
 	assert.Equal(t, []string{"xdns", "xhttp-reality"}, m.CombinableNames())
 
 	m.Runtimes["quadlet"] = RuntimeDecl{
-		Files:      []string{"app.container"},
-		Profiles:   map[string][]string{"ipv6": {"ipv6.container"}, "xdns": {"xdns.container"}},
+		Files:      []RuntimeFile{{File: "app.container"}},
+		Profiles:   map[string][]RuntimeFile{"ipv6": {{File: "ipv6.container"}}, "xdns": {{File: "xdns.container"}}},
 		Combinable: []string{"ipv6", "xdns"},
 	}
 	assert.Equal(t, []string{"xdns", "xhttp-reality", "ipv6"}, m.CombinableNames())

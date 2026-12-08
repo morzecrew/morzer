@@ -194,6 +194,10 @@ func manifestSchema() map[string]any {
 		if entry, ok := runtimes["additionalProperties"].(map[string]any); ok {
 			if fields, ok := entry["properties"].(map[string]any); ok {
 				atLeastOne(fields["files"], "minItems")
+				runtimeFilesSchema(fields["files"])
+				if profiles, ok := fields["profiles"].(map[string]any); ok {
+					runtimeFilesSchema(profiles["additionalProperties"])
+				}
 				// A platforms map and each of its lists, which the
 				// loader refuses empty (RFC 0055 decision 3).
 				atLeastOne(fields["platforms"], "minProperties")
@@ -204,7 +208,39 @@ func manifestSchema() map[string]any {
 		}
 	}
 
+	// An entry restricted to platforms names at least one, which the loader
+	// refuses empty (RFC 0080 decision 12).
+	if configuration, ok := props["configuration"].(map[string]any); ok {
+		if entry, ok := configuration["items"].(map[string]any); ok {
+			if fields, ok := entry["properties"].(map[string]any); ok {
+				atLeastOne(fields["platforms"], "minItems")
+			}
+		}
+	}
+
 	return s
+}
+
+// runtimeFilesSchema widens a generated list of runtime files to both
+// spellings of an entry: a path, which reflection cannot see because the Go
+// type is the mapping, and the mapping, which names its platforms
+// (RFC 0080 decision 4; logs/rfc-0080.md, a mapping with no platforms). It
+// panics on a node that is not a list, as atLeastOne does and for its reason.
+func runtimeFilesSchema(node any) {
+	list, ok := node.(map[string]any)
+	mapping, isObject := list["items"].(map[string]any)
+	if !ok || !isObject {
+		panic(fmt.Sprintf("runtimeFilesSchema: %T is not a list of mappings", node))
+	}
+	mapping["required"] = []string{"file", "platforms"}
+	if fields, ok := mapping["properties"].(map[string]any); ok {
+		atLeastOne(fields["platforms"], "minItems")
+	}
+	list["items"] = map[string]any{
+		"description": "A path into the release, layered on every platform it runs on, or a mapping " +
+			"with `file` and the `platforms` it is layered on.",
+		"oneOf": []any{map[string]any{"type": "string"}, mapping},
+	}
 }
 
 func secretSchema() map[string]any {

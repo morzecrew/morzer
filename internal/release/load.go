@@ -602,11 +602,11 @@ func checkReferencedFiles(rel domain.Release) error {
 		base := "runtimes." + name
 		decl := declared[name]
 		for i, f := range decl.Files {
-			check(fmt.Sprintf("%s.files[%d]", base, i), f)
+			check(fmt.Sprintf("%s.files[%d]", base, i), f.File)
 		}
 		for profile, files := range decl.Profiles {
 			for i, f := range files {
-				check(fmt.Sprintf("%s.profiles.%s[%d]", base, profile, i), f)
+				check(fmt.Sprintf("%s.profiles.%s[%d]", base, profile, i), f.File)
 			}
 		}
 	}

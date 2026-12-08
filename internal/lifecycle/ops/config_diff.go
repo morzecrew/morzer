@@ -405,7 +405,9 @@ func (d *Deps) ownedTargetsFor(
 		owned.unknown = true
 		return owned, nil
 	}
-	for _, cfg := range installed.Manifest.Configuration {
+	// What it rendered here: a target it restricted to another platform
+	// was never this host's (RFC 0080 decision 11).
+	for _, cfg := range installed.Manifest.ConfigurationOn(d.platform()) {
 		owned.declared[filepath.Clean(d.configTarget(cfg.Target))] = true
 	}
 	return owned, nil

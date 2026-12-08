@@ -1690,12 +1690,15 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 	// work whatever the selection is, and replacing a selection this platform
 	// does not run reads the old one through here. Deploying one is refused
 	// where the configuration is rendered (templateData), and at update,
-	// rollback, init and config set (RFC 0055 decision 3).
+	// rollback, init and config set (RFC 0055 decision 3). The files are
+	// this host's: one restricted to another platform never made a service
+	// here, so stopping and removing need nothing from it (RFC 0080 decision
+	// 10).
 	profiles, err := rel.Selection(inst.RuntimeName(), profiles, "")
 	if err != nil {
 		return ports.RuntimeConfig{}, err
 	}
-	files, err := rel.RuntimeFilePaths(inst.RuntimeName(), profiles)
+	files, err := rel.RuntimeFilePaths(inst.RuntimeName(), profiles, d.platform())
 	if err != nil {
 		return ports.RuntimeConfig{}, err
 	}

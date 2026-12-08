@@ -34,10 +34,7 @@ func renderPairs(rel domain.Release) ([]ports.RenderPair, error) {
 	platforms := rel.Manifest.Requirements.RunsOn()
 	var pairs []ports.RenderPair
 	for _, r := range runtimes {
-		for _, p := range platforms {
-			if only, known := runtimePlatforms[r]; known && !slices.Contains(only, p) {
-				continue
-			}
+		for _, p := range runtimeRunsOn(r, platforms) {
 			for _, build := range domain.ManagerBuilds {
 				platform, arch, _ := strings.Cut(build, "/")
 				if platform != string(p) || (len(archs) > 0 && !slices.Contains(archs, arch)) {
@@ -60,4 +57,15 @@ func renderPairs(rel domain.Release) ([]ports.RenderPair, error) {
 			WithHint("managers are built for %s", domain.JoinAnd(domain.ManagerBuilds))
 	}
 	return pairs, nil
+}
+
+// runtimeRunsOn is the platforms of the release's that the table does not rule
+// out for runtime, in the release's order; every one for a runtime it does not
+// name.
+func runtimeRunsOn(runtime string, platforms []domain.Platform) []domain.Platform {
+	only, known := runtimePlatforms[runtime]
+	if !known {
+		return platforms
+	}
+	return slices.DeleteFunc(slices.Clone(platforms), func(p domain.Platform) bool { return !slices.Contains(only, p) })
 }

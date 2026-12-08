@@ -229,7 +229,7 @@ func validManifestWithParameters(params map[string]domain.ParameterSpec) *domain
 		Kind:       domain.KindApplicationRelease,
 		Metadata:   domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.0.0")},
 		Runtimes: domain.Runtimes{"compose": {
-			Files:   []string{"compose/compose.yaml"},
+			Files:   []domain.RuntimeFile{{File: "compose/compose.yaml"}},
 			Options: map[string]string{"project": "demo"},
 		}},
 		Parameters: params,

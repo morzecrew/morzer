@@ -480,8 +480,8 @@ func TestTheWizardOffersTheProfilesOfARegistryReference(t *testing.T) {
 	// reference is not fetched, so the question is asked without one.
 	app, shown := wizardApp(t, "2", "", "3", "y")
 	app.Deps.Source = resolvingSource{manifest: domain.Manifest{Runtimes: domain.Runtimes{"compose": {
-		Files:    []string{"compose.yaml"},
-		Profiles: map[string][]string{"xdns": {"xdns.yaml"}},
+		Files:    []domain.RuntimeFile{{File: "compose.yaml"}},
+		Profiles: map[string][]domain.RuntimeFile{"xdns": {{File: "xdns.yaml"}}},
 	}}}}
 
 	got, err := runInitWizard(context.Background(), app, ops.InitOptions{
