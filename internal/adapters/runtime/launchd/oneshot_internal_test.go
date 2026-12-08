@@ -145,3 +145,19 @@ func TestRunOneShotStartsWhatTheServiceDependsOn(t *testing.T) {
 	require.GreaterOrEqual(t, start, 0)
 	assert.Less(t, start, run, "what it depends on is up before it runs")
 }
+
+// A run whose service depends on one an operator stopped is refused, and the
+// stop is kept: started, it would run without what it depends on.
+func TestRunOneShotRefusesAHeldPrerequisite(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"killswitch"}, 0))
+	h.f.took()
+	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{})
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.ErrorContains(t, err, `"killswitch"`)
+	for _, call := range h.f.took() {
+		assert.NotContains(t, call, ".run", "nothing of the run is loaded")
+		assert.NotContains(t, call, "enable", "the stop is kept")
+	}
+}

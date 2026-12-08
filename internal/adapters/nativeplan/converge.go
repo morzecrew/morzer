@@ -296,12 +296,26 @@ func (p Plan) wait(ctx context.Context, health ports.HealthWaiter, def Definitio
 // Prepare readies what a run of service depends on, as an Up readies a
 // dependant's: each is converged, then waited for until its checks pass, so
 // a migration finds its database up, as `compose run` and Quadlet's transient
-// unit start it (ops.runOneShot). The service itself is not started.
+// unit start it (ops.runOneShot). The service itself is not started. One an
+// operator stopped, directly or through another, refuses the run and stays
+// stopped, as an Up leaves it and its dependants (decision 27).
 func (p Plan) Prepare(ctx context.Context, m Manager, health ports.HealthWaiter, cfg ports.RuntimeConfig,
 	locate Locate, service string) error {
 	deps := p.Services[service].DependsOn
 	if len(deps) == 0 {
 		return nil
+	}
+	installed, err := m.Installed(ctx)
+	if err != nil {
+		return err
+	}
+	scope := p.scope(deps)
+	for _, i := range installed {
+		if i.Held && scope[i.Service] {
+			return domain.ValidationError(nil, "service %q, which %q depends on, is stopped, so it was not run",
+				i.Service, service).
+				WithHint("run `morzer start` to start it again, then run this once more")
+		}
 	}
 	if err := p.Converge(ctx, m, health, cfg, locate, ports.UpOptions{Services: deps}); err != nil {
 		return err

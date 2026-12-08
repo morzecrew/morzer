@@ -386,8 +386,10 @@ What the manager does with them:
   service that depends on it, which would otherwise run without it;
   `doctor` warns for the label.
 - **A task runs as a job of its own**, `<label>.run`, never kept alive, and
-  removed once it ends. There is no container to enter, so `exec` is
-  refused.
+  removed once it ends. What its service depends on is started first and
+  waited for, as `apply` starts it, and one that `morzer stop` or you
+  stopped refuses the task until `morzer start`. There is no container to
+  enter, so `exec` is refused.
 - **`installation remove` deletes the users and groups `apply` created**
   once no other installation on the Mac names them. Each carries the
   installations that name it in its own directory record, under
