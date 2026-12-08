@@ -62,8 +62,8 @@ func (s stoppingReader) Close() error {
 
 // stream writes each service's lines, its last Tail when Tail is above zero,
 // then, when following, what each file gains until ctx ends. A file shorter
-// than what was read was truncated, and one that is not the file read before
-// was replaced; either is read again from its start. A long line still being
+// than what was read or searched was truncated, and one that is not the file
+// read before was replaced; either is read again from its start. A long line still being
 // written is searched for its end once per growth, from where the last
 // search stopped.
 func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width int,
@@ -93,7 +93,7 @@ func (r *Runtime) stream(ctx context.Context, m *manager, names []string, width 
 			if err != nil {
 				continue
 			}
-			if prev, ok := seen[name]; info.Size() < read[name] || ok && !os.SameFile(prev, info) {
+			if prev, ok := seen[name]; info.Size() < max(read[name], scanned[name]) || ok && !os.SameFile(prev, info) {
 				read[name], scanned[name] = 0, 0
 			}
 			seen[name] = info

@@ -145,6 +145,36 @@ func TestLogsFollowAReplacedFile(t *testing.T) {
 	assert.Equal(t, "app | new1", lines.Text())
 }
 
+// A file truncated in place while a long line in it was still being written
+// is read again from its start, even when it is cut to more than was framed
+// and less than was searched.
+func TestLogsFollowAFileTruncatedUnderALongLine(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	h.r.poll = 50 * time.Millisecond
+	path := writeLog(t, h, "app", "a1\n"+strings.Repeat("y", bufSize+10))
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	rc, err := h.r.Logs(bounded, h.cfg, ports.LogOptions{Services: []string{"app"}, Follow: true})
+	require.NoError(t, err)
+	defer func() { _ = rc.Close() }()
+	lines := bufio.NewScanner(rc)
+	require.True(t, lines.Scan())
+	require.Equal(t, "app | a1", lines.Text())
+
+	// Once the stream has searched the long line to its end, the new lines
+	// first, then the cut, so no read sees the file empty.
+	time.Sleep(4 * h.r.poll)
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	require.NoError(t, err)
+	_, err = f.WriteAt([]byte("b1\nb2\n"), 0)
+	require.NoError(t, err)
+	require.NoError(t, f.Truncate(6))
+	require.NoError(t, f.Close())
+	require.True(t, lines.Scan(), "the stream stalled")
+	assert.Equal(t, "app | b1", lines.Text())
+}
+
 // A long line still being written is framed once its newline is there, whole,
 // and not before; a flush frames it as it stands.
 func TestFrameWaitsForTheEndOfALongLine(t *testing.T) {
