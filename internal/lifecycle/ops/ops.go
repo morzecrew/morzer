@@ -1815,6 +1815,8 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		}
 	}
 
+	readers, allRead := schema.Readers()
+
 	declared := rel.Manifest.DeclaredRuntimes()
 
 	if err := d.checkRuntimeOptions(inst, declared[inst.RuntimeName()].Options); err != nil {
@@ -1833,6 +1835,8 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		EnvFiles:   envFiles,
 
 		EnvFileVariables: envVariables,
+		SecretReaders:    readers,
+		AllReadSecrets:   allRead,
 	}, nil
 }
 

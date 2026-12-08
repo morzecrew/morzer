@@ -77,3 +77,24 @@ func TestAnEnvFileIsNeverBuiltOutsideItsDirectory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(paths.EnvDir(), "app.env"), got)
 }
+
+// RFC 0074 decision 20: a service a declaration names reads a rendered secret,
+// and one that names none could be read by any.
+func TestTheReadersOfASecretAreTheServicesItsDeclarationsName(t *testing.T) {
+	s, err := envSchema(t, "  - name: a\n    env: A\n    services: [worker, app]\n"+
+		"  - name: b\n    services: [app, db]\n")
+	require.NoError(t, err)
+	readers, all := s.Readers()
+	assert.Equal(t, []string{"app", "db", "worker"}, readers)
+	assert.False(t, all)
+
+	s, err = envSchema(t, "  - name: a\n    services: [app]\n  - name: b\n")
+	require.NoError(t, err)
+	readers, all = s.Readers()
+	assert.Equal(t, []string{"app"}, readers)
+	assert.True(t, all, "a declaration naming no service")
+
+	readers, all = domain.SecretSchema{}.Readers()
+	assert.Empty(t, readers)
+	assert.False(t, all)
+}

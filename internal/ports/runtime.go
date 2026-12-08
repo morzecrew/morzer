@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/hex"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,6 +188,19 @@ type RuntimeConfig struct {
 	// Profiles are runtime-level service profiles, distinct from the
 	// manifest's deployment profiles (which select files, not services).
 	Profiles []string
+
+	// SecretReaders are the services a secret's declaration names, sorted.
+	// Each reads a rendered secret, a file or an env file, from a directory
+	// a boot clears, so it cannot start before the manager has rendered
+	// again (RFC 0074 decision 20). AllReadSecrets says a declaration names
+	// no service, so any may read one.
+	SecretReaders  []string
+	AllReadSecrets bool
+}
+
+// ReadsSecret is whether service reads a rendered secret.
+func (c RuntimeConfig) ReadsSecret(service string) bool {
+	return c.AllReadSecrets || slices.Contains(c.SecretReaders, service)
 }
 
 // EnvFileFormatter is a runtime that can hand a container a secret through an

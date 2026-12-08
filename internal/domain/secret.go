@@ -395,6 +395,25 @@ func (s SecretSchema) EnvByService() map[string][]SecretDeclaration {
 	return out
 }
 
+// Readers are the services a declaration names, sorted, each of which reads a
+// rendered secret, as a file or from its env file. all says a declaration
+// names none: its readers are unknown, so every service counts as one (RFC
+// 0074 decision 20).
+func (s SecretSchema) Readers() (services []string, all bool) {
+	for _, d := range s.Secrets {
+		if len(d.Services) == 0 {
+			all = true
+		}
+		for _, svc := range d.Services {
+			if !slices.Contains(services, svc) {
+				services = append(services, svc)
+			}
+		}
+	}
+	slices.Sort(services)
+	return services, all
+}
+
 // OwnedBy is the schema with every secret given to uid:gid, its declared owner
 // set aside: what a store renders for an engine that reads the host as one user
 // (RFC 0055 decision 17).
