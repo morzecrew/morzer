@@ -1155,7 +1155,9 @@ directories are gone, the installation's payloads that no release left in its
 store names are removed, and so are the program copies no installed service
 runs; a later `apply` copies one again from its release. `images.removed`
 stays empty, and `images.skipped` says why nothing was collected: a directory
-left in the store whose manifest will not load withholds it, as above.
+left in the store whose manifest will not load withholds it, as above. Every
+prune that is not a dry run collects, even one that removes no release, so
+running it again after fixing what `images.skipped` names finishes the job.
 
 **Releases pruned by an older manager left their images behind, and those are
 not reclaimed.** Their manifests went with their directories, so nothing says

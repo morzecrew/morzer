@@ -55,7 +55,7 @@ func TestAPruneHasANativeRuntimeCollectWhatNoKeptReleaseNames(t *testing.T) {
 	res, err = ops.PruneReleases(context.Background(), h.Deps, 1, false)
 	require.NoError(t, err)
 	assert.Empty(t, res.Removed)
-	assert.Len(t, c.kept, 1, "a prune that removes no release collects nothing")
+	assert.Len(t, c.kept, 2, "a prune that removes no release still collects, so one that failed is retried")
 }
 
 // A dry run collects nothing, a release that stays and will not load

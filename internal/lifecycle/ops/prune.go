@@ -215,7 +215,9 @@ func PruneReleases(ctx context.Context, d *Deps, keep int, dryRun bool) (PruneRe
 			}
 			out.Removed = append(out.Removed, e.Version.String())
 		}
-		if !dryRun && len(pruned) > 0 {
+		// Whether or not a release went: a collection that failed or was
+		// withheld before is retried by the next prune.
+		if !dryRun {
 			out.Images.Skipped = collectPayloads(ctx, collector, d.Paths.ReleasesDir())
 		}
 		return out, nil
