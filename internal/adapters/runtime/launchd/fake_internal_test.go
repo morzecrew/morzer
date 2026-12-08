@@ -38,6 +38,10 @@ type fakeLaunchd struct {
 	nextPid int
 	// psGone has ps find none of the pids it is given.
 	psGone bool
+	// dir is the host's directory, by kind, name and attribute, and wrote
+	// each dscl call that changed it.
+	dir   map[string]map[string]map[string]string
+	wrote []string
 }
 
 // fakeTask is what a task's run does: what it writes, how it ends, or that
@@ -63,7 +67,11 @@ type fakeJob struct {
 
 func newFakeLaunchd() *fakeLaunchd {
 	return &fakeLaunchd{jobs: map[string]*fakeJob{}, disabled: map[string]bool{}, refuse: map[string]int{},
-		task: fakeTask{exit: "0"}, plists: map[string]string{}}
+		task: fakeTask{exit: "0"}, plists: map[string]string{},
+		dir: map[string]map[string]map[string]string{
+			users:  {"root": {"UniqueID": "0"}},
+			groups: {"wheel": {"PrimaryGroupID": "0"}, "_spare": {"PrimaryGroupID": "499"}},
+		}}
 }
 
 var _ exec.Runner = (*fakeLaunchd)(nil)
@@ -80,8 +88,11 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if cmd.Argv[0] == psPath {
+	switch cmd.Argv[0] {
+	case psPath:
 		return f.ps(cmd.Argv)
+	case dsclPath:
+		return f.dscl(cmd.Argv)
 	}
 	args := cmd.Argv[1:]
 	if args[0] != "print" && args[0] != "print-disabled" {
@@ -185,6 +196,41 @@ func (f *fakeLaunchd) ps(argv []string) (exec.Result, error) {
 		return f.exit(argv, 1, "")
 	}
 	return exec.Result{Stdout: b.String()}, nil
+}
+
+// dscl answers `dscl . -list|-create|-delete` from dir, as directory
+// services do: -list names each record holding the attribute, with its value.
+func (f *fakeLaunchd) dscl(argv []string) (exec.Result, error) {
+	args := argv[2:]
+	if code, ok := f.refuse["dscl"]; ok {
+		return f.exit(argv, code, "dscl refused")
+	}
+	kind, name, _ := strings.Cut(strings.TrimPrefix(args[1], "/"), "/")
+	records := f.dir[kind]
+	switch args[0] {
+	case "-list":
+		var b strings.Builder
+		for _, n := range slices.Sorted(maps.Keys(records)) {
+			if v, ok := records[n][args[2]]; ok {
+				fmt.Fprintf(&b, "%-24s%s\n", n, v)
+			}
+		}
+		return exec.Result{Stdout: b.String()}, nil
+	case "-create":
+		if records[name] == nil {
+			records[name] = map[string]string{}
+		}
+		if len(args) == 4 {
+			records[name][args[2]] = args[3]
+		}
+	case "-delete":
+		if records[name] == nil {
+			return f.exit(argv, 56, "eDSRecordNotFound")
+		}
+		delete(records, name)
+	}
+	f.wrote = append(f.wrote, strings.Join(args, " "))
+	return exec.Result{}, nil
 }
 
 var plistPath = regexp.MustCompile(`<key>(StandardOutPath|StandardErrorPath)</key>\s*<string>([^<]*)</string>`)

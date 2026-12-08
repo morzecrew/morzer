@@ -1,0 +1,216 @@
+package launchd
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+var _ ports.HostReleaser = (*Runtime)(nil)
+
+// dsclPath is the directory services command line, through which the adapter
+// creates, marks and deletes a service's user and group (decision 19).
+const dsclPath = "/usr/bin/dscl"
+
+// mark is the attribute, on a user's or group's own record, that says the
+// adapter created it: it lists the installations that name the identity,
+// comma-separated, since an installation's name holds no comma
+// (logs/rfc-0074.md, U7's second attempt).
+const mark = "dsAttrTypeNative:dev.morzer.created"
+
+// topID is the id an identity is created with, or the highest below it no
+// user or group holds: below 500 is where macOS keeps its own.
+const topID = 499
+
+const (
+	users  = "Users"
+	groups = "Groups"
+)
+
+// directory is what the host's directory services hold: each user's and
+// group's id, and the installations in the mark of each that carries one.
+type directory struct {
+	ids   map[string]map[string]int
+	marks map[string]map[string][]string
+}
+
+func (r *Runtime) dscl(ctx context.Context, args ...string) (string, error) {
+	res, err := r.runner.Run(ctx, exec.Command{
+		Argv:          append([]string{dsclPath, "."}, args...),
+		Timeout:       30 * time.Second,
+		CaptureOutput: true,
+	})
+	if err != nil {
+		return "", domain.RuntimeError(err, "dscl %s failed", strings.Join(args, " "))
+	}
+	return res.Stdout, nil
+}
+
+// readDirectory lists each kind's ids and marks, a name and a value a line.
+func (r *Runtime) readDirectory(ctx context.Context) (directory, error) {
+	d := directory{ids: map[string]map[string]int{}, marks: map[string]map[string][]string{}}
+	for kind, attr := range map[string]string{users: "UniqueID", groups: "PrimaryGroupID"} {
+		out, err := r.dscl(ctx, "-list", "/"+kind, attr)
+		if err != nil {
+			return directory{}, err
+		}
+		d.ids[kind] = map[string]int{}
+		for _, line := range strings.Split(out, "\n") {
+			if f := strings.Fields(line); len(f) == 2 {
+				if id, err := strconv.Atoi(f[1]); err == nil {
+					d.ids[kind][f[0]] = id
+				}
+			}
+		}
+		if out, err = r.dscl(ctx, "-list", "/"+kind, mark); err != nil {
+			return directory{}, err
+		}
+		d.marks[kind] = map[string][]string{}
+		for _, line := range strings.Split(out, "\n") {
+			if f := strings.Fields(line); len(f) == 2 {
+				d.marks[kind][f[0]] = strings.Split(f[1], ",")
+			}
+		}
+	}
+	return d, nil
+}
+
+// free is the highest id below topID no user or group holds, or 0.
+func (d directory) free() int {
+	used := map[int]bool{}
+	for _, kind := range d.ids {
+		for _, id := range kind {
+			used[id] = true
+		}
+	}
+	for id := topID; id > 0; id-- {
+		if !used[id] {
+			return id
+		}
+	}
+	return 0
+}
+
+// identities gives each service of p the user and group it names (decision
+// 19). One the host has without the mark is the host's own, and left as it
+// is; one with the mark gains product in it. A missing one is created when
+// create, its name beginning with an underscore, and refused otherwise. A
+// service that names no group has, for a user of morzer's, the group of the
+// user's own name. Without create it only refuses, as Validate does.
+func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.Plan, create bool) error {
+	d, err := r.readDirectory(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Services)) {
+		s := p.Services[name]
+		group := s.Group
+		if _, known := d.ids[users][s.User]; group == "" && strings.HasPrefix(s.User, "_") &&
+			(!known || d.marks[users][s.User] != nil) {
+			group = s.User
+		}
+		// The group first, since a user created takes its id.
+		if group != "" {
+			if err := r.identity(ctx, d, product, groups, group, nil, create); err != nil {
+				return err
+			}
+		}
+		attrs := []string{"UserShell", "/usr/bin/false", "NFSHomeDirectory", "/var/empty", "IsHidden", "1"}
+		if gid, ok := d.ids[groups][group]; ok {
+			attrs = append(attrs, "PrimaryGroupID", strconv.Itoa(gid))
+		}
+		if err := r.identity(ctx, d, product, users, s.User, attrs, create); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// identity gives one user or group; attrs are the pairs it is created with
+// beside its id, name and password. A record the mark is on but no id is one
+// a creation left part way, and is finished as ours.
+func (r *Runtime) identity(ctx context.Context, d directory, product, kind, name string, attrs []string, create bool) error {
+	marked, isMarked := d.marks[kind][name]
+	_, known := d.ids[kind][name]
+	switch {
+	case known && !isMarked:
+		return nil
+	case !isMarked && !strings.HasPrefix(name, "_"):
+		return domain.ValidationError(nil, "the service %s %q does not exist on this host", noun(kind), name).
+			WithHint("launchd creates a missing user or group only when its name begins with an underscore; "+
+				"create %s, or name one that does", name)
+	case !create, known && slices.Contains(marked, product):
+		return nil
+	}
+	if !slices.Contains(marked, product) {
+		marked = append(slices.Clone(marked), product)
+	}
+	record := "/" + kind + "/" + name
+	var steps [][]string
+	if !known {
+		steps = append(steps, []string{"-create", record})
+	}
+	// The mark before the rest, so a creation that fails part way leaves
+	// a record this adapter finishes, and removes.
+	steps = append(steps, []string{"-create", record, mark, strings.Join(marked, ",")})
+	id := d.ids[kind][name]
+	if !known {
+		if id = d.free(); id == 0 {
+			return domain.RuntimeError(nil, "no id below 500 is free for the service %s %q", noun(kind), name)
+		}
+		idAttr := "UniqueID"
+		if kind == groups {
+			idAttr = "PrimaryGroupID"
+		}
+		pairs := append([]string{idAttr, strconv.Itoa(id), "RealName", "morzer service " + name, "Password", "*"}, attrs...)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			steps = append(steps, []string{"-create", record, pairs[i], pairs[i+1]})
+		}
+	}
+	for _, args := range steps {
+		if _, err := r.dscl(ctx, args...); err != nil {
+			return err
+		}
+	}
+	d.ids[kind][name], d.marks[kind][name] = id, marked
+	return nil
+}
+
+// noun is "user" or "group".
+func noun(kind string) string { return strings.ToLower(strings.TrimSuffix(kind, "s")) }
+
+// ReleaseHost takes product off the mark of each user and group carrying it,
+// and deletes one whose mark is then empty, users first, since a user's group
+// may be among them (decision 19). An identity without the mark is the
+// host's own and is never changed.
+func (r *Runtime) ReleaseHost(ctx context.Context, product string) error {
+	d, err := r.readDirectory(ctx)
+	if err != nil {
+		return err
+	}
+	for _, kind := range []string{users, groups} {
+		for _, name := range slices.Sorted(maps.Keys(d.marks[kind])) {
+			marked := d.marks[kind][name]
+			left := slices.DeleteFunc(slices.Clone(marked), func(s string) bool { return s == product })
+			if len(left) == len(marked) {
+				continue
+			}
+			args := []string{"-delete", "/" + kind + "/" + name}
+			if len(left) > 0 {
+				args = []string{"-create", "/" + kind + "/" + name, mark, strings.Join(left, ",")}
+			}
+			if _, err := r.dscl(ctx, args...); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

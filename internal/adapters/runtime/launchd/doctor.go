@@ -62,7 +62,7 @@ func (r *Runtime) checkIdentities(ctx context.Context, cfg ports.RuntimeConfig) 
 		}
 	}
 	return fmt.Sprintf("%d service(s) have their user and group", len(p.Services)), problems,
-		"create each user and group the release's services run as"
+		"`morzer apply` creates a missing user or group whose name begins with an underscore; create any other"
 }
 
 func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (string, []string, string) {

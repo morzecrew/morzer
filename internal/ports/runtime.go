@@ -739,6 +739,17 @@ type HostCheck struct {
 	Run      func(ctx context.Context) (passed string, problems []string, remedy string)
 }
 
+// HostReleaser is a runtime that makes something on the host for an
+// installation beyond its services, as launchd creates the users and groups
+// its services run as, and takes it back when the installation is removed
+// (RFC 0074 decision 19).
+//
+// Optional and type-asserted. `installation remove` calls it once the
+// services are down; what another installation still uses stays.
+type HostReleaser interface {
+	ReleaseHost(ctx context.Context, product string) error
+}
+
 // ServiceImager reports the image each service of a resolved configuration
 // runs, whether or not anything is running it.
 //

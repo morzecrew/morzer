@@ -156,13 +156,19 @@ func (r *Runtime) plan(cfg ports.RuntimeConfig) (nativeplan.Plan, error) {
 	return nativeplan.Parse(files, rules)
 }
 
-// Validate checks the service files as a deployment reads them, without
-// touching the host: a program is named, not located, so a payload not yet
-// pulled does not refuse.
-func (r *Runtime) Validate(_ context.Context, cfg ports.RuntimeConfig) (ports.Rendered, error) {
+// Validate checks the service files as a deployment reads them, changing
+// nothing on the host: a program is named, not located, so a payload not yet
+// pulled does not refuse, and a service's user or group is refused only when
+// it is missing and its name is not one the adapter creates (decision 19).
+func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.Rendered, error) {
 	p, err := r.plan(cfg)
 	if err != nil {
 		return ports.Rendered{}, err
+	}
+	if r.runner != nil {
+		if err := r.identities(ctx, cfg.Product, p, false); err != nil {
+			return ports.Rendered{}, err
+		}
 	}
 	named := func(prog nativeplan.Program) (nativeplan.Located, error) {
 		if prog.Image != "" {
@@ -183,10 +189,14 @@ func (r *Runtime) Validate(_ context.Context, cfg ports.RuntimeConfig) (ports.Re
 	}, nil
 }
 
-// Up converges launchd to the plan (§5.4, §5.5).
+// Up gives the services their users and groups, then converges launchd to
+// the plan (§5.4, §5.5).
 func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.UpOptions) error {
 	p, err := r.plan(cfg)
 	if err != nil {
+		return err
+	}
+	if err := r.identities(ctx, cfg.Product, p, true); err != nil {
 		return err
 	}
 	return p.Converge(ctx, r.manager(cfg), r.health, cfg, r.locate(cfg), opts)
