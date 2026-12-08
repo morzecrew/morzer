@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -96,6 +95,8 @@ func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (s
 			problems = append(problems, fmt.Sprintf("service %s has no record of what it runs", service))
 		} else if _, err := os.Stat(program); err != nil {
 			problems = append(problems, fmt.Sprintf("service %s runs %s, which is gone", service, program))
+		} else if who := judged(program); who != "" && !slices.Contains(problems, who) {
+			problems = append(problems, who)
 		}
 	}
 	return "every program the services run is here, and the manager's alone", problems,
@@ -106,38 +107,25 @@ func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (s
 // it counts the rest.
 const shownUnder = 10
 
-// replaceable is why another user could replace path or what is under it:
-// it, a directory above it or anything below it owned by neither root nor
-// the manager, or writable by group or others without the sticky bit. A
-// symbolic link is not followed; what it names is checked where it is.
+// replaceable is why another user could replace path or what is under it,
+// each entry judged by atomicfs.ReplaceableByOthers, which reads a Mac's ACLs
+// as well as owners and modes: path and every directory above it, then, when
+// those are sound, each entry below it. A link below it is not followed: what
+// a service runs is judged through its links by checkPrograms.
 func replaceable(path string) []string {
-	var out []string
-	euid := os.Geteuid()
-	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
-		info, err := os.Lstat(dir)
-		if err != nil {
-			return append(out, fmt.Sprintf("cannot read %s: %v", dir, err))
-		}
-		out = append(out, exposure(dir, info, euid)...)
-		if dir == filepath.Dir(dir) {
-			break
-		}
+	if who := judged(path); who != "" {
+		return []string{who}
 	}
 	var under []string
 	err := filepath.WalkDir(path, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
+		switch {
+		case err != nil:
 			under = append(under, fmt.Sprintf("cannot read %s: %v", p, err))
-			return nil
+		case p != filepath.Clean(path) && e.Type()&fs.ModeSymlink == 0:
+			if who := judged(p); who != "" {
+				under = append(under, who)
+			}
 		}
-		if p == filepath.Clean(path) || e.Type()&fs.ModeSymlink != 0 {
-			return nil
-		}
-		info, err := e.Info()
-		if err != nil {
-			under = append(under, fmt.Sprintf("cannot read %s: %v", p, err))
-			return nil
-		}
-		under = append(under, exposure(p, info, euid)...)
 		return nil
 	})
 	if err != nil {
@@ -146,30 +134,16 @@ func replaceable(path string) []string {
 	if len(under) > shownUnder {
 		under = append(under[:shownUnder], fmt.Sprintf("and %d more under %s", len(under)-shownUnder, path))
 	}
-	return append(out, under...)
+	return under
 }
 
-// exposure is why another user could replace path, from its info.
-func exposure(path string, info fs.FileInfo, euid int) []string {
-	var out []string
-	if uid, _ := atomicfs.Owner(info); uid != 0 && uid != euid {
-		out = append(out, fmt.Sprintf("%s is owned by uid %d", path, uid))
+// judged is why another user could replace path, or "".
+func judged(path string) string {
+	who, err := atomicfs.ReplaceableByOthers(path, os.Geteuid())
+	if err != nil {
+		return fmt.Sprintf("cannot read %s: %s", path, domain.AsError(err).Message)
 	}
-	if info.Mode().Perm()&0o022 != 0 && info.Mode()&os.ModeSticky == 0 {
-		out = append(out, fmt.Sprintf("%s is writable by %s", path, writers(info.Mode())))
-	}
-	return out
-}
-
-func writers(mode os.FileMode) string {
-	var who []string
-	if mode&0o020 != 0 {
-		who = append(who, "its group")
-	}
-	if mode&0o002 != 0 {
-		who = append(who, "every user")
-	}
-	return strings.Join(who, " and ")
+	return who
 }
 
 func (r *Runtime) checkHeld(ctx context.Context, cfg ports.RuntimeConfig, stopped bool) (string, []string, string) {

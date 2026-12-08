@@ -54,7 +54,7 @@ func TestDoctorChecksWhatTheServicesRun(t *testing.T) {
 
 	require.NoError(t, os.Chmod(programsDir(h.paths), 0o777))
 	_, problems = h.check(t, "launchd.programs", false)
-	assert.Equal(t, []string{programsDir(h.paths) + " is writable by its group and every user"}, problems)
+	assert.Equal(t, []string{programsDir(h.paths) + " is writable by every user"}, problems)
 	require.NoError(t, os.Chmod(programsDir(h.paths), 0o755))
 
 	program := h.job("app").path // the plist, which names the copy
@@ -81,7 +81,7 @@ func TestDoctorLooksUnderTheDirectories(t *testing.T) {
 	require.NotEmpty(t, copies)
 	require.NoError(t, os.Chmod(copies[0], 0o777))
 	_, problems := h.check(t, "launchd.programs", false)
-	assert.Equal(t, []string{copies[0] + " is writable by its group and every user"}, problems)
+	assert.Equal(t, []string{copies[0] + " is writable by every user"}, problems, "named once, by the walk and as a program")
 	require.NoError(t, os.Chmod(copies[0], 0o755))
 
 	require.NoError(t, os.Remove(h.r.manager(h.cfg).recordPath("app")))
@@ -95,7 +95,9 @@ func TestReplaceableAcceptsAStickyDirectory(t *testing.T) {
 	require.NoError(t, os.Chmod(dir, 0o777|os.ModeSticky))
 	assert.Empty(t, replaceable(dir))
 	require.NoError(t, os.Chmod(dir, 0o775))
-	assert.Equal(t, []string{dir + " is writable by its group"}, replaceable(dir))
+	got := replaceable(dir)
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0], dir+" is writable by group ")
 }
 
 // A label the operator disabled warns, unless `morzer stop` holds the
