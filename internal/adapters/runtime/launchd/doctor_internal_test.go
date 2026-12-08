@@ -71,6 +71,17 @@ func TestDoctorChecksWhatTheServicesRun(t *testing.T) {
 	assert.Contains(t, problems, "image xray has no payload for darwin/arm64 here")
 }
 
+// A store directory that cannot be read is a problem, not a pass: what is in
+// it went unchecked.
+func TestDoctorReportsAStoreItCannotRead(t *testing.T) {
+	h := newHost(t)
+	require.NoError(t, os.MkdirAll(filepath.Dir(programsDir(h.paths)), 0o755))
+	require.NoError(t, os.Symlink(filepath.Base(programsDir(h.paths)), programsDir(h.paths)))
+	_, problems := h.check(t, "launchd.programs", false)
+	require.Len(t, problems, 1)
+	assert.Contains(t, problems[0], "cannot check "+programsDir(h.paths))
+}
+
 // What is under the directories counts too: a copy another user could
 // write, and a service whose record no longer says what it runs.
 func TestDoctorLooksUnderTheDirectories(t *testing.T) {

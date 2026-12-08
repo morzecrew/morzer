@@ -2,6 +2,7 @@ package launchd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -73,8 +74,12 @@ func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (s
 	paths := r.installation(cfg)
 	var problems []string
 	for _, dir := range []string{imagesDir(paths), programsDir(paths)} {
-		if _, err := os.Stat(dir); err == nil {
+		_, err := os.Stat(dir)
+		switch {
+		case err == nil:
 			problems = append(problems, replaceable(dir)...)
+		case !errors.Is(err, fs.ErrNotExist):
+			problems = append(problems, fmt.Sprintf("cannot check %s: %v", dir, err))
 		}
 	}
 	store := nativepayload.New(imagesDir(paths))
