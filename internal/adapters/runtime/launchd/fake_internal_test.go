@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -20,7 +21,9 @@ import (
 // bootstrap loads a plist, runs it when it says RunAtLoad or KeepAlive, and
 // refuses one already loaded with 5; a bootout returns at once and the label
 // stays printable for lingers more prints, as a process does until it exits;
-// a label launchd does not have prints and boots out with 113.
+// a label launchd does not have prints and boots out with 113. A job whose
+// label ends `.run` is a task: a kickstart runs it at once, writing task's
+// streams to the files its plist names and ending with its exit.
 type fakeLaunchd struct {
 	mu       sync.Mutex
 	jobs     map[string]*fakeJob
@@ -29,16 +32,32 @@ type fakeLaunchd struct {
 	lingers  int
 	// refuse makes a subcommand exit with the code it maps to.
 	refuse map[string]int
+	task   fakeTask
+	// plists is each plist as it was bootstrapped, by label.
+	plists map[string]string
+}
+
+// fakeTask is what a task's run does: what it writes, how it ends, or that
+// launchd cannot spawn it, or that it never ends.
+type fakeTask struct {
+	stdout, stderr string
+	exit           string
+	spawnFails     bool
+	hangs          bool
 }
 
 type fakeJob struct {
-	path    string
-	running bool
-	leaving int // prints left before it is gone; -1 while not booting out
+	path     string
+	running  bool
+	leaving  int // prints left before it is gone; -1 while not booting out
+	runs     int
+	jobState string
+	lastExit string
 }
 
 func newFakeLaunchd() *fakeLaunchd {
-	return &fakeLaunchd{jobs: map[string]*fakeJob{}, disabled: map[string]bool{}, refuse: map[string]int{}}
+	return &fakeLaunchd{jobs: map[string]*fakeJob{}, disabled: map[string]bool{}, refuse: map[string]int{},
+		task: fakeTask{exit: "0"}, plists: map[string]string{}}
 }
 
 var _ exec.Runner = (*fakeLaunchd)(nil)
@@ -76,7 +95,8 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 			return f.exit(cmd.Argv, 2, err.Error())
 		}
 		runs := strings.Contains(string(data), "<key>RunAtLoad</key>") || strings.Contains(string(data), "<key>KeepAlive</key>")
-		f.jobs[label] = &fakeJob{path: target, running: runs, leaving: -1}
+		f.jobs[label] = &fakeJob{path: target, running: runs, leaving: -1, jobState: "uninitialized"}
+		f.plists[label] = string(data)
 	case "bootout":
 		if job == nil {
 			return f.exit(cmd.Argv, 113, "Boot-out failed: 113: Could not find service")
@@ -95,7 +115,12 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 		} else if job.leaving > 0 {
 			job.leaving--
 		}
-		return exec.Result{Stdout: fmt.Sprintf("system/%s = {\n\tpath = %s\n\tstate = %s\n}\n", label, job.path, state)}, nil
+		out := fmt.Sprintf("system/%s = {\n\tpath = %s\n\tstate = %s\n\truns = %d\n\tjob state = %s\n",
+			label, job.path, state, job.runs, job.jobState)
+		if job.lastExit != "" {
+			out += "\tlast exit code = " + job.lastExit + "\n"
+		}
+		return exec.Result{Stdout: out + "}\n"}, nil
 	case "print-disabled":
 		var b strings.Builder
 		b.WriteString("disabled services = {\n")
@@ -117,8 +142,35 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 			return f.exit(cmd.Argv, 113, "Could not find service")
 		}
 		job.running = true
+		if strings.HasSuffix(label, ".run") && args[1] != "-k" {
+			f.runTask(label, job)
+		}
 	}
 	return exec.Result{}, nil
+}
+
+var plistPath = regexp.MustCompile(`<key>(StandardOutPath|StandardErrorPath)</key>\s*<string>([^<]*)</string>`)
+
+func (f *fakeLaunchd) runTask(label string, job *fakeJob) {
+	switch {
+	case f.task.spawnFails:
+		job.running, job.jobState, job.lastExit = false, "spawn failed", "78: EX_CONFIG"
+		return
+	case f.task.hangs:
+		job.runs, job.jobState = job.runs+1, "running"
+		return
+	}
+	for _, m := range plistPath.FindAllStringSubmatch(f.plists[label], -1) {
+		body := f.task.stdout
+		if m[1] == "StandardErrorPath" {
+			body = f.task.stderr
+		}
+		if fh, err := os.OpenFile(m[2], os.O_WRONLY|os.O_APPEND, 0); err == nil {
+			_, _ = fh.WriteString(body)
+			_ = fh.Close()
+		}
+	}
+	job.running, job.runs, job.jobState, job.lastExit = false, job.runs+1, "exited", f.task.exit
 }
 
 func (f *fakeLaunchd) took() []string {

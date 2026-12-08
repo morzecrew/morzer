@@ -31,7 +31,7 @@ func startsAtLoad(def nativeplan.Definition) bool {
 // render is a service's plist (§5.5). It holds no secret value: an `env`
 // secret is refused under launchd, since a plist is readable by every local
 // user (decision 15).
-func render(label, log string, def nativeplan.Definition) ([]byte, error) {
+func render(label, stdout, stderr string, def nativeplan.Definition) ([]byte, error) {
 	for _, s := range append(append([]string{def.Program, def.WorkingDir, def.User, def.Group}, def.Args...),
 		slices.Concat(slices.Collect(maps.Keys(def.Environment)), slices.Collect(maps.Values(def.Environment)))...) {
 		if !plistText(s) {
@@ -102,9 +102,9 @@ func render(label, log string, def nativeplan.Definition) ([]byte, error) {
 		fmt.Fprintf(&b, "\t<integer>%d</integer>\n", int64((def.StopTimeout+time.Second-1)/time.Second))
 	}
 	key("\t", "StandardOutPath")
-	str("\t", log)
+	str("\t", stdout)
 	key("\t", "StandardErrorPath")
-	str("\t", log)
+	str("\t", stderr)
 	b.WriteString("</dict>\n</plist>\n")
 	return b.Bytes(), nil
 }

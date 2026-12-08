@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -163,11 +164,12 @@ func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error)
 // between the two directories keeps running: launchd addresses a loaded job
 // by its label (logs/rfc-0074.md, decision 28's entries).
 func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
-	data, err := render(m.label(def.Service), m.logPath(def.Service), def)
+	log := m.logPath(def.Service)
+	data, err := render(m.label(def.Service), log, log, def)
 	if err != nil {
 		return err
 	}
-	if err := m.logFile(ctx, def); err != nil {
+	if err := m.logFile(ctx, def, filepath.Base(log), false); err != nil {
 		return err
 	}
 	to, other := m.ownPlist(def.Service), m.bootPlist(def.Service)
@@ -186,10 +188,11 @@ func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 	return m.write(def.Service, r)
 }
 
-// logFile creates the service's log file, or keeps the one there, as its
-// user's and group's at 0600: launchd opens it as the service's user, so one
-// it cannot open would keep the service from starting (U13).
-func (m *manager) logFile(ctx context.Context, def nativeplan.Definition) error {
+// logFile creates the log file name under the log directory, or keeps the
+// one there, emptied when fresh, as the service's user's and group's at 0600:
+// launchd opens it as the service's user, so one it cannot open would keep
+// the service from starting (U13).
+func (m *manager) logFile(ctx context.Context, def nativeplan.Definition, name string, fresh bool) error {
 	uid, gid, err := m.ids(ctx, def.User, def.Group)
 	if err != nil {
 		return err
@@ -202,17 +205,21 @@ func (m *manager) logFile(ctx context.Context, def nativeplan.Definition) error 
 		return domain.Internal(err, "cannot open %s", m.logDir)
 	}
 	defer func() { _ = root.Close() }()
-	name := m.label(def.Service) + ".log"
-	f, err := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	path := filepath.Join(m.logDir, name)
+	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	if fresh {
+		flags = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	}
+	f, err := root.OpenFile(name, flags, 0o600)
 	if err != nil {
-		return domain.Internal(err, "cannot create %s", m.logPath(def.Service))
+		return domain.Internal(err, "cannot create %s", path)
 	}
 	defer func() { _ = f.Close() }()
 	if err := f.Chown(uid, gid); err != nil {
-		return domain.Internal(err, "cannot give %s to %d:%d", m.logPath(def.Service), uid, gid)
+		return domain.Internal(err, "cannot give %s to %d:%d", path, uid, gid)
 	}
 	if err := f.Chmod(0o600); err != nil {
-		return domain.Internal(err, "cannot set %s to 0600", m.logPath(def.Service))
+		return domain.Internal(err, "cannot set %s to 0600", path)
 	}
 	return nil
 }
@@ -253,7 +260,13 @@ func (m *manager) load(ctx context.Context, service string) error {
 // no longer does: bootout returns at once, and a bootstrap while the process
 // is still exiting fails (logs/rfc-0074.md, the third spike).
 func (m *manager) unload(ctx context.Context, service string, r record) error {
-	label := m.label(service)
+	return m.bootout(ctx, m.label(service), "service "+strconv.Quote(service), r.StopTimeout)
+}
+
+// bootout boots label out, if launchd has it, and waits until launchd no
+// longer does, for at most timeout, or exitTimeOut when it is not above zero,
+// and the grace after it.
+func (m *manager) bootout(ctx context.Context, label, what string, timeout time.Duration) error {
 	if _, loaded, err := m.ctl.Print(ctx, label); err != nil || !loaded {
 		return err
 	}
@@ -264,7 +277,7 @@ func (m *manager) unload(ctx context.Context, service string, r record) error {
 		}
 		return nil
 	}
-	budget := r.StopTimeout
+	budget := timeout
 	if budget <= 0 {
 		budget = exitTimeOut
 	}
@@ -284,7 +297,7 @@ func (m *manager) unload(ctx context.Context, service string, r record) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return domain.RuntimeError(nil, "service %q did not stop within %s of its bootout", service, budget)
+			return domain.RuntimeError(nil, "%s did not stop within %s of its bootout", what, budget)
 		case <-time.After(m.poll):
 		}
 	}

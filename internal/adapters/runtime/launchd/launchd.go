@@ -55,6 +55,7 @@ type Runtime struct {
 	runner exec.Runner
 	paths  domain.Paths
 	health ports.HealthWaiter
+	redact []string
 
 	// ids is the uid and gid of a service's user and group.
 	ids func(ctx context.Context, user, group string) (uid, gid int, err error)
@@ -76,6 +77,10 @@ type Option func(*Runtime)
 func WithHost(runner exec.Runner, paths domain.Paths, health ports.HealthWaiter) Option {
 	return func(r *Runtime) { r.runner, r.paths, r.health = runner, paths, health }
 }
+
+// WithRedaction scrubs values from what a task's run wrote, as the runner
+// scrubs what it captures.
+func WithRedaction(values []string) Option { return func(r *Runtime) { r.redact = values } }
 
 // WithDaemonDir puts the plists launchd loads at boot under dir.
 func WithDaemonDir(dir string) Option { return func(r *Runtime) { r.daemonDir = dir } }
@@ -312,10 +317,6 @@ func (r *Runtime) Restart(ctx context.Context, cfg ports.RuntimeConfig, services
 		}
 	}
 	return nil
-}
-
-func (r *Runtime) RunOneShot(context.Context, ports.RuntimeConfig, string, ports.RunOptions) (ports.ExitResult, error) {
-	return ports.ExitResult{}, domain.RuntimeError(domain.ErrUnsupported, "launchd cannot run a task yet")
 }
 
 func (r *Runtime) Exec(context.Context, ports.RuntimeConfig, string, []string) (ports.ExitResult, error) {

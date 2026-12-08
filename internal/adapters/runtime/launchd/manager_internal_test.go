@@ -239,7 +239,7 @@ func TestTheLogFileIsTheServicesBeforeItLoads(t *testing.T) {
 }
 
 func TestThePlistSaysWhatTheServiceRunsAs(t *testing.T) {
-	data, err := render("dev.morzer.demo.xray", "/var/logs/x.log", xray)
+	data, err := render("dev.morzer.demo.xray", "/var/logs/x.log", "/var/logs/x.log", xray)
 	require.NoError(t, err)
 	plist := string(data)
 	for _, want := range []string{
@@ -259,11 +259,11 @@ func TestThePlistSaysWhatTheServiceRunsAs(t *testing.T) {
 		assert.NotContains(t, plist, absent)
 	}
 
-	data, err = render("dev.morzer.demo.killswitch", "/l", killswitch)
+	data, err = render("dev.morzer.demo.killswitch", "/l", "/l", killswitch)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "<key>RunAtLoad</key>\n\t<true/>")
 	assert.Contains(t, string(data), "<key>KeepAlive</key>\n\t<true/>")
-	data, err = render("dev.morzer.demo.migrate", "/l", migrate)
+	data, err = render("dev.morzer.demo.migrate", "/l", "/l", migrate)
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), "KeepAlive")
 	assert.NotContains(t, string(data), "ThrottleInterval")
@@ -274,13 +274,13 @@ func TestAPlistRefusesWhatXMLCannotCarry(t *testing.T) {
 	for _, bad := range []string{"a\x01b", "a\xffb", "\x1b[0m"} {
 		def := xray
 		def.Environment = map[string]string{"K": bad}
-		_, err := render("l", "/l", def)
+		_, err := render("l", "/l", "/l", def)
 		require.Error(t, err, "%q", bad)
 		assert.ErrorIs(t, err, domain.ErrValidation)
 	}
 	def := xray
 	def.Args = []string{"tab\there", "line\nbreak", "ünïcode"}
-	_, err := render("l", "/l", def)
+	_, err := render("l", "/l", "/l", def)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(Label("demo", "xray"), labelPrefix))
 }

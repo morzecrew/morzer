@@ -1,0 +1,105 @@
+package launchd
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// A task runs as a job of its own, with the caller's argv and environment,
+// never kept alive though the service restarts, and leaves nothing behind.
+func TestRunOneShotRunsAJobOfItsOwn(t *testing.T) {
+	h := newHost(t)
+	h.r.redact = []string{"s3cret"}
+	h.f.task = fakeTask{stdout: "one\ntwo s3cret\n", stderr: "warn\n", exit: "3"}
+
+	res, err := h.r.RunOneShot(ctx, h.cfg, "killswitch", ports.RunOptions{
+		Argv: []string{"--once"}, Env: map[string]string{"MODE": "task"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 3, res.ExitCode)
+	assert.Equal(t, "one\ntwo [redacted]", res.Stdout)
+	assert.Equal(t, "warn", res.Stderr)
+	assert.Equal(t, "one\ntwo [redacted]\nwarn", res.Output, "stdout's last lines, then stderr's")
+	assert.False(t, res.Truncated)
+
+	label := "dev.morzer.demo.killswitch.run"
+	assert.Equal(t, []string{
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", label+".plist"),
+		"kickstart system/" + label,
+		"bootout system/" + label,
+	}, h.f.took())
+	plist := h.f.plists[label]
+	assert.Contains(t, plist, "<string>--once</string>")
+	assert.Contains(t, plist, "<key>MODE</key>\n\t\t<string>task</string>")
+	assert.NotContains(t, plist, "KeepAlive", "a run of a service that restarts would never end")
+	assert.NotContains(t, plist, "RunAtLoad")
+
+	left, err := filepath.Glob(filepath.Join(h.paths.VarDir, "*", label+"*"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "the run's plist and streams are removed")
+	installed, err := h.r.manager(h.cfg).Installed(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, installed, "a run is not a service of the installation")
+}
+
+// A program launchd cannot start is refused, not reported as a failed run.
+func TestRunOneShotRefusesWhatLaunchdCannotStart(t *testing.T) {
+	h := newHost(t)
+	h.f.task = fakeTask{spawnFails: true}
+	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "launchd could not start the one-shot app: last exit code = 78: EX_CONFIG")
+}
+
+// A run that outlasts its timeout is booted out; a cancelled one says so.
+func TestRunOneShotIsBoundedAndCancellable(t *testing.T) {
+	h := newHost(t)
+	h.f.task = fakeTask{hangs: true}
+	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{Timeout: 20 * time.Millisecond})
+	require.ErrorContains(t, err, "the one-shot app did not finish within 20ms")
+	assert.Contains(t, h.f.took(), "bootout system/dev.morzer.demo.app.run")
+
+	cancelled, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	_, err = h.r.RunOneShot(cancelled, h.cfg, "app", ports.RunOptions{})
+	require.ErrorIs(t, err, domain.ErrInterrupted)
+	assert.Contains(t, h.f.took(), "bootout system/dev.morzer.demo.app.run", "a cancelled run is unloaded")
+}
+
+// What the port refuses: a service the release does not define, and input
+// files nothing can put into a program's view.
+func TestRunOneShotRefusals(t *testing.T) {
+	h := newHost(t)
+	_, err := h.r.RunOneShot(ctx, h.cfg, "nope", ports.RunOptions{})
+	require.ErrorContains(t, err, `no service "nope"`)
+	_, err = h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{Mounts: []ports.Mount{{Source: "/a", Target: "/b"}}})
+	require.ErrorIs(t, err, domain.ErrUnsupported)
+	assert.Empty(t, h.f.took())
+}
+
+// A stream is read in bounded memory: its head up to the runner's bound, and
+// each of its last lines up to lineLimit.
+func TestReadStreamIsBounded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "out")
+	long := strings.Repeat("x", 3*lineLimit)
+	require.NoError(t, os.WriteFile(path, []byte("a\n\n"+long+"\nlast"), 0o600))
+	text, tail, cut := readStream(path)
+	assert.False(t, cut)
+	assert.Equal(t, "a\n\n"+long+"\nlast", text)
+	assert.Equal(t, []string{"a", long[:lineLimit], "last"}, tail)
+
+	text, tail, cut = readStream(filepath.Join(t.TempDir(), "missing"))
+	assert.Empty(t, text)
+	assert.Empty(t, tail)
+	assert.False(t, cut)
+}
