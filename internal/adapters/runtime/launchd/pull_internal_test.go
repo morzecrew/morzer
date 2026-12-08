@@ -15,6 +15,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload/payloadtest"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 var darwinArm = ocispec.Platform{OS: "darwin", Architecture: "arm64"}
@@ -86,4 +87,26 @@ func TestIngestUnpacksWhatALaunchdServiceRuns(t *testing.T) {
 
 	rel.Manifest.Runtimes = domain.Runtimes{}
 	require.NoError(t, h.r.ingest(ctx, rel, []string{ref}), "a release launchd does not run asks nothing")
+}
+
+// A program its payload does not hold is refused before any plist is written,
+// naming the path, rather than loaded for launchd to fail to spawn.
+func TestAProgramItsPayloadLacksIsRefused(t *testing.T) {
+	h := newHost(t)
+	h.r.platform = darwinArm
+	layout := t.TempDir()
+	ref := payloadtest.Layout(t, layout, "registry.example/xray", darwinArm,
+		map[string]string{"usr/local/bin/other": "other-1"})
+	h.r.source = func(ctx context.Context, _ domain.ImageSpec, _ string) (oras.ReadOnlyTarget, error) {
+		return oci.NewFromFS(ctx, os.DirFS(layout))
+	}
+	require.NoError(t, os.WriteFile(h.cfg.Files[0], []byte(xrayService), 0o644))
+	h.cfg.Images = map[string]string{"xray": ref}
+	require.NoError(t, h.r.Pull(ctx, h.cfg, []string{ref}))
+
+	err := h.r.Up(ctx, h.cfg, ports.UpOptions{})
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.Contains(t, err.Error(), "usr/local/bin/xray")
+	assert.Empty(t, h.f.took())
+	assert.NoFileExists(t, filepath.Join(h.r.daemonDir, Label("demo", "xray")+".plist"))
 }

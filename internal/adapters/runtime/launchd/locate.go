@@ -1,6 +1,7 @@
 package launchd
 
 import (
+	"os"
 	"path/filepath"
 
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
@@ -52,8 +53,14 @@ func (r *Runtime) locator(cfg ports.RuntimeConfig, program func(dir, src string)
 				"image %q has no payload for %s/%s on this host", prog.Image, r.platform.OS, r.platform.Architecture).
 				WithHint("`morzer apply` pulls it, or loads it out of the bundle")
 		}
-		return nativeplan.Located{
-			Path: filepath.Join(payload.Root, prog.Path), Dir: payload.Root, Digest: payload.Digest,
-		}, nil
+		// Checked here, as a release file is where it is read: a plist
+		// naming a program that is not there loads and never spawns.
+		at := filepath.Join(payload.Root, prog.Path)
+		if info, err := os.Stat(at); err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+			return nativeplan.Located{}, domain.ValidationError(err,
+				"image %q holds no program it can run at %s", prog.Image, prog.Path).
+				WithHint("program.path names a file inside the image, relative to its root")
+		}
+		return nativeplan.Located{Path: at, Dir: payload.Root, Digest: payload.Digest}, nil
 	}
 }
