@@ -2,6 +2,7 @@ package launchd
 
 import (
 	"context"
+	"errors"
 	"os/user"
 	"strconv"
 
@@ -13,15 +14,21 @@ import (
 // answer: on a Mac, os/user asks libSystem, which reads them, with no cgo.
 func lookupIDs(_ context.Context, name, group string) (uid, gid int, err error) {
 	u, err := user.Lookup(name)
-	if err != nil {
+	if errors.As(err, new(user.UnknownUserError)) {
 		return -1, -1, domain.ValidationError(err, "the service user %q does not exist on this host", name).
 			WithHint("launchd runs each service as the user its file names")
+	}
+	if err != nil {
+		return -1, -1, domain.RuntimeError(err, "cannot look up the service user %q", name)
 	}
 	gidText := u.Gid
 	if group != "" {
 		g, err := user.LookupGroup(group)
-		if err != nil {
+		if errors.As(err, new(user.UnknownGroupError)) {
 			return -1, -1, domain.ValidationError(err, "the service group %q does not exist on this host", group)
+		}
+		if err != nil {
+			return -1, -1, domain.RuntimeError(err, "cannot look up the service group %q", group)
 		}
 		gidText = g.Gid
 	}
