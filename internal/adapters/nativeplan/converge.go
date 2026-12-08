@@ -43,7 +43,8 @@ type Manager interface {
 // In start order, each service in scope is written and started when the
 // manager has none, written and restarted when its digest differs, restarted
 // when ForceRecreate names it, started when it is not running, and otherwise
-// left alone. A restart does not cascade: a dependant whose own definition is
+// left alone, rewritten without a restart when only its depends_on changed so
+// that the order it is removed in stays current. A restart does not cascade: a dependant whose own definition is
 // unchanged keeps running while its dependency is replaced. Each service it
 // starts is waited for, its health checks passing, before the next, and a
 // service is started only once each service it depends on is ready, one left
@@ -102,6 +103,13 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		def, now := defs[name], have[name]
 		_, known := have[name]
 		forced := opts.ForceRecreate && (len(opts.Services) == 0 || slices.Contains(opts.Services, name))
+		// A change of order alone is recorded with no restart, so a later
+		// removal goes in the order the services have (§5.4).
+		if known && now.Digest == def.Digest && !sameSet(now.DependsOn, def.DependsOn) {
+			if err := m.Write(ctx, def); err != nil {
+				return err
+			}
+		}
 		var steps []func() error
 		switch {
 		case !known:
@@ -185,6 +193,11 @@ func removalOrder(dropped map[string]Installed) []string {
 		order = append(order, free...)
 	}
 	return order
+}
+
+// sameSet reports whether a and b hold the same names, in any order.
+func sameSet(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
 // bring restarts a running service and starts a stopped one.
