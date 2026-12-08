@@ -294,9 +294,9 @@ func (r *Runtime) Start(ctx context.Context, cfg ports.RuntimeConfig, services [
 	if err != nil {
 		return err
 	}
-	slices.Reverse(names)
-	if len(services) > 0 {
-		names = slices.Clone(services)
+	// Named, in the order given; otherwise dependencies first.
+	if len(services) == 0 {
+		slices.Reverse(names)
 	}
 	for _, name := range names {
 		if err := m.ctl.Enable(ctx, m.label(name)); err != nil {
@@ -317,9 +317,9 @@ func (r *Runtime) Restart(ctx context.Context, cfg ports.RuntimeConfig, services
 	if err != nil {
 		return err
 	}
-	slices.Reverse(names)
-	if len(services) > 0 {
-		names = slices.Clone(services)
+	// Named, in the order given; otherwise dependencies first.
+	if len(services) == 0 {
+		slices.Reverse(names)
 	}
 	for _, name := range names {
 		if err := m.ctl.Kickstart(ctx, m.label(name), true); err != nil {

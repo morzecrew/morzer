@@ -233,3 +233,25 @@ func TestStartCreatesALogMovedAside(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
+
+// Services a caller names are started and restarted in the order given, and
+// the caller's slice is left as it was.
+func TestNamedServicesKeepTheirOrder(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	named := []string{"killswitch", "app"}
+	require.NoError(t, h.r.Start(ctx, h.cfg, named))
+	assert.Equal(t, []string{"killswitch", "app"}, named)
+	var enabled []string
+	for _, call := range h.f.took() {
+		if l, ok := strings.CutPrefix(call, "enable system/dev.morzer.demo."); ok {
+			enabled = append(enabled, l)
+		}
+	}
+	assert.Equal(t, named, enabled)
+	require.NoError(t, h.r.Restart(ctx, h.cfg, named))
+	assert.Equal(t, []string{"kickstart -k system/dev.morzer.demo.killswitch", "kickstart -k system/dev.morzer.demo.app"},
+		h.f.took())
+}
