@@ -246,7 +246,7 @@ func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
 
 	assert.Equal(t, []string{"start killswitch", "write xray", "restart xray", "wait xray.health[0]"},
 		converge(t, p, m, newLocator(), ports.UpOptions{}), "an orphan is left without RemoveOrphans")
-	assert.Equal(t, []string{"remove guard"},
+	assert.Equal(t, []string{"wait xray.health[0]", "remove guard"},
 		converge(t, p, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 
@@ -283,9 +283,28 @@ const renamedGuard = `services:
 
 func TestARenamedGuardIsRemovedLast(t *testing.T) {
 	_, m := installed(t)
-	assert.Equal(t, []string{"write guard", "start guard", "write xray", "remove killswitch"},
+	assert.Equal(t, []string{"write guard", "start guard", "write xray", "wait xray.health[0]", "remove killswitch"},
 		converge(t, mustParse(t, renamedGuard), m, newLocator(), ports.UpOptions{RemoveOrphans: true}),
 		"the proxy's record names its new guard, and it is not restarted")
+}
+
+// What a release dropped is removed only once every service it declares
+// passes its checks, so a renamed guard an earlier Up left running, its
+// checks failing, does not take the old one down (§5.4).
+func TestADroppedGuardOutlivesAFailingReplacement(t *testing.T) {
+	_, m := installed(t)
+	p := mustParse(t, strings.Replace(renamedGuard, "  xray:",
+		"    health:\n      - type: tcp\n        address: 127.0.0.1:9\n  xray:", 1))
+	failing := waiter{m: m, fail: "guard.health[0]"}
+	opts := ports.UpOptions{RemoveOrphans: true}
+	require.Error(t, p.Converge(context.Background(), m, failing, cfg, newLocator().locate, opts))
+
+	m.calls = nil
+	require.Error(t, p.Converge(context.Background(), m, failing, cfg, newLocator().locate, opts))
+	assert.Equal(t, []string{"write xray", "wait guard.health[0]"}, m.calls, "the old guard stays")
+
+	assert.Equal(t, []string{"wait guard.health[0]", "wait xray.health[0]", "remove killswitch"},
+		converge(t, p, m, newLocator(), opts))
 }
 
 // §5.4 stops services in reverse: what a release drops is removed dependants
@@ -335,7 +354,7 @@ func TestAnUpOfSomeServicesRemovesNothing(t *testing.T) {
 	renamed := mustParse(t, renamedGuard)
 	assert.Equal(t, []string{"write guard", "start guard"},
 		converge(t, renamed, m, newLocator(), ports.UpOptions{RemoveOrphans: true, Services: []string{"guard"}}))
-	assert.Equal(t, []string{"write xray", "remove killswitch"},
+	assert.Equal(t, []string{"write xray", "wait xray.health[0]", "remove killswitch"},
 		converge(t, renamed, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 

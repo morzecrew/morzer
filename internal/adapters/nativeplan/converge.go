@@ -56,8 +56,9 @@ type Manager interface {
 // service is started only once each service it depends on is ready, one left
 // alone included, so a dependant never starts beside a dependency whose checks
 // fail (logs/rfc-0074.md, review of #638). Services the plan does not start
-// are removed last, once the rest are up, so a renamed guard leaves no gap
-// (logs/rfc-0074.md, converge), and only by an Up of the whole plan.
+// are removed last, once the rest pass their checks, so a renamed guard
+// leaves no gap (logs/rfc-0074.md, converge), and only by an Up of the whole
+// plan.
 //
 // Nothing is called before the refusals: an `env` secret the adapter cannot
 // deliver, and a definition that does not resolve.
@@ -159,6 +160,18 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	for name, i := range have {
 		if _, declared := p.Services[name]; !declared {
 			dropped[name] = i
+		}
+	}
+	// A replacement an earlier Up left running may still fail its checks, so
+	// nothing goes until every declared service has passed them in this Up
+	// (logs/rfc-0074.md, review of #638).
+	if len(dropped) > 0 {
+		for _, name := range p.start {
+			if !ready[name] {
+				if err := p.wait(waitCtx, health, defs[name]); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	for _, name := range removalOrder(dropped) {
