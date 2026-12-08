@@ -24,7 +24,7 @@ func TestOnAMacNoEngineCommandRunsUnsettled(t *testing.T) {
 	if settle == nil || beforeHook == nil {
 		t.Fatal("no engine was wired")
 	}
-	if err := beforeHook(context.Background()); err == nil || !strings.Contains(err.Error(), "which `init` creates") {
+	if err := beforeHook(context.Background(), true); err == nil || !strings.Contains(err.Error(), "which `init` creates") {
 		t.Errorf("a hook would run with no CLI settled: %v", err)
 	}
 	_, err := runner.Run(context.Background(), exec.Command{Argv: []string{"docker", "version"}})

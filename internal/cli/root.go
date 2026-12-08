@@ -1117,12 +1117,10 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	hookOpts := []hooks.Option{hooks.WithOutputSink(outputSink), hooks.WithRedaction(redactor.Values())}
 	if beforeHook != nil {
 		// A hook waits for a settled docker CLI only under a runtime that
-		// has an engine (RFC 0074 decision 15).
+		// has an engine (RFC 0074 decision 15), and under any runtime while
+		// a plugin a docker CLI would run could be replaced.
 		hookOpts = append(hookOpts, hooks.WithBefore(func(ctx context.Context) error {
-			if deps.SelectedEngineUser() == nil {
-				return nil
-			}
-			return beforeHook(ctx)
+			return beforeHook(ctx, deps.SelectedEngineUser() != nil)
 		}))
 	}
 	hookRunner := hooks.NewRunner(runner, hookOpts...)

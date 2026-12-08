@@ -197,6 +197,24 @@ func TestAHookWaitsWhileAPluginTheCLIWouldFindCouldBeReplaced(t *testing.T) {
 	}
 }
 
+// Under a runtime with no engine a hook settles no CLI, and still waits while a
+// docker CLI on root's PATH would run a plugin someone other than root could
+// replace; with none there, nothing could (logs/rfc-0074.md, decision 15
+// attempt 3).
+func TestAHookWithNoEngineChecksThePluginsOfADockerOnRootsPath(t *testing.T) {
+	r := newRig(t)
+	r.replaceable[systemPluginDirs[0]] = systemPluginDirs[0] + " is owned by uid 501, not root"
+
+	require.NoError(t, r.engine().PluginsTrusted(), "no docker CLI is on root's PATH")
+
+	r.onPath["docker"] = "/usr/local/bin/docker"
+	err := r.engine().PluginsTrusted()
+	require.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Contains(t, domain.AsError(err).Message, "owned by uid 501, not root")
+	assert.Empty(t, codesigned(r.runner), "a CLI was settled")
+	assert.NoDirExists(t, filepath.Join(r.managerDir, "docker", "bin"))
+}
+
 // sticky makes a directory every user can write and none rename another's
 // entry in. os.Chmod reads the bit from os.ModeSticky, not from 0o1000.
 func sticky(t *testing.T, dir string) {
