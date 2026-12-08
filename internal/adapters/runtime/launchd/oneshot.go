@@ -62,6 +62,14 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if err := m.bootout(ctx, label, what, def.StopTimeout); err != nil {
 		return ports.ExitResult{}, err
 	}
+	defer func() {
+		// Cancelled, failed or not, what the run made and loaded goes.
+		clean := context.WithoutCancel(ctx)
+		_ = m.bootout(clean, label, what, def.StopTimeout)
+		for _, path := range []string{plist, stdout, stderr} {
+			_ = os.Remove(path)
+		}
+	}()
 	for _, name := range []string{filepath.Base(stdout), filepath.Base(stderr)} {
 		if err := m.logFile(ctx, def.User, def.Group, name, true); err != nil {
 			return ports.ExitResult{}, err
@@ -70,14 +78,6 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if err := atomicfs.WriteFile(plist, data, 0o644); err != nil {
 		return ports.ExitResult{}, err
 	}
-	defer func() {
-		// Cancelled or not, what the run loaded is unloaded.
-		clean := context.WithoutCancel(ctx)
-		_ = m.bootout(clean, label, what, def.StopTimeout)
-		for _, path := range []string{plist, stdout, stderr} {
-			_ = os.Remove(path)
-		}
-	}()
 
 	if err := m.ctl.Bootstrap(ctx, plist); err != nil {
 		return ports.ExitResult{}, err

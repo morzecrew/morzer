@@ -103,3 +103,21 @@ func TestReadStreamIsBounded(t *testing.T) {
 	assert.Empty(t, tail)
 	assert.False(t, cut)
 }
+
+// A run that fails before it loads, after its first stream was created,
+// leaves nothing behind either.
+func TestRunOneShotThatFailsEarlyLeavesNothing(t *testing.T) {
+	h := newHost(t)
+	calls := 0
+	h.r.ids = func(context.Context, string, string) (int, int, error) {
+		if calls++; calls > 1 {
+			return -1, -1, domain.ValidationError(nil, "no such user")
+		}
+		return os.Getuid(), os.Getgid(), nil
+	}
+	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{})
+	require.ErrorContains(t, err, "no such user")
+	left, err := filepath.Glob(filepath.Join(h.paths.VarDir, "*", "*.run*"))
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
