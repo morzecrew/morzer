@@ -47,6 +47,9 @@ type record struct {
 	// when it is gone.
 	User  string `json:"user,omitempty"`
 	Group string `json:"group,omitempty"`
+	// Plist is the digest of the plist Write wrote. One on disk that is not
+	// it was edited, and the next Up writes it again (decision 26).
+	Plist string `json:"plist,omitempty"`
 }
 
 // manager is one installation's services under launchd (nativeplan.Manager).
@@ -178,6 +181,13 @@ func (m *manager) jobs(ctx context.Context) ([]job, error) {
 			Running: loaded && props["state"] == "running",
 			AtBoot:  services[service], Held: disabled[m.label(service)],
 		}
+		path := m.ownPlist(service)
+		if i.AtBoot {
+			path = m.bootPlist(service)
+		}
+		if data, err := os.ReadFile(path); err != nil || digest(data) != r.Plist { //nolint:gosec // a plist of the installation's own
+			i.Digest = "" // not what Write wrote, so written again
+		}
 		if i.Running {
 			i.Loaded = r.Loaded
 		}
@@ -211,7 +221,7 @@ func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 	}
 	r := m.read(def.Service)
 	r.Digest, r.DependsOn, r.StopTimeout, r.Program = def.Digest, def.DependsOn, def.StopTimeout, def.Program
-	r.User, r.Group = def.User, def.Group
+	r.User, r.Group, r.Plist = def.User, def.Group, digest(data)
 	r.Kickstart = !startsAtLoad(def)
 	return m.write(def.Service, r)
 }

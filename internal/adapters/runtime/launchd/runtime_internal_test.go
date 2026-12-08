@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -254,4 +255,26 @@ func TestNamedServicesKeepTheirOrder(t *testing.T) {
 	require.NoError(t, h.r.Restart(ctx, h.cfg, named))
 	assert.Equal(t, []string{"kickstart -k system/dev.morzer.demo.killswitch", "kickstart -k system/dev.morzer.demo.app"},
 		h.f.took())
+}
+
+// A plist edited on disk is put back by the next Up, as doctor's remedy for
+// definition drift says, and one left as written is not written again.
+func TestUpPutsBackAnEditedPlist(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	path := h.r.manager(h.cfg).ownPlist("app")
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, append(slices.Clone(want), "<!-- edited -->\n"...), 0o644))
+	h.up(t)
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(got))
+
+	before, err := os.Stat(path)
+	require.NoError(t, err)
+	h.up(t)
+	after, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.True(t, os.SameFile(before, after), "an unchanged plist is not replaced")
 }
