@@ -286,22 +286,22 @@ func (p Plan) check(s Service) []string {
 			add("program.path goes with program.image; a release file is named by program.release alone")
 		}
 		if literal("program.release", prog.Release) && !inside(prog.Release) {
-			add("program.release must be a path inside the release, slash-separated, with no .., \\ or :")
+			add("program.release must be a path inside the release, slash-separated, with no .., \\, : or NUL")
 		}
 	default:
 		if !domain.ValidImageName(prog.Image) {
 			add("program.image %q is not an image name", prog.Image)
 		}
 		if literal("program.path", prog.Path) && !inside(prog.Path) {
-			add("program.path must be a path inside the payload, slash-separated, with no .., \\ or :")
+			add("program.path must be a path inside the payload, slash-separated, with no .., \\, : or NUL")
 		}
 	}
 	// The default is the program's own root; one written is the host's,
 	// since the release root moves with every release (logs/rfc-0074.md, a
 	// release program and the release root).
-	if s.WorkingDir != "" && literal("working_dir", s.WorkingDir) &&
-		(!path.IsAbs(s.WorkingDir) || path.Clean(s.WorkingDir) != s.WorkingDir) {
-		add("working_dir must be an absolute, clean path; leave it out for the program's own directory")
+	if s.WorkingDir != "" && literal("working_dir", s.WorkingDir) && (!path.IsAbs(s.WorkingDir) ||
+		path.Clean(s.WorkingDir) != s.WorkingDir || strings.ContainsRune(s.WorkingDir, 0)) {
+		add("working_dir must be an absolute, clean path with no NUL; leave it out for the program's own directory")
 	}
 	for _, k := range slices.Sorted(maps.Keys(s.Environment)) {
 		if !envName.MatchString(k) {
@@ -369,10 +369,10 @@ func (p Plan) check(s Service) []string {
 // inside reports whether p names a path inside its root: relative,
 // slash-separated, and never leaving it. Judged with `path`, not `filepath`,
 // so a file reads the same on every host, and `\` and `:` are refused on all
-// of them.
+// of them, as is a NUL, which no host can open.
 func inside(p string) bool {
 	clean := path.Clean(p)
-	return p != "" && !path.IsAbs(p) && !strings.ContainsAny(p, `\:`) &&
+	return p != "" && !path.IsAbs(p) && !strings.ContainsAny(p, "\\:\x00") &&
 		clean != "." && clean != ".." && !strings.HasPrefix(clean, "../")
 }
 
