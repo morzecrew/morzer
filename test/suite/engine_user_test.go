@@ -72,7 +72,11 @@ func TestARuntimeWithNoEngineGivesTheEngineUserNothing(t *testing.T) {
 	h.Secrets.RenderOwner = h.Deps.RenderOwner
 	h.install()
 	h.setHookEnv()
-	h.Deps.Runtime = struct{ ports.Runtime }{h.Runtime}
+	// No engine, and still the volumes, which this release keeps data in.
+	h.Deps.Runtime = struct {
+		ports.Runtime
+		ports.VolumeInspector
+	}{h.Runtime, h.Runtime}
 
 	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
 	require.NoError(t, err)

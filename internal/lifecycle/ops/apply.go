@@ -886,6 +886,9 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 			if err != nil {
 				return err
 			}
+			if err := refuseDataItCannotKeep(d.Runtime, rel); err != nil {
+				return err
+			}
 			// Before a migration or any service starts: one handed
 			// something else in place of its secret would run on it
 			// (RFC 0067).
@@ -905,6 +908,21 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 			return nil
 		},
 	}
+}
+
+// refuseDataItCannotKeep refuses a release that keeps data to a runtime that
+// can neither inspect nor capture a volume, as `release verify` refuses it:
+// the capability decides, naming no runtime (RFC 0074 row 5; logs/rfc-0074.md,
+// U6). Compose and Quadlet have both.
+func refuseDataItCannotKeep(rt ports.Runtime, rel domain.Release) error {
+	_, inspects := rt.(ports.VolumeInspector)
+	_, captures := rt.(ports.VolumeCapturer)
+	if inspects || captures || rel.Manifest.Backup.KeepsNoData() {
+		return nil
+	}
+	return domain.ValidationError(nil, "%s keeps no data a backup can capture, and release %s does not declare "+
+		"backup.data: none", rt.Name(), rel.Version()).
+		WithHint("a release that runs on %s must declare backup.data: none; ask its vendor", rt.Name())
 }
 
 // stepPullImages fetches images by digest.
