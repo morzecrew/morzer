@@ -13,7 +13,8 @@ import (
 // Installed is a service of the installation its service manager has: the
 // digest and the dependencies its definition records, the digest empty when
 // none records one, whether it runs, and the digest of the definition a
-// running service was started from. Loaded differs from Digest while a
+// running service was started from, and whether its definition is where the
+// manager starts it at boot. Loaded differs from Digest while a
 // written definition waits for a restart, as after one that failed, and is
 // empty when the service is not running or the manager cannot tell, which
 // restarts it (§5.4).
@@ -23,6 +24,7 @@ type Installed struct {
 	DependsOn []string
 	Running   bool
 	Loaded    string
+	AtBoot    bool
 }
 
 // Manager is a native service manager, scoped to one installation's services.
@@ -47,7 +49,8 @@ type Manager interface {
 //
 // In start order, each service in scope is written when its record differs
 // from the plan's definition, its depends_on included, so that the order it
-// is removed in stays current. It is started when it is not running, and
+// is removed in stays current, and whether it is started at boot, which
+// restarts nothing (decision 28). It is started when it is not running, and
 // restarted when it runs anything but the plan's definition or when
 // ForceRecreate names it; otherwise it is left running. A restart does not
 // cascade: a dependant whose own definition is unchanged keeps running while
@@ -78,7 +81,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 			"which this runtime cannot deliver", domain.JoinAnd(slices.Sorted(maps.Keys(cfg.EnvFiles)))).
 			WithHint("deliver the secret as a file; a service definition is readable by every local user")
 	}
-	defs, err := p.Resolve(cfg.Env, locate)
+	defs, err := p.Resolve(cfg, locate)
 	if err != nil {
 		return err
 	}
@@ -112,7 +115,8 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		forced := opts.ForceRecreate && (len(opts.Services) == 0 || slices.Contains(opts.Services, name))
 		// What is written and what runs are reconciled apart: a restart that
 		// failed leaves the old definition running under the new one (§5.4).
-		write := !known || now.Digest != def.Digest || !sameSet(now.DependsOn, def.DependsOn)
+		write := !known || now.Digest != def.Digest || !sameSet(now.DependsOn, def.DependsOn) ||
+			now.AtBoot != def.AtBoot
 		var run func(context.Context, string) error
 		switch {
 		case !now.Running:
@@ -295,7 +299,7 @@ func (p Plan) OneShot(service string, env map[string]string, locate Locate, opts
 			delete(s.Environment, k)
 		}
 	}
-	def, err := p.resolve(s, env, locate)
+	def, err := p.resolve(s, env, locate, false)
 	if err != nil {
 		return Definition{}, err
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // services is §5.2's example: a proxy run from its payload, behind a kill
@@ -243,7 +244,7 @@ func TestValuesAreInterpolatedAsComposeDoes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := mustParse(t, "services:\n  svc:\n    program: {release: bin/x}\n    user: u\n"+
 				"    environment: {V: '"+tc.value+"'}\n")
-			defs, err := p.Resolve(tc.env, newLocator().locate)
+			defs, err := p.Resolve(ports.RuntimeConfig{Env: tc.env}, newLocator().locate)
 			if tc.err != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), `service "svc": environment V: `)
@@ -257,7 +258,7 @@ func TestValuesAreInterpolatedAsComposeDoes(t *testing.T) {
 }
 
 func TestADefinitionIsWhatTheServiceManagerRuns(t *testing.T) {
-	defs, err := mustParse(t, services).Resolve(env, newLocator().locate)
+	defs, err := mustParse(t, services).Resolve(ports.RuntimeConfig{Env: env}, newLocator().locate)
 	require.NoError(t, err)
 	x := defs["xray"]
 	assert.Equal(t, "/var/lib/payloads/xray/sha256:aa/xray", x.Program)
@@ -272,11 +273,11 @@ func TestADefinitionIsWhatTheServiceManagerRuns(t *testing.T) {
 func TestADigestChangesWithWhatTheServiceRunsAlone(t *testing.T) {
 	p := mustParse(t, services)
 	l := newLocator()
-	before, err := p.Resolve(env, l.locate)
+	before, err := p.Resolve(ports.RuntimeConfig{Env: env}, l.locate)
 	require.NoError(t, err)
 	digests := func(p nativeplan.Plan, l *locator, env map[string]string) (string, string) {
 		t.Helper()
-		defs, err := p.Resolve(env, l.locate)
+		defs, err := p.Resolve(ports.RuntimeConfig{Env: env}, l.locate)
 		require.NoError(t, err)
 		return defs["xray"].Digest, defs["killswitch"].Digest
 	}

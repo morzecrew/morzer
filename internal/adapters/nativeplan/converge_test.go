@@ -41,7 +41,7 @@ func (m *manager) record(call, service string) error {
 
 func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	i := m.installed[def.Service]
-	i.Service, i.Digest, i.DependsOn = def.Service, def.Digest, def.DependsOn
+	i.Service, i.Digest, i.DependsOn, i.AtBoot = def.Service, def.Digest, def.DependsOn, def.AtBoot
 	m.installed[def.Service] = i
 	return m.record("write", def.Service)
 }
@@ -240,7 +240,7 @@ func TestAnUpNamingAOneShotTaskIsRefused(t *testing.T) {
 // plan no longer has is removed once the rest are up.
 func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
 	p, m := installed(t)
-	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest, AtBoot: true}
 	m.installed["xray"] = nativeplan.Installed{Service: "xray", Running: true}
 	m.installed["guard"] = nativeplan.Installed{Service: "guard", Running: true}
 
@@ -250,16 +250,29 @@ func TestConvergeReconcilesFromWhatTheManagerHas(t *testing.T) {
 		converge(t, p, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 }
 
+// A service that comes to read a secret moves out of what launchd loads at
+// boot: it is rewritten, and keeps running (decision 28).
+func TestAChangeOfKindRewritesWithoutARestart(t *testing.T) {
+	p, m := installed(t)
+	assert.True(t, m.installed["killswitch"].AtBoot)
+	cfg := ports.RuntimeConfig{Env: env, SecretReaders: []string{"killswitch"}}
+	m.calls = nil
+	require.NoError(t, p.Converge(context.Background(), m, waiter{m: m}, cfg, newLocator().locate, ports.UpOptions{}))
+	assert.Equal(t, []string{"write killswitch"}, m.calls)
+	assert.False(t, m.installed["killswitch"].AtBoot)
+	assert.False(t, m.installed["xray"].AtBoot, "it declares depends_on")
+}
+
 // A stopped service is started, not restarted, whether its definition changed
 // or ForceRecreate names it.
 func TestAStoppedServiceIsStartedWhatever(t *testing.T) {
 	p, m := installed(t)
-	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest, AtBoot: true}
 	l := newLocator()
 	l.digests["killswitch"] = "sha256:22"
 	assert.Equal(t, []string{"write killswitch", "start killswitch"}, converge(t, p, m, l, ports.UpOptions{}))
 
-	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest}
+	m.installed["killswitch"] = nativeplan.Installed{Service: "killswitch", Digest: m.installed["killswitch"].Digest, AtBoot: true}
 	assert.Equal(t, []string{"start killswitch"},
 		converge(t, p, m, l, ports.UpOptions{ForceRecreate: true, Services: []string{"killswitch"}}))
 }
