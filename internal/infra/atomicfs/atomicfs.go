@@ -385,6 +385,10 @@ func mkdirExactNoFollow(path string, mode fs.FileMode, owner int) error {
 	return nil
 }
 
+// mkdirAllIn makes each missing directory of rel inside root at mode, which
+// the umask does not narrow: a service may pass through one to reach a secret
+// file under it (logs/rfc-0074.md, decision 15). One already there is left as
+// it is.
 func mkdirAllIn(root *os.Root, rel string, mode fs.FileMode) error {
 	parts := strings.Split(filepath.Clean(rel), string(filepath.Separator))
 	cur := ""
@@ -393,7 +397,14 @@ func mkdirAllIn(root *os.Root, rel string, mode fs.FileMode) error {
 			continue
 		}
 		cur = filepath.Join(cur, p)
-		if err := root.Mkdir(cur, mode); err != nil && !errors.Is(err, fs.ErrExist) {
+		err := root.Mkdir(cur, mode)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err == nil {
+			err = root.Chmod(cur, mode)
+		}
+		if err != nil {
 			return domain.Internal(err, "cannot create directory %s inside %s", cur, root.Name())
 		}
 	}
