@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -59,13 +60,19 @@ func (m *manager) Remove(_ context.Context, s string) error {
 }
 
 // waiter records each wait in the manager's calls, so the two read as one
-// sequence, and fails the checks of the service named.
+// sequence, and fails the checks of the service named. A blocking waiter
+// waits until its context ends, as a check that never passes does.
 type waiter struct {
-	m    *manager
-	fail string
+	m     *manager
+	fail  string
+	block bool
 }
 
-func (w waiter) WaitReady(_ context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+func (w waiter) WaitReady(ctx context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	if w.block {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	var out []ports.HealthResult
 	for _, s := range specs {
 		w.m.calls = append(w.m.calls, "wait "+s.Check.Name)
@@ -260,6 +267,19 @@ func TestConvergeStopsAtTheFirstFailure(t *testing.T) {
 	err = p.Converge(context.Background(), m, waiter{m: m}, cfg, newLocator().locate, ports.UpOptions{})
 	require.Error(t, err)
 	assert.Equal(t, []string{"write killswitch", "start killswitch"}, m.calls, "nothing depending on it starts")
+}
+
+// WaitTimeout bounds the Up's waits, so a check that never passes fails the
+// Up at the operation's figure rather than at its context's deadline.
+func TestWaitTimeoutBoundsTheWaits(t *testing.T) {
+	p, m := mustParse(t, services), newManager()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	start := time.Now()
+	err := p.Converge(ctx, m, waiter{m: m, block: true}, cfg, newLocator().locate,
+		ports.UpOptions{WaitTimeout: 20 * time.Millisecond})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(start), 2*time.Second)
 }
 
 func TestAnEnvSecretIsRefusedBeforeAnyCall(t *testing.T) {

@@ -82,6 +82,15 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		have[i.Service] = i
 	}
 
+	// One deadline bounds every wait of this Up, so WaitTimeout is the
+	// whole wait however many services start (logs/rfc-0074.md, review of
+	// #638). Zero leaves the context's.
+	waitCtx := ctx
+	if opts.WaitTimeout > 0 {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(ctx, opts.WaitTimeout)
+		defer cancel()
+	}
 	scope := p.scope(opts.Services)
 	ready := map[string]bool{}
 	for _, name := range p.start {
@@ -106,7 +115,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		}
 		for _, d := range p.Services[name].DependsOn {
 			if !ready[d] {
-				if err := p.wait(ctx, health, defs[d]); err != nil {
+				if err := p.wait(waitCtx, health, defs[d]); err != nil {
 					return err
 				}
 				ready[d] = true
@@ -117,7 +126,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 				return err
 			}
 		}
-		if err := p.wait(ctx, health, def); err != nil {
+		if err := p.wait(waitCtx, health, def); err != nil {
 			return err
 		}
 		ready[name] = true
