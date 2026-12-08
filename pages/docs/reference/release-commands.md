@@ -1150,6 +1150,13 @@ With `--json`, `data` is:
 `images.skipped` is why no image was removed at all, and empty when removal
 ran. `dry_run` tells a plan from an act; `removed` reads the same in both.
 
+Under [launchd](manifest.md#launchd) there is no shared image store. Once the
+directories are gone, the installation's payloads that no release left in its
+store names are removed, and so are the program copies no installed service
+runs; a later `apply` copies one again from its release. `images.removed`
+stays empty, and `images.skipped` says why nothing was collected: a directory
+left in the store whose manifest will not load withholds it, as above.
+
 **Releases pruned by an older manager left their images behind, and those are
 not reclaimed.** Their manifests went with their directories, so nothing says
 which images were the manager's. To clear them by hand, list the product's

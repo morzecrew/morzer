@@ -279,9 +279,9 @@ be one of the `.container` files.
 ### launchd
 
 The `launchd` runtime runs each service as a native program under macOS's own
-service manager, with no container. A release can declare it, and `release
-verify` reads its files, but no manager runs them yet: `init --runtime
-launchd` is refused on every machine.
+service manager, with no container. A manager on a Mac runs it as root: each
+service is a LaunchDaemon, labelled `dev.morzer.<installation>.<service>`,
+whose program runs as the user the service names.
 
 ```yaml
 runtimes:
@@ -329,7 +329,9 @@ services:
   `${NAME:-default}` and `${NAME-default}`, and `$$` for a dollar. A variable
   that is not set and has no default is refused. Every other field is taken
   as written and may not hold a `$`.
-- **`user` is required**, and `group` is optional. `working_dir`, when
+- **`user` is required**, and `group` is optional; left out, it is the
+  user's own. Each must exist on the Mac: `apply` refuses a service whose
+  user or group does not, and `doctor` fails for one. `working_dir`, when
   written, is an absolute host path; left out, it is the directory of the
   program's payload or copy.
 - **`depends_on` orders the start**: a service starts once what it depends on
@@ -355,6 +357,30 @@ services:
 payload's index, from the bundle's image layout for a bundled image and from
 its registry otherwise, to check a payload is marked for every platform and
 architecture the release runs launchd on.
+
+What the manager does with them:
+
+- **`apply` pulls each payload a service runs** into the installation's
+  store under `/opt/<installation>/images`, or unpacks a bundled one from the
+  bundle, and copies each `release:` program, keyed by its bytes' digest,
+  under `/opt/<installation>/programs`. A service runs from there, so a
+  pruned release takes nothing a service runs with it.
+- **Only a service whose definition changed restarts.** A service that
+  depends on nothing, reads no rendered secret and is not a task is loaded
+  at boot from `/Library/LaunchDaemons`; every other plist is under
+  `/var/lib/<installation>/launchd`, and the manager's boot job starts it
+  once the secrets are rendered.
+- **A service's output goes to `/var/lib/<installation>/logs/<label>.log`**,
+  its user's, readable by no one else. `morzer logs` reads it, each line
+  framed with the service's name. launchd keeps no time with a line, so
+  `--since` and `logs --json` are refused.
+- **`morzer stop` disables each label and boots it out**, so neither
+  `KeepAlive` nor a reboot starts it; `start` enables and loads it again. A
+  label you disable yourself is left as you left it, and `doctor` warns for
+  it.
+- **A task runs as a job of its own**, `<label>.run`, never kept alive, and
+  removed once it ends. There is no container to enter, so `exec` is
+  refused.
 
 ## runtime (removed in 0.3.0)
 

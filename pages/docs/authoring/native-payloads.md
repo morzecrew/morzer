@@ -10,10 +10,11 @@ A native payload is a program a manager runs as a service of the host, with no
 container around it. You publish it in the image index you already publish, as
 one more manifest, and mark it so it cannot be taken for a container image.
 
-No released manager pulls native payloads yet. This page is the contract an
-index has to meet; the manager reads it once the launchd runtime lands
+This page is the contract an index has to meet. A manager running the
+[launchd runtime](../reference/manifest.md#launchd) pulls the payload each
+service runs and unpacks it, with the rules below
 ([RFC 0074](https://github.com/morzecrew/morzer/blob/main/rfcs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows.md)).
-Until then a marked manifest changes nothing for anyone pulling the image.
+A marked manifest changes nothing for anyone pulling the image as a container.
 
 ## Why a marker
 

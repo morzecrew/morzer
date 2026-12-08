@@ -116,8 +116,21 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `min_manager_version` 0.24.0, or made for no platform `launchd` runs on.
   `release verify` also reads each payload's index, from the bundle or its
   registry, and refuses one that marks no native payload for a platform and
-  architecture the release runs `launchd` on. No manager runs `launchd` yet,
-  so `init --runtime launchd` is refused.
+  architecture the release runs `launchd` on.
+- **A manager on a Mac runs the `launchd` runtime.** Each service is a
+  LaunchDaemon running its program as the user it names, from a payload
+  pulled or unpacked into the installation's store, or from a copy of a
+  release file keyed by its digest, so a prune takes nothing a service runs.
+  `apply` restarts only a service whose definition changed, waits on each
+  service's checks in dependency order, and leaves a label the operator
+  disabled as it is. `stop` disables and boots out each service, `start`
+  loads it again, a task runs as a job of its own, and `status`, `logs`,
+  `stats` and `config diff` read the services. `logs` refuses `--since` and
+  `--json`, since launchd keeps no time with a line, and `exec` is refused.
+  `apply` refuses a release that keeps data on a runtime that cannot keep
+  it, and `release prune` collects the payloads and copies nothing needs.
+  `doctor` gains `launchd.identities`, `launchd.programs` and
+  `launchd.held`. Each service's user and group must already exist.
 
 ### Changed
 
