@@ -267,7 +267,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	if d.EngineCLI != nil {
 		checks = append(checks, d.checkEngineCLI(), d.checkEngineVersion())
 	}
-	if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineUser != nil {
+	if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.SelectedEngineUser() != nil {
 		checks = append(checks, d.checkFileSharing(prober, false))
 	}
 	if prober, ok := d.engineScopeProber(); ok {
@@ -1317,7 +1317,7 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 			if err != nil || !schema.DeclaresOwner() {
 				return preflight.OK("no secret declares an owner")
 			}
-			if d.EngineUser == nil {
+			if d.SelectedEngineUser() == nil {
 				return preflight.OK("each declared owner is the one user its file is given to")
 			}
 			return preflight.Warn(

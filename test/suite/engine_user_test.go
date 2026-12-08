@@ -57,10 +57,32 @@ func onEngineAsUser(t *testing.T, user func() (int, int, error)) *harness {
 	h.Release = rel
 
 	h.Deps.EngineUser = user
-	h.Secrets.RenderOwner = user
+	h.Secrets.RenderOwner = h.Deps.RenderOwner
 	h.install()
 	h.setHookEnv()
 	return h
+}
+
+// A runtime with no engine, launchd on a Mac, gives the engine's user nothing:
+// the rendered secrets and DataDir stay the manager's (RFC 0074 decision 15).
+func TestARuntimeWithNoEngineGivesTheEngineUserNothing(t *testing.T) {
+	uid, gid := givableOwner(t)
+	h := newHarness(t)
+	h.Deps.EngineUser = func() (int, int, error) { return uid, gid, nil }
+	h.Secrets.RenderOwner = h.Deps.RenderOwner
+	h.install()
+	h.setHookEnv()
+	h.Deps.Runtime = struct{ ports.Runtime }{h.Runtime}
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+
+	self := [2]int{os.Geteuid(), os.Getegid()}
+	assert.Equal(t, self, ownerOf(t, h.Paths.SecretsRenderDir()))
+	for _, name := range []string{"db_password", "session_key"} {
+		assert.Equal(t, self, ownerOf(t, filepath.Join(h.Paths.SecretsRenderDir(), name)), name)
+	}
+	assert.Equal(t, self, ownerOf(t, h.Paths.DataDir()))
 }
 
 func ownerOf(t *testing.T, path string) [2]int {

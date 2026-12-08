@@ -786,6 +786,25 @@ func RunRenderOwnerSuite(t *testing.T, newStore OwnedSecretStoreFactory) {
 		assert.Equal(t, 2, asked, "the owner was not asked at every render")
 	})
 
+	// A runtime with no engine answers -1, -1: nothing is given away, and
+	// each file is what it would be with no render owner (RFC 0074
+	// decision 15).
+	t.Run("a render owner of -1 gives nothing away", func(t *testing.T) {
+		store := newStore(t, func() (int, int, error) { return -1, -1, nil })
+		ctx := context.Background()
+		require.NoError(t, store.Set(ctx, "plain", domain.NewSecret("a-value")))
+		targetDir := filepath.Join(t.TempDir(), "secrets")
+
+		files, err := store.Render(ctx, targetDir, domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+			{Name: "plain", Required: true},
+		}})
+		require.NoError(t, err)
+		require.Len(t, files, 1)
+		uid, gid := os.Getuid(), os.Getgid()
+		assertOwner(t, targetDir, uid, gid)
+		assertOwner(t, files[0].Path, uid, gid)
+	})
+
 	t.Run("a render owner that cannot be read refuses before anything is written", func(t *testing.T) {
 		store := newStore(t, func() (int, int, error) {
 			return 0, 0, domain.RuntimeError(nil, "no engine socket")

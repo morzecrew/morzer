@@ -1084,7 +1084,12 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	var deps *ops.Deps
 	storeOpts := []sopsage.Option{sopsage.WithLocker(locker)}
 	if engineUser != nil {
-		storeOpts = append(storeOpts, sopsage.WithRenderOwner(engineUser))
+		// Asked at each render, of the runtime the installation selected:
+		// one with no engine gives no secret to the engine's user (RFC 0074
+		// decision 15).
+		storeOpts = append(storeOpts, sopsage.WithRenderOwner(func() (int, int, error) {
+			return deps.RenderOwner()
+		}))
 	}
 	diskEncrypted := diskEncryption(runner)
 	if diskEncrypted != nil {
@@ -1097,7 +1102,14 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	secrets := sopsage.New(runner, paths.SecretsFile(), paths.AgeIdentityFile(), storeOpts...)
 	hookOpts := []hooks.Option{hooks.WithOutputSink(outputSink), hooks.WithRedaction(redactor.Values())}
 	if beforeHook != nil {
-		hookOpts = append(hookOpts, hooks.WithBefore(beforeHook))
+		// A hook waits for a settled docker CLI only under a runtime that
+		// has an engine (RFC 0074 decision 15).
+		hookOpts = append(hookOpts, hooks.WithBefore(func(ctx context.Context) error {
+			if deps.SelectedEngineUser() == nil {
+				return nil
+			}
+			return beforeHook(ctx)
+		}))
 	}
 	hookRunner := hooks.NewRunner(runner, hookOpts...)
 

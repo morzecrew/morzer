@@ -554,14 +554,36 @@ func (d *Deps) runOneShot(ctx context.Context, cfg ports.RuntimeConfig, service 
 	return d.Runtime.RunOneShot(ctx, cfg, service, opts)
 }
 
+// SelectedEngineUser is EngineUser where the selected runtime's engine reads
+// the host's files as that one user, and nil otherwise. A runtime with no
+// engine, launchd on a Mac, leaves secrets and directories root's, or as RFC
+// 0032's owner says (RFC 0074 decision 15; logs/rfc-0074.md, U1).
+func (d *Deps) SelectedEngineUser() func() (uid, gid int, err error) {
+	if _, ok := d.Runtime.(ports.FileSharingProber); !ok {
+		return nil
+	}
+	return d.EngineUser
+}
+
+// RenderOwner is who the secret store gives each rendered file to: the
+// engine's user where SelectedEngineUser has one, and -1, -1, nobody, where
+// it does not.
+func (d *Deps) RenderOwner() (uid, gid int, err error) {
+	if user := d.SelectedEngineUser(); user != nil {
+		return user()
+	}
+	return -1, -1, nil
+}
+
 // giveDataDir gives DataDir to the user the engine reads the host as, where
 // that is not root, so a container can write what a hook running as root left
 // there (logs/macos-host.md).
 func (d *Deps) giveDataDir(ctx context.Context) error {
-	if d.EngineUser == nil {
+	user := d.SelectedEngineUser()
+	if user == nil {
 		return nil
 	}
-	uid, gid, err := d.EngineUser()
+	uid, gid, err := user()
 	if err != nil {
 		return err
 	}

@@ -965,7 +965,10 @@ type VolumeCapturer interface {
 // A listing passes there where a write fails, so each is tried.
 //
 // Optional like the capabilities around it: an engine that reads the host as
-// root has nothing to probe.
+// root has nothing to probe. A runtime that answers it is also what gives the
+// engine's user the rendered secrets and DataDir, and holds hooks until a docker
+// CLI is settled; one with no engine, launchd on a Mac, does none of it (RFC
+// 0074 decision 15).
 type FileSharingProber interface {
 	// ProbeFileSharing lists each directory in read and writes, then
 	// removes, a file in each in write. An error wrapping

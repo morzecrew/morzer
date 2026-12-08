@@ -84,7 +84,8 @@ func WithLocker(l ports.Locker) Option {
 // declared owner aside. It is for an engine that reads the host's files as one
 // user whatever uid a container runs as: Docker Desktop on a Mac, where a
 // container reads a secret only when the user who runs it can, and then every
-// container uid can (RFC 0055 decisions 17 and 19).
+// container uid can (RFC 0055 decisions 17 and 19). An answer of -1, -1 gives
+// nothing away, for a runtime with no engine (RFC 0074 decision 15).
 func WithRenderOwner(owner func() (uid, gid int, err error)) Option {
 	return func(s *Store) { s.renderOwner = owner }
 }

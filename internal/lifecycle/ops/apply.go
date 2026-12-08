@@ -322,7 +322,7 @@ func stepPreflight(d *Deps, inst domain.Installation, rel domain.Release, opts O
 				preflight.Directories(d.Paths),
 				preflight.BundledImages(rel.Manifest.BundledImageRefs(), d.imagePresence()),
 			)
-			if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineUser != nil {
+			if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.SelectedEngineUser() != nil {
 				checks = append(checks, d.checkFileSharing(prober, true))
 			}
 
@@ -462,8 +462,8 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 			}
 			// The directory too, since a container lists it on the way
 			// to the file (RFC 0055 decision 16).
-			if d.EngineUser != nil {
-				uid, gid, err := d.EngineUser()
+			if user := d.SelectedEngineUser(); user != nil {
+				uid, gid, err := user()
 				if err != nil {
 					return err
 				}
@@ -498,8 +498,8 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 				if decl, found := schema.Declaration(f.Name); found && decl.Owner.Set {
 					uid, gid = decl.Owner.IDs()
 				}
-				if d.EngineUser != nil {
-					if uid, gid, err = d.EngineUser(); err != nil {
+				if user := d.SelectedEngineUser(); user != nil {
+					if uid, gid, err = user(); err != nil {
 						return err
 					}
 				}
@@ -639,7 +639,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				// Nor are the same bytes at a mode a container
 				// cannot read them at, where the engine reads the
 				// host as one user (RFC 0055 decision 16).
-				if d.EngineUser != nil {
+				if d.SelectedEngineUser() != nil {
 					if info, err := os.Stat(target); err != nil || info.Mode().Perm()&0o004 == 0 {
 						return false, nil
 					}
@@ -751,7 +751,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				// reads a file only when that user can, and no group holds
 				// that user alone, so every account may read it (RFC 0055
 				// decision 16).
-				if d.EngineUser != nil {
+				if d.SelectedEngineUser() != nil {
 					mode |= 0o004
 				}
 				if err := atomicfs.WriteFile(target, rendered[target], os.FileMode(mode)); err != nil {
