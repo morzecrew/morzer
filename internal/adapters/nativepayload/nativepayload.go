@@ -161,6 +161,27 @@ func (s Store) Pull(ctx context.Context, src oras.ReadOnlyTarget, name, ref stri
 	return Payload{Root: root, Digest: manifest.String()}, nil
 }
 
+// Lookup is the payload an earlier Pull unpacked from the index ref pins, for
+// platform, found without fetching anything: false when there is none. It is
+// what a service is run from, so a deployment never reaches a network.
+func (s Store) Lookup(name, ref string, platform ocispec.Platform) (Payload, bool, error) {
+	if !domain.ValidImageName(name) {
+		return Payload{}, false, domain.ValidationError(nil, "%q is not an image name", name)
+	}
+	index, err := pinnedIndex(name, ref)
+	if err != nil {
+		return Payload{}, false, err
+	}
+	dir := filepath.Join(s.Dir, name)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return Payload{}, false, nil
+	}
+	if err := trusted(dir); err != nil {
+		return Payload{}, false, err
+	}
+	return recorded(dir, filepath.Join(dir, recordName(index, platform)))
+}
+
 // pinnedIndex is the digest ref pins, which is the index a payload is chosen
 // from.
 func pinnedIndex(name, ref string) (digest.Digest, error) {

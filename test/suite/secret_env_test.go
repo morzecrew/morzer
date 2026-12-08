@@ -109,6 +109,10 @@ func TestTheConfigurationNamesTheServicesThatReadASecret(t *testing.T) {
 	assert.False(t, cfg.AllReadSecrets)
 	assert.True(t, cfg.ReadsSecret("db"))
 	assert.False(t, cfg.ReadsSecret("proxy"))
+	for name, spec := range h.Release.Manifest.Images {
+		assert.Equal(t, spec.Ref, cfg.Images[name], name)
+	}
+	assert.NotEmpty(t, cfg.Images)
 }
 
 func TestAnEnvValueThatCannotBeOneLineIsRefusedAtRender(t *testing.T) {

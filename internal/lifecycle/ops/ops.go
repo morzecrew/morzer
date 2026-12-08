@@ -1786,8 +1786,10 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 	// `release show` reports, and what the alias is derived from. This is
 	// the one place the two part company, because this is the only place
 	// the value is handed to something that has to look it up.
+	images := make(map[string]string, len(rel.Manifest.Images))
 	for name, spec := range rel.Manifest.Images {
 		env[envName(rel.Name(), "IMAGE_"+imageVarName(name))] = spec.RuntimeRef()
+		images[name] = spec.Ref
 	}
 
 	// Every service that takes a secret as a variable, as
@@ -1837,6 +1839,7 @@ func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profi
 		EnvFileVariables: envVariables,
 		SecretReaders:    readers,
 		AllReadSecrets:   allRead,
+		Images:           images,
 	}, nil
 }
 

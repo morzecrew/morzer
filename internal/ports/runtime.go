@@ -196,6 +196,11 @@ type RuntimeConfig struct {
 	// no service, so any may read one.
 	SecretReaders  []string
 	AllReadSecrets bool
+
+	// Images is the reference the manifest pins for each image it declares,
+	// by name: what a native runtime finds a payload by, where Env carries a
+	// bundled image only as its local alias (RFC 0074 §5.3).
+	Images map[string]string
 }
 
 // ReadsSecret is whether service reads a rendered secret.
