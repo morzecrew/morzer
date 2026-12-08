@@ -71,9 +71,6 @@ func ReadBundle(root string, files []string, rules Rules) (ports.BundleFiles, er
 	for _, name := range slices.Sorted(maps.Keys(plan.Services)) {
 		s := plan.Services[name]
 		out.Services = append(out.Services, name)
-		if s.Program.Image != "" && !slices.Contains(out.Payloads, s.Program.Image) {
-			out.Payloads = append(out.Payloads, s.Program.Image)
-		}
 		if len(s.Environment) > 0 {
 			out.Environment[name] = slices.Sorted(maps.Keys(s.Environment))
 		}
@@ -83,7 +80,9 @@ func ReadBundle(root string, files []string, rules Rules) (ports.BundleFiles, er
 			}
 		}
 	}
-	slices.Sort(out.Payloads)
+	// Every image a file names, the base's among them when a profile gives
+	// its service another: an installation without that profile runs it.
+	out.Payloads = slices.Clone(plan.images)
 	out.Variables = slices.Sorted(maps.Keys(variables))
 	return out, nil
 }

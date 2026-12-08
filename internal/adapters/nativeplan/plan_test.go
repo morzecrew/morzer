@@ -376,3 +376,19 @@ func TestReadBundleReportsWhatVerifyJudges(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `service "svc": "${A:?x}" writes ${A:?x}, a form a service file does not take`)
 }
+
+// A profile that gives a service another image leaves the base's image among
+// the payloads: an installation without the profile still runs it.
+func TestReadBundleKeepsAnImageAProfileReplaces(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "launchd"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "launchd/services.yaml"), []byte(services), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "bin"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bin/killswitch"), []byte("#!/bin/sh\n"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "launchd/alt.yaml"),
+		[]byte("services:\n  xray:\n    program: {image: xray-alt, path: xray}\n"), 0o644))
+
+	read, err := nativeplan.ReadBundle(root, []string{"launchd/services.yaml", "launchd/alt.yaml"}, rules)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"xray", "xray-alt"}, read.Payloads)
+}

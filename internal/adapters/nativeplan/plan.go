@@ -84,6 +84,9 @@ type Plan struct {
 	Services map[string]Service
 	rules    Rules
 	start    []string
+	// images is every image a file names, before a later file's program
+	// replaces an earlier one's, sorted.
+	images []string
 }
 
 // Start is the services `Up` starts, in the order it starts them: each after
@@ -217,6 +220,7 @@ func decodeOne(data []byte, v any) error {
 // may supply what the base file leaves out.
 func Parse(files []File, rules Rules) (Plan, error) {
 	merged := map[string]*entry{}
+	var images []string
 	for _, f := range files {
 		var doc struct {
 			Services map[string]*entry `yaml:"services"`
@@ -232,6 +236,9 @@ func Parse(files []File, rules Rules) (Plan, error) {
 			if e == nil {
 				e = &entry{}
 			}
+			if e.Program != nil && e.Program.Image != "" && !slices.Contains(images, e.Program.Image) {
+				images = append(images, e.Program.Image)
+			}
 			if prev, ok := merged[name]; ok {
 				prev.overlay(e)
 			} else {
@@ -240,7 +247,8 @@ func Parse(files []File, rules Rules) (Plan, error) {
 		}
 	}
 
-	p := Plan{Services: make(map[string]Service, len(merged)), rules: rules}
+	slices.Sort(images)
+	p := Plan{Services: make(map[string]Service, len(merged)), rules: rules, images: images}
 	for name, e := range merged {
 		p.Services[name] = e.service(name)
 	}
