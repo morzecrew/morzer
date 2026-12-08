@@ -263,6 +263,20 @@ func TestAChangeOfKindRewritesWithoutARestart(t *testing.T) {
 	assert.False(t, m.installed["xray"].AtBoot, "it declares depends_on")
 }
 
+// A service a release turns into a one-shot task leaves behind the definition
+// it ran under, which an Up of the whole plan removes as it removes a dropped
+// service; an Up limited to some services leaves it.
+func TestAServiceTurnedIntoATaskIsRemoved(t *testing.T) {
+	_, m := installed(t)
+	other := mustParse(t, strings.Replace(services, "    depends_on: [killswitch]\n", "", 1),
+		"services:\n  killswitch:\n    oneshot: true\n")
+	assert.Equal(t, []string{"write xray"},
+		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true, Services: []string{"xray"}}))
+	assert.Equal(t, []string{"wait xray.health[0]", "remove killswitch"},
+		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
+	assert.NotContains(t, m.installed, "killswitch")
+}
+
 // A service an operator holds stopped is rewritten and left down, however it
 // changed or ForceRecreate names it (decision 27).
 func TestAHeldServiceIsLeftAsTheOperatorLeftIt(t *testing.T) {
@@ -348,7 +362,8 @@ func TestDroppedServicesAreRemovedDependantsFirst(t *testing.T) {
     user: proxy
     oneshot: true
 `)
-	assert.Equal(t, []string{"write dns", "start dns", "remove xray", "remove killswitch"},
+	// A record under a task's name goes too: a task has none of its own.
+	assert.Equal(t, []string{"write dns", "start dns", "remove migrate", "remove xray", "remove killswitch"},
 		converge(t, other, m, newLocator(), ports.UpOptions{RemoveOrphans: true}))
 
 	// Records no plan writes, depending on each other, go by name.

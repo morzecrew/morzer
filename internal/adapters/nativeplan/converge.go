@@ -165,9 +165,12 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	if !opts.RemoveOrphans || len(opts.Services) > 0 {
 		return nil
 	}
+	// A task has no installed definition, so one held under a task's name
+	// is what a release that made the service a task left behind
+	// (logs/rfc-0074.md, review of #640).
 	dropped := map[string]Installed{}
 	for name, i := range have {
-		if _, declared := p.Services[name]; !declared {
+		if s, declared := p.Services[name]; !declared || s.OneShot {
 			dropped[name] = i
 		}
 	}
