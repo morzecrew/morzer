@@ -66,9 +66,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed together 2026-12-05 and ruled the same day, every `OPEN` row as
   leaned. Not scheduled. 0076's P1, a read-only `doctor` report, shipped in
   #632, and its P2 lands with the first writer of 0077 P3 or 0078 P3. The
-  reader phases have shipped: 0077's P1 in #625, whose P2 ships in the
-  release after, and 0078's P1 in #626, whose P2, the manager's root, can
-  start.
+  reader phases have shipped: 0077's P1 in #625, with its P2, new keys, in
+  the same release (#651), and 0078's P1 in #626, whose P2, the manager's
+  root, can start.
 - **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
   📝 Proposed 2026-12-05 for #534, as RFC 0074's P4, and ruled the same day,
   every `OPEN` row as leaned. Not scheduled. Spikes S1–S5 on a Windows runner
