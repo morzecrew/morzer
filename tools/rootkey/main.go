@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -81,6 +82,24 @@ func writeSeed(path string, seed []byte) (err error) {
 	if err = f.Chmod(0o400); err != nil {
 		return err
 	}
-	_, err = io.WriteString(f, seedPrefix+base64.StdEncoding.EncodeToString(seed)+"\n")
-	return err
+	if _, err = io.WriteString(f, seedPrefix+base64.StdEncoding.EncodeToString(seed)+"\n"); err != nil {
+		return err
+	}
+	// On disk before the key is printed, its directory entry too: a seed
+	// lost to a power cut after its key was published is a root nobody
+	// can sign with.
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+// syncDir flushes the directory holding a file just created.
+func syncDir(path string) error {
+	d, err := os.Open(path) //nolint:gosec // the directory the operator named
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	return d.Sync()
 }
