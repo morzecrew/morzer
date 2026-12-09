@@ -22,7 +22,8 @@ only 0074's contract lane and authoring page, **0076–0078**, **0080**'s P2 and
 work anybody can pick up: each is ruled, though not scheduled for a release.
 0071 waits for a release ready to
 declare its mark, and the rest of 0074 waits on RFC 0079,
-Windows as a host.
+Windows as a host, except its decision 84, which is open for the
+author to rule.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
@@ -57,7 +58,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed 2026-12-04, with decisions 1–6 agreed by the author the same
   day on #529, and the rest ruled as leaned on 2026-12-05. P1 (#532)
   shipped in #572, P2 (#533) in #638 and P3 (#529) in #641. Windows
-  waits for RFC 0079 (#534).
+  waits for RFC 0079 (#534). Decision 84, which selections
+  `release verify` reads, is open.
 - **[0076 — A cryptographic policy per purpose, and the order post-quantum changes land in](0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in.md),
   [0077 — Secret state and recovery keys on hybrid post-quantum age recipients](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   and [0078 — Post-quantum signatures beside minisign for releases, updates and attestations](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md).**
