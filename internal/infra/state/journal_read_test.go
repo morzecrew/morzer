@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -84,6 +85,34 @@ func TestALineAtTheLimitIsKeptWithEitherNewline(t *testing.T) {
 			require.Equal(t, wantLast, last, "%q, %d over the limit", eol, over)
 		}
 	}
+}
+
+// A rescan cut short, by a read that fails or a journal cut back as it was
+// read, returns, and leaves nothing for the next read to continue from. What
+// reduce took in before it, the operations it placed, would otherwise be kept
+// ahead of the ones the rescan did not reach, which the next read places after
+// them.
+func TestARescanCutShortLeavesNothingToContinue(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	whole := slices.Concat(journalOfRecords(t, "op_a", "op_b"), []byte(`{"schema_version":1,"id":"op_a","status":`+"\n"))
+	writeJournal(t, paths, whole)
+	f, err := os.Open(paths.JournalFile())
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	require.NoError(t, err)
+
+	// Read whole, as reduce reads before it rescans op_a, whose latest line
+	// is torn; then cut back before the rescan reads it again.
+	c := journalCache{file: info, at: map[string]int{}}
+	c.scan(f, math.MaxInt64, func([]byte, lineAt) {})
+	require.NoError(t, os.Truncate(paths.JournalFile(), 0))
+	c.rescan(f, 0, 0, map[string]bool{"op_a": true})
+
+	require.NoError(t, os.WriteFile(paths.JournalFile(), whole, 0o640))
+	info, err = f.Stat()
+	require.NoError(t, err)
+	require.False(t, c.continues(f, info))
 }
 
 // A journal moved aside, as `remove` moves it, or written anew is read anew,

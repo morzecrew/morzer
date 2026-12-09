@@ -935,7 +935,7 @@ func (c *journalCache) reduce(f *os.File) []byte {
 // ended at a newline, so a line appended since is left for the next read.
 func (c *journalCache) rescan(f *os.File, off int64, lines int, ids map[string]bool) []placed {
 	end := c.off
-	c.off, c.lines = off, lines
+	c.off, c.lastAt, c.lines = off, off, lines
 	found := map[string]*placed{}
 	var order []string
 	c.scan(f, end-off, func(line []byte, at lineAt) {
@@ -953,6 +953,12 @@ func (c *journalCache) rescan(f *os.File, off int64, lines int, ids map[string]b
 		found[rec.ID] = &placed{id: rec.ID, first: at.n, last: at.n, rec: rec}
 		order = append(order, rec.ID)
 	})
+	if c.off != end {
+		// Cut short, by a read that failed or a journal cut back: the
+		// operations reduce placed would be kept ahead of those this did
+		// not reach, so the next read reads the journal anew.
+		c.file = nil
+	}
 	var fresh []placed
 	for _, id := range order {
 		p := found[id]
