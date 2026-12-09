@@ -467,7 +467,7 @@ func previousLeft(t *testing.T, h *harness) []string {
 
 // --finish verifies the backup the migration took, then removes the old
 // identity and state; doctor nags until it does, and afterwards counts the
-// backups only the old recovery keys open (RFC 0077 row 8).
+// backups only the old recovery and operator keys open (RFC 0077 row 8).
 func TestASecretMigrationIsFinishedOnceABackupSinceItVerifies(t *testing.T) {
 	h, _ := migrationHarness(t)
 	now := h.Backup.Now
@@ -531,6 +531,9 @@ func TestASecretMigrationIsNotFinishedWithoutABackupThatVerifies(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does not verify")
 	assert.Equal(t, domain.StatusFailed, result.Record.Status)
+	finished, ok := result.Data.(ops.SecretMigrateFinishReport)
+	require.True(t, ok)
+	assert.Empty(t, finished.Removed, "a run that removed nothing reported files removed")
 	assert.NotEmpty(t, previousLeft(t, h), "the old files went though the backup did not verify")
 }
 
@@ -544,7 +547,7 @@ func TestASecretMigrationFinishRefuses(t *testing.T) {
 
 	_, err = ops.SecretMigrate(context.Background(), h.Deps, ops.SecretMigrateOptions{To: "hybrid", Finish: true})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "--finish takes none of the flags")
+	assert.Contains(t, err.Error(), "--finish takes none of the flags that start a migration")
 
 	rec := newOfflineKey(t)
 	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
@@ -561,4 +564,69 @@ func TestASecretMigrationFinishRefuses(t *testing.T) {
 	check := findCheck(t, report, "secrets.migration")
 	assert.Equal(t, "fail", check.Status, "%s / %s", check.Message, check.Remedy)
 	assert.Contains(t, check.Remedy, "migrate --resume")
+}
+
+// killedFinish journals rec again as a --finish killed outright, its steps
+// not begun, which refuses every other operation until it is finished.
+func killedFinish(t *testing.T, h *harness, rec domain.OperationRecord) domain.OperationRecord {
+	t.Helper()
+	killed := rec
+	killed.ID = "op-killed-finish"
+	killed.Status = domain.StatusRunning
+	killed.FinishedAt = domain.Time{}
+	killed.StartedAt = domain.NewTime(time.Now().Add(time.Second))
+	killed.Steps = append([]domain.StepRecord(nil), rec.Steps...)
+	for i := range killed.Steps {
+		killed.Steps[i].Status = domain.StepPending
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(context.Background(), killed))
+	return killed
+}
+
+func finishResume(t *testing.T, h *harness) (ops.Result, error) {
+	t.Helper()
+	return ops.SecretMigrate(context.Background(), h.Deps,
+		ops.SecretMigrateOptions{Options: ops.Options{Resume: true}, Finish: true})
+}
+
+// A --finish killed before it removed anything refuses a plain --finish, as
+// every unfinished operation does, and --finish --resume finishes it under
+// its own record.
+func TestAKilledFinishIsFinishedByResume(t *testing.T) {
+	h, _ := migrationHarness(t)
+	migrated(t, h)
+	h.Secrets.Fail["FinishMigration"] = domain.SecretsError(nil, "a disk error")
+	failed, err := finish(t, h, false)
+	require.Error(t, err)
+	delete(h.Secrets.Fail, "FinishMigration")
+	killed := killedFinish(t, h, failed.Record)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err, "a plain --finish ran beside a killed one")
+	assert.Contains(t, domain.AsError(err).Hint, "--finish --resume")
+
+	result, err := finishResume(t, h)
+	require.NoError(t, err)
+	assert.Equal(t, killed.ID, result.Record.ID)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Empty(t, previousLeft(t, h))
+}
+
+// A --finish killed after it removed the files, before its record closed:
+// --finish --resume closes the record rather than reporting nothing to do.
+func TestAKilledFinishWithNothingLeftIsClosedByResume(t *testing.T) {
+	h, _ := migrationHarness(t)
+	migrated(t, h)
+	done, err := finish(t, h, false)
+	require.NoError(t, err)
+	killed := killedFinish(t, h, done.Record)
+
+	result, err := finishResume(t, h)
+	require.NoError(t, err)
+	assert.Equal(t, killed.ID, result.Record.ID)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Contains(t, result.Summary, "nothing was left to remove")
+	unfinished, err := h.Deps.State.UnfinishedOperations(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, unfinished, "the killed --finish still blocks every operation")
 }

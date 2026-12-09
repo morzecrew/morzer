@@ -36,26 +36,41 @@ type finishPlan struct {
 // 7, row 8; log, PR 2b).
 func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuiteMigrator,
 	opts SecretMigrateOptions) (Result, error) {
-	if opts.To != "" || opts.Resume || len(opts.Recovery)+len(opts.Operator)+len(opts.RecoveryAnswers) > 0 {
-		return Result{}, domain.Usage("--finish takes none of the flags that start or resume a migration")
+	if opts.To != "" || len(opts.Recovery)+len(opts.Operator)+len(opts.RecoveryAnswers) > 0 {
+		return Result{}, domain.Usage("--finish takes none of the flags that start a migration")
+	}
+	// With --resume, a --finish that stopped, even one killed outright, whose
+	// record would otherwise refuse the next run.
+	var prior *domain.OperationRecord
+	if opts.Resume {
+		var err error
+		if prior, err = d.findResumable(ctx, domain.OpTypeSecretMigrateFinish); err != nil {
+			return Result{}, err
+		}
 	}
 	plan, err := d.planFinish(ctx, migrator)
 	if err != nil {
 		return Result{}, err
 	}
-	report := SecretMigrateFinishReport{Removed: plan.left, DryRun: opts.DryRun}
-	if len(plan.left) == 0 {
+	report := SecretMigrateFinishReport{Removed: []string{}, DryRun: opts.DryRun}
+	// A resumed run with nothing left still runs, so its record is closed.
+	if len(plan.left) == 0 && prior == nil {
 		return Result{Data: report, Summary: "nothing to finish: the migration kept no old identity or state, " +
 			"or they were removed before"}, nil
 	}
-	if err := d.gateUnfinished(ctx, ""); err != nil {
+	if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
 		return Result{}, err
 	}
 
 	opID := d.newOpID()
 	var result engine.Result
 	runErr := d.withLock(ctx, opID, domain.OpTypeSecretMigrateFinish, opts.Options, func(ctx context.Context) error {
-		if err := d.gateUnfinished(ctx, ""); err != nil {
+		if opts.Resume {
+			if prior, err = d.refreshResumable(ctx, domain.OpTypeSecretMigrateFinish, prior); err != nil {
+				return err
+			}
+		}
+		if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
 			return err
 		}
 		if plan, err = d.planFinish(ctx, migrator); err != nil {
@@ -67,13 +82,18 @@ func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuit
 			Description: "remove the identity and secret state the migration kept",
 			Steps:       finishSteps(d, plan, migrator),
 		}
-		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, plan.inst.ID, nil))
+		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, plan.inst.ID, prior))
 		return err
 	})
 	if result.Record.ID == "" {
 		return Result{}, runErr
 	}
-	report.Backup, report.Removed = plan.backup.ID, plan.left
+	// Removed only once they are: a run that failed removed nothing it can
+	// vouch for, and a plan's list is what it would remove.
+	report.Backup = plan.backup.ID
+	if runErr == nil {
+		report.Removed = plan.left
+	}
 	out := Result{Record: result.Record, Data: report}
 	if opts.DryRun {
 		out.Summary = fmt.Sprintf("would verify backup %s, taken since the migration, then remove %d files: %s",
@@ -94,9 +114,13 @@ func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuit
 	if runErr != nil {
 		return out, runErr
 	}
+	if len(plan.left) == 0 {
+		out.Summary = "closed the --finish that stopped: nothing was left to remove"
+		return out, nil
+	}
 	out.Summary = fmt.Sprintf("verified backup %s and removed the old identity and secret state: %s\n"+
 		"Keep the old recovery keys offline while a backup taken before the migration is retained: "+
-		"only they open it.", plan.backup.ID, strings.Join(plan.left, ", "))
+		"only they and the old operator keys open it.", plan.backup.ID, strings.Join(plan.left, ", "))
 	return out, nil
 }
 
@@ -172,6 +196,10 @@ func finishSteps(d *Deps, plan finishPlan, migrator ports.SecretSuiteMigrator) [
 				return "backup " + plan.backup.ID, ""
 			},
 			Execute: func(ctx context.Context, st *engine.State) error {
+				if len(plan.left) == 0 {
+					st.Detail("nothing left to remove")
+					return nil
+				}
 				if err := d.Backup.Verify(ctx, plan.backup); err != nil {
 					return domain.BackupError(err, "backup %s, taken since the migration, does not verify: %s",
 						plan.backup.ID, domain.AsError(err).Message).
