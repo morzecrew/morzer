@@ -79,7 +79,7 @@ fi
 # that do not share the release mirror (RFC 0078 decision 12): SHA-256 of the
 # suite, a NUL and the key's bytes, the value `morzer version` prints. A root
 # that cannot be read refuses the notes rather than publishing none.
-root_file="${ROOT_KEY_FILE:-$(dirname "$0")/../../morzer.mldsa87.pub}"
+root_file="$(dirname "$0")/../../morzer.mldsa87.pub"
 root_line=$(tr -d '\n' <"${root_file}")
 sha256() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; }
 root_fingerprint=$({
