@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migration kept, once the newest backup taken since the migration verifies.
   `doctor`'s `secrets.migration` fails while a migration is stopped partway,
   warns while the old files remain, and counts the retained backups that only
-  the old recovery keys open.
+  the old recovery and operator keys open.
 
 ### Changed
 

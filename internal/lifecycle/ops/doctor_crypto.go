@@ -30,7 +30,8 @@ const unconfigured = "compatible (no crypto section)"
 // checkSecretMigration reports a migration of the secret state that is not
 // done: a commit's intent left behind fails, old files kept warn until
 // --finish removes them, and backups taken before the migration are counted,
-// since only the old recovery keys open them (RFC 0077 row 8; log, PR 2b).
+// since only the old set's recovery and operator keys open them, a backup
+// being encrypted to the whole set (RFC 0077 row 8; log, PR 2b).
 func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.SecretSuiteMigrator) preflight.Check {
 	return preflight.Check{
 		ID:          "secrets.migration",
@@ -70,11 +71,11 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 			}
 			at := since.UTC().Format(time.RFC3339)
 			if older == 0 {
-				return preflight.OK("migrated %s; no retained backup predates it, so the old recovery keys "+
-					"open nothing kept here", at)
+				return preflight.OK("migrated %s; no retained backup predates it, so the old recovery and "+
+					"operator keys open nothing kept here", at)
 			}
 			return preflight.OK("migrated %s; %d retained backups predate it, and only the old recovery "+
-				"keys open them: keep those keys offline while the backups are kept", at, older)
+				"and operator keys open them: keep the old recovery keys while the backups are kept", at, older)
 		},
 	}
 }
