@@ -52,8 +52,9 @@ type fakeTask struct {
 	exit           string
 	spawnFails     bool
 	hangs          bool
-	// started, when set, is called once a hanging run has started.
-	started func()
+	// awaited, when set, is called once, the first time print reports a
+	// hanging run: the run is then being awaited, between two polls.
+	awaited func()
 }
 
 type fakeJob struct {
@@ -152,6 +153,10 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 		if job.lastExit != "" {
 			out += "\tlast exit code = " + job.lastExit + "\n"
 		}
+		if f.task.hangs && job.jobState == "running" && f.task.awaited != nil {
+			f.task.awaited()
+			f.task.awaited = nil
+		}
 		if job.pid != 0 {
 			out += fmt.Sprintf("\tpid = %d\n", job.pid)
 		}
@@ -248,9 +253,6 @@ func (f *fakeLaunchd) runTask(label string, job *fakeJob) {
 		return
 	case f.task.hangs:
 		job.runs, job.jobState = job.runs+1, "running"
-		if f.task.started != nil {
-			f.task.started()
-		}
 		return
 	}
 	for _, m := range plistPath.FindAllStringSubmatch(f.plists[label], -1) {
