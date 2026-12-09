@@ -3122,7 +3122,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>age_recipient</code></td>
-<td>this machine's age public key, which an authority encrypts <a href="../desired-state/">desired-state documents</a> to; trusted only from a row that verifies against the <a href="#the-roster">roster</a>. Read whole up to 1,959 bytes, a hybrid post-quantum key's length; this release writes only an X25519 key here, and leaves a hybrid machine key out rather than cut it</td>
+<td>this machine's age public key, which an authority encrypts <a href="../desired-state/">desired-state documents</a> to; trusted only from a row that verifies against the <a href="#the-roster">roster</a>. Read whole up to 1,959 bytes, a hybrid post-quantum key's length, which needs <a href="#the-authoritys-schema">schema 8</a>; 0.24 left a hybrid machine key out rather than cut it</td>
 </tr>
 <tr>
 <td><code>sync</code></td>
@@ -3189,7 +3189,7 @@ the field.</p>
 </tr>
 <tr>
 <td>8</td>
-<td>nothing</td>
+<td>an <code>age_recipient</code> longer than 300 bytes, a hybrid key</td>
 <td><code>backup.attestations</code></td>
 </tr>
 </tbody>

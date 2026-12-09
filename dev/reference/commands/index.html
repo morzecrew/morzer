@@ -3729,7 +3729,7 @@ them with no installation.</p>
 </tr>
 <tr>
 <td><code>--suite</code></td>
-<td>The kind of machine key <code>init</code> makes: <code>x25519</code>, the default, or <code>hybrid</code> for a <a href="../../explanation/secrets/#one-kind-of-key-per-set">hybrid post-quantum</a> one. With <code>hybrid</code>, the recovery key must be hybrid too, as <code>secret recipients generate-recovery-key --suite hybrid</code> makes, and the host's sops must round-trip a hybrid key, or <code>init</code> is refused before anything is created, exit 9. A hybrid installation takes no <a href="../desired-state/">desired state</a> yet: its fleet row carries no <code>age_recipient</code> until a later release. Refused when an identity of the other kind is already at the path, which <code>init</code> would keep.</td>
+<td>The kind of machine key <code>init</code> makes: <code>x25519</code>, the default, or <code>hybrid</code> for a <a href="../../explanation/secrets/#one-kind-of-key-per-set">hybrid post-quantum</a> one. With <code>hybrid</code>, the recovery key must be hybrid too, as <code>secret recipients generate-recovery-key --suite hybrid</code> makes, and the host's sops must round-trip a hybrid key, or <code>init</code> is refused before anything is created, exit 9. A hybrid installation's <a href="../fleet/#the-authoritys-schema">fleet row</a> needs schema 8, which an authority on 0.23 or earlier refuses until it is updated. Refused when an identity of the other kind is already at the path, which <code>init</code> would keep.</td>
 </tr>
 <tr>
 <td><code>--allow-unencrypted-disk</code></td>
