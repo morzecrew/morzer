@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -1402,6 +1403,11 @@ func newVersionCommand(app *App) *cobra.Command {
 	return cmd
 }
 
+// managerRoot is a compiled-in root as `version` prints it.
+func managerRoot(k domain.PublicKey) views.ManagerRoot {
+	return views.ManagerRoot{Suite: string(k.Suite), ID: k.ID(), Fingerprint: k.Fingerprint()}
+}
+
 // renderVersion is `version`, and with check what `--check` adds; `self-update
 // --check` says the same and nothing else.
 func (a *App) renderVersion(ctx context.Context, check bool) error {
@@ -1410,6 +1416,7 @@ func (a *App) renderVersion(ctx context.Context, check bool) error {
 		Commit:               a.Build.Commit,
 		Built:                a.Build.Date,
 		SupportedAPIVersions: apiVersionStrings(),
+		ManagerRoots:         []views.ManagerRoot{managerRoot(signed.RootKey())},
 	}
 	if check {
 		res, err := ops.CheckManager(ctx, a.Deps)

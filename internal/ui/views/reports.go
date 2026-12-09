@@ -22,10 +22,23 @@ type Version struct {
 	Commit               string   `json:"commit"`
 	Built                string   `json:"built"`
 	SupportedAPIVersions []string `json:"supported_api_versions"`
+	// ManagerRoots are the post-quantum roots compiled in, which a
+	// self-update verifies a release's signature set against; an operator
+	// compares each fingerprint with the ones published out of band (RFC 0078
+	// decision 12). A list, since a later phase may add a second family's.
+	ManagerRoots []ManagerRoot `json:"manager_roots"`
 
 	// Check is what `--check` learned from the release feed, absent without
 	// it.
 	Check *ops.ManagerCheck `json:"check,omitempty"`
+}
+
+// ManagerRoot is one compiled-in root: its suite, its ID, and the whole
+// fingerprint the ID is cut from.
+type ManagerRoot struct {
+	Suite       string `json:"suite"`
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
 }
 
 // KeyPair is a generated identity.
@@ -109,6 +122,11 @@ func versionDoc(d *ui.Doc, v Version) *ui.Doc {
 	}
 	fields = append(fields, ui.Field{
 		Label: "manifest api", Value: strings.Join(v.SupportedAPIVersions, ", ")})
+	for _, r := range v.ManagerRoots {
+		// The fingerprint alone, so it fits one line at 80 columns; the
+		// suite is in --json.
+		fields = append(fields, ui.Field{Label: "pq root", Value: r.Fingerprint})
+	}
 	if c := v.Check; c != nil {
 		fields = append(fields, ui.Field{Label: "newest", Value: c.Newest + "  " + c.URL})
 	}
