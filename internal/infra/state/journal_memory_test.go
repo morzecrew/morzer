@@ -34,7 +34,9 @@ const journalReadChildEnv = "MORZER_TEST_JOURNAL_READ_ROOT"
 // read holds are garbage the moment it returns: nothing in this process can
 // see a peak held only during the read. Two journals of the same operations,
 // one written once per operation and one twelve times, must cost about the
-// same.
+// same: with each record's keys in the order the manager writes them, and in
+// another, as a hand edit or another writer leaves them, where every line is
+// decoded to find whose it is.
 func TestReadingTheJournalCostsItsOperationsNotItsLines(t *testing.T) {
 	if root := os.Getenv(journalReadChildEnv); root != "" {
 		recs, err := state.New(domain.PathsUnder(root, "demo")).Operations(context.Background(), ports.Filter{})
@@ -46,19 +48,27 @@ func TestReadingTheJournalCostsItsOperationsNotItsLines(t *testing.T) {
 	}
 
 	const operations = 2000
-	once := peakReading(t, journalOf(t, operations, 1), operations)
-	often := peakReading(t, journalOf(t, operations, 12), operations)
-	t.Logf("peak resident set: %d for one line an operation, %d for twelve", once, often)
-	if often > once*3/2 {
-		t.Errorf("a journal of %d operations at twelve lines each peaked at %d, against %d at one line each: "+
-			"the read holds every line rather than every operation", operations, often, once)
+	for _, reordered := range []bool{false, true} {
+		once := peakReading(t, journalOf(t, operations, 1, reordered), operations)
+		often := peakReading(t, journalOf(t, operations, 12, reordered), operations)
+		t.Logf("peak resident set, keys reordered %t: %d for one line an operation, %d for twelve", reordered, once, often)
+		if often > once*3/2 {
+			t.Errorf("a journal of %d operations at twelve lines each, keys reordered %t, peaked at %d, against %d at one line each: "+
+				"the read holds every line rather than every operation", operations, reordered, often, once)
+		}
 	}
 }
 
 // journalOf writes a journal of five-step task operations, each written lines
 // times as the engine writes it: once at the start, then at each step's change
-// of status, then at the end. It returns the root the journal is under.
-func journalOf(t *testing.T, operations, lines int) string {
+// of status, then at the end, with each record's keys in alphabetical order if
+// reordered, so no line starts with the ID it holds. It returns the root the
+// journal is under.
+//
+// Written a line at a time: the peak a child reports includes this process's
+// own, which it starts from, so building a journal whole here would be
+// measured as the read's.
+func journalOf(t testing.TB, operations, lines int, reordered bool) string {
 	t.Helper()
 	root := t.TempDir()
 	path := domain.PathsUnder(root, "demo").JournalFile()
@@ -91,6 +101,15 @@ func journalOf(t *testing.T, operations, lines int) string {
 			data, err := json.Marshal(rec)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if reordered {
+				var keys map[string]any
+				if err := json.Unmarshal(data, &keys); err != nil {
+					t.Fatal(err)
+				}
+				if data, err = json.Marshal(keys); err != nil {
+					t.Fatal(err)
+				}
 			}
 			_, _ = w.Write(append(data, '\n'))
 		}

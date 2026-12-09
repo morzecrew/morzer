@@ -201,6 +201,12 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 
 ### Fixed
 
+- Reading the operation journal decodes each operation's first and latest
+  lines alone, and a command that reads it again reads only what was appended
+  since. On a journal of 8,000 operations, about 90 MB, a read took 516 ms of
+  one core and takes 125 ms, and the second and third reads a `fleet publish`
+  makes take 5 ms each rather than 516 again. Its time still grows with the
+  operations the machine has run (#646).
 - A `tcp` health check whose `address` names no port, such as `localhost`, is
   refused when the manifest is loaded. Its connection could never be made, so
   the check failed on every attempt.
