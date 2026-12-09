@@ -1,0 +1,202 @@
+package ops
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/engine"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// SecretMigrateFinishReport is what --finish removed, or would, and the backup
+// it verified first; the --json shape.
+type SecretMigrateFinishReport struct {
+	// Backup is the backup taken since the migration that was verified.
+	// Empty when nothing was left to remove.
+	Backup string `json:"backup,omitempty"`
+
+	// Removed are the old identity, state and sidecar.
+	Removed []string `json:"removed"`
+
+	DryRun bool `json:"dry_run"`
+}
+
+// finishPlan is what --finish found, read again under the lock.
+type finishPlan struct {
+	inst   domain.Installation
+	left   []string
+	backup ports.BackupRef
+}
+
+// secretMigrateFinish removes the old identity, state and sidecar a committed
+// migration kept, once a backup taken since it verifies (RFC 0077 §5.5, step
+// 7, row 8; log, PR 2b).
+func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuiteMigrator,
+	opts SecretMigrateOptions) (Result, error) {
+	if opts.To != "" || opts.Resume || len(opts.Recovery)+len(opts.Operator)+len(opts.RecoveryAnswers) > 0 {
+		return Result{}, domain.Usage("--finish takes none of the flags that start or resume a migration")
+	}
+	plan, err := d.planFinish(ctx, migrator)
+	if err != nil {
+		return Result{}, err
+	}
+	report := SecretMigrateFinishReport{Removed: plan.left, DryRun: opts.DryRun}
+	if len(plan.left) == 0 {
+		return Result{Data: report, Summary: "nothing to finish: the migration kept no old identity or state, " +
+			"or they were removed before"}, nil
+	}
+	if err := d.gateUnfinished(ctx, ""); err != nil {
+		return Result{}, err
+	}
+
+	opID := d.newOpID()
+	var result engine.Result
+	runErr := d.withLock(ctx, opID, domain.OpTypeSecretMigrateFinish, opts.Options, func(ctx context.Context) error {
+		if err := d.gateUnfinished(ctx, ""); err != nil {
+			return err
+		}
+		if plan, err = d.planFinish(ctx, migrator); err != nil {
+			return err
+		}
+		op := engine.Operation{
+			ID:          opID,
+			Type:        domain.OpTypeSecretMigrateFinish,
+			Description: "remove the identity and secret state the migration kept",
+			Steps:       finishSteps(d, plan, migrator),
+		}
+		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, plan.inst.ID, nil))
+		return err
+	})
+	if result.Record.ID == "" {
+		return Result{}, runErr
+	}
+	report.Backup, report.Removed = plan.backup.ID, plan.left
+	out := Result{Record: result.Record, Data: report}
+	if opts.DryRun {
+		out.Summary = fmt.Sprintf("would verify backup %s, taken since the migration, then remove %d files: %s",
+			plan.backup.ID, len(plan.left), strings.Join(plan.left, ", "))
+		return out, runErr
+	}
+
+	d.notifyFinished(ctx, result.Record.ID, domain.OpTypeSecretMigrateFinish, result.Record, runErr)
+	after, err := d.State.LoadInstallation(ctx)
+	if err != nil {
+		after = plan.inst
+	}
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		current = domain.ReleaseRecord{}
+	}
+	emitAttestation(ctx, d, result.Record, attestationInputs(after, domain.Release{}, current, domain.Version{}, nil))
+	if runErr != nil {
+		return out, runErr
+	}
+	out.Summary = fmt.Sprintf("verified backup %s and removed the old identity and secret state: %s\n"+
+		"Keep the old recovery keys offline while a backup taken before the migration is retained: "+
+		"only they open it.", plan.backup.ID, strings.Join(plan.left, ", "))
+	return out, nil
+}
+
+// planFinish refuses what --finish cannot do and finds the backup it verifies.
+func (d *Deps) planFinish(ctx context.Context, migrator ports.SecretSuiteMigrator) (finishPlan, error) {
+	var plan finishPlan
+	var err error
+	if plan.inst, err = d.loadInstallation(ctx); err != nil {
+		return plan, err
+	}
+	// First: a commit cut before it recorded the floor is still a migration.
+	pending, err := migrator.MigrationPending()
+	if err != nil {
+		return plan, err
+	}
+	if pending {
+		return plan, domain.Usage("a migration of the secret state did not finish").
+			WithHint("run `morzer secret recipients migrate --resume` to finish it")
+	}
+	if plan.inst.Crypto.SecretsMode() != domain.CryptoHybrid || plan.inst.Crypto.Secrets == nil {
+		return plan, domain.Usage("no migration to finish: the secret state was not moved to hybrid keys").
+			WithHint("`morzer secret recipients migrate --to hybrid` moves it")
+	}
+	if plan.left, err = migrator.PreviousLeft(); err != nil || len(plan.left) == 0 {
+		return plan, err
+	}
+	since := plan.inst.Crypto.Secrets.Since
+	backup, ok, err := d.backupSince(ctx, since)
+	if err != nil {
+		return plan, err
+	}
+	if !ok {
+		return plan, domain.Usage("no backup has been taken since the migration on %s, and the old keys "+
+			"go only once one verifies", since.UTC().Format(time.RFC3339)).
+			WithHint("take one with `morzer backup`, then run --finish again")
+	}
+	plan.backup = backup
+	return plan, nil
+}
+
+// backupSince is the newest local backup taken at or after since: one
+// encrypted to the keys of its moment, the new set.
+func (d *Deps) backupSince(ctx context.Context, since domain.Time) (ports.BackupRef, bool, error) {
+	if d.Backup == nil {
+		return ports.BackupRef{}, false, nil
+	}
+	refs, err := d.Backup.List(ctx)
+	if err != nil {
+		return ports.BackupRef{}, false, err
+	}
+	var newest ports.BackupRef
+	found := false
+	for _, ref := range refs {
+		if ref.At.Before(since.Time) {
+			continue
+		}
+		if !found || ref.At.After(newest.At.Time) {
+			newest, found = ref, true
+		}
+	}
+	return newest, found, nil
+}
+
+func finishSteps(d *Deps, plan finishPlan, migrator ports.SecretSuiteMigrator) []engine.Step {
+	return []engine.Step{
+		{
+			ID:          "verify-backup",
+			Description: "verify the backup taken since the migration",
+			Idempotent:  true,
+			OnFailure:   engine.Abort,
+			Timeout:     time.Hour,
+			PlanDetail: func(context.Context, *engine.State) (string, string) {
+				return "backup " + plan.backup.ID, ""
+			},
+			Execute: func(ctx context.Context, st *engine.State) error {
+				if err := d.Backup.Verify(ctx, plan.backup); err != nil {
+					return domain.BackupError(err, "backup %s, taken since the migration, does not verify: %s",
+						plan.backup.ID, domain.AsError(err).Message).
+						WithHint("take another with `morzer backup`, then run --finish again")
+				}
+				st.Detail("backup %s", plan.backup.ID)
+				return nil
+			},
+		},
+		{
+			ID:          "remove-previous",
+			Description: "remove the identity and secret state the migration kept",
+			Idempotent:  true,
+			OnFailure:   engine.Abort,
+			Timeout:     time.Minute,
+			PlanDetail: func(context.Context, *engine.State) (string, string) {
+				return strings.Join(plan.left, ", "), ""
+			},
+			Execute: func(ctx context.Context, st *engine.State) error {
+				if err := migrator.FinishMigration(ctx); err != nil {
+					return err
+				}
+				st.Detail("%d files", len(plan.left))
+				return nil
+			},
+		},
+	}
+}

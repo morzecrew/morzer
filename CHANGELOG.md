@@ -19,8 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 30 to record the kind as
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
+- `secret recipients migrate --finish` removes the old identity and state a
+  migration kept, once the newest backup taken since the migration verifies.
+  `doctor`'s `secrets.migration` fails while a migration is stopped partway,
+  warns while the old files remain, and counts the retained backups that only
+  the old recovery keys open.
 
 ### Changed
+
+- Adding a hybrid key to an X25519 set with `secret recipients add` is still
+  refused, and the refusal now names `secret recipients migrate --to hybrid`,
+  which moves the whole set.
 
 - A hybrid installation's fleet row carries its machine key whole, so it takes
   desired state. The key needs fleet schema 8: a machine whose authority reads

@@ -110,6 +110,65 @@ The state is re-encrypted for the new set immediately. Removing one:
 morzer secret recipients remove age1…
 ```
 
+## Moving to post-quantum keys
+
+An installation started before hybrid post-quantum keys were the default holds
+X25519 keys. Moving it changes every key at once: a set holds keys of one kind,
+so the machine key, the recovery keys and the operator keys all move together.
+
+1. On the offline host that will keep it, make a hybrid recovery key:
+
+   ```sh
+   morzer secret recipients generate-recovery-key --suite hybrid /media/offline/recovery.key
+   ```
+
+2. On the machine, plan the move with the key's public half, which starts with
+   `age1pq1`:
+
+   ```sh
+   morzer secret recipients migrate --to hybrid --recovery age1pq1… --dry-run
+   ```
+
+   The plan prints a challenge encrypted to each recovery key, and lists the
+   secrets the old keys could read.
+
+3. On the offline host, save each challenge to a file and decrypt it with its
+   key:
+
+   ```sh
+   age -d -i /media/offline/recovery.key challenge.age
+   ```
+
+4. Run the move with each answer, in the order of `--recovery`:
+
+   ```sh
+   morzer secret recipients migrate --to hybrid --recovery age1pq1… --recovery-answer <answer>
+   ```
+
+   It takes a backup to the new keys when it has moved them. If that backup
+   fails, take one with `morzer backup`.
+
+5. Remove the old identity and state once that backup verifies:
+
+   ```sh
+   morzer secret recipients migrate --finish
+   ```
+
+6. Rotate the generated secrets the plan listed with `secret rotate`, and
+   change the ones set by hand where they are issued. Until then, anyone
+   holding an old copy of the state and an old key can read them.
+
+Keep the old recovery key offline for as long as a backup taken before the
+move is retained: only it opens one. `morzer doctor`'s `secrets.migration`
+counts those backups, and once it reports none, the old key opens nothing kept
+on the machine. An export or a copy of the state taken elsewhere before the
+move is not counted, and still opens with the old key alone.
+
+A move that stops partway is finished with
+`morzer secret recipients migrate --resume`; until then, every write of the
+secret state refuses. The full reference is
+[`secret recipients migrate`](../reference/secret-commands.md#secret-recipients-migrate).
+
 ## If the storage is not tmpfs
 
 ```text

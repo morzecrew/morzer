@@ -517,6 +517,43 @@ func (m *migration) putBack(ctx context.Context, intent *migrationIntent) error 
 		WithHint("run `morzer secret recipients migrate --resume`: it stages the new keys again and moves them")
 }
 
+// PreviousLeft lists the old identity, state and sidecar a commit kept.
+func (s *Store) PreviousLeft() ([]string, error) {
+	var left []string
+	for _, path := range s.migrated() {
+		previous := path + previousSuffix
+		if _, err := os.Lstat(previous); err == nil {
+			left = append(left, previous)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, domain.SecretsError(err, "cannot read %s", previous)
+		}
+	}
+	return left, nil
+}
+
+// FinishMigration removes what PreviousLeft lists, overwriting each file:
+// the old identity is a private key (row 8).
+func (s *Store) FinishMigration(ctx context.Context) error {
+	release, err := s.exclusive(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	left, err := s.PreviousLeft()
+	if err != nil {
+		return err
+	}
+	for _, path := range left {
+		if err := atomicfs.RemoveWithOverwrite(path); err != nil {
+			return err
+		}
+	}
+	for _, dir := range []string{filepath.Dir(s.identityFile), filepath.Dir(s.file)} {
+		atomicfs.SyncDir(dir)
+	}
+	return nil
+}
+
 // regularOrAbsent refuses a staged path that is anything but a regular file:
 // promoted, a link would make the live identity or state whatever it points at.
 func regularOrAbsent(path string) error {

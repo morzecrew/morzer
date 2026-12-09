@@ -472,9 +472,11 @@ func newSecretRecipientsMigrateCommand(app *App) *cobra.Command {
 			".previous. A backup to the new keys follows, so the installation needs a\n" +
 			"backup target and an installed release. An old backup, export or copy of\n" +
 			"the state stays readable by the old keys. --resume finishes a migration\n" +
-			"that was interrupted.",
+			"that was interrupted. --finish removes the .previous files once the\n" +
+			"newest backup taken since the migration verifies.",
 		Example: "  morzer secret recipients migrate --to hybrid --recovery age1pq1… --dry-run\n" +
-			"  morzer secret recipients migrate --to hybrid --recovery age1pq1… --recovery-answer abcd-…",
+			"  morzer secret recipients migrate --to hybrid --recovery age1pq1… --recovery-answer abcd-…\n" +
+			"  morzer secret recipients migrate --finish",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.Options = app.operationOptions()
@@ -488,6 +490,8 @@ func newSecretRecipientsMigrateCommand(app *App) *cobra.Command {
 	cmd.Flags().StringArrayVar(&opts.Operator, "operator", nil, "a hybrid operator key; repeat for each")
 	cmd.Flags().StringArrayVar(&opts.RecoveryAnswers, "recovery-answer", nil,
 		"the answer to a recovery key's challenge, in the order of --recovery")
+	cmd.Flags().BoolVar(&opts.Finish, "finish", false,
+		"remove the old identity and state once a backup taken since the migration verifies")
 	return cmd
 }
 

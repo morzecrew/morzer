@@ -184,6 +184,14 @@ type SecretSuiteMigrator interface {
 	// run and the run after it compute the same one and nothing is stored
 	// (log, P1).
 	RecoveryChallenge(ctx context.Context, installationID, recipient string) (string, error)
+
+	// PreviousLeft lists the old identity, state and sidecar a committed
+	// migration kept beside the new ones, while any remain (§5.5, step 7).
+	PreviousLeft() ([]string, error)
+
+	// FinishMigration removes them, overwriting each, under the store's
+	// write lock; it refuses while a commit's intent exists (row 8).
+	FinishMigration(ctx context.Context) error
 }
 
 // SecretMigration is a migration in progress, holding the store's write lock.

@@ -27,6 +27,76 @@ import (
 // unconfigured is the configured column before the crypto section exists.
 const unconfigured = "compatible (no crypto section)"
 
+// checkSecretMigration reports a migration of the secret state that is not
+// done: a commit's intent left behind fails, old files kept warn until
+// --finish removes them, and backups taken before the migration are counted,
+// since only the old recovery keys open them (RFC 0077 row 8; log, PR 2b).
+func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.SecretSuiteMigrator) preflight.Check {
+	return preflight.Check{
+		ID:          "secrets.migration",
+		Category:    preflight.CategorySecrets,
+		Description: "a migration of the secret state is finished",
+		// Fatal for the intent alone, which refuses every write until
+		// resumed; what --finish leaves only warns.
+		Fatal: true,
+		Run: func(ctx context.Context) events.CheckResult {
+			pending, err := migrator.MigrationPending()
+			if err != nil {
+				return preflight.Warn("", "cannot read the migration's intent: %s", domain.AsError(err).Message)
+			}
+			if pending {
+				return preflight.Fail("finish it with `morzer secret recipients migrate --resume`",
+					"a migration of the secret state did not finish its commit")
+			}
+			if inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil {
+				return preflight.OK("no migration recorded")
+			}
+			since := inst.Crypto.Secrets.Since
+			left, err := migrator.PreviousLeft()
+			if err != nil {
+				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(err).Message)
+			}
+			if len(left) > 0 {
+				remedy := "remove them with `morzer secret recipients migrate --finish`"
+				if _, ok, err := d.backupSince(ctx, since); err == nil && !ok {
+					remedy = "take a backup with `morzer backup`, then run `morzer secret recipients migrate --finish`"
+				}
+				return preflight.Warn(remedy, "the old machine identity and secret state are still kept: %s",
+					strings.Join(left, ", "))
+			}
+			older, err := d.backupsBefore(ctx, since)
+			if err != nil {
+				return preflight.Warn("", "cannot list the backups: %s", domain.AsError(err).Message)
+			}
+			at := since.UTC().Format(time.RFC3339)
+			if older == 0 {
+				return preflight.OK("migrated %s; no retained backup predates it, so the old recovery keys "+
+					"open nothing kept here", at)
+			}
+			return preflight.OK("migrated %s; %d retained backups predate it, and only the old recovery "+
+				"keys open them: keep those keys offline while the backups are kept", at, older)
+		},
+	}
+}
+
+// backupsBefore counts the local backups taken before since.
+func (d *Deps) backupsBefore(ctx context.Context, since domain.Time) (int, error) {
+	if d.Backup == nil {
+		return 0, nil
+	}
+	refs, err := d.Backup.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, ref := range refs {
+		if ref.At.Before(since.Time) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // cryptoChecks are the report's checks. probed is what secrets.sops-hybrid
 // found earlier in the same run, read when crypto.secrets runs.
 func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult) []preflight.Check {

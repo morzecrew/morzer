@@ -288,6 +288,7 @@ mode `0400`, and prints its public key on stdout — so it can be fed straight t
 morzer secret recipients migrate --to hybrid --recovery <age1pq1…> --dry-run
 morzer secret recipients migrate --to hybrid --recovery <age1pq1…> --recovery-answer <answer>
 morzer secret recipients migrate --resume
+morzer secret recipients migrate --finish
 ```
 
 Moves an X25519 installation's whole set of recipients to
@@ -334,6 +335,13 @@ hybrid keys, no `--recovery` key, a key that is not hybrid or is named twice,
 an installation with no installed release or no backup target, and a
 migration that has not finished.
 
+`--finish` removes the old identity, state and recipient list, the `.previous`
+files, once the newest backup taken since the migration verifies. It verifies
+that backup itself, and refuses while there is none, naming `morzer backup`.
+Each file is overwritten before it is removed. It is journaled as its own
+operation, `secret-migrate-finish`, and running it again when nothing is left
+succeeds and says so. `doctor`'s `secrets.migration` warns until it has run.
+
 While it runs, every other write of the secret state waits. One that stops
 after it began to move files leaves a record of what it moved; every write of
 the secret state, and `apply`, `update` and the other operations that wait for
@@ -348,6 +356,7 @@ stopped run had not begun to move files.
 | `--operator` | A hybrid operator key for the new set. Repeat for more. |
 | `--recovery-answer` | What decrypting a recovery key's challenge printed, one per `--recovery`, in the same order. |
 | `--resume` | Finish a migration that stopped, with the keys it started with. |
+| `--finish` | Remove the old identity and state once a backup taken since the migration verifies. Takes none of the other flags but `--dry-run`. |
 | `--dry-run` | Print the plan and the challenges, and change nothing. |
 
 ## Why `sops` is a subprocess
