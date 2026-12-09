@@ -238,8 +238,8 @@ func (u *Unpacker) verifiedSums(dir string) ([]byte, error) {
 
 // checkSignatureSet judges the release's post-quantum signature set over the
 // same bytes the minisign signature covered (RFC 0078 D2, D13). Absent, it
-// changes nothing; present, a malformed set or one that does not verify
-// against a root refuses the release.
+// changes nothing; present, a malformed set, or one carrying signatures of a
+// root's suite none of which verify against it, refuses the release.
 func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
 	path := filepath.Join(dir, ports.ManagerSignaturesFileName)
 	raw, err := readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)

@@ -83,8 +83,9 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 - **A post-quantum root for the manager's own releases.** The manager carries
   an ML-DSA-87 key, `morzer.mldsa87.pub`, compiled in beside `morzer.pub`.
   `self-update` checks a release's `SHA256SUMS.sigs` against it and refuses one
-  whose signatures do not verify; a release without the file installs as
-  before, since nothing requires it yet. `morzer version` prints the root's
+  carrying ML-DSA-87 signatures none of which verify; a release without the
+  file, or without such a signature in it, installs as before, since nothing
+  requires one yet. `morzer version` prints the root's
   fingerprint as `pq root`, and `version --json` lists it as `manager_roots`.
   `SECURITY.md`, the installation page and each release's notes publish the
   same fingerprint to compare it with.
