@@ -74,6 +74,29 @@ key beside it. What it does give you is continuity — a release signed by a
 different key than the one you verified last time is worth stopping over. The
 key does not change between releases.
 
+### The post-quantum root
+
+The manager also carries a post-quantum root, an ML-DSA-87 key, in
+[`morzer.mldsa87.pub`](morzer.mldsa87.pub), compiled in beside `morzer.pub`.
+A `self-update` checks a release's post-quantum signatures, `SHA256SUMS.sigs`,
+against it whenever the release carries them, and refuses one whose signatures
+do not verify; none is required yet, so a release without them installs as
+before. The root is learned now, while minisign still holds, so that a later
+release can require it
+([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md),
+decision 4).
+
+Its fingerprint, which `morzer version` prints as `pq root`:
+
+```text
+350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+```
+
+This file, each release's notes and the
+[installation page](https://morzecrew.github.io/morzer/get-started/installation/#checking-the-post-quantum-root)
+publish it, each by a different route than the release mirror. Compare the
+one your manager prints with at least one of them, and stop if they differ.
+
 This is a different key from the one an installation configures in
 `policy.signing_keys`. That one belongs to whoever publishes the release bundles
 you deploy, and is theirs to rotate.
@@ -240,7 +263,8 @@ Stated here rather than discovered during an incident:
   and a manager refuses one that does not verify against a post-quantum key it
   trusts; but a key of that suite is trusted only if an operator adds one,
   `--require-signature` still means a minisign signature, the manager's own
-  releases are checked against `morzer.pub` alone, and attestations, fleet
+  releases need only `morzer.pub`'s signature, those with post-quantum
+  signatures are checked against a root nothing requires yet, and attestations, fleet
   rows, facts, support archives and desired-state documents are signed with
   minisign only. A forger who can break Ed25519 can still produce what those
   accept.

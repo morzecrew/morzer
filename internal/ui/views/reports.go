@@ -22,10 +22,23 @@ type Version struct {
 	Commit               string   `json:"commit"`
 	Built                string   `json:"built"`
 	SupportedAPIVersions []string `json:"supported_api_versions"`
+	// ManagerRoots are the post-quantum roots compiled in, which a
+	// self-update verifies a release's signature set against; an operator
+	// compares each fingerprint with the ones published out of band (RFC 0078
+	// decision 12). A list, since a later phase may add a second family's.
+	ManagerRoots []ManagerRoot `json:"manager_roots"`
 
 	// Check is what `--check` learned from the release feed, absent without
 	// it.
 	Check *ops.ManagerCheck `json:"check,omitempty"`
+}
+
+// ManagerRoot is one compiled-in root: its suite, its ID, and the whole
+// fingerprint the ID is cut from.
+type ManagerRoot struct {
+	Suite       string `json:"suite"`
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
 }
 
 // KeyPair is a generated identity.
@@ -109,10 +122,24 @@ func versionDoc(d *ui.Doc, v Version) *ui.Doc {
 	}
 	fields = append(fields, ui.Field{
 		Label: "manifest api", Value: strings.Join(v.SupportedAPIVersions, ", ")})
+	var after []ui.Field
 	if c := v.Check; c != nil {
-		fields = append(fields, ui.Field{Label: "newest", Value: c.Newest + "  " + c.URL})
+		after = append(after, ui.Field{Label: "newest", Value: c.Newest + "  " + c.URL})
 	}
-	d.Fields(2, fields)
+	const rootLabel = "pq root"
+	label := 0
+	for _, f := range append(append([]ui.Field{{Label: rootLabel}}, fields...), after...) {
+		label = max(label, ui.Width(f.Label))
+	}
+	d.FieldsPadded(2, label, fields)
+	for _, r := range v.ManagerRoots {
+		// The fingerprint alone, the suite being in --json, and verbatim,
+		// past the measure if it must: it is compared whole, and wrapped
+		// it is copied with a line break inside it.
+		d.Verbatim("  " + d.Theme().Dim(rootLabel) +
+			strings.Repeat(" ", label+ui.Gutter-ui.Width(rootLabel)) + r.Fingerprint)
+	}
+	d.FieldsPadded(2, label, after)
 	if c := v.Check; c != nil {
 		d.Blank()
 		d.Text(2, "%s", c.Summary())

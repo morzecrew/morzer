@@ -31,6 +31,7 @@ func TestVersionKeepsItsPublishedKeys(t *testing.T) {
 		Commit:               "abc1234",
 		Built:                "2026-08-11T00:00:00Z",
 		SupportedAPIVersions: []string{"selfhost/v1alpha1"},
+		ManagerRoots:         []views.ManagerRoot{{Suite: "mldsa87", ID: "faada7f4f7dec83d", Fingerprint: "faada7f4"}},
 	})
 
 	require.Equal(t, map[string]any{
@@ -38,6 +39,9 @@ func TestVersionKeepsItsPublishedKeys(t *testing.T) {
 		"commit":                 "abc1234",
 		"built":                  "2026-08-11T00:00:00Z",
 		"supported_api_versions": []any{"selfhost/v1alpha1"},
+		"manager_roots": []any{map[string]any{
+			"suite": "mldsa87", "id": "faada7f4f7dec83d", "fingerprint": "faada7f4",
+		}},
 	}, got)
 }
 
@@ -50,7 +54,7 @@ func TestVersionKeepsItsPublishedKeys(t *testing.T) {
 func TestVersionKeepsEveryKeyEvenWhenEmpty(t *testing.T) {
 	got := marshal(t, views.Version{Version: "dev"})
 
-	for _, key := range []string{"version", "commit", "built", "supported_api_versions"} {
+	for _, key := range []string{"version", "commit", "built", "supported_api_versions", "manager_roots"} {
 		require.Containsf(t, got, key, "%q disappeared when it was empty", key)
 	}
 }

@@ -400,8 +400,13 @@ func calloutFixtures() []fixture {
 				Commit:               "9ac42a3",
 				Built:                "2026-08-10T17:38:58Z",
 				SupportedAPIVersions: []string{"selfhost/v1alpha1"},
+				ManagerRoots: []views.ManagerRoot{{
+					Suite: "mldsa87", ID: "faada7f4f7dec83d",
+					Fingerprint: "faada7f4f7dec83d4700087d0ad9be1b6735f436266feb38ee3efd5f09316102",
+				}},
 			},
-			fields: []string{"1.4.0", "9ac42a3", "selfhost/v1alpha1"},
+			fields: []string{"1.4.0", "9ac42a3", "selfhost/v1alpha1",
+				"faada7f4f7dec83d4700087d0ad9be1b6735f436266feb38ee3efd5f09316102"},
 		},
 		{
 			name: "version-check",

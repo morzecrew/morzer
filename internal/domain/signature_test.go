@@ -99,6 +99,16 @@ func TestAnMLDSAKeyIDIsItsSuiteAndBytesHashed(t *testing.T) {
 	assert.Regexp(t, `^[0-9a-f]{16}$`, other.ID())
 }
 
+// A fingerprint is the whole digest the ID is cut from, so one key's two
+// values cannot disagree, and the 64 digits are what an operator compares
+// out of band (RFC 0078 decision 12; logs/rfc-0078.md, P2).
+func TestAKeyFingerprintIsTheWholeDigestItsIDIsCutFrom(t *testing.T) {
+	key, err := domain.ParsePublicKey(typed(domain.SuiteMLDSA65, keyBytes(1952, 7)))
+	require.NoError(t, err)
+	assert.Equal(t, "faada7f4f7dec83d4700087d0ad9be1b6735f436266feb38ee3efd5f09316102", key.Fingerprint())
+	assert.True(t, strings.HasPrefix(key.Fingerprint(), key.ID()))
+}
+
 func sigFile(t *testing.T, purpose string, entries ...string) []byte {
 	t.Helper()
 	return fmt.Appendf(nil, `{"format":"morzer.signatures/v1","purpose":%q,"signatures":[%s]}`,

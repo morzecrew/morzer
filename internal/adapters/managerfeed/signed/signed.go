@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,6 +41,28 @@ var releaseKey string
 // the key a self-update trusts.
 func ReleaseKey() string { return releaseKey }
 
+//go:embed morzer.mldsa87.pub
+var rootKey string
+
+// root is `morzer.mldsa87.pub`, the manager's post-quantum root, compiled in
+// beside `morzer.pub` and, like it, replaced by nothing (RFC 0078 P2,
+// decision 4). A test parses it, so a copy that does not parse never ships.
+var root = func() domain.PublicKey {
+	key, err := domain.ParsePublicKey(rootKey)
+	if err != nil {
+		panic("morzer.mldsa87.pub: " + err.Error())
+	}
+	return key
+}()
+
+// RootKey is the post-quantum root a release's signature set is verified
+// against, the caller's own copy. Nothing requires a set until P4: one absent
+// changes nothing, and one present is refused when it carries ML-DSA-87
+// signatures none of which verify against the root.
+func RootKey() domain.PublicKey {
+	return domain.PublicKey{Suite: root.Suite, Bytes: slices.Clone(root.Bytes)}
+}
+
 // versionTimeout bounds asking a binary its version, which reads no state.
 const versionTimeout = 30 * time.Second
 
@@ -58,15 +81,14 @@ type Unpacker struct {
 	runner exec.Runner
 
 	// roots are the ML-DSA keys a release's signature set is verified
-	// against. This binary compiles in none until RFC 0078's P2, so the
-	// set is read and parsed, and an entry is reported unverified.
+	// against: RootKey, in every build but a test's.
 	roots []domain.PublicKey
 }
 
-// New verifies against ReleaseKey.
-func New(runner exec.Runner) *Unpacker { return ForKey(releaseKey, runner) }
+// New verifies against ReleaseKey and RootKey.
+func New(runner exec.Runner) *Unpacker { return ForKey(releaseKey, runner, root) }
 
-// ForKey verifies against another key, and roots in place of P2's, which is
+// ForKey verifies against another key, and roots in place of RootKey, which is
 // what tests sign with. Nothing outside tests calls it: decision 6 is that a
 // self-update trusts the one key this binary was built with.
 func ForKey(key string, runner exec.Runner, roots ...domain.PublicKey) *Unpacker {
@@ -216,8 +238,8 @@ func (u *Unpacker) verifiedSums(dir string) ([]byte, error) {
 
 // checkSignatureSet judges the release's post-quantum signature set over the
 // same bytes the minisign signature covered (RFC 0078 D2, D13). Absent, it
-// changes nothing; present, a malformed set or one that does not verify
-// against a root refuses the release.
+// changes nothing; present, a malformed set, or one carrying signatures of a
+// root's suite none of which verify against it, refuses the release.
 func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
 	path := filepath.Join(dir, ports.ManagerSignaturesFileName)
 	raw, err := readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)

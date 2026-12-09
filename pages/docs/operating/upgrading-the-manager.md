@@ -68,8 +68,10 @@ morzer 0.12.0 -> 0.13.0
 ```
 
 It downloads the newest release, checks its signature against the key compiled
-into this binary, runs the new binary once, and swaps it in while it holds every
-installation's lock. An operation in progress anywhere on the machine refuses
+into this binary, and its post-quantum signatures, when it carries them, against
+the [post-quantum root](../get-started/installation.md#checking-the-post-quantum-root)
+compiled in beside it. Then it runs the new binary once, and swaps it in while
+it holds every installation's lock. An operation in progress anywhere on the machine refuses
 it; run it again once that finishes. `--to 0.13.1` pins a version, and
 `--dry-run` downloads, verifies and runs the new binary, then stops before it
 takes any lock or replaces anything. On a machine without the internet,

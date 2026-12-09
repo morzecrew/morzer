@@ -2,3 +2,4 @@ morzer 1.4.0
   commit        9ac42a3
   built         2026-08-10T17:38:58Z
   manifest api  selfhost/v1alpha1
+  pq root       faada7f4f7dec83d4700087d0ad9be1b6735f436266feb38ee3efd5f09316102

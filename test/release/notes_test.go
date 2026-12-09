@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 )
 
 func script(t *testing.T) string {
@@ -225,6 +227,19 @@ func TestTheFooterNamesThisVersion(t *testing.T) {
 	}
 	if strings.Contains(out, "{{") {
 		t.Errorf("an untemplated goreleaser variable reached the notes:\n%s", out)
+	}
+}
+
+// The notes are one of the channels that publish the post-quantum root's
+// fingerprint out of band (RFC 0078 decision 12), so they carry the one the
+// manager is built with, computed from morzer.mldsa87.pub as Go computes it.
+func TestTheNotesCarryTheCompiledInRootsFingerprint(t *testing.T) {
+	out, errOut, code := run(t, changelog, "v1.2.0")
+	if code != 0 {
+		t.Fatalf("exit %d, want 0:\n%s", code, errOut)
+	}
+	if want := signed.RootKey().Fingerprint(); !strings.Contains(out, "    "+want+"\n") {
+		t.Errorf("the notes do not carry the root's fingerprint %s:\n%s", want, out)
 	}
 }
 
