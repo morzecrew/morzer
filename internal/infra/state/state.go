@@ -868,11 +868,13 @@ type placed struct {
 func (c *journalCache) reduce(f *os.File) []byte {
 	type ends struct{ first, latest lineAt }
 	var (
-		from    = c.off
-		lines0  = c.lines
-		ops     = map[string]*ends{}
-		order   []string
-		decoded = map[int]domain.OperationRecord{} // by line, those decoded to find their ID
+		from   = c.off
+		lines0 = c.lines
+		ops    = map[string]*ends{}
+		order  []string
+		// By operation, its latest line if that was decoded to find its ID:
+		// one record each, however many such lines a journal holds.
+		decoded = map[string]lineRecord{}
 	)
 	trailing := c.scan(f, math.MaxInt64-c.off, func(line []byte, at lineAt) {
 		id, ok := leadingID(line)
@@ -881,7 +883,9 @@ func (c *journalCache) reduce(f *os.File) []byte {
 			if !decodes {
 				return
 			}
-			id, decoded[at.n] = rec.ID, rec
+			id, decoded[rec.ID] = rec.ID, lineRecord{n: at.n, rec: rec}
+		} else if len(decoded) > 0 {
+			delete(decoded, id)
 		}
 		if o, seen := ops[id]; seen {
 			o.latest = at
@@ -1074,11 +1078,17 @@ func leadingID(line []byte) (string, bool) {
 	return string(rest[:end]), true
 }
 
+// lineRecord is a record and the line it was decoded from.
+type lineRecord struct {
+	n   int
+	rec domain.OperationRecord
+}
+
 // decodeLine decodes the line at at as the record of the operation id,
 // reading it again into buf, unless reduce decoded it already.
-func decodeLine(f *os.File, at lineAt, id string, decoded map[int]domain.OperationRecord, buf *[]byte) (domain.OperationRecord, bool) {
-	if rec, ok := decoded[at.n]; ok {
-		return rec, rec.ID == id
+func decodeLine(f *os.File, at lineAt, id string, decoded map[string]lineRecord, buf *[]byte) (domain.OperationRecord, bool) {
+	if d, ok := decoded[id]; ok && d.n == at.n {
+		return d.rec, true
 	}
 	if cap(*buf) < at.size {
 		*buf = make([]byte, at.size)

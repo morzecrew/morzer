@@ -16,7 +16,7 @@ import (
 // production machine, 8,000 operations of twelve lines each: once as a
 // command's first read, and again as its later ones.
 func BenchmarkReadingALongJournal(b *testing.B) {
-	root := journalOf(b, 8000, 12)
+	root := journalOf(b, 8000, 12, false)
 	paths := domain.PathsUnder(root, "demo")
 	info, err := os.Stat(paths.JournalFile())
 	if err != nil {
