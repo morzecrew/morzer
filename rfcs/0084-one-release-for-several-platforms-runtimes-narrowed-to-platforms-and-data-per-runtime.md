@@ -238,13 +238,25 @@ runtime, and `--runtime` with that name meets `canDrive`'s refusal.
 ### 5.3 The runtime stays where it runs
 
 RFC 0023 decision 3 fixes an installation's runtime for its life. A release
-that no longer runs that runtime on this platform is refused by every path
-that adopts one, before anything is staged, as `PlatformRefusal` refuses a
-release not made for the platform:
+can still be made for this platform while no longer running that runtime
+here, so `PlatformRefusal`, which asks about the platform alone, passes it.
+A new `Manifest.RuntimeRefusal(runtime, platform)` asks about both: it is
+nil when the runtime's platforms (§5.2) hold this one, and otherwise names
+the runtime's `runs_on`. Every path that adopts a release for an existing
+installation calls it with the installation's runtime, before anything is
+staged:
 
-- `update`, `apply` of a staged release, and `sync`;
-- `installation import`, including `--from-backup`;
-- `init --repair`.
+- `update`, and `sync`, which installs through it
+  ([`sync_release.go:206`](../internal/lifecycle/ops/sync_release.go)):
+  beside `refuseRuntimeOptionChange` and `PlatformRefusal`
+  ([`update.go:161-166`](../internal/lifecycle/ops/update.go));
+- `apply` of a staged release: in `refuseProfilesOffPlatform`
+  ([`ops.go:1495`](../internal/lifecycle/ops/ops.go)), which already takes
+  the installation;
+- `installation import`, including `--from-backup`: beside `canDrive`
+  ([`recovery.go:425`](../internal/lifecycle/ops/recovery.go));
+- `init --repair`: beside `PlatformRefusal` in `stepStageRelease`
+  ([`init.go:1278`](../internal/lifecycle/ops/init.go)).
 
 `release verify` refuses a `runs_on` that shares no platform with the
 adapter's answer ("compose is narrowed to windows, where it does not run").
@@ -256,27 +268,51 @@ only to platforms outside `runs_on`, since no installation could select it.
 
 A runtime block may carry `backup: {data: none}`, with the same one value as
 the release's key. A runtime keeps no data when the release declares
-`backup.data: none` or the runtime does. `Manifest.KeepsNoData(runtime)`
-answers that, and replaces `BackupSpec.KeepsNoData` at every reader:
-
-- the capability check, at `release verify` and at validate-runtime: a
-  runtime with neither `VolumeInspector` nor `VolumeCapturer` needs its own
-  answer to be true, not the release's;
-- `release verify`'s named-volume refusal: only in the files of a runtime
-  that keeps no data;
-- the backup and `doctor`'s `backup.volume-coverage`: for the installation's
-  runtime, read from the installed release, as RFC 0063 decision 7 reads the
-  release-wide key;
-- `EffectiveCompatibility(runtime)`: the database is `none` for a runtime
-  that keeps no data, so the schema gates skip the launchd installation of a
-  release whose Compose installations migrate a database.
+`backup.data: none` or the runtime does.
 
 The release-wide keys RFC 0063 decision 3 refuses beside `backup.data: none`
-stay allowed beside a runtime's. They serve the other runtimes. An
-installation on a runtime that keeps no data does not apply them: its backup
-and restore run no `backup` or `restore` operation, its update runs no
-`migrate` operation, `backup.volumes` is unused, and `backup.off_machine`
-is not reported by `doctor` or the fleet row.
+stay allowed beside a runtime's. They serve the other runtimes. Today a
+reader of any of them gets the answer `KeepsNoData` gives, because
+validation refuses them beside the release-wide `none`
+([`manifest.go:2333-2369`](../internal/domain/manifest.go)). A runtime's
+`none` ends that agreement, so every accessor a reader uses to ask about one
+installation's data takes the runtime. Each replaces the accessor it
+extends rather than sitting beside it, so the compiler names every caller:
+
+| Today | Becomes | For a runtime that keeps no data | Callers |
+|---|---|---|---|
+| `BackupSpec.KeepsNoData()` | `Manifest.KeepsNoData(runtime)` | true | the capability check at `release verify` ([`release.go:718`](../internal/cli/release.go)) and at validate-runtime ([`apply.go:923`](../internal/lifecycle/ops/apply.go)); the named-volume refusal ([`release.go:687`](../internal/cli/release.go)); the backup ([`backup.go:306`](../internal/adapters/backup/hookbackup/backup.go)); `doctor`'s `backup.volume-coverage` ([`doctor.go:2876`](../internal/lifecycle/ops/doctor.go)) |
+| `BackupSpec.ExpectsOffMachine()` | `Manifest.ExpectsOffMachine(runtime)` | false | `doctor` ([`doctor.go:302`](../internal/lifecycle/ops/doctor.go)); the fleet row ([`fleet_row.go:115`](../internal/lifecycle/ops/fleet_row.go)) |
+| `Manifest.Operation(name)` and `OperationSteps(name)` | each takes the runtime | `backup`, `restore` and `migrate` are not declared | the backup and restore ([`backup.go:287,1077,1154`](../internal/adapters/backup/hookbackup/backup.go), [`ops/backup.go:748,771,1278`](../internal/lifecycle/ops/backup.go)); the migrate step ([`apply.go:1029`](../internal/lifecycle/ops/apply.go)); attestation ([`attest_verify.go:303`](../internal/lifecycle/ops/attest_verify.go)), which reads the map today and moves to `OperationSteps`; the smoke test ([`apply.go:1397`](../internal/lifecycle/ops/apply.go)) passes the runtime through |
+| `Manifest.EffectiveCompatibility()` | `EffectiveCompatibility(runtime)` | database `none`, and every `database_schema_*` zero | [`channel.go:853`](../internal/lifecycle/ops/channel.go), [`sync_release.go:192-193`](../internal/lifecycle/ops/sync_release.go), [`update_preview.go:81`](../internal/lifecycle/ops/update_preview.go) |
+
+The `Operation` row is the rule that skips the data operations: an update
+on a runtime that keeps no data finds no `migrate` step to run, and its
+backup and restore find no hook, as a release that declared none would.
+The backup and restore read the runtime from the installation and the
+operations from the installed release, as RFC 0063 decision 7 reads the
+release-wide key.
+
+`Manifest.Compatibility` is a field, so the compiler cannot find its
+readers. The gates that read it raw today read `EffectiveCompatibility(runtime)`
+instead:
+
+- `CheckUpgrade` at [`update.go:1139`](../internal/lifecycle/ops/update.go),
+  [`sync_release.go:198`](../internal/lifecycle/ops/sync_release.go) and
+  [`channel.go:856`](../internal/lifecycle/ops/channel.go);
+- `AssessRollback` at [`rollback.go:113-114`](../internal/lifecycle/ops/rollback.go)
+  and [`apply.go:1209`](../internal/lifecycle/ops/apply.go);
+- the schema an apply records, at [`apply.go:1078,1207`](../internal/lifecycle/ops/apply.go);
+- the unknown-schema warning at [`update.go:1154`](../internal/lifecycle/ops/update.go),
+  the fallback at [`update.go:138`](../internal/lifecycle/ops/update.go), and
+  `update --check` at [`check.go:193`](../internal/lifecycle/ops/check.go).
+
+Zeroing the schema keys, not only setting the database to `none`, is what
+those gates need: `CheckUpgrade` reads the bounds whenever an installation
+recorded a schema ([`version.go:429-437`](../internal/domain/version.go)),
+and `update` warns of an unchecked schema whenever the target declares a
+maximum. Each gate is tested with a launchd installation whose release
+gives Compose bounds that would refuse it (§6).
 
 Two declarations are refused as saying one thing twice:
 
@@ -361,15 +397,20 @@ The refusals:
   no runtime runs on; a profile narrowed only outside `runs_on`
   (`release verify`);
 - `--runtime` naming a runtime narrowed away from this platform;
-- `update`, `import` and `init --repair` to a release that narrows the
-  installation's runtime away;
+- `update`, `sync`, `apply` of a staged release, `import` and
+  `init --repair` to a release that narrows the installation's runtime
+  away, while `PlatformRefusal` passes it;
 - a runtime's `data: none` beside the release's, or on every runtime;
 - a named volume in the files of a runtime that keeps no data;
 - launchd declared with no `data: none` at all, still refused by capability;
 - each key without its floor.
 
-The schema gates skip the launchd installation of a release with database
-schema keys. `release show` lists each runtime's `runs_on` and data.
+A launchd installation of a release that gives Compose a `migrate`
+operation, `backup.off_machine: expected` and schema bounds its recorded
+schema would fail: `update` runs no `migrate` step, `doctor` and the fleet
+row report no off-machine expectation, and `CheckUpgrade`,
+`AssessRollback`, the unknown-schema warning and `update --check` each pass
+it. `release show` lists each runtime's `runs_on` and data.
 
 ## 7. Docs
 
@@ -399,11 +440,12 @@ schema keys. `release show` lists each runtime's `runs_on` and data.
   Linux refuses to update a Mac's Compose installation. The refusal names
   `runs_on`, and the docs tell vendors that narrowing a runtime retires its
   installations on the other platform.
-- **A reader keeps the release-wide value.** Any `KeepsNoData` or
-  `EffectiveCompatibility` caller left reading the whole release would
-  refuse a volume or apply a schema gate wrongly. Replacing both methods,
-  rather than adding beside them, makes every caller name a runtime at
-  compile time.
+- **A reader keeps the release-wide value.** Any caller left reading the
+  whole release would refuse a volume, run a `migrate` step, report an
+  off-machine expectation or apply a schema gate wrongly. Replacing the
+  four accessors in §5.4, rather than adding beside them, makes every caller
+  name a runtime at compile time. `Manifest.Compatibility` stays a field the
+  compiler cannot track; the per-gate tests in §6 are its guard.
 - **Skipped operations surprise a vendor.** A `backup` operation written for
   Compose is not run on launchd. That is the point, but a vendor could
   expect otherwise. The manifest reference says so, and `release show`
@@ -429,10 +471,10 @@ schema keys. `release show` lists each runtime's `runs_on` and data.
 | 3 | `ASSUMED` | **A declared runtime with no adapter in this build counts** wherever `runs_on` and the release allow, so `init` asks rather than taking the other runtime. |
 | 4 | `ASSUMED` | **`--runtime` naming a runtime that does not run on this platform is refused,** naming the runtime's platforms. |
 | 5 | `ASSUMED` | **`runs_on` is checked twice.** `Validate` refuses an empty list, an unknown platform, and a platform outside `requirements.platforms`. `release verify`, which knows the adapters, refuses a `runs_on` sharing no platform with its adapter, a release platform no runtime runs on, and a profile narrowed only outside `runs_on`. |
-| 6 | `ASSUMED` | **A release that narrows an installation's runtime away from its platform is refused** by `update`, `apply`, `sync`, `installation import` and `init --repair`, before anything is staged, as `PlatformRefusal` refuses a release not made for the platform. The runtime never moves (RFC 0023 decision 3). |
+| 6 | `ASSUMED` | **A release that narrows an installation's runtime away from its platform is refused** by `update`, `apply`, `sync`, `installation import` and `init --repair`, before anything is staged. `PlatformRefusal` passes such a release, so a new `Manifest.RuntimeRefusal(runtime, platform)` is called with the installation's runtime at each path (§5.3). The runtime never moves (RFC 0023 decision 3). |
 | 7 | `ASSUMED` | **Data per runtime is `runtimes.<name>.backup.data: none`.** It has the release key's one value, and a runtime keeps no data when the release or the runtime says so. `Manifest.KeepsNoData(runtime)` replaces `BackupSpec.KeepsNoData`. |
-| 8 | `ASSUMED` | **Each reader of `backup.data` asks about one runtime.** The capability check at `release verify` and validate-runtime, the named-volume refusal, the backup, and `doctor` read the runtime they judge, or the installation's runtime from the installed release (RFC 0063 decision 7). |
-| 9 | `ASSUMED` | **Release-wide backup keys stay allowed beside a runtime that keeps no data, and do not apply to it.** Its installations run no `backup`, `restore` or `migrate` operation, use no `backup.volumes`, report no `backup.off_machine`, and `EffectiveCompatibility(runtime)` reads its database as `none`. |
+| 8 | `ASSUMED` | **Each reader of an installation's data asks about one runtime.** `KeepsNoData`, `ExpectsOffMachine`, `Operation`/`OperationSteps` and `EffectiveCompatibility` take the runtime and replace the accessors they extend, so the compiler names every caller; the gates that read `Manifest.Compatibility` raw move to `EffectiveCompatibility(runtime)`, which zeroes the schema keys for a runtime that keeps no data (§5.4). |
+| 9 | `ASSUMED` | **Release-wide backup keys stay allowed beside a runtime that keeps no data, and do not apply to it.** Through the accessors of decision 8, its installations find no `backup`, `restore` or `migrate` operation, read no `backup.volumes`, report no `backup.off_machine`, and see the database as `none` with no schema bounds. |
 | 10 | `ASSUMED` | **Saying it twice is refused:** a runtime's `data: none` beside the release's, and `data: none` on every declared runtime, which is the release's key. |
 | 11 | `ASSUMED` | **One floor per phase**, `RuntimePlatformsMinManagerVersion` and `RuntimeDataMinManagerVersion`, each the minor that ships it and equal if both ship together. `Validate` requires each when its key is present. |
 | 12 | `OPEN` | **Where `init` learns the platforms of a runtime this host does not drive.** Lean: the inert adapters the CLI builds for `release verify` (`root.go:1092`), handed to `Deps` and to `RuntimeForManifest`, which then takes the platform and that list as arguments. Settled by whichever keeps `ops` free of adapter imports. |
