@@ -391,3 +391,22 @@ func TestRecoveryMigrationFinishRefusesWhileItsIntentExists(t *testing.T) {
 	_, err = os.Stat(r.identity + ".previous")
 	assert.NoError(t, err, "the old identity went while the commit was unfinished")
 }
+
+// A .previous path that is not a regular file was not written by a commit:
+// --finish refuses it rather than removing what it holds.
+func TestRecoveryMigrationFinishRefusesWhatIsNotAFileItKept(t *testing.T) {
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, m.Commit(context.Background()))
+	require.NoError(t, m.Settle(context.Background()))
+	require.NoError(t, os.Remove(r.identity+".previous"))
+	kept := filepath.Join(r.identity+".previous", "keep")
+	require.NoError(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+	require.NoError(t, os.WriteFile(kept, []byte("not the migration's"), 0o600))
+
+	err := r.store.FinishMigration(context.Background())
+	require.Error(t, err)
+	_, err = os.Stat(kept)
+	assert.NoError(t, err, "--finish removed a directory the commit did not write")
+}

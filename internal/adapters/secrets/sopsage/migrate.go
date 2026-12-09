@@ -517,15 +517,19 @@ func (m *migration) putBack(ctx context.Context, intent *migrationIntent) error 
 		WithHint("run `morzer secret recipients migrate --resume`: it stages the new keys again and moves them")
 }
 
-// PreviousLeft lists the old identity, state and sidecar a commit kept.
+// PreviousLeft lists the old identity, state and sidecar a commit kept. A
+// path there that is not a regular file is not one a commit wrote, so it is
+// refused rather than listed for removal.
 func (s *Store) PreviousLeft() ([]string, error) {
 	var left []string
 	for _, path := range s.migrated() {
 		previous := path + previousSuffix
+		if err := regularOrAbsent(previous); err != nil {
+			return nil, domain.AsError(err).WithHint("a migration keeps only files there; " +
+				"move it aside, then run --finish again")
+		}
 		if _, err := os.Lstat(previous); err == nil {
 			left = append(left, previous)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, domain.SecretsError(err, "cannot read %s", previous)
 		}
 	}
 	return left, nil
