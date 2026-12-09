@@ -210,6 +210,87 @@ func TestRecoveryMigrationRefusesAFileMatchingNeitherSet(t *testing.T) {
 	assert.True(t, pending, "the record that names both digests was removed")
 }
 
+// A file that is in place but matches neither set is refused, even when the
+// old one waits beside it: putting the old back would overwrite it.
+func TestRecoveryMigrationRefusesToPutBackOverAFileItDidNotWrite(t *testing.T) {
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, sopsage.WriteMigrationIntent(m))
+	require.NoError(t, os.Rename(r.identity, r.identity+".previous"))
+	require.NoError(t, os.WriteFile(r.identity, []byte("AGE-SECRET-KEY-SOMEONE-ELSES\n"), 0o400))
+	require.NoError(t, os.Remove(r.file+".staged"))
+
+	err := m.Commit(context.Background())
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, r.identity)
+	got, err := os.ReadFile(r.identity)
+	require.NoError(t, err)
+	assert.Equal(t, "AGE-SECRET-KEY-SOMEONE-ELSES\n", string(got), "the file was replaced")
+}
+
+// A staged path that is a link is refused, at staging and at commit: promoted,
+// the live identity or state would be whatever it points at.
+func TestRecoveryMigrationRefusesALinkAtAStagedPath(t *testing.T) {
+	t.Run("the staged identity", func(t *testing.T) {
+		r := newMigrationRig(t)
+		elsewhere := filepath.Join(r.dir, "elsewhere")
+		_, err := sopsage.GenerateSuiteIdentity(elsewhere, agecrypt.SuiteHybrid)
+		require.NoError(t, err)
+		require.NoError(t, os.Symlink(elsewhere, r.identity+".staged"))
+		m := r.begin(t)
+		_, err = m.Stage(context.Background(), string(agecrypt.SuiteHybrid),
+			[]ports.Recipient{{PublicKey: r.recovery, Kind: ports.RecipientRecovery}})
+		require.Error(t, err)
+		assert.Contains(t, domain.AsError(err).Message, "not a regular file")
+	})
+	t.Run("the staged state", func(t *testing.T) {
+		r := newMigrationRig(t)
+		m := r.begin(t)
+		r.stage(t, m)
+		staged := r.file + ".staged"
+		require.NoError(t, os.Rename(staged, staged+".real"))
+		require.NoError(t, os.Symlink(staged+".real", staged))
+		err := m.Commit(context.Background())
+		require.Error(t, err)
+		assert.Contains(t, domain.AsError(err).Message, "not a regular file")
+		current, err := os.ReadFile(r.file)
+		require.NoError(t, err)
+		assert.Equal(t, r.oldState, current, "the state moved")
+	})
+}
+
+// A required secret left unset fails both renders alike, and that is apply's
+// to report, not the migration's.
+func TestRecoveryMigrationVerifyLeavesAnUnsetRequiredSecretToApply(t *testing.T) {
+	r := newMigrationRig(t)
+	ctx := context.Background()
+	m := r.begin(t)
+	_, err := m.Stage(ctx, string(agecrypt.SuiteHybrid), []ports.Recipient{{PublicKey: r.recovery, Kind: ports.RecipientRecovery}})
+	require.NoError(t, err)
+	schema := domain.SecretSchema{Secrets: []domain.SecretDeclaration{{Name: "never_set", Required: true}}}
+	require.NoError(t, m.Verify(ctx, string(agecrypt.SuiteHybrid), schema, filepath.Join(r.dir, "scratch")))
+}
+
+// A render that fails for another reason compared nothing, so it fails the
+// check, even when both fail alike.
+func TestRecoveryMigrationVerifyFailsWhenNeitherStateRenders(t *testing.T) {
+	r := newMigrationRig(t)
+	ctx := context.Background()
+	gated := sopsage.New(infraexec.New(), r.file, r.identity, sopsage.WithRenderGate(func(context.Context) error {
+		return domain.SecretsError(nil, "this disk is not encrypted")
+	}))
+	m, release, err := gated.BeginMigration(ctx)
+	require.NoError(t, err)
+	defer release()
+	_, err = m.Stage(ctx, string(agecrypt.SuiteHybrid), []ports.Recipient{{PublicKey: r.recovery, Kind: ports.RecipientRecovery}})
+	require.NoError(t, err)
+	schema := domain.SecretSchema{Secrets: []domain.SecretDeclaration{{Name: "db_password", Required: true}}}
+	err = m.Verify(ctx, string(agecrypt.SuiteHybrid), schema, filepath.Join(r.dir, "scratch"))
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "this disk is not encrypted")
+}
+
 // A write that lands between staging and verifying is caught: the staged state
 // no longer holds what the current one does.
 func TestRecoveryMigrationVerifyCatchesAWriteAfterStaging(t *testing.T) {

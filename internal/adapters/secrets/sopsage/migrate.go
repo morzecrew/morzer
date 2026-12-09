@@ -9,9 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -141,6 +142,9 @@ func (m *migration) Stage(ctx context.Context, suite string, keep []ports.Recipi
 	}
 
 	stagedIdentity := s.identityFile + stagedSuffix
+	if err := regularOrAbsent(stagedIdentity); err != nil {
+		return "", err
+	}
 	machine, err := PublicKeyFromIdentityFile(stagedIdentity)
 	if err != nil {
 		exists, existsErr := atomicfs.Exists(stagedIdentity)
@@ -213,7 +217,7 @@ func (m *migration) Verify(ctx context.Context, suite string, schema domain.Secr
 		return domain.SecretsError(nil, "the staged secret state does not decrypt through the staged identity: %s",
 			domain.AsError(err).Message)
 	}
-	if !reflect.DeepEqual(want, got) {
+	if !maps.Equal(want.Values, got.Values) || !maps.Equal(want.Meta, got.Meta) {
 		return domain.SecretsError(nil, "the staged secret state does not hold what the current state holds")
 	}
 
@@ -239,7 +243,7 @@ func (m *migration) Verify(ctx context.Context, suite string, schema domain.Secr
 	}
 	sort.Strings(named)
 	sort.Strings(intended)
-	if !reflect.DeepEqual(named, intended) {
+	if !slices.Equal(named, intended) {
 		return domain.SecretsError(nil, "the staged secret state names %d keys, and the staged sidecar %d",
 			len(named), len(intended))
 	}
@@ -251,18 +255,34 @@ func (m *migration) Verify(ctx context.Context, suite string, schema domain.Secr
 }
 
 // sameRender renders the current and the staged state with schema and compares
-// them file by file (log, PR 2a). A render that fails the same way on both
-// counts as equal: a required secret left unset is apply's to report.
-func (m *migration) sameRender(ctx context.Context, staged *Store, schema domain.SecretSchema, scratch string) error {
+// them file by file (log, PR 2a). A required secret left unset on both counts
+// as equal: it is apply's to report. Any other failure to render is this
+// check's own, since it compared nothing.
+func (m *migration) sameRender(ctx context.Context, staged *Store, schema domain.SecretSchema, scratch string) (err error) {
 	if len(schema.Secrets) == 0 {
 		return nil
 	}
-	defer func() { _ = atomicfs.RemoveWithOverwrite(scratch) }()
+	// The renders are plaintext: a check that leaves them behind fails.
+	defer func() {
+		rmErr := atomicfs.RemoveWithOverwrite(scratch)
+		switch {
+		case rmErr == nil:
+		case err == nil:
+			err = domain.SecretsError(rmErr, "cannot remove the rendered secrets in %s", scratch)
+		default:
+			err = domain.SecretsError(rmErr, "%s, and the rendered secrets in %s cannot be removed",
+				domain.AsError(err).Message, scratch)
+		}
+	}()
 	current, staging := filepath.Join(scratch, "current"), filepath.Join(scratch, "staged")
 	_, currentErr := m.s.Render(ctx, current, schema)
 	_, stagedErr := staged.Render(ctx, staging, schema)
-	switch {
-	case currentErr != nil || stagedErr != nil:
+	for _, e := range []error{currentErr, stagedErr} {
+		if e != nil && !errors.Is(e, domain.ErrSecretNotFound) {
+			return e
+		}
+	}
+	if currentErr != nil || stagedErr != nil {
 		if currentErr == nil || stagedErr == nil || domain.AsError(currentErr).Message != domain.AsError(stagedErr).Message {
 			return domain.SecretsError(nil, "the staged secret state renders differently from the current one")
 		}
@@ -276,7 +296,7 @@ func (m *migration) sameRender(ctx context.Context, staged *Store, schema domain
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(a, b) {
+	if !maps.Equal(a, b) {
 		return domain.SecretsError(nil, "the staged secret state renders differently from the current one")
 	}
 	return nil
@@ -319,7 +339,11 @@ func (m *migration) Commit(ctx context.Context) error {
 
 	forward := true
 	for _, f := range intent.Files {
-		if !m.canFinish(f) {
+		ok, err := m.canFinish(f)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			forward = false
 			break
 		}
@@ -343,6 +367,9 @@ func (m *migration) Commit(ctx context.Context) error {
 func (m *migration) writeIntent() (*migrationIntent, error) {
 	intent := &migrationIntent{Version: intentVersion}
 	for _, path := range m.s.migrated() {
+		if err := regularOrAbsent(path + stagedSuffix); err != nil {
+			return nil, err
+		}
 		old, err := digestOrEmpty(path)
 		if err != nil {
 			return nil, err
@@ -395,20 +422,23 @@ func (m *migration) readIntent() (*migrationIntent, error) {
 
 // canFinish reports whether f is moved, or can be: in place already, or staged
 // and either still at its old digest or already set aside.
-func (m *migration) canFinish(f migrationFile) bool {
-	current, _ := digestOrEmpty(f.Path)
-	if current == f.New {
-		return true
+func (m *migration) canFinish(f migrationFile) (bool, error) {
+	current, err := digestOrEmpty(f.Path)
+	if err != nil || current == f.New {
+		return err == nil, err
 	}
-	staged, _ := digestOrEmpty(f.Path + stagedSuffix)
-	if staged != f.New {
-		return false
+	if err := regularOrAbsent(f.Path + stagedSuffix); err != nil {
+		return false, err
+	}
+	staged, err := digestOrEmpty(f.Path + stagedSuffix)
+	if err != nil || staged != f.New {
+		return false, err
 	}
 	if current == f.Old {
-		return true
+		return true, nil
 	}
-	previous, _ := digestOrEmpty(f.Path + previousSuffix)
-	return current == "" && previous == f.Old
+	previous, err := digestOrEmpty(f.Path + previousSuffix)
+	return current == "" && previous == f.Old, err
 }
 
 // finish moves one file: the current one aside, then the staged one into place.
@@ -433,12 +463,22 @@ func (m *migration) finish(f migrationFile) error {
 // side is refused and named, never guessed.
 func (m *migration) putBack(ctx context.Context, intent *migrationIntent) error {
 	for _, f := range intent.Files {
-		current, _ := digestOrEmpty(f.Path)
-		previous, _ := digestOrEmpty(f.Path + previousSuffix)
+		current, err := digestOrEmpty(f.Path)
+		if err != nil {
+			return err
+		}
+		previous, err := digestOrEmpty(f.Path + previousSuffix)
+		if err != nil {
+			return err
+		}
+		// What is in place is the old file, or what the move put there
+		// (the new file, or none yet); anything else is not the
+		// migration's to replace.
+		moved := current == "" || current == f.New
 		switch {
 		case current == f.Old:
-		case previous == f.Old && f.Old != "":
-		case f.Old == "" && (current == "" || current == f.New):
+		case moved && previous == f.Old && f.Old != "":
+		case moved && f.Old == "":
 		default:
 			return domain.SecretsError(nil,
 				"%s matches neither the secret state the migration started from nor the one it staged", f.Path).
@@ -447,7 +487,10 @@ func (m *migration) putBack(ctx context.Context, intent *migrationIntent) error 
 		}
 	}
 	for _, f := range intent.Files {
-		current, _ := digestOrEmpty(f.Path)
+		current, err := digestOrEmpty(f.Path)
+		if err != nil {
+			return err
+		}
 		if current == f.Old {
 			continue
 		}
@@ -461,12 +504,34 @@ func (m *migration) putBack(ctx context.Context, intent *migrationIntent) error 
 			return err
 		}
 	}
+	// Durable before the record that explains them goes: the gate on
+	// writes opens with it.
+	for _, dir := range []string{filepath.Dir(m.s.identityFile), filepath.Dir(m.s.file)} {
+		atomicfs.SyncDir(dir)
+	}
 	if err := m.Settle(ctx); err != nil {
 		return err
 	}
 	return domain.SecretsError(nil, "the staged secret state was gone before the migration could move it, "+
 		"so the keys it started from are back in place").
-		WithHint("run `morzer secret recipients migrate` again")
+		WithHint("run `morzer secret recipients migrate --resume`: it stages the new keys again and moves them")
+}
+
+// regularOrAbsent refuses a staged path that is anything but a regular file:
+// promoted, a link would make the live identity or state whatever it points at.
+func regularOrAbsent(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return domain.SecretsError(err, "cannot read %s", path)
+	}
+	if !info.Mode().IsRegular() {
+		return domain.SecretsError(nil, "%s is not a regular file", path).
+			WithHint("move it aside, then run the migration again")
+	}
+	return nil
 }
 
 // Settle removes the intent record.
