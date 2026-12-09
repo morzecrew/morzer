@@ -465,18 +465,7 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		return Result{}, err
 	}
 
-	exists, err := d.State.InstallationExists(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	if exists && !opts.Force {
-		return Result{}, domain.InstallationError(domain.ErrAlreadyInstalled,
-			"an installation already exists at %s", d.Paths.EtcDir).
-			WithHint("importing would replace its identity and secret state; " +
-				"pass --force if that is what you mean")
-	}
-
-	suite, err := checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile())
+	suite, err := d.checkImportTarget(ctx, store, export, opts.Force)
 	if err != nil {
 		return Result{}, err
 	}
@@ -528,6 +517,11 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 
 	var result engine.Result
 	runErr := d.withLock(ctx, opID, domain.OpTypeImport, opts.Options, func(ctx context.Context) error {
+		// Asked again once the lock is held: a command this one waited
+		// behind can have made an installation or an identity.
+		if _, err := d.checkImportTarget(ctx, store, export, opts.Force); err != nil {
+			return err
+		}
 		var err error
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, export.Installation.ID, nil))
 		return err
@@ -618,6 +612,25 @@ func importSummary(e domain.InstallationExport, recoveryKey, machineKey string) 
 		out["release"] = e.Release
 	}
 	return out
+}
+
+// checkImportTarget refuses a target the import would clobber or mix, and
+// answers the suite create-identity mints in: an installation there without
+// --force, or an identity checkImportSuites refuses.
+func (d *Deps) checkImportTarget(
+	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, force bool,
+) (agecrypt.Suite, error) {
+	exists, err := d.State.InstallationExists(ctx)
+	if err != nil {
+		return "", err
+	}
+	if exists && !force {
+		return "", domain.InstallationError(domain.ErrAlreadyInstalled,
+			"an installation already exists at %s", d.Paths.EtcDir).
+			WithHint("importing would replace its identity and secret state; " +
+				"pass --force if that is what you mean")
+	}
+	return checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile())
 }
 
 // checkImportSuites judges the suites of an export before anything is created,

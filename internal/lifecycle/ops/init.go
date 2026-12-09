@@ -423,6 +423,9 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 			if err := refuseKeysNoRequiredSignatureTakes(opts, stillExists); err != nil {
 				return err
 			}
+			if err := d.checkInitSuite(ctx, opts); err != nil {
+				return err
+			}
 		}
 		var err error
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, "", nil))
@@ -658,28 +661,45 @@ func stepCreateIdentity(d *Deps, suite agecrypt.Suite) engine.Step {
 // otherwise, and so is a recovery recipient of another suite than the machine
 // key's: add-recovery-recipient would refuse the mixed set after the identity
 // exists (log, E4 of P1). A key's shape never chooses the suite.
+//
+// Asked before the lock and again under it, since a command this one waited
+// behind can have made an identity (log, P2 review). The probe follows the
+// suite init ends with, asked for or kept.
 func (d *Deps) checkInitSuite(ctx context.Context, opts InitOptions) error {
-	machine, kept := opts.Suite, false
-	if machine == "" {
-		machine = agecrypt.SuiteX25519
-	}
-	if pub, err := d.Secrets.IdentityPublicKey(ctx); err == nil {
-		if _, own, err := agecrypt.ParseRecipient(pub); err == nil {
-			if opts.Suite != "" && own != opts.Suite {
-				return domain.Usage("--suite %s asks for a machine key of %s, and the identity at %s is %s",
-					SuiteFlag(opts.Suite), opts.Suite, d.Paths.AgeIdentityFile(), own).
-					WithHint("init keeps the identity it finds; leave out --suite to keep it, " +
-						"or move it aside so init mints one")
-			}
-			machine, kept = own, true
-		}
+	pub, _ := d.Secrets.IdentityPublicKey(ctx)
+	machine, kept, err := InitMachineSuite(pub, d.Paths.AgeIdentityFile(), opts.Suite)
+	if err != nil {
+		return err
 	}
 	if opts.RecoveryRecipient != "" {
 		if err := d.checkRecoverySuite(machine, kept, opts, opts.RecoveryRecipient); err != nil {
 			return err
 		}
 	}
-	return CheckSOPSForSuite(ctx, d, opts.Suite)
+	return CheckSOPSForSuite(ctx, d, machine)
+}
+
+// InitMachineSuite is the suite of the machine key init keeps or mints, given
+// identity, the public key of the identity at path, empty when none parses:
+// that identity's, else the one asked for, or X25519. An identity of another
+// suite than asked is refused, since init keeps the identity it finds.
+// Exported for the wizard, which settles it before it writes a recovery key.
+func InitMachineSuite(identity, path string, asked agecrypt.Suite) (suite agecrypt.Suite, kept bool, err error) {
+	suite = asked
+	if suite == "" {
+		suite = agecrypt.SuiteX25519
+	}
+	_, own, err := agecrypt.ParseRecipient(identity)
+	if err != nil {
+		return suite, false, nil
+	}
+	if asked != "" && own != asked {
+		return "", false, domain.Usage("--suite %s asks for a machine key of %s, and the identity at %s is %s",
+			SuiteFlag(asked), asked, path, own).
+			WithHint("init keeps the identity it finds; leave out --suite to keep it, " +
+				"or move it aside so init mints one")
+	}
+	return own, true, nil
 }
 
 // checkRecoverySuite refuses a recovery recipient of another suite than the

@@ -14,7 +14,6 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
-	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -334,14 +333,17 @@ func generateRecoveryKey(ctx context.Context, app *App, opts ops.InitOptions) (o
 	if err := ops.RefuseInitOnUnencryptedDisk(ctx, app.Deps, app.stateFor(opts.Product), opts); err != nil {
 		return opts, err
 	}
-	// And sops, for a hybrid key, which init would refuse after this one
-	// is written (RFC 0077 log, E5).
-	if err := ops.CheckSOPSForSuite(ctx, app.Deps, opts.Suite); err != nil {
+	// And the machine key's suite, which the recovery key is written in,
+	// and sops for a hybrid one: refusals init would make after this key
+	// is written (RFC 0077 log, E4 and E5).
+	identityFile := app.pathsFor(opts.Product).AgeIdentityFile()
+	identity, _ := sopsage.PublicKeyFromIdentityFile(identityFile)
+	suite, _, err := ops.InitMachineSuite(identity, identityFile, opts.Suite)
+	if err != nil {
 		return opts, err
 	}
-	suite := opts.Suite
-	if suite == "" {
-		suite = agecrypt.SuiteX25519
+	if err := ops.CheckSOPSForSuite(ctx, app.Deps, suite); err != nil {
+		return opts, err
 	}
 	public, err := sopsage.GenerateSuiteIdentity(path, suite)
 	if err != nil {

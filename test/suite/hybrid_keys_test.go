@@ -376,6 +376,19 @@ func TestAFailedProbeRefusesAHybridKeyBeforeAnythingIsCreated(t *testing.T) {
 		refused(t, err, rebuilt)
 	})
 
+	t.Run("init keeping a hybrid identity, without --suite", func(t *testing.T) {
+		m := newMachine(t, t.TempDir())
+		placeHybridIdentity(t, m.Paths.AgeIdentityFile())
+		m.Deps.Secrets = failedProbe{m.Secrets}
+		opts := hybridInit(t, recoveryPub)
+		opts.Suite = ""
+		_, err := ops.Init(ctx, m.Deps, opts)
+		require.Error(t, err)
+		assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err), "refused as %v", err)
+		assert.NoFileExists(t, m.Paths.InstallationFile())
+		assert.NoFileExists(t, m.Paths.JournalFile())
+	})
+
 	t.Run("an X25519 import goes on", func(t *testing.T) {
 		classicalPath, classicalPub := generateRecoveryKey(t)
 		exportPath, export := exportOf(t, ctx, initOriginMachine(t, ctx, classicalPub))
@@ -551,6 +564,46 @@ func TestInitSuiteRefusesAnIdentityOfTheOtherSuite(t *testing.T) {
 			assert.NoFileExists(t, m.Paths.JournalFile())
 		})
 	}
+}
+
+// An identity of the other suite made while init or import waited for the lock
+// is refused under it, before anything is created, as it is before the lock
+// (RFC 0077 decision 17): kept, it would leave the installation in a suite the
+// operator did not ask for, or adoption writing a mixed set.
+func TestASuiteIsCheckedAgainUnderTheLock(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	classicalIdentityAt := func(m *machine) *lockerThatRaces {
+		return &lockerThatRaces{Locker: m.Deps.Locker.(*fakes.Locker), at: func() {
+			_, err := sopsage.GenerateIdentity(m.Paths.AgeIdentityFile())
+			require.NoError(t, err)
+		}}
+	}
+
+	t.Run("init --suite hybrid", func(t *testing.T) {
+		m := newMachine(t, t.TempDir())
+		m.Deps.Locker = classicalIdentityAt(m)
+		opts := hybridInit(t, "")
+		opts.RecoveryRecipient, opts.NoRecoveryKey = "", true
+		_, err := ops.Init(ctx, m.Deps, opts)
+		require.Error(t, err, "init kept an X25519 identity under --suite hybrid")
+		assert.Contains(t, domain.AsError(err).Message, "--suite hybrid")
+		assert.NoFileExists(t, m.Paths.InstallationFile())
+	})
+
+	t.Run("import of a hybrid export", func(t *testing.T) {
+		recoveryPath, recoveryPub := hybridIdentityFile(t)
+		exportPath, export := exportOf(t, ctx, initHybridOrigin(t, ctx, recoveryPub))
+		rebuilt := newMachine(t, t.TempDir())
+		rebuilt.Deps.Locker = classicalIdentityAt(rebuilt)
+		_, err := ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+			SourcePath: exportPath, Export: export, IdentityFile: recoveryPath,
+		})
+		require.Error(t, err, "import adopted a hybrid set beside an X25519 identity")
+		assert.Contains(t, domain.AsError(err).Message, "identity is "+string(agecrypt.SuiteX25519))
+		assert.NoFileExists(t, rebuilt.Paths.InstallationFile())
+		assert.NoFileExists(t, rebuilt.Paths.SecretsFile())
+	})
 }
 
 // olderSops is the harness's tools with sops at 3.12.0, which reads hybrid
