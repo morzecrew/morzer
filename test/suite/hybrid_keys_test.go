@@ -574,7 +574,7 @@ func TestASuiteIsCheckedAgainUnderTheLock(t *testing.T) {
 	requireSOPS(t)
 	ctx := context.Background()
 	classicalIdentityAt := func(m *machine) *lockerThatRaces {
-		return &lockerThatRaces{Locker: m.Deps.Locker.(*fakes.Locker), at: func() {
+		return &lockerThatRaces{Locker: fakes.NewLocker(), at: func() {
 			_, err := sopsage.GenerateIdentity(m.Paths.AgeIdentityFile())
 			require.NoError(t, err)
 		}}
