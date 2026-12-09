@@ -857,15 +857,14 @@ type placed struct {
 // latest of its records that decodes, placed where the first one that decodes
 // was. Both are found without decoding the lines between: a line is the
 // operation's whose ID it starts with, as AppendOperation writes every record.
-// An operation's latest line is decoded, and its first is checked to be JSON;
-// the few for whom either fails, a torn append or one another ran into, are
-// read again with every line of theirs decoded (rescan). A line that starts
-// some other way is decoded to find its ID.
+// An operation's first and latest lines are decoded; the few for whom either
+// does not, a torn append or one another ran into, are read again with every
+// line of theirs decoded (rescan). A line that starts some other way is
+// decoded to find its ID.
 //
-// Two lines no manager writes are read otherwise than decoding every line
+// One line no manager writes is read otherwise than decoding every line
 // would: one whose decoded ID is not the one it starts with names two, and is
-// skipped; and a first line that is JSON but not a record still places its
-// operation.
+// skipped.
 func (c *journalCache) reduce(f *os.File) []byte {
 	type ends struct{ first, latest lineAt }
 	var (
@@ -909,7 +908,7 @@ func (c *journalCache) reduce(f *os.File) []byte {
 			continue
 		}
 		if o.first != o.latest {
-			if !validLine(f, o.first, decoded, &buf) {
+			if _, ok := decodeLine(f, o.first, id, decoded, &buf); !ok {
 				again[id] = true
 				continue
 			}
@@ -1084,22 +1083,6 @@ func decodeLine(f *os.File, at lineAt, id string, decoded map[int]domain.Operati
 	}
 	rec, ok := decodeRecord(line)
 	return rec, ok && rec.ID == id
-}
-
-// validLine reports whether the line at at is JSON, which a whole record
-// AppendOperation wrote always decodes from: much cheaper than decoding it.
-func validLine(f *os.File, at lineAt, decoded map[int]domain.OperationRecord, buf *[]byte) bool {
-	if _, ok := decoded[at.n]; ok {
-		return true
-	}
-	if cap(*buf) < at.size {
-		*buf = make([]byte, at.size)
-	}
-	line := (*buf)[:at.size]
-	if _, err := f.ReadAt(line, at.off); err != nil {
-		return false
-	}
-	return json.Valid(line)
 }
 
 // decodeRecord decodes one line of the journal, which may not be a record.

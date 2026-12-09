@@ -252,8 +252,8 @@ func randomJournal(rng *rand.Rand, long bool) []byte {
 			b.WriteString(eol())
 		case k < 82:
 			b.WriteString([]string{"", "  ", "not json", "{}", `{"schema_version":1,"id":"op_07"}`}[rng.IntN(5)] + eol())
-		case k < 88 && len(ids) > 0: // JSON, but not a record, after one that is
-			fmt.Fprintf(&b, `{"schema_version":1,"id":%q,"steps":"none"}%s`, ids[rng.IntN(len(ids))], eol())
+		case k < 88: // JSON, but not a record
+			fmt.Fprintf(&b, `{"schema_version":1,"id":%q,"steps":"none"}%s`, pick(), eol())
 		}
 	}
 	return b.Bytes()
