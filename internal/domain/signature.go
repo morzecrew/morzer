@@ -111,11 +111,19 @@ func (k PublicKey) ID() string {
 		}
 		return fmt.Sprintf("%016X", binary.LittleEndian.Uint64(k.Bytes[2:10]))
 	}
+	return k.Fingerprint()[:16]
+}
+
+// Fingerprint is SHA-256(suite || 0x00 || bytes) in 64 lowercase hex digits,
+// what an operator compares out of band: an ID, its first 16, names a key for
+// display and is too short to stand against a key made to match it (RFC 0078
+// decision 12; logs/rfc-0078.md, P2).
+func (k PublicKey) Fingerprint() string {
 	h := sha256.New()
 	h.Write([]byte(k.Suite))
 	h.Write([]byte{0})
 	h.Write(k.Bytes)
-	return hex.EncodeToString(h.Sum(nil))[:16]
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // String is a key's canonical text: bare for minisign, so a manager from
