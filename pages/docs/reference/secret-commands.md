@@ -282,6 +282,72 @@ mode `0400`, and prints its public key on stdout — so it can be fed straight t
     A recovery key kept on the machine it is meant to recover protects nothing.
     The private half exists so a *rebuilt* machine can read the old state.
 
+### secret recipients migrate
+
+```sh
+morzer secret recipients migrate --to hybrid --recovery <age1pq1…> --dry-run
+morzer secret recipients migrate --to hybrid --recovery <age1pq1…> --recovery-answer <answer>
+morzer secret recipients migrate --resume
+```
+
+Moves an X25519 installation's whole set of recipients to
+[hybrid post-quantum](../explanation/secrets.md#one-kind-of-key-per-set) keys in
+one operation: a new hybrid machine key, the recovery and operator keys named,
+and the secret state re-encrypted to them with a new data key. No key of the old
+set is carried, since a set holds keys of one kind. The installation then
+records `crypto.secrets.mode: hybrid`, and nothing routine moves it back.
+
+Each new recovery key is proved before anything changes. `--dry-run` prints a
+challenge encrypted to each one. Decrypt each on the host that holds that key,
+with `age -d -i <recovery key file>`, and pass what it prints as
+`--recovery-answer`, in the order of `--recovery`. The challenge is derived, not
+stored, so the run after the plan asks the same one. A missing or wrong answer
+changes nothing.
+
+The run, in order:
+
+1. Checks that this host's sops round-trips a hybrid key, as `doctor`'s
+   `secrets.sops-hybrid` does, and the answers.
+2. Mints the new machine key and writes the new state beside the old, as
+   `.staged` files.
+3. Checks the staged state: it holds the same values as the current one, it is
+   encrypted to the new keys alone, the old machine key cannot open it, and the
+   release's secrets render from it byte for byte as they do from the current
+   one.
+4. Moves the new identity, state and recipient list into place. The old
+   identity and state stay beside them as `.previous`.
+5. Takes a backup to the new keys, verifies it, and copies it to the backup
+   targets, then publishes the fleet row with the new machine key.
+
+A backup or fleet row that fails after step 4 does not undo the move: the
+summary names a failed backup, and `morzer backup` takes one. Until a backup to
+the new keys is verified, the newest backup that restores this installation is
+an old one, which only the old recovery key opens.
+
+A copy of the old state, an old backup or an old export stays readable by the
+old keys; the migration does not re-encrypt them. The summary lists the secrets
+the old keys could read: the generated ones, which `secret rotate` replaces,
+and those set by hand, to change where they are issued.
+
+Refused before anything changes: `--to` other than `hybrid`, a set already on
+hybrid keys, no `--recovery` key, a key that is not hybrid or is named twice,
+an installation with no installed release or no backup target, and a
+migration that has not finished.
+
+While it runs, every other write of the secret state waits. One that stops
+after it began to move files leaves a record of what it moved; every write of
+the secret state refuses until `--resume` finishes the move, which needs no
+answers when the stopped run had proved the keys.
+
+| Flag | Meaning |
+| --- | --- |
+| `--to` | The kind of key to move to. Only `hybrid`. |
+| `--recovery` | A hybrid recovery key for the new set. At least one; repeat for more. |
+| `--operator` | A hybrid operator key for the new set. Repeat for more. |
+| `--recovery-answer` | What decrypting a recovery key's challenge printed, one per `--recovery`, in the same order. |
+| `--resume` | Finish a migration that stopped, with the keys it started with. |
+| `--dry-run` | Print the plan and the challenges, and change nothing. |
+
 ## Why `sops` is a subprocess
 
 `sops` is executed rather than imported. The library pulls in the AWS, GCP and

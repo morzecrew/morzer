@@ -573,7 +573,10 @@ columns in this order, separated by `;`:
 
 - `configured`: the mode the purpose is held to. It reads
   `compatible (no crypto section)`, or `compatible (compiled in)` for
-  `crypto.manager`, since no setting chooses a mode yet. `compatible` requires
+  `crypto.manager`, since no setting chooses a mode yet. On `crypto.secrets` it
+  reads `hybrid` once
+  [`secret recipients migrate`](secret-commands.md#secret-recipients-migrate)
+  has run. `compatible` requires
   no evidence, so `unknown` in the columns after it is not a problem.
 - `found`: how many keys, and each key's suite. For the secret state, how many
   recipients of each kind, and their suite (`age-x25519` or
@@ -581,8 +584,8 @@ columns in this order, separated by `;`:
   `mldsa65` or `mldsa87`) and its id. A key this manager cannot parse is
   counted as `unknown`. Never a whole key.
 - `verified`: what checked the keys, when anything recorded it.
-- `recovery proved`, on `crypto.secrets` alone: `not recorded`, since nothing
-  records that the offline recovery key was tested yet.
+- `recovery proved`, on `crypto.secrets` alone: when the migration proved the
+  recovery keys, or `not recorded` for an installation that has not migrated.
 
 | Check | Found | Verified |
 | --- | --- | --- |

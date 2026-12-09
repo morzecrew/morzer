@@ -451,7 +451,43 @@ func newSecretRecipientsCommand(app *App) *cobra.Command {
 	// machine where a recovery key is being prepared. The other three
 	// re-encrypt or read this installation's secret state.
 	keygen.Flags().StringVar(&keySuite, "suite", "x25519", "the key's suite: x25519, or hybrid for a post-quantum one")
-	cmd.AddCommand(list, add, remove, machineScope(keygen))
+	cmd.AddCommand(list, add, remove, machineScope(keygen), newSecretRecipientsMigrateCommand(app))
+	return cmd
+}
+
+func newSecretRecipientsMigrateCommand(app *App) *cobra.Command {
+	var opts ops.SecretMigrateOptions
+	cmd := &cobra.Command{
+		Use:   "migrate --to hybrid --recovery <key> [--recovery <key>...] [--operator <key>...]",
+		Short: "Move the secret state to hybrid post-quantum keys",
+		Long: "Moves the whole recipient set in one operation: a new hybrid machine key,\n" +
+			"the recovery and operator keys you name, all hybrid, and the secret state\n" +
+			"re-encrypted to them. Nothing is carried from the old set, and nothing\n" +
+			"routine moves the state back: the installation records the floor.\n\n" +
+			"First run it with --dry-run. The plan prints a challenge encrypted to each\n" +
+			"recovery key; decrypt each on the host that holds that key with\n" +
+			"`age -d -i <recovery key file>`, and pass the answers with --recovery-answer,\n" +
+			"in the order of --recovery. Without every answer nothing is changed.\n\n" +
+			"The old machine identity and state are kept beside the new ones as\n" +
+			".previous. A backup to the new keys follows, so the installation needs a\n" +
+			"backup target and an installed release. An old backup, export or copy of\n" +
+			"the state stays readable by the old keys. --resume finishes a migration\n" +
+			"that was interrupted.",
+		Example: "  morzer secret recipients migrate --to hybrid --recovery age1pq1… --dry-run\n" +
+			"  morzer secret recipients migrate --to hybrid --recovery age1pq1… --recovery-answer abcd-…",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.Options = app.operationOptions()
+			return app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
+				return ops.SecretMigrate(ctx, app.Deps, opts)
+			})
+		},
+	}
+	cmd.Flags().StringVar(&opts.To, "to", "", "the suite to move to: hybrid")
+	cmd.Flags().StringArrayVar(&opts.Recovery, "recovery", nil, "a hybrid recovery key; repeat for each")
+	cmd.Flags().StringArrayVar(&opts.Operator, "operator", nil, "a hybrid operator key; repeat for each")
+	cmd.Flags().StringArrayVar(&opts.RecoveryAnswers, "recovery-answer", nil,
+		"the answer to a recovery key's challenge, in the order of --recovery")
 	return cmd
 }
 
