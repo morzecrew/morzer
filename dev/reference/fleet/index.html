@@ -3454,9 +3454,10 @@ deliberate: a row's only value is its age. <code>fleet ls</code> calls a row sta
 day, so a daily publisher would sit at that threshold and report healthy
 machines as stale whenever the two drifted apart.</p>
 <p><code>fleet.schedule</code> changes it, as a systemd <code>OnCalendar</code> expression, and
-unsetting it brings back the hourly default. The facts are refreshed before
-each publish, so a machine an authority judges by its facts reports as often
-as this says:</p>
+unsetting it brings back the hourly default. The facts of a release that asks
+for it are refreshed before each publish, so a machine an authority judges by
+its facts reports as often as this says, unless the release bounds how often
+with <a href="../manifest/#published"><code>published.refresh_every</code></a>:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>fleet.schedule<span class="o">=</span><span class="s1">'*:0/15'</span><span class="w">   </span><span class="c1"># publish, and refresh facts, every 15 minutes</span>
 </code></pre></div>
 <p>Under systemd, each publish is delayed by up to 15 minutes, so machines that

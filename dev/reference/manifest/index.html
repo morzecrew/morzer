@@ -5381,6 +5381,11 @@ reached at.</p>
 <td>string</td>
 <td><code>publish</code> also runs the task before every <a href="../fleet/"><code>fleet publish</code></a>, the hourly timer's and an operator's, for facts that change while the installation does not, such as a canary's view of the relay it watches. Absent, the task runs after operations only.</td>
 </tr>
+<tr>
+<td><code>refresh_every</code></td>
+<td>duration</td>
+<td>With <code>refresh: publish</code>, how old the facts may grow before a publish runs the task again, such as <code>1h</code>. Counted from the last run that printed them, changed or not; a publish before then carries the facts the machine has. Absent, every publish runs it.</td>
+</tr>
 </tbody>
 </table>
 <p>The task runs after every successful apply, start, update, rollback, restore
@@ -5394,14 +5399,23 @@ a fact, and a task that prints a credential sends it to the authority.</p>
 <p>A release declaring <code>published</code> needs <code>compatibility.min_manager_version</code> of at
 least <code>0.16.0</code>, for the reason <code>managed</code> does. Either block written empty needs
 it too: an older manager refuses the field, not its contents. One declaring
-<code>refresh</code> needs at least <code>0.17.0</code>.</p>
+<code>refresh</code> needs at least <code>0.17.0</code>, and one declaring <code>refresh_every</code> at least
+<code>0.24.0</code>.</p>
 <p>Each run is a task operation, journalled and attested, so <code>refresh: publish</code>
 adds one of each per publish, every hour on the default schedule. A release
 that asks for it should tell operators to set
 <a href="../attestations/#keeping-fewer-of-them"><code>retention.attestations</code></a>, and
 <code>retention.attestations_remote</code> for the copies on each backup target. Output that has not
 changed keeps the facts the machine has, so the row's <code>facts_digest</code> stays the
-same; the facts and the row are still written to the target on every publish.</p>
+same; the facts and the row are still written to the target on every publish.
+A machine that publishes more often than its facts change, every minute under
+a <a href="../fleet/"><code>fleet.schedule</code></a> or a document's <code>fleet.interval</code>, runs the task
+on every one of them unless the release sets <code>refresh_every</code>. With
+<code>refresh_every: 1h</code>, publishes run it at most 24 times a day whatever the
+schedule, beside the run after each operation. A run that fails records why,
+so the next publish runs it again. One interrupted, or giving way to another
+operation, records nothing: the facts kept stand until the bound passes, or
+until an operation runs the task.</p>
 <h2 id="health">health<a class="headerlink" href="#health" title="Permanent link">&para;</a></h2>
 <p><code>checks</code> is a list; each entry has a unique <code>name</code>, a <code>type</code>, a <code>timeout</code>
 (default <code>120s</code>) and an optional <code>start_period</code>.</p>
