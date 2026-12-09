@@ -10,7 +10,9 @@ morzer runs installations on Linux, and on a Mac with Apple silicon and Docker
 Desktop, for a release whose vendor made it for one. A Mac is a weaker host
 than a Linux server, and this page names each way it is weaker: who can read
 what, where secrets sit, what runs without you, and what has been checked.
-`doctor` reports each of them on the machine.
+`doctor` reports each of them on the machine. Most of it is about Docker
+Desktop: a release can also run its services on the Mac itself, under launchd,
+which [native services](#native-services) covers.
 
 !!! note "Verified on macOS 27.2.1 with Docker Desktop 4.44"
 
@@ -128,7 +130,7 @@ which is journalled. `doctor` still fails while FileVault is off.
 A container's host network and `/dev/net/tun` are the VM's, not the Mac's. A
 VPN or TUN profile on a Mac would route the VM and look like success, so a
 release marks such a profile Linux-only, and it is refused on a Mac. No
-installation routes a Mac's own traffic.
+container routes a Mac's own traffic; a [native service](#native-services) can.
 
 A file can be Linux-only too, and that differs from a profile. A profile
 narrowed to Linux is a choice a Mac refuses: the operator asked for a topology
@@ -136,6 +138,30 @@ the Mac cannot run. A file restricted to Linux is left out on a Mac without
 asking anyone, and the release runs there without what it defines. The first
 is for what an operator selects, the second for what the release always runs
 where it can.
+
+## Native services
+
+A release that declares the `launchd` runtime runs its services on the Mac
+itself, each a LaunchDaemon, with no Docker Desktop VM and no container. Most
+of what this page says of containers does not hold for them:
+
+- **Nothing isolates a native service.** It runs as the user and group its
+  release names, and sees the Mac's files, processes and network as that user
+  does. A container's own filesystem and network have no counterpart, and a
+  service that runs as root has the whole Mac.
+- **The network is the release's.** A native service reaches the Mac's
+  network directly, and can route it. The runtime has no firewall vocabulary:
+  a release that needs a firewall, a kill switch say, runs it as a service of
+  its own, and says what its rules do when it stops, crashes, is updated or
+  rolled back, at a reboot and at removal; see
+  [the kill switch](../authoring/native-services.md#the-kill-switch).
+- **A secret's `owner` is enforced.** Rendered secrets do not go to Docker
+  Desktop's user: each is its declared owner's, or root's.
+- **No data is kept.** The runtime takes only a release that declares
+  `backup.data: none`.
+
+Running one is in
+[running natively on a Mac](../operating/running-natively-on-a-mac.md).
 
 ## Bundled images go through a relay
 
@@ -213,6 +239,9 @@ A schedule takes the forms launchd runs exactly; see
   release without that record ships no macOS archive.
 - **On the machine**, `doctor` warns `runtime.engine-version` when Docker
   Desktop is a release the acceptance run did not pass on.
+- **The launchd runtime** is tested on every change against stand-ins for
+  `launchctl` and `dscl`, which run nothing. No acceptance run on a Mac has
+  covered it yet, so no native installation is verified on Apple silicon.
 
 Intel Macs are not supported: the macOS build is `darwin/arm64` only, and
 `install.sh` refuses on one. A shell under Rosetta on Apple silicon gets the

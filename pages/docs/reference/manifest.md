@@ -219,7 +219,7 @@ installation runs on one. `init` takes the one a release declares, or with
 several the one [`init --runtime`](commands.md#init) names; without
 `--runtime` it refuses, since nothing on the machine decides which one an
 operator meant. On Linux the manager drives `compose` and `quadlet`, and on
-a Mac `compose` only. A runtime the machine's manager cannot drive is
+a Mac `compose` and `launchd`. A runtime the machine's manager cannot drive is
 refused before anything is created.
 
 ### quadlet

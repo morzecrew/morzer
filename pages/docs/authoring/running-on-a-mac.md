@@ -72,7 +72,9 @@ runtimes:
 ```
 
 A Mac leaves that file out, so it never starts the container, and removes the
-container on an installation moved there from Linux. A `configuration` entry
+container on an installation moved there from Linux. To route a Mac, or guard
+its own traffic, run the services natively instead, under launchd: see
+[native services on a Mac](native-services.md). A `configuration` entry
 takes `platforms` the same way, and two entries may write one file, one for
 each platform. Either needs `compatibility.min_manager_version` of at least
 `0.24.0`. See [files for some platforms](../reference/manifest.md#files-for-some-platforms).
@@ -123,10 +125,11 @@ See [where the release runs](../reference/variables.md#where-the-release-runs).
 
 ## Do not rely on `owner`
 
-On a Mac, a secret's `owner` is not enforced: every container that mounts a
-secret can read it, whatever uid it runs as. A release that keeps one service
-from another's secret by `owner` alone keeps nothing apart there. Mount each
-secret only into the services that need it.
+On a Mac under Docker Desktop, a secret's `owner` is not enforced: every
+container that mounts a secret can read it, whatever uid it runs as. A release
+that keeps one service from another's secret by `owner` alone keeps nothing
+apart there. Mount each secret only into the services that need it. Under
+launchd, `owner` is enforced.
 
 ## Check it
 
