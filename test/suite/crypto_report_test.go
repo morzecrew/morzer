@@ -270,11 +270,13 @@ func TestTheCryptoReportNamesTheManagerKeys(t *testing.T) {
 		keyID(t, minisignKey)+", "+keyID(t, rootKey)+"; verified unknown", check.Message)
 }
 
-// The production unpacker reports the key morzer.pub holds.
-func TestTheBuildsManagerKeyIsTheOneItShips(t *testing.T) {
+// The production unpacker reports the key morzer.pub holds, and the
+// post-quantum root morzer.mldsa87.pub holds (RFC 0078 P2).
+func TestTheBuildsManagerKeysAreTheOnesItShips(t *testing.T) {
 	keys := signed.New(nil).Keys()
-	require.Len(t, keys, 1)
+	require.Len(t, keys, 2)
 	assert.Equal(t, "minisign-ed25519 6244CB37DB91DD52", keyID(t, keys[0]))
+	assert.Equal(t, "mldsa87 "+signed.RootKey().ID(), keyID(t, keys[1]))
 }
 
 func TestTheCryptoReportNamesTheMachinesKey(t *testing.T) {
