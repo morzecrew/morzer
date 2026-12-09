@@ -15,13 +15,13 @@ var _ ports.PayloadCollector = (*Runtime)(nil)
 // CollectPayloads removes each payload no kept release's manifest names
 // (decision 35), and each program copy no installed service runs: a copy a
 // kept release names is made again at the next Up that runs it (logs/rfc-0074.md,
-// row 41's departure). A record naming no program withholds the collection
-// of copies, since the copy it runs cannot be told from the others. A job
-// launchd holds from a definition other than the one written, as a restart
-// whose bootout failed leaves it, withholds the whole collection: it may run
-// a payload or a copy its record no longer names, until an Up loads it. So
-// does a plist that is not the one recorded, as an apply stopped between the
-// two writes leaves it, and a record gone or unreadable, which names nothing.
+// row 41's departure). A job launchd holds from a definition other than the
+// one written, as a restart whose bootout failed leaves it, withholds the
+// whole collection: it may run a payload or a copy its record no longer
+// names, until an Up loads it. So does a plist that is not the one recorded,
+// as an apply stopped between the two writes leaves it, a record gone or
+// unreadable, which names nothing, and a record naming no program, whose copy
+// cannot be told from the others; the next Up writes each of them again.
 func (r *Runtime) CollectPayloads(ctx context.Context, kept []domain.Release) error {
 	m := r.manager(ports.RuntimeConfig{Product: r.paths.Product})
 	jobs, err := m.jobs(ctx)

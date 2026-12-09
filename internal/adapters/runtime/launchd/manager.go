@@ -185,7 +185,9 @@ func (m *manager) jobs(ctx context.Context) ([]job, error) {
 		if i.AtBoot {
 			path = m.bootPlist(service)
 		}
-		if data, err := os.ReadFile(path); err != nil || digest(data) != r.Plist { //nolint:gosec // a plist of the installation's own
+		// Write records the program of every definition, which collection
+		// reads, so a record naming none is not what Write wrote either.
+		if data, err := os.ReadFile(path); err != nil || digest(data) != r.Plist || r.Program == "" { //nolint:gosec // a plist of the installation's own
 			i.Digest = "" // not what Write wrote, so written again
 		}
 		if i.Running {
