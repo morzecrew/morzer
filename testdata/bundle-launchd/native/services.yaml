@@ -1,0 +1,20 @@
+services:
+  # The kill switch: its own service, so it stays up while the proxy is
+  # replaced or crashes, and launchd loads it at boot before anything else.
+  # `always`, so launchd starts it again however it ended: `morzer stop`
+  # disables it before stopping it.
+  killswitch:
+    program: {release: native/killswitch}
+    user: root
+    restart: always
+
+  # The proxy, from the image's native payload. Its sockets carry the group
+  # _demo, which is how the kill switch lets its traffic out.
+  proxy:
+    program: {image: proxy, path: usr/local/bin/proxy}
+    args: [run, --listen, "127.0.0.1:7890"]
+    user: _demo
+    depends_on: [killswitch]
+    stop_timeout: 10s
+    health:
+      - {type: tcp, address: "127.0.0.1:7890"}

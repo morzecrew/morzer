@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://morzecrew.github.io/morzer/schemas/selfhost-v1alpha1-manifest.json
+# A release that runs natively on a Mac under launchd: a proxy from its
+# image's native payload, and a kill switch from a script of the release.
+# The proxy's digest is a placeholder: a real release pins its payload's index.
+api_version: selfhost/v1alpha1
+kind: application-release
+
+metadata:
+  name: demo
+  version: 1.0.0
+  description: A proxy and the kill switch beside it, run natively on a Mac
+  vendor: example
+
+runtimes:
+  launchd:
+    files: [native/services.yaml]
+
+requirements:
+  platforms: [darwin]
+  architectures: [arm64]
+
+images:
+  proxy: registry.example/demo/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000003
+
+backup:
+  data: none
+
+compatibility:
+  min_manager_version: "0.24.0"

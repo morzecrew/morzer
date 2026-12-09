@@ -212,3 +212,26 @@ func TestVerifyReadsABundledPayloadFromTheLayout(t *testing.T) {
 		OutputContains("image xray has no native payload for darwin/arm64")
 	assert.Equal(t, before, reg.Requests())
 }
+
+// The release the authoring page on native services walks through verifies,
+// its proxy's payload served for darwin/arm64 at the reference the manifest
+// pins, so the page cannot include a file a manager would refuse.
+func TestVerifyAcceptsTheLaunchdExample(t *testing.T) {
+	r, reg := clitest.New(t), fakes.NewRegistry()
+	srv := httptest.NewServer(reg)
+	t.Cleanup(srv.Close)
+	ref := strings.TrimPrefix(srv.URL, "http://") + "/demo/proxy@" +
+		reg.Put("demo/proxy", "", ocispec.MediaTypeImageIndex, nativeIndex("darwin/arm64"))
+
+	bundle := filepath.Join(t.TempDir(), "bundle-launchd")
+	require.NoError(t, os.CopyFS(bundle, os.DirFS(filepath.Join("..", "..", "testdata", "bundle-launchd"))))
+	manifest := filepath.Join(bundle, "manifest.yaml")
+	data, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	pinned := "registry.example/demo/proxy@sha256:" + strings.Repeat("0", 63) + "3"
+	require.Contains(t, string(data), pinned)
+	require.NoError(t, os.WriteFile(manifest, []byte(strings.Replace(string(data), pinned, ref, 1)), 0o600))
+
+	r.Run("release", "verify", bundle).ExitCode(0)
+	assert.Positive(t, reg.Requests(), "the payload's index was not read")
+}
