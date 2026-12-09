@@ -105,8 +105,9 @@ A new installation starts on hybrid keys with `init --suite hybrid`: the
 machine key is hybrid, and so must the recovery key be, which `secret
 recipients generate-recovery-key --suite hybrid` makes. Without the flag `init`
 mints an X25519 key, as before. An existing installation is not moved from one
-kind to the other, and a hybrid one takes no desired state yet, since its fleet
-row carries no `age_recipient` until a later release. `installation import`
+kind to the other. A hybrid installation's fleet row carries its key whole, in
+schema 8, so an authority on 0.23 or earlier refuses the row by its version
+until it is updated, rather than cutting the key. `installation import`
 mints the new machine key in the kind of the export's keys, so a hybrid
 installation restores onto a hybrid key. `doctor` checks that the host's sops
 round-trips a hybrid key, and warns when sops is older than 3.13.3, the version

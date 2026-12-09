@@ -221,12 +221,12 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		if row.Schema < fleetSchemaDesiredState {
 			return report, refusal.WithHint("it was published by a manager older than desired state; upgrade that machine")
 		}
-		// A manager that reads desired state leaves the key out when it
-		// is hybrid, which a row carries whole only from RFC 0077 P3
-		// (decision 19), or when its secret store could not say.
+		// A manager that reads desired state leaves the key out when its
+		// secret store could not say, and a 0.24 manager when it is hybrid
+		// (RFC 0077 decision 19).
 		return report, refusal.WithHint("its manager reads desired state but published no key to encrypt " +
-			"to: a hybrid machine key is left off the row until a release carries it whole, and so is " +
-			"one its secret store could not read; run `morzer doctor` on that machine")
+			"to: its secret store could not read the machine's key, or a 0.24 manager left a hybrid one " +
+			"off the row; run `morzer doctor` on that machine, and upgrade a 0.24 manager")
 	}
 	// A manager that publishes a row below schema 7 refuses a document
 	// carrying either section whole, as invalid: they go only to one

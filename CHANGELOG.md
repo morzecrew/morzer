@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A hybrid installation's fleet row carries its machine key whole, so it takes
+  desired state. The key needs fleet schema 8: a machine whose authority reads
+  7 writes 8 for it, which that authority refuses until it is updated, and
+  `doctor`'s `sync.fleet-schema` and `sync status` name `age_recipient` as why.
+
 ## [0.24.0] - 2026-12-09
 
 A Mac can run a release's native programs as launchd services, with no
