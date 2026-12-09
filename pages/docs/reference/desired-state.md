@@ -644,7 +644,8 @@ After every successful apply, start, update, rollback, restore and
 configuration change, the task runs with no arguments. A release that declares
 [`published.refresh: publish`](manifest.md#published) also has it run before
 every `fleet publish`, the timer's and an operator's, though not before the row
-a sync publishes. It never runs after `init`, which starts nothing, and gives
+a sync publishes, and `published.refresh_every` only once the facts are older
+than it says. It never runs after `init`, which starts nothing, and gives
 way when another operation holds the lock. Output that has not changed since
 the last run keeps the facts the machine has. Its stdout, at most 64 KiB, is encrypted to `sync.recipient` and signed
 with the machine's key, with a trusted comment naming the installation.

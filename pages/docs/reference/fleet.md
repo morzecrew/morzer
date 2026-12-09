@@ -446,9 +446,10 @@ day, so a daily publisher would sit at that threshold and report healthy
 machines as stale whenever the two drifted apart.
 
 `fleet.schedule` changes it, as a systemd `OnCalendar` expression, and
-unsetting it brings back the hourly default. The facts are refreshed before
-each publish, so a machine an authority judges by its facts reports as often
-as this says:
+unsetting it brings back the hourly default. The facts of a release that asks
+for it are refreshed before each publish, so a machine an authority judges by
+its facts reports as often as this says, unless the release bounds how often
+with [`published.refresh_every`](manifest.md#published):
 
 ```sh
 morzer config set fleet.schedule='*:0/15'   # publish, and refresh facts, every 15 minutes

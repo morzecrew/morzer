@@ -543,6 +543,11 @@ type SyncFacts struct {
 	Digest string `yaml:"digest,omitempty" json:"digest,omitempty"`
 	At     Time   `yaml:"at,omitempty" json:"at,omitzero"`
 
+	// Checked is when a run last printed these facts, making them or
+	// finding them unchanged: what a release's published.refresh_every
+	// counts from (#647). A run that failed leaves it as it was.
+	Checked Time `yaml:"checked,omitempty" json:"checked,omitzero"`
+
 	// Recipient is the one the facts were encrypted to. They are offered
 	// only while it is still sync.recipient: cleared or changed, the
 	// facts are not published.

@@ -1321,6 +1321,7 @@ compatibility:
 | --- | --- | --- |
 | `task` | string | Required. A task the release declares under `tasks`. It runs with no arguments and no inputs, so it must take none, and on every machine, so its `modes` must not leave one out. Its stdout is the facts, at most 64 KiB. |
 | `refresh` | string | `publish` also runs the task before every [`fleet publish`](fleet.md), the hourly timer's and an operator's, for facts that change while the installation does not, such as a canary's view of the relay it watches. Absent, the task runs after operations only. |
+| `refresh_every` | duration | With `refresh: publish`, how old the facts may grow before a publish runs the task again, such as `1h`. Counted from the last run that printed them, changed or not; a publish before then carries the facts the machine has. Absent, every publish runs it. |
 
 The task runs after every successful apply, start, update, rollback, restore
 and configuration change, on a machine that sets `sync.recipient`. Never after
@@ -1335,7 +1336,8 @@ a fact, and a task that prints a credential sends it to the authority.
 A release declaring `published` needs `compatibility.min_manager_version` of at
 least `0.16.0`, for the reason `managed` does. Either block written empty needs
 it too: an older manager refuses the field, not its contents. One declaring
-`refresh` needs at least `0.17.0`.
+`refresh` needs at least `0.17.0`, and one declaring `refresh_every` at least
+`0.24.0`.
 
 Each run is a task operation, journalled and attested, so `refresh: publish`
 adds one of each per publish, every hour on the default schedule. A release
@@ -1344,6 +1346,14 @@ that asks for it should tell operators to set
 `retention.attestations_remote` for the copies on each backup target. Output that has not
 changed keeps the facts the machine has, so the row's `facts_digest` stays the
 same; the facts and the row are still written to the target on every publish.
+A machine that publishes more often than its facts change, every minute under
+a [`fleet.schedule`](fleet.md) or a document's `fleet.interval`, runs the task
+on every one of them unless the release sets `refresh_every`. With
+`refresh_every: 1h`, publishes run it at most 24 times a day whatever the
+schedule, beside the run after each operation. A run that fails records why,
+so the next publish runs it again. One interrupted, or giving way to another
+operation, records nothing: the facts kept stand until the bound passes, or
+until an operation runs the task.
 
 ## health
 

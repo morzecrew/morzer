@@ -835,7 +835,22 @@ func (f *factsRig) refreshing(t *testing.T) {
 	t.Helper()
 	patchManifest(t, f.h.Release.Root, `min_manager_version: "0.16.0"`, `min_manager_version: "0.17.0"`)
 	patchManifest(t, f.h.Release.Root, "\npublished:\n  task: entry\n", "\npublished:\n  task: entry\n  refresh: publish\n")
-	// The record names the release by digest, and the patch moved it.
+	f.reload(t)
+}
+
+// refreshingEvery is refreshing, bounded by refresh_every.
+func (f *factsRig) refreshingEvery(t *testing.T, every string) {
+	t.Helper()
+	f.refreshing(t)
+	patchManifest(t, f.h.Release.Root, `min_manager_version: "0.17.0"`, `min_manager_version: "0.24.0"`)
+	patchManifest(t, f.h.Release.Root, "  refresh: publish\n", "  refresh: publish\n  refresh_every: "+every+"\n")
+	f.reload(t)
+}
+
+// reload makes the release patched in place the installed one again: the
+// record names it by digest, and a patch moves that.
+func (f *factsRig) reload(t *testing.T) {
+	t.Helper()
 	rel, err := release.Load(f.h.Release.Root)
 	require.NoError(t, err)
 	current, err := f.h.Deps.State.CurrentRelease(context.Background())
@@ -874,6 +889,57 @@ func TestAReleaseCanAskForItsFactsBeforeEveryPublish(t *testing.T) {
 	f.publishRefreshing(t)
 	assert.Len(t, f.h.Runtime.OneShots, runs+1, "the task did not run before the second publish")
 	assert.Equal(t, after, f.state(t).Facts.Digest, "unchanged facts were sealed and published again")
+}
+
+// A release that bounds its refreshes has the task run before a publish only
+// once the facts the machine keeps are older than the bound, counted from the
+// last run that printed them, changed or not. Every row between carries the
+// facts kept, so a row a minute costs no task operation a minute (#647). Facts
+// a run failed to replace are older than any bound, so the next publish runs
+// the task again, inside the bound too.
+func TestAReleaseCanBoundHowOftenItsFactsRefreshBeforeAPublish(t *testing.T) {
+	f := newFactsRig(t)
+	f.refreshingEvery(t, "1h")
+	kept := f.state(t).Facts
+	require.False(t, kept.Checked.IsZero(), "the run that made the facts did not say when")
+	at := func(d time.Duration) { f.h.Deps.Now = func() time.Time { return kept.Checked.Add(d) } }
+	runs := len(f.h.Runtime.OneShots)
+
+	at(59 * time.Minute)
+	f.publishRefreshing(t)
+	assert.Len(t, f.h.Runtime.OneShots, runs, "facts younger than the bound were refreshed")
+	row, _ := publishedRow(t, f.offsite, f.inst)
+	assert.Equal(t, kept.Digest, row.FactsDigest, "the row did not carry the facts kept")
+
+	at(61 * time.Minute)
+	f.publishRefreshing(t)
+	assert.Len(t, f.h.Runtime.OneShots, runs+1, "facts older than the bound were not refreshed")
+	checked := f.state(t).Facts
+	assert.Equal(t, kept.Digest, checked.Digest, "unchanged facts were sealed again")
+	assert.WithinDuration(t, kept.Checked.Add(61*time.Minute), checked.Checked.Time, time.Second,
+		"a run that found the facts unchanged did not count as one")
+	f.publishRefreshing(t)
+	assert.Len(t, f.h.Runtime.OneShots, runs+1, "facts the publish before checked were refreshed again")
+
+	// A run after an operation, inside the bound, that failed.
+	ctx := context.Background()
+	inst, err := f.h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	inst.Sync.Facts.Problem = "the facts task exited 1"
+	require.NoError(t, f.h.Deps.State.SaveInstallation(ctx, inst))
+	at(90 * time.Minute)
+	f.publishRefreshing(t)
+	assert.Len(t, f.h.Runtime.OneShots, runs+2, "facts a run failed to replace inside the bound were not tried again")
+	assert.Empty(t, f.state(t).Facts.Problem)
+
+	f.h.Runtime.OneShotResults["app"] = ports.ExitResult{ExitCode: 1}
+	at(151 * time.Minute)
+	f.publishRefreshing(t)
+	f.publishRefreshing(t)
+	assert.Len(t, f.h.Runtime.OneShots, runs+4, "facts a run failed to replace were not tried again")
+	row, _ = publishedRow(t, f.offsite, f.inst)
+	assert.Equal(t, kept.Digest, row.FactsDigest, "the row did not keep the facts the failed run left")
+	assert.Equal(t, "the facts task exited 1", row.FactsProblem)
 }
 
 // An operation left unfinished holds back the facts task a publish runs first,
