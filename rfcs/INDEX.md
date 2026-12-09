@@ -108,7 +108,7 @@ Each says so at its head.
 
 ## Allocating a number
 
-The next free number is **0084**. Before creating an RFC, glance at the table
+The next free number is **0085**. Before creating an RFC, glance at the table
 below (or `ls` this directory) and take the next unused integer — numbers
 collide when minted in parallel. Update this table in the same change.
 
@@ -202,6 +202,7 @@ number in the filename in sync.
 | [0081](0081-backup-components-compressed-before-they-are-encrypted.md) | Backup components compressed before they are encrypted | ✅ Complete | Compressing each backup component before it is encrypted, so a backup costs what its contents compress to, and what a restore bounds when it inflates a component somebody else wrote. |
 | [0082](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md) | Pruning the attestations a machine pushes to its backup targets | ✅ Complete | Bounding the statements a machine pushes to its backup targets: a prefix per installation so it can tell and delete its own, a count it sets, and which side decides what is missing. |
 | [0083](0083-a-redesigned-console-that-bare-morzer-opens.md) | A redesigned console that bare morzer opens | 📝 Draft | Make the operator console the front door: bare `morzer` opens it on a terminal, rebuilt on Bubble Tea v2 with working focus and scrolling, an actions palette and a first-run setup through `init`. |
+| [0084](0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime.md) | One release for several platforms: runtimes narrowed to platforms, and data per runtime | 📝 Draft | Ship one release for Linux and a Mac: a runtime narrowed to the platforms it runs on, `init` choosing by the host's platform, and `backup.data` declared per runtime. |
 
 ## Status legend
 
