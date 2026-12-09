@@ -253,6 +253,7 @@ arrive.
 | An absent healthcheck reads as "no probe", not as "unhealthy" — against real Docker | `TestComposeStatusReportsRealHealth` |
 | A journal line half-written by a crash does not make `status` unusable | `TestACorruptFinalJournalLineIsDiscardedNotFatal` |
 | Reading the journal takes memory for its operations, not for every line they wrote | `TestReadingTheJournalCostsItsOperationsNotItsLines` |
+| Reading the journal gives what decoding every line gives, read whole or as it is appended to | `TestAReadGivesWhatDecodingEveryLineGives` |
 | An operation flagged for a human blocks `apply` until it is cleared | `TestAnUnfinishedOperationBlocksANewOne` |
 | A crash mid-operation leaves a journal `--resume` continues from | `TestResumeStartsFromTheStepThatDidNotFinish` |
 | Every waiter behind the port waits until the context expires rather than giving up early — the fake included | `TestHealthWaiterContract_Fake` |

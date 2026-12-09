@@ -14,11 +14,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"sync"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -32,6 +36,10 @@ const maxJournalLine = 1 << 20
 // Store is the filesystem implementation of ports.StateStore.
 type Store struct {
 	paths domain.Paths
+
+	// mu guards journal, the operation journal as far as it was last read.
+	mu      sync.Mutex
+	journal journalCache
 }
 
 func New(paths domain.Paths) *Store {
@@ -708,6 +716,9 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 	if len(out) < len(records) {
 		out = append(make([]domain.OperationRecord, 0, len(out)), out...)
 	}
+	for i := range out {
+		out[i] = detached(out[i])
+	}
 	return out, nil
 }
 
@@ -751,71 +762,349 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 // compacted; holding every line made each command cost more the longer the
 // machine had run (#573). Each line is a whole record, so the latest one that
 // parses is everything any reader is given.
+//
+// Decoding every line was the rest of that cost (#646), so a line is first
+// told apart by the ID it starts with, and only the lines that decide what a
+// reader is given are decoded. What was read is kept: a command that reads the
+// journal again, as a task does before its lock and under it, reads only what
+// was appended since. The slices returned are the caller's own.
 func (s *Store) readJournal() (records []domain.OperationRecord, last []int, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	f, err := os.Open(s.paths.JournalFile())
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
+			s.journal = journalCache{}
 			return nil, nil, nil
 		}
 		return nil, nil, domain.InstallationError(err, "cannot read the operation journal")
 	}
 	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, domain.InstallationError(err, "cannot read the operation journal")
+	}
 
-	// Read line by line rather than through a bufio.Scanner: a Scanner
-	// stops at the first line longer than its buffer, which would silently
-	// hide every record after one overlong or corrupt line -- including the
-	// crashed operation --resume exists to find. An oversized line is
-	// skipped like any other unreadable record, and reading continues.
-	var (
-		at      = map[string]int{} // an ID's index in records
-		r       = bufio.NewReaderSize(f, 64*1024)
-		buf     []byte
-		tooLong bool
-		n       int // the line, which orders the operations by their last record
-	)
-	for {
-		chunk, isPrefix, err := r.ReadLine()
-		if len(chunk) > 0 && !tooLong {
-			if len(buf)+len(chunk) > maxJournalLine {
-				// Discard the line but keep its memory bounded and
-				// keep scanning to the next newline.
-				tooLong = true
-				buf = buf[:0]
-			} else {
-				buf = append(buf, chunk...)
-			}
-		}
-		if err == nil && isPrefix {
-			continue
-		}
-		n++
+	c := &s.journal
+	if !c.continues(f, info) {
+		*c = journalCache{file: info, at: map[string]int{}}
+	}
+	trailing := c.reduce(f)
 
-		if !tooLong {
-			// Decoded from buf itself: Unmarshal copies what it keeps.
-			if line := bytes.TrimSpace(buf); len(line) > 0 {
-				var rec domain.OperationRecord
-				if jsonErr := json.Unmarshal(line, &rec); jsonErr == nil {
-					if i, seen := at[rec.ID]; seen {
-						records[i], last[i] = rec, n
-					} else {
-						at[rec.ID] = len(records)
-						records = append(records, rec)
-						last = append(last, n)
-					}
-				}
-				// Skip rather than fail: one unreadable record
-				// must not make `status` and `doctor` unusable,
-				// and those are exactly the commands an operator
-				// reaches for when the journal got corrupted.
-			}
-		}
-		buf, tooLong = buf[:0], false
-
-		if err != nil {
-			// io.EOF, or a read failure -- either way the records so
-			// far are what there is, same tolerance as unreadable
-			// lines.
-			return records, last, nil
+	records, last = slices.Clone(c.records), slices.Clone(c.last)
+	// A final line with no newline is either torn or an append still being
+	// written, so it is given to this read and not kept: the next read reads
+	// it again, whole by then or still not a record.
+	if rec, ok := decodeRecord(trailing); ok {
+		if i, seen := c.at[rec.ID]; seen {
+			records[i], last[i] = rec, c.lines+1
+		} else {
+			records, last = append(records, rec), append(last, c.lines+1)
 		}
 	}
+	return records, last, nil
+}
+
+// journalCache is the journal reduced as far as off: the latest record of
+// each operation, in the order the operations first appear, and the line each
+// latest record was read from.
+type journalCache struct {
+	file    os.FileInfo
+	off     int64  // the bytes reduced, which end with a newline
+	lastAt  int64  // where the last line reduced starts
+	head    []byte // the first bytes of the file
+	end     []byte // the last line reduced
+	lines   int    // the lines reduced
+	at      map[string]int
+	records []domain.OperationRecord
+	last    []int
+}
+
+// continues reports whether f is the file c was reduced from with lines only
+// added since. The journal is appended to and nothing else, but `remove` moves
+// it aside, and an operation after that starts another. A file written anew
+// where it was, as nothing in the manager does, is told apart by its first
+// bytes and the last line read, which name operations.
+func (c *journalCache) continues(f *os.File, info os.FileInfo) bool {
+	if c.file == nil || !os.SameFile(c.file, info) || info.Size() < c.off {
+		return false
+	}
+	head, end := make([]byte, len(c.head)), make([]byte, len(c.end))
+	_, headErr := f.ReadAt(head, 0)
+	_, endErr := f.ReadAt(end, c.lastAt)
+	return headErr == nil && endErr == nil && bytes.Equal(head, c.head) && bytes.Equal(end, c.end)
+}
+
+// lineAt is where a line starts, its length without the newline, and which
+// line of the file it is.
+type lineAt struct {
+	off  int64
+	size int
+	n    int
+}
+
+// placed is an operation a read found first, with where it goes.
+type placed struct {
+	id          string
+	first, last int
+	rec         domain.OperationRecord
+}
+
+// reduce reads f from c.off to its end, adding every line that ends with a
+// newline to c, and returns the line after the last newline, if there is one.
+//
+// What each operation is given is what decoding every line would give it: the
+// latest of its records that decodes, placed where the first one that decodes
+// was. Both are found without decoding the lines between: a line is the
+// operation's whose ID it starts with, as AppendOperation writes every record.
+// An operation's latest line is decoded, and its first is checked to be JSON;
+// the few for whom either fails, a torn append or one another ran into, are
+// read again with every line of theirs decoded (rescan). A line that starts
+// some other way is decoded to find its ID.
+//
+// Two lines no manager writes are read otherwise than decoding every line
+// would: one whose decoded ID is not the one it starts with names two, and is
+// skipped; and a first line that is JSON but not a record still places its
+// operation.
+func (c *journalCache) reduce(f *os.File) []byte {
+	type ends struct{ first, latest lineAt }
+	var (
+		from    = c.off
+		lines0  = c.lines
+		ops     = map[string]*ends{}
+		order   []string
+		decoded = map[int]domain.OperationRecord{} // by line, those decoded to find their ID
+	)
+	trailing := c.scan(f, math.MaxInt64-c.off, func(line []byte, at lineAt) {
+		id, ok := leadingID(line)
+		if !ok {
+			rec, decodes := decodeRecord(line)
+			if !decodes {
+				return
+			}
+			id, decoded[at.n] = rec.ID, rec
+		}
+		if o, seen := ops[id]; seen {
+			o.latest = at
+		} else {
+			ops[id] = &ends{first: at, latest: at}
+			order = append(order, id)
+		}
+	})
+
+	var (
+		fresh []placed
+		again = map[string]bool{}
+		buf   []byte
+	)
+	for _, id := range order {
+		o := ops[id]
+		rec, ok := decodeLine(f, o.latest, id, decoded, &buf)
+		if !ok {
+			again[id] = true
+			continue
+		}
+		if i, seen := c.at[id]; seen {
+			c.records[i], c.last[i] = rec, o.latest.n
+			continue
+		}
+		if o.first != o.latest {
+			if !validLine(f, o.first, decoded, &buf) {
+				again[id] = true
+				continue
+			}
+		}
+		fresh = append(fresh, placed{id: id, first: o.first.n, last: o.latest.n, rec: rec})
+	}
+	if len(again) > 0 {
+		fresh = append(fresh, c.rescan(f, from, lines0, again)...)
+	}
+
+	sort.Slice(fresh, func(i, j int) bool { return fresh[i].first < fresh[j].first })
+	for _, p := range fresh {
+		c.at[p.id] = len(c.records)
+		c.records = append(c.records, p.rec)
+		c.last = append(c.last, p.last)
+	}
+	return trailing
+}
+
+// rescan reads again what reduce read from off, decoding every line of the
+// operations in ids, for those whose first or latest line does not decode:
+// a torn append, or a line two appends ran into. It updates those c holds
+// already and returns the others. It reads no further than reduce did, which
+// ended at a newline, so a line appended since is left for the next read.
+func (c *journalCache) rescan(f *os.File, off int64, lines int, ids map[string]bool) []placed {
+	end := c.off
+	c.off, c.lines = off, lines
+	found := map[string]*placed{}
+	var order []string
+	c.scan(f, end-off, func(line []byte, at lineAt) {
+		if id, ok := leadingID(line); ok && !ids[id] {
+			return
+		}
+		rec, ok := decodeRecord(line)
+		if !ok || !ids[rec.ID] {
+			return
+		}
+		if p, seen := found[rec.ID]; seen {
+			p.rec, p.last = rec, at.n
+			return
+		}
+		found[rec.ID] = &placed{id: rec.ID, first: at.n, last: at.n, rec: rec}
+		order = append(order, rec.ID)
+	})
+	var fresh []placed
+	for _, id := range order {
+		p := found[id]
+		if i, seen := c.at[id]; seen {
+			c.records[i], c.last[i] = p.rec, p.last
+		} else {
+			fresh = append(fresh, *p)
+		}
+	}
+	return fresh
+}
+
+// scan calls fn with each line in the n bytes of f from c.off that ends with a
+// newline, advancing c past it, and returns what follows the last newline. A
+// line over maxJournalLine is skipped, its memory bounded, and scanning
+// carries on.
+//
+// Read line by line rather than through a bufio.Scanner: a Scanner stops at
+// the first line longer than its buffer, which would silently hide every
+// record after one overlong or corrupt line -- including the crashed operation
+// --resume exists to find.
+func (c *journalCache) scan(f *os.File, n int64, fn func(line []byte, at lineAt)) []byte {
+	var (
+		r       = bufio.NewReaderSize(io.NewSectionReader(f, c.off, n), 64*1024)
+		buf     []byte
+		tooLong bool
+		size    int // the line's bytes so far, kept or not
+	)
+	for {
+		// The reader's own bytes, valid until the next read: a line is
+		// gathered into buf only when it is longer than the reader's buffer.
+		line, err := r.ReadSlice('\n')
+		size += len(line)
+		if gather := errors.Is(err, bufio.ErrBufferFull); gather || len(buf) > 0 || tooLong {
+			if !tooLong {
+				if len(buf)+len(line) > maxJournalLine+1 {
+					tooLong, buf = true, buf[:0]
+				} else {
+					buf = append(buf, line...)
+				}
+			}
+			if gather {
+				continue
+			}
+			line = buf
+		}
+		if err != nil {
+			// io.EOF, or a read failure: either way what was read is what
+			// there is, the same tolerance as for an unreadable line.
+			c.remember(f)
+			if tooLong {
+				return nil
+			}
+			return bytes.Clone(line)
+		}
+		c.lines++
+		if line := bytes.TrimSpace(line); len(line) > 0 && !tooLong {
+			fn(line, lineAt{off: c.off, size: size - 1, n: c.lines})
+		}
+		c.lastAt = c.off
+		c.off += int64(size)
+		buf, tooLong, size = buf[:0], false, 0
+	}
+}
+
+// remember keeps the bytes continues compares to tell lines appended from a
+// file written anew: the first of the file, and the last line read.
+func (c *journalCache) remember(f *os.File) {
+	c.head = make([]byte, min(c.off, 128))
+	c.end = make([]byte, min(c.off-c.lastAt, maxJournalLine+1))
+	_, headErr := f.ReadAt(c.head, 0)
+	_, endErr := f.ReadAt(c.end, c.lastAt)
+	if headErr != nil || endErr != nil {
+		c.file = nil
+	}
+}
+
+// leadingID is the ID a line starts with, as json.Marshal writes a record:
+// schema_version first and the ID after it. A line that starts otherwise, or
+// whose ID holds an escape, gives none.
+func leadingID(line []byte) (string, bool) {
+	rest, ok := bytes.CutPrefix(line, []byte(`{"schema_version":`))
+	if !ok {
+		return "", false
+	}
+	digits := 0
+	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
+		digits++
+	}
+	if rest, ok = bytes.CutPrefix(rest[digits:], []byte(`,"id":"`)); !ok || digits == 0 {
+		return "", false
+	}
+	end := bytes.IndexByte(rest, '"')
+	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
+		return "", false
+	}
+	return string(rest[:end]), true
+}
+
+// decodeLine decodes the line at at as the record of the operation id,
+// reading it again into buf, unless reduce decoded it already.
+func decodeLine(f *os.File, at lineAt, id string, decoded map[int]domain.OperationRecord, buf *[]byte) (domain.OperationRecord, bool) {
+	if rec, ok := decoded[at.n]; ok {
+		return rec, rec.ID == id
+	}
+	if cap(*buf) < at.size {
+		*buf = make([]byte, at.size)
+	}
+	line := (*buf)[:at.size]
+	if _, err := f.ReadAt(line, at.off); err != nil {
+		return domain.OperationRecord{}, false
+	}
+	rec, ok := decodeRecord(line)
+	return rec, ok && rec.ID == id
+}
+
+// validLine reports whether the line at at is JSON, which a whole record
+// AppendOperation wrote always decodes from: much cheaper than decoding it.
+func validLine(f *os.File, at lineAt, decoded map[int]domain.OperationRecord, buf *[]byte) bool {
+	if _, ok := decoded[at.n]; ok {
+		return true
+	}
+	if cap(*buf) < at.size {
+		*buf = make([]byte, at.size)
+	}
+	line := (*buf)[:at.size]
+	if _, err := f.ReadAt(line, at.off); err != nil {
+		return false
+	}
+	return json.Valid(line)
+}
+
+// decodeRecord decodes one line of the journal, which may not be a record.
+// Unmarshal copies what it keeps, so line may be reused.
+func decodeRecord(line []byte) (domain.OperationRecord, bool) {
+	var rec domain.OperationRecord
+	line = bytes.TrimSpace(line)
+	if len(line) == 0 || len(line) > maxJournalLine {
+		return rec, false
+	}
+	return rec, json.Unmarshal(line, &rec) == nil
+}
+
+// detached is rec with its own steps, flags and error, so a reader that
+// changes them leaves what the store keeps as it read it.
+func detached(rec domain.OperationRecord) domain.OperationRecord {
+	rec.Steps = slices.Clone(rec.Steps)
+	rec.Flags = maps.Clone(rec.Flags)
+	if rec.Error != nil {
+		e := *rec.Error
+		rec.Error = &e
+	}
+	return rec
 }

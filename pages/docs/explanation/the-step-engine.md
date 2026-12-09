@@ -102,7 +102,9 @@ order.
 Each line is the whole record, so an operation's last line is its state. A
 command that reads the journal keeps only that one per operation, so the memory
 it takes follows how many operations the machine has run, not the dozen or so
-lines each of them wrote.
+lines each of them wrote. It tells the lines apart by the operation ID each one
+starts with and decodes only the last, and it keeps what it read, so reading
+the journal again in the same command reads only what was appended since.
 
 ## Reuse rather than duplication
 

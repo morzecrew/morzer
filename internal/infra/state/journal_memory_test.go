@@ -58,7 +58,7 @@ func TestReadingTheJournalCostsItsOperationsNotItsLines(t *testing.T) {
 // journalOf writes a journal of five-step task operations, each written lines
 // times as the engine writes it: once at the start, then at each step's change
 // of status, then at the end. It returns the root the journal is under.
-func journalOf(t *testing.T, operations, lines int) string {
+func journalOf(t testing.TB, operations, lines int) string {
 	t.Helper()
 	root := t.TempDir()
 	path := domain.PathsUnder(root, "demo").JournalFile()
