@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,9 +56,12 @@ var root = func() domain.PublicKey {
 }()
 
 // RootKey is the post-quantum root a release's signature set is verified
-// against. Nothing requires a set until P4: one absent changes nothing, and
-// one present must verify against it.
-func RootKey() domain.PublicKey { return root }
+// against, the caller's own copy. Nothing requires a set until P4: one absent
+// changes nothing, and one present is refused when it carries ML-DSA-87
+// signatures none of which verify against the root.
+func RootKey() domain.PublicKey {
+	return domain.PublicKey{Suite: root.Suite, Bytes: slices.Clone(root.Bytes)}
+}
 
 // versionTimeout bounds asking a binary its version, which reads no state.
 const versionTimeout = 30 * time.Second
