@@ -184,6 +184,18 @@ func TestASecretMigrationWhoseBackupFailsSaysSoAndKeepsTheMove(t *testing.T) {
 	assert.Equal(t, domain.CryptoHybrid, installation(t, h).Crypto.SecretsMode())
 }
 
+// A floor recorded with no proof time says so, rather than the zero time.
+func TestDoctorSaysWhenAHybridFloorRecordsNoProof(t *testing.T) {
+	h, inst := migrationHarness(t)
+	inst.Crypto = &domain.Crypto{Secrets: &domain.CryptoSecrets{Mode: domain.CryptoHybrid, Since: domain.NewTime(h.Deps.Now())}}
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "crypto.secrets")
+	assert.Contains(t, check.Message, "configured hybrid")
+	assert.Contains(t, check.Message, "recovery proved not recorded")
+}
+
 // What the migration refuses, before it journals or changes anything.
 func TestASecretMigrationRefusesBeforeItChangesAnything(t *testing.T) {
 	rec := newOfflineKey(t)

@@ -36,7 +36,9 @@ func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult
 			configured, proved := unconfigured, "recovery proved not recorded"
 			if s := inst.Crypto; s != nil && s.Secrets != nil {
 				configured = string(s.SecretsMode())
-				proved = "recovery proved " + s.Secrets.RecoveryProved.UTC().Format(time.RFC3339)
+				if !s.Secrets.RecoveryProved.IsZero() {
+					proved = "recovery proved " + s.Secrets.RecoveryProved.UTC().Format(time.RFC3339)
+				}
 			}
 			msg := columns(configured, found, probeVerified(*probed), proved)
 			if mixed {
