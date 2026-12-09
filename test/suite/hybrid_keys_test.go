@@ -606,6 +606,28 @@ func TestASuiteIsCheckedAgainUnderTheLock(t *testing.T) {
 	})
 }
 
+// An identity import cannot read is refused before anything is created: import
+// keeps the identity it finds, create-identity would pass over it, and
+// adoption would fail on it after the record and the ciphertext were written.
+func TestImportRefusesAnIdentityItCannotRead(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	recoveryPath, recoveryPub := generateRecoveryKey(t)
+	exportPath, export := exportOf(t, ctx, initOriginMachine(t, ctx, recoveryPub))
+
+	rebuilt := newMachine(t, t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(rebuilt.Paths.AgeIdentityFile()), 0o700))
+	require.NoError(t, os.WriteFile(rebuilt.Paths.AgeIdentityFile(), []byte("not an identity\n"), 0o400))
+	_, err := ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+		SourcePath: exportPath, Export: export, IdentityFile: recoveryPath,
+	})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "aside to import onto a new one")
+	assert.NoFileExists(t, rebuilt.Paths.InstallationFile())
+	assert.NoFileExists(t, rebuilt.Paths.SecretsFile())
+	assert.NoFileExists(t, rebuilt.Paths.JournalFile())
+}
+
 // olderSops is the harness's tools with sops at 3.12.0, which reads hybrid
 // keys and is below the floor CI tests (decision 6).
 type olderSops struct{ toolsHere }

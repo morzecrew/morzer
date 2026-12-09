@@ -661,10 +661,16 @@ func checkImportSuites(
 		return "", err
 	}
 	machine, err := store.IdentityPublicKey(ctx)
-	if err != nil {
+	if errors.Is(err, domain.ErrNotFound) {
 		// No identity yet, which create-identity mints in the export's
-		// suite; one it cannot read, it refuses to replace.
+		// suite.
 		return suite, nil
+	}
+	if err != nil {
+		// One it cannot read, create-identity passes over, since the file
+		// exists, and adoption fails on after the writes (log, P2 review).
+		return "", domain.AsError(err).WithHint("an import keeps the identity it finds, and needs to read it; "+
+			"restore it, or move the identity at %s aside to import onto a new one", identityPath)
 	}
 	if _, own, err := agecrypt.ParseRecipient(machine); err == nil && own != suite {
 		return "", domain.SecretsError(nil,
