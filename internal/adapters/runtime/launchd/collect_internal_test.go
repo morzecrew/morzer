@@ -54,8 +54,9 @@ func TestCollectPayloadsKeepsWhatRuns(t *testing.T) {
 	assert.False(t, found, "a payload no kept release names goes")
 }
 
-// A record naming no program cannot say which copy it runs, so no copy goes.
-func TestCollectPayloadsWithholdsCopiesARecordDoesNotName(t *testing.T) {
+// A record naming no program cannot say which copy it runs, so nothing goes
+// until the next Up writes the record again, as the refusal's hint says.
+func TestCollectPayloadsWaitsForARecordNamingNoProgram(t *testing.T) {
 	h := newHost(t)
 	h.up(t)
 	m := h.r.manager(h.cfg)
@@ -66,8 +67,13 @@ func TestCollectPayloadsWithholdsCopiesARecordDoesNotName(t *testing.T) {
 	require.NoError(t, err)
 
 	err = h.r.CollectPayloads(context.Background(), nil)
-	require.ErrorContains(t, err, `the record of launchd service "app" names no program`)
+	require.ErrorContains(t, err, `launchd service "app" is not as the last apply wrote it`)
 	assert.DirExists(t, orphan.Root)
+
+	h.up(t)
+	assert.NotEmpty(t, m.read("app").Program, "the next Up writes the record again")
+	require.NoError(t, h.r.CollectPayloads(context.Background(), nil))
+	assert.NoDirExists(t, orphan.Root)
 }
 
 // A job launchd holds from a definition other than the one written, which a
