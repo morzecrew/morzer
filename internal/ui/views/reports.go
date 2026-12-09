@@ -122,15 +122,24 @@ func versionDoc(d *ui.Doc, v Version) *ui.Doc {
 	}
 	fields = append(fields, ui.Field{
 		Label: "manifest api", Value: strings.Join(v.SupportedAPIVersions, ", ")})
-	for _, r := range v.ManagerRoots {
-		// The fingerprint alone, so it fits one line at 80 columns; the
-		// suite is in --json.
-		fields = append(fields, ui.Field{Label: "pq root", Value: r.Fingerprint})
-	}
+	var after []ui.Field
 	if c := v.Check; c != nil {
-		fields = append(fields, ui.Field{Label: "newest", Value: c.Newest + "  " + c.URL})
+		after = append(after, ui.Field{Label: "newest", Value: c.Newest + "  " + c.URL})
 	}
-	d.Fields(2, fields)
+	const rootLabel = "pq root"
+	label := 0
+	for _, f := range append(append([]ui.Field{{Label: rootLabel}}, fields...), after...) {
+		label = max(label, ui.Width(f.Label))
+	}
+	d.FieldsPadded(2, label, fields)
+	for _, r := range v.ManagerRoots {
+		// The fingerprint alone, the suite being in --json, and verbatim,
+		// past the measure if it must: it is compared whole, and wrapped
+		// it is copied with a line break inside it.
+		d.Verbatim("  " + d.Theme().Dim(rootLabel) +
+			strings.Repeat(" ", label+ui.Gutter-ui.Width(rootLabel)) + r.Fingerprint)
+	}
+	d.FieldsPadded(2, label, after)
 	if c := v.Check; c != nil {
 		d.Blank()
 		d.Text(2, "%s", c.Summary())
