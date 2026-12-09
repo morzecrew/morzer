@@ -70,8 +70,11 @@ func TestRunOneShotIsBoundedAndCancellable(t *testing.T) {
 	require.ErrorContains(t, err, "the one-shot app did not finish within 20ms")
 	assert.Contains(t, h.f.took(), "bootout system/dev.morzer.demo.app.run")
 
-	cancelled, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	// Cancelled once the run has started, not on a timer, which a slow
+	// runner can let fire before the run is kickstarted.
+	cancelled, cancel := context.WithCancel(ctx)
 	defer cancel()
+	h.f.task.started = cancel
 	_, err = h.r.RunOneShot(cancelled, h.cfg, "app", ports.RunOptions{})
 	require.ErrorIs(t, err, domain.ErrInterrupted)
 	assert.Contains(t, h.f.took(), "bootout system/dev.morzer.demo.app.run", "a cancelled run is unloaded")

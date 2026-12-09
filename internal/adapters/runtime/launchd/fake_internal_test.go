@@ -52,6 +52,8 @@ type fakeTask struct {
 	exit           string
 	spawnFails     bool
 	hangs          bool
+	// started, when set, is called once a hanging run has started.
+	started func()
 }
 
 type fakeJob struct {
@@ -246,6 +248,9 @@ func (f *fakeLaunchd) runTask(label string, job *fakeJob) {
 		return
 	case f.task.hangs:
 		job.runs, job.jobState = job.runs+1, "running"
+		if f.task.started != nil {
+			f.task.started()
+		}
 		return
 	}
 	for _, m := range plistPath.FindAllStringSubmatch(f.plists[label], -1) {
