@@ -1278,6 +1278,15 @@ func stepStageRelease(d *Deps, opts InitOptions, trust releaseTrust) engine.Step
 			if err := rel.PlatformRefusal(d.platform()); err != nil {
 				return err
 			}
+			// A repair keeps the installation's runtime, which never
+			// moves, so a release that narrows it away from this
+			// platform is refused as an update would refuse it (RFC
+			// 0084 decision 6).
+			if opts.Repair {
+				if err := rel.Manifest.RuntimeRefusal(d.requestedRuntime(ctx, opts), d.platform()); err != nil {
+					return err
+				}
+			}
 
 			// Before the release is adopted: a `--set` the manifest
 			// does not declare fails here, and no installation has
@@ -1306,7 +1315,7 @@ func stepStageRelease(d *Deps, opts InitOptions, trust releaseTrust) engine.Step
 			// checks them, so a release this manager will not run
 			// refuses a repair before the installed release is
 			// replaced.
-			runtime, err := runtimeForRelease(rel, d.requestedRuntime(ctx, opts))
+			runtime, err := runtimeForRelease(rel, d.requestedRuntime(ctx, opts), d.platform(), d.KnownRuntimes)
 			if err != nil {
 				return err
 			}
@@ -1589,7 +1598,7 @@ func (d *Deps) runtimeForNewInstallation(ctx context.Context, st *engine.State, 
 	if !ok {
 		return "", nil
 	}
-	return runtimeForRelease(r, d.requestedRuntime(ctx, opts))
+	return runtimeForRelease(r, d.requestedRuntime(ctx, opts), d.platform(), d.KnownRuntimes)
 }
 
 // initToolChecks are the tools init needs before it creates anything but, on
@@ -1685,11 +1694,38 @@ func runtimeOptionsFor(st *engine.State, runtime string) map[string]string {
 	return options
 }
 
-// RuntimeForManifest is the runtime a release declaring one installs with, for
-// `init` to know before it creates anything: empty when it declares none, and
-// refused, asking for --runtime, when it declares several.
-func RuntimeForManifest(m domain.Manifest) (string, error) {
-	return runtimeForRelease(domain.Release{Manifest: m}, "")
+// RuntimeForManifest is the runtime a release installs with on platform, for
+// `init` to know before it creates anything: empty when it declares none, the
+// one it runs on platform, and refused, asking for --runtime, when it runs
+// several there. adapters are every runtime adapter this build has, whichever
+// this host drives, for the platforms each runs on (RFC 0084 decision 12).
+//
+// A release not made for platform is refused as such first, as every later
+// check refuses it, rather than as one that runs none of its runtimes here.
+func RuntimeForManifest(m domain.Manifest, platform string, adapters []ports.Runtime) (string, error) {
+	if err := m.Requirements.PlatformRefusal(platform, "release "+m.Metadata.Version.String()); err != nil {
+		return "", err
+	}
+	return runtimeForRelease(domain.Release{Manifest: m}, "", platform, adapters)
+}
+
+// RuntimeRunsOn is the platforms of the release's that a runtime runs on, by
+// its adapter's own word (RFC 0074 decision 8), in the release's order: every
+// one for a runtime this build has no adapter for, or whose adapter names none.
+// platforms is what the release runs the runtime on, Manifest.RuntimePlatforms.
+// Compared by the name the adapter reports, so nothing here names a runtime
+// (RFC 0023 decisions 7 and 7c).
+func RuntimeRunsOn(runtime string, adapters []ports.Runtime, platforms []domain.Platform) []domain.Platform {
+	i := slices.IndexFunc(adapters, func(a ports.Runtime) bool { return a.Name() == runtime })
+	if i < 0 {
+		return platforms
+	}
+	namer, ok := adapters[i].(ports.PlatformNamer)
+	if !ok {
+		return platforms
+	}
+	only := namer.Platforms()
+	return slices.DeleteFunc(slices.Clone(platforms), func(p domain.Platform) bool { return !slices.Contains(only, p) })
 }
 
 // runtimeForRelease is the decision itself, split from the state plumbing above
@@ -1703,7 +1739,14 @@ func RuntimeForManifest(m domain.Manifest) (string, error) {
 // requested is what the operator named, or nothing. It is checked against what
 // the release declares whatever their number, so a typo is refused rather than
 // recorded.
-func runtimeForRelease(r domain.Release, requested string) (string, error) {
+//
+// The runtimes counted are those that run on platform, by the release's word
+// and each adapter's, never by what this host can drive now (RFC 0084 decision
+// 2): root on Linux drives no Quadlet, and counting what it drives would take
+// Compose for root where the same command asks a user. A declared runtime with
+// no adapter in adapters counts wherever the release runs it (decision 3), and
+// canDrive refuses one this host cannot drive after the choice.
+func runtimeForRelease(r domain.Release, requested, platform string, adapters []ports.Runtime) (string, error) {
 	declared := r.Manifest.DeclaredRuntimes()
 	names := declared.Names()
 	if len(names) == 0 {
@@ -1716,16 +1759,55 @@ func runtimeForRelease(r domain.Release, requested string) (string, error) {
 			"this release declares no runtime, so it runs on %s, not %s",
 			(domain.Installation{}).RuntimeName(), requested)
 	}
+	runsOn := func(name string) []domain.Platform {
+		return RuntimeRunsOn(name, adapters, r.Manifest.RuntimePlatforms(name))
+	}
+	// "on linux only", for the refusals to name where a runtime runs.
+	onWhere := func(name string) string {
+		on := runsOn(name)
+		switch {
+		case len(on) == 0:
+			return "nowhere"
+		case len(on) < len(r.Manifest.Requirements.RunsOn()):
+			return "on " + domain.JoinPlatforms(on) + " only"
+		}
+		return "on " + domain.JoinPlatforms(on)
+	}
+	here := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		return !slices.Contains(runsOn(name), domain.Platform(platform))
+	})
 	if requested != "" {
 		if !slices.Contains(names, requested) {
 			return "", domain.ValidationError(nil,
 				"this release does not declare the %s runtime", requested).
 				WithHint("it declares: %s", strings.Join(names, ", "))
 		}
+		if !slices.Contains(here, requested) {
+			err := domain.ValidationError(nil, "this release runs the %s runtime %s, not on %s",
+				requested, onWhere(requested), platform)
+			if len(here) > 0 {
+				return "", err.WithHint("it runs %s on %s", strings.Join(here, ", "), platform)
+			}
+			return "", err
+		}
 		return requested, nil
 	}
-	if len(names) == 1 {
-		return names[0], nil
+	switch {
+	case len(here) == 1:
+		return here[0], nil
+	case len(here) == 0:
+		runs := make([]string, len(names))
+		for i, name := range names {
+			runs[i] = name + " " + onWhere(name)
+		}
+		return "", domain.IncompatibleError(nil,
+			"this release runs none of the runtimes it declares on %s", platform).
+			WithHint("it runs %s", strings.Join(runs, "; "))
+	case len(here) < len(names):
+		return "", domain.Usage("this release runs %d of the runtimes it declares on %s; choose one with --runtime",
+			len(here), platform).
+			WithHint("it runs %s here. The runtime is fixed when the installation is created "+
+				"and does not transition, so it is never picked for you", strings.Join(here, ", "))
 	}
 	return "", domain.Usage("this release declares %d runtimes; choose one with --runtime", len(names)).
 		WithHint("it declares: %s. The runtime is fixed when the installation is created "+
