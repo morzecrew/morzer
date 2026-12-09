@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 )
 
 // TestGeneratePowerOfTwoAlphabet is a regression test for an infinite loop.
@@ -89,7 +90,14 @@ func TestGenerateKinds(t *testing.T) {
 			assert.Equal(t, byte('4'), v[14], "must be a v4 UUID")
 		}},
 		{domain.GeneratorAgeKey, 0, func(t *testing.T, v string) {
-			assert.True(t, strings.HasPrefix(v, "AGE-SECRET-KEY-"))
+			_, suite, err := agecrypt.PublicKeyFromIdentity([]byte(v))
+			require.NoError(t, err)
+			assert.Equal(t, agecrypt.SuiteX25519, suite, "age-key keeps meaning X25519 (RFC 0077 decision 9)")
+		}},
+		{domain.GeneratorAgeHybridKey, 0, func(t *testing.T, v string) {
+			_, suite, err := agecrypt.PublicKeyFromIdentity([]byte(v))
+			require.NoError(t, err)
+			assert.Equal(t, agecrypt.SuiteHybrid, suite)
 		}},
 	}
 

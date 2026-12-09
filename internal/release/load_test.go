@@ -508,6 +508,48 @@ func TestASchemaDeclaringEnvNeedsTheFloor(t *testing.T) {
 	}
 }
 
+// TestASchemaGeneratingAHybridKeyNeedsTheFloor. An older manager refuses
+// age-hybrid-key as an unknown generator; the floor makes it say it is too old
+// (RFC 0077 decision 9).
+func TestASchemaGeneratingAHybridKeyNeedsTheFloor(t *testing.T) {
+	withHybrid := func(floor string) string {
+		return bundle(t, func(d string) {
+			edit(t, filepath.Join(d, "secrets.schema.yaml"), func(s string) string {
+				return strings.Replace(s, "      kind: hex\n      length: 64\n", "      kind: age-hybrid-key\n", 1)
+			})
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "  min_manager_version: \"0.0.0\"\n",
+					"  min_manager_version: \""+floor+"\"\n", 1)
+			})
+		})
+	}
+
+	rel, err := release.Load(withHybrid("0.23.0"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if _, err = release.LoadSecretSchema(rel); err == nil {
+		t.Fatal("age-hybrid-key under a 0.23.0 floor was accepted; an older manager would call it unknown")
+	}
+	for _, want := range []string{"age-hybrid-key", domain.AgeHybridKeyMinManagerVersion} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal should name %q: %v", want, err)
+		}
+	}
+
+	rel, err = release.Load(withHybrid(domain.AgeHybridKeyMinManagerVersion))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	schema, err := release.LoadSecretSchema(rel)
+	if err != nil {
+		t.Fatalf("a schema at the floor must load: %v", err)
+	}
+	if decl, _ := schema.Declaration("session_key"); decl.Generator.Kind != domain.GeneratorAgeHybridKey {
+		t.Errorf("generator = %q, want age-hybrid-key", decl.Generator.Kind)
+	}
+}
+
 // TestAnEnvVariableTheManagerSetsInAOneShotIsRefused. A migrate or a task
 // gets the manager's own variables over the env file, so an env secret by one
 // of those names would be replaced in that run silently (#464).

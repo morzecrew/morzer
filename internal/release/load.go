@@ -293,6 +293,17 @@ func LoadSecretSchema(rel domain.Release) (domain.SecretSchema, error) {
 				"and the manifest declares %s", path, minimum, declared).
 			WithHint("an older manager cannot read env; the floor makes it say it is too old instead")
 	}
+	if minimum := domain.MustParseVersion(domain.AgeHybridKeyMinManagerVersion); schema.DeclaresHybridKey() &&
+		rel.Manifest.Compatibility.MinManagerVersion.LessThan(minimum) {
+		declared := "none"
+		if v := rel.Manifest.Compatibility.MinManagerVersion; !v.IsZero() {
+			declared = v.String()
+		}
+		return domain.SecretSchema{}, domain.ValidationError(nil,
+			"%s: a secret is generated as age-hybrid-key, so compatibility.min_manager_version must be "+
+				"at least %s, and the manifest declares %s", path, minimum, declared).
+			WithHint("an older manager cannot generate age-hybrid-key; the floor makes it say it is too old instead")
+	}
 	// A migrate or a task runs with the manager's own variables applied
 	// over the env file, so a secret by one of those names would be
 	// replaced in that run silently. Only the names the manager sets: an

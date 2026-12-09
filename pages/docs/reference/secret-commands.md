@@ -96,7 +96,7 @@ its [secret schema](manifest.md#the-secret-schema).
 
 | Flag | Meaning |
 | --- | --- |
-| `--kind` | Override the generator: `password`, `hex`, `base64`, `uuid`, `age-key`. |
+| `--kind` | Override the generator: `password`, `hex`, `base64`, `uuid`, `age-key`, `age-hybrid-key`. |
 | `--length` | Override the declared length. |
 | `--alphabet` | Override the password alphabet. |
 

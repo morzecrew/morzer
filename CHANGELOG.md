@@ -108,6 +108,10 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `init` still makes X25519, and the row leaves a hybrid machine key out rather
   than cut it.
 
+- **The `age-hybrid-key` secret generator**, a hybrid age identity for a
+  product that does its own encryption. `age-key` stays X25519. A secret
+  schema using it needs `compatibility.min_manager_version` 0.24.0.
+
 - **A set of age recipients holds keys of one suite.** sops encrypts to both,
   and then the X25519 keys alone open the file, so each write of the secret
   state, a backup, a support bundle or a desired-state document refuses a mixed

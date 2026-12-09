@@ -187,7 +187,7 @@ func newSecretGenerateCommand(app *App) *cobra.Command {
 
 	f := cmd.Flags()
 	f.IntVar(&length, "length", 0, "override the declared length")
-	f.StringVar(&kind, "kind", "", "override the generator: password, hex, base64, uuid, age-key")
+	f.StringVar(&kind, "kind", "", "override the generator: password, hex, base64, uuid, age-key, age-hybrid-key")
 	f.StringVar(&alphabet, "alphabet", "", "override the password alphabet")
 
 	return cmd
