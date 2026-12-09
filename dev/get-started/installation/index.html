@@ -588,6 +588,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#checking-the-post-quantum-root" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Checking the post-quantum root
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#from-source" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2485,6 +2496,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#checking-the-post-quantum-root" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Checking the post-quantum root
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#from-source" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2819,6 +2841,18 @@ with <code>zstd -dc ${ARCHIVE} | tar -xf -</code>.</p>
 <p>Both checks matter and they answer different questions. The signature says a key
 you trust produced the checksum file; the checksum says the archive you have is
 the one that file describes.</p>
+<h2 id="checking-the-post-quantum-root">Checking the post-quantum root<a class="headerlink" href="#checking-the-post-quantum-root" title="Permanent link">&para;</a></h2>
+<p>The manager you install carries a post-quantum root, an ML-DSA-87 key, which
+every <code>self-update</code> after checks a release's post-quantum signatures against.
+<code>install.sh</code> checks minisign only, so check the root once, after installing:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>version<span class="w">    </span><span class="c1"># the `pq root` line</span>
+</code></pre></div>
+<p>It must read</p>
+<div class="highlight"><pre><span></span><code>350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+</code></pre></div>
+<p>the fingerprint that <code>SECURITY.md</code> in the repository and each release's notes
+publish too, each by a different route than the release mirror. If it differs,
+remove the binary and stop.</p>
 <div class="admonition warning">
 <p class="admonition-title">Not <code>sha256sum -c --ignore-missing</code></p>
 <p><code>SHA256SUMS</code> covers every architecture's archive, so a plain

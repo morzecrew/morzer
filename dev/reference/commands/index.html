@@ -5111,8 +5111,15 @@ still down; a target still down gets no more of its entries that run. One
 sender runs at a time, so while the scheduled <code>doctor</code> is sending, this sends
 nothing and says so. It exits 0 whatever the targets answered.</p>
 <h2 id="version">version<a class="headerlink" href="#version" title="Permanent link">&para;</a></h2>
-<p>Prints the manager version, the commit it was built from, and the manifest API
-versions it can read.</p>
+<p>Prints the manager version, the commit it was built from, the manifest API
+versions it can read, and the fingerprint of the post-quantum root compiled
+into it, as <code>pq root</code>. The root is the ML-DSA-87 key a <code>self-update</code> checks a
+release's post-quantum signatures against; this manager's is</p>
+<div class="highlight"><pre><span></span><code>350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+</code></pre></div>
+<p>Compare it with the copies in <code>SECURITY.md</code> and in each release's notes, which
+reach you by other routes. Under <code>--json</code> the roots are <code>data.manager_roots</code>,
+each with <code>suite</code>, <code>id</code> and <code>fingerprint</code>.</p>
 <p>Under <code>--json</code> the supported API versions are a list, so a bundle author can
 check compatibility programmatically rather than by trial and error.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>version<span class="w"> </span>--check
@@ -5160,8 +5167,10 @@ order:</p>
    no <code>minisign</code> tool is needed. A <code>SHA256SUMS.sigs</code> is read too, up to
    64 KiB, in the <a href="../release-commands/#post-quantum-signatures">signature file</a>
    format with <code>purpose</code> <code>manager</code>, and one that is malformed refuses the
-   release. This manager carries no post-quantum key yet, so its signatures
-   are not verified.</li>
+   release, as does one whose ML-DSA-87 signatures none verify against the
+   post-quantum root compiled into this binary, <code>morzer.mldsa87.pub</code> (see
+   <a href="#version"><code>version</code></a>). A release without <code>SHA256SUMS.sigs</code> installs as
+   before: no post-quantum signature is required yet.</li>
 <li>It unpacks the new binary beside this one and runs it with
    <code>version --json</code>. The binary has to report the release it was fetched as.</li>
 <li>It locks the binary's directory, so two <code>self-update</code> runs never race,

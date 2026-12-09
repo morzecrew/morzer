@@ -2556,8 +2556,10 @@ sudo<span class="w"> </span>/usr/local/bin/morzer<span class="w"> </span>self-up
   locked  demo, wiki
 </code></pre></div>
 <p>It downloads the newest release, checks its signature against the key compiled
-into this binary, runs the new binary once, and swaps it in while it holds every
-installation's lock. An operation in progress anywhere on the machine refuses
+into this binary, and its post-quantum signatures, when it carries them, against
+the <a href="../../get-started/installation/#checking-the-post-quantum-root">post-quantum root</a>
+compiled in beside it. Then it runs the new binary once, and swaps it in while
+it holds every installation's lock. An operation in progress anywhere on the machine refuses
 it; run it again once that finishes. <code>--to 0.13.1</code> pins a version, and
 <code>--dry-run</code> downloads, verifies and runs the new binary, then stops before it
 takes any lock or replaces anything. On a machine without the internet,
