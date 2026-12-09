@@ -1149,8 +1149,18 @@ nothing and says so. It exits 0 whatever the targets answered.
 
 ## version
 
-Prints the manager version, the commit it was built from, and the manifest API
-versions it can read.
+Prints the manager version, the commit it was built from, the manifest API
+versions it can read, and the fingerprint of the post-quantum root compiled
+into it, as `pq root`. The root is the ML-DSA-87 key a `self-update` checks a
+release's post-quantum signatures against; this manager's is
+
+```text
+350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+```
+
+Compare it with the copies in `SECURITY.md` and in each release's notes, which
+reach you by other routes. Under `--json` the roots are `data.manager_roots`,
+each with `suite`, `id` and `fingerprint`.
 
 Under `--json` the supported API versions are a list, so a bundle author can
 check compatibility programmatically rather than by trial and error.
@@ -1196,8 +1206,10 @@ order:
    no `minisign` tool is needed. A `SHA256SUMS.sigs` is read too, up to
    64 KiB, in the [signature file](release-commands.md#post-quantum-signatures)
    format with `purpose` `manager`, and one that is malformed refuses the
-   release. This manager carries no post-quantum key yet, so its signatures
-   are not verified.
+   release, as does one whose ML-DSA-87 signatures none verify against the
+   post-quantum root compiled into this binary, `morzer.mldsa87.pub` (see
+   [`version`](#version)). A release without `SHA256SUMS.sigs` installs as
+   before: no post-quantum signature is required yet.
 4. It unpacks the new binary beside this one and runs it with
    `version --json`. The binary has to report the release it was fetched as.
 5. It locks the binary's directory, so two `self-update` runs never race,

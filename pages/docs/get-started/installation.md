@@ -215,6 +215,26 @@ Both checks matter and they answer different questions. The signature says a key
 you trust produced the checksum file; the checksum says the archive you have is
 the one that file describes.
 
+## Checking the post-quantum root
+
+The manager you install carries a post-quantum root, an ML-DSA-87 key, which
+every `self-update` after checks a release's post-quantum signatures against.
+`install.sh` checks minisign only, so check the root once, after installing:
+
+```sh
+morzer version    # the `pq root` line
+```
+
+It must read
+
+```text
+350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+```
+
+the fingerprint that `SECURITY.md` in the repository and each release's notes
+publish too, each by a different route than the release mirror. If it differs,
+remove the binary and stop.
+
 !!! warning "Not `sha256sum -c --ignore-missing`"
 
     `SHA256SUMS` covers every architecture's archive, so a plain

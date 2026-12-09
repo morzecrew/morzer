@@ -80,6 +80,15 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   files yet, a required signature is still a minisign one, and a missing set
   changes nothing.
 
+- **A post-quantum root for the manager's own releases.** The manager carries
+  an ML-DSA-87 key, `morzer.mldsa87.pub`, compiled in beside `morzer.pub`.
+  `self-update` checks a release's `SHA256SUMS.sigs` against it and refuses one
+  whose signatures do not verify; a release without the file installs as
+  before, since nothing requires it yet. `morzer version` prints the root's
+  fingerprint as `pq root`, and `version --json` lists it as `manager_roots`.
+  `SECURITY.md`, the installation page and each release's notes publish the
+  same fingerprint to compare it with.
+
 - **Hybrid post-quantum age keys are read wherever an age key is.** A
   recipient, a fleet row's `age_recipient` and the machine identity may be
   age's `age1pq1…` key as well as an X25519 `age1…`. This release mints none:

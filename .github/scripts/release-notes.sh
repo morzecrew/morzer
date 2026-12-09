@@ -75,6 +75,18 @@ On a Mac the archive is \`morzer_${version}_darwin_arm64.tar.zst\`, and
 "
 fi
 
+# The post-quantum root's fingerprint, published here as one of the channels
+# that do not share the release mirror (RFC 0078 decision 12): SHA-256 of the
+# suite, a NUL and the key's bytes, the value `morzer version` prints. A root
+# that cannot be read refuses the notes rather than publishing none.
+root_file="${ROOT_KEY_FILE:-$(dirname "$0")/../../morzer.mldsa87.pub}"
+root_line=$(tr -d '\n' <"${root_file}")
+sha256() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi; }
+root_fingerprint=$({
+	printf '%s\0' "${root_line%%:*}"
+	printf '%s' "${root_line#*:}" | base64 -d
+} | sha256 | cut -d' ' -f1)
+
 # The footer lives here rather than in `.goreleaser.yaml` because
 # `--release-notes` replaces the whole body: goreleaser's `release.header` and
 # `release.footer` are dropped the moment a notes file is passed, so a footer
@@ -115,6 +127,19 @@ the line for the file you have fails when there is nothing to check.
 The signing key is the same for every release. If you have verified a
 morzer release before, use the copy you already have rather than fetching
 it again — a key that changes between releases is the thing worth noticing.
+
+## The post-quantum root
+
+This manager carries a post-quantum root, an ML-DSA-87 key, beside the
+minisign key above. A self-update checks a release's post-quantum
+signatures against it whenever the release carries them; none is required
+yet. Its fingerprint is
+
+    ${root_fingerprint}
+
+\`morzer version\` prints it as \`pq root\`. Compare it with the copies in
+\`SECURITY.md\` and on the documentation site, which reach you by other
+routes than this page; if any differ, do not install.
 
 Release bundles are a separate artifact with their own signature and their
 own key; see

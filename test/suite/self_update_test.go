@@ -462,3 +462,33 @@ func TestTheEmbeddedReleaseKeyIsTheRepositorys(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(want), signed.ReleaseKey())
 }
+
+// The post-quantum root compiled in is the repository's morzer.mldsa87.pub,
+// an ML-DSA-87 key (RFC 0078 decisions 4 and 6).
+func TestTheEmbeddedRootIsTheRepositorys(t *testing.T) {
+	want, err := os.ReadFile("../../morzer.mldsa87.pub")
+	require.NoError(t, err)
+	copied, err := os.ReadFile("../../internal/adapters/managerfeed/signed/morzer.mldsa87.pub")
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(copied), "the embedded copy is the repository's, byte for byte")
+	key, err := domain.ParsePublicKey(string(want))
+	require.NoError(t, err)
+	assert.Equal(t, domain.SuiteMLDSA87, key.Suite)
+	assert.True(t, key.Equal(signed.RootKey()))
+}
+
+// Each page the repository publishes the root's fingerprint on carries the
+// compiled-in root's, so a new root cannot leave a stale copy behind (RFC 0078
+// decision 12). The release notes are held to it in test/release.
+func TestEveryPublishedRootFingerprintIsTheCompiledIns(t *testing.T) {
+	want := signed.RootKey().Fingerprint()
+	for _, path := range []string{
+		"../../SECURITY.md",
+		"../../pages/docs/get-started/installation.md",
+		"../../pages/docs/reference/commands.md",
+	} {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), want, "%s does not publish the compiled-in root's fingerprint", path)
+	}
+}
