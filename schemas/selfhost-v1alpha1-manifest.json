@@ -190,6 +190,17 @@
             "pattern": "^0?[0-7]{3,4}$",
             "type": "string"
           },
+          "platforms": {
+            "items": {
+              "enum": [
+                "linux",
+                "darwin"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "target": {
             "type": "string"
           },
@@ -611,6 +622,15 @@
           ],
           "type": "string"
         },
+        "refresh_every": {
+          "description": "A duration, e.g. 30s or 10m.",
+          "examples": [
+            "30s",
+            "10m"
+          ],
+          "pattern": "^\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h)(?:\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h))*$",
+          "type": "string"
+        },
         "task": {
           "type": "string"
         }
@@ -727,7 +747,36 @@
           },
           "files": {
             "items": {
-              "type": "string"
+              "description": "A path into the release, layered on every platform it runs on, or a mapping with `file` and the `platforms` it is layered on.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "platforms": {
+                      "items": {
+                        "enum": [
+                          "linux",
+                          "darwin"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "platforms"
+                  ],
+                  "type": "object"
+                }
+              ]
             },
             "minItems": 1,
             "type": "array"
@@ -756,7 +805,36 @@
           "profiles": {
             "additionalProperties": {
               "items": {
-                "type": "string"
+                "description": "A path into the release, layered on every platform it runs on, or a mapping with `file` and the `platforms` it is layered on.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "platforms": {
+                        "items": {
+                          "enum": [
+                            "linux",
+                            "darwin"
+                          ],
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "platforms"
+                    ],
+                    "type": "object"
+                  }
+                ]
               },
               "type": "array"
             },
