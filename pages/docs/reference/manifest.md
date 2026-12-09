@@ -1349,8 +1349,11 @@ same; the facts and the row are still written to the target on every publish.
 A machine that publishes more often than its facts change, every minute under
 a [`fleet.schedule`](fleet.md) or a document's `fleet.interval`, runs the task
 on every one of them unless the release sets `refresh_every`. With
-`refresh_every: 1h`, it runs 24 a day whatever the schedule. A run that fails
-leaves the facts older than any bound, so the next publish runs it again.
+`refresh_every: 1h`, publishes run it at most 24 times a day whatever the
+schedule, beside the run after each operation. A run that fails records why,
+so the next publish runs it again. One interrupted, or giving way to another
+operation, records nothing: the facts kept stand until the bound passes, or
+until an operation runs the task.
 
 ## health
 

@@ -19,10 +19,12 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `fleet publish` run the facts task only once the facts the machine keeps
   are older than the bound, counted from the last run that printed them,
   changed or not. The rows between carry the facts kept. With `1h` and a
-  publish a minute, the machine runs 24 facts operations a day, not 1,440,
-  each journalled and attested. A run that fails leaves the facts older than
-  any bound, so the next publish runs it again. Absent, every publish runs
-  the task, as before. A release declaring it needs a manager of at least
+  publish a minute, publishes run at most 24 facts operations a day, not
+  1,440, each journalled and attested, beside the run after each operation.
+  A run that fails records why, so the next publish runs it again; one
+  interrupted, or giving way to another operation, records nothing, and the
+  facts kept stand until the bound passes or an operation runs the task.
+  Absent, every publish runs the task, as before. A release declaring it needs a manager of at least
   0.24.0 (#647).
 - **A bound on the attestations each backup target keeps.**
   `config set retention.attestations_remote=<n>` keeps this installation's
