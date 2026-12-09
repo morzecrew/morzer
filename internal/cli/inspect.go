@@ -44,6 +44,7 @@ func newLogsCommand(app *App) *cobra.Command {
 		tail     int
 		since    string
 		noRedact bool
+		rotate   bool
 	)
 
 	cmd := &cobra.Command{
@@ -68,6 +69,17 @@ func newLogsCommand(app *App) *cobra.Command {
 		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: unnamed(app.completeValues(services)),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if rotate {
+				if len(args) > 0 || follow || since != "" || noRedact || cmd.Flags().Changed("tail") {
+					return domain.Usage("--rotate takes no services and none of the flags that read logs")
+				}
+				result, err := ops.RotateLogs(cmd.Context(), app.Deps)
+				if err != nil {
+					return err
+				}
+				app.finish(result)
+				return nil
+			}
 			at, err := parseSince(since, time.Now())
 			if err != nil {
 				return err
@@ -120,6 +132,9 @@ func newLogsCommand(app *App) *cobra.Command {
 		"only lines after this: a duration (10m, 2h) or an RFC 3339 timestamp with a zone")
 	f.BoolVar(&noRedact, "no-redact", false,
 		"do not scrub this installation's secret values from the stream")
+	f.BoolVar(&rotate, "rotate", false,
+		"rotate the services' logs past their bound, under a runtime that keeps them itself (launchd); "+
+			"an hourly job runs it")
 
 	return cmd
 }

@@ -697,6 +697,11 @@ type UnitParams struct {
 	// argument.
 	MetricsDir string
 
+	// RotateLogs asks for a job that rotates the services' logs, which only
+	// launchd renders: no Linux runtime leaves its logs to the manager, so
+	// nothing here reads it (#661).
+	RotateLogs bool
+
 	// SkipBackupTimer leaves the backup pair out (RFC 0030 row 4).
 	//
 	// The odd one out by name, and it has to be: the other two conditionals
@@ -1513,6 +1518,7 @@ func (s *Supervisor) Units(params ports.UnitParams) ([]ports.Unit, error) {
 		DoctorSchedule:   params.DoctorSchedule,
 		DoctorTimer:      params.DoctorTimer,
 		MetricsDir:       params.MetricsDir,
+		RotateLogs:       params.RotateLogs,
 		EngineUnit:       params.EngineUnit,
 		BootSteps:        params.BootSteps,
 		BootStopMarker:   params.BootStopMarker,

@@ -376,10 +376,14 @@ What the manager does with them:
 - **A service's output goes to `/var/lib/<installation>/logs/<label>.log`**,
   its user's, readable by no one else. `morzer logs` reads it, each line
   framed with the service's name. launchd keeps no time with a line, so
-  `--since` and `logs --json` are refused. Nothing rotates it yet: launchd
-  holds it open, so a log renamed under a running service is still the one
-  it writes. To start one afresh, run `morzer stop`, move the log aside,
-  and run `morzer start`, which creates an empty one.
+  `--since` and `logs --json` are refused. An hourly job,
+  `dev.morzer.<installation>-logs`, runs `morzer logs --rotate`: a log past
+  10 MB is copied to `<label>.log.0`, the older copies move up to `.4` and
+  the oldest goes, and the log is emptied in place. It is never renamed,
+  since launchd holds it open and a running service would go on writing the
+  renamed file. The lines a service writes while the copy is made are lost.
+  The copies are root's, readable by no one else, and `morzer logs` reads
+  the live log alone.
 - **`morzer stop` disables each label and boots it out**, so neither
   `KeepAlive` nor a reboot starts it; `start` enables and loads it again. A
   label you disable yourself is left as you left it, and so is every

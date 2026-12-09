@@ -669,9 +669,11 @@ so a sidecar the vendor's Compose file starts is included.
 | `--tail` | Lines of history before following. Default `100`; `0` is the whole retained backlog, which is also the default with `--follow`. |
 | `--since` | A duration back from now (`10m`, `2h`) or an RFC 3339 instant **with a zone**. A timestamp with no zone is refused rather than assumed local. |
 | `--no-redact` | Do not scrub this installation's secret values. Prints a warning to stderr. |
+| `--rotate` | Read nothing, and rotate each service's log past its bound instead, under a runtime that keeps the logs itself: [launchd](manifest.md#launchd), whose hourly job runs it. Takes no services and none of the other flags. Refused under Compose and Podman, whose engine keeps the logs. |
 
 Takes no lock: reading logs must never queue behind an update, since during one
-is when they are most wanted. Nothing is stored, rotated or shipped.
+is when they are most wanted. Nothing is stored or shipped, and only `--rotate`
+rotates.
 
 A stream the runtime could not produce — the Docker daemon is down, or a named
 service does not exist — exits 7 with the runtime's own reason, rather than 0

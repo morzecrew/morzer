@@ -1671,10 +1671,20 @@ func (d *Deps) unitParams(ctx context.Context, inst domain.Installation) ports.U
 		// (RFC 0047 decisions 2 and 15).
 		MetricsDir: inst.Policy.MetricsTextfile,
 
+		// Whenever the runtime keeps its services' logs itself, which
+		// nothing else rotates (#661).
+		RotateLogs: d.rotatesLogs(),
+
 		// Named by the runtime, so the units wait for its engine without
 		// this layer saying which one it is (RFC 0023 row 14).
 		EngineUnit: d.engineUnit(),
 	}
+}
+
+// rotatesLogs says the runtime keeps its services' logs itself.
+func (d *Deps) rotatesLogs() bool {
+	_, ok := d.Runtime.(ports.LogRotator)
+	return ok
 }
 
 // engineUnit is the unit the runtime's engine runs as, and empty for a runtime
