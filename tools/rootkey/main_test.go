@@ -62,7 +62,14 @@ func TestGenerateRefusesAPathThatExists(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"sign"}, {"generate"}, {"generate", "-seed", "a", "b"}} {
-		assert.EqualError(t, run(args, &bytes.Buffer{}), usage, "%q", args)
+	for name, args := range map[string][]string{
+		"no command":        nil,
+		"another command":   {"sign"},
+		"no seed path":      {"generate"},
+		"an extra argument": {"generate", "-seed", "a", "b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.EqualError(t, run(args, &bytes.Buffer{}), usage)
+		})
 	}
 }
