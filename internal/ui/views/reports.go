@@ -52,6 +52,9 @@ type ManagerRoot struct {
 type KeyPair struct {
 	PublicKey string `json:"public_key"`
 	Path      string `json:"path"`
+	// Suite names the key's kind as RFC 0076 decision 14 does, in JSON
+	// alone: stdout's plain line stays the key.
+	Suite string `json:"suite,omitempty"`
 }
 
 // RecoveryKeyCallout is the warning that travels beside a KeyPair on stderr.

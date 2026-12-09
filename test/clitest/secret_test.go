@@ -310,3 +310,28 @@ func TestTheRecoveryKeyIsTheWholeOfStdout(t *testing.T) {
 	res.StderrContains("KEEP THIS")
 	res.SaysAll("Move it off this machine")
 }
+
+// TestGenerateRecoveryKeyTakesASuite. --suite hybrid writes a hybrid
+// post-quantum identity and prints its whole public key, and the JSON names its
+// suite; X25519 stays the default, and a value that is no suite writes nothing
+// (RFC 0077 §5.4).
+func TestGenerateRecoveryKeyTakesASuite(t *testing.T) {
+	r := clitest.New(t)
+	dir := t.TempDir()
+
+	res := r.Run("secret", "recipients", "generate-recovery-key", "--suite", "hybrid",
+		filepath.Join(dir, "hybrid.key")).ExitCode(0)
+	key := strings.TrimSpace(res.Stdout)
+	require.Truef(t, strings.HasPrefix(key, "age1pq1"), "not a hybrid key: %.20q", key)
+	require.Len(t, key, 1959, "the key was not printed whole")
+
+	r.Run("--json", "secret", "recipients", "generate-recovery-key",
+		filepath.Join(dir, "default.key")).ExitCode(0).FieldEquals("data.suite", "age-x25519")
+	r.Run("--json", "secret", "recipients", "generate-recovery-key", "--suite", "hybrid",
+		filepath.Join(dir, "hybrid-json.key")).ExitCode(0).FieldEquals("data.suite", "age-mlkem768x25519")
+
+	r.Run("secret", "recipients", "generate-recovery-key", "--suite", "ssh",
+		filepath.Join(dir, "none.key")).ExitCode(2).SaysAll("x25519 or hybrid")
+	_, err := os.Stat(filepath.Join(dir, "none.key"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}

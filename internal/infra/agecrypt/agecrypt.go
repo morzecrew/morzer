@@ -305,9 +305,8 @@ func PublicKeyFromIdentity(data []byte) (string, Suite, error) {
 // GenerateIdentity makes a new identity of suite s, as the text of an identity
 // file's key line, and its recipient.
 //
-// The machine's own identity is not made here: sopsage writes that file, and
-// until RFC 0077 P2 it is X25519. This serves what needs a key of a suite it
-// names, such as doctor's probe of sops.
+// The machine's own identity file is sopsage's to write, with a key made here
+// in the suite it is asked for (RFC 0077 §5.4).
 func GenerateIdentity(s Suite) (identity, recipient string, err error) {
 	switch s {
 	case SuiteX25519:

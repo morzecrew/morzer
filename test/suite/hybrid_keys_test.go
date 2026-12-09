@@ -225,7 +225,7 @@ func TestASupportDeclarationMixingSuitesIsRefusedAndWritesNothing(t *testing.T) 
 }
 
 // placeHybridIdentity puts a hybrid identity where the machine's goes, as an
-// operator would by hand before RFC 0077 P2 makes init mint one.
+// operator would by hand, for what init and import do with one they keep.
 func placeHybridIdentity(t *testing.T, path string) string {
 	t.Helper()
 	identity, public, err := agecrypt.GenerateIdentity(agecrypt.SuiteHybrid)
@@ -235,23 +235,66 @@ func placeHybridIdentity(t *testing.T, path string) string {
 	return public
 }
 
-// initHybridOrigin creates a hybrid installation: the identity placed by hand,
-// and a hybrid recovery recipient, which init takes because it is the machine
-// key's suite (log, E4).
+// initHybridOrigin creates a hybrid installation as an operator does, with
+// `init --suite hybrid` and a hybrid recovery recipient (RFC 0077 §5.4).
 func initHybridOrigin(t *testing.T, ctx context.Context, recoveryPub string) *machine {
 	t.Helper()
 	origin := newMachine(t, t.TempDir())
-	placeHybridIdentity(t, origin.Paths.AgeIdentityFile())
-	_, err := ops.Init(ctx, origin.Deps, ops.InitOptions{
+	_, err := ops.Init(ctx, origin.Deps, hybridInit(t, recoveryPub))
+	require.NoError(t, err, "init --suite hybrid with a hybrid recovery key")
+	return origin
+}
+
+func hybridInit(t *testing.T, recoveryPub string) ops.InitOptions {
+	return ops.InitOptions{
 		Product:           "demo",
 		ReleasePath:       testBundlePath(t),
 		Profiles:          []string{"embedded"},
 		Domains:           []string{"demo.example"},
 		RecoveryRecipient: recoveryPub,
 		GenerateSecrets:   true,
-	})
-	require.NoError(t, err, "init over a hybrid identity with a hybrid recovery key")
-	return origin
+		Suite:             agecrypt.SuiteHybrid,
+	}
+}
+
+// requireHybridMachine is a machine whose own key is hybrid, whose secret
+// state is encrypted to one hybrid set holding that key and the recovery key,
+// and whose secrets open through it.
+func requireHybridMachine(t *testing.T, ctx context.Context, m *machine, recoveryPub string) {
+	t.Helper()
+	machineKey, err := m.Secrets.IdentityPublicKey(ctx)
+	require.NoError(t, err)
+	_, suite, err := agecrypt.ParseRecipient(machineKey)
+	require.NoError(t, err)
+	assert.Equal(t, agecrypt.SuiteHybrid, suite, "the machine key")
+
+	recipients, err := m.Deps.Secrets.Recipients(ctx)
+	require.NoError(t, err)
+	keys := make([]string, 0, len(recipients))
+	for _, r := range recipients {
+		keys = append(keys, r.PublicKey)
+	}
+	assert.ElementsMatch(t, []string{machineKey, recoveryPub}, keys)
+	set, err := agecrypt.ValidateSet(keys)
+	require.NoError(t, err)
+	assert.Equal(t, agecrypt.SuiteHybrid, set)
+
+	values, err := m.Deps.Secrets.Load(ctx)
+	require.NoError(t, err)
+	value, ok := values.Get("db_password")
+	require.True(t, ok, "the secret did not survive")
+	assert.Equal(t, "a-value", value.Reveal())
+}
+
+// init --suite hybrid mints a hybrid machine key, and the first write of the
+// secret state is already one hybrid set (RFC 0077 §5.4).
+func TestInitWithSuiteHybridStartsOnHybridKeys(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	_, recoveryPub := hybridIdentityFile(t)
+	m := initHybridOrigin(t, ctx, recoveryPub)
+	require.NoError(t, m.Deps.Secrets.Set(ctx, "db_password", domain.NewSecret("a-value")))
+	requireHybridMachine(t, ctx, m, recoveryPub)
 }
 
 func exportOf(t *testing.T, ctx context.Context, m *machine) (string, domain.InstallationExport) {
@@ -276,10 +319,9 @@ func requireNothingCreated(t *testing.T, m *machine) {
 	}
 }
 
-// A hybrid export is refused as incompatible before anything is created: this
-// release reads hybrid keys, and importing a hybrid installation is RFC 0077
-// P2's. The refusal names no version (log, E5).
-func TestImportRefusesAHybridExportAsIncompatible(t *testing.T) {
+// A hybrid export imports onto a machine whose key is minted hybrid, so the set
+// adopted is one suite (RFC 0077 decision 17).
+func TestImportOfAHybridExportMintsAHybridMachineKey(t *testing.T) {
 	requireSOPS(t)
 	ctx := context.Background()
 	recoveryPath, recoveryPub := hybridIdentityFile(t)
@@ -290,11 +332,60 @@ func TestImportRefusesAHybridExportAsIncompatible(t *testing.T) {
 	_, err := ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
 		SourcePath: exportPath, Export: export, IdentityFile: recoveryPath,
 	})
-	require.Error(t, err)
-	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err), "refused as %v", err)
-	assert.Contains(t, domain.AsError(err).Message, "hybrid")
-	assert.Contains(t, domain.AsError(err).Hint, "newer")
-	requireNothingCreated(t, rebuilt)
+	require.NoError(t, err, "import of a hybrid export")
+	requireHybridMachine(t, ctx, rebuilt, recoveryPub)
+}
+
+// failedProbe is the real store on a host whose sops failed the probe.
+type failedProbe struct{ ports.RecoverableSecretStore }
+
+func (failedProbe) ProbeHybrid(context.Context) ports.SOPSProbe {
+	return ports.SOPSProbe{Problem: "sops did not decrypt through a hybrid identity: boom"}
+}
+
+// A hybrid init or import on a host whose sops fails the probe is refused
+// before anything is created, naming the step and the floor (RFC 0077 §5.4,
+// decision 21). An X25519 import does not ask.
+func TestAFailedProbeRefusesAHybridKeyBeforeAnythingIsCreated(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	recoveryPath, recoveryPub := hybridIdentityFile(t)
+	refused := func(t *testing.T, err error, m *machine) {
+		t.Helper()
+		require.Error(t, err)
+		assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err), "refused as %v", err)
+		assert.Contains(t, domain.AsError(err).Message, "boom")
+		assert.Contains(t, domain.AsError(err).Hint, "3.13.3")
+		requireNothingCreated(t, m)
+	}
+
+	t.Run("init --suite hybrid", func(t *testing.T) {
+		m := newMachine(t, t.TempDir())
+		m.Deps.Secrets = failedProbe{m.Secrets}
+		_, err := ops.Init(ctx, m.Deps, hybridInit(t, recoveryPub))
+		refused(t, err, m)
+	})
+
+	t.Run("import of a hybrid export", func(t *testing.T) {
+		exportPath, export := exportOf(t, ctx, initHybridOrigin(t, ctx, recoveryPub))
+		rebuilt := newMachine(t, t.TempDir())
+		rebuilt.Deps.Secrets = failedProbe{rebuilt.Secrets}
+		_, err := ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+			SourcePath: exportPath, Export: export, IdentityFile: recoveryPath,
+		})
+		refused(t, err, rebuilt)
+	})
+
+	t.Run("an X25519 import goes on", func(t *testing.T) {
+		classicalPath, classicalPub := generateRecoveryKey(t)
+		exportPath, export := exportOf(t, ctx, initOriginMachine(t, ctx, classicalPub))
+		rebuilt := newMachine(t, t.TempDir())
+		rebuilt.Deps.Secrets = failedProbe{rebuilt.Secrets}
+		_, err := ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+			SourcePath: exportPath, Export: export, IdentityFile: classicalPath,
+		})
+		require.NoError(t, err)
+	})
 }
 
 // sopsEncryptTo encrypts a small document to keys with the sops binary itself,
@@ -376,18 +467,24 @@ func TestImportRefusesAClassicalExportOverAHybridIdentity(t *testing.T) {
 }
 
 // init refuses, before anything is created, a recovery recipient of another
-// suite than the machine key it keeps: X25519, which it mints, or the suite of
-// an identity already at the path (log, E4).
+// suite than the machine key it keeps: the one --suite names, X25519 without
+// it, or the suite of an identity already at the path (log, E4 of P1 and P2).
+// A recovery key's suite never chooses the machine key's.
 func TestInitRefusesARecoveryRecipientOfTheOtherSuite(t *testing.T) {
 	ctx := context.Background()
 	_, classicalRecovery := generateRecoveryKey(t)
 
 	for name, tc := range map[string]struct {
 		hybridIdentity bool
+		suite          agecrypt.Suite
 		recovery       string
+		hint           string
 	}{
-		"a hybrid recovery key for the X25519 key init mints": {false, hybridKey(t)},
-		"an X25519 recovery key over a hybrid identity":       {true, classicalRecovery},
+		"a hybrid recovery key for the X25519 key init mints": {false, "", hybridKey(t), "--suite hybrid"},
+		"an X25519 recovery key over a hybrid identity":       {true, "", classicalRecovery, "move the identity"},
+		"an X25519 recovery key for the key --suite hybrid mints": {
+			false, agecrypt.SuiteHybrid, classicalRecovery, "generate-recovery-key --suite hybrid",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMachine(t, t.TempDir())
@@ -400,18 +497,58 @@ func TestInitRefusesARecoveryRecipientOfTheOtherSuite(t *testing.T) {
 				Profiles:          []string{"embedded"},
 				Domains:           []string{"demo.example"},
 				RecoveryRecipient: tc.recovery,
+				Suite:             tc.suite,
 			})
 			require.Error(t, err)
 			assert.Equal(t, domain.ExitUsage, domain.ExitCode(err), "refused as %v", err)
 			msg := domain.AsError(err).Message
 			assert.Contains(t, msg, string(agecrypt.SuiteX25519))
 			assert.Contains(t, msg, string(agecrypt.SuiteHybrid))
+			assert.Contains(t, domain.AsError(err).Hint, tc.hint)
 			assert.NoFileExists(t, m.Paths.InstallationFile())
 			assert.NoFileExists(t, m.Paths.SecretsFile())
 			assert.NoFileExists(t, m.Paths.JournalFile())
 			if !tc.hybridIdentity {
 				assert.NoFileExists(t, m.Paths.AgeIdentityFile())
 			}
+		})
+	}
+}
+
+// --suite names the machine key's suite, so an identity of the other suite
+// already at the path is refused rather than kept under a flag that said
+// otherwise, and left as it was (log, E4).
+func TestInitSuiteRefusesAnIdentityOfTheOtherSuite(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		place func(t *testing.T, path string)
+		suite agecrypt.Suite
+	}{
+		"--suite hybrid over an X25519 identity": {func(t *testing.T, path string) {
+			_, err := sopsage.GenerateIdentity(path)
+			require.NoError(t, err)
+		}, agecrypt.SuiteHybrid},
+		"--suite x25519 over a hybrid identity": {func(t *testing.T, path string) {
+			placeHybridIdentity(t, path)
+		}, agecrypt.SuiteX25519},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t, t.TempDir())
+			tc.place(t, m.Paths.AgeIdentityFile())
+			before, err := os.ReadFile(m.Paths.AgeIdentityFile())
+			require.NoError(t, err)
+			_, err = ops.Init(ctx, m.Deps, ops.InitOptions{
+				Product: "demo", ReleasePath: testBundlePath(t), Profiles: []string{"embedded"},
+				Domains: []string{"demo.example"}, NoRecoveryKey: true, Suite: tc.suite,
+			})
+			require.Error(t, err)
+			assert.Equal(t, domain.ExitUsage, domain.ExitCode(err), "refused as %v", err)
+			assert.Contains(t, domain.AsError(err).Message, "--suite "+ops.SuiteFlag(tc.suite))
+			after, err := os.ReadFile(m.Paths.AgeIdentityFile())
+			require.NoError(t, err)
+			assert.Equal(t, string(before), string(after), "the identity was replaced")
+			assert.NoFileExists(t, m.Paths.InstallationFile())
+			assert.NoFileExists(t, m.Paths.JournalFile())
 		})
 	}
 }
@@ -523,9 +660,9 @@ func TestSecretStoreContract_DoctorReadsAHybridMachineIdentity(t *testing.T) {
 }
 
 // A hybrid installation's backups are encrypted to its hybrid keys, and the
-// export inside one opens through the hybrid recovery identity; importing it
-// is then refused as incompatible, with nothing created.
-func TestBackupsOfAHybridInstallationOpenAndImportIsRefused(t *testing.T) {
+// export inside one opens through the hybrid recovery identity and imports onto
+// a hybrid machine key (RFC 0077 decision 17).
+func TestABackupOfAHybridInstallationImportsOntoAHybridKey(t *testing.T) {
 	requireSOPS(t)
 	ctx := context.Background()
 	recoveryPath, recoveryPub := hybridIdentityFile(t)
@@ -546,9 +683,8 @@ func TestBackupsOfAHybridInstallationOpenAndImportIsRefused(t *testing.T) {
 	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
 		SourcePath: "backup " + ref.ID, Export: found.Export, IdentityFile: recoveryPath,
 	})
-	require.Error(t, err)
-	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err), "refused as %v", err)
-	requireNothingCreated(t, rebuilt)
+	require.NoError(t, err, "import of a hybrid installation's backup")
+	requireHybridMachine(t, ctx, rebuilt, recoveryPub)
 }
 
 // An age identity typed where a recipient belongs is refused at every way in

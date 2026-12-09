@@ -253,10 +253,12 @@ its key would make the rebuild ceremonial.
   by name. Recovery needs one that can; `sops-age` is it.
 - The keys an export names, in its recipient list and in its secret state's
   header together, are judged before anything is created. A set mixing X25519
-  and hybrid post-quantum keys is refused. A hybrid export is refused as
-  incompatible, exit `9`: this release reads hybrid keys, and a later one
-  imports them. An X25519 export onto a machine whose identity is hybrid is
-  refused, since the import keeps the identity it finds; move it aside first.
+  and hybrid post-quantum keys is refused. A hybrid export imports onto a
+  new hybrid machine key, after checking that the host's sops round-trips a
+  hybrid key; where it does not, the import is refused, exit `9`. An X25519
+  export onto a machine whose identity is hybrid, or a hybrid one onto an
+  X25519 identity, is refused, since the import keeps the identity it finds;
+  move it aside first.
 
 #### What it does not do
 

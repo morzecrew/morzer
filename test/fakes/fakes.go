@@ -998,17 +998,17 @@ func NewSecretStore() *SecretStore {
 		Fail:     map[string]error{},
 		Now:      time.Now,
 		recipients: []ports.Recipient{
-			{PublicKey: fakeMachineKey(), Kind: ports.RecipientMachine},
+			{PublicKey: fakeMachineKey(agecrypt.SuiteX25519), Kind: ports.RecipientMachine},
 		},
 	}
 }
 
-// fakeMachineKey is a real X25519 recipient whose identity nobody keeps. Real
-// because the code under test parses it -- the fleet row publishes only a key
-// that parses as X25519 (RFC 0077 decision 19) -- and a placeholder would test
-// the branch a broken key takes instead.
-func fakeMachineKey() string {
-	_, public, err := agecrypt.GenerateIdentity(agecrypt.SuiteX25519)
+// fakeMachineKey is a real recipient of suite s whose identity nobody keeps.
+// Real because the code under test parses it -- the fleet row publishes only a
+// key that parses as X25519 (RFC 0077 decision 19) -- and a placeholder would
+// test the branch a broken key takes instead.
+func fakeMachineKey(s agecrypt.Suite) string {
+	_, public, err := agecrypt.GenerateIdentity(s)
 	if err != nil {
 		panic(err)
 	}
@@ -1358,7 +1358,7 @@ func (s *SecretStore) Seed(values map[string]string) {
 // EnsureIdentity creates the machine identity if absent and returns its public
 // half. Idempotent, matching the real store: regenerating would orphan every
 // encrypted value.
-func (s *SecretStore) EnsureIdentity(ctx context.Context) (string, error) {
+func (s *SecretStore) EnsureIdentity(ctx context.Context, suite string) (string, error) {
 	if err := s.fail("EnsureIdentity"); err != nil {
 		return "", err
 	}
@@ -1370,7 +1370,7 @@ func (s *SecretStore) EnsureIdentity(ctx context.Context) (string, error) {
 			return r.PublicKey, nil
 		}
 	}
-	machine := ports.Recipient{PublicKey: fakeMachineKey(), Kind: ports.RecipientMachine}
+	machine := ports.Recipient{PublicKey: fakeMachineKey(agecrypt.Suite(suite)), Kind: ports.RecipientMachine}
 	s.recipients = append(s.recipients, machine)
 	return machine.PublicKey, nil
 }

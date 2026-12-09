@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/age"
 	"github.com/goccy/go-yaml"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -446,16 +445,22 @@ func PublicKeyFromIdentityFile(path string) (string, error) {
 	return public, nil
 }
 
-// GenerateIdentity creates a new age identity and writes it to path with 0400
-// permissions.
+// GenerateIdentity creates a new X25519 age identity and writes it to path with
+// 0400 permissions.
+func GenerateIdentity(path string) (publicKey string, err error) {
+	return GenerateSuiteIdentity(path, agecrypt.SuiteX25519)
+}
+
+// GenerateSuiteIdentity creates a new age identity of suite s and writes it to
+// path with 0400 permissions (RFC 0077 §5.4).
 //
 // The file is created before it is written and never widened afterwards: a
 // private key that exists for even a moment at 0644 is a private key that
 // could have been read.
-func GenerateIdentity(path string) (publicKey string, err error) {
-	identity, err := age.GenerateX25519Identity()
+func GenerateSuiteIdentity(path string, s agecrypt.Suite) (publicKey string, err error) {
+	identity, public, err := agecrypt.GenerateIdentity(s)
 	if err != nil {
-		return "", domain.SecretsError(err, "cannot generate an age identity")
+		return "", err
 	}
 
 	if err := atomicfs.MkdirExact(filepath.Dir(path), 0o700); err != nil {
@@ -463,13 +468,13 @@ func GenerateIdentity(path string) (publicKey string, err error) {
 	}
 
 	contents := "# created by morzer\n" +
-		"# public key: " + identity.Recipient().String() + "\n" +
-		identity.String() + "\n"
+		"# public key: " + public + "\n" +
+		identity + "\n"
 
 	if err := atomicfs.WriteFile(path, []byte(contents), 0o400); err != nil {
 		return "", domain.SecretsError(err, "cannot write the age identity to %s", path)
 	}
-	return identity.Recipient().String(), nil
+	return public, nil
 }
 
 // ValidateRecipient checks that a string is a usable age public key, before it
@@ -496,11 +501,12 @@ func truncateKey(k string) string {
 }
 
 // EnsureIdentity creates the machine's age identity if it is absent and
-// returns its public half.
+// returns its public half, minting it in suite, agecrypt's name for one.
 //
 // Idempotent by necessity: regenerating an identity would leave every existing
-// encrypted value unreadable, so an existing one is returned untouched.
-func (s *Store) EnsureIdentity(ctx context.Context) (string, error) {
+// encrypted value unreadable, so an existing one is returned untouched, whatever
+// its suite.
+func (s *Store) EnsureIdentity(ctx context.Context, suite string) (string, error) {
 	if pub, err := PublicKeyFromIdentityFile(s.identityFile); err == nil {
 		return pub, nil
 	}
@@ -517,7 +523,7 @@ func (s *Store) EnsureIdentity(ctx context.Context) (string, error) {
 			WithHint("refusing to replace it; restore the original from your backup")
 	}
 
-	return GenerateIdentity(s.identityFile)
+	return GenerateSuiteIdentity(s.identityFile, agecrypt.Suite(suite))
 }
 
 // IdentityPublicKey returns the machine's public key without creating one.

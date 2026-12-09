@@ -68,6 +68,11 @@ type InitOptions struct {
 	RecoveryRecipient string
 	NoRecoveryKey     bool
 
+	// Suite is the suite of the machine key init mints, `--suite` (RFC 0077
+	// §5.4). Empty keeps the suite of an identity already at the path, or
+	// mints X25519.
+	Suite agecrypt.Suite
+
 	// InstallUnits controls systemd unit installation.
 	InstallUnits   bool
 	BackupSchedule string
@@ -246,9 +251,9 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 		if err := d.Secrets.ValidateRecipient(opts.RecoveryRecipient); err != nil {
 			return Result{}, err
 		}
-		if err := d.checkRecoverySuite(ctx, opts.RecoveryRecipient); err != nil {
-			return Result{}, err
-		}
+	}
+	if err := d.checkInitSuite(ctx, opts); err != nil {
+		return Result{}, err
 	}
 
 	// A repair carries its installation's runtime (decision 3). One naming
@@ -515,7 +520,7 @@ func initFlags(opts InitOptions) map[string]string {
 func initSteps(d *Deps, opts InitOptions, trust releaseTrust) []engine.Step {
 	steps := []engine.Step{
 		stepCreateDirectories(d),
-		stepCreateIdentity(d),
+		stepCreateIdentity(d, opts.Suite),
 		// Before the installation is written, because the write records
 		// the public half. The other order would leave state claiming
 		// no key on a machine that has one.
@@ -604,12 +609,17 @@ func stepCreateDirectories(d *Deps) engine.Step {
 	}
 }
 
-// stepCreateIdentity generates the machine's age key.
+// stepCreateIdentity generates the machine's age key, in suite, or X25519 when
+// suite is empty. An identity already at the path is kept, whatever its suite;
+// init and import refuse one of another suite before anything is created.
 //
 // Not compensable on purpose: deleting an identity is how secret state becomes
 // permanently unreadable, and a compensation that did it automatically would
 // be a footgun aimed at the one file that cannot be regenerated.
-func stepCreateIdentity(d *Deps) engine.Step {
+func stepCreateIdentity(d *Deps, suite agecrypt.Suite) engine.Step {
+	if suite == "" {
+		suite = agecrypt.SuiteX25519
+	}
 	return engine.Step{
 		ID:          "create-identity",
 		Description: "create machine age identity",
@@ -620,7 +630,7 @@ func stepCreateIdentity(d *Deps) engine.Step {
 			return atomicfs.Exists(d.Paths.AgeIdentityFile())
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			pub, err := d.Secrets.EnsureIdentity(ctx)
+			pub, err := d.Secrets.EnsureIdentity(ctx, string(suite))
 			if err != nil {
 				return err
 			}
@@ -641,30 +651,95 @@ func stepCreateIdentity(d *Deps) engine.Step {
 	}
 }
 
-// checkRecoverySuite refuses a recovery recipient of another suite than the
-// machine key create-identity keeps: the identity already at the path, or the
-// X25519 one it mints (RFC 0077 log, E4). Refused here, before anything is
-// created, rather than by add-recovery-recipient after the identity exists.
-// A hybrid installation is RFC 0077 P2's to make.
-func (d *Deps) checkRecoverySuite(ctx context.Context, recipient string) error {
-	machine := agecrypt.SuiteX25519
+// checkInitSuite holds init to one suite before anything is created (RFC 0077
+// §5.4, log E4 and E5). The machine key's suite is the one --suite names, or
+// that of an identity create-identity keeps, or X25519. An identity of another
+// suite than --suite names is refused rather than kept under a flag that said
+// otherwise, and so is a recovery recipient of another suite than the machine
+// key's: add-recovery-recipient would refuse the mixed set after the identity
+// exists (log, E4 of P1). A key's shape never chooses the suite.
+func (d *Deps) checkInitSuite(ctx context.Context, opts InitOptions) error {
+	machine, kept := opts.Suite, false
+	if machine == "" {
+		machine = agecrypt.SuiteX25519
+	}
 	if pub, err := d.Secrets.IdentityPublicKey(ctx); err == nil {
-		if _, s, err := agecrypt.ParseRecipient(pub); err == nil {
-			machine = s
+		if _, own, err := agecrypt.ParseRecipient(pub); err == nil {
+			if opts.Suite != "" && own != opts.Suite {
+				return domain.Usage("--suite %s asks for a machine key of %s, and the identity at %s is %s",
+					SuiteFlag(opts.Suite), opts.Suite, d.Paths.AgeIdentityFile(), own).
+					WithHint("init keeps the identity it finds; leave out --suite to keep it, " +
+						"or move it aside so init mints one")
+			}
+			machine, kept = own, true
 		}
 	}
+	if opts.RecoveryRecipient != "" {
+		if err := d.checkRecoverySuite(machine, kept, opts, opts.RecoveryRecipient); err != nil {
+			return err
+		}
+	}
+	return CheckSOPSForSuite(ctx, d, opts.Suite)
+}
+
+// checkRecoverySuite refuses a recovery recipient of another suite than the
+// machine key's.
+func (d *Deps) checkRecoverySuite(machine agecrypt.Suite, kept bool, opts InitOptions, recipient string) error {
 	_, recovery, err := agecrypt.ParseRecipient(recipient)
 	if err != nil || recovery == machine {
 		return err
 	}
 	refusal := domain.Usage("the recovery recipient is %s and this machine's age key is %s; "+
 		"one set of recipients holds keys of one suite", recovery, machine)
-	if machine == agecrypt.SuiteX25519 {
-		return refusal.WithHint("pass an X25519 recovery key, such as one " +
-			"`morzer secret recipients generate-recovery-key` makes")
+	switch {
+	case kept:
+		return refusal.WithHint("pass a recovery key of the identity's suite, or move the identity at %s "+
+			"aside so init mints one", d.Paths.AgeIdentityFile())
+	case opts.Suite == "":
+		return refusal.WithHint("pass --suite hybrid to start a hybrid installation, or an X25519 recovery key, " +
+			"such as one `morzer secret recipients generate-recovery-key` makes")
+	default:
+		return refusal.WithHint("pass a %s recovery key, such as one "+
+			"`morzer secret recipients generate-recovery-key --suite %s` makes", machine, SuiteFlag(machine))
 	}
-	return refusal.WithHint("pass a recovery key of the identity's suite, or move the identity at %s "+
-		"aside so init makes an X25519 one", d.Paths.AgeIdentityFile())
+}
+
+// CheckSOPSForSuite refuses a hybrid suite on a host whose sops fails the
+// probe, before anything is created (RFC 0077 §5.3, log E5): init's and the
+// wizard's, before it writes a recovery key, and a hybrid import's. A store
+// that does not write with sops has nothing to probe.
+func CheckSOPSForSuite(ctx context.Context, d *Deps, suite agecrypt.Suite) error {
+	prober, ok := d.Secrets.(ports.SOPSProber)
+	if suite != agecrypt.SuiteHybrid || !ok {
+		return nil
+	}
+	if probe := prober.ProbeHybrid(ctx); !probe.Verified {
+		return domain.IncompatibleError(nil, "this host's sops does not round-trip a hybrid age key: %s",
+			probe.Problem).
+			WithHint("install sops %s or later, the version hybrid age keys are tested with", sopsFloor)
+	}
+	return nil
+}
+
+// suiteFlags is what --suite takes (RFC 0077 decision 7, log E4).
+var suiteFlags = map[string]agecrypt.Suite{"x25519": agecrypt.SuiteX25519, "hybrid": agecrypt.SuiteHybrid}
+
+// ParseSuite reads a --suite value.
+func ParseSuite(v string) (agecrypt.Suite, error) {
+	if s, ok := suiteFlags[v]; ok {
+		return s, nil
+	}
+	return "", domain.Usage("--suite takes x25519 or hybrid, not %q", v)
+}
+
+// SuiteFlag is the --suite value naming s.
+func SuiteFlag(s agecrypt.Suite) string {
+	for flag, suite := range suiteFlags {
+		if suite == s {
+			return flag
+		}
+	}
+	return string(s)
 }
 
 // stepCreateSigningKey mints the machine's signing identity.

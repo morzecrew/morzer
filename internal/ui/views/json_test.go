@@ -135,11 +135,12 @@ func TestBuiltKeepsItsPublishedKeys(t *testing.T) {
 }
 
 func TestKeyPairKeepsItsPublishedKeys(t *testing.T) {
-	got := marshal(t, views.KeyPair{PublicKey: "age1abc", Path: "/root/demo-recovery.key"})
+	got := marshal(t, views.KeyPair{PublicKey: "age1abc", Path: "/root/demo-recovery.key", Suite: "age-x25519"})
 
 	require.Equal(t, map[string]any{
 		"public_key": "age1abc",
 		"path":       "/root/demo-recovery.key",
+		"suite":      "age-x25519",
 	}, got)
 }
 

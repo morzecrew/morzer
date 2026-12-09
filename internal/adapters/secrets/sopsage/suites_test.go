@@ -36,6 +36,39 @@ func hybridIdentity(t *testing.T, path string) string {
 	return public
 }
 
+// RFC 0077 P2. EnsureIdentity mints the machine key in the suite it is asked
+// for, 0400, and refuses a name that is no suite without writing anything.
+func TestEnsureIdentityMintsTheSuiteAsked(t *testing.T) {
+	for _, suite := range []agecrypt.Suite{agecrypt.SuiteX25519, agecrypt.SuiteHybrid} {
+		t.Run(string(suite), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "age", "identity")
+			st := sopsage.New(infraexec.New(), filepath.Join(t.TempDir(), "secrets.sops.yaml"), path)
+			public, err := st.EnsureIdentity(context.Background(), string(suite))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, got, err := agecrypt.ParseRecipient(public); err != nil || got != suite {
+				t.Errorf("minted a key of suite %q (%v), asked for %s", got, err, suite)
+			}
+			if read, err := sopsage.PublicKeyFromIdentityFile(path); err != nil || read != public {
+				t.Errorf("the file reads back as another key (%v)", err)
+			}
+			if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o400 {
+				t.Errorf("the identity is not 0400: %v %v", info.Mode(), err)
+			}
+		})
+	}
+
+	path := filepath.Join(t.TempDir(), "age", "identity")
+	st := sopsage.New(infraexec.New(), filepath.Join(t.TempDir(), "secrets.sops.yaml"), path)
+	if _, err := st.EnsureIdentity(context.Background(), "age-ssh"); err == nil {
+		t.Error("a name that is no suite minted a key")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused suite left a file behind (%v)", err)
+	}
+}
+
 func TestAHybridIdentityIsReadAsTheMachineKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "age", "identity")
 	public := hybridIdentity(t, path)
@@ -55,7 +88,7 @@ func TestAHybridIdentityIsReadAsTheMachineKey(t *testing.T) {
 	// EnsureIdentity refuses to replace an identity it cannot parse, so
 	// before P1 a hybrid one stopped every command that needs the key.
 	st := sopsage.New(infraexec.New(), filepath.Join(t.TempDir(), "secrets.sops.yaml"), path)
-	ensured, err := st.EnsureIdentity(context.Background())
+	ensured, err := st.EnsureIdentity(context.Background(), string(agecrypt.SuiteX25519))
 	if err != nil || ensured != public {
 		t.Errorf("EnsureIdentity answered %d characters (%v)", len(ensured), err)
 	}

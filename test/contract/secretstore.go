@@ -588,7 +588,7 @@ func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStor
 
 		require.NoError(t, store.Set(ctx, "kept", domain.NewSecret("a-value-to-encrypt")))
 
-		machine, err := store.EnsureIdentity(ctx)
+		machine, err := store.EnsureIdentity(ctx, string(suite))
 		require.NoError(t, err)
 
 		// Two keys the store has never seen, so a set that merely
@@ -650,7 +650,7 @@ func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStor
 		before, err := store.Recipients(ctx)
 		require.NoError(t, err)
 
-		machine, err := store.EnsureIdentity(ctx)
+		machine, err := store.EnsureIdentity(ctx, string(suite))
 		require.NoError(t, err)
 
 		err = store.ReencryptFor(ctx, []ports.Recipient{
@@ -669,7 +669,7 @@ func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStor
 		store := newStore(t)
 		ctx := context.Background()
 		require.NoError(t, store.Set(ctx, "anything", domain.NewSecret("a-value-to-encrypt")))
-		machine, err := store.EnsureIdentity(ctx)
+		machine, err := store.EnsureIdentity(ctx, string(suite))
 		require.NoError(t, err)
 		_, got, err := agecrypt.ParseRecipient(machine)
 		require.NoError(t, err)
@@ -686,7 +686,7 @@ func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStor
 		store := newStore(t)
 		ctx := context.Background()
 		require.NoError(t, store.Set(ctx, "kept", domain.NewSecret("a-value-to-encrypt")))
-		machine, err := store.EnsureIdentity(ctx)
+		machine, err := store.EnsureIdentity(ctx, string(suite))
 		require.NoError(t, err)
 		before, err := store.Recipients(ctx)
 		require.NoError(t, err)
@@ -712,7 +712,7 @@ func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStor
 		ctx := context.Background()
 		require.NoError(t, store.Set(ctx, "anything", domain.NewSecret("a-value-to-encrypt")))
 
-		machine, err := store.EnsureIdentity(ctx)
+		machine, err := store.EnsureIdentity(ctx, string(suite))
 		require.NoError(t, err)
 
 		// This is the asymmetry the method exists for: rebuilding a
