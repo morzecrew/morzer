@@ -336,8 +336,10 @@ migration that has not finished.
 
 While it runs, every other write of the secret state waits. One that stops
 after it began to move files leaves a record of what it moved; every write of
-the secret state refuses until `--resume` finishes the move, which needs no
-answers when the stopped run had proved the keys.
+the secret state, and `apply`, `update` and the other operations that wait for
+an unfinished one, refuse until `--resume` finishes the move. A resume needs no
+answers when the stopped run had proved the keys, and stages again when the
+stopped run had not begun to move files.
 
 | Flag | Meaning |
 | --- | --- |

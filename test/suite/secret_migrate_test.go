@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age/armor"
 	"github.com/stretchr/testify/assert"
@@ -248,40 +249,119 @@ func TestASecretMigrationRefusesBeforeItChangesAnything(t *testing.T) {
 }
 
 // A migration stopped after its intent is finished by --resume, which takes
-// its keys from the journal and asks for no answer the stopped run had given.
+// its keys from the journal and asks for no answer the stopped run had given:
+// whether it stopped by a crash or by a failure, such as the installation
+// record that could not be saved after the files moved.
 func TestAnInterruptedSecretMigrationIsFinishedByResume(t *testing.T) {
+	for name, stop := range map[string]error{
+		"interrupted": domain.SecretsError(domain.ErrInterrupted, "the commit was stopped after its intent"),
+		"failed":      domain.InstallationError(nil, "the installation record could not be saved"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := migrationHarness(t)
+			rec := newOfflineKey(t)
+			opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
+			opts.RecoveryAnswers = answers(t, h, opts, rec)
+			h.Secrets.StopCommitAfterIntent(stop)
+
+			_, err := migrate(t, h, opts)
+			require.Error(t, err)
+			assert.Nil(t, installation(t, h).Crypto, "a commit that stopped recorded the floor")
+			pending, err := h.Secrets.MigrationPending()
+			require.NoError(t, err)
+			require.True(t, pending)
+
+			_, err = migrate(t, h, opts)
+			require.Error(t, err, "a fresh migration ran over an unfinished one")
+			_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
+			require.Error(t, err, "apply ran over a secret state half moved")
+			assert.Contains(t, domain.AsError(err).Hint, "secret recipients migrate --resume")
+
+			result, err := migrate(t, h, ops.SecretMigrateOptions{Options: ops.Options{Resume: true}})
+			require.NoError(t, err)
+			assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+			assert.Equal(t, domain.CryptoHybrid, installation(t, h).Crypto.SecretsMode())
+			pending, err = h.Secrets.MigrationPending()
+			require.NoError(t, err)
+			assert.False(t, pending)
+			var keys []string
+			for _, k := range recipients(t, h) {
+				keys = append(keys, k.PublicKey)
+			}
+			assert.Contains(t, keys, rec.public)
+		})
+	}
+}
+
+// A run stopped between verifying and committing leaves no intent, so a
+// write may land before the resume. The resume stages again rather than
+// install what was staged before that write.
+func TestAResumedSecretMigrationKeepsAWriteMadeBeforeItsCommit(t *testing.T) {
 	h, _ := migrationHarness(t)
 	rec := newOfflineKey(t)
 	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
 	opts.RecoveryAnswers = answers(t, h, opts, rec)
-	h.Secrets.StopCommitAfterIntent()
-
+	h.Secrets.Fail = map[string]error{"Commit": domain.SecretsError(domain.ErrInterrupted, "stopped before the intent")}
 	_, err := migrate(t, h, opts)
 	require.Error(t, err)
-	assert.Nil(t, installation(t, h).Crypto, "a commit that stopped recorded the floor")
-	pending, err := h.Secrets.MigrationPending()
-	require.NoError(t, err)
-	require.True(t, pending)
+	h.Secrets.Fail = nil
 
-	_, err = migrate(t, h, opts)
-	require.Error(t, err, "a fresh migration ran over an unfinished one")
+	ctx := context.Background()
+	require.NoError(t, h.Secrets.Set(ctx, "db_password", domain.NewSecret("set-after-verify")))
+	_, err = migrate(t, h, ops.SecretMigrateOptions{Options: ops.Options{Resume: true}})
+	require.NoError(t, err)
+	set, err := h.Secrets.Load(ctx)
+	require.NoError(t, err)
+	v, _ := set.Get("db_password")
+	assert.Equal(t, "set-after-verify", v.Reveal(), "the resume installed what was staged before the write")
+}
+
+// A run stopped after its commit settled, before the step's success was
+// journaled, is finished by a resume that does not commit again.
+func TestAResumedSecretMigrationDoesNotCommitTwice(t *testing.T) {
+	h, _ := migrationHarness(t)
+	rec := newOfflineKey(t)
+	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
+	opts.RecoveryAnswers = answers(t, h, opts, rec)
+	h.Secrets.StopSettleAfterRemoving(domain.SecretsError(domain.ErrInterrupted, "stopped after settling"))
+	_, err := migrate(t, h, opts)
+	require.Error(t, err)
+	machine, err := h.Secrets.IdentityPublicKey(context.Background())
+	require.NoError(t, err)
 
 	result, err := migrate(t, h, ops.SecretMigrateOptions{Options: ops.Options{Resume: true}})
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
-	inst := installation(t, h)
-	require.NotNil(t, inst.Crypto)
-	assert.Equal(t, domain.CryptoHybrid, inst.Crypto.SecretsMode())
-	pending, err = h.Secrets.MigrationPending()
+	again, err := h.Secrets.IdentityPublicKey(context.Background())
 	require.NoError(t, err)
-	assert.False(t, pending)
-	assert.Contains(t, func() []string {
-		var keys []string
-		for _, k := range recipients(t, h) {
-			keys = append(keys, k.PublicKey)
-		}
-		return keys
-	}(), rec.public)
+	assert.Equal(t, machine, again, "the resume moved the keys again")
+}
+
+// A run stopped after the backup was created, before it was verified, takes
+// it again on resume: the reference the first made is not journaled.
+func TestAResumedSecretMigrationTakesItsBackupAgain(t *testing.T) {
+	h, _ := migrationHarness(t)
+	rec := newOfflineKey(t)
+	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
+	opts.RecoveryAnswers = answers(t, h, opts, rec)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	now := h.Backup.Now
+	h.Backup.Now = func() time.Time {
+		cancel()
+		return now()
+	}
+	_, err := ops.SecretMigrate(ctx, h.Deps, ops.SecretMigrateOptions{To: "hybrid", Recovery: opts.Recovery,
+		RecoveryAnswers: opts.RecoveryAnswers})
+	require.Error(t, err)
+	h.Backup.Now = now
+
+	result, err := migrate(t, h, ops.SecretMigrateOptions{Options: ops.Options{Resume: true}})
+	require.NoError(t, err)
+	assert.NotContains(t, result.Summary, "backup to the new keys failed")
+	for _, s := range result.Record.Steps {
+		assert.Equal(t, domain.StepSucceeded, s.Status, "step %s", s.ID)
+	}
 }
 
 // End to end against the real store and sops: the state moves, the old

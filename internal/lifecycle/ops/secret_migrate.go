@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,6 +78,12 @@ const (
 	flagMigrateTo       = "to"
 	flagMigrateRecovery = "recovery_keys"
 	flagMigrateOperator = "operator_keys"
+
+	// What the summary lists, by name, for a resume that finds the files
+	// half moved and cannot read the state to list them again.
+	flagMigrateSecrets = "secrets"
+	flagMigrateRotate  = "rotate"
+	flagMigrateReset   = "reset"
 )
 
 // The engine state keys the migration's steps share.
@@ -101,6 +108,9 @@ type migrationPlan struct {
 	// proved is when an interrupted run proved the recovery keys; zero
 	// when it had not, and the answers are asked again.
 	proved time.Time
+
+	// prior is the run a resume finishes; nil for a fresh one.
+	prior *domain.OperationRecord
 
 	report SecretMigrateReport
 }
@@ -127,7 +137,7 @@ func SecretMigrate(ctx context.Context, d *Deps, opts SecretMigrateOptions) (Res
 	if _, err := d.planMigration(ctx, migrator, opts, prior); err != nil {
 		return Result{}, err
 	}
-	if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
+	if err := d.gateUnfinishedOperations(ctx, excludeID(prior)); err != nil {
 		return Result{}, err
 	}
 
@@ -143,12 +153,11 @@ func SecretMigrate(ctx context.Context, d *Deps, opts SecretMigrateOptions) (Res
 				return err
 			}
 		}
-		if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
+		if err := d.gateUnfinishedOperations(ctx, excludeID(prior)); err != nil {
 			return err
 		}
-		if plan, err = d.planMigration(ctx, migrator, opts, prior); err != nil {
-			return err
-		}
+		// The secrets lock before the plan: a value written between the
+		// two would be staged and missing from the summary's lists.
 		var migration ports.SecretMigration
 		if !opts.DryRun {
 			m, unlock, err := migrator.BeginMigration(ctx)
@@ -157,6 +166,9 @@ func SecretMigrate(ctx context.Context, d *Deps, opts SecretMigrateOptions) (Res
 			}
 			defer unlock()
 			migration = m
+		}
+		if plan, err = d.planMigration(ctx, migrator, opts, prior); err != nil {
+			return err
 		}
 		op := engine.Operation{
 			ID:          opID,
@@ -167,6 +179,9 @@ func SecretMigrate(ctx context.Context, d *Deps, opts SecretMigrateOptions) (Res
 				flagMigrateTo:       plan.opts.To,
 				flagMigrateRecovery: strings.Join(plan.opts.Recovery, ","),
 				flagMigrateOperator: strings.Join(plan.opts.Operator, ","),
+				flagMigrateSecrets:  strconv.Itoa(plan.report.Secrets),
+				flagMigrateRotate:   strings.Join(plan.report.Rotate, ","),
+				flagMigrateReset:    strings.Join(plan.report.Reset, ","),
 			},
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, plan.inst.ID, prior))
@@ -225,7 +240,7 @@ func (d *Deps) planMigration(ctx context.Context, migrator ports.SecretSuiteMigr
 		opts.Recovery = splitKeys(prior.Flags[flagMigrateRecovery])
 		opts.Operator = splitKeys(prior.Flags[flagMigrateOperator])
 	}
-	plan := migrationPlan{opts: opts}
+	plan := migrationPlan{opts: opts, prior: prior}
 	if opts.To != SuiteFlag(agecrypt.SuiteHybrid) {
 		return plan, domain.Usage("--to takes hybrid, not %q", opts.To).
 			WithHint("a migration only raises the floor; nothing moves the secret state back to X25519 keys")
@@ -238,14 +253,14 @@ func (d *Deps) planMigration(ctx context.Context, migrator ports.SecretSuiteMigr
 	if plan.current, err = d.Secrets.Recipients(ctx); err != nil {
 		return plan, err
 	}
+	pending, err := migrator.MigrationPending()
+	if err != nil {
+		return plan, err
+	}
 	if prior == nil {
 		if plan.inst.Crypto.SecretsMode() == domain.CryptoHybrid || allOfSuite(plan.current, agecrypt.SuiteHybrid) {
 			return plan, domain.Usage("the secret state is already on hybrid keys").
 				WithHint("`morzer secret recipients list` shows them")
-		}
-		pending, err := migrator.MigrationPending()
-		if err != nil {
-			return plan, err
 		}
 		if pending {
 			return plan, domain.Usage("a migration of the secret state did not finish").
@@ -284,7 +299,22 @@ func (d *Deps) planMigration(ctx context.Context, migrator ports.SecretSuiteMigr
 	if err := d.recoveryProof(ctx, migrator, &plan, prior); err != nil {
 		return plan, err
 	}
-	return plan, d.migrationReport(ctx, &plan)
+	return plan, d.migrationReport(ctx, &plan, pending)
+}
+
+// pastStaging reports a resume whose run got past staging: its commit wrote
+// the intent, or committed and settled. Staging again would then stage over a
+// state half moved or already new.
+func pastStaging(ctx context.Context, d *Deps, migrator ports.SecretSuiteMigrator) (bool, error) {
+	pending, err := migrator.MigrationPending()
+	if err != nil || pending {
+		return pending, err
+	}
+	inst, err := d.State.LoadInstallation(ctx)
+	if err != nil {
+		return false, err
+	}
+	return inst.Crypto.SecretsMode() == domain.CryptoHybrid, nil
 }
 
 // migrationKeys checks the new set besides the machine key (§5.5, step 2): at
@@ -380,19 +410,27 @@ func normalAnswer(s string) string {
 
 // migrationReport fills what the plan prints: the old set, and the secrets
 // whose old ciphertext stays readable by it (§5.8).
-func (d *Deps) migrationReport(ctx context.Context, plan *migrationPlan) error {
-	meta, err := d.Secrets.Metadata(ctx)
-	if err != nil {
-		return err
-	}
+func (d *Deps) migrationReport(ctx context.Context, plan *migrationPlan, pending bool) error {
 	r := &plan.report
 	r.To, r.DryRun = plan.opts.To, plan.opts.DryRun
 	r.Recovery, r.Operator = plan.opts.Recovery, plan.opts.Operator
-	r.Secrets = len(meta)
 	r.Dropped = []string{}
 	for _, k := range plan.current {
 		r.Dropped = append(r.Dropped, k.PublicKey)
 	}
+	// Half moved, the identity may be the new one and the state the old:
+	// the run this resumes listed them, and its commit puts them right.
+	if pending && plan.prior != nil {
+		r.Secrets, _ = strconv.Atoi(plan.prior.Flags[flagMigrateSecrets])
+		r.Rotate = splitKeys(plan.prior.Flags[flagMigrateRotate])
+		r.Reset = splitKeys(plan.prior.Flags[flagMigrateReset])
+		return nil
+	}
+	meta, err := d.Secrets.Metadata(ctx)
+	if err != nil {
+		return err
+	}
+	r.Secrets = len(meta)
 	for _, m := range meta {
 		if decl, ok := plan.schema.Declaration(m.Name); ok && decl.Generator.Auto() {
 			r.Rotate = append(r.Rotate, m.Name)
@@ -463,17 +501,20 @@ func migrationSteps(d *Deps, plan migrationPlan, migrator ports.SecretSuiteMigra
 		{
 			ID:          "stage-secret-state",
 			Description: "mint a hybrid machine key and re-encrypt the secret state to the new keys",
-			// Restartable: a stage cut short is staged again, over the
-			// same staged identity; one that finished is not repeated
-			// past a commit's intent, which it would refuse.
-			Restartable: true,
-			OnFailure:   engine.Compensate,
-			Timeout:     5 * time.Minute,
+			// Run again on a resume, over the same staged identity: a
+			// write may have landed since it ran, and the commit must
+			// move the state as it is (log, PR 2a review).
+			Idempotent: true,
+			OnFailure:  engine.Compensate,
+			Timeout:    5 * time.Minute,
 			PlanDetail: func(context.Context, *engine.State) (string, string) {
 				return fmt.Sprintf("%d values re-encrypted with a fresh data key to %d keys; none printed",
 					plan.report.Secrets, len(plan.keep)+1), ""
 			},
 			Execute: func(ctx context.Context, st *engine.State) error {
+				if past, err := pastStaging(ctx, d, migrator); err != nil || past {
+					return err
+				}
 				machine, err := migration.Stage(ctx, hybrid, plan.keep)
 				if err != nil {
 					return err
@@ -488,10 +529,13 @@ func migrationSteps(d *Deps, plan migrationPlan, migrator ports.SecretSuiteMigra
 		{
 			ID:          "verify-secret-state",
 			Description: "verify the staged secret state",
-			Restartable: true,
+			Idempotent:  true,
 			OnFailure:   engine.Compensate,
 			Timeout:     5 * time.Minute,
 			Execute: func(ctx context.Context, st *engine.State) error {
+				if past, err := pastStaging(ctx, d, migrator); err != nil || past {
+					return err
+				}
 				if err := d.PrepareRunDir(ctx); err != nil {
 					return err
 				}
@@ -509,17 +553,27 @@ func migrationSteps(d *Deps, plan migrationPlan, migrator ports.SecretSuiteMigra
 			ID:          "commit-secret-state",
 			Description: "move the new keys and secret state into place and record the floor",
 			Idempotent:  true,
-			// Not compensated: once a file has moved, discarding the
-			// staged ones would strand the move. --resume finishes it,
-			// and the intent record says which way.
+			// Not compensated, and no point of no return: an abort
+			// undoes nothing, so a moved file stays moved, and the
+			// record stays failed, which --resume finishes by the
+			// intent record. A point of no return would hold it for a
+			// person and refuse that resume (log, PR 2a review).
 			OnFailure: engine.Abort,
 			Timeout:   5 * time.Minute,
 			PlanDetail: func(context.Context, *engine.State) (string, string) {
 				return "keep the old identity and state beside the new ones as .previous; record crypto.secrets.mode: hybrid", ""
 			},
 			Execute: func(ctx context.Context, st *engine.State) error {
-				st.PassPointOfNoReturn("the secret state is moving to the new keys, " +
-					"and `morzer secret recipients migrate --resume` finishes the move")
+				pending, err := migrator.MigrationPending()
+				if err != nil {
+					return err
+				}
+				if inst, err := d.State.LoadInstallation(ctx); err != nil {
+					return err
+				} else if !pending && inst.Crypto.SecretsMode() == domain.CryptoHybrid {
+					// The run this resumes committed and settled.
+					return nil
+				}
 				if err := migration.Commit(ctx); err != nil {
 					return err
 				}
@@ -551,10 +605,24 @@ func migrationSteps(d *Deps, plan migrationPlan, migrator ports.SecretSuiteMigra
 	// engine would hold any failure for a person and refuse a resume, and
 	// the migration has done its own work (log, PR 2a). The summary names a
 	// backup that failed.
+	done := backupStepsDone(plan.prior)
 	for _, step := range backupSteps(d, plan.inst, plan.rel, BackupOptions{
 		Reason: migrationBackupReason, Components: ports.AllComponents, Verify: true, Push: true,
 	}) {
 		step.OnFailure = engine.Continue
+		// Taken again on a resume: the reference verify and push read
+		// is not journaled. Not again once the run this resumes took
+		// it whole.
+		step.Idempotent = true
+		if done {
+			step = engine.Step{
+				ID: step.ID, Description: step.Description, Idempotent: true, OnFailure: engine.Continue,
+				Execute: func(_ context.Context, st *engine.State) error {
+					st.Detail("taken by the run this resumes")
+					return nil
+				},
+			}
+		}
 		steps = append(steps, step)
 	}
 	return append(steps, engine.Step{
