@@ -22,7 +22,7 @@ func manifestWithRestartableRestore() Manifest {
 func TestARestoreHookMayBeDeclaredRestartable(t *testing.T) {
 	m := manifestWithRestartableRestore()
 	require.NoError(t, m.Validate())
-	hook, ok := m.Operation(OpRestore)
+	hook, ok := m.Operation("", OpRestore)
 	require.True(t, ok)
 	assert.True(t, hook.IsRestartable())
 }
@@ -51,7 +51,7 @@ func TestRestartableLeftOutChangesNothing(t *testing.T) {
 		OpRestore: {{Kind: OperationKindHook, Command: []string{"hooks/restore"}}},
 	}
 	require.NoError(t, m.Validate())
-	hook, _ := m.Operation(OpRestore)
+	hook, _ := m.Operation("", OpRestore)
 	assert.False(t, hook.IsRestartable())
 
 	m.Operations[OpRestore] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/restore"}, Restartable: new(false)}}

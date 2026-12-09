@@ -920,12 +920,13 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 func refuseDataItCannotKeep(rt ports.Runtime, rel domain.Release) error {
 	_, inspects := rt.(ports.VolumeInspector)
 	_, captures := rt.(ports.VolumeCapturer)
-	if inspects || captures || rel.Manifest.Backup.KeepsNoData() {
+	if inspects || captures || rel.Manifest.KeepsNoData(rt.Name()) {
 		return nil
 	}
 	return domain.ValidationError(nil, "%s keeps no data a backup can capture, and release %s does not declare "+
-		"backup.data: none", rt.Name(), rel.Version()).
-		WithHint("a release that runs on %s must declare backup.data: none; ask its vendor", rt.Name())
+		"backup.data: none for it", rt.Name(), rel.Version()).
+		WithHint("a release that runs on %s must declare backup.data: none, for the release or under "+
+			"runtimes.%s; ask its vendor", rt.Name(), rt.Name())
 }
 
 // stepPullImages fetches images by digest.
@@ -1026,7 +1027,7 @@ func (d *Deps) pullVolumeHelper(ctx context.Context, st *engine.State, cfg ports
 // pretending a rollback happened. That holds for every step in the list: the
 // steps before a failed one have run, and so has whatever they changed.
 func stepMigrate(d *Deps, inst domain.Installation, rel domain.Release, opts Options) engine.Step {
-	steps := rel.Manifest.OperationSteps(domain.OpMigrate)
+	steps := rel.Manifest.OperationSteps(inst.RuntimeName(), domain.OpMigrate)
 
 	// The step's budget is the sum of its parts, each of which also bounds
 	// itself, so one slow step cannot spend another's time.
@@ -1075,7 +1076,7 @@ func stepMigrate(d *Deps, inst domain.Installation, rel domain.Release, opts Opt
 			// declares (RFC 0033 decision 1). Never over a report: that
 			// is a measurement, and the declaration only fills a gap.
 			if reported == 0 && ranService {
-				reported = rel.Manifest.Compatibility.DatabaseSchemaProduces
+				reported = rel.Manifest.EffectiveCompatibility(inst.RuntimeName()).DatabaseSchemaProduces
 			}
 			if reported > 0 {
 				// Recorded so rollback can reason about schema
@@ -1083,7 +1084,7 @@ func stepMigrate(d *Deps, inst domain.Installation, rel domain.Release, opts Opt
 				// tooling to ask.
 				st.Set(engine.KeySchemaVersion, reported)
 			}
-			passIfFallbackCannotRead(st, rel, reported)
+			passIfFallbackCannotRead(st, rel, inst.RuntimeName(), reported)
 			return nil
 		},
 	}
@@ -1191,7 +1192,7 @@ type fallbackRelease struct {
 // A skipped migration is judged too: on a resumed update it is the attempt
 // before the crash that moved the schema. An operation with no fallback --
 // apply, rollback, a first install -- has nothing to protect.
-func passIfFallbackCannotRead(st *engine.State, rel domain.Release, reported int) {
+func passIfFallbackCannotRead(st *engine.State, rel domain.Release, runtime string, reported int) {
 	fb, err := engine.GetTyped[fallbackRelease](st, engine.KeyFallbackRelease)
 	if err != nil {
 		return
@@ -1202,11 +1203,12 @@ func passIfFallbackCannotRead(st *engine.State, rel domain.Release, reported int
 			"database is unknown", fb.Version))
 		return
 	}
+	compat := rel.Manifest.EffectiveCompatibility(runtime)
 	schema := reported
 	if schema <= 0 {
-		schema = rel.Manifest.Compatibility.DatabaseSchemaProduces
+		schema = compat.DatabaseSchemaProduces
 	}
-	if a := domain.AssessRollback(rel.Manifest.Compatibility, fb.Compatibility, schema); a.RestoreRequired {
+	if a := domain.AssessRollback(compat, fb.Compatibility, schema); a.RestoreRequired {
 		st.PassPointOfNoReturn(fmt.Sprintf("returning to %s would need a database restore (%s). "+
 			"%s's configuration and containers are left in place, and once the cause is fixed "+
 			"`morzer update --to %s` finishes the update; restoring the pre-update backup is "+
@@ -1394,7 +1396,7 @@ func (d *Deps) checkSpecs(
 
 // stepSmokeTest runs the release's end-to-end check.
 func stepSmokeTest(d *Deps, inst domain.Installation, rel domain.Release, opts Options) engine.Step {
-	spec, declared := rel.Manifest.Operation(domain.OpSmokeTest)
+	spec, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpSmokeTest)
 
 	return engine.Step{
 		ID:          "smoke-test",

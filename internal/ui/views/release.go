@@ -63,7 +63,7 @@ func init() {
 }
 
 // runtimeSummary names the runtimes a release declares, with each one's
-// options and the platforms its runs_on narrows it to.
+// options, the platforms its runs_on narrows it to, and whether it keeps data.
 //
 // It used to read `providers.runtime.name` and note the Compose project beside
 // it, which said the wrong thing twice over: the provider field is derived and
@@ -87,6 +87,11 @@ func runtimeSummary(m domain.Manifest) string {
 		// 0084 decision 13).
 		if only := declared[name].RunsOn; only != nil {
 			settings = append(settings, domain.JoinPlatforms(only)+" only")
+		}
+		// And a runtime whose installations keep no data, since the
+		// release-wide backup keys do not apply to it (RFC 0084 §9).
+		if b := declared[name].Backup; b != nil && b.Data == domain.BackupDataNone {
+			settings = append(settings, "keeps no data")
 		}
 		if len(settings) == 0 {
 			parts = append(parts, name)

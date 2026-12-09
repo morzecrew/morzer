@@ -850,10 +850,11 @@ func (d *Deps) assessUnattended(
 	}
 
 	assessment := domain.AssessUnattended(
-		installed.Manifest.EffectiveCompatibility(), target.Manifest.EffectiveCompatibility(), inst)
+		installed.Manifest.EffectiveCompatibility(inst.RuntimeName()),
+		target.Manifest.EffectiveCompatibility(inst.RuntimeName()), inst)
 
 	if report := domain.CheckUpgrade(current.Version, target.Version(),
-		target.Manifest.Compatibility, d.ManagerVersion,
+		target.Manifest.EffectiveCompatibility(inst.RuntimeName()), d.ManagerVersion,
 		current.SchemaAtInstall); !report.OK {
 		assessment.OK = false
 		assessment.Reasons = append(assessment.Reasons, report.Problems...)

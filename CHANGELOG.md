@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sync`, `apply` and `init --repair` refuse a release that narrows the
   installation's runtime away from its platform. The key needs
   `min_manager_version` 0.25.0 (#656).
+- A runtime may declare that its installations keep no data, with
+  `runtimes.<name>.backup.data: none`, while the release's other runtimes
+  keep theirs. Such an installation runs no `backup`, `restore` or `migrate`
+  operation, expects no off-machine backups and meets no schema gate, and
+  `release verify` refuses a named volume only in its files. A release can
+  then keep a Compose volume beside launchd services. The key needs
+  `min_manager_version` 0.25.0 (#656).
 
 ### Changed
 

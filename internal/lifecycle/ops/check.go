@@ -167,7 +167,7 @@ func CheckForUpdate(ctx context.Context, d *Deps, opts UpdateCheckOptions) (Upda
 		if v.Prerelease() != "" && !inst.IsDev() {
 			continue
 		}
-		rep := domain.CheckUpgrade(current.Version, v, releaseCompatibility(d, v),
+		rep := domain.CheckUpgrade(current.Version, v, releaseCompatibility(d, inst.RuntimeName(), v),
 			d.ManagerVersion, current.SchemaAtInstall)
 		if !rep.OK {
 			continue
@@ -180,17 +180,17 @@ func CheckForUpdate(ctx context.Context, d *Deps, opts UpdateCheckOptions) (Upda
 	return result, nil
 }
 
-// releaseCompatibility returns what a candidate version declares, when it
-// happens to be in the release store already.
+// releaseCompatibility returns what a candidate version declares for an
+// installation on runtime, when it happens to be in the release store already.
 //
 // A version the source merely *lists* has not been fetched, so its manifest is
 // not on this machine and its compatibility is unknown. The zero value admits
 // it — which is the right direction for a report: `--check` tells an operator
 // something exists, and `update` is what refuses. Narrowing here on absent
 // information would hide a release rather than describe it.
-func releaseCompatibility(d *Deps, v domain.Version) domain.Compatibility {
+func releaseCompatibility(d *Deps, runtime string, v domain.Version) domain.Compatibility {
 	if rel, err := d.resolveInstalled(v.String()); err == nil {
-		return rel.Manifest.Compatibility
+		return rel.Manifest.EffectiveCompatibility(runtime)
 	}
 	return domain.Compatibility{}
 }

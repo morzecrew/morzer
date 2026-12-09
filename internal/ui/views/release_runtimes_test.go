@@ -42,7 +42,7 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 	})
 
 	// RFC 0084 decision 13: a runtime's runs_on, beside its options, as a
-	// narrowed profile is noted.
+	// narrowed profile is noted, and a runtime that keeps no data (§6).
 	t.Run("a runtime narrowed to a platform", func(t *testing.T) {
 		out := render(domain.Manifest{
 			Metadata: base,
@@ -52,10 +52,13 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 					Options: map[string]string{"project": "myapp"},
 					RunsOn:  []domain.Platform{domain.PlatformLinux},
 				},
-				"launchd": {Files: []domain.RuntimeFile{{File: "services.yaml"}}},
+				"launchd": {
+					Files:  []domain.RuntimeFile{{File: "services.yaml"}},
+					Backup: &domain.RuntimeBackup{Data: domain.BackupDataNone},
+				},
 			},
 		})
-		assert.Contains(t, out, "compose (project=myapp, linux only), launchd")
+		assert.Contains(t, out, "compose (project=myapp, linux only), launchd (keeps no data)")
 	})
 
 	// Profiles come from the declared runtimes, not the block that stopped

@@ -153,12 +153,16 @@ runtimes:
     files: [compose/compose.yaml]
   launchd:
     files: [launchd/services.yaml]
+    backup:
+      data: none
 ```
 
 `init` counts the runtimes that run on the machine's platform. On Linux that
 is Compose, since launchd runs on a Mac alone; on a Mac it is launchd, since
 `runs_on` keeps Compose on Linux. Each takes its one with no `--runtime`, and
-the templates, tasks and parameters are written once. The count never asks
+the templates, tasks and parameters are written once. The Compose installation
+keeps and backs up its volumes. The launchd one keeps no data, so it runs none
+of the release's data operations and is held to no schema bounds. The count never asks
 what the machine can drive, so root and a user are given the same answer:
 [Choosing between runtimes](../reference/manifest.md#choosing-between-runtimes)
 has the rules.

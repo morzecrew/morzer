@@ -595,10 +595,10 @@ func TestOperationLookup(t *testing.T) {
 		OpBackup: {{Kind: OperationKindHook, Command: []string{"hooks/backup"}}},
 	}
 
-	if op, ok := m.Operation(OpBackup); !ok || op.Command[0] != "hooks/backup" {
+	if op, ok := m.Operation("", OpBackup); !ok || op.Command[0] != "hooks/backup" {
 		t.Errorf("Operation(%q) = %+v, %v", OpBackup, op, ok)
 	}
-	if _, ok := m.Operation(OpRestore); ok {
+	if _, ok := m.Operation("", OpRestore); ok {
 		t.Error("an operation the manifest does not declare was found")
 	}
 }
@@ -612,10 +612,10 @@ func TestAnOffMachineExpectationAtTheFloorIsAccepted(t *testing.T) {
 	if err := m.Validate(); err != nil {
 		t.Fatalf("a declaration at the floor was refused: %v", err)
 	}
-	if !m.Backup.ExpectsOffMachine() {
+	if !m.ExpectsOffMachine("") {
 		t.Fatal("the declaration does not read as expecting off-machine backups")
 	}
-	if (BackupSpec{}).ExpectsOffMachine() {
+	if (Manifest{}).ExpectsOffMachine("") {
 		t.Fatal("a product declaring nothing reads as expecting off-machine backups")
 	}
 }

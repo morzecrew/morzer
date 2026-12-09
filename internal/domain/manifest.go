@@ -134,7 +134,7 @@ func (m Manifest) UndeclaredSchemaWarning() (string, bool) {
 	if m.Compatibility.DatabaseSchemaProduces > 0 {
 		return "", false
 	}
-	for _, step := range m.OperationSteps(OpMigrate) {
+	for _, step := range m.Operations[OpMigrate] {
 		if step.Kind == OperationKindRuntimeService {
 			return fmt.Sprintf("migrate runs the service %q, which cannot report the "+
 				"schema it leaves, and compatibility.database_schema_produces is not "+
@@ -482,6 +482,12 @@ type RuntimeDecl struct {
 	// `platforms`, which the profile map above holds, and not `on`, which
 	// YAML 1.1 reads as true.
 	RunsOn []Platform `yaml:"runs_on,omitempty" json:"runs_on,omitempty"`
+
+	// Backup says what this runtime's installations keep (RFC 0084 decision
+	// 7): `data: none` where the runtime holds no data, such as launchd
+	// beside a Compose runtime that keeps a volume. The release-wide backup
+	// keys do not apply to such a runtime.
+	Backup *RuntimeBackup `yaml:"backup,omitempty" json:"backup,omitempty"`
 
 	// Options are settings this runtime understands and the manager does
 	// not. They are carried, bounded and compared here, and never
@@ -948,6 +954,17 @@ const NativeRuntimesMinManagerVersion = "0.24.0"
 // 11).
 const RuntimePlatformsMinManagerVersion = "0.25.0"
 
+// RuntimeDataMinManagerVersion is the manager release that reads
+// `runtimes.<name>.backup`, which an older one refuses as an unknown field
+// (RFC 0084 decision 11). P1's minor, as both phases ship in one.
+const RuntimeDataMinManagerVersion = "0.25.0"
+
+// RuntimeBackup is what one runtime's installations keep.
+type RuntimeBackup struct {
+	// Data is backup.data's one value, for this runtime alone.
+	Data BackupData `yaml:"data" json:"data,omitempty"`
+}
+
 // ManagerBuilds is every platform/architecture a manager is released for: what
 // `self-update` can fetch, and what `release verify --render-check` renders a
 // template for (RFC 0080 decision 6). No Intel Mac (RFC 0055 decision 12).
@@ -1021,6 +1038,17 @@ func (m Manifest) RuntimeRefusal(runtime, platform string) error {
 func (m Manifest) declaresRunsOn() bool {
 	for _, decl := range m.DeclaredRuntimes() {
 		if decl.RunsOn != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// declaresRuntimeBackup reports whether a runtime writes backup, empty
+// included: an older manager refuses the key, not its contents.
+func (m Manifest) declaresRuntimeBackup() bool {
+	for _, decl := range m.DeclaredRuntimes() {
+		if decl.Backup != nil {
 			return true
 		}
 	}
@@ -1592,19 +1620,34 @@ const BackupDataNone BackupData = "none"
 // unknown; the floor makes that one message naming the version.
 const BackupNoDataMinManagerVersion = "0.20.0"
 
-// KeepsNoData reports whether the release declares that its product keeps no
-// data.
-func (b BackupSpec) KeepsNoData() bool { return b.Data == BackupDataNone }
+// KeepsNoData reports whether the installations of this release on runtime
+// keep no data: the release declares `backup.data: none`, or the runtime does
+// (RFC 0084 decision 7). Every reader asks about one installation's runtime,
+// since the answer differs between runtimes.
+func (m Manifest) KeepsNoData(runtime string) bool {
+	if m.Backup.Data == BackupDataNone {
+		return true
+	}
+	b := m.DeclaredRuntimes()[runtime].Backup
+	return b != nil && b.Data == BackupDataNone
+}
 
-// EffectiveCompatibility is the compatibility the gates read. A product that
-// keeps no data keeps no database either, so `backup.data: none` answers the
-// schema questions as `compatibility.database: none` does, without the
-// release having to say both (RFC 0063 §5.2).
-func (m Manifest) EffectiveCompatibility() Compatibility {
+// EffectiveCompatibility is the compatibility the gates read for an
+// installation on runtime. A product that keeps no data keeps no database
+// either, so `backup.data: none` answers the schema questions as
+// `compatibility.database: none` does, without the release having to say both
+// (RFC 0063 §5.2). A runtime's own `none` also clears the schema bounds and
+// the database, which belong to the release's other runtimes (RFC 0084
+// decision 8); beside the release-wide key, validation refuses the bounds.
+func (m Manifest) EffectiveCompatibility(runtime string) Compatibility {
 	c := m.Compatibility
-	if m.Backup.KeepsNoData() && c.Database == "" {
+	if !m.KeepsNoData(runtime) {
+		return c
+	}
+	if c.Database == "" || m.Backup.Data != BackupDataNone {
 		c.Database = DatabaseNone
 	}
+	c.DatabaseSchemaMin, c.DatabaseSchemaMax, c.DatabaseSchemaProduces = 0, 0, 0
 	return c
 }
 
@@ -1620,8 +1663,11 @@ const OffMachineExpected OffMachineExpectation = "expected"
 const BackupOffMachineMinManagerVersion = "0.20.0"
 
 // ExpectsOffMachine reports whether the product declares that its backups
-// belong off the machine.
-func (b BackupSpec) ExpectsOffMachine() bool { return b.OffMachine == OffMachineExpected }
+// belong off the machine, for an installation on runtime: never for one that
+// keeps no data (RFC 0084 decision 9).
+func (m Manifest) ExpectsOffMachine(runtime string) bool {
+	return m.Backup.OffMachine == OffMachineExpected && !m.KeepsNoData(runtime)
+}
 
 // VolumeSpec is one volume's declaration. Listing a volume here means saying
 // something about it: the consistency is required, because the way to ask for
@@ -2077,6 +2123,15 @@ func (m *Manifest) Validate() error {
 				}
 			}
 		}
+		if decl.Backup != nil {
+			switch {
+			case decl.Backup.Data != BackupDataNone:
+				v.add(base+".backup.data", "must be %q, got %q", BackupDataNone, decl.Backup.Data)
+			case m.Backup.Data == BackupDataNone:
+				v.add(base+".backup.data", "must not be declared beside backup.data: none, "+
+					"which says it for every runtime")
+			}
+		}
 		if decl.Platforms != nil && len(decl.Platforms) == 0 {
 			v.add(base+".platforms", "must narrow at least one profile")
 		}
@@ -2133,6 +2188,17 @@ func (m *Manifest) Validate() error {
 		m.Compatibility.MinManagerVersion.LessThan(minimum) {
 		v.add("compatibility.min_manager_version",
 			"must be at least %s, because a runtime declares runs_on, which an older "+
+				"manager refuses as an unknown field", minimum)
+	}
+	if every := m.DeclaredRuntimes(); len(every) > 0 && m.Backup.Data != BackupDataNone &&
+		!slices.ContainsFunc(every.Names(), func(name string) bool { return !m.KeepsNoData(name) }) {
+		v.add("backup.data", "must be declared once, as backup.data: none, since every runtime "+
+			"declares runtimes.<name>.backup.data: none")
+	}
+	if minimum := MustParseVersion(RuntimeDataMinManagerVersion); m.declaresRuntimeBackup() &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because a runtime declares backup, which an older "+
 				"manager refuses as an unknown field", minimum)
 	}
 	if minimum := MustParseVersion(PlatformFilesMinManagerVersion); m.declaresPlatformFiles() &&
@@ -2404,8 +2470,8 @@ func (m *Manifest) Validate() error {
 	case "":
 	case BackupDataNone:
 		const keepsNone = "must not be declared beside backup.data: none, which says the product keeps no data"
-		for _, op := range []string{OpBackup, OpRestore, OpMigrate} {
-			if len(m.OperationSteps(op)) > 0 {
+		for _, op := range dataOperations {
+			if len(m.Operations[op]) > 0 {
 				v.add("operations."+op, keepsNone)
 			}
 		}
@@ -2516,7 +2582,7 @@ func (m *Manifest) Validate() error {
 					"must not be declared beside database: none, which says the release keeps no database")
 			}
 		}
-		if len(m.OperationSteps(OpMigrate)) > 0 {
+		if len(m.Operations[OpMigrate]) > 0 {
 			v.add("operations.migrate",
 				"must not be declared beside compatibility.database: none, which says the release keeps no database")
 		}
@@ -2554,19 +2620,29 @@ func (m *Manifest) Validate() error {
 }
 
 // Operation looks up a manifest-declared operation by name.
-func (m *Manifest) Operation(name string) (OperationSpec, bool) {
-	steps := m.Operations[name]
+func (m *Manifest) Operation(runtime, name string) (OperationSpec, bool) {
+	steps := m.OperationSteps(runtime, name)
 	if len(steps) == 0 {
 		return OperationSpec{}, false
 	}
 	return steps[0], true
 }
 
-// OperationSteps returns every step of a named operation, in order. Only
-// `migrate` may have more than one; for the rest this is Operation as a list.
-func (m *Manifest) OperationSteps(name string) []OperationSpec {
+// OperationSteps returns every step of a named operation, in order, for an
+// installation on runtime. Only `migrate` may have more than one; for the rest
+// this is Operation as a list. A runtime that keeps no data finds no `backup`,
+// `restore` or `migrate`, as a release that declared none (RFC 0084 decision
+// 9).
+func (m *Manifest) OperationSteps(runtime, name string) []OperationSpec {
+	if slices.Contains(dataOperations, name) && m.KeepsNoData(runtime) {
+		return nil
+	}
 	return m.Operations[name]
 }
+
+// dataOperations are the operations about a product's data, which a release
+// that keeps none does not declare (RFC 0063 decision 3).
+var dataOperations = []string{OpBackup, OpRestore, OpMigrate}
 
 // ImageRefs returns every image reference in a stable order, so pull plans and
 // dry-run output do not shuffle between runs.

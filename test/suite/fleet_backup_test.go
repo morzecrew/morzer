@@ -49,7 +49,7 @@ func withOffMachineExpected(t *testing.T, h *harness) {
 	require.NoError(t, os.WriteFile(path, []byte(patched), 0o644))
 	h.Release, err = release.Load(h.Release.Root)
 	require.NoError(t, err)
-	require.True(t, h.Release.Manifest.Backup.ExpectsOffMachine())
+	require.True(t, h.Release.Manifest.ExpectsOffMachine(""))
 }
 
 func publishedBackup(t *testing.T, h *harness) domain.FleetBackup {

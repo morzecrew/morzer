@@ -112,7 +112,7 @@ func (d *Deps) fleetBackup(ctx context.Context, inst domain.Installation, rel do
 		problems = append(problems, "cannot read the installed release, so whether it expects "+
 			"off-machine backups is unknown")
 	} else {
-		block.Expected = rel.Manifest.Backup.ExpectsOffMachine()
+		block.Expected = rel.Manifest.ExpectsOffMachine(inst.RuntimeName())
 	}
 
 	if d.Backup == nil {

@@ -49,7 +49,7 @@ func TestTheWayBackClosesOnlyWhenTheFallbackCannotRead(t *testing.T) {
 			if tc.fallback != nil {
 				st.Set(engine.KeyFallbackRelease, *tc.fallback)
 			}
-			passIfFallbackCannotRead(st, tc.rel, tc.reported)
+			passIfFallbackCannotRead(st, tc.rel, "", tc.reported)
 			assert.Equal(t, tc.closes, st.PointOfNoReturn() != "", "reason: %q", st.PointOfNoReturn())
 		})
 	}

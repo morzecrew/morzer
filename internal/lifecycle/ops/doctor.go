@@ -299,7 +299,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 			d.checkConfigDrift(inst, domain.Release{}, "the installed release cannot be read"),
 			d.checkDefinitionDrift(inst, domain.Release{}, "the installed release cannot be read"))
 	} else {
-		expectsOffMachine = rel.Manifest.Backup.ExpectsOffMachine()
+		expectsOffMachine = rel.Manifest.ExpectsOffMachine(inst.RuntimeName())
 		checks = append(checks, preflight.Architecture(rel.Manifest.Requirements),
 			preflight.Platform(rel.Manifest.Requirements, d.platform()))
 		checks = append(checks, preflight.Tools(d.Tools, rel.Manifest.Requirements)...)
@@ -2873,7 +2873,7 @@ func (d *Deps) checkVolumeCoverage(inst domain.Installation, rel domain.Release)
 			// or anonymous mount is not news. A named volume is: it is
 			// captured whatever the release says, and one of the two is
 			// wrong (RFC 0063 decisions 4 and 9).
-			if rel.Manifest.Backup.KeepsNoData() {
+			if rel.Manifest.KeepsNoData(inst.RuntimeName()) {
 				var named []string
 				for _, vol := range storage.Volumes {
 					named = append(named, vol.Name)

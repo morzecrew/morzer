@@ -110,8 +110,8 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		To:            previous.Version,
 		SchemaVersion: current.SchemaAtInstall,
 		Assessment: domain.AssessRollback(
-			currentRel.Manifest.Compatibility,
-			previousRel.Manifest.Compatibility,
+			currentRel.Manifest.EffectiveCompatibility(inst.RuntimeName()),
+			previousRel.Manifest.EffectiveCompatibility(inst.RuntimeName()),
 			current.SchemaAtInstall,
 		),
 	}

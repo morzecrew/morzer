@@ -78,7 +78,7 @@ func previewUpdate(fallback *fallbackRelease, inst domain.Installation, running,
 		return out
 	}
 
-	target := next.Manifest.EffectiveCompatibility()
+	target := next.Manifest.EffectiveCompatibility(inst.RuntimeName())
 	out.Rollback = &UpdateRollback{
 		RollbackAssessment: domain.AssessRollback(target, fallback.Compatibility, target.DatabaseSchemaProduces),
 		To:                 fallback.Version.String(),
