@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,27 @@ func TestAReadGivesWhatDecodingEveryLineGives(t *testing.T) {
 				require.Equal(t, wantLast, last, "after %d of %d bytes", to, len(data))
 			}
 		})
+	}
+}
+
+// A line is kept up to maxJournalLine bytes before its newline, both bytes of
+// CRLF left out as LF is, as decoding every line kept it.
+func TestALineAtTheLimitIsKeptWithEitherNewline(t *testing.T) {
+	for _, eol := range []string{"\n", "\r\n"} {
+		for _, over := range []int{0, 1} {
+			line := []byte(`{"schema_version":1,"id":"op_a","x":"`)
+			line = append(line, bytes.Repeat([]byte("x"), maxJournalLine+over-len(line)-2)...)
+			data := slices.Concat(journalOfRecords(t, "op_b"), line, []byte(`"}`+eol))
+
+			paths := domain.PathsUnder(t.TempDir(), "demo")
+			writeJournal(t, paths, data)
+			records, last, err := New(paths).readJournal()
+			require.NoError(t, err)
+			wantRecords, wantLast := readEveryLine(data)
+			require.Len(t, wantRecords, 2-over)
+			require.Equal(t, wantRecords, records, "%q, %d over the limit", eol, over)
+			require.Equal(t, wantLast, last, "%q, %d over the limit", eol, over)
+		}
 	}
 }
 

@@ -989,7 +989,9 @@ func (c *journalCache) scan(f *os.File, n int64, fn func(line []byte, at lineAt)
 		size += len(line)
 		if gather := errors.Is(err, bufio.ErrBufferFull); gather || len(buf) > 0 || tooLong {
 			if !tooLong {
-				if len(buf)+len(line) > maxJournalLine+1 {
+				// Room for the newline, CRLF's two bytes included,
+				// which the limit leaves out.
+				if len(buf)+len(line) > maxJournalLine+2 {
 					tooLong, buf = true, buf[:0]
 				} else {
 					buf = append(buf, line...)
@@ -999,6 +1001,7 @@ func (c *journalCache) scan(f *os.File, n int64, fn func(line []byte, at lineAt)
 				continue
 			}
 			line = buf
+			tooLong = tooLong || withoutNewline(line) > maxJournalLine
 		}
 		if err != nil {
 			// io.EOF, or a read failure: either way what was read is what
@@ -1019,11 +1022,24 @@ func (c *journalCache) scan(f *os.File, n int64, fn func(line []byte, at lineAt)
 	}
 }
 
+// withoutNewline is how long line is without the LF or CRLF it ends with, if
+// it ends with one.
+func withoutNewline(line []byte) int {
+	n := len(line)
+	if n > 0 && line[n-1] == '\n' {
+		n--
+		if n > 0 && line[n-1] == '\r' {
+			n--
+		}
+	}
+	return n
+}
+
 // remember keeps the bytes continues compares to tell lines appended from a
 // file written anew: the first of the file, and the last line read.
 func (c *journalCache) remember(f *os.File) {
 	c.head = make([]byte, min(c.off, 128))
-	c.end = make([]byte, min(c.off-c.lastAt, maxJournalLine+1))
+	c.end = make([]byte, min(c.off-c.lastAt, maxJournalLine+2))
 	_, headErr := f.ReadAt(c.head, 0)
 	_, endErr := f.ReadAt(c.end, c.lastAt)
 	if headErr != nil || endErr != nil {
