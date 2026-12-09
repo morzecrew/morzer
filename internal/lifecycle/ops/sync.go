@@ -960,7 +960,7 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 	s := inst.Sync
 	var fleetRow *domain.FleetRowSchema
 	if s.AuthorityFleetSchema() != 0 {
-		schema := inst.FleetRowSchema()
+		schema := inst.FleetRowSchema(d.machineRecipient(ctx))
 		fleetRow = &schema
 	}
 	return SyncStatusReport{

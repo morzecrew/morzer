@@ -35,11 +35,9 @@ func hybridKey(t *testing.T) string {
 	return public
 }
 
-// A hybrid machine key is left off the fleet row, never cut (decision 19). An
-// authority reading the schema before this one bounds the field to 300 bytes,
-// so the row would carry a key nobody can encrypt to; P3 makes a hybrid key
-// need the schema whose readers take it whole.
-func TestAHybridMachineKeyIsLeftOffTheRowNotCut(t *testing.T) {
+// A hybrid machine key goes on the fleet row whole, in schema 8, and is read
+// back whole (RFC 0077 decisions 19 and 23, §6).
+func TestAHybridMachineKeyIsPublishedAndListedWhole(t *testing.T) {
 	h := fleetHarness(t)
 	inst, offsite := h.withFleetTarget(t)
 	pq := hybridKey(t)
@@ -48,14 +46,23 @@ func TestAHybridMachineKeyIsLeftOffTheRowNotCut(t *testing.T) {
 	_, err := ops.FleetPublish(context.Background(), h.Deps, ops.FleetPublishOptions{})
 	require.NoError(t, err)
 
-	row, body := publishedRow(t, offsite, inst)
-	assert.Empty(t, row.AgeRecipient, "the row carries %d characters of a hybrid machine key", len(row.AgeRecipient))
-	assert.NotContains(t, string(body), pq[:40], "part of the hybrid machine key reached the row")
+	row, _ := publishedRow(t, offsite, inst)
+	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, pq, row.AgeRecipient, "the row carries %d of the key's %d characters",
+		len(row.AgeRecipient), len(pq))
+
+	list, err := ops.FleetList(context.Background(), h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: "file://" + offsite}, StaleAfter: -1,
+	})
+	require.NoError(t, err)
+	require.Len(t, list.Rows, 1)
+	require.NotNil(t, list.Rows[0].Row, list.Rows[0].Problem)
+	assert.Equal(t, pq, list.Rows[0].Row.AgeRecipient, "the listing read %d of the key's %d characters",
+		len(list.Rows[0].Row.AgeRecipient), len(pq))
 }
 
-// hybridMachine replaces the machine's identity with a hybrid one and puts its
-// key on the row, as a manager at RFC 0077 P3 publishes it. P1 writes no such
-// row (decision 19), and reads one whole.
+// hybridMachine replaces the machine's identity with a hybrid one and
+// publishes its row, which carries the key whole.
 func hybridMachine(t *testing.T, a *authorityRig) string {
 	t.Helper()
 	identity, pq, err := agecrypt.GenerateIdentity(agecrypt.SuiteHybrid)
@@ -63,8 +70,39 @@ func hybridMachine(t *testing.T, a *authorityRig) string {
 	path := a.h.Paths.AgeIdentityFile()
 	require.NoError(t, os.Chmod(path, 0o600))
 	require.NoError(t, os.WriteFile(path, []byte(identity+"\n"), 0o600))
-	a.rewriteRow(t, func(row map[string]any) { row["age_recipient"] = pq })
+	a.h.Secrets.SetMachineRecipient(pq)
+	_, err = ops.FleetPublish(context.Background(), a.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
 	return pq
+}
+
+// A hybrid key keeps the row at schema 8 for an authority that reads 7, which
+// refuses the row by its version rather than cutting the key, and the machine
+// says why, as it does for any field that needs a newer schema (#551).
+func TestAHybridKeyKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
+	ctx := context.Background()
+	a := olderAuthority(t, 7)
+	_, err := a.publishSerial(t, 100, "parameters:\n  log_level: debug\n")
+	require.NoError(t, err)
+	require.Equal(t, domain.SyncOK, a.syncOK(t).Result)
+	require.Equal(t, 7, a.fleetRowStatus(t).Row.Schema, "an X25519 machine's row is not in the authority's schema")
+
+	pq := hybridMachine(t, a)
+	status := a.fleetRowStatus(t)
+	assert.Contains(t, status.Problem, "written by a newer manager (schema 8, this manager reads 7)")
+	if status.Row != nil {
+		assert.Empty(t, status.Row.AgeRecipient, "a row refused by version still gave up its recipient")
+	}
+
+	sync, err := ops.SyncStatus(ctx, a.h.Deps)
+	require.NoError(t, err)
+	assert.Equal(t, &domain.FleetRowSchema{Authority: 7, Written: 8, Needs: []domain.FleetSchemaNeed{
+		{Field: "age_recipient", Schema: 8},
+	}}, sync.FleetRow)
+	check := a.doctorCheck(t)
+	assert.Equal(t, "warn", check.Status)
+	assert.Contains(t, check.Message, "schema 8 is needed for age_recipient")
+	assert.NotContains(t, check.Message, pq[:40])
 }
 
 // objects counts what the target holds.
@@ -144,8 +182,8 @@ func identityBody(identity string) string {
 }
 
 // A row with no recipient, from a manager that reads desired state, is not
-// blamed on the manager's age: a hybrid machine key is left off the row until
-// a release carries it whole (decision 19).
+// blamed on the manager's age: its secret store could not say, or a 0.24
+// manager left a hybrid key off (decision 19).
 func TestARowWithoutARecipientFromACurrentManagerSaysWhy(t *testing.T) {
 	a := newAuthorityRig(t)
 	a.rewriteRow(t, func(row map[string]any) { delete(row, "age_recipient") })
@@ -156,7 +194,7 @@ func TestARowWithoutARecipientFromACurrentManagerSaysWhy(t *testing.T) {
 	assert.Contains(t, refusal.Message, "carries no age recipient")
 	assert.NotContains(t, refusal.Hint, "older than desired state",
 		"a row from a manager that reads desired state is blamed on its age")
-	assert.Contains(t, refusal.Hint, "hybrid")
+	assert.Contains(t, refusal.Hint, "morzer doctor")
 
 	// A row of schema 1, written before desired state, still is.
 	a.rewriteRow(t, func(row map[string]any) { row["schema"] = 1 })

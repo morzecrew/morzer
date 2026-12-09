@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,7 +60,7 @@ func TestARowThatNeedsANewerSchemaKeepsItAndSaysWhy(t *testing.T) {
 
 	inst.Sync.Intervals = &domain.SyncIntervals{Serial: 40, AuthorityKeyID: inst.Sync.Applied.AuthorityKeyID,
 		State: domain.IntervalsRefused, Class: domain.IntervalsNotAllowed, FleetInterval: "2m"}
-	schema := inst.FleetRowSchema()
+	schema := inst.FleetRowSchema("")
 	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 8, Needs: []domain.FleetSchemaNeed{
 		{Field: "fleet_interval", Schema: 7}, {Field: "sync.intervals", Schema: 7},
 	}}, schema)
@@ -67,24 +68,24 @@ func TestARowThatNeedsANewerSchemaKeepsItAndSaysWhy(t *testing.T) {
 		"schema 7 is needed for sync.intervals", schema.Describe())
 
 	inst.Policy.FleetInterval = ""
-	schema = inst.FleetRowSchema()
+	schema = inst.FleetRowSchema("")
 	assert.Equal(t, []domain.FleetSchemaNeed{{Field: "sync.intervals", Schema: 7}}, schema.Needs,
 		"each field that needs the schema is judged on its own")
 }
 
 func TestARowIsNeverWrittenOlderThanThisManagerKnows(t *testing.T) {
-	schema := statedInstallation(5).FleetRowSchema()
+	schema := statedInstallation(5).FleetRowSchema("")
 	assert.Equal(t, domain.FleetRowSchema{Authority: 5, Written: 8, Needs: []domain.FleetSchemaNeed{{Schema: 6}}}, schema)
 	assert.Contains(t, schema.Describe(), "this manager writes no schema older than 6")
 }
 
 func TestTheSchemaWrittenIsDescribed(t *testing.T) {
-	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 6}, statedInstallation(6).FleetRowSchema())
-	assert.Equal(t, "schema 6, which the authority reads", statedInstallation(6).FleetRowSchema().Describe())
-	assert.Equal(t, "schema 7, which the authority reads", statedInstallation(7).FleetRowSchema().Describe())
-	assert.Equal(t, "schema 8, which the authority reads", statedInstallation(9).FleetRowSchema().Describe())
+	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 6}, statedInstallation(6).FleetRowSchema(""))
+	assert.Equal(t, "schema 6, which the authority reads", statedInstallation(6).FleetRowSchema("").Describe())
+	assert.Equal(t, "schema 7, which the authority reads", statedInstallation(7).FleetRowSchema("").Describe())
+	assert.Equal(t, "schema 8, which the authority reads", statedInstallation(9).FleetRowSchema("").Describe())
 	assert.Equal(t, "schema 8; no document says which schema the authority reads",
-		statedInstallation(0).FleetRowSchema().Describe())
+		statedInstallation(0).FleetRowSchema("").Describe())
 }
 
 // Writing an older schema detaches the row: the one it was made from keeps
@@ -126,4 +127,29 @@ func TestTheAttestationBoundsAreLeftOutOfASchemaSevenRow(t *testing.T) {
 	bare, needs := domain.NewFleetRow(domain.FleetRowInputs{Installation: statedInstallation(0)}).InSchema(7)
 	assert.Empty(t, needs)
 	assert.Equal(t, 7, bare.Schema)
+}
+
+// A recipient longer than schema 7 reads whole, as a hybrid key is, keeps the
+// row at 8, so an authority that reads 7 refuses it by version rather than
+// cutting the key (RFC 0077 decision 23). An X25519 key goes in a 7 row.
+func TestALongAgeRecipientKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
+	inst := statedInstallation(7)
+	hybrid := "age1pq1" + strings.Repeat("q", domain.MaxAgeRecipient-len("age1pq1"))
+	x25519 := "age1" + strings.Repeat("q", 58)
+
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: hybrid})
+	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, hybrid, row.AgeRecipient, "the row cut the key")
+	assert.Equal(t, domain.FleetRowSchema{Authority: 7, Written: 8, Needs: []domain.FleetSchemaNeed{
+		{Field: "age_recipient", Schema: 8},
+	}}, inst.FleetRowSchema(hybrid))
+
+	row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: x25519})
+	assert.Equal(t, 7, row.Schema)
+	assert.Equal(t, x25519, row.AgeRecipient, "a schema 7 row lost a key schema 7 reads whole")
+	assert.Equal(t, domain.FleetRowSchema{Authority: 7, Written: 7}, inst.FleetRowSchema(x25519))
+
+	edge := strings.Repeat("q", domain.MaxAttestedText)
+	assert.Equal(t, 7, domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: edge}).Schema,
+		"a recipient schema 7 reads whole was held to 8")
 }

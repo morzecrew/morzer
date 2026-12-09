@@ -590,9 +590,10 @@ type fleetSchemaField struct {
 // fleetSchemaFields is what each schema from 7 on added, so a machine can
 // write its row in the older schema its authority reads (#551). Every bump
 // adds its entry. A field that needs its schema must be built from the
-// installation: `sync status` and `doctor` judge the row built from it alone,
-// and report what a publish writes only while that holds. A machine writes no
-// schema older than the one before the first entry.
+// installation or the machine's age recipient: `sync status` and `doctor`
+// judge the row built from those alone, and report what a publish writes only
+// while that holds. A machine writes no schema older than the one before the
+// first entry.
 var fleetSchemaFields = map[int][]fleetSchemaField{
 	7: {
 		// No schema 6 field says the timer runs on an interval, and a row
@@ -627,6 +628,18 @@ var fleetSchemaFields = map[int][]fleetSchemaField{
 				return false
 			}
 			r.Backup.Attestations = nil
+			return true
+		}},
+		// A recipient longer than schema 7 reads whole, which a hybrid key
+		// is and an X25519 key is not: an authority reading 7 would cut it
+		// to a key nobody can encrypt to, so the row stays at 8 and is
+		// refused by version (RFC 0077 decision 23). Judged by length, since
+		// the domain tells no suites apart (decision 24).
+		{name: "age_recipient", needs: true, clear: func(r *FleetRow) bool {
+			if len(r.AgeRecipient) <= MaxAttestedText {
+				return false
+			}
+			r.AgeRecipient = ""
 			return true
 		}},
 	},
@@ -688,10 +701,12 @@ type FleetRowSchema struct {
 	Needs []FleetSchemaNeed `json:"needs,omitempty"`
 }
 
-// FleetRowSchema judges the row built from the installation alone.
-func (i Installation) FleetRowSchema() FleetRowSchema {
+// FleetRowSchema judges the row built from the installation and the machine's
+// age recipient, as a publish writes them: the recipient comes from the secret
+// store, and a hybrid one needs schema 8.
+func (i Installation) FleetRowSchema(ageRecipient string) FleetRowSchema {
 	stated := i.Sync.AuthorityFleetSchema()
-	row := NewFleetRow(FleetRowInputs{Installation: i})
+	row := NewFleetRow(FleetRowInputs{Installation: i, AgeRecipient: ageRecipient})
 	_, needs := row.InSchema(stated)
 	return FleetRowSchema{Authority: stated, Written: row.Schema, Needs: needs}
 }

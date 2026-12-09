@@ -176,11 +176,9 @@ func configuredPushKeys(inst domain.Installation) []string {
 // store cannot say. Published on every row, so an authority can address a
 // machine before it follows anything (RFC 0057 §5.4).
 //
-// Only an X25519 key, which every reader takes whole. A hybrid key is left
-// out rather than cut: an authority reading the schema before 8 bounds the
-// field to 300 bytes, and a row carrying part of a key names a recipient
-// nobody can encrypt to. RFC 0077 P3 makes a hybrid key need the schema whose
-// readers take it whole (decision 19).
+// A key of either suite, whole: a hybrid key keeps the row at schema 8, whose
+// readers take it whole, so an authority reading an older schema refuses the
+// row by version rather than cutting the key (RFC 0077 decision 23).
 func (d *Deps) machineRecipient(ctx context.Context) string {
 	if d.Secrets == nil {
 		return ""
@@ -193,7 +191,7 @@ func (d *Deps) machineRecipient(ctx context.Context) string {
 		if r.Kind != ports.RecipientMachine {
 			continue
 		}
-		if _, suite, err := agecrypt.ParseRecipient(r.PublicKey); err == nil && suite == agecrypt.SuiteX25519 {
+		if _, _, err := agecrypt.ParseRecipient(r.PublicKey); err == nil {
 			return r.PublicKey
 		}
 		return ""

@@ -253,7 +253,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkSync(inst),
 		d.checkSyncHint(inst),
 		d.checkSyncRelease(inst),
-		checkFleetSchema(inst),
+		d.checkFleetSchema(inst),
 	)
 	if inst.Sync.Git() {
 		checks = append(checks, d.checkSyncRepository(inst))
@@ -1095,13 +1095,13 @@ func (d *Deps) checkSyncRelease(inst domain.Installation) preflight.Check {
 // checkFleetSchema reports a row written in a newer schema than the authority
 // reads, which it then shows as written by a newer manager and publishes no
 // document to (#551).
-func checkFleetSchema(inst domain.Installation) preflight.Check {
+func (d *Deps) checkFleetSchema(inst domain.Installation) preflight.Check {
 	return preflight.Check{
 		ID:          "sync.fleet-schema",
 		Category:    preflight.CategoryConfig,
 		Description: "the fleet row is in a schema the authority reads",
-		Run: func(context.Context) events.CheckResult {
-			s := inst.FleetRowSchema()
+		Run: func(ctx context.Context) events.CheckResult {
+			s := inst.FleetRowSchema(d.machineRecipient(ctx))
 			if len(s.Needs) > 0 {
 				return preflight.Warn("update the manager the authority publishes with; until then it shows "+
 					"this machine's row as written by a newer manager and publishes it no document",

@@ -232,7 +232,7 @@ the field.
 | Schema | Needed for | Left out of an older row |
 | --- | --- | --- |
 | 7 | `fleet_interval`, `sync.intervals` | `sync.hint_interval` |
-| 8 | nothing | `backup.attestations` |
+| 8 | an `age_recipient` longer than 300 bytes, a hybrid key | `backup.attestations` |
 
 A machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
