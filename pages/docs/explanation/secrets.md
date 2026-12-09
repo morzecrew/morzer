@@ -148,7 +148,7 @@ so each is as strong as the classical keys it uses:
 
 - **The secret state, backups, support bundles and desired-state documents**
   are X25519 unless every recipient is hybrid, which only an installation
-  started with `init --suite hybrid` has. A copy recorded today could be
+  started with `init --suite hybrid`, or imported from one, has. A copy recorded today could be
   opened by a quantum computer later, and re-encrypting afterwards does not
   undo a copy already taken.
 - **A release and the channel index** need a minisign signature. An ML-DSA
