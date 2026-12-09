@@ -824,7 +824,9 @@ type journalCache struct {
 // added since. The journal is appended to and nothing else, but `remove` moves
 // it aside, and an operation after that starts another. A file written anew
 // where it was, as nothing in the manager does, is told apart by its first
-// bytes and the last line read, which name operations.
+// bytes and the last line read, which name operations. A line between them
+// changed in place, the size kept, is not: the manager never writes the
+// journal so, and `sed -i` writes a new file in its place, which is another.
 func (c *journalCache) continues(f *os.File, info os.FileInfo) bool {
 	if c.file == nil || !os.SameFile(c.file, info) || info.Size() < c.off {
 		return false
