@@ -356,7 +356,7 @@ func generateRecoveryKey(ctx context.Context, app *App, opts ops.InitOptions) (o
 		Title: "keep this",
 		Body: []string{
 			fmt.Sprintf("Recovery key written to %s (0400).", path),
-			"Public key: " + public,
+			"Public key: " + domain.DisplayKey(public),
 			"Move the private half off this machine. A recovery key stored on " +
 				"the machine it is meant to recover protects nothing.",
 		},
