@@ -1,0 +1,414 @@
+//go:build launchd && darwin
+
+// Package launchd_test runs the launchd runtime against real LaunchDaemons, as
+// root, on a Mac (RFC 0074 §6, row 83): the runtime contract battery, less the
+// parts launchd lacks by decision, and §6's launchd cases. `just test-launchd`
+// builds it and runs it with sudo; CI runs that on macos-latest.
+//
+// The program every service runs is this test binary: TestMain reads a role
+// from the environment the services file sets, before any test runs
+// (logs/rfc-0074.md, #660).
+package launchd_test
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/health"
+	"github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
+	"github.com/morzecrew/morzer/internal/domain"
+	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/contract"
+)
+
+// The environment a service's role is read from.
+const (
+	roleVar = "MZC_ROLE"
+	portVar = "MZC_PORT"
+	exitVar = "MZC_EXIT"
+)
+
+// TestMain is the services' program when launchd runs this binary in a role,
+// and the tests otherwise.
+func TestMain(m *testing.M) {
+	switch os.Getenv(roleVar) {
+	case "serve":
+		serve()
+	case "task":
+		fmt.Println("ran")
+		code, _ := strconv.Atoi(os.Getenv(exitVar))
+		os.Exit(code)
+	}
+	code := m.Run()
+	if release != "" {
+		_ = os.RemoveAll(release)
+	}
+	os.Exit(code)
+}
+
+// serve prints the value it was given, then listens on its port, which its
+// health check reads, until launchd stops it.
+func serve() {
+	fmt.Printf("started value=%s\n", os.Getenv("VALUE"))
+	l, err := net.Listen("tcp", "127.0.0.1:"+os.Getenv(portVar))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
+	<-stop
+	os.Exit(0)
+}
+
+var (
+	releaseOnce sync.Once
+	release     string
+	releaseErr  error
+)
+
+// releaseRoot is a release's root holding this binary as bin/lane, made once.
+func releaseRoot(t *testing.T) string {
+	t.Helper()
+	releaseOnce.Do(func() {
+		self, err := os.Executable()
+		if err != nil {
+			releaseErr = err
+			return
+		}
+		data, err := os.ReadFile(self) //nolint:gosec // this test's own binary
+		if err != nil {
+			releaseErr = err
+			return
+		}
+		if release, releaseErr = os.MkdirTemp("/var/tmp", "mzc-release-"); releaseErr != nil {
+			return
+		}
+		if releaseErr = os.MkdirAll(filepath.Join(release, "bin"), 0o755); releaseErr != nil {
+			return
+		}
+		releaseErr = os.WriteFile(filepath.Join(release, "bin", "lane"), data, 0o755) //nolint:gosec // a program
+	})
+	require.NoError(t, releaseErr)
+	return release
+}
+
+// lane is one installation of the fixture: `app`, run as a user the adapter
+// creates; `worker`, after it, as `daemon`, which the host already has; and
+// `migrate`, a task that exits 3.
+type lane struct {
+	product, user string
+	paths         domain.Paths
+	rt            *launchd.Runtime
+	cfg           ports.RuntimeConfig
+}
+
+// newLane makes an installation of its own: its name, its root under
+// /var/tmp, which root owns and nobody else can replace, and its cleanup
+// through the adapter (logs/rfc-0074.md, #660).
+func newLane(t *testing.T) *lane {
+	t.Helper()
+	require.Zero(t, os.Geteuid(), "the launchd lane runs as root: `just test-launchd`")
+	suffix := make([]byte, 4)
+	_, err := rand.Read(suffix)
+	require.NoError(t, err)
+	l := &lane{product: "mzc" + hex.EncodeToString(suffix)}
+	l.user = "_" + l.product
+
+	root, err := os.MkdirTemp("/var/tmp", l.product+"-")
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(root, 0o755)) //nolint:gosec // every service user walks through it to its program
+	l.paths = domain.PathsUnder(root, l.product)
+
+	files := t.TempDir()
+	services := filepath.Join(files, "services.yaml")
+	fixture := strings.NewReplacer(
+		"USER", l.user, "ROLE", roleVar, "PORT", portVar, "EXIT", exitVar,
+		"APP_AT", strconv.Itoa(freePort(t)), "WORKER_AT", strconv.Itoa(freePort(t)),
+	).Replace(`services:
+  app:
+    program: {release: bin/lane}
+    user: USER
+    environment: {ROLE: serve, PORT: "APP_AT"}
+    health:
+      - {name: port, type: tcp, address: "127.0.0.1:APP_AT"}
+  worker:
+    program: {release: bin/lane}
+    user: daemon
+    depends_on: [app]
+    environment: {ROLE: serve, PORT: "WORKER_AT", VALUE: "${LANE_VALUE:-unset}"}
+    health:
+      - {name: port, type: tcp, address: "127.0.0.1:WORKER_AT"}
+  migrate:
+    program: {release: bin/lane}
+    user: daemon
+    oneshot: true
+    environment: {ROLE: task, EXIT: "3"}
+`)
+	require.NoError(t, os.WriteFile(services, []byte(fixture), 0o644)) //nolint:gosec // a release file
+
+	runner := infraexec.New()
+	l.rt = launchd.New(launchd.WithHost(runner, l.paths, health.NewWaiter(
+		health.NewHTTP(), health.NewTCP(), health.NewCommand(runner, nil))))
+	l.cfg = ports.RuntimeConfig{
+		Product: l.product, Files: []string{services}, WorkingDir: releaseRoot(t),
+		Env: map[string]string{},
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		if err := l.rt.Down(ctx, l.cfg, ports.DownOptions{}); err != nil {
+			t.Logf("cleanup: down: %v", err)
+		}
+		if err := l.rt.ReleaseHost(ctx, l.product); err != nil {
+			t.Logf("cleanup: releasing the host: %v", err)
+		}
+		_ = os.RemoveAll(root)
+	})
+	return l
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = l.Close() }()
+	addr, ok := l.Addr().(*net.TCPAddr)
+	require.True(t, ok)
+	return addr.Port
+}
+
+func (l *lane) label(service string) string { return launchd.Label(l.product, service) }
+
+// state is service's state as Status reports it.
+func (l *lane) state(t *testing.T, service string) ports.ServiceState {
+	t.Helper()
+	states, err := l.rt.Status(context.Background(), l.cfg)
+	require.NoError(t, err)
+	for _, s := range states {
+		if s.Name == service {
+			return s
+		}
+	}
+	return ports.ServiceState{}
+}
+
+// pid is service's process, or 0 when it has none.
+func (l *lane) pid(t *testing.T, service string) int {
+	t.Helper()
+	_, after, ok := strings.Cut(l.state(t, service).Status, "pid ")
+	if !ok {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(after))
+	return n
+}
+
+func (l *lane) up(t *testing.T) {
+	t.Helper()
+	require.NoError(t, l.rt.Up(context.Background(), l.cfg, ports.UpOptions{Wait: true, WaitTimeout: 2 * time.Minute}))
+	require.NotZero(t, l.pid(t, "app"), "app is not running after Up")
+	require.NotZero(t, l.pid(t, "worker"), "worker is not running after Up")
+}
+
+func launchctl(args ...string) (string, error) {
+	out, err := infraexec.New().Run(context.Background(), infraexec.Command{
+		Argv: append([]string{"/bin/launchctl"}, args...), Timeout: 30 * time.Second, CaptureOutput: true,
+	})
+	return out.Stdout + out.Stderr, err
+}
+
+// The battery, less what launchd lacks by decision, each part reported as
+// skipped with it (logs/rfc-0074.md, #660).
+func TestLaunchdRuntimeContract(t *testing.T) {
+	contract.RunRuntimeSuite(t, func(t *testing.T) (ports.Runtime, ports.RuntimeConfig) {
+		l := newLane(t)
+		return l.rt, l.cfg
+	},
+		contract.Declined{Part: contract.PartOneShotImages,
+			Reason: "a native service runs a program, not an image, and RFC 0074 decision 8 adds no port for it"},
+		contract.Declined{Part: contract.PartVolumes,
+			Reason: "a native runtime takes only releases that keep no data (RFC 0074 decision 5)"},
+		contract.Declined{Part: contract.PartLogInstants,
+			Reason: "launchd writes a service's output with no times (RFC 0074 decision 24)"},
+	)
+}
+
+// A `kill -9` is restarted by launchd, and the other service keeps its pid.
+func TestLaunchdRestartsACrashedServiceAlone(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	app, worker := l.pid(t, "app"), l.pid(t, "worker")
+
+	require.NoError(t, syscall.Kill(app, syscall.SIGKILL))
+	require.Eventually(t, func() bool {
+		now := l.pid(t, "app")
+		return now != 0 && now != app
+	}, time.Minute, 500*time.Millisecond, "launchd did not start app again after a kill -9")
+	assert.Equal(t, worker, l.pid(t, "worker"), "worker was restarted with app")
+}
+
+// After Stop, a bootstrap of the plist, as at boot, does not start the
+// service, and Start does (decisions 20 and 28). Status says stopped, not
+// absent.
+func TestLaunchdStopSurvivesABootstrapAsAtBoot(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	ctx := context.Background()
+	plist := filepath.Join(launchd.DaemonDir, l.label("app")+".plist")
+	require.FileExists(t, plist, "app reads no secret and depends on nothing, so boot loads it")
+
+	require.NoError(t, l.rt.Stop(ctx, l.cfg, []string{"app"}, 30*time.Second))
+	assert.Equal(t, "stopped", l.state(t, "app").Status, "a stopped service read as absent")
+
+	out, err := launchctl("bootstrap", "system", plist)
+	t.Logf("bootstrap of a stopped service's plist: %v %s", err, out)
+	time.Sleep(3 * time.Second)
+	assert.Zero(t, l.pid(t, "app"), "a bootstrap, as at boot, started a stopped service")
+
+	require.NoError(t, l.rt.Start(ctx, l.cfg, []string{"app"}))
+	require.Eventually(t, func() bool { return l.pid(t, "app") != 0 }, time.Minute, 500*time.Millisecond,
+		"Start did not start the stopped service")
+}
+
+// An update that changes one service leaves the other running, on the same
+// pid (#529).
+func TestLaunchdUpdateRestartsOnlyWhatChanged(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	app, worker := l.pid(t, "app"), l.pid(t, "worker")
+
+	l.cfg.Env = map[string]string{"LANE_VALUE": "changed"}
+	l.up(t)
+	assert.Equal(t, app, l.pid(t, "app"), "app was restarted, and nothing of it changed")
+	assert.NotEqual(t, worker, l.pid(t, "worker"), "worker's value changed and it was not restarted")
+	assert.Contains(t, l.log(t, "worker"), "started value=changed")
+}
+
+// Start loads the plist on disk without rendering it again, so a value changed
+// since Up is not what comes back (decision 20; the start-keeps-values
+// battery reads it through Exec, which launchd has not).
+func TestLaunchdStartKeepsTheValuesAServiceWasCreatedWith(t *testing.T) {
+	l := newLane(t)
+	ctx := context.Background()
+	l.cfg.Env = map[string]string{"LANE_VALUE": "before"}
+	l.up(t)
+
+	changed := l.cfg
+	changed.Env = map[string]string{"LANE_VALUE": "after"}
+	require.NoError(t, l.rt.Stop(ctx, changed, nil, 30*time.Second))
+	require.NoError(t, l.rt.Start(ctx, changed, nil))
+	require.Eventually(t, func() bool {
+		return strings.Count(l.log(t, "worker"), "started value=before") == 2
+	}, time.Minute, 500*time.Millisecond, "worker did not start again: %s", l.log(t, "worker"))
+	assert.NotContains(t, l.log(t, "worker"), "value=after", "Start applied a value the service was not created with")
+}
+
+// log is what service wrote, through the port.
+func (l *lane) log(t *testing.T, service string) string {
+	t.Helper()
+	r, err := l.rt.Logs(context.Background(), l.cfg, ports.LogOptions{Services: []string{service}})
+	require.NoError(t, err)
+	defer func() { _ = r.Close() }()
+	body, err := io.ReadAll(r)
+	require.NoError(t, err)
+	return string(body)
+}
+
+// Logs refuses a request for instants with a reason, and answers without it
+// (decision 24).
+func TestLaunchdLogsRefuseInstantsAndAnswerWithout(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	_, err := l.rt.Logs(context.Background(), l.cfg, ports.LogOptions{Timestamps: true})
+	require.ErrorIs(t, err, domain.ErrUnsupported)
+	assert.Contains(t, err.Error(), "no instant")
+	assert.Contains(t, l.log(t, "app"), "started")
+}
+
+// A program directory another user can write is refused before a plist is
+// written (§5.3).
+func TestLaunchdRefusesAProgramDirectoryOthersCanWrite(t *testing.T) {
+	l := newLane(t)
+	require.NoError(t, os.MkdirAll(l.paths.OptDir, 0o755))
+	require.NoError(t, os.Chmod(l.paths.OptDir, 0o777)) //nolint:gosec // the condition under test
+
+	err := l.rt.Up(context.Background(), l.cfg, ports.UpOptions{Wait: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "writable by every user")
+	for _, service := range []string{"app", "worker"} {
+		assert.NoFileExists(t, filepath.Join(launchd.DaemonDir, l.label(service)+".plist"))
+		left, _ := filepath.Glob(filepath.Join(l.paths.VarDir, "launchd", l.label(service)+"*"))
+		assert.Empty(t, left, "a plist was written for %s", service)
+	}
+}
+
+// A missing user and group are created; removing the installation leaves no
+// plist, record, created identity or disabled override behind, and never
+// removes an identity the host had (decision 19). Its logs are under the
+// installation's own directory, which `installation remove` deletes.
+func TestLaunchdRemoveLeavesNothingOnTheHost(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	ctx := context.Background()
+	_, err := dscl("-read", "/Users/"+l.user)
+	require.NoError(t, err, "the adapter did not create app's user")
+	_, err = dscl("-read", "/Groups/"+l.user)
+	require.NoError(t, err, "the adapter did not create app's group")
+	logs, err := filepath.Glob(filepath.Join(l.paths.VarDir, "logs", "*"))
+	require.NoError(t, err)
+	require.NotEmpty(t, logs, "the services wrote no log under the installation's own directory")
+
+	require.NoError(t, l.rt.Down(ctx, l.cfg, ports.DownOptions{}))
+	require.NoError(t, l.rt.ReleaseHost(ctx, l.product))
+
+	for _, service := range []string{"app", "worker", "migrate"} {
+		assert.NoFileExists(t, filepath.Join(launchd.DaemonDir, l.label(service)+".plist"))
+		out, _ := launchctl("print", "system/"+l.label(service))
+		assert.NotContains(t, out, "state =", "launchd still has %s", service)
+	}
+	left, err := filepath.Glob(filepath.Join(l.paths.VarDir, "launchd", "*"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "Down left plists or records behind")
+	disabled, err := launchctl("print-disabled", "system")
+	require.NoError(t, err)
+	assert.NotContains(t, disabled, l.product, "a disabled override outlived the installation")
+	_, err = dscl("-read", "/Users/"+l.user)
+	assert.Error(t, err, "the created user outlived the installation")
+	_, err = dscl("-read", "/Groups/"+l.user)
+	assert.Error(t, err, "the created group outlived the installation")
+	_, err = dscl("-read", "/Users/daemon")
+	assert.NoError(t, err, "removing the installation removed a user the host had")
+}
+
+func dscl(args ...string) (string, error) {
+	out, err := infraexec.New().Run(context.Background(), infraexec.Command{
+		Argv: append([]string{"/usr/bin/dscl", "."}, args...), Timeout: 30 * time.Second, CaptureOutput: true,
+	})
+	return out.Stdout, err
+}

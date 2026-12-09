@@ -113,6 +113,13 @@ test-docker *args:
 test-podman *args:
     go test -tags podman -p 1 -timeout 25m {{args}} ./test/suite/
 
+# Run the launchd runtime against this Mac's real LaunchDaemons, as root (RFC
+# 0074 row 83). Built as you, so the build cache stays yours, and run with sudo:
+# it creates and deletes users, groups and daemons of installations of its own.
+test-launchd *args:
+    go test -c -tags launchd -o "${TMPDIR:-/tmp}/morzer-launchd.test" ./test/launchd/
+    sudo "${TMPDIR:-/tmp}/morzer-launchd.test" -test.v -test.timeout 20m {{args}}
+
 # Same, with coverage, for the union.
 test-docker-cover:
     go test -tags docker -p 1 -timeout 25m -coverpkg=./internal/... \
