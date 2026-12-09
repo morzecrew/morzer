@@ -622,6 +622,15 @@
           ],
           "type": "string"
         },
+        "refresh_every": {
+          "description": "A duration, e.g. 30s or 10m.",
+          "examples": [
+            "30s",
+            "10m"
+          ],
+          "pattern": "^\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h)(?:\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h))*$",
+          "type": "string"
+        },
         "task": {
           "type": "string"
         }

@@ -874,6 +874,11 @@ const DesiredStateMinManagerVersion = "0.16.0"
 // `published.refresh`, which an older one refuses as an unknown field (#353).
 const FactsRefreshMinManagerVersion = "0.17.0"
 
+// FactsRefreshEveryMinManagerVersion is the manager release that reads
+// `published.refresh_every`, which an older one refuses as an unknown field
+// (#647).
+const FactsRefreshEveryMinManagerVersion = "0.24.0"
+
 // Platform is an operating system a release can be made for, by the name Go
 // gives it, which is what a manager compares it with.
 type Platform string
@@ -994,6 +999,13 @@ type PublishedSpec struct {
 	// written empty is still one an older manager refuses, and needs the
 	// floor.
 	Refresh *FactsRefresh `yaml:"refresh" json:"refresh,omitempty"`
+
+	// RefreshEvery bounds the runs `refresh: publish` asks for: a publish
+	// runs the task only once the facts the machine keeps are older than
+	// this, and every row between carries the ones it has. Absent, every
+	// publish runs it (#647). A pointer, so a field written zero is still
+	// one an older manager refuses, and needs the floor.
+	RefreshEvery *Duration `yaml:"refresh_every" json:"refresh_every,omitempty"`
 }
 
 // RefreshesBeforePublish reports whether the release asks for its facts before
@@ -1135,6 +1147,21 @@ func validatePublished(m *Manifest, v *validationErrors) {
 		if *refresh != FactsRefreshPublish {
 			v.add("published.refresh", "is %q; the one value is %q, or leave it out to run the task after operations only",
 				*refresh, FactsRefreshPublish)
+		}
+	}
+	if every := m.Published.RefreshEvery; every != nil {
+		if minimum := MustParseVersion(FactsRefreshEveryMinManagerVersion); m.Compatibility.MinManagerVersion.LessThan(minimum) {
+			v.add("compatibility.min_manager_version",
+				"must be at least %s, because the release declares published.refresh_every, which an older "+
+					"manager refuses as an unknown field", minimum)
+		}
+		switch {
+		case !m.Published.RefreshesBeforePublish():
+			v.add("published.refresh_every", "bounds the runs `refresh: publish` asks for, and the release does not "+
+				"ask for them; set refresh: publish, or leave refresh_every out")
+		case every.Duration() <= 0:
+			v.add("published.refresh_every", "is %s; it must be longer than zero, or left out to run the task "+
+				"before every publish", every)
 		}
 	}
 }

@@ -59,14 +59,32 @@ func (d *Deps) refreshFactsAfter(ctx context.Context, opts Options, rec domain.O
 }
 
 // refreshFactsBeforePublish runs the facts task before a `fleet publish`, for a
-// release that asks for it with `published.refresh: publish` (#353). Like a
-// run after an operation, it gives way to a held lock, and a failure leaves
+// release that asks for it with `published.refresh: publish` (#353), unless
+// the facts kept are younger than the `refresh_every` it declares (#647). Like
+// a run after an operation, it gives way to a held lock, and a failure leaves
 // the previous facts with the reason in facts_problem.
 func (d *Deps) refreshFactsBeforePublish(ctx context.Context) {
-	_, _, rel, err := d.taskRelease(ctx)
-	if err == nil && rel.Manifest.Published.RefreshesBeforePublish() {
+	inst, _, rel, err := d.taskRelease(ctx)
+	if err == nil && rel.Manifest.Published.RefreshesBeforePublish() &&
+		!d.factsYoungerThan(inst, rel.Manifest.Published.RefreshEvery) {
 		d.refreshFacts(ctx, true)
 	}
+}
+
+// factsYoungerThan reports whether a run printed the facts the machine keeps
+// less than every ago, facts it still offers. Ones a run since failed to
+// replace are not, so each publish tries again; nor are any on a clock set
+// back past when they were checked.
+func (d *Deps) factsYoungerThan(inst domain.Installation, every *domain.Duration) bool {
+	f := inst.Sync.Facts
+	if every == nil || f == nil || f.Problem != "" || f.Checked.IsZero() {
+		return false
+	}
+	if age := d.now().Sub(f.Checked.Time); age < 0 || age >= every.Duration() {
+		return false
+	}
+	_, _, ok := d.keptFacts(inst)
+	return ok
 }
 
 // factsBeforePublishTimeout bounds the facts task a publish runs first. The
@@ -189,12 +207,10 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 		// The same facts for the same recipient, kept whole and signed by
 		// the key that signs now: the pair says them already, and a new
 		// one would only move the row's digest.
+		// Checked all the same, which published.refresh_every counts from.
 		if kept, ok := d.keptPair(facts); problem == "" && ok && facts.Recipient == recipient &&
 			kept.Content == content && kept.Key == key {
-			if facts.Problem == "" {
-				return nil
-			}
-			facts.Problem = ""
+			facts.Problem, facts.Checked = "", now
 			fresh.Sync.Facts = &facts
 			return d.saveInstallation(ctx, fresh)
 		}
@@ -206,7 +222,7 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 			if err := atomicfs.WriteFile(d.Paths.FactsFile(digest), pair, 0o600); err != nil {
 				problem = "the facts could not be kept"
 			} else {
-				facts = domain.SyncFacts{Digest: digest, At: now, Recipient: recipient}
+				facts = domain.SyncFacts{Digest: digest, At: now, Checked: now, Recipient: recipient}
 			}
 		}
 		if problem != "" {

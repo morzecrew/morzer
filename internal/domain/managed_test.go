@@ -1,6 +1,8 @@
 package domain_test
 
 import (
+	"time"
+
 	"testing"
 
 	"github.com/goccy/go-yaml"
@@ -123,6 +125,19 @@ func TestPublishedNamesARunnableTask(t *testing.T) {
 	assert.NotContains(t, problem(refreshing), "published")
 	refreshing.Published.Refresh = &hourly
 	assert.Contains(t, problem(refreshing), `published.refresh: is "hourly"; the one value is "publish"`)
+
+	// published.refresh_every bounds refresh: publish, and only that, under
+	// a floor of its own (#647).
+	bounded := withTasks("entry")
+	hour, zero := domain.Duration(time.Hour), domain.Duration(0)
+	bounded.Published.Refresh, bounded.Published.RefreshEvery = &publish, &hour
+	assert.Contains(t, problem(bounded), "because the release declares published.refresh_every")
+	bounded.Compatibility.MinManagerVersion = domain.MustParseVersion(domain.FactsRefreshEveryMinManagerVersion)
+	assert.NotContains(t, problem(bounded), "published")
+	bounded.Published.RefreshEvery = &zero
+	assert.Contains(t, problem(bounded), "published.refresh_every: is 0s; it must be longer than zero")
+	bounded.Published.Refresh, bounded.Published.RefreshEvery = nil, &hour
+	assert.Contains(t, problem(bounded), "published.refresh_every: bounds the runs `refresh: publish` asks for")
 }
 
 // An empty refresh is still a declared one, which an older manager refuses
