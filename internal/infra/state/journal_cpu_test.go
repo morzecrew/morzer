@@ -29,15 +29,14 @@ func BenchmarkReadingALongJournal(b *testing.B) {
 	}
 	b.Run("first", func(b *testing.B) {
 		b.SetBytes(info.Size())
-		for range b.N {
+		for b.Loop() {
 			read(b, state.New(paths))
 		}
 	})
 	b.Run("again", func(b *testing.B) {
 		s := state.New(paths)
 		read(b, s)
-		b.ResetTimer()
-		for range b.N {
+		for b.Loop() {
 			read(b, s)
 		}
 	})
