@@ -7,10 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-09
+
+A Mac can run a release's native programs as launchd services, with no
+container. A new installation can start its secret state on hybrid
+post-quantum age keys, every reader of an age key takes one, and a set of
+recipients holds keys of one suite. ML-DSA signatures are read beside
+minisign's, and the manager carries a post-quantum root for its own releases;
+nothing writes or requires either yet. `doctor` says what protects each
+purpose. Templates and hooks can tell the platform, architecture and runtime
+they run on, and files and configuration entries can name their platforms. A
+publish can bound how often it refreshes facts, each backup target can keep a
+bounded number of attestations, and the journal is read once per command.
+
 Installation state moves to schema 29, so a 0.23 manager refuses a machine
-this release has run on, and the fleet row moves to schema 8, which a machine
-whose authority reads 7 does not write. Schema 8 also reads an `age_recipient`
-up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
+0.24.0 has run on, and the fleet row moves to schema 8, which a machine whose
+authority reads 7 does not write. Schema 8 also reads an `age_recipient` up to
+1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
+Operators may notice:
+
+- A hybrid installation leaves its machine key out of its fleet row, so it
+  takes no desired state until a later release writes the key whole.
+
+- A secret state whose recipients mix X25519 and hybrid keys, which only a
+  hand edit makes, is refused on every write until it holds one suite, and
+  `doctor`'s `crypto.secrets` warns of it.
+
+- `release verify` and the commands that bless a bundle refuse an undeclared
+  `<PRODUCT>_IMAGE_` or `<PRODUCT>_PARAM_` variable in a service another
+  `extends`, and in the values a static env file interpolates.
+
+- `sync.authority`, a roster entry and `support inspect --key` take a
+  minisign key only, and `release trust remove` keeps the last minisign key
+  while a signature is required.
+
+- A release reading `.Host`, `.Installation.Runtime` or the platform and
+  runtime variables, naming `platforms`, declaring `launchd`,
+  `published.refresh_every` or `age-hybrid-key` declares
+  `min_manager_version: "0.24.0"`. A release declaring 0.24.0 or later is
+  refused a runtime that runs on none of its platforms.
+
+- Backup and restore hooks are still told the backup's variables under an
+  installation's own name, which 0.23.0 deprecated.
+
+- Building from source needs Go 1.27 or newer.
 
 ### Added
 
@@ -24,8 +64,9 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   A run that fails records why, so the next publish runs it again; one
   interrupted, or giving way to another operation, records nothing, and the
   facts kept stand until the bound passes or an operation runs the task.
-  Absent, every publish runs the task, as before. A release declaring it needs a manager of at least
-  0.24.0 (#647).
+  Absent, every publish runs the task, as before. A release declaring it
+  needs a manager of at least 0.24.0 (#647).
+
 - **A bound on the attestations each backup target keeps.**
   `config set retention.attestations_remote=<n>` keeps this installation's
   newest `n` statements on each target, with the newest that succeeded and
@@ -151,6 +192,7 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   `release verify` also reads each payload's index, from the bundle or its
   registry, and refuses one that marks no native payload for a platform and
   architecture the release runs `launchd` on.
+
 - **A manager on a Mac runs the `launchd` runtime.** Each service is a
   LaunchDaemon running its program as the user it names, from a payload
   pulled or unpacked into the installation's store, or from a copy of a
@@ -232,9 +274,11 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   one core and takes 125 ms, and the second and third reads a `fleet publish`
   makes take 5 ms each rather than 516 again. Its time still grows with the
   operations the machine has run (#646).
+
 - A `tcp` health check whose `address` names no port, such as `localhost`, is
   refused when the manifest is loaded. Its connection could never be made, so
   the check failed on every attempt.
+
 - A release whose `configuration` declares one target twice, spelled the same
   way both times, is refused before anything is written, as two spellings of
   one file already were. The second template used to replace the first
@@ -2882,7 +2926,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.23.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/morzecrew/morzer/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/morzecrew/morzer/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/morzecrew/morzer/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/morzecrew/morzer/compare/v0.20.0...v0.21.0
