@@ -16,6 +16,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -32,6 +33,7 @@ func newInitCommand(app *App) *cobra.Command {
 		domains          []string
 		recoveryKey      string
 		noRecoveryKey    bool
+		suite            string
 		allowUnencrypted bool
 		installUnits     bool
 		backupSchedule   string
@@ -166,6 +168,12 @@ func newInitCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var keySuite agecrypt.Suite
+			if suite != "" {
+				if keySuite, err = ops.ParseSuite(suite); err != nil {
+					return err
+				}
+			}
 
 			opts := ops.InitOptions{
 				Options:              app.operationOptions(),
@@ -177,6 +185,7 @@ func newInitCommand(app *App) *cobra.Command {
 				Domains:              domains,
 				RecoveryRecipient:    recoveryKey,
 				NoRecoveryKey:        noRecoveryKey,
+				Suite:                keySuite,
 				AllowUnencryptedDisk: allowUnencrypted,
 				InstallUnits:         installUnits,
 				BackupSchedule:       backupSchedule,
@@ -290,6 +299,8 @@ func newInitCommand(app *App) *cobra.Command {
 	f.StringVar(&recoveryKey, "recovery-recipient", "", "offline age public key that can decrypt the secret state")
 	f.BoolVar(&noRecoveryKey, "no-recovery-recipient", false,
 		"proceed without an offline recovery key (losing this machine then loses its secrets)")
+	f.StringVar(&suite, "suite", "",
+		"the machine key's suite: x25519, or hybrid to start on post-quantum keys; default x25519")
 	f.BoolVar(&allowUnencrypted, "allow-unencrypted-disk", false,
 		"on a Mac, go on with FileVault off, recording secrets.allow_unencrypted_disk: "+
 			"anyone with the disk can then read every secret")

@@ -9,6 +9,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -172,11 +173,11 @@ func TestEnsureIdentityIsIdempotent(t *testing.T) {
 	s := store(t, path)
 	ctx := context.Background()
 
-	first, err := s.EnsureIdentity(ctx)
+	first, err := s.EnsureIdentity(ctx, string(agecrypt.SuiteX25519))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.EnsureIdentity(ctx)
+	second, err := s.EnsureIdentity(ctx, string(agecrypt.SuiteX25519))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +207,7 @@ func TestEnsureIdentityRefusesToReplaceOneItCannotParse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = store(t, path).EnsureIdentity(context.Background())
+	_, err = store(t, path).EnsureIdentity(context.Background(), string(agecrypt.SuiteX25519))
 	if err == nil {
 		t.Fatal("a damaged identity was silently replaced, which destroys the " +
 			"only key that could read the secret state")

@@ -104,9 +104,21 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
 
 - **Hybrid post-quantum age keys are read wherever an age key is.** A
   recipient, a fleet row's `age_recipient` and the machine identity may be
-  age's `age1pq1…` key as well as an X25519 `age1…`. This release mints none:
-  `init` still makes X25519, and the row leaves a hybrid machine key out rather
-  than cut it.
+  age's `age1pq1…` key as well as an X25519 `age1…`. The row leaves a hybrid
+  machine key out rather than cut it, so a hybrid installation takes no desired
+  state yet.
+
+- **A new installation can start on hybrid post-quantum keys.** `init --suite
+  hybrid` mints a hybrid machine key and takes a hybrid recovery key, which
+  `secret recipients generate-recovery-key --suite hybrid` makes; `--json`
+  names a key's `suite`. X25519 stays the default, and a recovery key of the
+  other kind than the machine's is refused, as before, never taken as a choice
+  of kind. A hybrid `init` is refused, exit 9, before anything is created, on
+  a host whose sops does not round-trip a hybrid key.
+
+- **The `age-hybrid-key` secret generator**, a hybrid age identity for a
+  product that does its own encryption. `age-key` stays X25519. A secret
+  schema using it needs `compatibility.min_manager_version` 0.24.0.
 
 - **A set of age recipients holds keys of one suite.** sops encrypts to both,
   and then the X25519 keys alone open the file, so each write of the secret
@@ -164,10 +176,11 @@ up to 1,959 bytes, a hybrid post-quantum key's length, where 7 cut it at 300.
   ML-DSA, which verifies post-quantum release signatures.
 
 - `installation import` judges the keys an export names, in its recipient list
-  and its secret state's header, before it creates anything. A hybrid export
-  is refused as incompatible, exit 9, which a later release imports; a mixed
-  one, and an X25519 export onto a machine whose identity is hybrid, are
-  refused too.
+  and its secret state's header, before it creates anything. It mints the new
+  machine key in their kind, so a hybrid export or backup imports onto a
+  hybrid key, once the host's sops is checked to round-trip one, or is refused,
+  exit 9. A mixed one, and an export onto a machine whose identity is of the
+  other kind, are refused.
 
 - `secret recipients list` shows a hybrid key by its first 12 and last 6
   characters; `--json` carries it whole, as do messages that print a key for

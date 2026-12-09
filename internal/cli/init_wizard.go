@@ -333,7 +333,19 @@ func generateRecoveryKey(ctx context.Context, app *App, opts ops.InitOptions) (o
 	if err := ops.RefuseInitOnUnencryptedDisk(ctx, app.Deps, app.stateFor(opts.Product), opts); err != nil {
 		return opts, err
 	}
-	public, err := sopsage.GenerateIdentity(path)
+	// And the machine key's suite, which the recovery key is written in,
+	// and sops for a hybrid one: refusals init would make after this key
+	// is written (RFC 0077 log, E4 and E5).
+	identityFile := app.pathsFor(opts.Product).AgeIdentityFile()
+	identity, _ := sopsage.PublicKeyFromIdentityFile(identityFile)
+	suite, _, err := ops.InitMachineSuite(identity, identityFile, opts.Suite)
+	if err != nil {
+		return opts, err
+	}
+	if err := ops.CheckSOPSForSuite(ctx, app.Deps, suite); err != nil {
+		return opts, err
+	}
+	public, err := sopsage.GenerateSuiteIdentity(path, suite)
 	if err != nil {
 		return opts, err
 	}
@@ -346,7 +358,7 @@ func generateRecoveryKey(ctx context.Context, app *App, opts ops.InitOptions) (o
 		Title: "keep this",
 		Body: []string{
 			fmt.Sprintf("Recovery key written to %s (0400).", path),
-			"Public key: " + public,
+			"Public key: " + domain.DisplayKey(public),
 			"Move the private half off this machine. A recovery key stored on " +
 				"the machine it is meant to recover protects nothing.",
 		},
@@ -447,6 +459,9 @@ func EquivalentCommand(opts ops.InitOptions) string {
 	add("recovery-recipient", opts.RecoveryRecipient)
 	if opts.NoRecoveryKey {
 		args = append(args, "--no-recovery-recipient")
+	}
+	if opts.Suite != "" {
+		add("suite", ops.SuiteFlag(opts.Suite))
 	}
 	add("backup-schedule", opts.BackupSchedule)
 	for _, k := range opts.SigningKeys {

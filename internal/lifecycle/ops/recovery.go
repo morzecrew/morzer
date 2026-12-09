@@ -465,18 +465,14 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		return Result{}, err
 	}
 
-	exists, err := d.State.InstallationExists(ctx)
+	suite, err := d.checkImportTarget(ctx, store, export, opts.Force)
 	if err != nil {
 		return Result{}, err
 	}
-	if exists && !opts.Force {
-		return Result{}, domain.InstallationError(domain.ErrAlreadyInstalled,
-			"an installation already exists at %s", d.Paths.EtcDir).
-			WithHint("importing would replace its identity and secret state; " +
-				"pass --force if that is what you mean")
-	}
-
-	if err := checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile()); err != nil {
+	// A hybrid export's machine key is hybrid, and adoption is the first
+	// sops run, after the record, the ciphertext and the key exist (RFC 0077
+	// decision 21).
+	if err := CheckSOPSForSuite(ctx, d, suite); err != nil {
 		return Result{}, err
 	}
 
@@ -515,12 +511,17 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		ID:          opID,
 		Type:        domain.OpTypeImport,
 		Description: "import installation " + export.Installation.ID,
-		Steps:       importSteps(d, export, opts, recoveryStore),
+		Steps:       importSteps(d, export, opts, recoveryStore, suite),
 		Flags:       importFlags(opts),
 	}
 
 	var result engine.Result
 	runErr := d.withLock(ctx, opID, domain.OpTypeImport, opts.Options, func(ctx context.Context) error {
+		// Asked again once the lock is held: a command this one waited
+		// behind can have made an installation or an identity.
+		if _, err := d.checkImportTarget(ctx, store, export, opts.Force); err != nil {
+			return err
+		}
 		var err error
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, export.Installation.ID, nil))
 		return err
@@ -613,21 +614,40 @@ func importSummary(e domain.InstallationExport, recoveryKey, machineKey string) 
 	return out
 }
 
-// checkImportSuites judges the suites of an export before anything is created
-// (RFC 0077 rows 16 and 17).
+// checkImportTarget refuses a target the import would clobber or mix, and
+// answers the suite create-identity mints in: an installation there without
+// --force, or an identity checkImportSuites refuses.
+func (d *Deps) checkImportTarget(
+	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, force bool,
+) (agecrypt.Suite, error) {
+	exists, err := d.State.InstallationExists(ctx)
+	if err != nil {
+		return "", err
+	}
+	if exists && !force {
+		return "", domain.InstallationError(domain.ErrAlreadyInstalled,
+			"an installation already exists at %s", d.Paths.EtcDir).
+			WithHint("importing would replace its identity and secret state; " +
+				"pass --force if that is what you mean")
+	}
+	return checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile())
+}
+
+// checkImportSuites judges the suites of an export before anything is created,
+// and answers the one create-identity mints the machine key in (RFC 0077 rows
+// 16 and 17).
 //
 // On the union of the export's two lists: the recipients adoption keeps, and
 // the keys its SOPS header names, which restore writes first (log, E13). A
-// mixed union is refused, a hybrid one is a hybrid installation this release
-// reads and does not import, and a classical one over a machine identity of
-// the other suite would leave adoption writing a mixed set: create-identity
-// keeps the identity it finds.
+// mixed union is refused, and so is one over a machine identity of the other
+// suite, which would leave adoption writing a mixed set: create-identity keeps
+// the identity it finds.
 func checkImportSuites(
 	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, identityPath string,
-) error {
+) (agecrypt.Suite, error) {
 	keys, err := store.StateRecipients([]byte(export.Secrets.State))
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, r := range export.Secrets.Recipients {
 		keys = append(keys, r.PublicKey)
@@ -635,31 +655,30 @@ func checkImportSuites(
 	suite, err := agecrypt.ValidateSet(agecrypt.Unique(keys))
 	if err != nil {
 		if errors.Is(err, agecrypt.ErrMixedSuites) {
-			return domain.AsError(err).WithHint("the installation it came from holds a set of recipients " +
+			return "", domain.AsError(err).WithHint("the installation it came from holds a set of recipients " +
 				"of two suites, which no release imports; make its recipients one suite there and export again")
 		}
-		return err
-	}
-	if suite == agecrypt.SuiteHybrid {
-		// No version named: none imports it yet (log, E5).
-		return domain.IncompatibleError(nil,
-			"this export's secret state is encrypted to hybrid post-quantum age keys, "+
-				"which this release reads but does not import").
-			WithHint("a newer release of the manager imports a hybrid installation")
+		return "", err
 	}
 	machine, err := store.IdentityPublicKey(ctx)
-	if err != nil {
+	if errors.Is(err, domain.ErrNotFound) {
 		// No identity yet, which create-identity mints in the export's
-		// suite; one it cannot read, it refuses to replace.
-		return nil
+		// suite.
+		return suite, nil
+	}
+	if err != nil {
+		// One it cannot read, create-identity passes over, since the file
+		// exists, and adoption fails on after the writes (log, P2 review).
+		return "", domain.AsError(err).WithHint("an import keeps the identity it finds, and needs to read it; "+
+			"restore it, or move the identity at %s aside to import onto a new one", identityPath)
 	}
 	if _, own, err := agecrypt.ParseRecipient(machine); err == nil && own != suite {
-		return domain.SecretsError(nil,
+		return "", domain.SecretsError(nil,
 			"this machine's age identity is %s and this export's keys are %s", own, suite).
 			WithHint("an import keeps the identity it finds, and one set of recipients holds keys of one "+
 				"suite; move the identity at %s aside to import onto a new one", identityPath)
 	}
-	return nil
+	return suite, nil
 }
 
 // checkRecoveryKey refuses an identity the export was not encrypted for.
@@ -715,6 +734,7 @@ func importSteps(
 	export domain.InstallationExport,
 	opts ImportOptions,
 	recoveryStore ports.SecretStore,
+	suite agecrypt.Suite,
 ) []engine.Step {
 	steps := []engine.Step{
 		stepCreateDirectories(d),
@@ -726,7 +746,9 @@ func importSteps(
 		stepCreateSigningKey(d),
 		stepWriteImportedInstallation(d, export),
 		stepRestoreSecretState(d, export),
-		stepCreateIdentity(d),
+		// In the suite of the export's set, so the set adopted is one
+		// suite (RFC 0077 decision 17).
+		stepCreateIdentity(d, suite),
 		stepAdoptSecretState(d, export, opts, recoveryStore),
 	}
 	if opts.InstallUnits {

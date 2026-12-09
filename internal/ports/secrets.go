@@ -88,9 +88,12 @@ type SecretStore interface {
 
 	// EnsureIdentity creates this machine's key if it does not exist and
 	// returns its public half. Idempotent: an existing identity is returned
-	// untouched, because regenerating one would make every existing
-	// encrypted value unreadable.
-	EnsureIdentity(ctx context.Context) (string, error)
+	// untouched, whatever its suite, because regenerating one would make
+	// every existing encrypted value unreadable.
+	//
+	// suite is the suite a new key is minted in, by agecrypt's name for it:
+	// the domain names no age type (RFC 0077 decision 10, log E3).
+	EnsureIdentity(ctx context.Context, suite string) (string, error)
 
 	// IdentityPublicKey returns the machine's public key without creating
 	// one. It reports an error when no identity exists, which is what

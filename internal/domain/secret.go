@@ -131,6 +131,10 @@ const (
 	// GeneratorAgeKey is an age identity, for products that do their own
 	// envelope encryption.
 	GeneratorAgeKey GeneratorKind = "age-key"
+	// GeneratorAgeHybridKey is a hybrid post-quantum age identity. age-key
+	// keeps meaning X25519: an application reads the value, and changing
+	// what it gets is not this manager's call (RFC 0077 decision 9).
+	GeneratorAgeHybridKey GeneratorKind = "age-hybrid-key"
 	// GeneratorUUID is a random v4 UUID.
 	GeneratorUUID GeneratorKind = "uuid"
 )
@@ -167,6 +171,12 @@ type SecretDeclaration struct {
 // an environment variable. A schema using `env` needs its manifest to declare
 // at least this, as `owner` does (RFC 0064 decision 7).
 const SecretEnvMinManagerVersion = "0.20.0"
+
+// AgeHybridKeyMinManagerVersion is the manager release that generates
+// `age-hybrid-key`. A schema using it needs its manifest to declare at least
+// this, so an older manager refuses the bundle as too old rather than the
+// generator as unknown (RFC 0077 decision 9, log E6).
+const AgeHybridKeyMinManagerVersion = "0.24.0"
 
 // envVariable is what a POSIX shell, Compose and Podman all take as a name.
 var envVariable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -371,6 +381,14 @@ func (s SecretSchema) DeclaresOwner() bool {
 	return slices.ContainsFunc(s.Secrets, func(d SecretDeclaration) bool { return d.Owner.Set })
 }
 
+// DeclaresHybridKey reports whether any secret is generated as a hybrid age
+// key, which puts the schema under AgeHybridKeyMinManagerVersion.
+func (s SecretSchema) DeclaresHybridKey() bool {
+	return slices.ContainsFunc(s.Secrets, func(d SecretDeclaration) bool {
+		return d.Generator.Kind == GeneratorAgeHybridKey
+	})
+}
+
 // DeclaresEnv reports whether any secret is delivered as an environment
 // variable, which is what puts the schema under SecretEnvMinManagerVersion.
 func (s SecretSchema) DeclaresEnv() bool {
@@ -459,7 +477,8 @@ func (s SecretSchema) Validate() error {
 		}
 
 		switch d.Generator.Kind {
-		case GeneratorNone, GeneratorPassword, GeneratorHex, GeneratorBase64, GeneratorAgeKey, GeneratorUUID:
+		case GeneratorNone, GeneratorPassword, GeneratorHex, GeneratorBase64, GeneratorAgeKey,
+			GeneratorAgeHybridKey, GeneratorUUID:
 		default:
 			v.add(field+".generator.kind", "unknown generator %q", d.Generator.Kind)
 		}

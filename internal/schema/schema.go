@@ -662,7 +662,7 @@ func stringSchema(t reflect.Type) map[string]any {
 		out["enum"] = []string{
 			string(domain.GeneratorPassword), string(domain.GeneratorHex),
 			string(domain.GeneratorBase64), string(domain.GeneratorAgeKey),
-			string(domain.GeneratorUUID),
+			string(domain.GeneratorAgeHybridKey), string(domain.GeneratorUUID),
 		}
 	}
 	return out

@@ -86,7 +86,7 @@ func TestSecretStoreContract_SOPSAge(t *testing.T) {
 }
 
 // TestSecretStoreContract_SOPSAgeHybrid is the same suite on a hybrid machine
-// identity, placed by hand as RFC 0077 P1 reads one (P2 makes init mint it).
+// identity, written as init and import mint one (RFC 0077 §5.4).
 func TestSecretStoreContract_SOPSAgeHybrid(t *testing.T) {
 	if _, err := exec.LookPath("sops"); err != nil {
 		t.Skip("sops is not installed; skipping the real SecretStore contract suite")
@@ -95,7 +95,8 @@ func TestSecretStoreContract_SOPSAgeHybrid(t *testing.T) {
 	contract.RunSecretStoreSuite(t, agecrypt.SuiteHybrid, func(t *testing.T) ports.SecretStore {
 		dir := t.TempDir()
 		identity := filepath.Join(dir, "age", "identity")
-		placeHybridIdentity(t, identity)
+		_, err := sopsage.GenerateSuiteIdentity(identity, agecrypt.SuiteHybrid)
+		require.NoError(t, err)
 
 		locker := lock.New(filepath.Join(dir, "locks")).WithPollInterval(10 * time.Millisecond)
 		return sopsage.New(infraexec.New(), filepath.Join(dir, "secrets.sops.yaml"), identity,

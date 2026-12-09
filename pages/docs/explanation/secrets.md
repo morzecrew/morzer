@@ -101,11 +101,17 @@ refuses a set that mixes them, before it does any work, and names two keys that
 disagree. There is no path across one key at a time: `secret recipients add
 age1pq1…` on an X25519 installation is refused.
 
-This release reads hybrid keys; it does not make them. `init` mints an X25519
-machine key and takes a recovery recipient of the same kind, and `installation
-import` refuses a hybrid export as incompatible, which a later release imports.
-`doctor` checks that the host's sops round-trips a hybrid key, and warns when
-sops is older than 3.13.3, the version hybrid keys are tested with.
+A new installation starts on hybrid keys with `init --suite hybrid`: the
+machine key is hybrid, and so must the recovery key be, which `secret
+recipients generate-recovery-key --suite hybrid` makes. Without the flag `init`
+mints an X25519 key, as before. An existing installation is not moved from one
+kind to the other, and a hybrid one takes no desired state yet, since its fleet
+row carries no `age_recipient` until a later release. `installation import`
+mints the new machine key in the kind of the export's keys, so a hybrid
+installation restores onto a hybrid key. `doctor` checks that the host's sops
+round-trips a hybrid key, and warns when sops is older than 3.13.3, the version
+hybrid keys are tested with; a hybrid `init` or import is refused where it does
+not.
 
 ## Where plaintext exists, and for how long
 
@@ -141,9 +147,10 @@ A quantum computer, for now. No purpose can yet be held to post-quantum keys,
 so each is as strong as the classical keys it uses:
 
 - **The secret state, backups, support bundles and desired-state documents**
-  are X25519 unless every recipient is hybrid, and no release makes a hybrid
-  key yet. A copy recorded today could be opened by a quantum computer later,
-  and re-encrypting afterwards does not undo a copy already taken.
+  are X25519 unless every recipient is hybrid, which only an installation
+  started with `init --suite hybrid`, or imported from one, has. A copy recorded today could be
+  opened by a quantum computer later, and re-encrypting afterwards does not
+  undo a copy already taken.
 - **A release and the channel index** need a minisign signature. An ML-DSA
   signature beside it is checked when the installation trusts a key of its
   suite, but none is required.

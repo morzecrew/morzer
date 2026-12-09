@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -217,6 +219,45 @@ func TestTheWizardGeneratesARecoveryKey(t *testing.T) {
 	// hyphen in demo-recovery.key whenever the temporary directory is long
 	// enough to push it past the measure.
 	assert.Contains(t, strings.Join(strings.Fields(out), ""), path)
+}
+
+// TestTheWizardWritesTheRecoveryKeyInTheMachineKeysSuite. The recovery key is
+// written in the suite of the machine key init will keep, and a --suite that
+// the identity already there contradicts is refused before any key is written,
+// as init would refuse it after (RFC 0077 log, E4).
+func TestTheWizardWritesTheRecoveryKeyInTheMachineKeysSuite(t *testing.T) {
+	for name, tc := range map[string]struct {
+		identity agecrypt.Suite
+		asked    agecrypt.Suite
+		want     agecrypt.Suite // empty: refused
+	}{
+		"a hybrid identity, no --suite":      {agecrypt.SuiteHybrid, "", agecrypt.SuiteHybrid},
+		"no identity, --suite hybrid":        {"", agecrypt.SuiteHybrid, agecrypt.SuiteHybrid},
+		"an X25519 identity, --suite hybrid": {agecrypt.SuiteX25519, agecrypt.SuiteHybrid, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "demo-recovery.key")
+			app, _ := wizardApp(t, path)
+			app.Deps.Paths = domain.PathsUnder(t.TempDir(), "demo")
+			if tc.identity != "" {
+				_, err := sopsage.GenerateSuiteIdentity(app.Deps.Paths.AgeIdentityFile(), tc.identity)
+				require.NoError(t, err)
+			}
+
+			got, err := generateRecoveryKey(context.Background(), app,
+				ops.InitOptions{Product: "demo", Suite: tc.asked})
+			if tc.want == "" {
+				require.Error(t, err)
+				assert.Contains(t, domain.AsError(err).Message, "--suite hybrid")
+				assert.NoFileExists(t, path, "a recovery key was written for an init that will be refused")
+				return
+			}
+			require.NoError(t, err)
+			_, suite, err := agecrypt.ParseRecipient(got.RecoveryRecipient)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, suite)
+		})
+	}
 }
 
 // TestGeneratingIntoSomewhereUnwritableIsReported. An operator who typed a

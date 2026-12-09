@@ -1510,8 +1510,12 @@ Each declaration:
 | `owner` | string | Numeric uid, or `uid:gid`, the rendered file is given to. Absent, the file is the manager's. See below. |
 | `env` | string | The environment variable the services in `services` also get the value as, for an image that reads it nowhere else. See [below](#env). |
 
-Generator `kind` is one of `password`, `hex`, `base64`, `uuid`, `age-key`, or
-absent — meaning the operator must supply the value.
+Generator `kind` is one of `password`, `hex`, `base64`, `uuid`, `age-key`,
+`age-hybrid-key`, or absent — meaning the operator must supply the value.
+`age-key` is an X25519 age identity and `age-hybrid-key` a hybrid post-quantum
+one, for a product that does its own encryption. `age-hybrid-key` needs
+`compatibility.min_manager_version` 0.24.0, so an older manager refuses the
+bundle as too new rather than the generator as unknown.
 
 The default password alphabet excludes characters that are ambiguous read aloud
 or that need shell quoting. Secrets get copied by humans more often than anyone

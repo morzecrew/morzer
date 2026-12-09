@@ -9,6 +9,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 )
 
 // Generate produces a secret value according to a release's declaration.
@@ -50,6 +51,10 @@ func Generate(g domain.Generator) (string, error) {
 			return "", domain.SecretsError(err, "cannot generate an age key")
 		}
 		return identity.String(), nil
+
+	case domain.GeneratorAgeHybridKey:
+		identity, _, err := agecrypt.GenerateIdentity(agecrypt.SuiteHybrid)
+		return identity, err
 
 	case domain.GeneratorNone:
 		return "", domain.SecretsError(nil, "this secret has no generator and must be supplied").

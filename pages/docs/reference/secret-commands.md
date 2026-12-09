@@ -96,7 +96,7 @@ its [secret schema](manifest.md#the-secret-schema).
 
 | Flag | Meaning |
 | --- | --- |
-| `--kind` | Override the generator: `password`, `hex`, `base64`, `uuid`, `age-key`. |
+| `--kind` | Override the generator: `password`, `hex`, `base64`, `uuid`, `age-key`, `age-hybrid-key`. |
 | `--length` | Override the declared length. |
 | `--alphabet` | Override the password alphabet. |
 
@@ -266,11 +266,16 @@ Removes a recipient and re-encrypts without it.
 
 ```sh
 morzer secret recipients generate-recovery-key <path>
+morzer secret recipients generate-recovery-key --suite hybrid <path>
 ```
 
 Generates an offline recovery identity, writes the private half to `path` at
 mode `0400`, and prints its public key on stdout — so it can be fed straight to
 `init --recovery-recipient`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--suite` | The kind of key: `x25519`, the default, or `hybrid` for a [hybrid post-quantum](../explanation/secrets.md#one-kind-of-key-per-set) one, for an installation `init --suite hybrid` makes. `--json` names it as `suite`: `age-x25519` or `age-mlkem768x25519`. |
 
 !!! danger "Move it off the machine"
 

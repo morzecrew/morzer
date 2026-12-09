@@ -541,7 +541,8 @@ In order:
 4. Reads the installation's fleet row, and refuses one that does not verify
    against the roster's key, or that carries no `age_recipient`. A row of a
    manager that reads desired state carries none when its machine key is
-   hybrid, which this release leaves off the row, or when its secret store
+   hybrid, which this release leaves off the row (an installation made with
+   `init --suite hybrid` has one), or when its secret store
    could not read the key; `morzer doctor` on that machine says which.
 5. Stamps the envelope: the serial, the issue time, and the expiry, at least a
    minute later, and `fleet_schema`, the newest row schema it reads, when the

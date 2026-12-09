@@ -187,7 +187,7 @@ func newSecretGenerateCommand(app *App) *cobra.Command {
 
 	f := cmd.Flags()
 	f.IntVar(&length, "length", 0, "override the declared length")
-	f.StringVar(&kind, "kind", "", "override the generator: password, hex, base64, uuid, age-key")
+	f.StringVar(&kind, "kind", "", "override the generator: password, hex, base64, uuid, age-key, age-hybrid-key")
 	f.StringVar(&alphabet, "alphabet", "", "override the password alphabet")
 
 	return cmd
@@ -409,26 +409,33 @@ func newSecretRecipientsCommand(app *App) *cobra.Command {
 		},
 	}
 
+	var keySuite string
 	keygen := &cobra.Command{
 		Use:   "generate-recovery-key <path>",
 		Short: "Create an offline recovery identity; show its public key",
 		Long: "Writes a new age identity to <path> with 0400 permissions and prints its\n" +
 			"public key. Move the file off this machine: a recovery key stored on the\n" +
-			"machine it is meant to recover protects nothing.",
+			"machine it is meant to recover protects nothing.\n\n" +
+			"--suite hybrid makes a hybrid post-quantum key, for an installation\n" +
+			"`init --suite hybrid` makes.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := args[0]
+			suite, err := ops.ParseSuite(keySuite)
+			if err != nil {
+				return err
+			}
 			if _, err := os.Stat(path); err == nil {
 				return domain.Usage("%s already exists", path).
 					WithHint("refusing to overwrite an existing identity")
 			}
 
-			pub, err := sopsage.GenerateIdentity(path)
+			pub, err := sopsage.GenerateSuiteIdentity(path, suite)
 			if err != nil {
 				return err
 			}
 
-			if err := app.render(views.KeyPair{PublicKey: pub, Path: path}); err != nil {
+			if err := app.render(views.KeyPair{PublicKey: pub, Path: path, Suite: string(suite)}); err != nil {
 				return err
 			}
 			// On stderr, and after the key: stdout belongs to the
@@ -443,6 +450,7 @@ func newSecretRecipientsCommand(app *App) *cobra.Command {
 	// inheriting `secret`'s installation scope refused it on exactly the
 	// machine where a recovery key is being prepared. The other three
 	// re-encrypt or read this installation's secret state.
+	keygen.Flags().StringVar(&keySuite, "suite", "x25519", "the key's suite: x25519, or hybrid for a post-quantum one")
 	cmd.AddCommand(list, add, remove, machineScope(keygen))
 	return cmd
 }
