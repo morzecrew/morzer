@@ -5674,8 +5674,12 @@ by convention — declares what secrets exist, so <code>init</code> can provisio
 </tr>
 </tbody>
 </table>
-<p>Generator <code>kind</code> is one of <code>password</code>, <code>hex</code>, <code>base64</code>, <code>uuid</code>, <code>age-key</code>, or
-absent — meaning the operator must supply the value.</p>
+<p>Generator <code>kind</code> is one of <code>password</code>, <code>hex</code>, <code>base64</code>, <code>uuid</code>, <code>age-key</code>,
+<code>age-hybrid-key</code>, or absent — meaning the operator must supply the value.
+<code>age-key</code> is an X25519 age identity and <code>age-hybrid-key</code> a hybrid post-quantum
+one, for a product that does its own encryption. <code>age-hybrid-key</code> needs
+<code>compatibility.min_manager_version</code> 0.24.0, so an older manager refuses the
+bundle as too new rather than the generator as unknown.</p>
 <p>The default password alphabet excludes characters that are ambiguous read aloud
 or that need shell quoting. Secrets get copied by humans more often than anyone
 plans for.</p>

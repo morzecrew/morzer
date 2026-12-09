@@ -3721,11 +3721,15 @@ them with no installation.</p>
 </tr>
 <tr>
 <td><code>--recovery-recipient</code></td>
-<td>Offline age public key that can also decrypt the secret state. It must be the kind of key the machine's is: X25519, which <code>init</code> makes, or the kind of an identity already at the path. A key of the other kind is refused before anything is created, since a set of recipients holds <a href="../../explanation/secrets/#one-kind-of-key-per-set">one kind</a>.</td>
+<td>Offline age public key that can also decrypt the secret state. It must be the kind of key the machine's is: the kind <code>--suite</code> names, or the kind of an identity already at the path. A key of the other kind is refused before anything is created, since a set of recipients holds <a href="../../explanation/secrets/#one-kind-of-key-per-set">one kind</a>.</td>
 </tr>
 <tr>
 <td><code>--no-recovery-recipient</code></td>
 <td>Proceed without one. Losing this machine then loses its secrets.</td>
+</tr>
+<tr>
+<td><code>--suite</code></td>
+<td>The kind of machine key <code>init</code> makes: <code>x25519</code>, the default, or <code>hybrid</code> for a <a href="../../explanation/secrets/#one-kind-of-key-per-set">hybrid post-quantum</a> one. With <code>hybrid</code>, the recovery key must be hybrid too, as <code>secret recipients generate-recovery-key --suite hybrid</code> makes, and the host's sops must round-trip a hybrid key, or <code>init</code> is refused before anything is created, exit 9. A hybrid installation takes no <a href="../desired-state/">desired state</a> yet: its fleet row carries no <code>age_recipient</code> until a later release. Refused when an identity of the other kind is already at the path, which <code>init</code> would keep.</td>
 </tr>
 <tr>
 <td><code>--allow-unencrypted-disk</code></td>

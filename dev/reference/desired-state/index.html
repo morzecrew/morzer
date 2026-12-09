@@ -3608,7 +3608,8 @@ publish</code> runs without a prompt.</p>
 <li>Reads the installation's fleet row, and refuses one that does not verify
    against the roster's key, or that carries no <code>age_recipient</code>. A row of a
    manager that reads desired state carries none when its machine key is
-   hybrid, which this release leaves off the row, or when its secret store
+   hybrid, which this release leaves off the row (an installation made with
+   <code>init --suite hybrid</code> has one), or when its secret store
    could not read the key; <code>morzer doctor</code> on that machine says which.</li>
 <li>Stamps the envelope: the serial, the issue time, and the expiry, at least a
    minute later, and <code>fleet_schema</code>, the newest row schema it reads, when the
