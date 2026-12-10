@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -34,6 +33,10 @@ type releaseIndexReport struct {
 	KeyID          string `json:"key_id"`
 	ManifestDigest string `json:"manifest_digest,omitempty"`
 
+	// Signatures names every key that signed, the minisign key last;
+	// the ML-DSA ones signed index.json.sigs.
+	Signatures []signedKey `json:"signatures"`
+
 	// Replaced says why an index already under the tag did not count
 	// against the sequence, when one was there and did not.
 	Replaced string `json:"replaced,omitempty"`
@@ -43,7 +46,7 @@ type releaseIndexReport struct {
 
 func newReleaseIndexCommand(app *App) *cobra.Command {
 	var (
-		keyPath  string
+		keyPaths []string
 		validFor time.Duration
 	)
 	cmd := &cobra.Command{
@@ -59,18 +62,21 @@ func newReleaseIndexCommand(app *App) *cobra.Command {
 			"key, is refused. Re-signing is the same command run again, before the\n" +
 			"index expires, whether or not the channel moved.\n\n" +
 			"--key is the minisign secret key that signs your bundles, unencrypted,\n" +
-			"since a scheduled job runs this without a prompt. Credentials are the\n" +
+			"since a scheduled job runs this without a prompt. Given again with an\n" +
+			"ML-DSA key from `release key generate`, it also signs index.json.sigs,\n" +
+			"which a manager from 0.24 checks. Credentials are the\n" +
 			"ones `docker login` stored. --dry-run reads, checks and signs, and\n" +
 			"pushes nothing.",
 		Example: "  morzer release index oci://registry.example/demo/bundle:stable --key ./release.key\n" +
-			"  morzer release index oci://registry.example/demo/bundle:stable --key ./release.key --valid-for 72h",
+			"  morzer release index oci://registry.example/demo/bundle:stable --key ./release.key --valid-for 72h\n" +
+			"  morzer release index oci://registry.example/demo/bundle:stable --key ./release.key --key ./release.mldsa65.key",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, channel, err := channelReference(args[0])
 			if err != nil {
 				return err
 			}
-			if keyPath == "" {
+			if len(keyPaths) == 0 {
 				return domain.Usage("release index needs --key, the minisign secret key your bundles are signed with")
 			}
 			if validFor < time.Minute {
@@ -86,17 +92,22 @@ func newReleaseIndexCommand(app *App) *cobra.Command {
 				defer cancel()
 			}
 
-			// The key first: a missing or encrypted one is the vendor's to
+			// The keys first: a missing or encrypted one is the vendor's to
 			// fix, and the registry has nothing to say about it.
-			key := signer.New(keyPath, "vendor")
-			pub, err := key.PublicKey(ctx)
+			keys, err := loadVendorKeys(ctx, keyPaths)
 			if err != nil {
-				return indexKeyError(err, keyPath)
+				return err
+			}
+			if keys.minisign == nil {
+				// Every follower requires the index's minisign layer.
+				return domain.Usage("release index needs the minisign secret key your bundles are signed with, "+
+					"and %s names only ML-DSA keys", strings.Join(keyPaths, ", ")).
+					WithHint("pass it with --key beside the ML-DSA key")
 			}
 
 			source := oci.New()
 			defer func() { _ = source.Close() }()
-			report, warning, err := publishChannelIndex(ctx, source, key, pub.Line,
+			report, warning, err := publishChannelIndex(ctx, source, keys,
 				ref, channel, validFor, app.Flags.dryRun)
 			if warning != "" {
 				fmt.Fprintf(app.Stream.Err, "warning: %s\n", warning)
@@ -109,7 +120,8 @@ func newReleaseIndexCommand(app *App) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&keyPath, "key", "", "the minisign secret key your bundles are signed with, unencrypted")
+	f.StringArrayVar(&keyPaths, "key", nil, "the minisign secret key your bundles are signed with, unencrypted; "+
+		"again for an ML-DSA key from 'release key generate', which signs index.json.sigs")
 	f.DurationVar(&validFor, "valid-for", defaultIndexValidity, "how long the index stays valid, at least 1m")
 	return cmd
 }
@@ -159,9 +171,10 @@ func isVersion(s string) bool {
 // publishChannelIndex resolves the release the channel points at, checks the
 // sequence against the index already there, and signs and pushes a new one.
 // The warning is for the caller to print whether or not err is set.
-func publishChannelIndex(ctx context.Context, source *oci.Source, key *signer.Signer, publicKey string,
+func publishChannelIndex(ctx context.Context, source *oci.Source, keys vendorKeys,
 	ref ports.Ref, channel string, validFor time.Duration, dryRun bool,
 ) (releaseIndexReport, string, error) {
+	key, publicKey := keys.minisign, keys.minisignPub.Line
 	shown := ports.RedactRefCredentials(ref.String())
 	report := releaseIndexReport{Channel: channel, Reference: shown + domain.ChannelIndexTagSuffix, DryRun: dryRun}
 
@@ -211,22 +224,28 @@ func publishChannelIndex(ctx context.Context, source *oci.Source, key *signer.Si
 		return report, warning, err
 	}
 	report.KeyID = sig.KeyID
+	// The same bytes, signed for the index's purpose (RFC 0078 §5.2).
+	var sets []byte
+	if len(keys.pq) > 0 {
+		var entries []domain.SignatureEntry
+		for _, s := range keys.pq {
+			signed, err := s.SignSet(ctx, data, domain.PurposeChannelIndex)
+			if err != nil {
+				return report, warning, err
+			}
+			entries = append(entries, signed...)
+		}
+		if sets, err = domain.FormatSignatureFile(domain.ChannelIndexSignaturesFile,
+			domain.PurposeChannelIndex, entries); err != nil {
+			return report, warning, err
+		}
+	}
+	report.Signatures = keys.named()
 	if dryRun {
 		return report, warning, nil
 	}
-	report.ManifestDigest, err = source.PushIndex(ctx, ref, data, sig.Encoded)
+	report.ManifestDigest, err = source.PushIndex(ctx, ref, data, sig.Encoded, sets)
 	return report, warning, err
-}
-
-// indexKeyError puts a key the signer cannot use in the vendor's terms. The
-// signer's own hints are an installation's, which mints its key at `init`.
-func indexKeyError(err error, path string) error {
-	if errors.Is(err, domain.ErrNoSigningKey) {
-		return domain.Usage("no key at %s", path).
-			WithHint("pass the minisign secret key your bundles are signed with")
-	}
-	return domain.AsError(err).WithHint("release index takes a minisign secret key with no password; " +
-		"a key with one signs the index by hand, as the publishing guide shows")
 }
 
 // checkedIndex is the published index when its signature verifies against

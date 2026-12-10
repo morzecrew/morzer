@@ -81,7 +81,7 @@ func plantIndex(t *testing.T, channel, keyPath string, idx domain.ChannelIndex) 
 	}
 	src := oci.New()
 	defer func() { _ = src.Close() }()
-	if _, err := src.PushIndex(ctx, indexRef(channel), data, sig.Encoded); err != nil {
+	if _, err := src.PushIndex(ctx, indexRef(channel), data, sig.Encoded, nil); err != nil {
 		t.Fatal(err)
 	}
 }

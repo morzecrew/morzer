@@ -37,10 +37,10 @@ func newReleaseCommand(app *App) *cobra.Command {
 	}
 	// The one subtree that is split down the middle. `list`, `fetch`,
 	// `ingest` and `prune` read or write *this* installation's release
-	// store, so they need to know which installation that is; the six
+	// store, so they need to know which installation that is; the seven
 	// authoring commands act on a directory or an archive named on the
-	// command line, and `index` on a registry reference, and would work on a
-	// laptop with no installation at all.
+	// command line, `index` on a registry reference and `key` on a file, and
+	// would work on a laptop with no installation at all.
 	//
 	// `release list` is why the split is declared rather than inherited: it
 	// read the store without loading the installation, so on a machine with
@@ -60,9 +60,11 @@ func newReleaseCommand(app *App) *cobra.Command {
 		machineScope(newReleaseVerifyCommand(app)),
 		machineScope(newReleasePackCommand(app)),
 		machineScope(newReleaseBuildCommand(app)),
+		machineScope(newReleaseSignCommand(app)),
 		machineScope(newReleaseArchiveCommand(app)),
 		machineScope(newReleasePushCommand(app)),
 		machineScope(newReleaseIndexCommand(app)),
+		machineScope(newReleaseKeyCommand(app)),
 		installationScope(newReleaseFetchCommand(app)),
 		installationScope(newReleaseIngestCommand(app)),
 		installationScope(newReleasePruneCommand(app)),

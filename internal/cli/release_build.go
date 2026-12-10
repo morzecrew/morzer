@@ -215,37 +215,57 @@ func stampedVersion(stamp domain.Version, loaded domain.Release) domain.Version 
 // signature rather than building around it: keeping a signature that no longer
 // verifies produces exactly the artifact the chain exists to prevent, and one
 // that fails on the customer's machine with no explanation the vendor can give.
+//
+// PQSUMS.sigs counts too (RFC 0078 P3): a build re-lists SHA256SUMS and leaves
+// PQSUMS as `release sign` wrote it, so a changed file would leave the two
+// lists disagreeing and the set signing the old one. --force removes PQSUMS
+// with it.
 func clearStaleSignature(app *App, dir string, force bool) error {
-	signature := filepath.Join(dir, ports.SignatureFileName)
-	if _, err := os.Stat(signature); err != nil {
-		// Only a confirmed absence means "there is no signature". Any
-		// other error -- a permission denied on the directory, an I/O
-		// failure -- would otherwise be read as "nothing to protect",
-		// and the build would regenerate the checksum list while
-		// leaving a signature that no longer covers it. That is the
-		// exact artifact this guard exists to prevent, produced by the
-		// guard itself.
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+	var present []string
+	for _, name := range []string{ports.SignatureFileName, ports.PQSignatureFileName} {
+		signature := filepath.Join(dir, name)
+		if _, err := os.Stat(signature); err != nil {
+			// Only a confirmed absence means "there is no signature". Any
+			// other error -- a permission denied on the directory, an I/O
+			// failure -- would otherwise be read as "nothing to protect",
+			// and the build would regenerate the checksum list while
+			// leaving a signature that no longer covers it. That is the
+			// exact artifact this guard exists to prevent, produced by the
+			// guard itself.
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return domain.ValidationError(err, "cannot read %s", signature)
 		}
-		return domain.ValidationError(err, "cannot read %s", signature)
+		present = append(present, name)
+	}
+	if len(present) == 0 {
+		return nil
 	}
 
 	if !force {
 		return domain.ValidationError(nil,
-			"%s already carries a %s, and regenerating the checksum list would invalidate it",
-			dir, ports.SignatureFileName).
+			"%s already carries %s, and regenerating the checksum list would invalidate it",
+			dir, strings.Join(present, " and ")).
 			WithHint("pass --force to discard the signature and sign again afterwards")
 	}
+	for _, name := range []string{ports.SignatureFileName, ports.PQSignatureFileName, ports.PQSumsFileName} {
+		path := filepath.Join(dir, name)
+		if app.Flags.dryRun {
+			if _, err := os.Stat(path); err == nil {
+				fmt.Fprintf(app.Stream.Err, "would remove %s\n", path)
+			}
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.ValidationError(err, "cannot remove %s", path)
+		}
+	}
 	if app.Flags.dryRun {
-		fmt.Fprintf(app.Stream.Err, "would remove %s\n", signature)
 		return nil
 	}
-	if err := os.Remove(signature); err != nil {
-		return domain.ValidationError(err, "cannot remove %s", signature)
-	}
 	fmt.Fprintf(app.Stream.Err,
-		"removed %s; sign the new checksum list before archiving\n", ports.SignatureFileName)
+		"removed %s; sign the new checksum list before archiving\n", strings.Join(present, " and "))
 	return nil
 }
 

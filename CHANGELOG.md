@@ -56,6 +56,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeping five copies. The service keeps running; the lines it writes while
   the copy is made are lost.
 
+- `release sign` signs a built bundle with a vendor's ML-DSA key, writing
+  `PQSUMS` and `PQSUMS.sigs` and listing both in `SHA256SUMS`, and signs that
+  with minisign when given the key. A manager before 0.24 checks the bundle as
+  before. Without the minisign key, a bundle already carrying
+  `SHA256SUMS.minisig` is refused.
+
+- `release key generate` writes a new ML-DSA-65 signing key, `0400`, and
+  prints the public key users trust with `release trust add`.
+
+- `release index` takes `--key` again for an ML-DSA key, and then publishes
+  `index.json.sigs` beside the index, which a manager from 0.24 checks.
+
 ### Changed
 
 - Adding a hybrid key to an X25519 set with `secret recipients add` is still
@@ -66,6 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   desired state. The key needs fleet schema 8: a machine whose authority reads
   7 writes 8 for it, which that authority refuses until it is updated, and
   `doctor`'s `sync.fleet-schema` and `sync status` name `age_recipient` as why.
+
+- `release build` and `release pack` refuse a bundle carrying `PQSUMS.sigs`,
+  as they refuse one carrying `SHA256SUMS.minisig`, since a new checksum list
+  would leave `PQSUMS` disagreeing with it. `--force` removes both signatures
+  and `PQSUMS`.
 
 ### Security
 

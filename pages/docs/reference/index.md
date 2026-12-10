@@ -93,9 +93,12 @@ here. The reference column points at the section that documents it; the
 | `morzer release verify` | Validate a bundle's manifest and check its integrity | [release-commands](release-commands.md#release-verify) |
 | `morzer release pack` | Copy the images a manifest marks `from: bundle` into the bundle | [release-commands](release-commands.md#release-pack) |
 | `morzer release build` | Stamp a version, regenerate the checksum list, and check the result | [release-commands](release-commands.md#release-build) |
+| `morzer release sign` | Sign a built bundle with your post-quantum key, and with minisign's | [release-commands](release-commands.md#release-sign) |
 | `morzer release archive` | Pack a bundle directory into a release archive | [release-commands](release-commands.md#release-archive) |
 | `morzer release push` | Publish a release archive to an OCI registry | [release-commands](release-commands.md#release-push) |
 | `morzer release index` | Sign and publish a channel's index, naming its release and expiry | [release-commands](release-commands.md#release-index) |
+| `morzer release key` | Make the post-quantum key your bundles are signed with | [release-commands](release-commands.md#morzer-release) |
+| `morzer release key generate` | Write a new ML-DSA-65 signing key; show its public key | [release-commands](release-commands.md#release-key-generate) |
 | `morzer release fetch` | Fetch a release bundle into the release store | [release-commands](release-commands.md#release-fetch) |
 | `morzer release ingest` | Load the images the installed release carries into the local store | [release-commands](release-commands.md#release-ingest) |
 | `morzer release prune` | Remove old releases beyond the retention policy | [release-commands](release-commands.md#release-prune) |
