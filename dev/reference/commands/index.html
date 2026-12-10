@@ -4411,11 +4411,11 @@ nothing. The remedy is to keep keys of one suite, with
 </tr>
 <tr>
 <td><code>runtime.cli</code></td>
-<td>Says which <code>docker</code> <abbr title="Command-Line Interface">CLI</abbr> root runs: a copy of Docker Desktop's, signed by Docker, or one on <code>PATH</code> that only root can replace. Fails while root has neither to run. Warns when the docker config root reads names a credential helper someone else could replace: the manager leaves it out, and <code>docker login</code> run as root with that config stores the credential where the manager reads it. <code>sudo</code> keeps <code>HOME</code>, so that config is the one in your home directory, and the remedy names it and the <code>--config</code> to log in with.</td>
+<td>Under Compose, says which <code>docker</code> <abbr title="Command-Line Interface">CLI</abbr> root runs: a copy of Docker Desktop's, signed by Docker, or one on <code>PATH</code> that only root can replace. Fails while root has neither to run. Warns when the docker config root reads names a credential helper someone else could replace: the manager leaves it out, and <code>docker login</code> run as root with that config stores the credential where the manager reads it. <code>sudo</code> keeps <code>HOME</code>, so that config is the one in your home directory, and the remedy names it and the <code>--config</code> to log in with.</td>
 </tr>
 <tr>
 <td><code>runtime.engine-version</code></td>
-<td>Warns when Docker Desktop is a release the acceptance run of this manager did not pass on. Nothing to change if it works: how it shares the Mac's files is the part of it least pinned by documentation.</td>
+<td>Under Compose, warns when Docker Desktop is a release the acceptance run of this manager did not pass on. Nothing to change if it works: how it shares the Mac's files is the part of it least pinned by documentation.</td>
 </tr>
 <tr>
 <td><code>runtime.file-sharing</code></td>
