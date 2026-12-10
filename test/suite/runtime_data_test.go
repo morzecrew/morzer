@@ -65,6 +65,23 @@ func TestEachRuntimeIsBackedUpAsItKeepsData(t *testing.T) {
 	assert.Zero(t, hooks.ran, "a runtime that keeps no data ran the release's backup operation")
 }
 
+// The release's backup.volumes is Compose's, not launchd's (decision 9). A
+// volume launchd's project defines anyway is captured under the normal
+// policy, rather than left out because Compose's policy excludes it.
+func TestARuntimeThatKeepsNoDataReadsNoReleaseWideVolumePolicy(t *testing.T) {
+	ctx := context.Background()
+	f := newVolumeFixtureWithHook(t, domain.BackupSpec{Volumes: map[string]domain.VolumeSpec{
+		"pgdata": {Consistency: domain.VolumeExclude},
+	}}, true, &recordingHooks{}, nil, onRuntime("launchd"))
+
+	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
+	require.NoError(t, err)
+	manifest, err := f.engine.Inspect(ctx, ref)
+	require.NoError(t, err)
+	assert.Equal(t, ports.ConsistencyCold, volumeRecord(t, manifest, "pgdata").Volume.Consistency,
+		"launchd's pgdata was left out under Compose's volume policy")
+}
+
 // declareLaunchd adds launchd, keeping no data, beside a bundle's Compose,
 // whose migrate, backup and restore operations and schema bounds stay the
 // release's; and, for a 1.3.0 bundle, says Compose's backups belong off the
