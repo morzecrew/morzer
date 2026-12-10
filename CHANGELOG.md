@@ -70,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, so it no longer checks for one. `runtime.cli` and
   `runtime.engine-version` are Compose's checks.
 
+- A manifest that writes a key as `null`, such as `runtimes.<name>.backup:
+  null` or `tasks: null`, is now held to that key's `min_manager_version`. It
+  passed below it, so the release claimed a manager that refuses the key as
+  unknown (#673).
+  
 - An operation stopped after its last step finished, but before the operation
   itself was recorded as finished, can now be closed with `--resume`. The
   resume runs no step again unless that step is safe to repeat, and records the
