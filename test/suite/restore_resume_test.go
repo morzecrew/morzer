@@ -445,6 +445,12 @@ func TestTheGateNamesTheResumeOfAnUnfinishedRestore(t *testing.T) {
 			{ID: "restore-volumes", Status: domain.StepSucceeded, Restartable: true},
 			{ID: "restore-data", Status: domain.StepRunning, Restartable: true},
 		}, true},
+		// Stopped once its last step was journaled, before the restore
+		// was: a resume only closes it (#671).
+		"after its last step": {[]domain.StepRecord{
+			{ID: "restore-volumes", Status: domain.StepSucceeded, Restartable: true},
+			{ID: "restore-data", Status: domain.StepSucceeded},
+		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
