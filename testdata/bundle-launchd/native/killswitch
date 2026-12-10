@@ -1,0 +1,37 @@
+#!/bin/sh
+# The kill switch. While it runs, the Mac sends out only loopback traffic,
+# DHCP, and what sockets of the group _demo send: the proxy's. When it is
+# stopped, it removes its rules and the Mac is open again.
+#
+# The rules are written here, not in a file beside the script: the manager
+# copies a program of the release on its own, and a change to these bytes is
+# what restarts this service on an update.
+set -eu
+
+anchor=com.apple/demo.killswitch
+
+# Enable pf with a reference of our own, released when we stop. Run apart
+# from the sed that reads its token, so a refusal stops the script.
+enabled=$(pfctl -E 2>&1)
+token=$(printf '%s\n' "$enabled" | sed -n 's/^Token : //p')
+
+# Remove the rules and release our reference, then exit with $1. A flush
+# that fails still releases the reference.
+open_up() {
+	pfctl -a "$anchor" -F all || :
+	[ -z "$token" ] || pfctl -X "$token"
+	exit "${1:-0}"
+}
+trap open_up TERM INT
+
+pfctl -a "$anchor" -f - <<'RULES' || open_up 1
+block drop out all
+pass out quick on lo0 all
+pass out quick proto udp from any port 68 to any port 67
+pass out quick proto { tcp udp } group _demo
+RULES
+
+while :; do
+	sleep 86400 &
+	wait $!
+done
