@@ -205,3 +205,37 @@ func TestVerifyRefusesASetTheRootDidNotSign(t *testing.T) {
 		})
 	}
 }
+
+// A SHA256SUMS larger than a self-update reads is never signed or passed: the
+// root's signature would put a release out that no manager installs.
+func TestASHA256SUMSASelfUpdateWouldNotReadIsRefused(t *testing.T) {
+	seed, root := generateRoot(t)
+	dir := t.TempDir()
+	sums := filepath.Join(dir, "SHA256SUMS")
+	big := bytes.Repeat([]byte("0123  morzer_0.25.0_linux_amd64.tar.zst\n"), (1<<20)/40+1)
+	require.NoError(t, os.WriteFile(sums, big, 0o600))
+
+	sigs := filepath.Join(dir, "SHA256SUMS.sigs")
+	require.Error(t, run([]string{"sign", "-seed", seed, "-in", sums, "-out", sigs}, &bytes.Buffer{}, root))
+	_, err := os.Stat(sigs)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+
+	entries, err := signmldsa.New(seed, domain.SuiteMLDSA87).SignSet(context.Background(), big, domain.PurposeManager)
+	require.NoError(t, err)
+	raw, err := domain.FormatSignatureFile(ports.ManagerSignaturesFileName, domain.PurposeManager, entries)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(sigs, raw, 0o600))
+	assert.Error(t, run([]string{"verify", "-in", sums, "-sigs", sigs}, &bytes.Buffer{}, root))
+}
+
+// An oversized set is refused by its size, as a self-update refuses it,
+// before it is read whole.
+func TestVerifyRefusesAnOversizedSetByItsSize(t *testing.T) {
+	_, root := generateRoot(t)
+	dir, sums := writeSums(t)
+	sigs := filepath.Join(dir, "SHA256SUMS.sigs")
+	require.NoError(t, os.WriteFile(sigs, make([]byte, domain.MaxSignatureFileSize+1), 0o600))
+	err := run([]string{"verify", "-in", sums, "-sigs", sigs}, &bytes.Buffer{}, root)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "larger than any release's")
+}

@@ -106,7 +106,7 @@ func sign(args []string, out io.Writer, root domain.PublicKey) error {
 		return errors.New(usage)
 	}
 
-	sums, err := os.ReadFile(*inPath) //nolint:gosec // the file the maintainer names
+	sums, err := signed.ReadSums(*inPath)
 	if err != nil {
 		return err
 	}
@@ -145,11 +145,11 @@ func verify(args []string, out io.Writer, root domain.PublicKey) error {
 	if err := flags.Parse(args); err != nil || *inPath == "" || *sigsPath == "" || flags.NArg() > 0 {
 		return errors.New(usage)
 	}
-	sums, err := os.ReadFile(*inPath) //nolint:gosec // the file the maintainer names
+	sums, err := signed.ReadSums(*inPath)
 	if err != nil {
 		return err
 	}
-	raw, err := os.ReadFile(*sigsPath) //nolint:gosec // the file the maintainer names
+	raw, err := signed.ReadSignatureSet(*sigsPath)
 	if err != nil {
 		return err
 	}

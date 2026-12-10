@@ -242,7 +242,7 @@ func (u *Unpacker) verifiedSums(dir string) ([]byte, error) {
 // root's suite none of which verify against it, refuses the release.
 func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
 	path := filepath.Join(dir, ports.ManagerSignaturesFileName)
-	raw, err := readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)
+	raw, err := ReadSignatureSet(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
@@ -303,6 +303,18 @@ func sums(dir string) (map[string]string, error) {
 		return nil, err
 	}
 	return parseSums(data), nil
+}
+
+// ReadSums reads a release's SHA256SUMS within the bound a self-update
+// reads it with.
+func ReadSums(path string) ([]byte, error) {
+	return readBounded(path, path, maxSums)
+}
+
+// ReadSignatureSet reads a release's SHA256SUMS.sigs within the bound a
+// self-update reads it with.
+func ReadSignatureSet(path string) ([]byte, error) {
+	return readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)
 }
 
 // readBounded reads a file no larger than limit; what names it in an error.
