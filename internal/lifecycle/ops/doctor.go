@@ -264,7 +264,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	if d.RunDirWriters != nil {
 		checks = append(checks, d.checkRunDirParent())
 	}
-	if d.EngineCLI != nil {
+	// Only a runtime whose engine reads the host's files as one user settles
+	// a docker CLI; under launchd none is (RFC 0074 decision 61).
+	if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
 		checks = append(checks, d.checkEngineCLI(), d.checkEngineVersion())
 	}
 	if prober, ok := d.Runtime.(ports.FileSharingProber); ok && d.SelectedEngineUser() != nil {
