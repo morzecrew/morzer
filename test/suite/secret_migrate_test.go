@@ -52,6 +52,8 @@ func migrationHarness(t *testing.T) (*harness, domain.Installation) {
 	h := fleetHarness(t)
 	h.Backup.Root = t.TempDir()
 	h.Backup.Export = true
+	// The harness's clock, which the migration's Since is read from too.
+	h.Backup.Now = h.Deps.Now
 	inst := h.install()
 	h.setHookEnv()
 	registry, err := target.NewRegistry(localdir.New())
@@ -453,6 +455,12 @@ func migrated(t *testing.T, h *harness) {
 	require.NoError(t, err)
 }
 
+// afterTheMigration moves the backups a minute past the migration's second,
+// where one is plainly taken after its commit.
+func afterTheMigration(h *harness) {
+	h.Backup.Now = func() time.Time { return h.Deps.Now().Add(time.Minute) }
+}
+
 func finish(t *testing.T, h *harness, dryRun bool) (ops.Result, error) {
 	t.Helper()
 	return ops.SecretMigrate(context.Background(), h.Deps,
@@ -533,6 +541,7 @@ func TestASecretMigrationIsNotFinishedWithoutABackupThatVerifies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, findCheck(t, report, "secrets.migration").Remedy, "take a backup with `morzer backup`")
 
+	afterTheMigration(h)
 	_, err = ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
 	require.NoError(t, err)
 	h.Backup.Fail = map[string]error{"Verify": domain.BackupError(nil, "a chunk is missing")}
@@ -554,6 +563,7 @@ func TestASecretMigrationIsFinishedOnlyByABackupCarryingTheExport(t *testing.T) 
 	h.Backup.Fail = map[string]error{"Create": domain.BackupError(nil, "the disk is full")}
 	migrated(t, h)
 	h.Backup.Fail = nil
+	afterTheMigration(h)
 	databaseOnly := ops.BackupOptions{Reason: "manual", Components: []ports.Component{ports.ComponentDatabase}}
 	_, err := ops.Backup(context.Background(), h.Deps, databaseOnly)
 	require.NoError(t, err)
@@ -578,6 +588,23 @@ func TestASecretMigrationIsFinishedOnlyByABackupCarryingTheExport(t *testing.T) 
 	assert.Contains(t, result.Summary, "verified backup "+ref.ID)
 	assert.Equal(t, ref.ID, result.Record.Flags["backup"], "the journal does not say which backup let the old keys go")
 	assert.Empty(t, previousLeft(t, h))
+}
+
+// Since is kept to the second, so a backup in the migration's own second may
+// predate its commit and hold the old state: there only the migration's own
+// backup, taken after the commit, counts.
+func TestABackupInTheMigrationsSecondDoesNotFinishIt(t *testing.T) {
+	h, _ := migrationHarness(t)
+	h.Backup.Fail = map[string]error{"Create": domain.BackupError(nil, "the disk is full")}
+	migrated(t, h)
+	h.Backup.Fail = nil
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no backup has been taken since the migration")
+	assert.NotEmpty(t, previousLeft(t, h))
 }
 
 // What --finish refuses: no migration, the flags of another run, and a commit

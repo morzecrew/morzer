@@ -173,11 +173,13 @@ func (d *Deps) planFinish(ctx context.Context, migrator ports.SecretSuiteMigrato
 	return plan, nil
 }
 
-// backupSince is the newest local backup taken at or after since that
+// backupSince is the newest local backup taken since the migration that
 // carries the installation export: one encrypted to the keys of its moment,
 // the new set, and holding the migrated state. A backup can leave the export
-// out, and one that does holds no state to recover from. taken says whether
-// any backup at all was taken since.
+// out, and one that does holds no state to recover from. since is kept to
+// the second, so a backup in that same second may predate the commit: there
+// only the migration's own backup, which follows the commit, counts. taken
+// says whether any backup at all was taken since.
 func (d *Deps) backupSince(ctx context.Context, since domain.Time) (ref ports.BackupRef, taken bool, err error) {
 	if d.Backup == nil {
 		return ports.BackupRef{}, false, domain.BackupError(domain.ErrUnsupported, "no backup engine is configured").
@@ -199,11 +201,15 @@ func (d *Deps) backupSince(ctx context.Context, since domain.Time) (ref ports.Ba
 		if err != nil {
 			return ports.BackupRef{}, true, err
 		}
+		if ref.At.Equal(since.Time) && m.Reason != migrationBackupReason {
+			continue
+		}
+		taken = true
 		if _, ok := exportRecord(m); ok {
 			return ref, true, nil
 		}
 	}
-	return ports.BackupRef{}, len(newer) > 0, nil
+	return ports.BackupRef{}, taken, nil
 }
 
 func finishSteps(d *Deps, plan finishPlan, migrator ports.SecretSuiteMigrator) []engine.Step {
