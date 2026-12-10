@@ -51,6 +51,9 @@ func migrationHarness(t *testing.T) (*harness, domain.Installation) {
 	t.Helper()
 	h := fleetHarness(t)
 	h.Backup.Root = t.TempDir()
+	h.Backup.Export = true
+	// The harness's clock, which the migration's Since is read from too.
+	h.Backup.Now = h.Deps.Now
 	inst := h.install()
 	h.setHookEnv()
 	registry, err := target.NewRegistry(localdir.New())
@@ -440,4 +443,267 @@ func TestRecoveryKeysMoveToHybridAndAnExportRestoresWithThem(t *testing.T) {
 	got, err := rebuilt.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, domain.CryptoHybrid, got.Crypto.SecretsMode(), "import dropped the floor")
+}
+
+// migrated runs a whole migration, its backup taken at the harness's time.
+func migrated(t *testing.T, h *harness) {
+	t.Helper()
+	rec := newOfflineKey(t)
+	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
+	opts.RecoveryAnswers = answers(t, h, opts, rec)
+	_, err := migrate(t, h, opts)
+	require.NoError(t, err)
+}
+
+// afterTheMigration moves the backups a minute past the migration's second,
+// where one is plainly taken after its commit.
+func afterTheMigration(h *harness) {
+	h.Backup.Now = func() time.Time { return h.Deps.Now().Add(time.Minute) }
+}
+
+func finish(t *testing.T, h *harness, dryRun bool) (ops.Result, error) {
+	t.Helper()
+	return ops.SecretMigrate(context.Background(), h.Deps,
+		ops.SecretMigrateOptions{Options: ops.Options{DryRun: dryRun}, Finish: true})
+}
+
+func previousLeft(t *testing.T, h *harness) []string {
+	t.Helper()
+	left, err := h.Secrets.PreviousLeft()
+	require.NoError(t, err)
+	return left
+}
+
+// --finish verifies the backup the migration took, then removes the old
+// identity and state; doctor nags until it does, and afterwards counts the
+// backups that predate it, which the new keys do not open (RFC 0077 row 8).
+func TestASecretMigrationIsFinishedOnceABackupSinceItVerifies(t *testing.T) {
+	h, _ := migrationHarness(t)
+	now := h.Backup.Now
+	h.Backup.Now = func() time.Time { return h.Deps.Now().Add(-time.Hour) }
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Backup.Now = now
+	migrated(t, h)
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "secrets.migration")
+	assert.Equal(t, "warn", check.Status)
+	assert.Contains(t, check.Message, "identity.previous")
+	assert.Contains(t, check.Remedy, "migrate --finish")
+
+	plan, err := finish(t, h, true)
+	require.NoError(t, err)
+	assert.Contains(t, plan.Summary, "would verify backup")
+	assert.NotEmpty(t, previousLeft(t, h), "a plan removed the old files")
+
+	result, err := finish(t, h, false)
+	require.NoError(t, err)
+	assert.Equal(t, domain.OpTypeSecretMigrateFinish, result.Record.Type)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Contains(t, result.Summary, "Keep the old recovery keys offline")
+	assert.Empty(t, previousLeft(t, h))
+
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check = findCheck(t, report, "secrets.migration")
+	assert.Equal(t, "ok", check.Status)
+	assert.Contains(t, check.Message, "1 retained backups predate it")
+
+	again, err := finish(t, h, false)
+	require.NoError(t, err)
+	assert.Contains(t, again.Summary, "nothing to finish")
+
+	// With no backup engine nothing was listed, so nothing can be counted.
+	h.Deps.Backup = nil
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check = findCheck(t, report, "secrets.migration")
+	assert.Equal(t, "warn", check.Status)
+	assert.Contains(t, check.Message, "cannot list the backups")
+}
+
+// With no backup taken since the migration, or one that does not verify, the
+// old files stay and the refusal names `morzer backup`.
+func TestASecretMigrationIsNotFinishedWithoutABackupThatVerifies(t *testing.T) {
+	h, _ := migrationHarness(t)
+	h.Backup.Fail = map[string]error{"Create": domain.BackupError(nil, "the disk is full")}
+	migrated(t, h)
+	h.Backup.Fail = nil
+
+	_, err := finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no backup has been taken since the migration")
+	assert.Contains(t, domain.AsError(err).Hint, "morzer backup")
+	assert.NotEmpty(t, previousLeft(t, h))
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	assert.Contains(t, findCheck(t, report, "secrets.migration").Remedy, "take a backup with `morzer backup`")
+	h.Backup.Fail = map[string]error{"List": domain.BackupError(nil, "the backup directory cannot be read")}
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "secrets.migration")
+	assert.Contains(t, check.Message, "cannot list the backups")
+	assert.NotContains(t, check.Remedy, "--finish", "a --finish that cannot list the backups was recommended")
+	h.Backup.Fail = nil
+
+	afterTheMigration(h)
+	_, err = ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Backup.Fail = map[string]error{"Verify": domain.BackupError(nil, "a chunk is missing")}
+	result, err := finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "does not verify")
+	assert.Equal(t, domain.StatusFailed, result.Record.Status)
+	finished, ok := result.Data.(ops.SecretMigrateFinishReport)
+	require.True(t, ok)
+	assert.Empty(t, finished.Removed, "a run that removed nothing reported files removed")
+	assert.NotEmpty(t, previousLeft(t, h), "the old files went though the backup did not verify")
+}
+
+// A backup without the installation export does not carry the migrated
+// state, so --finish verifies the newest one that does, and refuses while
+// none taken since the migration does.
+func TestASecretMigrationIsFinishedOnlyByABackupCarryingTheExport(t *testing.T) {
+	h, _ := migrationHarness(t)
+	h.Backup.Fail = map[string]error{"Create": domain.BackupError(nil, "the disk is full")}
+	migrated(t, h)
+	h.Backup.Fail = nil
+	afterTheMigration(h)
+	databaseOnly := ops.BackupOptions{Reason: "manual", Components: []ports.Component{ports.ComponentDatabase}}
+	_, err := ops.Backup(context.Background(), h.Deps, databaseOnly)
+	require.NoError(t, err)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "carries the installation export")
+	assert.Contains(t, domain.AsError(err).Hint, "morzer backup")
+	assert.NotEmpty(t, previousLeft(t, h))
+
+	full, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	now := h.Backup.Now
+	h.Backup.Now = func() time.Time { return now().Add(time.Hour) }
+	_, err = ops.Backup(context.Background(), h.Deps, databaseOnly)
+	require.NoError(t, err)
+
+	result, err := finish(t, h, false)
+	require.NoError(t, err)
+	ref, ok := full.Data.(ports.BackupRef)
+	require.True(t, ok)
+	assert.Contains(t, result.Summary, "verified backup "+ref.ID)
+	assert.Equal(t, ref.ID, result.Record.Flags["backup"], "the journal does not say which backup let the old keys go")
+	assert.Empty(t, previousLeft(t, h))
+}
+
+// Since is kept to the second, so a backup in the migration's own second may
+// predate its commit and hold the old state: there only the migration's own
+// backup, taken after the commit, counts.
+func TestABackupInTheMigrationsSecondDoesNotFinishIt(t *testing.T) {
+	h, _ := migrationHarness(t)
+	h.Backup.Fail = map[string]error{"Create": domain.BackupError(nil, "the disk is full")}
+	migrated(t, h)
+	h.Backup.Fail = nil
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no backup has been taken since the migration")
+	assert.NotEmpty(t, previousLeft(t, h))
+}
+
+// What --finish refuses: no migration, the flags of another run, and a commit
+// not finished, which doctor fails on too.
+func TestASecretMigrationFinishRefuses(t *testing.T) {
+	h, _ := migrationHarness(t)
+	_, err := finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no migration to finish")
+
+	_, err = ops.SecretMigrate(context.Background(), h.Deps, ops.SecretMigrateOptions{To: "hybrid", Finish: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--finish takes none of the flags that start a migration")
+
+	rec := newOfflineKey(t)
+	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
+	opts.RecoveryAnswers = answers(t, h, opts, rec)
+	h.Secrets.StopCommitAfterIntent(domain.Interrupted("killed"))
+	_, err = migrate(t, h, opts)
+	require.Error(t, err)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "migrate --resume")
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "secrets.migration")
+	assert.Equal(t, "fail", check.Status, "%s / %s", check.Message, check.Remedy)
+	assert.Contains(t, check.Remedy, "migrate --resume")
+}
+
+// killedFinish journals rec again as a --finish killed outright, its steps
+// not begun, which refuses every other operation until it is finished.
+func killedFinish(t *testing.T, h *harness, rec domain.OperationRecord) domain.OperationRecord {
+	t.Helper()
+	killed := rec
+	killed.ID = "op-killed-finish"
+	killed.Status = domain.StatusRunning
+	killed.FinishedAt = domain.Time{}
+	killed.StartedAt = domain.NewTime(time.Now().Add(time.Second))
+	killed.Steps = append([]domain.StepRecord(nil), rec.Steps...)
+	for i := range killed.Steps {
+		killed.Steps[i].Status = domain.StepPending
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(context.Background(), killed))
+	return killed
+}
+
+func finishResume(t *testing.T, h *harness) (ops.Result, error) {
+	t.Helper()
+	return ops.SecretMigrate(context.Background(), h.Deps,
+		ops.SecretMigrateOptions{Options: ops.Options{Resume: true}, Finish: true})
+}
+
+// A --finish killed before it removed anything refuses a plain --finish, as
+// every unfinished operation does, and --finish --resume finishes it under
+// its own record.
+func TestAKilledFinishIsFinishedByResume(t *testing.T) {
+	h, _ := migrationHarness(t)
+	migrated(t, h)
+	h.Secrets.Fail["FinishMigration"] = domain.SecretsError(nil, "a disk error")
+	failed, err := finish(t, h, false)
+	require.Error(t, err)
+	delete(h.Secrets.Fail, "FinishMigration")
+	killed := killedFinish(t, h, failed.Record)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err, "a plain --finish ran beside a killed one")
+	assert.Contains(t, domain.AsError(err).Hint, "--finish --resume")
+
+	result, err := finishResume(t, h)
+	require.NoError(t, err)
+	assert.Equal(t, killed.ID, result.Record.ID)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Empty(t, previousLeft(t, h))
+}
+
+// A --finish killed after it removed the files, before its record closed:
+// --finish --resume closes the record rather than reporting nothing to do.
+func TestAKilledFinishWithNothingLeftIsClosedByResume(t *testing.T) {
+	h, _ := migrationHarness(t)
+	migrated(t, h)
+	done, err := finish(t, h, false)
+	require.NoError(t, err)
+	killed := killedFinish(t, h, done.Record)
+
+	result, err := finishResume(t, h)
+	require.NoError(t, err)
+	assert.Equal(t, killed.ID, result.Record.ID)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Contains(t, result.Summary, "nothing was left to remove")
+	unfinished, err := h.Deps.State.UnfinishedOperations(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, unfinished, "the killed --finish still blocks every operation")
 }

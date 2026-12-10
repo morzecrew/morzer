@@ -202,6 +202,11 @@ type Backup struct {
 	InstallationID string
 	Product        string
 
+	// Export makes Create carry the installation export unless its scope
+	// leaves it out, as the real engine does once the installation has a
+	// recovery recipient.
+	Export bool
+
 	// Restores records the part each Restore call was asked for, in order.
 	Restores []ports.RestorePart
 
@@ -238,6 +243,10 @@ func (b *Backup) Create(ctx context.Context, scope ports.Scope, labels map[strin
 		InstallationID: b.InstallationID,
 		Product:        cmp.Or(b.Product, "demo"),
 		Components:     []ports.ComponentRecord{{Component: ports.ComponentDatabase, Path: "db.sql.age"}},
+	}
+	if b.Export && (len(scope.Components) == 0 || slices.Contains(scope.Components, ports.ComponentExport)) {
+		manifest.Components = append(manifest.Components,
+			ports.ComponentRecord{Component: ports.ComponentExport, Path: "export.json.age"})
 	}
 
 	// Recorded only after the write succeeds. A failed Create that had already

@@ -288,6 +288,7 @@ mode `0400`, and prints its public key on stdout — so it can be fed straight t
 morzer secret recipients migrate --to hybrid --recovery <age1pq1…> --dry-run
 morzer secret recipients migrate --to hybrid --recovery <age1pq1…> --recovery-answer <answer>
 morzer secret recipients migrate --resume
+morzer secret recipients migrate --finish
 ```
 
 Moves an X25519 installation's whole set of recipients to
@@ -322,7 +323,8 @@ The run, in order:
 A backup or fleet row that fails after step 4 does not undo the move: the
 summary names a failed backup, and `morzer backup` takes one. Until a backup to
 the new keys is verified, the newest backup that restores this installation is
-an old one, which only the old recovery key opens.
+an old one, which only the old set's keys open: the old machine key kept as
+`.previous`, and the old recovery and operator keys.
 
 A copy of the old state, an old backup or an old export stays readable by the
 old keys; the migration does not re-encrypt them. The summary lists the secrets
@@ -333,6 +335,16 @@ Refused before anything changes: `--to` other than `hybrid`, a set already on
 hybrid keys, no `--recovery` key, a key that is not hybrid or is named twice,
 an installation with no installed release or no backup target, and a
 migration that has not finished.
+
+`--finish` removes the old identity, state and recipient list, the `.previous`
+files, once the newest backup taken since the migration that carries the
+installation export verifies. A backup whose `--component` leaves the export
+out holds no secret state to recover, so it does not count. `--finish` verifies
+that backup itself, and refuses while there is none, naming `morzer backup`.
+Each file is overwritten before it is removed. It is journaled as its own
+operation, `secret-migrate-finish`, and running it again when nothing is left
+succeeds and says so. One that stopped, even one killed outright, is finished
+with `--finish --resume`. `doctor`'s `secrets.migration` warns until it has run.
 
 While it runs, every other write of the secret state waits. One that stops
 after it began to move files leaves a record of what it moved; every write of
@@ -348,6 +360,7 @@ stopped run had not begun to move files.
 | `--operator` | A hybrid operator key for the new set. Repeat for more. |
 | `--recovery-answer` | What decrypting a recovery key's challenge printed, one per `--recovery`, in the same order. |
 | `--resume` | Finish a migration that stopped, with the keys it started with. |
+| `--finish` | Remove the old identity and state once a backup taken since the migration verifies. Takes `--dry-run` and `--resume`, and none of the other flags. |
 | `--dry-run` | Print the plan and the challenges, and change nothing. |
 
 ## Why `sops` is a subprocess

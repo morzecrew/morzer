@@ -185,8 +185,21 @@ func (s *Store) AddRecipient(ctx context.Context, r ports.Recipient) error {
 	// sops would encrypt to the mixture without complaint (RFC 0077 §5.2).
 	if _, err := agecrypt.ValidateSet(agecrypt.Unique(keys)); err != nil {
 		if errors.Is(err, agecrypt.ErrMixedSuites) {
-			return domain.AsError(err).WithHint("every recipient of the secret state is of one " +
-				"suite; add a key of the suite its recipients already use")
+			// A set mixed by hand already keeps the validator's own advice:
+			// neither suite's key joins it until one suite is removed.
+			if _, prior := agecrypt.ValidateSet(agecrypt.Unique(keys[:len(keys)-1])); errors.Is(prior, agecrypt.ErrMixedSuites) {
+				return err
+			}
+			// A hybrid key on a classical set is the migration's case: the
+			// whole set moves at once (RFC 0077 row 27).
+			if _, suite, perr := agecrypt.ParseRecipient(r.PublicKey); perr == nil && suite == agecrypt.SuiteHybrid {
+				return domain.AsError(err).WithHint("every recipient of the secret state is of one suite; " +
+					"move the whole set to hybrid keys with `morzer secret recipients migrate --to hybrid " +
+					"--recovery age1pq1… --dry-run`, naming a hybrid recovery key")
+			}
+			return domain.AsError(err).WithHint("every recipient of the secret state is of one suite, and " +
+				"this set is hybrid: add a hybrid key, which `morzer secret recipients generate-recovery-key " +
+				"--suite hybrid` makes")
 		}
 		return err
 	}

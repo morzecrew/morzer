@@ -323,6 +323,44 @@ func TestRemoveWithOverwriteClearsEveryFile(t *testing.T) {
 	}
 }
 
+// RemoveOverwritten zeroes a read-only file before removing it, tolerates one
+// already gone, and refuses what is not a regular file rather than remove it.
+func TestRemoveOverwrittenZeroesAReadOnlyFileFirst(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "identity")
+	if err := os.WriteFile(path, []byte("AGE-SECRET-KEY-1"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Link(path, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := atomicfs.RemoveOverwritten(path); err != nil {
+		t.Fatalf("RemoveOverwritten: %v", err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file survived: %v", err)
+	}
+	if got, err := os.ReadFile(link); err != nil || string(got) != string(make([]byte, 16)) {
+		t.Errorf("the other link reads %q, %v: the file was not overwritten", got, err)
+	}
+	if err := atomicfs.RemoveOverwritten(path); err != nil {
+		t.Errorf("removing something already gone: %v", err)
+	}
+
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicfs.RemoveOverwritten(sub); err == nil {
+		t.Error("a directory was accepted")
+	}
+	if _, err := os.Stat(sub); err != nil {
+		t.Errorf("the refused directory is gone: %v", err)
+	}
+}
+
 // A parent directory WriteFile has to create takes its mode from the file:
 // a 0640 state file lands in a 0750 directory, a 0600 backup manifest in a
 // 0700 one. The flat 0755 this replaces widened the manager's own tree.

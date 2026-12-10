@@ -717,6 +717,10 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 				// Resumed for the same reason: past its commit, the
 				// intent record names files only a resume moves.
 				remedy = "finish it with `morzer secret recipients migrate --resume`"
+			case domain.OpTypeSecretMigrateFinish:
+				// Each step is safe to run again: a backup verified twice,
+				// and files already removed are not there to remove.
+				remedy = "finish it with `morzer secret recipients migrate --finish --resume`"
 			}
 			return Fail(remedy,
 				"operation %s (%s) did not finish", rec.ID, rec.Type)

@@ -313,7 +313,8 @@ func TestSecretRecipientsRefusesAKeyThatIsNotOne(t *testing.T) {
 // TestSecretRecipientsRefusesAKeyOfTheOtherSuite. sops would encrypt to an
 // X25519 installation's keys and a hybrid one together, and the X25519 keys
 // alone would open the file (RFC 0077 decision 1). Refused before the state is
-// decrypted, naming the rule, with the state's bytes as they were.
+// decrypted, naming the rule and the migration that moves the whole set
+// (RFC 0077 row 27), with the state's bytes as they were.
 func TestSecretRecipientsRefusesAKeyOfTheOtherSuite(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	state := r.Path("etc", "demo", "secrets.sops.yaml")
@@ -324,11 +325,26 @@ func TestSecretRecipientsRefusesAKeyOfTheOtherSuite(t *testing.T) {
 
 	r.Run("secret", "recipients", "add", hybrid, "--kind", "recovery").
 		ExitCode(domain.ExitSecrets).
-		OutputContains("age-x25519 but", "add a key of the suite its recipients already use").
+		OutputContains("age-x25519 but", "morzer secret recipients migrate --to hybrid").
 		NoOutputContains(hybrid)
 	after, err := os.ReadFile(state)
 	require.NoError(t, err)
 	require.Equal(t, string(before), string(after), "a refused recipient rewrote the secret state")
+}
+
+// TestSecretRecipientsMigrateFindsTheBackupEngine. A migration ends in a
+// backup to the new keys and --finish verifies one, so the command needs the
+// installation's backup engine; without it a machine with a target was
+// refused as having none.
+func TestSecretRecipientsMigrateFindsTheBackupEngine(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	r.Run("backup", "target", "add", "file://"+t.TempDir()).ExitCode(0)
+	_, hybrid, err := agecrypt.GenerateIdentity(agecrypt.SuiteHybrid)
+	require.NoError(t, err)
+
+	r.Run("secret", "recipients", "migrate", "--to", "hybrid", "--recovery", hybrid, "--dry-run").
+		ExitCode(0).
+		NoOutputContains("no backup engine")
 }
 
 func TestReleaseListAndShow(t *testing.T) {
