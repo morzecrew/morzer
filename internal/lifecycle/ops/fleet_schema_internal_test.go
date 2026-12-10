@@ -20,8 +20,11 @@ func TestTheFleetSchemaGoesOnlyToAManagerThatReadsIt(t *testing.T) {
 	}
 }
 
-// Production leaves Deps.FleetSchema zero, which reads and states the newest.
+// Production leaves Deps.FleetSchema zero, which reads and states the newest
+// schema this manager reads, a release ahead of the one it writes when a
+// writer waits for its reader (RFC 0076 decision 2).
 func TestAManagerReadsAndStatesItsOwnFleetSchema(t *testing.T) {
-	assert.Equal(t, domain.FleetSchemaVersion, (&Deps{}).fleetSchema())
+	assert.Equal(t, domain.FleetReadSchema, (&Deps{}).fleetSchema())
+	assert.GreaterOrEqual(t, domain.FleetReadSchema, domain.FleetSchemaVersion)
 	assert.Equal(t, 6, (&Deps{FleetSchema: 6}).fleetSchema())
 }

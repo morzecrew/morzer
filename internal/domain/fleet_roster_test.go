@@ -140,7 +140,7 @@ func TestARosterValidatesWhatItCanCheck(t *testing.T) {
 		// are checked with.
 		"an ML-DSA key in a schema 1 entry": {
 			roster: domain.FleetRoster{
-				Schema: domain.FleetRosterSchemaVersion,
+				Schema: 1,
 				Installations: []domain.FleetRosterEntry{
 					{Product: "demo", ID: "inst_01A", PublicKey: "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, 1952))},
 				},
@@ -153,6 +153,50 @@ func TestARosterValidatesWhatItCanCheck(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			err := tc.roster.Validate()
 			require.Error(t, err, "a roster that cannot do its job was accepted")
+			assert.Contains(t, domain.AsError(err).Message, tc.says)
+		})
+	}
+}
+
+// pqFixtureKey is an ML-DSA-65 key of the right length, never used to verify.
+var pqFixtureKey = "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, domain.MLDSA65PublicKeySize))
+
+// Roster schema 2 binds a key per suite (RFC 0078 decision 26): `keys`, the
+// minisign key among them, or `key` as before. Schema 1 is still read.
+func TestARosterOfSchema2BindsAKeyPerSuite(t *testing.T) {
+	entry := domain.FleetRosterEntry{Product: "demo", ID: "inst_01A", Keys: []string{pqFixtureKey, fixtureKey}}
+	roster := domain.FleetRoster{Schema: 2, Installations: []domain.FleetRosterEntry{entry}}
+	require.NoError(t, roster.Validate())
+	assert.Equal(t, fixtureKey, entry.MinisignKey())
+	pq := entry.PostQuantumKeys()
+	require.Len(t, pq, 1)
+	assert.Equal(t, domain.SuiteMLDSA65, pq[0].Suite)
+	assert.Empty(t, roster.Unkeyed())
+
+	one := validRoster()
+	one.Schema = 1
+	require.NoError(t, one.Validate(), "a schema 1 roster is still read")
+	assert.Equal(t, fixtureKey, one.Installations[0].MinisignKey())
+	assert.Empty(t, one.Installations[0].PostQuantumKeys())
+
+	with := func(schema int, e domain.FleetRosterEntry) domain.FleetRoster {
+		e.Product, e.ID = "demo", "inst_01A"
+		return domain.FleetRoster{Schema: schema, Installations: []domain.FleetRosterEntry{e}}
+	}
+	for name, tc := range map[string]struct {
+		roster domain.FleetRoster
+		says   string
+	}{
+		"keys in a schema 1 roster": {with(1, domain.FleetRosterEntry{Keys: []string{fixtureKey}}), "roster schema 2"},
+		"key and keys":              {with(2, domain.FleetRosterEntry{PublicKey: fixtureKey, Keys: []string{pqFixtureKey}}), "both `key` and `keys`"},
+		"two keys of one suite":     {with(2, domain.FleetRosterEntry{Keys: []string{fixtureKey, otherFixtureKey}}), "two minisign-ed25519 keys"},
+		"no minisign key":           {with(2, domain.FleetRosterEntry{Keys: []string{pqFixtureKey}}), "names no minisign key"},
+		"an ML-DSA key alone":       {with(2, domain.FleetRosterEntry{PublicKey: pqFixtureKey}), "names no minisign key"},
+		"a key that does not parse": {with(2, domain.FleetRosterEntry{Keys: []string{fixtureKey, "mldsa65:AAAA"}}), "not usable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := tc.roster.Validate()
+			require.Error(t, err)
 			assert.Contains(t, domain.AsError(err).Message, tc.says)
 		})
 	}

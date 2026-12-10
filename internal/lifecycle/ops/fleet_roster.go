@@ -57,8 +57,8 @@ func ParseFleetRoster(raw string) (domain.FleetRoster, error) {
 // rosterHint is the same advice wherever a roster is refused. One string
 // because an operator meeting two different descriptions of one file format
 // has to work out which is current.
-const rosterHint = "a roster is YAML: `schema: 1` and an `installations:` list of " +
-	"product, id and key -- `morzer fleet publish --dry-run --json` prints all three " +
+const rosterHint = "a roster is YAML: `schema: 2` and an `installations:` list of " +
+	"product, id and key, or keys -- `morzer fleet publish --dry-run --json` prints them " +
 	"on the machine itself"
 
 // firstLine keeps a decoder's error to its first line.

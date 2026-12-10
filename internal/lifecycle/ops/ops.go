@@ -137,7 +137,7 @@ type Deps struct {
 
 	// FleetSchema is the newest fleet row schema this manager reads, and
 	// states in the documents it publishes (#551). Zero is
-	// domain.FleetSchemaVersion; only a test sets it, to stand in for an
+	// domain.FleetReadSchema; only a test sets it, to stand in for an
 	// authority on an older release. What a machine writes never reads it.
 	FleetSchema int
 
@@ -701,7 +701,7 @@ func (d *Deps) fleetSchema() int {
 	if d.FleetSchema != 0 {
 		return d.FleetSchema
 	}
-	return domain.FleetSchemaVersion
+	return domain.FleetReadSchema
 }
 
 func (d *Deps) newOpID() string {

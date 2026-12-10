@@ -35,7 +35,10 @@ import (
 // Stated in the file for the same reason the row states its own: a reader that
 // meets a version it does not know must be able to say so, and it cannot say
 // that about a document which does not claim a version.
-const FleetRosterSchemaVersion = 1
+//
+// 2 added `keys`, a key per suite for each entry (RFC 0078 decision 26).
+// Schema 1 is still read.
+const FleetRosterSchemaVersion = 2
 
 // FleetRoster is the expected population of a fleet.
 type FleetRoster struct {
@@ -71,6 +74,50 @@ type FleetRosterEntry struct {
 	// discipline this feature already follows everywhere else: a reader
 	// that says what it cannot do beats one that refuses to run.
 	PublicKey string `yaml:"key,omitempty" json:"key,omitempty"`
+
+	// Keys is the keys it signs with, one per suite, each typed or a bare
+	// minisign line, its minisign key among them: what a machine signing
+	// with a post-quantum key too needs (RFC 0078 §5.4). Schema 2, and
+	// never beside `key`, which says the same about one key.
+	Keys []string `yaml:"keys,omitempty" json:"keys,omitempty"`
+}
+
+// keyLines is the keys the entry binds: `keys`, or `key`, or none.
+func (e FleetRosterEntry) keyLines() []string {
+	if len(e.Keys) > 0 {
+		return e.Keys
+	}
+	if strings.TrimSpace(e.PublicKey) != "" {
+		return []string{e.PublicKey}
+	}
+	return nil
+}
+
+// MinisignKey is the key a row's and its facts' minisign signature is checked
+// against, empty when the entry binds none.
+func (e FleetRosterEntry) MinisignKey() string {
+	for _, line := range e.keyLines() {
+		if KeySuite(line) == SuiteMinisign {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
+// PostQuantumKeys is the entry's keys of every suite but minisign's, which the
+// set beside a row and beside its facts is judged against. Validate has
+// refused one that does not parse.
+func (e FleetRosterEntry) PostQuantumKeys() []PublicKey {
+	var out []PublicKey
+	for _, line := range e.keyLines() {
+		if KeySuite(line) == SuiteMinisign {
+			continue
+		}
+		if key, err := ParsePublicKey(line); err == nil {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 // Given reports whether a roster was supplied at all.
@@ -100,7 +147,7 @@ func (r FleetRoster) Entry(product, installationID string) (FleetRosterEntry, bo
 func (r FleetRoster) Unkeyed() []string {
 	var out []string
 	for _, e := range r.Installations {
-		if strings.TrimSpace(e.PublicKey) == "" {
+		if e.MinisignKey() == "" {
 			out = append(out, e.Product+"/"+e.ID)
 		}
 	}
@@ -162,7 +209,7 @@ func (r FleetRoster) Validate() error {
 		}
 		seen[key] = i
 
-		if err := validateRosterKey(e.PublicKey); err != nil {
+		if err := validateRosterKeys(r.Schema, e); err != nil {
 			// The reason travels with the refusal, and so does the
 			// remedy. AsError reports the outermost error, so a wrap
 			// that adds only context leaves an operator holding twelve
@@ -177,15 +224,16 @@ func (r FleetRoster) Validate() error {
 	return nil
 }
 
-// validateRosterKey refuses a public key that could never verify anything.
+// validateRosterKeys refuses keys that could never verify anything.
 //
 // Not a cryptographic check -- the domain layer holds no crypto and must not.
 // It is an encoding check, and it is the *same* encoding check the verifier
 // makes: minisign decodes a public key as standard base64 and requires exactly
 // 42 bytes, being a two-byte algorithm, an eight-byte key id and the
-// thirty-two-byte key. Anything else is refused by the checker before a
-// signature is examined, so a roster carrying one has already decided that
-// every row from that machine is unverifiable.
+// thirty-two-byte key, and an ML-DSA key is exactly its suite's length.
+// Anything else is refused by the checker before a signature is examined, so a
+// roster carrying one has already decided that every row from that machine is
+// unverifiable.
 //
 // Which is the reason this is worth a refusal at all. An unusable key does not
 // fail quietly -- it reports the machine it names exactly the way a forged row
@@ -196,24 +244,47 @@ func (r FleetRoster) Validate() error {
 // Deliberately not stricter than the checker. Requiring the algorithm bytes to
 // spell "Ed" would refuse a key minisign itself accepts, and a validator that
 // is stricter than the thing it guards invents failures of its own.
-func validateRosterKey(key string) error {
-	trimmed := strings.TrimSpace(key)
-	if trimmed == "" {
+//
+// An entry that names keys names its minisign key: every row and every facts
+// pair carries a minisign signature, checked against it, beside any set.
+func validateRosterKeys(schema int, e FleetRosterEntry) error {
+	switch {
+	case len(e.Keys) > 0 && schema < 2:
+		return ValidationError(nil, "`keys` comes with roster schema 2, and this roster states schema %d", schema).
+			WithHint("state `schema: 2`, or give the minisign key alone as `key`")
+	case len(e.Keys) > 0 && strings.TrimSpace(e.PublicKey) != "":
+		return ValidationError(nil, "it gives both `key` and `keys`").
+			WithHint("list every key under `keys`, the minisign key among them")
+	}
+
+	lines := e.keyLines()
+	seen := make(map[SignatureSuite]bool, len(lines))
+	for _, line := range lines {
+		parsed, err := ParsePublicKey(strings.TrimSpace(line))
+		if err != nil {
+			return ValidationError(nil, "%s", AsError(err).Message).
+				WithHint("a roster key is the one base64 line minisign prints, " +
+					"not the whole public-key file, or a key named with its suite -- " +
+					"`morzer fleet publish --dry-run --json` prints them on the machine itself")
+		}
+		if seen[parsed.Suite] {
+			return ValidationError(nil, "it names two %s keys, and an entry holds one key per suite", parsed.Suite).
+				WithHint("keep the key the machine signs with now")
+		}
+		seen[parsed.Suite] = true
+	}
+	switch {
+	case len(lines) == 0 || seen[SuiteMinisign]:
 		return nil
-	}
-	parsed, err := ParsePublicKey(trimmed)
-	if err != nil {
-		return ValidationError(nil, "%s", AsError(err).Message).
-			WithHint("a roster key is the one base64 line minisign prints, " +
-				"not the whole public-key file -- `morzer fleet publish " +
-				"--dry-run --json` prints the line on the machine itself")
-	}
-	if parsed.Suite != SuiteMinisign {
+	case schema < 2:
 		return ValidationError(nil,
 			"it is a %s key, and a schema %d roster entry holds the machine's minisign key; "+
-				"a key per suite comes with roster schema 2", parsed.Suite, FleetRosterSchemaVersion).
+				"a key per suite comes with roster schema 2", KeySuite(lines[0]), schema).
 			WithHint("fleet rows are verified with the machine's minisign key, which " +
 				"`morzer fleet publish --dry-run --json` prints on the machine itself")
+	default:
+		return ValidationError(nil, "it names no minisign key, which every row's signature is checked against").
+			WithHint("add the machine's minisign key to `keys`; " +
+				"`morzer fleet publish --dry-run --json` prints it on the machine itself")
 	}
-	return nil
 }
