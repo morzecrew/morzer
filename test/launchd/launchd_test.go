@@ -183,10 +183,18 @@ func newLane(t *testing.T) *lane {
 	t.Cleanup(func() {
 		ctx := context.Background()
 		if err := l.rt.Down(ctx, l.cfg, ports.DownOptions{}); err != nil {
-			t.Logf("cleanup: down: %v", err)
+			// A failed Down is the adapter's defect, and on a Mac that is not
+			// a throwaway runner it would leave daemons loaded: fail, then
+			// take them away here without the adapter.
+			t.Errorf("cleanup: down: %v", err)
+			for _, service := range []string{"app", "worker", "migrate"} {
+				_, _ = launchctl("bootout", "system/"+l.label(service))
+				_, _ = launchctl("enable", "system/"+l.label(service))
+				_ = os.Remove(filepath.Join(launchd.DaemonDir, l.label(service)+".plist"))
+			}
 		}
 		if err := l.rt.ReleaseHost(ctx, l.product); err != nil {
-			t.Logf("cleanup: releasing the host: %v", err)
+			t.Errorf("cleanup: releasing the host: %v", err)
 		}
 		_ = os.RemoveAll(root)
 	})
@@ -286,6 +294,14 @@ func TestLaunchdStopSurvivesABootstrapAsAtBoot(t *testing.T) {
 	require.NoError(t, l.rt.Stop(ctx, l.cfg, []string{"app"}, 30*time.Second))
 	assert.Equal(t, "stopped", l.state(t, "app").Status, "a stopped service read as absent")
 
+	// Boot skips a label listed disabled, which is what holds the stop
+	// across a reboot (logs/rfc-0074.md, M1).
+	overrides, err := launchctl("print-disabled", "system")
+	require.NoError(t, err)
+	assert.Contains(t, overrides, `"`+l.label("app")+`" => disabled`, "Stop left the label enabled")
+
+	// launchd refuses the bootstrap of a disabled label. Start loads this
+	// same plist below, so a refusal here is the label's, not the plist's.
 	out, err := launchctl("bootstrap", "system", plist)
 	t.Logf("bootstrap of a stopped service's plist: %v %s", err, out)
 	time.Sleep(3 * time.Second)
@@ -293,7 +309,7 @@ func TestLaunchdStopSurvivesABootstrapAsAtBoot(t *testing.T) {
 
 	require.NoError(t, l.rt.Start(ctx, l.cfg, []string{"app"}))
 	require.Eventually(t, func() bool { return l.pid(t, "app") != 0 }, time.Minute, 500*time.Millisecond,
-		"Start did not start the stopped service")
+		"Start did not start the stopped service from the same plist")
 }
 
 // An update that changes one service leaves the other running, on the same
@@ -369,7 +385,7 @@ func TestLaunchdRefusesAProgramDirectoryOthersCanWrite(t *testing.T) {
 }
 
 // A missing user and group are created; removing the installation leaves no
-// plist, record, created identity or disabled override behind, and never
+// plist, record, created identity or disabled label behind, and never
 // removes an identity the host had (decision 19). Its logs are under the
 // installation's own directory, which `installation remove` deletes.
 func TestLaunchdRemoveLeavesNothingOnTheHost(t *testing.T) {
@@ -395,9 +411,16 @@ func TestLaunchdRemoveLeavesNothingOnTheHost(t *testing.T) {
 	left, err := filepath.Glob(filepath.Join(l.paths.VarDir, "launchd", "*"))
 	require.NoError(t, err)
 	assert.Empty(t, left, "Down left plists or records behind")
-	disabled, err := launchctl("print-disabled", "system")
+	// launchd keeps a label it was told to enable listed `=> enabled`, and no
+	// launchctl verb takes the entry away (logs/rfc-0074.md, the disabled
+	// flag). What must not outlive the installation is a disabled one, which
+	// would keep a later installation of the same name down.
+	overrides, err := launchctl("print-disabled", "system")
 	require.NoError(t, err)
-	assert.NotContains(t, disabled, l.product, "a disabled override outlived the installation")
+	for _, service := range []string{"app", "worker", "migrate"} {
+		assert.NotContains(t, overrides, `"`+l.label(service)+`" => disabled`,
+			"a disabled override outlived the installation")
+	}
 	_, err = dscl("-read", "/Users/"+l.user)
 	assert.Error(t, err, "the created user outlived the installation")
 	_, err = dscl("-read", "/Groups/"+l.user)
