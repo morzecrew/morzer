@@ -468,7 +468,7 @@ func previousLeft(t *testing.T, h *harness) []string {
 
 // --finish verifies the backup the migration took, then removes the old
 // identity and state; doctor nags until it does, and afterwards counts the
-// backups only the old recovery and operator keys open (RFC 0077 row 8).
+// backups that predate it, which the new keys do not open (RFC 0077 row 8).
 func TestASecretMigrationIsFinishedOnceABackupSinceItVerifies(t *testing.T) {
 	h, _ := migrationHarness(t)
 	now := h.Backup.Now
@@ -506,6 +506,14 @@ func TestASecretMigrationIsFinishedOnceABackupSinceItVerifies(t *testing.T) {
 	again, err := finish(t, h, false)
 	require.NoError(t, err)
 	assert.Contains(t, again.Summary, "nothing to finish")
+
+	// With no backup engine nothing was listed, so nothing can be counted.
+	h.Deps.Backup = nil
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check = findCheck(t, report, "secrets.migration")
+	assert.Equal(t, "warn", check.Status)
+	assert.Contains(t, check.Message, "cannot list the backups")
 }
 
 // With no backup taken since the migration, or one that does not verify, the

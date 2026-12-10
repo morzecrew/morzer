@@ -159,10 +159,10 @@ so the machine key, the recovery keys and the operator keys all move together.
    holding an old copy of the state and an old key can read them.
 
 Keep the old recovery key offline for as long as a backup taken before the
-move is retained: once step 5 has run, only it and the old operator keys open
-one, since a backup is encrypted to every key of its set. `morzer doctor`'s
-`secrets.migration` counts those backups, and once it reports none, the old
-keys open nothing kept on the machine. An export or a copy of the state taken
+move is retained: a backup is encrypted to the keys its set held when it was
+taken, so the new keys open none of them. `morzer doctor`'s
+`secrets.migration` counts those backups, and once it reports none, every
+backup kept on the machine opens with the new keys. An export or a copy of the state taken
 elsewhere before the move is not counted, and still opens with an old key.
 
 A move that stops partway is finished with

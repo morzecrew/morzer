@@ -23,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migration kept, once the newest backup taken since the migration that
   carries the installation export verifies.
   `doctor`'s `secrets.migration` fails while a migration is stopped partway,
-  warns while the old files remain, and counts the retained backups that only
-  the old recovery and operator keys open.
+  warns while the old files remain, and counts the retained backups that
+  predate the migration, which the new keys do not open.
 - A runtime may name the platforms it runs on for a release, with
   `runtimes.<name>.runs_on`. `init` counts the declared runtimes that run on
   the machine's platform: it takes one, refuses none, and asks for

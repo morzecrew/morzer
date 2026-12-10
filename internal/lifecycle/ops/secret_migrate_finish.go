@@ -126,7 +126,7 @@ func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuit
 	}
 	out.Summary = fmt.Sprintf("verified backup %s and removed the old identity and secret state: %s\n"+
 		"Keep the old recovery keys offline while a backup taken before the migration is retained: "+
-		"only they and the old operator keys open it.", plan.backup.ID, strings.Join(plan.left, ", "))
+		"the new keys do not open it.", plan.backup.ID, strings.Join(plan.left, ", "))
 	return out, nil
 }
 

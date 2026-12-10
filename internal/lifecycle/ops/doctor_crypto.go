@@ -71,11 +71,13 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 			}
 			at := since.UTC().Format(time.RFC3339)
 			if older == 0 {
-				return preflight.OK("migrated %s; no retained backup predates it, so the old recovery and "+
-					"operator keys open nothing kept here", at)
+				return preflight.OK("migrated %s; no retained backup predates it, so every backup kept "+
+					"here opens with the new keys", at)
 			}
-			return preflight.OK("migrated %s; %d retained backups predate it, and only the old recovery "+
-				"and operator keys open them: keep the old recovery keys while the backups are kept", at, older)
+			// Each was encrypted to the set of its day, which the new keys
+			// are not part of; which old keys open it depends on that day.
+			return preflight.OK("migrated %s; %d retained backups predate it, which the new keys do not "+
+				"open: keep the old recovery keys while those backups are kept", at, older)
 		},
 	}
 }
@@ -83,7 +85,7 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 // backupsBefore counts the local backups taken before since.
 func (d *Deps) backupsBefore(ctx context.Context, since domain.Time) (int, error) {
 	if d.Backup == nil {
-		return 0, nil
+		return 0, domain.BackupError(domain.ErrUnsupported, "no backup engine is configured")
 	}
 	refs, err := d.Backup.List(ctx)
 	if err != nil {
