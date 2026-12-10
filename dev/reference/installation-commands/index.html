@@ -1914,6 +1914,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#lowering-the-secrets-floor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Lowering the secrets floor
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-it-does-not-do" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2741,6 +2752,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#lowering-the-secrets-floor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Lowering the secrets floor
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-it-does-not-do" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3214,6 +3236,10 @@ carries one.</p>
 <td><code>--install-units</code></td>
 <td>Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as <code>init</code> does. Default <code>true</code>.</td>
 </tr>
+<tr>
+<td><code>--lower-floor</code></td>
+<td><code>secrets</code> names a lowering of the secrets floor: an export from before a <a href="../secret-commands/#secret-recipients-migrate">migration to hybrid keys</a> may replace the migrated installation here. See <a href="#lowering-the-secrets-floor">lowering the secrets floor</a>.</td>
+</tr>
 </tbody>
 </table>
 <p>With <code>--from-backup</code> the positional argument is a backup id rather than a path.</p>
@@ -3279,8 +3305,25 @@ an installation id will confuse every backup either of them takes.</p>
   hybrid key; where it does not, the import is refused, exit <code>9</code>. An X25519
   export onto a machine whose identity is hybrid, or a hybrid one onto an
   X25519 identity, is refused, since the import keeps the identity it finds;
-  move it aside first.</li>
+  move it aside first, or name the lowering with <code>--lower-floor secrets</code>.</li>
+<li>An export whose secrets floor is below that of the installation it replaces
+  is refused with <code>--force</code> alone: an export taken before a migration to hybrid
+  keys, over the migrated installation.</li>
 </ul>
+<h4 id="lowering-the-secrets-floor">Lowering the secrets floor<a class="headerlink" href="#lowering-the-secrets-floor" title="Permanent link">&para;</a></h4>
+<p><code>--lower-floor secrets</code> names the lowering, and is the one way an import lowers
+a floor. It is break-glass: the operation records <code>lower_floor</code> in the journal
+and writes an attestation, whose steps say whether an identity moved.</p>
+<p>Before a new machine key is made, a machine identity of another suite than the
+export's is moved aside, to the identity's path with <code>.lowered-</code> and the UTC
+time appended, <code>0400</code>. Nothing deletes it: backups and exports encrypted to it
+before the import still open with it, and <code>doctor</code>'s <code>secrets.identity-aside</code>
+warns until you remove it.</p>
+<p>The move cannot be undone by the import. A failure after it leaves the
+operation needing intervention, and every other operation waits. Run the same
+import again with <code>--force</code>: it finds no identity to move, makes the key in the
+export's suite and adopts the state. Then clear the flag with
+<code>morzer status --clear-intervention</code>.</p>
 <h4 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h4>
 <p>It restores identity, not software, and not data. After importing:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>update<span class="w"> </span>&lt;bundle&gt;<span class="w">                        </span><span class="c1"># the export records which version</span>

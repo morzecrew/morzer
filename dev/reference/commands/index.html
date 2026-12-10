@@ -4272,7 +4272,7 @@ not answer, and the start at boot runs it once it does; see
 <a href="../../explanation/platforms/#what-runs-at-boot-and-on-schedule">what runs at boot</a>. Every run leaves out of <code>config.operations</code> the operation holding the
 deployment lock while it is running, so a backup in progress is not reported as
 unfinished.</p>
-<p>Ten checks are advisory by design, and warn rather than fail:</p>
+<p>Eleven checks are advisory by design, and warn rather than fail:</p>
 <table>
 <thead>
 <tr>
@@ -4320,6 +4320,10 @@ unfinished.</p>
 <tr>
 <td><code>runtime.images-local</code></td>
 <td>Some of the release's <strong>pulled</strong> images are not present locally, so this machine would not come up without network access. Images that travel in the bundle are not counted here — they are either loaded or the deployment is refused, which is <code>images.bundled</code> below. See <a href="../../operating/installing-offline/">Installing without a network</a>.</td>
+</tr>
+<tr>
+<td><code>secrets.identity-aside</code></td>
+<td>A machine identity that <a href="../installation-commands/#lowering-the-secrets-floor"><code>installation import --lower-floor secrets</code></a> moved aside is still kept, named in the message. Nothing deletes it, since what was encrypted to it before the import still opens with it; remove it once no backup or export you keep needs it. While the import that moved it is unfinished, the remedy is that import's re-run instead.</td>
 </tr>
 </tbody>
 </table>
