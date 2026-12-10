@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -32,7 +33,14 @@ func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult
 	return []preflight.Check{
 		cryptoCheck("secrets", "what protects the secret state", func(ctx context.Context) events.CheckResult {
 			found, mixed := d.secretsFound(ctx)
-			msg := columns(unconfigured, found, probeVerified(*probed), "recovery proved not recorded")
+			configured, proved := unconfigured, "recovery proved not recorded"
+			if s := inst.Crypto; s != nil && s.Secrets != nil {
+				configured = string(s.SecretsMode())
+				if !s.Secrets.RecoveryProved.IsZero() {
+					proved = "recovery proved " + s.Secrets.RecoveryProved.UTC().Format(time.RFC3339)
+				}
+			}
+			msg := columns(configured, found, probeVerified(*probed), proved)
 			if mixed {
 				return preflight.Warn("keep keys of one suite: remove the others with `morzer secret recipients remove`",
 					"%s", msg)
