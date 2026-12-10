@@ -2052,7 +2052,13 @@ func (m *Manifest) Validate() error {
 		if len(decl.Files) == 0 {
 			v.add(base+".files", "must list at least one file")
 		}
-		v.checkRuntimeFiles(base, decl, m.Requirements.RunsOn())
+		// A runtime's files are judged on the platforms it runs on: its
+		// runs_on, when it writes one (RFC 0084 §5.1).
+		within, withinField := m.Requirements.RunsOn(), "requirements.platforms"
+		if decl.RunsOn != nil {
+			within, withinField = m.RuntimePlatforms(name), base+".runs_on"
+		}
+		v.checkRuntimeFiles(base, decl, within, withinField)
 		// The runtime-name pattern, and only for names listed here, so no
 		// profile name that loads today is refused. A name that matches
 		// holds no comma, which is what a selection is written with.

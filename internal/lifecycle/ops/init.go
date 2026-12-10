@@ -1711,8 +1711,9 @@ func RuntimeForManifest(m domain.Manifest, platform string, adapters []ports.Run
 
 // RuntimeRunsOn is the platforms of the release's that a runtime runs on, by
 // its adapter's own word (RFC 0074 decision 8), in the release's order: every
-// one for a runtime this build has no adapter for, or whose adapter names none.
-// platforms is what the release runs the runtime on, Manifest.RuntimePlatforms.
+// one for a runtime this build has no adapter for, or whose adapter is no
+// PlatformNamer (ports.PlatformNamer). An adapter naming no platform runs on
+// none. platforms is what the release runs the runtime on, Manifest.RuntimePlatforms.
 // Compared by the name the adapter reports, so nothing here names a runtime
 // (RFC 0023 decisions 7 and 7c).
 func RuntimeRunsOn(runtime string, adapters []ports.Runtime, platforms []domain.Platform) []domain.Platform {

@@ -578,11 +578,12 @@ compatibility:
   on a Mac, and what lists it still runs there without it.
 
 Each list names `linux` or `darwin`, at least one, each once, and stays within
-`requirements.platforms`. A profile's file stays within the profile's
-platforms too. A mapping names its platforms. `{file: x}` alone is refused,
-since `x` is how a file for every platform is written. No platform the release
-runs on may be left with no file in `files`, and no profile may be left with
-none where it runs: narrow the profile instead. A runtime that never runs on a
+`requirements.platforms`, or within the runtime's `runs_on` when it has one. A
+profile's file stays within the profile's platforms too. A mapping names its
+platforms. `{file: x}` alone is refused, since `x` is how a file for every
+platform is written. No platform the release runs the runtime on may be left
+with no file in `files`, and no profile may be left with none where it runs:
+narrow the profile instead. A runtime that never runs on a
 platform, Quadlet on a Mac, needs no `platforms` on its files. Either key needs
 `compatibility.min_manager_version` of at least `0.24.0`, because an older
 manager cannot decode it.

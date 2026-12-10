@@ -85,6 +85,24 @@ func TestARuntimeRunsWhereTheReleaseAndItsRunsOnAgree(t *testing.T) {
 		"in the release's order")
 }
 
+// A runtime's files are judged on the platforms it runs on: a Linux-only
+// runtime keeps no file on darwin in a release made for both, and a file it
+// marks for darwin is refused against its runs_on.
+func TestARuntimesFilesAreJudgedWhereItRuns(t *testing.T) {
+	both := []Platform{PlatformLinux, PlatformDarwin}
+	withFile := func(platforms []Platform) error {
+		m := manifestRunningOn(both, []Platform{PlatformLinux})
+		decl := m.Runtimes[LegacyRuntimeName]
+		decl.Files = []RuntimeFile{{File: "compose.yaml", Platforms: platforms}}
+		m.Runtimes[LegacyRuntimeName] = decl
+		return m.Validate()
+	}
+	require.NoError(t, withFile([]Platform{PlatformLinux}))
+	err := withFile([]Platform{PlatformDarwin})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "runtimes.compose.files[0].platforms: lists darwin, which runtimes.compose.runs_on does not")
+}
+
 // Decision 6: an installation's runtime narrowed away from its platform is
 // refused, naming runs_on and that the runtime never moves; a runtime the
 // release does not narrow, or narrows to this platform, is not.
