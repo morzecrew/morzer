@@ -28,7 +28,7 @@ func releaseDeclaring(runtimes domain.Runtimes) domain.Release {
 func TestASingleDeclaredRuntimeIsWhatTheInstallationIsFixedTo(t *testing.T) {
 	got, err := runtimeForRelease(releaseDeclaring(domain.Runtimes{
 		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
-	}), "")
+	}), "", "linux", nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "quadlet", got,
@@ -45,7 +45,7 @@ func TestAReleaseDeclaringSeveralRuntimesNeedsOneNamed(t *testing.T) {
 		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
 	})
 
-	got, err := runtimeForRelease(both, "")
+	got, err := runtimeForRelease(both, "", "linux", nil)
 	require.Error(t, err)
 	assert.Empty(t, got, "a refusal must not also return a runtime somebody might record")
 	assert.Contains(t, err.Error(), "choose one with --runtime")
@@ -53,7 +53,7 @@ func TestAReleaseDeclaringSeveralRuntimesNeedsOneNamed(t *testing.T) {
 	require.ErrorAs(t, err, &domErr)
 	assert.Contains(t, domErr.Hint, "compose, quadlet")
 
-	got, err = runtimeForRelease(both, "quadlet")
+	got, err = runtimeForRelease(both, "quadlet", "linux", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "quadlet", got)
 }
@@ -63,14 +63,14 @@ func TestAReleaseDeclaringSeveralRuntimesNeedsOneNamed(t *testing.T) {
 func TestARuntimeTheReleaseDoesNotDeclareIsRefused(t *testing.T) {
 	_, err := runtimeForRelease(releaseDeclaring(domain.Runtimes{
 		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
-	}), "quadlet")
+	}), "quadlet", "linux", nil)
 	assert.ErrorContains(t, err, "does not declare the quadlet runtime")
 
 	legacy := (domain.Installation{}).RuntimeName()
-	got, err := runtimeForRelease(releaseDeclaring(nil), legacy)
+	got, err := runtimeForRelease(releaseDeclaring(nil), legacy, "linux", nil)
 	require.NoError(t, err, "a release declaring nothing runs on the legacy runtime, so naming it is no conflict")
 	assert.Empty(t, got, "and still records nothing")
-	_, err = runtimeForRelease(releaseDeclaring(nil), "quadlet")
+	_, err = runtimeForRelease(releaseDeclaring(nil), "quadlet", "linux", nil)
 	assert.ErrorContains(t, err, "declares no runtime")
 }
 
@@ -118,7 +118,7 @@ func TestARuntimeWithNoAdapterHereIsRefusedWhenChosen(t *testing.T) {
 // default here instead would make "created before the field" and "chose the
 // incumbent" the same value for ever after.
 func TestAReleaseDeclaringNoRuntimeRecordsNothing(t *testing.T) {
-	got, err := runtimeForRelease(releaseDeclaring(nil), "")
+	got, err := runtimeForRelease(releaseDeclaring(nil), "", "linux", nil)
 
 	require.NoError(t, err)
 	assert.Empty(t, got)
@@ -235,4 +235,125 @@ func TestAnInstallationFromBeforeTheFieldIsNotAMismatch(t *testing.T) {
 	_, ok := d.drivesRuntime(domain.Installation{})
 
 	assert.True(t, ok, "an empty runtime means the legacy one, which is what this manager drives")
+}
+
+// RFC 0084 §5.2: the runtimes counted are those that run on this platform.
+
+// placedRuntime is an adapter that names the platforms it runs on, as each
+// real one does (ports.PlatformNamer).
+type placedRuntime struct {
+	ports.Runtime
+	on []domain.Platform
+}
+
+func (p placedRuntime) Platforms() []domain.Platform { return p.on }
+
+// everyAdapter is the inert list the CLI hands Deps.KnownRuntimes, shaped as
+// this build's: Compose on both platforms, Quadlet on Linux, launchd on a Mac.
+var everyAdapter = []ports.Runtime{
+	placedRuntime{&fakes.Runtime{RuntimeName: "compose"}, []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}},
+	placedRuntime{&fakes.Runtime{RuntimeName: "quadlet"}, []domain.Platform{domain.PlatformLinux}},
+	placedRuntime{&fakes.Runtime{RuntimeName: "launchd"}, []domain.Platform{domain.PlatformDarwin}},
+}
+
+// releaseForBoth is made for Linux and a Mac, declaring runtimes.
+func releaseForBoth(runtimes domain.Runtimes) domain.Release {
+	r := releaseDeclaring(runtimes)
+	r.Manifest.Requirements.Platforms = []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}
+	return r
+}
+
+// #656's release: Compose narrowed to Linux, and launchd, which its adapter
+// runs on a Mac alone.
+var oneRuntimePerPlatform = domain.Runtimes{
+	"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}, RunsOn: []domain.Platform{domain.PlatformLinux}},
+	"launchd": {Files: []domain.RuntimeFile{{File: "services.yaml"}}},
+}
+
+// Decision 2: one runtime left on the platform is taken with no --runtime, on
+// either platform.
+func TestTheOneRuntimeThatRunsHereIsTaken(t *testing.T) {
+	rel := releaseForBoth(oneRuntimePerPlatform)
+
+	got, err := runtimeForRelease(rel, "", "linux", everyAdapter)
+	require.NoError(t, err)
+	assert.Equal(t, "compose", got)
+
+	got, err = runtimeForRelease(rel, "", "darwin", everyAdapter)
+	require.NoError(t, err)
+	assert.Equal(t, "launchd", got)
+
+	got, err = RuntimeForManifest(rel.Manifest, "darwin", everyAdapter)
+	require.NoError(t, err)
+	assert.Equal(t, "launchd", got, "the CLI's early read counts as init does")
+
+	// A release not made for the platform is refused as that, with the
+	// vendor's step, before any runtime is counted.
+	linuxOnly := releaseDeclaring(oneRuntimePerPlatform).Manifest
+	_, err = RuntimeForManifest(linuxOnly, "darwin", everyAdapter)
+	require.ErrorIs(t, err, domain.ErrIncompatible)
+	assert.Contains(t, err.Error(), "is not made for darwin")
+}
+
+// Decision 2: Compose and Quadlet both run on Linux, so a release declaring
+// both still asks, whatever this host drives: the count never reads it.
+func TestTwoRuntimesThatRunHereStillAsk(t *testing.T) {
+	rel := releaseDeclaring(domain.Runtimes{
+		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
+		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
+	})
+	_, err := runtimeForRelease(rel, "", "linux", everyAdapter)
+	assert.ErrorContains(t, err, "this release declares 2 runtimes; choose one with --runtime")
+
+	// Of three declared, the two that run here are counted and named.
+	rel = releaseForBoth(domain.Runtimes{
+		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
+		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
+		"launchd": {Files: []domain.RuntimeFile{{File: "services.yaml"}}},
+	})
+	_, err = runtimeForRelease(rel, "", "linux", everyAdapter)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "this release runs 2 of the runtimes it declares on linux; choose one with --runtime")
+	assert.Contains(t, domain.AsError(err).Hint, "it runs compose, quadlet here")
+}
+
+// Decision 3: a declared runtime this build has no adapter for counts
+// wherever the release runs it, so init asks rather than taking the other.
+func TestARuntimeWithNoAdapterInThisBuildStillCounts(t *testing.T) {
+	rel := releaseDeclaring(domain.Runtimes{
+		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}},
+		"kube":    {Files: []domain.RuntimeFile{{File: "app.yaml"}}},
+	})
+	_, err := runtimeForRelease(rel, "", "linux", everyAdapter)
+	assert.ErrorContains(t, err, "choose one with --runtime")
+}
+
+// None left is refused as a release not made for this host, naming where each
+// runtime runs.
+func TestAReleaseRunningNoRuntimeHereIsRefused(t *testing.T) {
+	rel := releaseForBoth(domain.Runtimes{
+		"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}, RunsOn: []domain.Platform{domain.PlatformLinux}},
+		"quadlet": {Files: []domain.RuntimeFile{{File: "app.container"}}},
+	})
+	got, err := runtimeForRelease(rel, "", "darwin", everyAdapter)
+	require.Error(t, err)
+	assert.Empty(t, got)
+	assert.ErrorIs(t, err, domain.ErrIncompatible)
+	assert.Contains(t, err.Error(), "this release runs none of the runtimes it declares on darwin")
+	assert.Equal(t, "it runs compose on linux only; quadlet on linux only", domain.AsError(err).Hint)
+}
+
+// Decision 4: --runtime naming a runtime narrowed away from this platform is
+// refused, naming where it runs and what runs here.
+func TestARuntimeNamedThatDoesNotRunHereIsRefused(t *testing.T) {
+	rel := releaseForBoth(oneRuntimePerPlatform)
+	got, err := runtimeForRelease(rel, "compose", "darwin", everyAdapter)
+	require.Error(t, err)
+	assert.Empty(t, got)
+	assert.Contains(t, err.Error(), "this release runs the compose runtime on linux only, not on darwin")
+	assert.Equal(t, "it runs launchd on darwin", domain.AsError(err).Hint)
+
+	got, err = runtimeForRelease(rel, "launchd", "darwin", everyAdapter)
+	require.NoError(t, err)
+	assert.Equal(t, "launchd", got)
 }

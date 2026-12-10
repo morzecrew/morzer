@@ -152,6 +152,11 @@ that also runs on `linux`. A runtime that runs on none of them, such as
 `quadlet` in a release made for `darwin` alone, is refused when the release
 declares `compatibility.min_manager_version` of `0.24.0` or later; declaring
 less, it is read for each, as it was before a file could name its platforms.
+A runtime narrowed by [`runs_on`](manifest.md#choosing-between-runtimes) is
+read only where it runs. A release declaring `0.25.0` or later is refused a
+`runs_on` naming no platform its runtime runs on, a platform in
+`requirements.platforms` where none of its runtimes runs, and a profile
+narrowed only to where its runtime does not run.
 Each problem names the platforms it was
 found on, such as `linux: …`, and one found on several is one line. Where every
 platform has the same files, they are read once, and a problem names no

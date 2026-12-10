@@ -11,6 +11,7 @@ import (
 	launchdruntime "github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -92,6 +93,19 @@ func TestRenderPairs(t *testing.T) {
 	}
 }
 
+// A runtime narrowed by runs_on renders only where it runs: #656's Compose on
+// Linux and launchd on a Mac (RFC 0084 §5.1).
+func TestRenderPairsKeepToARuntimesRunsOn(t *testing.T) {
+	rel := pairRelease([]string{"compose", "launchd"}, []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}, nil)
+	decl := rel.Manifest.Runtimes["compose"]
+	decl.RunsOn = []domain.Platform{domain.PlatformLinux}
+	rel.Manifest.Runtimes["compose"] = decl
+
+	pairs, err := renderPairs(rel, adapters)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"compose linux/amd64", "compose linux/arm64", "launchd darwin/arm64"}, pairNames(pairs))
+}
+
 // unplaced is a runtime whose adapter names no platforms.
 type unplaced struct{ ports.Runtime }
 
@@ -100,7 +114,7 @@ func (unplaced) Name() string { return "kube" }
 // An adapter that names no platforms runs wherever the release does.
 func TestARuntimeNamingNoPlatformsRunsEverywhere(t *testing.T) {
 	both := []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}
-	assert.Equal(t, both, runtimeRunsOn("kube", []ports.Runtime{unplaced{}}, both))
+	assert.Equal(t, both, ops.RuntimeRunsOn("kube", []ports.Runtime{unplaced{}}, both))
 }
 
 // A runtime this build registers names the platform it was built for: one that

@@ -476,6 +476,13 @@ type RuntimeDecl struct {
 	// (decision 10).
 	Platforms map[string][]Platform `yaml:"platforms,omitempty" json:"platforms,omitempty"`
 
+	// RunsOn narrows the platforms this runtime runs on (RFC 0084 decision
+	// 1), for a release that runs Compose on Linux and launchd on a Mac.
+	// Absent, it runs wherever its adapter and the release do. Not
+	// `platforms`, which the profile map above holds, and not `on`, which
+	// YAML 1.1 reads as true.
+	RunsOn []Platform `yaml:"runs_on,omitempty" json:"runs_on,omitempty"`
+
 	// Options are settings this runtime understands and the manager does
 	// not. They are carried, bounded and compared here, and never
 	// interpreted: what `project` means is Compose's business, and a
@@ -935,6 +942,12 @@ const PlatformFilesMinManagerVersion = "0.24.0"
 // run).
 const NativeRuntimesMinManagerVersion = "0.24.0"
 
+// RuntimePlatformsMinManagerVersion is the manager release that reads
+// `runtimes.<name>.runs_on`, which an older one refuses as an unknown field,
+// and counts a release's runtimes by platform at `init` (RFC 0084 decision
+// 11).
+const RuntimePlatformsMinManagerVersion = "0.25.0"
+
 // ManagerBuilds is every platform/architecture a manager is released for: what
 // `self-update` can fetch, and what `release verify --render-check` renders a
 // template for (RFC 0080 decision 6). No Intel Mac (RFC 0055 decision 12).
@@ -971,6 +984,47 @@ func (r Requirements) PlatformRefusal(platform, release string) error {
 	}
 	return IncompatibleError(nil, "%s is not made for %s", release, platform).
 		WithHint("%s. Its vendor adds %s to that list once the release runs there", declares, platform)
+}
+
+// RuntimePlatforms is the platforms the release runs runtime on by its own
+// word, in the release's order: requirements.platforms, narrowed by the
+// runtime's runs_on when it writes one (RFC 0084 §5.1). Whether the runtime
+// runs there at all is its adapter's answer, which this package does not know.
+func (m Manifest) RuntimePlatforms(runtime string) []Platform {
+	platforms := m.Requirements.RunsOn()
+	only := m.DeclaredRuntimes()[runtime].RunsOn
+	if only == nil {
+		return platforms
+	}
+	return slices.DeleteFunc(platforms, func(p Platform) bool { return !slices.Contains(only, p) })
+}
+
+// RuntimeRefusal is why this release cannot run runtime on platform, the GOOS
+// the manager runs on, or nil: its runs_on leaves the platform out (RFC 0084
+// decision 6). For an installation's runtime, which never moves (RFC 0023
+// decision 3), so it is called beside PlatformRefusal, which answers for
+// requirements.platforms. The adapter's own platforms are not asked: an
+// installation exists here only where its runtime's adapter runs.
+func (m Manifest) RuntimeRefusal(runtime, platform string) error {
+	only := m.DeclaredRuntimes()[runtime].RunsOn
+	if only == nil || slices.Contains(only, Platform(platform)) {
+		return nil
+	}
+	return IncompatibleError(nil, "release %s runs the %s runtime on %s only, not on %s",
+		m.Metadata.Version, runtime, JoinPlatforms(only), platform).
+		WithHint("its runtimes.%s.runs_on narrows it. An installation's runtime is fixed when it is "+
+			"created and never moves, so this one stays on the release it runs", runtime)
+}
+
+// declaresRunsOn reports whether a runtime writes runs_on, empty included: an
+// older manager refuses the key, not its contents.
+func (m Manifest) declaresRunsOn() bool {
+	for _, decl := range m.DeclaredRuntimes() {
+		if decl.RunsOn != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // declaresPlatforms reports whether the manifest writes either platforms key,
@@ -1998,7 +2052,13 @@ func (m *Manifest) Validate() error {
 		if len(decl.Files) == 0 {
 			v.add(base+".files", "must list at least one file")
 		}
-		v.checkRuntimeFiles(base, decl, m.Requirements.RunsOn())
+		// A runtime's files are judged on the platforms it runs on: its
+		// runs_on, when it writes one (RFC 0084 §5.1).
+		within, withinField := m.Requirements.RunsOn(), "requirements.platforms"
+		if decl.RunsOn != nil {
+			within, withinField = m.RuntimePlatforms(name), base+".runs_on"
+		}
+		v.checkRuntimeFiles(base, decl, within, withinField)
 		// The runtime-name pattern, and only for names listed here, so no
 		// profile name that loads today is refused. A name that matches
 		// holds no comma, which is what a selection is written with.
@@ -2013,6 +2073,14 @@ func (m *Manifest) Validate() error {
 				v.add(field, "lists %q twice", profile)
 			case !declared:
 				v.add(field, "names %q, which %s.profiles does not declare", profile, base)
+			}
+		}
+		if decl.RunsOn != nil {
+			v.checkPlatforms(base+".runs_on", decl.RunsOn)
+			for _, p := range decl.RunsOn {
+				if slices.Contains(KnownPlatforms, p) && !slices.Contains(m.Requirements.RunsOn(), p) {
+					v.add(base+".runs_on", "lists %s, which requirements.platforms does not", p)
+				}
 			}
 		}
 		if decl.Platforms != nil && len(decl.Platforms) == 0 {
@@ -2065,6 +2133,12 @@ func (m *Manifest) Validate() error {
 		m.Compatibility.MinManagerVersion.LessThan(minimum) {
 		v.add("compatibility.min_manager_version",
 			"must be at least %s, because the release declares platforms, which an older "+
+				"manager refuses as an unknown field", minimum)
+	}
+	if minimum := MustParseVersion(RuntimePlatformsMinManagerVersion); m.declaresRunsOn() &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because a runtime declares runs_on, which an older "+
 				"manager refuses as an unknown field", minimum)
 	}
 	if minimum := MustParseVersion(PlatformFilesMinManagerVersion); m.declaresPlatformFiles() &&

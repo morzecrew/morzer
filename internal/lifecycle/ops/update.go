@@ -164,6 +164,12 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 	if err := staged.PlatformRefusal(d.platform()); err != nil {
 		return Result{}, err
 	}
+	// And the runtime the installation is fixed to, which a release may
+	// narrow away from this platform while still being made for it (RFC
+	// 0084 decision 6). `sync` installs through here.
+	if err := staged.Manifest.RuntimeRefusal(inst.RuntimeName(), d.platform()); err != nil {
+		return Result{}, err
+	}
 	if err := refuseUndeclaredProfile(inst, staged, opts.Profiles, d.platform()); err != nil {
 		return Result{}, err
 	}

@@ -163,6 +163,37 @@ of what this page says of containers does not hold for them:
 Running one is in
 [running natively on a Mac](../operating/running-natively-on-a-mac.md).
 
+## One release for Linux and a Mac
+
+A product whose Mac side must open a TUN can still be one release. Its
+containers run as Compose services on Linux, and on a Mac a native program
+runs as a launchd service, where it can open the Mac's own TUN. The release
+declares both runtimes, and narrows Compose to Linux with `runs_on`:
+
+```yaml
+requirements:
+  platforms: [linux, darwin]
+runtimes:
+  compose:
+    runs_on: [linux]
+    files: [compose/compose.yaml]
+  launchd:
+    files: [launchd/services.yaml]
+```
+
+`init` counts the runtimes that run on the machine's platform. On Linux that
+is Compose, since launchd runs on a Mac alone; on a Mac it is launchd, since
+`runs_on` keeps Compose on Linux. Each takes its one with no `--runtime`, and
+the templates, tasks and parameters are written once. The count never asks
+what the machine can drive, so root and a user are given the same answer:
+[Choosing between runtimes](../reference/manifest.md#choosing-between-runtimes)
+has the rules.
+
+An installation keeps its runtime for good, so narrowing a runtime retires its
+installations on the other platform. A Mac's Compose installation of an
+earlier release refuses an update to this one, and stays on the release it
+runs.
+
 ## Bundled images go through a relay
 
 A release whose images travel in the bundle loads them on a Mac as it does on

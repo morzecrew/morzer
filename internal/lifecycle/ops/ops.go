@@ -78,6 +78,13 @@ type Deps struct {
 	// Nil means Runtime alone.
 	Runtimes []ports.Runtime
 
+	// KnownRuntimes are every runtime adapter this build has, inert,
+	// whichever this host or user can drive: what `init` learns the
+	// platforms each declared runtime runs on from, so the count is the
+	// same for root and for a user (RFC 0084 decisions 2 and 12). Nil
+	// counts every declared runtime wherever the release runs it.
+	KnownRuntimes []ports.Runtime
+
 	Secrets ports.SecretStore
 	Backup  ports.BackupEngine
 
@@ -816,7 +823,7 @@ func (d *Deps) checkPlannedRelease(ctx context.Context, releasePath string,
 	// And the runtime and the selection, as the write-installation step
 	// checks them against the staged release, platform included.
 	rel := domain.Release{Manifest: m}
-	runtime, err := runtimeForRelease(rel, requested)
+	runtime, err := runtimeForRelease(rel, requested, d.platform(), d.KnownRuntimes)
 	if err != nil {
 		return false, err
 	}
@@ -1494,6 +1501,9 @@ func (d *Deps) refuseRuntimeOptionChange(inst domain.Installation, rel domain.Re
 // Compensation and restore put back what ran, and do not ask it.
 func (d *Deps) refuseProfilesOffPlatform(inst domain.Installation, rel domain.Release, profiles []string) error {
 	if err := rel.PlatformRefusal(d.platform()); err != nil {
+		return err
+	}
+	if err := rel.Manifest.RuntimeRefusal(inst.RuntimeName(), d.platform()); err != nil {
 		return err
 	}
 	if len(profiles) == 0 {
