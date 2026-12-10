@@ -310,6 +310,10 @@ func LoadSecretSchema(rel domain.Release) (domain.SecretSchema, error) {
 				"at least %s, and the manifest declares %s", path, minimum, declared).
 			WithHint("an older manager cannot generate age-hybrid-key; the floor makes it say it is too old instead")
 	}
+	// A key written as null decodes as absent, past the checks above (#673).
+	if err := rel.Manifest.CheckSecretSchemaNullKeys(nullKeys(data)); err != nil {
+		return domain.SecretSchema{}, domain.ValidationError(err, "%s: %s", path, domain.AsError(err).Message)
+	}
 	// A migrate or a task runs with the manager's own variables applied
 	// over the env file, so a secret by one of those names would be
 	// replaced in that run silently. Only the names the manager sets: an

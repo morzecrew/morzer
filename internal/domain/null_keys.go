@@ -29,17 +29,34 @@ var flooredKeys = []struct{ path, floor string }{
 	{"backup.data", BackupNoDataMinManagerVersion},
 }
 
+// flooredSecretKeys are the secret schema's keys an older manager refuses as
+// unknown, as flooredKeys are the manifest's; the manifest declares the floor.
+var flooredSecretKeys = []struct{ path, floor string }{
+	{"secrets.[].owner", SecretOwnerMinManagerVersion},
+	{"secrets.[].env", SecretEnvMinManagerVersion},
+}
+
 // CheckNullKeys holds each key the manifest writes as null, given by path, to
 // the floor it would need if it held a value.
 func (m Manifest) CheckNullKeys(nulls [][]string) error {
+	return m.checkNullKeys(flooredKeys, "the release", nulls)
+}
+
+// CheckSecretSchemaNullKeys holds each key the release's secret schema writes
+// as null to the floor it would need if it held a value.
+func (m Manifest) CheckSecretSchemaNullKeys(nulls [][]string) error {
+	return m.checkNullKeys(flooredSecretKeys, "the secret schema", nulls)
+}
+
+func (m Manifest) checkNullKeys(keys []struct{ path, floor string }, writer string, nulls [][]string) error {
 	var v validationErrors
 	for _, path := range nulls {
-		for _, k := range flooredKeys {
+		for _, k := range keys {
 			if minimum := MustParseVersion(k.floor); matchesKeyPath(k.path, path) &&
 				m.Compatibility.MinManagerVersion.LessThan(minimum) {
 				v.add("compatibility.min_manager_version",
-					"must be at least %s, because the release writes %s, which an older "+
-						"manager refuses as an unknown field even when it is null", minimum, strings.Join(path, "."))
+					"must be at least %s, because %s writes %s, which an older "+
+						"manager refuses as an unknown field even when it is null", minimum, writer, strings.Join(path, "."))
 			}
 		}
 	}

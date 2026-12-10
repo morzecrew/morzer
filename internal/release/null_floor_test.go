@@ -1,6 +1,7 @@
 package release_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,6 +52,45 @@ func TestAKeyWrittenAsNullNeedsItsFloor(t *testing.T) {
 				t.Fatalf("below the floor: want a refusal naming %s, got %v", tc.key, err)
 			}
 			if _, err := release.ParseManifest([]byte(nullManifest(tc.runtime, tc.top, tc.at)), "manifest.yaml"); err != nil {
+				t.Fatalf("at the floor: refused: %v", err)
+			}
+		})
+	}
+}
+
+// The secret schema is decoded as strictly, so a key written as null there
+// needs its floor too: a secret's owner and its env (#673).
+func TestASecretSchemaKeyWrittenAsNullNeedsItsFloor(t *testing.T) {
+	withNull := func(key, floor string) string {
+		return bundle(t, func(d string) {
+			edit(t, filepath.Join(d, "secrets.schema.yaml"), func(s string) string {
+				return strings.Replace(s, "    services: [app]\n", "    "+key+": null\n    services: [app]\n", 1)
+			})
+			edit(t, filepath.Join(d, "manifest.yaml"), func(s string) string {
+				return strings.Replace(s, "  min_manager_version: \"0.0.0\"\n",
+					"  min_manager_version: \""+floor+"\"\n", 1)
+			})
+		})
+	}
+	for _, tc := range []struct{ key, below, at string }{
+		{"owner", "0.5.0", "0.6.0"},
+		{"env", "0.19.0", "0.20.0"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			rel, err := release.Load(withNull(tc.key, tc.below))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if _, err := release.LoadSecretSchema(rel); err == nil ||
+				!strings.Contains(err.Error(), "compatibility.min_manager_version") ||
+				!strings.Contains(err.Error(), "secrets.[]."+tc.key) {
+				t.Fatalf("below the floor: want a refusal naming secrets.[].%s, got %v", tc.key, err)
+			}
+			rel, err = release.Load(withNull(tc.key, tc.at))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if _, err := release.LoadSecretSchema(rel); err != nil {
 				t.Fatalf("at the floor: refused: %v", err)
 			}
 		})
