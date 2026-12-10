@@ -361,6 +361,25 @@ func TestDoctorSaysWhichDockerCLIRootRuns(t *testing.T) {
 	assert.Contains(t, check.Message, "can be replaced by uid 501")
 }
 
+// A runtime with no engine, launchd on a Mac, settles no docker CLI, so doctor
+// neither asks which one root runs nor fails on a Mac that has none (RFC 0074
+// decision 61).
+func TestDoctorAsksNoDockerCLIOfARuntimeWithNoEngine(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Deps.Runtime = hostSecretReader{h.Runtime, h.Runtime}
+	h.Deps.EngineCLI = func(context.Context) (ports.EngineCLI, error) {
+		return ports.EngineCLI{}, domain.Preflight(nil, "neither Docker Desktop nor a docker CLI on PATH was found")
+	}
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	for _, r := range report.Results {
+		assert.NotContains(t, []string{"runtime.cli", "runtime.engine-version"}, r.ID, r.Message)
+	}
+}
+
 // A directory a container cannot reach refuses apply before anything starts,
 // and the probe writes DataDir as services will find it, given to the engine's
 // user (RFC 0055 §5.3 and decision 16).
