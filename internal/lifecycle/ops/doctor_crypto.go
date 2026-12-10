@@ -54,14 +54,22 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 				return preflight.Fail("finish it with `morzer secret recipients migrate --resume`",
 					"a migration of the secret state did not finish its commit")
 			}
-			if inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil {
-				return preflight.OK("no migration recorded")
-			}
-			since := inst.Crypto.Secrets.Since
 			left, err := migrator.PreviousLeft()
 			if err != nil {
 				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(err).Message)
 			}
+			if inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil {
+				if len(left) == 0 {
+					return preflight.OK("no migration recorded")
+				}
+				// An import that lowered the floor replaced the record that
+				// --finish reads, and not the files the migration kept.
+				return preflight.Warn("remove them by hand once no backup you keep needs them: "+
+					"nothing that finishes a migration runs on an installation that does not record one",
+					"a migration's old machine identity and secret state are still kept, though the installation "+
+						"no longer records it: %s", strings.Join(left, ", "))
+			}
+			since := inst.Crypto.Secrets.Since
 			if len(left) > 0 {
 				kept := strings.Join(left, ", ")
 				remedy := "remove them with `morzer secret recipients migrate --finish`"

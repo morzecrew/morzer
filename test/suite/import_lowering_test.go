@@ -110,6 +110,43 @@ func TestAnImportLowersTheSecretsFloorOnlyWhenNamed(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "doctor does not report the identity moved aside")
+
+	// The migration's old identity and state outlive the floor it raised:
+	// doctor still names them, and not --finish, which finishes only a
+	// migration the record still holds.
+	previous, err := filepath.Glob(m.Paths.AgeIdentityFile() + ".previous")
+	require.NoError(t, err)
+	require.Len(t, previous, 1, "the migration kept no old identity")
+	migration := findCheck(t, report, "secrets.migration")
+	assert.Equal(t, string(events.CheckWarn), migration.Status, "%s", migration.Message)
+	assert.Contains(t, migration.Message, previous[0])
+	assert.NotContains(t, migration.Remedy, "--finish")
+}
+
+// A dry run says when a named lowering would move an identity of another
+// suite aside, at the same floor too: a classical export over a hybrid
+// identity that no crypto section records (RFC 0077 row 20).
+func TestADryRunSaysWhenTheLoweringMovesTheIdentityAside(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	recoveryPath, recoveryPub := generateRecoveryKey(t)
+	origin := initOriginMachine(t, ctx, recoveryPub)
+	exportPath, export := exportOf(t, ctx, origin)
+
+	rebuilt := newMachine(t, t.TempDir())
+	placeHybridIdentity(t, rebuilt.Paths.AgeIdentityFile())
+	before, err := os.ReadFile(rebuilt.Paths.AgeIdentityFile())
+	require.NoError(t, err)
+
+	res, err := ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+		SourcePath: exportPath, Export: export, IdentityFile: recoveryPath, LowerFloor: "secrets",
+		Options: ops.Options{Force: true, DryRun: true},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "moves this machine's "+string(agecrypt.SuiteHybrid)+" identity aside")
+	after, err := os.ReadFile(rebuilt.Paths.AgeIdentityFile())
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after), "the dry run moved the identity")
 }
 
 // A directory it cannot read is not a directory with no identity aside in it:
