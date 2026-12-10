@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because it joined `dscl`'s output and errors with no newline between them, and
   it refused a directory that a non-root account could write.
 
+- Under launchd on a Mac, `doctor` no longer fails `runtime.cli` when root has
+  neither Docker Desktop nor a `docker` CLI on its `PATH`: no service needs
+  one, so it no longer checks for one. `runtime.cli` and
+  `runtime.engine-version` are Compose's checks.
+
 ## [0.24.0] - 2026-12-09
 
 A Mac can run a release's native programs as launchd services, with no
