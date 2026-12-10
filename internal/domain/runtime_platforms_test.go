@@ -57,13 +57,15 @@ func TestRunsOnIsValidated(t *testing.T) {
 // Decision 11: an older manager refuses the key as unknown, so the release
 // names the manager that reads it, written empty included.
 func TestRunsOnNeedsItsFloor(t *testing.T) {
-	for _, runsOn := range [][]Platform{{PlatformLinux}, {}} {
-		m := manifestRunningOn([]Platform{PlatformLinux, PlatformDarwin}, runsOn)
-		m.Compatibility.MinManagerVersion = MustParseVersion("0.24.0")
-		err := m.Validate()
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "compatibility.min_manager_version: must be at least "+
-			RuntimePlatformsMinManagerVersion+", because a runtime declares runs_on")
+	for name, runsOn := range map[string][]Platform{"a platform": {PlatformLinux}, "written empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			m := manifestRunningOn([]Platform{PlatformLinux, PlatformDarwin}, runsOn)
+			m.Compatibility.MinManagerVersion = MustParseVersion("0.24.0")
+			err := m.Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "compatibility.min_manager_version: must be at least "+
+				RuntimePlatformsMinManagerVersion+", because a runtime declares runs_on")
+		})
 	}
 
 	var decl RuntimeDecl
