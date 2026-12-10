@@ -41,6 +41,23 @@ func TestReleaseShowNamesEveryRuntimeAndItsOptions(t *testing.T) {
 		assert.Contains(t, out, "compose (project=myapp)")
 	})
 
+	// RFC 0084 decision 13: a runtime's runs_on, beside its options, as a
+	// narrowed profile is noted.
+	t.Run("a runtime narrowed to a platform", func(t *testing.T) {
+		out := render(domain.Manifest{
+			Metadata: base,
+			Runtimes: domain.Runtimes{
+				"compose": {
+					Files:   []domain.RuntimeFile{{File: "compose.yaml"}},
+					Options: map[string]string{"project": "myapp"},
+					RunsOn:  []domain.Platform{domain.PlatformLinux},
+				},
+				"launchd": {Files: []domain.RuntimeFile{{File: "services.yaml"}}},
+			},
+		})
+		assert.Contains(t, out, "compose (project=myapp, linux only), launchd")
+	})
+
 	// Profiles come from the declared runtimes, not the block that stopped
 	// being read. This rendered nothing for every current bundle and nothing
 	// failed, because "no profiles declared" and "declared, not found" print

@@ -63,7 +63,7 @@ func init() {
 }
 
 // runtimeSummary names the runtimes a release declares, with each one's
-// options.
+// options and the platforms its runs_on narrows it to.
 //
 // It used to read `providers.runtime.name` and note the Compose project beside
 // it, which said the wrong thing twice over: the provider field is derived and
@@ -79,14 +79,18 @@ func runtimeSummary(m domain.Manifest) string {
 	parts := make([]string, 0, len(declared))
 	for _, name := range declared.Names() {
 		options := declared[name].Options
-		if len(options) == 0 {
+		var settings []string
+		for _, key := range slices.Sorted(maps.Keys(options)) {
+			settings = append(settings, key+"="+options[key])
+		}
+		// Where runs_on narrows it, as a narrowed profile is noted (RFC
+		// 0084 decision 13).
+		if only := declared[name].RunsOn; only != nil {
+			settings = append(settings, domain.JoinPlatforms(only)+" only")
+		}
+		if len(settings) == 0 {
 			parts = append(parts, name)
 			continue
-		}
-		keys := slices.Sorted(maps.Keys(options))
-		settings := make([]string, 0, len(keys))
-		for _, key := range keys {
-			settings = append(settings, key+"="+options[key])
 		}
 		parts = append(parts, name+" ("+strings.Join(settings, ", ")+")")
 	}

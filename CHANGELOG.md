@@ -24,6 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `doctor`'s `secrets.migration` fails while a migration is stopped partway,
   warns while the old files remain, and counts the retained backups that only
   the old recovery and operator keys open.
+- A runtime may name the platforms it runs on for a release, with
+  `runtimes.<name>.runs_on`. `init` counts the declared runtimes that run on
+  the machine's platform: it takes one, refuses none, and asks for
+  `--runtime` with two or more. A release can then run as Compose services on
+  Linux and as launchd services on a Mac with no `--runtime` on either. The
+  count is by platform alone, so root and a user are asked the same. `update`,
+  `sync`, `apply` and `init --repair` refuse a release that narrows the
+  installation's runtime away from its platform. The key needs
+  `min_manager_version` 0.25.0 (#656).
 
 ### Changed
 

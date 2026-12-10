@@ -201,6 +201,9 @@ func manifestSchema() map[string]any {
 				// A platforms map and each of its lists, which the
 				// loader refuses empty (RFC 0055 decision 3).
 				atLeastOne(fields["platforms"], "minProperties")
+				// runs_on, which the loader refuses empty (RFC 0084
+				// decision 5).
+				atLeastOne(fields["runs_on"], "minItems")
 				if narrowed, ok := fields["platforms"].(map[string]any); ok {
 					atLeastOne(narrowed["additionalProperties"], "minItems")
 				}

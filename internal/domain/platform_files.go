@@ -161,12 +161,12 @@ func (v *validationErrors) checkFilePlatforms(field string, platforms, within []
 // looks for one of its own, and could find the very file left out; a profile
 // adding nothing on a platform it runs on would deploy the base topology
 // quietly there.
-func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runsOn []Platform) {
+func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runsOn []Platform, runsOnField string) {
 	known := slices.DeleteFunc(slices.Clone(runsOn), func(p Platform) bool { return !slices.Contains(KnownPlatforms, p) })
 	for i, f := range decl.Files {
 		field := fmt.Sprintf("%s.files[%d]", base, i)
 		v.checkRelPath(field, f.File)
-		v.checkFilePlatforms(field+".platforms", f.Platforms, runsOn, "requirements.platforms")
+		v.checkFilePlatforms(field+".platforms", f.Platforms, runsOn, runsOnField)
 	}
 	for _, p := range known {
 		if len(decl.Files) > 0 && !slices.ContainsFunc(decl.Files, func(f RuntimeFile) bool { return f.On(string(p)) }) {
@@ -180,14 +180,25 @@ func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runs
 		if len(files) == 0 {
 			v.add(field, "must list at least one file")
 		}
-		within, withinField := runsOn, "requirements.platforms"
-		if narrowed, ok := decl.Platforms[profile]; ok {
+		within, withinField := runsOn, runsOnField
+		narrowed, isNarrowed := decl.Platforms[profile]
+		if isNarrowed {
 			within, withinField = narrowed, base+".platforms."+profile
 		}
 		for i, f := range files {
 			at := fmt.Sprintf("%s[%d]", field, i)
 			v.checkRelPath(at, f.File)
 			v.checkFilePlatforms(at+".platforms", f.Platforms, within, withinField)
+			if !isNarrowed {
+				continue
+			}
+			// A profile may be narrowed partly outside its runtime's
+			// runs_on (RFC 0084 decision 5); its files stay within both.
+			for _, p := range f.Platforms {
+				if slices.Contains(narrowed, p) && !slices.Contains(runsOn, p) {
+					v.add(at+".platforms", "lists %s, which %s does not", p, runsOnField)
+				}
+			}
 		}
 		for _, p := range known {
 			if runs, _ := decl.ProfileRunsOn(profile, string(p)); runs && len(files) > 0 &&
