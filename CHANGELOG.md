@@ -84,6 +84,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   would leave `PQSUMS` disagreeing with it. `--force` removes both signatures
   and `PQSUMS`.
 
+### Security
+
+- Each release from this one on carries `SHA256SUMS.sigs`, an ML-DSA-87
+  signature over `SHA256SUMS` by the manager's post-quantum root, made
+  offline and never in CI. `self-update` from 0.24.0 refuses a release whose
+  signature does not verify against the compiled-in root. None is required.
+
 ### Fixed
 
 - On a Mac, `apply` renders secrets under `/var/run`. It read the

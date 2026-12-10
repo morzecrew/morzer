@@ -1029,9 +1029,10 @@ it would be a bundle authorising itself.
 
 minisign rather than cosign: cosign as a library assumes a transparency log and
 an OIDC identity a self-hosted vendor may not have, while a minisign key is one
-base64 line an operator can paste into a config. The manager only ever verifies
-— there is no `morzer sign`, because the signing key belongs in a vendor's
-release pipeline rather than on a deployment host.
+base64 line an operator can paste into a config. A deployment host only ever
+verifies. The commands that sign, [`release sign`](#release-sign) and
+[`release index`](#release-index), run in a vendor's release pipeline, where
+the signing key belongs, and never on a deployment host.
 
 ### Post-quantum signatures
 

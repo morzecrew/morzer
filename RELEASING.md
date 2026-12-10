@@ -1,0 +1,56 @@
+# Releasing
+
+The steps a maintainer takes to publish a manager release. Two keys sign it:
+the minisign key, which the release workflow holds, and the post-quantum root,
+which never enters CI and signs on a machine with no network
+([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md),
+decision 14).
+
+1. Merge the release pull request, which cuts `CHANGELOG.md`'s `Unreleased`
+   into the version's section and moves the version the docs name, as #653
+   did for 0.24.0. A release ships a macOS archive only when that pull request
+   commits `.github/macos-acceptance/v<version>.txt`, which
+   `just acceptance-record <version>` writes on a Mac.
+2. Tag the merge commit on `main` as `v<version>` and push the tag. The
+   Release workflow runs CI on the tag, then waits for a reviewer to approve
+   the `release` environment.
+3. Approve the run. It builds the archives, signs `SHA256SUMS` with minisign,
+   and leaves a draft release.
+4. Read the draft's notes.
+5. Sign `SHA256SUMS` with the post-quantum root:
+   1. On a machine with the repository at the tag, download the draft's
+      `SHA256SUMS` and build the signer:
+
+      ```sh
+      gh release download v<version> --pattern SHA256SUMS
+      go build -o rootkey ./tools/rootkey
+      ```
+
+      The signer checks what it signs against the root compiled into it, so
+      build it from the tag.
+   2. Carry `SHA256SUMS` and `rootkey` to the offline machine that holds the
+      root's seed file.
+   3. Sign:
+
+      ```sh
+      ./rootkey sign -seed <seed file> -in SHA256SUMS -out SHA256SUMS.sigs
+      ```
+
+      It writes `SHA256SUMS.sigs` only when the signature verifies against
+      the root, through the check `self-update` runs, and prints
+      `SHA256SUMS.sigs verifies against <fingerprint>`. The fingerprint must
+      be the one in [`SECURITY.md`](SECURITY.md#the-post-quantum-root). With
+      the wrong seed or another `SHA256SUMS` it writes nothing: a
+      `SHA256SUMS.sigs` that does not verify would make every manager from
+      0.24.0 refuse the release.
+   4. Carry `SHA256SUMS.sigs` back and attach it to the draft:
+
+      ```sh
+      gh release upload v<version> SHA256SUMS.sigs
+      ```
+
+6. Publish the draft. Publishing deploys the version's documentation.
+
+A release from 0.25.0 on carries `SHA256SUMS.sigs`. Nothing requires one yet,
+so a release published without it still installs, but it is checked by
+minisign alone.

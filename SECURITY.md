@@ -82,8 +82,10 @@ The manager also carries a post-quantum root, an ML-DSA-87 key, in
 A `self-update` checks a release's post-quantum signatures, `SHA256SUMS.sigs`,
 against it whenever the release carries them, and refuses one whose signatures
 do not verify; none is required yet, so a release without them installs as
-before. The root is learned now, while minisign still holds, so that a later
-release can require it
+before. Each release from 0.25.0 on carries them, made with the root on a
+machine with no network: the root never enters CI, and
+[`RELEASING.md`](RELEASING.md) has the step. The root is learned now, while
+minisign still holds, so that a later release can require it
 ([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md),
 decision 4).
 
