@@ -121,3 +121,16 @@ func TestAStatementNotesASignatureSetBesideIt(t *testing.T) {
 	out = render(t, 120, views.Verification{Statements: []views.StatementVerdict{verdict(domain.CoverageAbsent)}})
 	assert.NotContains(t, out, "mldsa65")
 }
+
+// RFC 0078 decision 24: a set that refuses the statement fails its row, though
+// its minisign signature verified.
+func TestARefusedSetFailsTheStatementsRow(t *testing.T) {
+	out := render(t, 200, views.Verification{Problems: 1, Statements: []views.StatementVerdict{{
+		File: "/var/lib/demo/attestations/op_01K2Z9.json", Kind: "apply", Outcome: "succeeded",
+		Signature:  domain.SignatureResult{Outcome: domain.SignedByCurrentKey},
+		SetRefused: "op_01K2Z9.json.sigs is not a signature file this manager reads",
+	}}})
+	flat := flatten(out)
+	assert.Contains(t, flat, "op_01K2Z9.json.sigs is not a signature file")
+	assert.NotContains(t, flat, "apply succeeded")
+}

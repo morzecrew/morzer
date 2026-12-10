@@ -52,15 +52,16 @@ type SupportInspectOptions struct {
 	// deliberately does not, which is the whole point of P4a.
 	IdentityFile string
 
-	// ExpectedKey is the signing key this archive is supposed to carry,
-	// supplied out of band -- decision 11.
+	// ExpectedKeys are the signing keys this archive is supposed to carry,
+	// supplied out of band -- decision 11. One per suite, minisign's among
+	// them (RFC 0078 decision 26).
 	//
-	// A minisign public key line, or a path to a file holding one, which is
-	// what a vendor has after their customer sent them a fingerprint. It
-	// overrides the installation's own keys when both are available,
+	// Each a public key line, or a path to a file holding one, which is
+	// what a vendor has after their customer sent them a fingerprint. They
+	// override the installation's own keys when both are available,
 	// because a caller who names a key is asking a narrower question than
 	// "is this one of ours".
-	ExpectedKey string
+	ExpectedKeys []string
 }
 
 // SupportSignatureSource says what the signature was checked against.
@@ -165,9 +166,15 @@ type SupportInspectReport struct {
 	Signature SupportSignature `json:"signature"`
 
 	// Signatures is what was found for each signature suite (RFC 0078
-	// §5.4): minisign as Signature says, and whether a post-quantum set
-	// sits beside the archive, which nothing can verify before P3.
+	// §5.4): minisign as Signature says, then what the post-quantum set
+	// beside the archive established, against the same keys.
 	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
+
+	// SignatureSetRefused is why the post-quantum set beside the archive
+	// refuses it (RFC 0078 decision 24), empty when it does not. Reported
+	// as the verdict it is, as a minisign signature that does not verify
+	// is, and never outweighed by one that does.
+	SignatureSetRefused string `json:"signature_set_refused,omitempty"`
 
 	Entries    []SupportEntry    `json:"entries"`
 	Omitted    []SupportOmission `json:"omitted,omitempty"`
@@ -258,9 +265,13 @@ func SupportInspect(
 	if sigErr != nil {
 		return SupportInspectReport{}, sigErr
 	}
-	report.Signature = verifySupportSignature(ctx, d, opts, body, sig)
-	report.Signatures = domain.SiblingCoverage(domain.PurposeSupport, report.Signature.coverage(),
-		hasSignatureSet(opts.Path))
+	keys, err := supportKeys(ctx, d, opts)
+	if err != nil {
+		return SupportInspectReport{}, err
+	}
+	report.Signature = verifySupportSignature(d, keys, body, sig)
+	report.Signatures, report.SignatureSetRefused = d.judgeSignatureSet(
+		opts.Path, body, domain.PurposeSupport, report.Signature.coverage(), keys.set)
 
 	plain := body
 	if report.Encrypted {
@@ -530,63 +541,48 @@ func readSupportMeta(archive []byte) (supportMetaDocument, int64, error) {
 			"else is not one")
 }
 
-// verifySupportSignature decides what the signature established, and against
-// what.
+// archiveKeys are what an archive's signatures are checked against, and where
+// they came from: the minisign signature against signing, and the
+// post-quantum set against set (RFC 0078 decision 24).
 //
 // The whole of decision 11 lives here. The archive names a key and that name is
-// reported; it is never the key checked against, because the archive and the
+// reported; it is never a key checked against, because the archive and the
 // name were written by the same hand. What can be checked against is a key from
 // somewhere the producer of the archive did not control: this installation's
-// own record of its keys, or one the caller names.
-func verifySupportSignature(
-	ctx context.Context, d *Deps, opts SupportInspectOptions,
-	body, sig []byte,
-) SupportSignature {
-	out := SupportSignature{
-		Present: len(sig) > 0,
-		Source:  SignatureSourceNone,
-	}
-	if out.Present {
-		// This manager's, not the archive's. An unsigned archive carries
-		// no bound at all rather than a sentence about a proof that does
-		// not exist.
-		out.Bound = domain.SupportSignatureBound
-	}
-	if !out.Present {
-		out.Result = domain.SignatureResult{Outcome: domain.Unsigned}
-		return out
-	}
+// own record of its keys, or ones the caller names.
+type archiveKeys struct {
+	source  SupportSignatureSource
+	signing domain.Signing
+	set     []domain.PublicKey
+}
+
+// supportKeys finds the keys an archive is checked against: `--key`, else this
+// installation's record, else the signing key on this machine's disk, else
+// none. Only a record this manager cannot read is an error.
+func supportKeys(ctx context.Context, d *Deps, opts SupportInspectOptions) (archiveKeys, error) {
+	none := archiveKeys{source: SignatureSourceNone}
 	if d.Checker == nil {
 		// A build with no checker cannot answer, and saying so beats
 		// reporting `unverifiable`, which would name a finding.
-		return out
+		return none, nil
 	}
-	check := func(key string) bool { return d.Checker.Check(body, sig, key) }
 
 	// `--key` first: a caller who names a key is asking a narrower question
 	// than "is this one of ours", and answering the broader one instead
 	// would report `signed-by-current-key` to somebody who asked whether it
 	// was signed by the key their customer gave them.
-	if strings.TrimSpace(opts.ExpectedKey) != "" {
-		key, err := resolveExpectedKey(opts.ExpectedKey)
-		// One key, and an archive carries the machine's minisign
-		// signature only until a key per suite signs it (RFC 0078 D4).
-		if parsed, perr := domain.ParsePublicKey(key); err == nil && perr == nil && parsed.Suite != domain.SuiteMinisign {
-			err = domain.Usage("--key names a %s key, and a support archive carries "+
-				"only the machine's minisign signature", parsed.Suite)
-		}
+	if len(opts.ExpectedKeys) > 0 {
+		keys, err := expectedKeys(opts.ExpectedKeys)
 		if err != nil {
 			// Reported as unchecked rather than failing the inspect:
 			// the listing half is still worth printing, and a caller
 			// who fat-fingered a path should see what is in the
 			// archive along with the reason the check did not happen.
 			d.warnf("the signature was not checked: %s", domain.AsError(err).Message)
-			return out
+			return none, nil
 		}
-		out.Source = SignatureSourceExpectedKey
-		out.Result = domain.VerifySignature(
-			domain.Signing{PublicKey: key}, true, check)
-		return out
+		keys.source = SignatureSourceExpectedKey
+		return keys, nil
 	}
 
 	// Otherwise this machine's own record, when there is an installation
@@ -596,12 +592,14 @@ func verifySupportSignature(
 	// checked".
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
-		return out
+		return none, nil
 	}
 	if inst.Signing.HasKey() || len(inst.Signing.PreviousKeys) > 0 {
-		out.Source = SignatureSourceInstallation
-		out.Result = domain.VerifySignature(inst.Signing, true, check)
-		return out
+		set, err := inst.Signing.SetKeys()
+		if err != nil {
+			return none, err
+		}
+		return archiveKeys{source: SignatureSourceInstallation, signing: inst.Signing, set: set}, nil
 	}
 
 	// State records no key, which is the ordinary condition of a machine
@@ -617,14 +615,73 @@ func verifySupportSignature(
 	// decision 13 keeps out of `--preview`, in a command with even less
 	// reason to write anything.
 	if d.Signer == nil {
-		return out
+		return none, nil
 	}
 	key, err := d.Signer.PublicKey(ctx)
 	if err != nil || key.Line == "" {
+		return none, nil
+	}
+	return archiveKeys{source: SignatureSourceMachineKey, signing: domain.Signing{PublicKey: key.Line}}, nil
+}
+
+// expectedKeys reads `--key`, given once per suite (RFC 0078 decision 26). An
+// archive carries the machine's minisign signature beside any set, so one of
+// the keys is minisign's.
+func expectedKeys(values []string) (archiveKeys, error) {
+	var out archiveKeys
+	seen := map[domain.SignatureSuite]bool{}
+	for _, value := range values {
+		key, err := resolveExpectedKey(value)
+		if err != nil {
+			return archiveKeys{}, err
+		}
+		parsed, err := domain.ParsePublicKey(key)
+		if err != nil {
+			return archiveKeys{}, domain.Usage("--key %s is not a public key: %s",
+				value, domain.AsError(err).Message)
+		}
+		if seen[parsed.Suite] {
+			return archiveKeys{}, domain.Usage("--key names two %s keys; give one key per suite",
+				parsed.Suite)
+		}
+		seen[parsed.Suite] = true
+		if parsed.Suite == domain.SuiteMinisign {
+			out.signing.PublicKey = key
+			continue
+		}
+		out.set = append(out.set, parsed)
+	}
+	if !out.signing.HasKey() {
+		return archiveKeys{}, domain.Usage("--key names no minisign key, and a support archive " +
+			"carries the machine's minisign signature; give that key too")
+	}
+	return out, nil
+}
+
+// verifySupportSignature decides what the minisign signature established, and
+// against what.
+func verifySupportSignature(d *Deps, keys archiveKeys, body, sig []byte) SupportSignature {
+	out := SupportSignature{
+		Present: len(sig) > 0,
+		Source:  SignatureSourceNone,
+	}
+	if out.Present {
+		// This manager's, not the archive's. An unsigned archive carries
+		// no bound at all rather than a sentence about a proof that does
+		// not exist.
+		out.Bound = domain.SupportSignatureBound
+	}
+	if !out.Present {
+		out.Result = domain.SignatureResult{Outcome: domain.Unsigned}
 		return out
 	}
-	out.Source = SignatureSourceMachineKey
-	out.Result = domain.VerifySignature(domain.Signing{PublicKey: key.Line}, true, check)
+	if keys.source == SignatureSourceNone {
+		return out
+	}
+	out.Source = keys.source
+	out.Result = domain.VerifySignature(keys.signing, true, func(key string) bool {
+		return d.Checker.Check(body, sig, key)
+	})
 	return out
 }
 

@@ -36,6 +36,10 @@ type StatementVerdict struct {
 	// Signatures is what was found for each signature suite (RFC 0078 §5.4).
 	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
 
+	// SetRefused is why the post-quantum set beside the statement refuses
+	// it (RFC 0078 decision 24).
+	SetRefused string `json:"signature_set_refused,omitempty"`
+
 	Unreadable string `json:"unreadable,omitempty"`
 }
 
@@ -176,6 +180,11 @@ func statementRow(s StatementVerdict) ui.CheckRow {
 	switch {
 	case s.Unreadable != "":
 		return ui.CheckRow{State: ui.CheckFailed, Description: name, Message: s.Unreadable}
+
+	case s.SetRefused != "":
+		// Before the minisign outcomes: a set that refuses the statement
+		// is not outweighed by a minisign signature that verifies.
+		return ui.CheckRow{State: ui.CheckFailed, Description: name, Message: s.SetRefused}
 
 	case s.Signature.Outcome == domain.Unverifiable:
 		return ui.CheckRow{

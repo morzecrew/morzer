@@ -335,3 +335,21 @@ func TestARequiredSignatureNeedsAMinisignKey(t *testing.T) {
 	assert.Contains(t, err.Error(), "minisign")
 	assert.Contains(t, err.Error(), "sync.allow_release")
 }
+
+// A set is judged against the signing record's keys of every suite but
+// minisign's, current and retired; one the manager cannot parse is an error,
+// never left out (RFC 0078 decision 24).
+func TestTheSigningRecordsSetKeys(t *testing.T) {
+	pq := "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, domain.MLDSA65PublicKeySize))
+
+	keys, err := domain.Signing{
+		PublicKey:    releaseKey,
+		PreviousKeys: []domain.RetiredKey{{Key: "minisign-ed25519:" + releaseKey}, {Key: pq}},
+	}.SetKeys()
+	require.NoError(t, err)
+	require.Len(t, keys, 1)
+	assert.Equal(t, domain.SuiteMLDSA65, keys[0].Suite)
+
+	_, err = domain.Signing{PreviousKeys: []domain.RetiredKey{{Key: "mldsa65:AAAA"}}}.SetKeys()
+	assert.Error(t, err)
+}

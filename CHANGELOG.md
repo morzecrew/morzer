@@ -68,6 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `release index` takes `--key` again for an ML-DSA key, and then publishes
   `index.json.sigs` beside the index, which a manager from 0.24 checks.
 
+- `attest verify` and `support inspect` check the post-quantum signature file
+  `<file>.sigs` beside a statement or archive against the keys its minisign
+  signature is checked with. A malformed one, or one no key of its suite
+  verifies, refuses it whatever minisign says; `--json` gives the reason as
+  `signature_set_refused`.
+
+- `support inspect --key` is given once per suite, the minisign key among
+  them, and `attest verify` reads attestation predicate v5, which the next
+  release writes.
+
 ### Changed
 
 - Adding a hybrid key to an X25519 set with `secret recipients add` is still

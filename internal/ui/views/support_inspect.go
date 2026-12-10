@@ -59,6 +59,12 @@ func inspectSupportDoc(d *ui.Doc, r ops.SupportInspectReport) *ui.Doc {
 
 	d.Blank()
 	inspectSignature(d, r.Signature)
+	if r.SignatureSetRefused != "" {
+		// Its own line, whatever the minisign line above says: a set
+		// that refuses the archive is not outweighed by a signature that
+		// verifies (RFC 0078 decision 24).
+		d.Text(2, "the post-quantum signature file REFUSES this archive: %s", r.SignatureSetRefused)
+	}
 	if len(r.Signatures) > 0 {
 		d.Fields(2, []ui.Field{{Label: "signatures", Value: domain.CoverageLine(r.Signatures)}})
 	}
