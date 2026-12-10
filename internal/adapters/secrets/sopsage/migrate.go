@@ -524,13 +524,17 @@ func (s *Store) PreviousLeft() ([]string, error) {
 	var left []string
 	for _, path := range s.migrated() {
 		previous := path + previousSuffix
-		if err := regularOrAbsent(previous); err != nil {
-			return nil, domain.AsError(err).WithHint("a migration keeps only files there; " +
-				"move it aside, then run --finish again")
+		info, err := os.Lstat(previous)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return nil, domain.SecretsError(err, "cannot read %s", previous)
+		case !info.Mode().IsRegular():
+			return nil, domain.SecretsError(nil, "%s is not a regular file", previous).
+				WithHint("a migration keeps only files there; move it aside, then run --finish again")
 		}
-		if _, err := os.Lstat(previous); err == nil {
-			left = append(left, previous)
-		}
+		left = append(left, previous)
 	}
 	return left, nil
 }
