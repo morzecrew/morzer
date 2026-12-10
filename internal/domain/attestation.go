@@ -51,6 +51,14 @@ const (
 	PredicateTypeV2 = "https://morzecrew.github.io/morzer/attestation/v2"
 	PredicateTypeV1 = "https://morzecrew.github.io/morzer/attestation/v1"
 
+	// PredicateTypeV5 is read and not yet written: v4 plus `signing_keys`,
+	// the machine's key of each suite, which a statement carries once the
+	// machine signs with a post-quantum key too (RFC 0078 §5.4). Read
+	// before it is written so a manager a release behind reads what the
+	// next one writes (RFC 0076 decision 2); the keys it names are never
+	// what it is checked against, so a reader ignores them.
+	PredicateTypeV5 = "https://morzecrew.github.io/morzer/attestation/v5"
+
 	// AttestationBound is what a signature over this document proves, and
 	// -- as important -- what it does not.
 	//
@@ -66,9 +74,11 @@ const (
 )
 
 // ReadablePredicateType reports whether this manager reads statements of the
-// given predicate type: the current one, and the v3, v2 and v1 it extends.
+// given predicate type: the current one, the v3, v2 and v1 it extends, and the
+// v5 that extends it.
 func ReadablePredicateType(t string) bool {
-	return t == PredicateType || t == PredicateTypeV3 || t == PredicateTypeV2 || t == PredicateTypeV1
+	return t == PredicateTypeV5 || t == PredicateType || t == PredicateTypeV3 ||
+		t == PredicateTypeV2 || t == PredicateTypeV1
 }
 
 // Statement is the in-toto envelope.

@@ -126,7 +126,7 @@ func newSupportBundleCommand(app *App) *cobra.Command {
 func newSupportInspectCommand(app *App) *cobra.Command {
 	var (
 		identity string
-		key      string
+		keys     []string
 	)
 
 	cmd := &cobra.Command{
@@ -149,17 +149,23 @@ func newSupportInspectCommand(app *App) *cobra.Command {
 			"file. With neither, the claimed key is printed and the signature is\n" +
 			"reported as unchecked, which is the honest answer rather than a tick\n" +
 			"nobody earned.\n\n" +
-			"`--key` takes the key itself or a file holding one.",
+			"A post-quantum signature file beside the archive, `<archive>.sigs`, is\n" +
+			"checked against the same keys, before anything is decrypted. One that\n" +
+			"is malformed, or that no key of its suite verifies, refuses the archive\n" +
+			"whatever the minisign signature says.\n\n" +
+			"`--key` takes the key itself or a file holding one. Give it once per\n" +
+			"suite: the machine's minisign key, and its ML-DSA key beside it.",
 		Example: "  morzer support inspect support-demo-inst_01M0-20260815T101500Z.tar.zst\n" +
 			"  morzer support inspect bundle.tar.zst.age --identity ~/vendor.key\n" +
-			"  morzer support inspect bundle.tar.zst --key RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3",
+			"  morzer support inspect bundle.tar.zst --key RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n" +
+			"  morzer support inspect bundle.tar.zst --key machine.pub --key machine.mldsa65.pub",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			report, err := ops.SupportInspect(cmd.Context(), app.Deps,
 				ops.SupportInspectOptions{
 					Path:         args[0],
 					IdentityFile: identity,
-					ExpectedKey:  key,
+					ExpectedKeys: keys,
 				})
 			if err != nil {
 				return err
@@ -170,8 +176,8 @@ func newSupportInspectCommand(app *App) *cobra.Command {
 
 	cmd.Flags().StringVar(&identity, "identity", "",
 		"age identity to decrypt an encrypted archive with")
-	cmd.Flags().StringVar(&key, "key", "",
-		"the signing key this archive should carry, or a file holding it")
+	cmd.Flags().StringArrayVar(&keys, "key", nil,
+		"a signing key this archive should carry, or a file holding it; once per suite")
 	return cmd
 }
 

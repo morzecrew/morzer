@@ -320,7 +320,7 @@ func TestInspectVerifiesAgainstTheKeyTheCallerNames(t *testing.T) {
 	vendor.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(context.Background(), vendor.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: written.SigningKey})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{written.SigningKey}})
 	require.NoError(t, err)
 
 	assert.Equal(t, ops.SignatureSourceExpectedKey, read.Signature.Source)
@@ -344,7 +344,7 @@ func TestInspectReportsAKeyMismatchAsAFailure(t *testing.T) {
 	vendor.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(ctx, vendor.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: otherKey.Line})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{otherKey.Line}})
 	require.NoError(t, err)
 
 	assert.Equal(t, ops.SignatureSourceExpectedKey, read.Signature.Source)
@@ -366,7 +366,7 @@ func TestTheExpectedKeyCanBeAFile(t *testing.T) {
 	vendor.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(context.Background(), vendor.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: keyFile})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{keyFile}})
 	require.NoError(t, err)
 
 	assert.Equal(t, ops.SignatureSourceExpectedKey, read.Signature.Source)
@@ -457,7 +457,7 @@ func TestInspectReadsAnEncryptedArchiveWithTheVendorsKey(t *testing.T) {
 		ops.SupportInspectOptions{
 			Path:         written.Path,
 			IdentityFile: identity,
-			ExpectedKey:  written.SigningKey,
+			ExpectedKeys: []string{written.SigningKey},
 		})
 	require.NoError(t, err)
 
@@ -655,8 +655,8 @@ func TestTheNamedKeyOutranksTheInstallationsOwn(t *testing.T) {
 	require.NotEqual(t, written.SigningKey, own.Line)
 
 	read, err := ops.SupportInspect(ctx, reader.Deps, ops.SupportInspectOptions{
-		Path:        written.Path,
-		ExpectedKey: written.SigningKey,
+		Path:         written.Path,
+		ExpectedKeys: []string{written.SigningKey},
 	})
 	require.NoError(t, err)
 
@@ -734,7 +734,7 @@ func TestAnEmptyKeyFileLeavesTheSignatureUnchecked(t *testing.T) {
 	vendor.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(context.Background(), vendor.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: empty})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{empty}})
 	require.NoError(t, err, "an unusable --key failed the whole command")
 
 	assert.NotEmpty(t, read.Entries, "the listing was withheld over a key problem")
@@ -752,7 +752,7 @@ func TestABuildWithNoCheckerSaysItDidNotCheck(t *testing.T) {
 	reader.Deps.Checker = nil
 
 	read, err := ops.SupportInspect(context.Background(), reader.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: written.SigningKey})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{written.SigningKey}})
 	require.NoError(t, err)
 
 	assert.True(t, read.Signature.Present)
@@ -803,7 +803,7 @@ func TestAKeyThatNamesADirectoryIsNotAVerdict(t *testing.T) {
 	vendor.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(context.Background(), vendor.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: t.TempDir()})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{t.TempDir()}})
 	require.NoError(t, err)
 
 	assert.Equal(t, ops.SignatureSourceNone, read.Signature.Source,
@@ -945,7 +945,7 @@ func TestAnEncryptedArchiveIsCheckableWithoutTheKeyToReadIt(t *testing.T) {
 	intake.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(context.Background(), intake.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: written.SigningKey})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{written.SigningKey}})
 	require.NoError(t, err,
 		"an intake holding no recipient key could not check the signature at all")
 
@@ -974,7 +974,7 @@ func TestAnUnreadableKeyFileIsNotAVerdict(t *testing.T) {
 	vendor.Deps.Checker = signer.NewChecker()
 
 	read, err := ops.SupportInspect(context.Background(), vendor.Deps,
-		ops.SupportInspectOptions{Path: written.Path, ExpectedKey: locked})
+		ops.SupportInspectOptions{Path: written.Path, ExpectedKeys: []string{locked}})
 	require.NoError(t, err)
 
 	assert.Equal(t, ops.SignatureSourceNone, read.Signature.Source,

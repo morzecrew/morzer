@@ -138,6 +138,12 @@ adds `desired_state` and nothing else, v3 added `inputs`, and v2 added
 `schemas/morzer-attestation-v1.json`, which stay published unchanged, and are
 still read by `attest verify`.
 
+`attest verify` also reads `…/attestation/v5`, which statements carry once the
+machine signs with a post-quantum key beside its minisign one: v4 plus
+`signing_keys`, the machine's key of each suite. The manager that writes v5
+publishes its schema. Like `signing_key`, those keys are what the statement
+says, never what it is checked against.
+
 It pins `_type` and `predicateType` to single values, so a document from another
 contract does not validate against it — notably a **SLSA provenance** document,
 which describes how an artifact was *built* where this describes how one was
@@ -176,11 +182,22 @@ A signature that is there and cannot be read is none of these: one larger than
 which is a problem. So is a statement larger than 1 MiB.
 
 `--json` also carries each statement's `signatures`, what was found for each
-signature suite: `minisign-ed25519` as the outcome above, and `mldsa65`
-`unverified` when a post-quantum signature file `<statement>.sigs` sits beside
-the statement, `absent` when none does. Nothing writes one yet and no key could
-check it, so it is noted from the directory and never read, and the row says
-`mldsa65 unverified` only beside a statement that has one.
+signature suite: `minisign-ed25519` as the outcome above, then what the
+post-quantum signature file `<statement>.sigs` beside it established, and the
+row names it only beside a statement that has one. The file is read, up to
+64 KiB, and checked against the same keys as the minisign signature, this
+installation's own, current and retired, never a key the statement names:
+
+| `mldsa65` | When |
+| --- | --- |
+| `✓` | A signature in it verifies against a key this installation records. |
+| `unverified` | It is well formed, and this installation records no key of its suite. |
+| `absent` | There is no `<statement>.sigs`. |
+
+A file that is malformed, cannot be read, or whose signatures no recorded key
+of its suite verifies **refuses the statement**: a problem, whatever the
+minisign signature established, carried in `--json` as
+`signature_set_refused`. The statement still joins the chain.
 
 A predecessor match is reported as passing, because a rebuilt or rotated machine
 is a normal history rather than a fault. What it establishes is that the bytes

@@ -252,20 +252,33 @@ $ morzer support inspect bundle.tar.zst --key RWQAjdUPyq2+wfrTz2Sea5r7DjoThqJQH6
 RWQAjdUPyq2+wfrTz2Sea5r7DjoThqJQH69EfC+RnVHvBAchqC0iptOI
 ```
 
-`--key` takes the key itself or a file holding one. A key this
+`--key` takes the key itself or a file holding one, once per suite: the
+machine's minisign key, and its ML-DSA key beside it. One of them must be
+the minisign key, because every archive carries the machine's minisign
+signature; with none, or with two keys of one suite, the keys are refused
+with a warning and the signature reported not checked. A key this
 installation has **retired** is reported as its own outcome rather than as
 valid — it establishes where the archive came from, not that it is
-current. An archive is signed with the machine's minisign key, so a
-post-quantum key given as `--key` checks nothing: it is refused with a
-warning, and the signature reported not checked. With nothing checked, an
-encrypted archive and no `--identity` leave nothing to report, so the
-archive is refused, naming `--identity`.
+current. With nothing checked, an encrypted archive and no `--identity`
+leave nothing to report, so the archive is refused, naming `--identity`.
 
 The report ends with a `signatures` line, such as
 `minisign ✓, mldsa65 absent`, and `--json` carries it as `signatures`.
-`mldsa65` is `unverified` when a post-quantum signature file `<archive>.sigs`
-sits beside the archive. Nothing writes one yet and no key could check it, so
-it is noted and never read.
+
+A post-quantum signature file `<archive>.sigs` beside the archive is read,
+up to 64 KiB, and checked against the same keys as the minisign signature,
+before anything is decrypted:
+
+| `mldsa65` | When |
+| --- | --- |
+| `✓` | A signature in it verifies against a key you named, or one this installation records. |
+| `unverified` | It is well formed, and no key of its suite was there to check it against. |
+| `absent` | There is no `<archive>.sigs`. |
+
+A file that is malformed, cannot be read, or whose signatures no key of
+its suite verifies **refuses the archive**, whatever the minisign signature
+says. The report says so under the signature, and `--json` carries the
+reason as `signature_set_refused`.
 
 ## Checking something you are sending by hand
 

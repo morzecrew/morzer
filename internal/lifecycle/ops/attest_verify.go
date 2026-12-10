@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -52,9 +53,15 @@ type StatementReport struct {
 	Signature domain.SignatureResult `json:"signature"`
 
 	// Signatures is what was found for each signature suite (RFC 0078
-	// §5.4): minisign as Signature says, and whether a post-quantum set
-	// sits beside the statement, which nothing can verify before P3.
+	// §5.4): minisign as Signature says, then what the post-quantum set
+	// beside the statement established.
 	Signatures []domain.SuiteCoverage `json:"signatures,omitempty"`
+
+	// SetRefused is why the post-quantum set beside the statement refuses
+	// it (RFC 0078 decision 24), empty when it does not. A problem whatever
+	// the minisign signature established: accepting the statement on
+	// minisign alone would be the weaker retry RFC 0076 decision 3 forbids.
+	SetRefused string `json:"signature_set_refused,omitempty"`
 
 	// Unreadable marks a file that is not a statement at all, kept in the
 	// report rather than skipped: a directory of audit records containing
@@ -85,7 +92,7 @@ type VerifyReport struct {
 func (r VerifyReport) Problems() int {
 	n := len(r.Chain) + len(r.Live)
 	for _, s := range r.Statements {
-		if s.Unreadable != "" || s.Signature.Outcome == domain.Unverifiable {
+		if s.Unreadable != "" || s.SetRefused != "" || s.Signature.Outcome == domain.Unverifiable {
 			n++
 		}
 	}
@@ -105,6 +112,10 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 	}
 
 	files, err := statementFiles(path)
+	if err != nil {
+		return VerifyReport{}, err
+	}
+	trusted, err := inst.Signing.SetKeys()
 	if err != nil {
 		return VerifyReport{}, err
 	}
@@ -141,9 +152,9 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 			// good attestation of something else, and reporting on
 			// it as though it described this deployment is the
 			// confusion the predicate type exists to prevent.
-			item.Unreadable = fmt.Sprintf("predicate type %q is not %s, %s, %s or %s",
-				stmt.PredicateType, domain.PredicateType, domain.PredicateTypeV3, domain.PredicateTypeV2,
-				domain.PredicateTypeV1)
+			item.Unreadable = fmt.Sprintf("predicate type %q is not %s, %s, %s, %s or %s",
+				stmt.PredicateType, domain.PredicateTypeV5, domain.PredicateType, domain.PredicateTypeV3,
+				domain.PredicateTypeV2, domain.PredicateTypeV1)
 			report.Statements = append(report.Statements, item)
 			continue
 		}
@@ -164,7 +175,8 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 		}
 		// Beside an unreadable signature too, whose zero result reads as
 		// minisign unverified.
-		item.Signatures = domain.SiblingCoverage(domain.PurposeAttestation, item.Signature.Coverage(), hasSignatureSet(file))
+		item.Signatures, item.SetRefused = d.judgeSignatureSet(
+			file, body, domain.PurposeAttestation, item.Signature.Coverage(), trusted)
 
 		parsed = append(parsed, stmt)
 		report.Statements = append(report.Statements, item)
@@ -244,11 +256,45 @@ func readSignature(file string) ([]byte, bool, error) {
 	return body, err == nil, err
 }
 
-// hasSignatureSet reports a post-quantum set beside file, from an lstat: in P1
-// no key could check it, so it is never read (RFC 0078 D5).
-func hasSignatureSet(file string) bool {
-	_, err := os.Lstat(file + ports.SignaturesExt)
-	return err == nil
+// judgeSignatureSet reads the post-quantum set beside file, bounded, and judges
+// it over body against trusted (RFC 0078 decisions 24 and 28). The coverage is
+// minisign's as its reader found it, then the set's suites; refused is why the
+// set refuses what it is beside, and empty when it does not. Absent, it
+// changes nothing. Present, it is refused when it cannot be read, a link to
+// nothing included, when it is malformed, or when it carries signatures of a
+// suite trusted holds a key of and none verifies against one.
+func (d *Deps) judgeSignatureSet(
+	file string, body []byte, purpose domain.SignaturePurpose,
+	minisign domain.Coverage, trusted []domain.PublicKey,
+) (coverage []domain.SuiteCoverage, refused string) {
+	coverage = []domain.SuiteCoverage{{Suite: domain.SuiteMinisign, Result: minisign}}
+	path := file + ports.SignaturesExt
+	name := filepath.Base(path)
+
+	var entries []domain.SignatureEntry
+	raw, err := readBoundedFile(path, domain.MaxSignatureFileSize)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if _, lerr := os.Lstat(path); lerr == nil {
+			return coverage, path + " is a link to nothing"
+		}
+	case err != nil:
+		return coverage, domain.AsError(err).Message
+	default:
+		if entries, err = domain.ParseSignatureFile(name, raw, purpose); err != nil {
+			return coverage, domain.AsError(err).Message
+		}
+	}
+
+	var results []domain.KeyResult
+	if checker, ok := d.Checker.(ports.SetChecker); ok {
+		results = checker.CheckSet(body, purpose, entries, trusted)
+	}
+	judged, err := domain.JudgeSignatureSet(name, purpose, entries, trusted, results, false)
+	if err != nil {
+		return coverage, domain.AsError(err).Message
+	}
+	return append(coverage, judged...), ""
 }
 
 // liveImages asks the runtime what each service is actually running.

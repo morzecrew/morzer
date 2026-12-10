@@ -224,9 +224,10 @@ func TestTheAuthorityKeyStaysMinisign(t *testing.T) {
 }
 
 // attest verify reports each statement's coverage through the mapping the
-// command line does, and notes a set beside a statement on its row (RFC 0078
-// §5.4); the set is not read, so junk there refuses nothing.
-func TestAttestVerifyReportsASignatureSetThroughTheBinary(t *testing.T) {
+// command line does, and judges a set beside a statement (RFC 0078 decisions
+// 24 and 28): one this installation holds no key of its suite for is
+// unverified; a malformed one refuses the statement, a problem.
+func TestAttestVerifyJudgesASignatureSetThroughTheBinary(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	r.Run("config", "set", "http_port=9000").ExitCode(0)
 	res := r.Run("--json", "attest", "verify").ExitCode(0)
@@ -234,13 +235,54 @@ func TestAttestVerifyReportsASignatureSetThroughTheBinary(t *testing.T) {
 		map[string]string{"minisign-ed25519": "verified", "mldsa65": "absent"}, nil)
 
 	file, _ := res.Field("data.statements.0.file").(string)
-	if err := os.WriteFile(file+ports.SignaturesExt, []byte("junk"), 0o600); err != nil {
+	body, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sk, pk := pqKeypair(t, 7)
+	sig, err := sk.SignDeterministic(body, &mldsa.Options{Context: "morzer-attestation"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sigs := fmt.Sprintf(`{"format":"morzer.signatures/v1","purpose":"attestation","signatures":[`+
+		`{"suite":"mldsa65","key_id":%q,"signature":%q}]}`, keyIDOf(t, pk), base64.StdEncoding.EncodeToString(sig))
+	if err := os.WriteFile(file+ports.SignaturesExt, []byte(sigs), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	res = r.Run("--json", "attest", "verify").ExitCode(0)
 	assertCoverage(t, res.Field("data.statements.0.signatures"),
 		map[string]string{"minisign-ed25519": "verified", "mldsa65": "unverified"}, nil)
 	r.Run("attest", "verify").ExitCode(0).StdoutContains("mldsa65 unverified")
+
+	if err := os.WriteFile(file+ports.SignaturesExt, []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = r.Run("--json", "attest", "verify").ExitCode(domain.ExitPreflight)
+	if refused, _ := res.Field("data.statements.0.signature_set_refused").(string); refused == "" {
+		t.Fatalf("a malformed set did not refuse the statement: %s", res.Stdout)
+	}
+	r.Run("attest", "verify").ExitCode(domain.ExitPreflight).StdoutContains("not a signature file")
+}
+
+// support inspect takes --key once per suite through the binary (RFC 0078
+// decision 26): the minisign key checks the signature, the ML-DSA key the set,
+// absent here.
+func TestSupportInspectTakesAKeyPerSuiteThroughTheBinary(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	res := r.Run("--json", "support", "bundle", "--dir", t.TempDir()).ExitCode(0)
+	path, _ := res.Field("data.path").(string)
+	key, _ := res.Field("data.signing_key").(string)
+	if path == "" || key == "" {
+		t.Fatalf("no signed archive: %s", res.Stdout)
+	}
+	_, pk := pqKeypair(t, 7)
+
+	res = r.Run("--json", "support", "inspect", path, "--key", key, "--key", pk).ExitCode(0)
+	if source, _ := res.Field("data.signature.source").(string); source != "expected-key" {
+		t.Fatalf("checked against %q, not the keys named: %s", source, res.Stdout)
+	}
+	assertCoverage(t, res.Field("data.signatures"),
+		map[string]string{"minisign-ed25519": "verified", "mldsa65": "absent"}, nil)
 }
 
 // config set refuses a required signature with no minisign key before the
