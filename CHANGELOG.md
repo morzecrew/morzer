@@ -70,6 +70,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, so it no longer checks for one. `runtime.cli` and
   `runtime.engine-version` are Compose's checks.
 
+- Verifying a backup now stops when the operation is cancelled or reaches
+  its `--timeout`, rather than hashing the rest of the backup with the
+  deployment lock held. This covers `backup verify`, the verification after
+  `backup` and before `update`, and `secret recipients migrate --finish`. The
+  operation is reported as interrupted, not as a failed backup (#672).
+
 ## [0.24.0] - 2026-12-09
 
 A Mac can run a release's native programs as launchd services, with no

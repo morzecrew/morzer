@@ -371,6 +371,20 @@ func TestAVolumeTarballIsEncryptedInTheBackup(t *testing.T) {
 	require.NoError(t, f.engine.Verify(ctx, ref))
 }
 
+// A cancelled verification stops hashing, and says it was cancelled rather
+// than that the backup failed: `--timeout` and Ctrl-C bound it (#672).
+func TestACancelledVerificationStopsHashing(t *testing.T) {
+	f := newVolumeFixture(t, domain.BackupSpec{}, true)
+	ref, err := f.engine.Create(context.Background(), ports.Scope{}, nil)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err = f.engine.Verify(ctx, ref)
+	require.ErrorIs(t, err, context.Canceled, "a cancelled verification hashed the backup anyway")
+	assert.NotErrorIs(t, err, domain.ErrDigestMismatch, "a cancelled verification blamed the backup")
+}
+
 // Decision 6, and it has to name the services: "stop the services" is not an
 // instruction anybody can follow.
 func TestRestoringAVolumeIsRefusedWhileItsServicesRun(t *testing.T) {
