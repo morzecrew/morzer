@@ -1,7 +1,9 @@
 package atomicfs
 
 import (
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -174,4 +176,35 @@ func TestOpenFileNoFollowDoesNotBlockOnAFIFO(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the open blocked on a FIFO with no writer")
 	}
+}
+
+// A context cancelled mid-copy stops it at the next read, so a cancelled
+// verification does not hash the rest of a large backup (#672).
+func TestCtxReaderStopsWithinOneRead(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	src := &cancellingReader{cancel: cancel}
+	_, err := io.Copy(io.Discard, ctxReader{ctx, src})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("copy returned %v, want context.Canceled", err)
+	}
+	if src.reads != 1 {
+		t.Fatalf("read %d times after the cancel, want 1", src.reads)
+	}
+}
+
+// cancellingReader returns a byte on each of three reads, cancelling on the
+// first, so a copy that ignored the cancel ends rather than hangs.
+type cancellingReader struct {
+	cancel func()
+	reads  int
+}
+
+func (r *cancellingReader) Read(p []byte) (int, error) {
+	if r.reads == 3 {
+		return 0, io.EOF
+	}
+	r.reads++
+	r.cancel()
+	p[0] = 'x'
+	return 1, nil
 }

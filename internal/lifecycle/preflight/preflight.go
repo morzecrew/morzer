@@ -699,8 +699,9 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 			case domain.OpTypeRestore:
 				// Only when the journal lets a resume start where the
 				// restore stopped: one stopped in its restore hook would
-				// be refused (RFC 0051 decision 10).
-				if idx, ok := rec.FirstIncompleteStep(); ok && rec.Steps[idx].StartsAgain() {
+				// be refused (RFC 0051 decision 10). One whose steps all
+				// finished has nothing to start, and a resume closes it.
+				if idx, ok := rec.FirstIncompleteStep(); idx == len(rec.Steps) || ok && rec.Steps[idx].StartsAgain() {
 					id := rec.InstallationID
 					if id == "" {
 						id = "<installation-id>"

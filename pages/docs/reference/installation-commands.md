@@ -138,7 +138,7 @@ something an operator hesitates over.
 | --- | --- |
 | The installation id, product, profile, domains and policy | Any plaintext secret |
 | The encrypted secret state, byte for byte | Any application data or database contents |
-| Every recipient's public key and role | The release bundle itself |
+| Every recipient's public key, role and suite | The release bundle itself |
 | The release name, version and content digest | The machine's own age private key |
 
 The file is written `0600`. The ciphertext inside is useless without a key, but
@@ -247,6 +247,10 @@ its key would make the rebuild ceremonial.
 #### Refusals
 
 - An existing installation is not replaced without `--force`.
+- An export from a newer manager, whose installation record has a schema this
+  manager does not read, is refused, exit `9`. A hybrid installation's export
+  carries its `crypto` floor in that record, so no manager that predates the
+  floor imports it.
 - An identity that is not one of the export's recipients is refused **before**
   anything is created, naming the keys that would work. Discovering it after the
   directories and a new machine key exist is the worst moment for it.

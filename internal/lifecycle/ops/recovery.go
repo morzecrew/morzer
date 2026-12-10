@@ -255,10 +255,14 @@ func hasRecoveryRecipient(in []ports.Recipient) bool {
 func exportRecipients(in []ports.Recipient) []domain.ExportedRecipient {
 	out := make([]domain.ExportedRecipient, 0, len(in))
 	for _, r := range in {
+		// A key no parser accepts is the export's validation to refuse,
+		// not this display field's.
+		_, suite, _ := agecrypt.ParseRecipient(r.PublicKey)
 		out = append(out, domain.ExportedRecipient{
 			PublicKey: r.PublicKey,
 			Kind:      string(r.Kind),
 			Comment:   r.Comment,
+			Suite:     string(suite),
 		})
 	}
 	return out

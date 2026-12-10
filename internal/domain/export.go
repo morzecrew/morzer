@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"strings"
 )
 
@@ -97,6 +98,11 @@ type ExportedRecipient struct {
 	PublicKey string `yaml:"public_key" json:"public_key"`
 	Kind      string `yaml:"kind" json:"kind"`
 	Comment   string `yaml:"comment,omitempty" json:"comment,omitempty"`
+
+	// Suite is the key's, `age-x25519` or `age-mlkem768x25519`, for whoever
+	// reads the file (RFC 0077 §5.7). Display only: import reads each key's
+	// suite from the key itself, and an older manager reads past the field.
+	Suite string `yaml:"suite,omitempty" json:"suite,omitempty"`
 }
 
 // ExportedRelease identifies the release that was installed.
@@ -138,6 +144,12 @@ func (e InstallationExport) Validate() error {
 	}
 
 	if err := e.Installation.Validate(); err != nil {
+		// A newer manager's installation, a `crypto` floor's included, is
+		// refused by version, exit 9 with its hint, as an unknown
+		// api_version is: listed as a field, it read as a damaged file.
+		if errors.Is(err, ErrIncompatible) {
+			return err
+		}
 		v.add("installation", "%s", AsError(err).Message)
 	}
 

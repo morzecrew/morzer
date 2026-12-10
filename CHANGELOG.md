@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 30 to record the kind as
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
+- An installation export names each recipient's suite, `age-x25519` or
+  `age-mlkem768x25519`, for whoever reads the file. Import still reads each
+  key's suite from the key.
 - `installation import --lower-floor secrets` lets an export taken before a
   migration to hybrid keys replace the migrated installation, which `--force`
   alone now refuses. A machine identity of another suite is moved aside, kept
@@ -75,6 +78,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neither Docker Desktop nor a `docker` CLI on its `PATH`: no service needs
   one, so it no longer checks for one. `runtime.cli` and
   `runtime.engine-version` are Compose's checks.
+
+- An export written by a newer manager is refused as one, exit `9`, with the
+  hint to upgrade the manager. It was reported as an invalid manifest, which
+  read as a damaged file.
+  
+- A manifest that writes a key as `null`, such as `runtimes.<name>.backup:
+  null` or `tasks: null`, is now held to that key's `min_manager_version`. It
+  passed below it, so the release claimed a manager that refuses the key as
+  unknown (#673).
+  
+- An operation stopped after its last step finished, but before the operation
+  itself was recorded as finished, can now be closed with `--resume`. The
+  resume runs no step again unless that step is safe to repeat, and records the
+  operation as succeeded. Before, `--resume` refused it as "cannot be resumed
+  safely", a fresh run refused it as unfinished, and only
+  `morzer status --clear-intervention` got past it (#671).
+  
+- Verifying a backup now stops when the operation is cancelled or reaches
+  its `--timeout`, rather than hashing the rest of the backup with the
+  deployment lock held. This covers `backup verify`, the verification after
+  `backup` and before `update`, and `secret recipients migrate --finish`. The
+  operation is reported as interrupted, not as a failed backup (#672).
 
 ## [0.24.0] - 2026-12-09
 

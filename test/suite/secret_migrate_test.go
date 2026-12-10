@@ -433,6 +433,15 @@ func TestRecoveryKeysMoveToHybridAndAnExportRestoresWithThem(t *testing.T) {
 	require.NoError(t, err)
 	export, err := ops.LoadExport(exportPath)
 	require.NoError(t, err)
+	require.NotEmpty(t, export.Secrets.Recipients)
+	for _, r := range export.Secrets.Recipients {
+		assert.Equal(t, string(agecrypt.SuiteHybrid), r.Suite, "the export does not name %s's suite", r.Kind)
+	}
+	// Shown for the reader, never trusted: import reads each key's suite
+	// from the key, so a suite written wrong changes nothing.
+	for i := range export.Secrets.Recipients {
+		export.Secrets.Recipients[i].Suite = string(agecrypt.SuiteX25519)
+	}
 	rebuilt := newMachine(t, t.TempDir())
 	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{SourcePath: exportPath, Export: export, IdentityFile: rec.path})
 	require.NoError(t, err, "the new recovery key does not restore the migrated installation")

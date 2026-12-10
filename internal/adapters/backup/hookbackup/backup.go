@@ -970,12 +970,12 @@ func (e *Engine) Verify(ctx context.Context, ref ports.BackupRef) error {
 	if err := manifest.CheckStorage(nil); err != nil {
 		return err
 	}
-	return verifyComponents(dir, manifest, func(ports.Component) bool { return true })
+	return verifyComponents(ctx, dir, manifest, func(ports.Component) bool { return true })
 }
 
 // verifyComponents checks the components a filter selects against the
 // manifest's sizes and checksums.
-func verifyComponents(dir string, manifest ports.BackupManifest, include func(ports.Component) bool) error {
+func verifyComponents(ctx context.Context, dir string, manifest ports.BackupManifest, include func(ports.Component) bool) error {
 	var problems []string
 	for _, c := range manifest.Components {
 		if !include(c.Component) {
@@ -996,7 +996,12 @@ func verifyComponents(dir string, manifest ports.BackupManifest, include func(po
 		if c.SHA256 == "" {
 			continue
 		}
-		sum, err := atomicfs.DigestFile(path)
+		sum, err := atomicfs.DigestFileContext(ctx, path)
+		if ctx.Err() != nil {
+			// Cancelled or timed out: the operation was interrupted, and
+			// nothing is known about the backup.
+			return ctx.Err()
+		}
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: unreadable", c.Path))
 			continue
@@ -1044,7 +1049,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	if err := manifest.CheckStorage(restores); err != nil {
 		return err
 	}
-	if err := verifyComponents(dir, manifest, restores); err != nil {
+	if err := verifyComponents(ctx, dir, manifest, restores); err != nil {
 		return err
 	}
 
