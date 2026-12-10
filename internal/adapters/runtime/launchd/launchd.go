@@ -310,9 +310,28 @@ func (r *Runtime) Start(ctx context.Context, cfg ports.RuntimeConfig, services [
 }
 
 // Restart restarts each running service with the definition launchd holds,
-// `kickstart -k` (U12).
+// `kickstart -k` (U12). A named service the release defines and launchd does
+// not hold, as it never holds a one-shot, has nothing to restart and is
+// passed over, as Compose passes over one with no container (#660).
 func (r *Runtime) Restart(ctx context.Context, cfg ports.RuntimeConfig, services []string) error {
 	m := r.manager(cfg)
+	if len(services) > 0 {
+		installed, err := m.Installed(ctx)
+		if err != nil {
+			return err
+		}
+		p, err := r.plan(cfg)
+		if err != nil {
+			return err
+		}
+		services = slices.DeleteFunc(slices.Clone(services), func(name string) bool {
+			_, defined := p.Services[name]
+			return defined && !slices.ContainsFunc(installed, func(i nativeplan.Installed) bool { return i.Service == name })
+		})
+		if len(services) == 0 {
+			return nil
+		}
+	}
 	names, _, err := r.services(ctx, m, services)
 	if err != nil {
 		return err

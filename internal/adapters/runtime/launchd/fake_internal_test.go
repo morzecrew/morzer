@@ -52,6 +52,9 @@ type fakeTask struct {
 	exit           string
 	spawnFails     bool
 	hangs          bool
+	// awaited, when set, is called once, the first time print reports a
+	// hanging run: the run is then being awaited, between two polls.
+	awaited func()
 }
 
 type fakeJob struct {
@@ -149,6 +152,10 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 			label, job.path, state, job.runs, job.jobState)
 		if job.lastExit != "" {
 			out += "\tlast exit code = " + job.lastExit + "\n"
+		}
+		if f.task.hangs && job.jobState == "running" && f.task.awaited != nil {
+			f.task.awaited()
+			f.task.awaited = nil
 		}
 		if job.pid != 0 {
 			out += fmt.Sprintf("\tpid = %d\n", job.pid)
