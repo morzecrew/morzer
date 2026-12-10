@@ -337,7 +337,9 @@ an installation with no installed release or no backup target, and a
 migration that has not finished.
 
 `--finish` removes the old identity, state and recipient list, the `.previous`
-files, once the newest backup taken since the migration verifies. It verifies
+files, once the newest backup taken since the migration that carries the
+installation export verifies. A backup whose `--component` leaves the export
+out holds no secret state to recover, so it does not count. `--finish` verifies
 that backup itself, and refuses while there is none, naming `morzer backup`.
 Each file is overwritten before it is removed. It is journaled as its own
 operation, `secret-migrate-finish`, and running it again when nothing is left

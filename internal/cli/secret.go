@@ -473,7 +473,8 @@ func newSecretRecipientsMigrateCommand(app *App) *cobra.Command {
 			"backup target and an installed release. An old backup, export or copy of\n" +
 			"the state stays readable by the old keys. --resume finishes a migration\n" +
 			"that was interrupted. --finish removes the .previous files once the\n" +
-			"newest backup taken since the migration verifies.",
+			"newest backup taken since the migration that carries the installation\n" +
+			"export verifies.",
 		Example: "  morzer secret recipients migrate --to hybrid --recovery age1pq1… --dry-run\n" +
 			"  morzer secret recipients migrate --to hybrid --recovery age1pq1… --recovery-answer abcd-…\n" +
 			"  morzer secret recipients migrate --finish",

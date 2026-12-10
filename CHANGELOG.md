@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
 - `secret recipients migrate --finish` removes the old identity and state a
-  migration kept, once the newest backup taken since the migration verifies.
+  migration kept, once the newest backup taken since the migration that
+  carries the installation export verifies.
   `doctor`'s `secrets.migration` fails while a migration is stopped partway,
   warns while the old files remain, and counts the retained backups that only
   the old recovery and operator keys open.

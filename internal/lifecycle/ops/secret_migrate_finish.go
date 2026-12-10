@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,6 +83,11 @@ func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuit
 			Description: "remove the identity and secret state the migration kept",
 			Steps:       finishSteps(d, plan, migrator),
 		}
+		// The backup that let the old keys go, for whoever audits it; a
+		// resume with nothing left verified none.
+		if !plan.backup.IsZero() {
+			op.Flags = map[string]string{"backup": plan.backup.ID}
+		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, plan.inst.ID, prior))
 		return err
 	})
@@ -148,40 +154,55 @@ func (d *Deps) planFinish(ctx context.Context, migrator ports.SecretSuiteMigrato
 		return plan, err
 	}
 	since := plan.inst.Crypto.Secrets.Since
-	backup, ok, err := d.backupSince(ctx, since)
+	backup, taken, err := d.backupSince(ctx, since)
 	if err != nil {
 		return plan, err
 	}
-	if !ok {
+	at := since.UTC().Format(time.RFC3339)
+	if !taken {
 		return plan, domain.Usage("no backup has been taken since the migration on %s, and the old keys "+
-			"go only once one verifies", since.UTC().Format(time.RFC3339)).
+			"go only once one verifies", at).
 			WithHint("take one with `morzer backup`, then run --finish again")
+	}
+	if backup.IsZero() {
+		return plan, domain.Usage("no backup taken since the migration on %s carries the installation export, "+
+			"and the old keys go only once one that does verifies", at).
+			WithHint("take one with `morzer backup`, with no --component, then run --finish again")
 	}
 	plan.backup = backup
 	return plan, nil
 }
 
-// backupSince is the newest local backup taken at or after since: one
-// encrypted to the keys of its moment, the new set.
-func (d *Deps) backupSince(ctx context.Context, since domain.Time) (ports.BackupRef, bool, error) {
+// backupSince is the newest local backup taken at or after since that
+// carries the installation export: one encrypted to the keys of its moment,
+// the new set, and holding the migrated state. A backup can leave the export
+// out, and one that does holds no state to recover from. taken says whether
+// any backup at all was taken since.
+func (d *Deps) backupSince(ctx context.Context, since domain.Time) (ref ports.BackupRef, taken bool, err error) {
 	if d.Backup == nil {
-		return ports.BackupRef{}, false, nil
+		return ports.BackupRef{}, false, domain.BackupError(domain.ErrUnsupported, "no backup engine is configured")
 	}
 	refs, err := d.Backup.List(ctx)
 	if err != nil {
 		return ports.BackupRef{}, false, err
 	}
-	var newest ports.BackupRef
-	found := false
+	var newer []ports.BackupRef
 	for _, ref := range refs {
-		if ref.At.Before(since.Time) {
-			continue
-		}
-		if !found || ref.At.After(newest.At.Time) {
-			newest, found = ref, true
+		if !ref.At.Before(since.Time) {
+			newer = append(newer, ref)
 		}
 	}
-	return newest, found, nil
+	slices.SortFunc(newer, func(a, b ports.BackupRef) int { return b.At.Compare(a.At.Time) })
+	for _, ref := range newer {
+		m, err := d.Backup.Inspect(ctx, ref)
+		if err != nil {
+			return ports.BackupRef{}, true, err
+		}
+		if _, ok := exportRecord(m); ok {
+			return ref, true, nil
+		}
+	}
+	return ports.BackupRef{}, len(newer) > 0, nil
 }
 
 func finishSteps(d *Deps, plan finishPlan, migrator ports.SecretSuiteMigrator) []engine.Step {

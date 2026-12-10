@@ -59,7 +59,7 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 			}
 			if len(left) > 0 {
 				remedy := "remove them with `morzer secret recipients migrate --finish`"
-				if _, ok, err := d.backupSince(ctx, since); err == nil && !ok {
+				if ref, _, err := d.backupSince(ctx, since); err == nil && ref.IsZero() {
 					remedy = "take a backup with `morzer backup`, then run `morzer secret recipients migrate --finish`"
 				}
 				return preflight.Warn(remedy, "the old machine identity and secret state are still kept: %s",

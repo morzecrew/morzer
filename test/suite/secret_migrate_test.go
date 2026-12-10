@@ -51,6 +51,7 @@ func migrationHarness(t *testing.T) (*harness, domain.Installation) {
 	t.Helper()
 	h := fleetHarness(t)
 	h.Backup.Root = t.TempDir()
+	h.Backup.Export = true
 	inst := h.install()
 	h.setHookEnv()
 	registry, err := target.NewRegistry(localdir.New())
@@ -535,6 +536,40 @@ func TestASecretMigrationIsNotFinishedWithoutABackupThatVerifies(t *testing.T) {
 	require.True(t, ok)
 	assert.Empty(t, finished.Removed, "a run that removed nothing reported files removed")
 	assert.NotEmpty(t, previousLeft(t, h), "the old files went though the backup did not verify")
+}
+
+// A backup without the installation export does not carry the migrated
+// state, so --finish verifies the newest one that does, and refuses while
+// none taken since the migration does.
+func TestASecretMigrationIsFinishedOnlyByABackupCarryingTheExport(t *testing.T) {
+	h, _ := migrationHarness(t)
+	h.Backup.Fail = map[string]error{"Create": domain.BackupError(nil, "the disk is full")}
+	migrated(t, h)
+	h.Backup.Fail = nil
+	databaseOnly := ops.BackupOptions{Reason: "manual", Components: []ports.Component{ports.ComponentDatabase}}
+	_, err := ops.Backup(context.Background(), h.Deps, databaseOnly)
+	require.NoError(t, err)
+
+	_, err = finish(t, h, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "carries the installation export")
+	assert.Contains(t, domain.AsError(err).Hint, "morzer backup")
+	assert.NotEmpty(t, previousLeft(t, h))
+
+	full, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	now := h.Backup.Now
+	h.Backup.Now = func() time.Time { return now().Add(time.Hour) }
+	_, err = ops.Backup(context.Background(), h.Deps, databaseOnly)
+	require.NoError(t, err)
+
+	result, err := finish(t, h, false)
+	require.NoError(t, err)
+	ref, ok := full.Data.(ports.BackupRef)
+	require.True(t, ok)
+	assert.Contains(t, result.Summary, "verified backup "+ref.ID)
+	assert.Equal(t, ref.ID, result.Record.Flags["backup"], "the journal does not say which backup let the old keys go")
+	assert.Empty(t, previousLeft(t, h))
 }
 
 // What --finish refuses: no migration, the flags of another run, and a commit
