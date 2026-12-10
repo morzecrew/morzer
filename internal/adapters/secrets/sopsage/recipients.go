@@ -194,7 +194,8 @@ func (s *Store) AddRecipient(ctx context.Context, r ports.Recipient) error {
 			// whole set moves at once (RFC 0077 row 27).
 			if _, suite, perr := agecrypt.ParseRecipient(r.PublicKey); perr == nil && suite == agecrypt.SuiteHybrid {
 				return domain.AsError(err).WithHint("every recipient of the secret state is of one suite; " +
-					"move the whole set to hybrid keys with `morzer secret recipients migrate --to hybrid`")
+					"move the whole set to hybrid keys with `morzer secret recipients migrate --to hybrid " +
+					"--recovery age1pq1… --dry-run`, naming a hybrid recovery key")
 			}
 			return domain.AsError(err).WithHint("every recipient of the secret state is of one suite, and " +
 				"this set is hybrid: add a hybrid key, which `morzer secret recipients generate-recovery-key " +

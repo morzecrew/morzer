@@ -148,7 +148,7 @@ func (d *Deps) planFinish(ctx context.Context, migrator ports.SecretSuiteMigrato
 	}
 	if plan.inst.Crypto.SecretsMode() != domain.CryptoHybrid || plan.inst.Crypto.Secrets == nil {
 		return plan, domain.Usage("no migration to finish: the secret state was not moved to hybrid keys").
-			WithHint("`morzer secret recipients migrate --to hybrid` moves it")
+			WithHint("`morzer secret recipients migrate --to hybrid --recovery age1pq1… --dry-run` plans the move")
 	}
 	if plan.left, err = migrator.PreviousLeft(); err != nil || len(plan.left) == 0 {
 		return plan, err
