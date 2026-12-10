@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An installation export names each recipient's suite, `age-x25519` or
   `age-mlkem768x25519`, for whoever reads the file. Import still reads each
   key's suite from the key.
+- `installation import --lower-floor secrets` lets an export taken before a
+  migration to hybrid keys replace the migrated installation, which `--force`
+  alone now refuses. A machine identity of another suite is moved aside, kept
+  `0400` as `<identity>.lowered-<time>`, and reported by `doctor`'s
+  `secrets.identity-aside` until removed. The lowering is journaled and
+  attested.
 - `secret recipients migrate --finish` removes the old identity and state a
   migration kept, once the newest backup taken since the migration that
   carries the installation export verifies.

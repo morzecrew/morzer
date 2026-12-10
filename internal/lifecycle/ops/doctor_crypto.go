@@ -2,7 +2,12 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -84,6 +89,46 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 			// are not part of; which old keys open it depends on that day.
 			return preflight.OK("migrated %s; %d retained backups predate it, which the new keys do not "+
 				"open: keep the old recovery keys while those backups are kept", at, older)
+		},
+	}
+}
+
+// checkIdentityAside reports a machine identity `installation import
+// --lower-floor secrets` moved aside (RFC 0077 rows 20 and 22). Nothing
+// deletes it: what was encrypted to it before the import still opens with it.
+func (d *Deps) checkIdentityAside() preflight.Check {
+	return preflight.Check{
+		ID:          "secrets.identity-aside",
+		Category:    preflight.CategorySecrets,
+		Description: "no machine identity is kept aside by an import",
+		Run: func(ctx context.Context) events.CheckResult {
+			// Read rather than globbed: Glob reports an unreadable
+			// directory as one holding nothing.
+			identity := d.Paths.AgeIdentityFile()
+			entries, err := os.ReadDir(filepath.Dir(identity))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return preflight.Warn("", "cannot look for an identity moved aside: %s", err)
+			}
+			var aside []string
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), filepath.Base(identity)+".lowered-") {
+					aside = append(aside, filepath.Join(filepath.Dir(identity), e.Name()))
+				}
+			}
+			if len(aside) == 0 {
+				return preflight.OK("none")
+			}
+			// An import stopped after the move is finished by running it
+			// again (RFC 0077 row 22).
+			if unfinished, err := d.State.UnfinishedOperations(ctx); err == nil &&
+				slices.ContainsFunc(unfinished, func(rec domain.OperationRecord) bool { return rec.Type == domain.OpTypeImport }) {
+				return preflight.Warn("run the same `morzer installation import --force` again "+
+					"to finish it, then `morzer status --clear-intervention`",
+					"an import moved the machine identity aside to %s and did not finish", strings.Join(aside, ", "))
+			}
+			return preflight.Warn("remove it once no backup or export you keep needs it",
+				"the identity an import that lowered the secrets floor moved aside is still kept: %s",
+				strings.Join(aside, ", "))
 		},
 	}
 }

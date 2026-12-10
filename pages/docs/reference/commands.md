@@ -531,7 +531,7 @@ not answer, and the start at boot runs it once it does; see
 deployment lock while it is running, so a backup in progress is not reported as
 unfinished.
 
-Ten checks are advisory by design, and warn rather than fail:
+Eleven checks are advisory by design, and warn rather than fail:
 
 | Check | What it means |
 | --- | --- |
@@ -545,6 +545,7 @@ Ten checks are advisory by design, and warn rather than fail:
 | `release.source-credentials` | A server in [`release source list`](release-commands.md#release-source) names a secret that is not set, so the next fetch from it will be refused. The machine runs meanwhile. Present only when a server is configured. |
 | `secrets.sops-hybrid` | Whether this host's sops encrypts to, and decrypts through, a hybrid post-quantum age key: a throwaway key, a two-value document in a private temporary directory, and a check that the header sops wrote names that key alone. `sops --version` is not that evidence. Ok names the version. An installation of X25519 keys needs none of it, so a failed probe warns, naming the step. |
 | `runtime.images-local` | Some of the release's **pulled** images are not present locally, so this machine would not come up without network access. Images that travel in the bundle are not counted here — they are either loaded or the deployment is refused, which is `images.bundled` below. See [Installing without a network](../operating/installing-offline.md). |
+| `secrets.identity-aside` | A machine identity that [`installation import --lower-floor secrets`](installation-commands.md#lowering-the-secrets-floor) moved aside is still kept, named in the message. Nothing deletes it, since what was encrypted to it before the import still opens with it; remove it once no backup or export you keep needs it. While the import that moved it is unfinished, the remedy is that import's re-run instead. |
 
 `tools.sops`, which `init` checks and `doctor` checks on a machine with no
 installation, fails when sops is missing and warns when it is older than
