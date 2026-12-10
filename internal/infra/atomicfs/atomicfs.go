@@ -741,6 +741,37 @@ func RemoveWithOverwrite(path string) error {
 	return nil
 }
 
+// RemoveOverwritten overwrites a regular file, then removes it. Unlike
+// RemoveWithOverwrite it fails rather than remove what it could not overwrite:
+// for a private key the overwrite is the point, and the caller can run again.
+// A file its owner made read-only is made writable first. What
+// RemoveWithOverwrite says of journalling and copy-on-write filesystems holds
+// here too.
+func RemoveOverwritten(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return domain.Internal(err, "cannot inspect %s", path)
+	}
+	if !info.Mode().IsRegular() {
+		return domain.Internal(nil, "%s is not a regular file", path)
+	}
+	if perm := info.Mode().Perm(); perm&0o200 == 0 {
+		if err := os.Chmod(path, perm|0o200); err != nil {
+			return domain.Internal(err, "cannot make %s writable to overwrite it", path)
+		}
+	}
+	if err := overwriteFile(path, info.Size()); err != nil {
+		return domain.Internal(err, "cannot overwrite %s", path)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return domain.Internal(err, "cannot remove %s", path)
+	}
+	return nil
+}
+
 // overwriteFile writes zeros over a file's contents and flushes them.
 func overwriteFile(path string, size int64) error {
 	if size <= 0 {

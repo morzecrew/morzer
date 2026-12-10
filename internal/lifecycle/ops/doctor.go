@@ -361,6 +361,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	}
 	checks = append(checks, checkMode(inst))
 	checks = append(checks, d.cryptoChecks(inst, &probed)...)
+	if migrator, ok := d.Secrets.(ports.SecretSuiteMigrator); ok {
+		checks = append(checks, d.checkSecretMigration(inst, migrator))
+	}
 	if d.Runtime != nil {
 		checks = append(checks, d.checkDeclaredRuntime(inst))
 	}

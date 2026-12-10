@@ -1403,9 +1403,10 @@ func (s *SecretStore) IdentityPublicKey(ctx context.Context) (string, error) {
 // recipients and the values as staging found them, which a commit installs as
 // the real store's does, and whether a commit wrote its intent and stopped.
 type fakeMigration struct {
-	staged  []ports.Recipient
-	values  map[string]string
-	pending bool
+	staged   []ports.Recipient
+	values   map[string]string
+	pending  bool
+	previous bool
 }
 
 var _ ports.SecretSuiteMigrator = (*SecretStore)(nil)
@@ -1423,6 +1424,30 @@ func (s *SecretStore) MigrationPending() (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.migration.pending, nil
+}
+
+// PreviousLeft names the old files a commit kept, as the real store's paths.
+func (s *SecretStore) PreviousLeft() ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.migration.previous {
+		return nil, nil
+	}
+	return []string{"age/identity.previous", "secrets.sops.yaml.previous", "secrets.recipients.yaml.previous"}, nil
+}
+
+// FinishMigration removes them, refusing while an intent exists.
+func (s *SecretStore) FinishMigration(ctx context.Context) error {
+	if err := s.fail("FinishMigration"); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.migration.pending {
+		return domain.SecretsError(nil, "a migration of the secret state did not finish")
+	}
+	s.migration.previous = false
+	return nil
 }
 
 // StopCommitAfterIntent makes the next commit write its intent and return err
@@ -1501,6 +1526,7 @@ func (m *secretMigration) Commit(ctx context.Context) error {
 	}
 	m.s.recipients, m.s.migration.staged = m.s.migration.staged, nil
 	m.s.values, m.s.migration.values = m.s.migration.values, nil
+	m.s.migration.previous = true
 	return nil
 }
 

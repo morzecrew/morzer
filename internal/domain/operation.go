@@ -69,6 +69,11 @@ const (
 	// keys (RFC 0077 §5.5). Its own type, because it raises a floor nothing
 	// routine lowers, and the journal is where an auditor reads when.
 	OpTypeSecretMigrate OperationType = "secret-migrate"
+
+	// OpTypeSecretMigrateFinish removes the old identity and secret state a
+	// migration kept (RFC 0077 row 8), journaled apart from the move so
+	// history tells when the old keys left the machine.
+	OpTypeSecretMigrateFinish OperationType = "secret-migrate-finish"
 )
 
 // OperationStatus is the lifecycle of one operation.

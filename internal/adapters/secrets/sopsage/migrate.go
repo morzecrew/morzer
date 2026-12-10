@@ -517,6 +517,52 @@ func (m *migration) putBack(ctx context.Context, intent *migrationIntent) error 
 		WithHint("run `morzer secret recipients migrate --resume`: it stages the new keys again and moves them")
 }
 
+// PreviousLeft lists the old identity, state and sidecar a commit kept. A
+// path there that is not a regular file is not one a commit wrote, so it is
+// refused rather than listed for removal.
+func (s *Store) PreviousLeft() ([]string, error) {
+	var left []string
+	for _, path := range s.migrated() {
+		previous := path + previousSuffix
+		info, err := os.Lstat(previous)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return nil, domain.SecretsError(err, "cannot read %s", previous)
+		case !info.Mode().IsRegular():
+			return nil, domain.SecretsError(nil, "%s is not a regular file", previous).
+				WithHint("a migration keeps only files there; move it aside, then run --finish again")
+		}
+		left = append(left, previous)
+	}
+	return left, nil
+}
+
+// FinishMigration removes what PreviousLeft lists, overwriting each file:
+// the old identity is a private key (row 8). A file it cannot overwrite stays,
+// and the error says which, so a second run can finish it.
+func (s *Store) FinishMigration(ctx context.Context) error {
+	release, err := s.exclusive(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	left, err := s.PreviousLeft()
+	if err != nil {
+		return err
+	}
+	for _, path := range left {
+		if err := atomicfs.RemoveOverwritten(path); err != nil {
+			return err
+		}
+	}
+	for _, dir := range []string{filepath.Dir(s.identityFile), filepath.Dir(s.file)} {
+		atomicfs.SyncDir(dir)
+	}
+	return nil
+}
+
 // regularOrAbsent refuses a staged path that is anything but a regular file:
 // promoted, a link would make the live identity or state whatever it points at.
 func regularOrAbsent(path string) error {

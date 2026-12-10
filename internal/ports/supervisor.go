@@ -254,6 +254,11 @@ type UnitParams struct {
 	// pair out (RFC 0047 decisions 2 and 15).
 	MetricsDir string
 
+	// RotateLogs installs a job that rotates the services' logs hourly, for
+	// a runtime that keeps them itself (LogRotator). Named by the runtime's
+	// capability, so the supervisor does not decide which runtime runs.
+	RotateLogs bool
+
 	// EngineUnit is the unit the runtime's engine runs as, which the
 	// product and backup units require and start after. Empty for a runtime
 	// with no engine to wait for. The runtime names it, through

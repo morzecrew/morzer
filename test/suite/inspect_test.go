@@ -582,3 +582,33 @@ func journalText(t *testing.T, rec *domain.OperationRecord) string {
 	}
 	return b.String()
 }
+
+// rotatingRuntime keeps its services' logs itself, as launchd does.
+type rotatingRuntime struct {
+	ports.Runtime
+	cfg ports.RuntimeConfig
+}
+
+func (r *rotatingRuntime) RotateLogs(_ context.Context, cfg ports.RuntimeConfig) ([]string, error) {
+	r.cfg = cfg
+	return []string{"app", "killswitch"}, nil
+}
+
+// `logs --rotate` asks the runtime to rotate the installation's logs, naming
+// the installation, and is refused under a runtime whose engine keeps them
+// (#661).
+func TestRotateLogsAsksARuntimeThatKeepsItsLogs(t *testing.T) {
+	h := newHarness(t)
+	_, err := ops.RotateLogs(context.Background(), h.Deps)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the manager has none to rotate")
+
+	inst := h.install()
+	rt := &rotatingRuntime{Runtime: h.Runtime}
+	h.Deps.Runtime = rt
+	result, err := ops.RotateLogs(context.Background(), h.Deps)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Product, rt.cfg.Product)
+	assert.Equal(t, ops.LogRotateReport{Rotated: []string{"app", "killswitch"}}, result.Data)
+	assert.Contains(t, result.Summary, "rotated the logs of app, killswitch")
+}

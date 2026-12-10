@@ -34,6 +34,23 @@ func TestLogsRefusesASinceItCannotResolve(t *testing.T) {
 		SaysAll("names no time zone")
 }
 
+// `logs --rotate` is the hourly job's: it reads nothing, so it takes none of
+// the flags that read, and under Compose, whose engine keeps the logs, it has
+// nothing to rotate (#661).
+func TestLogsRotateRefusesWhatItCannotDo(t *testing.T) {
+	r := clitest.NewInstalled(t)
+
+	r.Run("logs", "--rotate", "app").
+		ExitCode(domain.ExitUsage).
+		SaysAll("--rotate takes no services")
+	r.Run("logs", "--rotate", "--tail", "5").
+		ExitCode(domain.ExitUsage).
+		SaysAll("--rotate takes no services")
+	r.Run("logs", "--rotate").
+		ExitCode(domain.ExitUsage).
+		SaysAll("the manager has none to rotate")
+}
+
 func TestExecRequiresTheTerminator(t *testing.T) {
 	r := clitest.NewInstalled(t)
 

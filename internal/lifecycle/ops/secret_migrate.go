@@ -34,6 +34,10 @@ type SecretMigrateOptions struct {
 	// RecoveryAnswers answer the challenges --dry-run prints, in the order
 	// of Recovery.
 	RecoveryAnswers []string
+
+	// Finish removes the old identity and state a committed migration kept,
+	// once a backup taken since it verifies (row 8; log, PR 2b).
+	Finish bool
 }
 
 // SecretMigrateReport is what a migration did, or would do, and the --json
@@ -122,6 +126,9 @@ func SecretMigrate(ctx context.Context, d *Deps, opts SecretMigrateOptions) (Res
 	migrator, ok := d.Secrets.(ports.SecretSuiteMigrator)
 	if !ok {
 		return Result{}, domain.Usage("this build's secret store cannot move its keys to another suite")
+	}
+	if opts.Finish {
+		return secretMigrateFinish(ctx, d, migrator, opts)
 	}
 
 	var (

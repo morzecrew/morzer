@@ -346,3 +346,95 @@ func TestRecoveryChallengeIsDerivedNotStored(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, a, c)
 }
+
+// --finish removes the old identity and state a commit kept, and the new set
+// still opens the state; run again, it finds nothing left (RFC 0077 row 8).
+func TestRecoveryMigrationFinishRemovesWhatTheCommitKept(t *testing.T) {
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, m.Commit(context.Background()))
+	require.NoError(t, m.Settle(context.Background()))
+
+	left, err := r.store.PreviousLeft()
+	require.NoError(t, err)
+	assert.Contains(t, left, r.identity+".previous")
+	assert.Contains(t, left, r.file+".previous")
+
+	require.NoError(t, r.store.FinishMigration(context.Background()))
+	for _, path := range left {
+		_, err := os.Lstat(path)
+		assert.ErrorIs(t, err, os.ErrNotExist, "%s outlived --finish", path)
+	}
+	left, err = r.store.PreviousLeft()
+	require.NoError(t, err)
+	assert.Empty(t, left)
+	set, err := r.store.Load(context.Background())
+	require.NoError(t, err)
+	v, _ := set.Get("db_password")
+	assert.Equal(t, "hunter2", v.Reveal())
+	require.NoError(t, r.store.FinishMigration(context.Background()), "a second --finish has nothing to do")
+}
+
+// The old identity is 0400, which its owner cannot open for writing: a user
+// installation's --finish makes it writable, overwrites it, then removes it.
+// A second link to the file sees what the overwrite left.
+func TestRecoveryMigrationFinishOverwritesAnIdentityItsOwnerCannotWrite(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes a 0400 file regardless")
+	}
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, m.Commit(context.Background()))
+	require.NoError(t, m.Settle(context.Background()))
+	previous := r.identity + ".previous"
+	require.NoError(t, os.Chmod(previous, 0o400))
+	link := filepath.Join(filepath.Dir(previous), "identity.link")
+	require.NoError(t, os.Link(previous, link))
+	before, err := os.ReadFile(link)
+	require.NoError(t, err)
+	require.NotEmpty(t, before)
+
+	require.NoError(t, r.store.FinishMigration(context.Background()))
+	_, err = os.Lstat(previous)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	after, err := os.ReadFile(link)
+	require.NoError(t, err)
+	assert.Equal(t, make([]byte, len(before)), after, "the old identity was removed without being overwritten")
+}
+
+// While a commit's intent exists the .previous files may be all the old set
+// there is, so --finish refuses and names --resume.
+func TestRecoveryMigrationFinishRefusesWhileItsIntentExists(t *testing.T) {
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, sopsage.WriteMigrationIntent(m))
+	require.NoError(t, os.Rename(r.identity, r.identity+".previous"))
+
+	err := r.store.FinishMigration(context.Background())
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "migrate --resume")
+	_, err = os.Stat(r.identity + ".previous")
+	assert.NoError(t, err, "the old identity went while the commit was unfinished")
+}
+
+// A .previous path that is not a regular file was not written by a commit:
+// --finish refuses it rather than removing what it holds.
+func TestRecoveryMigrationFinishRefusesWhatIsNotAFileItKept(t *testing.T) {
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, m.Commit(context.Background()))
+	require.NoError(t, m.Settle(context.Background()))
+	require.NoError(t, os.Remove(r.identity+".previous"))
+	kept := filepath.Join(r.identity+".previous", "keep")
+	require.NoError(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+	require.NoError(t, os.WriteFile(kept, []byte("not the migration's"), 0o600))
+
+	err := r.store.FinishMigration(context.Background())
+	require.Error(t, err)
+	_, err = os.Stat(kept)
+	assert.NoError(t, err, "--finish removed a directory the commit did not write")
+}
