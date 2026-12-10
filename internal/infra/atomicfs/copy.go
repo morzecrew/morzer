@@ -1,6 +1,7 @@
 package atomicfs
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -463,16 +464,41 @@ func MatchModes(src, dst string) error {
 
 // DigestFile computes the SHA-256 of a single file.
 func DigestFile(path string) (string, error) {
+	return digestFile(path, func(r io.Reader) io.Reader { return r })
+}
+
+// DigestFileContext is DigestFile checking ctx before every read, so a
+// cancelled caller stops within one read rather than hashing the rest of a
+// large file (#672). The error then wraps the context's.
+func DigestFileContext(ctx context.Context, path string) (string, error) {
+	return digestFile(path, func(r io.Reader) io.Reader { return ctxReader{ctx, r} })
+}
+
+func digestFile(path string, wrap func(io.Reader) io.Reader) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", domain.Internal(err, "cannot open %s", path)
 	}
 	defer func() { _ = f.Close() }()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, wrap(f)); err != nil {
 		return "", domain.Internal(err, "cannot read %s", path)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// ctxReader fails a read once ctx is done. Between reads, not during one: a
+// read already blocked stays blocked.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 // SameDigest compares two digests, tolerating a missing "sha256:" prefix on
