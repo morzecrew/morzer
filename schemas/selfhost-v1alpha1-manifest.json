@@ -743,13 +743,16 @@
             "additionalProperties": false,
             "properties": {
               "data": {
-                "description": "Whether the product keeps data. `none` says it keeps none, so a backup that captured no product data is accepted; it still holds the configuration and, with a recovery key, the export. Refused beside a backup, restore or migrate operation, backup.volumes, off_machine or the database schema keys. Needs compatibility.min_manager_version 0.20.0.",
+                "description": "Whether installations on this runtime keep data. `none` says they keep none, while the release's other runtimes keep theirs: they run no backup, restore or migrate operation, expect no off-machine backups and meet no schema gate. Refused beside the release's own backup.data: none. Needs compatibility.min_manager_version 0.25.0.",
                 "enum": [
                   "none"
                 ],
                 "type": "string"
               }
             },
+            "required": [
+              "data"
+            ],
             "type": "object"
           },
           "combinable": {

@@ -207,6 +207,21 @@ func manifestSchema() map[string]any {
 				if narrowed, ok := fields["platforms"].(map[string]any); ok {
 					atLeastOne(narrowed["additionalProperties"], "minItems")
 				}
+				// A runtime's backup says data: none, which the loader
+				// refuses written empty (RFC 0084 decision 7). Its own
+				// description, since the release-wide one names another
+				// floor and other neighbours.
+				if backup, ok := fields["backup"].(map[string]any); ok {
+					backup["required"] = []string{"data"}
+					if data, ok := backup["properties"].(map[string]any)["data"].(map[string]any); ok {
+						data["description"] = "Whether installations on this runtime keep data. " +
+							"`none` says they keep none, while the release's other runtimes keep " +
+							"theirs: they run no backup, restore or migrate operation, expect no " +
+							"off-machine backups and meet no schema gate. Refused beside the " +
+							"release's own backup.data: none. Needs " +
+							"compatibility.min_manager_version " + domain.RuntimeDataMinManagerVersion + "."
+					}
+				}
 			}
 		}
 	}
