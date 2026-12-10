@@ -217,6 +217,27 @@ func TestAMixedSetIsRefusedBeforeSOPSRuns(t *testing.T) {
 	})
 }
 
+// A set already mixed by hand is neither hybrid nor X25519, so adding a key of
+// either suite keeps the refusal's own advice: remove the other suite's keys.
+func TestAKeyAddedToAMixedSetIsNotToldTheSetIsHybrid(t *testing.T) {
+	st, _, file, machine := classicalStore(t)
+	pq := hybridIdentity(t, filepath.Join(t.TempDir(), "pq"))
+	writeSOPSHeader(t, file, machine, pq)
+	classical, err := sopsage.GenerateIdentity(filepath.Join(t.TempDir(), "another"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = st.AddRecipient(context.Background(), ports.Recipient{PublicKey: classical, Kind: ports.RecipientOperator})
+	if !errors.Is(err, agecrypt.ErrMixedSuites) {
+		t.Fatalf("answered %v, not ErrMixedSuites", err)
+	}
+	if hint := domain.AsError(err).Hint; strings.Contains(hint, "this set is hybrid") ||
+		!strings.Contains(hint, "remove the other suite's keys") {
+		t.Errorf("a mixed set was given the hint %q", hint)
+	}
+}
+
 // TestASetOnAMixedFileDoesNotRewriteIt: a file somebody mixed by hand, or with
 // sops directly, is refused by the next write rather than re-encrypted to the
 // same mixture under this manager's name.

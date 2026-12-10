@@ -185,6 +185,11 @@ func (s *Store) AddRecipient(ctx context.Context, r ports.Recipient) error {
 	// sops would encrypt to the mixture without complaint (RFC 0077 §5.2).
 	if _, err := agecrypt.ValidateSet(agecrypt.Unique(keys)); err != nil {
 		if errors.Is(err, agecrypt.ErrMixedSuites) {
+			// A set mixed by hand already keeps the validator's own advice:
+			// neither suite's key joins it until one suite is removed.
+			if _, prior := agecrypt.ValidateSet(agecrypt.Unique(keys[:len(keys)-1])); errors.Is(prior, agecrypt.ErrMixedSuites) {
+				return err
+			}
 			// A hybrid key on a classical set is the migration's case: the
 			// whole set moves at once (RFC 0077 row 27).
 			if _, suite, perr := agecrypt.ParseRecipient(r.PublicKey); perr == nil && suite == agecrypt.SuiteHybrid {
