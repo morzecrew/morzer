@@ -1067,6 +1067,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../../operating/running-natively-on-a-mac/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-cpu" viewBox="0 0 24 24"><path d="M12 20v2M12 2v2M17 20v2M17 2v2M2 12h2M2 17h2M2 7h2M20 12h2M20 17h2M20 7h2M7 20v2M7 2v2"/><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Running natively on a Mac
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../operating/managing-from-elsewhere/" class="md-nav__link">
         
   
@@ -1395,6 +1424,35 @@
     
   
   Running a release on a Mac
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../authoring/native-services/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-cpu" viewBox="0 0 24 24"><path d="M12 20v2M12 2v2M17 20v2M17 2v2M2 12h2M2 17h2M2 7h2M20 12h2M20 17h2M20 7h2M7 20v2M7 2v2"/><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Native services on a Mac
 
     
   </span>
@@ -2300,6 +2358,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#native-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Native services
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#one-release-for-linux-and-a-mac" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2495,6 +2564,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#native-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Native services
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#one-release-for-linux-and-a-mac" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2614,7 +2694,9 @@
 Desktop, for a release whose vendor made it for one. A Mac is a weaker host
 than a Linux server, and this page names each way it is weaker: who can read
 what, where secrets sit, what runs without you, and what has been checked.
-<code>doctor</code> reports each of them on the machine.</p>
+<code>doctor</code> reports each of them on the machine. Most of it is about Docker
+Desktop: a release can also run its services on the Mac itself, under launchd,
+which <a href="#native-services">native services</a> covers.</p>
 <div class="admonition note">
 <p class="admonition-title">Verified on macOS 27.2.1 with Docker Desktop 4.44</p>
 <p>A manager release ships a macOS archive only when its acceptance run has
@@ -2737,13 +2819,35 @@ which is journalled. <code>doctor</code> still fails while FileVault is off.</p>
 <p>A container's host network and <code>/dev/net/tun</code> are the VM's, not the Mac's. A
 VPN or TUN profile on a Mac would route the VM and look like success, so a
 release marks such a profile Linux-only, and it is refused on a Mac. No
-installation routes a Mac's own traffic.</p>
+container routes a Mac's own traffic; a <a href="#native-services">native service</a> can.</p>
 <p>A file can be Linux-only too, and that differs from a profile. A profile
 narrowed to Linux is a choice a Mac refuses: the operator asked for a topology
 the Mac cannot run. A file restricted to Linux is left out on a Mac without
 asking anyone, and the release runs there without what it defines. The first
 is for what an operator selects, the second for what the release always runs
 where it can.</p>
+<h2 id="native-services">Native services<a class="headerlink" href="#native-services" title="Permanent link">&para;</a></h2>
+<p>A release that declares the <code>launchd</code> runtime runs its services on the Mac
+itself, each a LaunchDaemon, with no Docker Desktop VM and no container. Most
+of what this page says of containers does not hold for them:</p>
+<ul>
+<li><strong>Nothing isolates a native service.</strong> It runs as the user and group its
+  release names, and sees the Mac's files, processes and network as that user
+  does. A container's own filesystem and network have no counterpart, and a
+  service that runs as root has the whole Mac.</li>
+<li><strong>The network is the release's.</strong> A native service reaches the Mac's
+  network directly, and can route it. The runtime has no firewall vocabulary:
+  a release that needs a firewall, a kill switch say, runs it as a service of
+  its own, and says what its rules do when it stops, crashes, is updated or
+  rolled back, at a reboot and at removal; see
+  <a href="../../authoring/native-services/#the-kill-switch">the kill switch</a>.</li>
+<li><strong>A secret's <code>owner</code> is enforced.</strong> Rendered secrets do not go to Docker
+  Desktop's user: each is its declared owner's, or root's.</li>
+<li><strong>No data is kept.</strong> The runtime takes only a release that declares
+  <code>backup.data: none</code>.</li>
+</ul>
+<p>Running one is in
+<a href="../../operating/running-natively-on-a-mac/">running natively on a Mac</a>.</p>
 <h2 id="one-release-for-linux-and-a-mac">One release for Linux and a Mac<a class="headerlink" href="#one-release-for-linux-and-a-mac" title="Permanent link">&para;</a></h2>
 <p>A product whose Mac side must open a TUN can still be one release. Its
 containers run as Compose services on Linux, and on a Mac a native program
@@ -2840,6 +2944,9 @@ succeeds.</p>
   release without that record ships no macOS archive.</li>
 <li><strong>On the machine</strong>, <code>doctor</code> warns <code>runtime.engine-version</code> when Docker
   Desktop is a release the acceptance run did not pass on.</li>
+<li><strong>The launchd runtime</strong> is tested on every change against stand-ins for
+  <code>launchctl</code> and <code>dscl</code>, which run nothing. No acceptance run on a Mac has
+  covered it yet, so no native installation is verified on Apple silicon.</li>
 </ul>
 <p>Intel Macs are not supported: the macOS build is <code>darwin/arm64</code> only, and
 <code>install.sh</code> refuses on one. A shell under Rosetta on Apple silicon gets the

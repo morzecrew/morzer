@@ -18,7 +18,7 @@
         <link rel="prev" href="../native-payloads/">
       
       
-        <link rel="next" href="../sharing-a-machine/">
+        <link rel="next" href="../native-services/">
       
       
         
@@ -1067,6 +1067,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../../operating/running-natively-on-a-mac/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-cpu" viewBox="0 0 24 24"><path d="M12 20v2M12 2v2M17 20v2M17 2v2M2 12h2M2 17h2M2 7h2M20 12h2M20 17h2M20 7h2M7 20v2M7 2v2"/><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Running natively on a Mac
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../operating/managing-from-elsewhere/" class="md-nav__link">
         
   
@@ -1533,6 +1562,35 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native-services/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-cpu" viewBox="0 0 24 24"><path d="M12 20v2M12 2v2M17 20v2M17 2v2M2 12h2M2 17h2M2 7h2M20 12h2M20 17h2M20 7h2M7 20v2M7 2v2"/><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="8" height="8" x="8" y="8" rx="1"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Native services on a Mac
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2592,7 +2650,9 @@ Mac:</p>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="nv">compose/killswitch.yaml</span><span class="p p-Indicator">,</span><span class="nt"> platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]}</span>
 </code></pre></div>
 <p>A Mac leaves that file out, so it never starts the container, and removes the
-container on an installation moved there from Linux. A <code>configuration</code> entry
+container on an installation moved there from Linux. To route a Mac, or guard
+its own traffic, run the services natively instead, under launchd: see
+<a href="../native-services/">native services on a Mac</a>. A <code>configuration</code> entry
 takes <code>platforms</code> the same way, and two entries may write one file, one for
 each platform. Either needs <code>compatibility.min_manager_version</code> of at least
 <code>0.24.0</code>. See <a href="../../reference/manifest/#files-for-some-platforms">files for some platforms</a>.</p>
@@ -2632,10 +2692,11 @@ Linux VM. A release reading <code>.Host</code> in a template, or <code>&lt;PRODU
 Compose file, needs <code>compatibility.min_manager_version</code> of at least <code>0.24.0</code>.
 See <a href="../../reference/variables/#where-the-release-runs">where the release runs</a>.</p>
 <h2 id="do-not-rely-on-owner">Do not rely on <code>owner</code><a class="headerlink" href="#do-not-rely-on-owner" title="Permanent link">&para;</a></h2>
-<p>On a Mac, a secret's <code>owner</code> is not enforced: every container that mounts a
-secret can read it, whatever uid it runs as. A release that keeps one service
-from another's secret by <code>owner</code> alone keeps nothing apart there. Mount each
-secret only into the services that need it.</p>
+<p>On a Mac under Docker Desktop, a secret's <code>owner</code> is not enforced: every
+container that mounts a secret can read it, whatever uid it runs as. A release
+that keeps one service from another's secret by <code>owner</code> alone keeps nothing
+apart there. Mount each secret only into the services that need it. Under
+launchd, <code>owner</code> is enforced.</p>
 <h2 id="check-it">Check it<a class="headerlink" href="#check-it" title="Permanent link">&para;</a></h2>
 <p><code>release verify</code> checks that the keys are well formed. It cannot tell you that
 a release runs on a Mac. Install it on one, with Docker Desktop, run
@@ -2698,13 +2759,13 @@ a release runs on a Mac. Install it on one, with Docker Desktop, run
         
         
           
-          <a href="../sharing-a-machine/" class="md-footer__link md-footer__link--next" aria-label="Next: Sharing a machine with a web server">
+          <a href="../native-services/" class="md-footer__link md-footer__link--next" aria-label="Next: Native services on a Mac">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Sharing a machine with a web server
+                Native services on a Mac
               </div>
             </div>
             <div class="md-footer__button md-icon">

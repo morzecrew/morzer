@@ -61,6 +61,9 @@
         <loc>https://morzecrew.github.io/morzer/dev/operating/running-on-podman/</loc>
       </url>
       <url>
+        <loc>https://morzecrew.github.io/morzer/dev/operating/running-natively-on-a-mac/</loc>
+      </url>
+      <url>
         <loc>https://morzecrew.github.io/morzer/dev/operating/managing-from-elsewhere/</loc>
       </url>
       <url>
@@ -89,6 +92,9 @@
       </url>
       <url>
         <loc>https://morzecrew.github.io/morzer/dev/authoring/running-on-a-mac/</loc>
+      </url>
+      <url>
+        <loc>https://morzecrew.github.io/morzer/dev/authoring/native-services/</loc>
       </url>
       <url>
         <loc>https://morzecrew.github.io/morzer/dev/authoring/sharing-a-machine/</loc>
