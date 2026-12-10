@@ -828,6 +828,17 @@ func TestExportValidationRefusesAnUnusableDocument(t *testing.T) {
 		require.Error(t, e.Validate())
 	})
 
+	// What an older manager says of a newer manager's export, a hybrid
+	// one's `crypto` floor included: the installation's schema refuses it
+	// by version, as the export's api_version would (RFC 0076 §5.3).
+	t.Run("an installation from a newer manager", func(t *testing.T) {
+		e := base()
+		e.Installation.SchemaVersion = domain.InstallationSchemaVersion + 1
+		err := e.Validate()
+		require.ErrorIs(t, err, domain.ErrIncompatible)
+		assert.Contains(t, domain.AsError(err).Hint, "upgrade the manager")
+	})
+
 	// A mark guarding no channel, or a floor at zero that admits every
 	// release, is refused before anything on the target is touched.
 	for name, marks := range map[string]domain.ChannelMarks{

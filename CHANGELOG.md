@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 30 to record the kind as
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
+- An installation export names each recipient's suite, `age-x25519` or
+  `age-mlkem768x25519`, for whoever reads the file. Import still reads each
+  key's suite from the key.
 - `secret recipients migrate --finish` removes the old identity and state a
   migration kept, once the newest backup taken since the migration that
   carries the installation export verifies.
@@ -70,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, so it no longer checks for one. `runtime.cli` and
   `runtime.engine-version` are Compose's checks.
 
+- An export written by a newer manager is refused as one, exit `9`, with the
+  hint to upgrade the manager. It was reported as an invalid manifest, which
+  read as a damaged file.
+  
 - A manifest that writes a key as `null`, such as `runtimes.<name>.backup:
   null` or `tasks: null`, is now held to that key's `min_manager_version`. It
   passed below it, so the release claimed a manager that refuses the key as
