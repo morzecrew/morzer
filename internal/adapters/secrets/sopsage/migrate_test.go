@@ -376,6 +376,34 @@ func TestRecoveryMigrationFinishRemovesWhatTheCommitKept(t *testing.T) {
 	require.NoError(t, r.store.FinishMigration(context.Background()), "a second --finish has nothing to do")
 }
 
+// The old identity is 0400, which its owner cannot open for writing: a user
+// installation's --finish makes it writable, overwrites it, then removes it.
+// A second link to the file sees what the overwrite left.
+func TestRecoveryMigrationFinishOverwritesAnIdentityItsOwnerCannotWrite(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes a 0400 file regardless")
+	}
+	r := newMigrationRig(t)
+	m := r.begin(t)
+	r.stage(t, m)
+	require.NoError(t, m.Commit(context.Background()))
+	require.NoError(t, m.Settle(context.Background()))
+	previous := r.identity + ".previous"
+	require.NoError(t, os.Chmod(previous, 0o400))
+	link := filepath.Join(filepath.Dir(previous), "identity.link")
+	require.NoError(t, os.Link(previous, link))
+	before, err := os.ReadFile(link)
+	require.NoError(t, err)
+	require.NotEmpty(t, before)
+
+	require.NoError(t, r.store.FinishMigration(context.Background()))
+	_, err = os.Lstat(previous)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	after, err := os.ReadFile(link)
+	require.NoError(t, err)
+	assert.Equal(t, make([]byte, len(before)), after, "the old identity was removed without being overwritten")
+}
+
 // While a commit's intent exists the .previous files may be all the old set
 // there is, so --finish refuses and names --resume.
 func TestRecoveryMigrationFinishRefusesWhileItsIntentExists(t *testing.T) {

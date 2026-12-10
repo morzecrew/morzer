@@ -536,7 +536,8 @@ func (s *Store) PreviousLeft() ([]string, error) {
 }
 
 // FinishMigration removes what PreviousLeft lists, overwriting each file:
-// the old identity is a private key (row 8).
+// the old identity is a private key (row 8). A file it cannot overwrite stays,
+// and the error says which, so a second run can finish it.
 func (s *Store) FinishMigration(ctx context.Context) error {
 	release, err := s.exclusive(ctx)
 	if err != nil {
@@ -548,7 +549,7 @@ func (s *Store) FinishMigration(ctx context.Context) error {
 		return err
 	}
 	for _, path := range left {
-		if err := atomicfs.RemoveWithOverwrite(path); err != nil {
+		if err := atomicfs.RemoveOverwritten(path); err != nil {
 			return err
 		}
 	}
