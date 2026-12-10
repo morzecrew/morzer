@@ -130,7 +130,9 @@ so the machine key, the recovery keys and the operator keys all move together.
    ```
 
    The plan prints a challenge encrypted to each recovery key, and lists the
-   secrets the old keys could read.
+   secrets the old keys could read. The old operator keys do not move: add
+   `--operator` with a hybrid key, to this command and the one in step 4, for
+   each operator who keeps access.
 
 3. On the offline host, save each challenge to a file and decrypt it with its
    key:
