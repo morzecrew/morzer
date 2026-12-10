@@ -15,19 +15,21 @@ anchor=com.apple/demo.killswitch
 enabled=$(pfctl -E 2>&1)
 token=$(printf '%s\n' "$enabled" | sed -n 's/^Token : //p')
 
-pfctl -a "$anchor" -f - <<'RULES'
+# Remove the rules and release our reference, then exit with $1. A flush
+# that fails still releases the reference.
+open_up() {
+	pfctl -a "$anchor" -F all || :
+	[ -z "$token" ] || pfctl -X "$token"
+	exit "${1:-0}"
+}
+trap open_up TERM INT
+
+pfctl -a "$anchor" -f - <<'RULES' || open_up 1
 block drop out all
 pass out quick on lo0 all
 pass out quick proto udp from any port 68 to any port 67
 pass out quick proto { tcp udp } group _demo
 RULES
-
-open_up() {
-	pfctl -a "$anchor" -F all
-	[ -z "$token" ] || pfctl -X "$token"
-	exit 0
-}
-trap open_up TERM INT
 
 while :; do
 	sleep 86400 &
