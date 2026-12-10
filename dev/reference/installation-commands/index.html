@@ -3125,7 +3125,7 @@ something an operator hesitates over.</p>
 <td>Any application data or database contents</td>
 </tr>
 <tr>
-<td>Every recipient's public key and role</td>
+<td>Every recipient's public key, role and suite</td>
 <td>The release bundle itself</td>
 </tr>
 <tr>
@@ -3263,6 +3263,10 @@ an installation id will confuse every backup either of them takes.</p>
 <h4 id="refusals">Refusals<a class="headerlink" href="#refusals" title="Permanent link">&para;</a></h4>
 <ul>
 <li>An existing installation is not replaced without <code>--force</code>.</li>
+<li>An export from a newer manager, whose installation record has a schema this
+  manager does not read, is refused, exit <code>9</code>. A hybrid installation's export
+  carries its <code>crypto</code> floor in that record, so no manager that predates the
+  floor imports it.</li>
 <li>An identity that is not one of the export's recipients is refused <strong>before</strong>
   anything is created, naming the keys that would work. Discovering it after the
   directories and a new machine key exist is the worst moment for it.</li>
