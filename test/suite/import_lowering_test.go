@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
@@ -109,4 +110,31 @@ func TestAnImportLowersTheSecretsFloorOnlyWhenNamed(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "doctor does not report the identity moved aside")
+}
+
+// A directory it cannot read is not a directory with no identity aside in it:
+// doctor says it could not look.
+func TestDoctorDoesNotReportNoIdentityAsideWhenItCannotLook(t *testing.T) {
+	requireSOPS(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a directory whatever its mode")
+	}
+	ctx := context.Background()
+	_, recoveryPub := generateRecoveryKey(t)
+	m := initOriginMachine(t, ctx, recoveryPub)
+	identity := m.Paths.AgeIdentityFile()
+	require.NoError(t, os.WriteFile(identity+".lowered-20261210T000000Z", []byte("kept"), 0o400))
+	dir := filepath.Dir(identity)
+	require.NoError(t, os.Chmod(dir, 0o300))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	report, err := ops.Doctor(ctx, m.Deps)
+	require.NoError(t, err)
+	for _, r := range report.Results {
+		if r.ID == "secrets.identity-aside" {
+			assert.NotEqual(t, events.CheckOK, r.Status, "an unreadable directory was reported as holding nothing: %s", r.Message)
+			return
+		}
+	}
+	t.Fatal("doctor ran no secrets.identity-aside check")
 }

@@ -2,7 +2,10 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -99,9 +102,18 @@ func (d *Deps) checkIdentityAside() preflight.Check {
 		Category:    preflight.CategorySecrets,
 		Description: "no machine identity is kept aside by an import",
 		Run: func(ctx context.Context) events.CheckResult {
-			aside, err := filepath.Glob(d.Paths.AgeIdentityFile() + ".lowered-*")
-			if err != nil {
+			// Read rather than globbed: Glob reports an unreadable
+			// directory as one holding nothing.
+			identity := d.Paths.AgeIdentityFile()
+			entries, err := os.ReadDir(filepath.Dir(identity))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return preflight.Warn("", "cannot look for an identity moved aside: %s", err)
+			}
+			var aside []string
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), filepath.Base(identity)+".lowered-") {
+					aside = append(aside, filepath.Join(filepath.Dir(identity), e.Name()))
+				}
 			}
 			if len(aside) == 0 {
 				return preflight.OK("none")

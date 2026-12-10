@@ -537,6 +537,7 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 	}
 
 	var result engine.Result
+	after := export.Installation
 	runErr := d.withLock(ctx, opID, domain.OpTypeImport, opts.Options, func(ctx context.Context) error {
 		// Asked again once the lock is held: a command this one waited
 		// behind can have made an installation or an identity.
@@ -545,6 +546,11 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		}
 		var err error
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, export.Installation.ID, nil))
+		// Read under the lock, so the attestation is of this import's
+		// installation and not of one a command after it wrote.
+		if inst, loadErr := d.State.LoadInstallation(ctx); loadErr == nil {
+			after = inst
+		}
 		return err
 	})
 
@@ -552,10 +558,6 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 	// A lowering is break-glass, and attested whatever its outcome (RFC
 	// 0076 §5.3): the statement's steps say whether the identity moved.
 	if opts.LowerFloor != "" && result.Record.ID != "" {
-		after, err := d.State.LoadInstallation(ctx)
-		if err != nil {
-			after = export.Installation
-		}
 		emitAttestation(ctx, d, result.Record, attestationInputs(after, domain.Release{}, domain.ReleaseRecord{}, domain.Version{}, nil))
 	}
 	if runErr != nil {
@@ -869,13 +871,15 @@ func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
 			if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
 				return domain.SecretsError(err, "%s already exists, and the identity is not moved over it", aside)
 			}
+			// 0400 before the move, so a stop between the two cannot leave
+			// the kept identity looser than promised.
+			if err := os.Chmod(path, 0o400); err != nil {
+				return domain.SecretsError(err, "cannot make %s 0400", path)
+			}
 			if err := os.Rename(path, aside); err != nil {
 				return domain.SecretsError(err, "cannot move the identity at %s aside", path)
 			}
 			st.PassPointOfNoReturn("the machine identity was moved aside to " + aside)
-			if err := os.Chmod(aside, 0o400); err != nil {
-				return domain.SecretsError(err, "cannot make %s 0400", aside)
-			}
 			st.SetFlag("identity_aside", aside)
 			st.Detail("moved to %s", aside)
 			return nil
