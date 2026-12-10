@@ -4142,10 +4142,14 @@ architecture the release runs launchd on.</p>
 <li><strong>A service's output goes to <code>/var/lib/&lt;installation&gt;/logs/&lt;label&gt;.log</code></strong>,
   its user's, readable by no one else. <code>morzer logs</code> reads it, each line
   framed with the service's name. launchd keeps no time with a line, so
-  <code>--since</code> and <code>logs --json</code> are refused. Nothing rotates it yet: launchd
-  holds it open, so a log renamed under a running service is still the one
-  it writes. To start one afresh, run <code>morzer stop</code>, move the log aside,
-  and run <code>morzer start</code>, which creates an empty one.</li>
+  <code>--since</code> and <code>logs --json</code> are refused. An hourly job,
+  <code>dev.morzer.&lt;installation&gt;-logs</code>, runs <code>morzer logs --rotate</code>: a log past
+  10 MB is copied to <code>&lt;label&gt;.log.0</code>, the older copies move up to <code>.4</code> and
+  the oldest goes, and the log is emptied in place. It is never renamed,
+  since launchd holds it open and a running service would go on writing the
+  renamed file. The lines a service writes while the copy is made are lost.
+  The copies are root's, readable by no one else, and <code>morzer logs</code> reads
+  the live log alone.</li>
 <li><strong><code>morzer stop</code> disables each label and boots it out</strong>, so neither
   <code>KeepAlive</code> nor a reboot starts it; <code>start</code> enables and loads it again. A
   label you disable yourself is left as you left it, and so is every

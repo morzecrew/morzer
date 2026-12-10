@@ -4523,10 +4523,15 @@ so a sidecar the vendor's Compose file starts is included.</p>
 <td><code>--no-redact</code></td>
 <td>Do not scrub this installation's secret values. Prints a warning to stderr.</td>
 </tr>
+<tr>
+<td><code>--rotate</code></td>
+<td>Read nothing, and rotate each service's log past its bound instead, under a runtime that keeps the logs itself: <a href="../manifest/#launchd">launchd</a>, whose hourly job runs it. Takes no services and none of the other flags. Refused under Compose and Podman, whose engine keeps the logs.</td>
+</tr>
 </tbody>
 </table>
 <p>Takes no lock: reading logs must never queue behind an update, since during one
-is when they are most wanted. Nothing is stored, rotated or shipped.</p>
+is when they are most wanted. Nothing is stored or shipped, and only <code>--rotate</code>
+rotates.</p>
 <p>A stream the runtime could not produce — the Docker daemon is down, or a named
 service does not exist — exits 7 with the runtime's own reason, rather than 0
 having printed nothing. Under <a href="../manifest/#launchd">launchd</a>, whose lines
