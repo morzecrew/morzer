@@ -278,7 +278,15 @@ Before a new machine key is made, a machine identity of another suite than the
 export's is moved aside, to the identity's path with `.lowered-` and the UTC
 time appended, `0400`. Nothing deletes it: backups and exports encrypted to it
 before the import still open with it, and `doctor`'s `secrets.identity-aside`
-warns until you remove it.
+warns until you remove it. `--dry-run` says when the import would lower the
+floor, move an identity aside, or both. An identity of another suite can stand
+at the same floor, as one `init --suite hybrid` made does, so the move can come
+without the floor.
+
+The `.previous` files a migration keeps until `--finish` stay too, and
+`secrets.migration` warns while they are kept. `secret recipients migrate
+--finish` no longer removes them, since the installation now records no
+migration: remove them once no backup you keep needs them.
 
 The move cannot be undone by the import. A failure after it leaves the
 operation needing intervention, and every other operation waits. Run the same
