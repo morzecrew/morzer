@@ -244,6 +244,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 		proxyLoginFiles []string
 		mode            string
 		installUnits    bool
+		lowerFloor      string
 	)
 
 	cmd := &cobra.Command{
@@ -365,6 +366,7 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 					Mode:         parsedMode,
 					ModeSet:      cmd.Flags().Changed("mode"),
 					InstallUnits: installUnits,
+					LowerFloor:   lowerFloor,
 				})
 			})
 			if err != nil {
@@ -411,6 +413,9 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 			"be imported as production")
 	cmd.Flags().BoolVar(&installUnits, "install-units", true,
 		"install the init system's units, systemd's or a Mac's launchd jobs, when it is available")
+	cmd.Flags().StringVar(&lowerFloor, "lower-floor", "",
+		"secrets lets an export of a lower secrets floor replace the installation here, moving "+
+			"a machine identity of another suite aside; journaled and attested")
 	return cmd
 }
 

@@ -193,6 +193,7 @@ carries one.
 | `--proxy-credentials-file` | Or a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, for a machine whose secret state is not readable: a `/proc/self/fd/N` path keeps it off the command line. Repeat once per `--proxy`, an empty file for none; not beside `--proxy-credentials`. |
 | `--mode` | Rebuild as a sandbox with `dev`, which also **drops the export's backup targets**. Omitted keeps whatever the export was; a sandbox can never be imported as production. See [dev mode](../operating/unattended-updates.md#dev-mode-a-machine-that-is-a-sandbox-from-birth). |
 | `--install-units` | Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as `init` does. Default `true`. |
+| `--lower-floor` | `secrets` names a lowering of the secrets floor: an export from before a [migration to hybrid keys](secret-commands.md#secret-recipients-migrate) may replace the migrated installation here. See [lowering the secrets floor](#lowering-the-secrets-floor). |
 
 With `--from-backup` the positional argument is a backup id rather than a path.
 
@@ -258,7 +259,28 @@ its key would make the rebuild ceremonial.
   hybrid key; where it does not, the import is refused, exit `9`. An X25519
   export onto a machine whose identity is hybrid, or a hybrid one onto an
   X25519 identity, is refused, since the import keeps the identity it finds;
-  move it aside first.
+  move it aside first, or name the lowering with `--lower-floor secrets`.
+- An export whose secrets floor is below that of the installation it replaces
+  is refused with `--force` alone: an export taken before a migration to hybrid
+  keys, over the migrated installation.
+
+#### Lowering the secrets floor
+
+`--lower-floor secrets` names the lowering, and is the one way an import lowers
+a floor. It is break-glass: the operation records `lower_floor` in the journal
+and writes an attestation, whose steps say whether an identity moved.
+
+Before a new machine key is made, a machine identity of another suite than the
+export's is moved aside, to the identity's path with `.lowered-` and the UTC
+time appended, `0400`. Nothing deletes it: backups and exports encrypted to it
+before the import still open with it, and `doctor`'s `secrets.identity-aside`
+warns until you remove it.
+
+The move cannot be undone by the import. A failure after it leaves the
+operation needing intervention, and every other operation waits. Run the same
+import again with `--force`: it finds no identity to move, makes the key in the
+export's suite and adopts the state. Then clear the flag with
+`morzer status --clear-intervention`.
 
 #### What it does not do
 

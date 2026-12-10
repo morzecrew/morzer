@@ -1,0 +1,111 @@
+package suite
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/agecrypt"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+)
+
+// An export taken before the migration to hybrid keys, imported with --force
+// over the migrated installation, lowers its secrets floor (RFC 0076 decision
+// 8; RFC 0077 rows 20 and 22). Refused until the lowering is named; named, the
+// hybrid machine identity is moved aside, kept 0400 under a name of its own,
+// and the import mints an X25519 key in its place, attested and reported by
+// doctor.
+func TestAnImportLowersTheSecretsFloorOnlyWhenNamed(t *testing.T) {
+	requireSOPS(t)
+	ctx := context.Background()
+	classicalPath, classicalRecovery := generateRecoveryKey(t)
+	m := initOriginMachine(t, ctx, classicalRecovery)
+	m.wireBackupEngine(ctx)
+	inst, err := m.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: "file://" + filepath.Join(t.TempDir(), "offsite")}}
+	require.NoError(t, m.Deps.State.SaveInstallation(ctx, inst))
+	exportPath, export := exportOf(t, ctx, m)
+
+	rec := newOfflineKey(t)
+	opts := ops.SecretMigrateOptions{To: "hybrid", Recovery: []string{rec.public}}
+	plan := opts
+	plan.DryRun = true
+	result, err := ops.SecretMigrate(ctx, m.Deps, plan)
+	require.NoError(t, err)
+	planned, ok := result.Data.(ops.SecretMigrateReport)
+	require.True(t, ok)
+	opts.RecoveryAnswers = []string{rec.answer(t, planned.Challenges[0].Challenge)}
+	_, err = ops.SecretMigrate(ctx, m.Deps, opts)
+	require.NoError(t, err)
+	hybridIdentity, err := os.ReadFile(m.Paths.AgeIdentityFile())
+	require.NoError(t, err)
+
+	importOpts := ops.ImportOptions{
+		SourcePath: exportPath, Export: export, IdentityFile: classicalPath, Options: ops.Options{Force: true},
+	}
+	_, err = ops.Import(ctx, m.Deps, importOpts)
+	require.Error(t, err, "an export of a lower floor replaced the installation unnamed")
+	assert.Contains(t, domain.AsError(err).Hint, "--lower-floor secrets")
+	got, err := m.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, domain.CryptoHybrid, got.Crypto.SecretsMode())
+	after, err := os.ReadFile(m.Paths.AgeIdentityFile())
+	require.NoError(t, err)
+	assert.Equal(t, string(hybridIdentity), string(after), "the refused import touched the identity")
+
+	importOpts.LowerFloor = "secrets"
+	res, err := ops.Import(ctx, m.Deps, importOpts)
+	require.NoError(t, err)
+
+	aside, err := filepath.Glob(m.Paths.AgeIdentityFile() + ".lowered-*")
+	require.NoError(t, err)
+	require.Len(t, aside, 1, "the hybrid identity was not moved aside")
+	kept, err := os.ReadFile(aside[0])
+	require.NoError(t, err)
+	assert.Equal(t, string(hybridIdentity), string(kept))
+	info, err := os.Stat(aside[0])
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o400), info.Mode().Perm())
+
+	key, err := m.Deps.Secrets.IdentityPublicKey(ctx)
+	require.NoError(t, err)
+	_, suite, err := agecrypt.ParseRecipient(key)
+	require.NoError(t, err)
+	assert.Equal(t, agecrypt.SuiteX25519, suite)
+	set, err := m.Secrets.Load(ctx)
+	require.NoError(t, err)
+	v, _ := set.Get("db_password")
+	assert.Equal(t, "a-value", v.Reveal())
+	got, err = m.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, domain.CryptoCompatible, got.Crypto.SecretsMode())
+
+	assert.Equal(t, "secrets", res.Record.Flags["lower_floor"], "the journal does not record the lowering")
+	statement := filepath.Join(m.Paths.AttestationsDir(), res.Record.ID+".json")
+	assert.FileExists(t, statement, "the lowering was not attested")
+
+	// Run again, as one stopped after the move is finished: the identity is
+	// the export's suite now, so nothing more is moved (RFC 0077 row 22).
+	_, err = ops.Import(ctx, m.Deps, importOpts)
+	require.NoError(t, err)
+	again, err := filepath.Glob(m.Paths.AgeIdentityFile() + ".lowered-*")
+	require.NoError(t, err)
+	assert.Equal(t, aside, again)
+
+	report, err := ops.Doctor(ctx, m.Deps)
+	require.NoError(t, err)
+	var found bool
+	for _, r := range report.Results {
+		if r.ID == "secrets.identity-aside" {
+			found = true
+			assert.Contains(t, r.Message, aside[0])
+		}
+	}
+	assert.True(t, found, "doctor does not report the identity moved aside")
+}

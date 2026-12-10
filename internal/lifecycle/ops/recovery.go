@@ -365,7 +365,17 @@ type ImportOptions struct {
 	// whose service and timers are missing until somebody thinks of `init
 	// --repair` has not finished coming back.
 	InstallUnits bool
+
+	// LowerFloor names the purpose whose floor this import may lower:
+	// "secrets", or empty. It lets an export of a lower secrets floor
+	// replace the installation here, and moves a machine identity of
+	// another suite than the export's aside first (RFC 0076 decision 8;
+	// RFC 0077 rows 20 and 22).
+	LowerFloor string
 }
+
+// lowerFloorSecrets is the one purpose an import can lower.
+const lowerFloorSecrets = "secrets"
 
 // Import rebuilds a machine from an export and an offline recovery key.
 //
@@ -384,6 +394,10 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 	export := opts.Export
 	if err := export.Validate(); err != nil {
 		return Result{}, err
+	}
+	if opts.LowerFloor != "" && opts.LowerFloor != lowerFloorSecrets {
+		return Result{}, domain.Usage("--lower-floor %q names no floor an import holds", opts.LowerFloor).
+			WithHint("the one an import can lower is `secrets`")
 	}
 	// The id an import keeps reaches a key, a path and every one-line
 	// rendering of the installation, so it is held to the shape a minted
@@ -465,7 +479,7 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		return Result{}, err
 	}
 
-	suite, err := d.checkImportTarget(ctx, store, export, opts.Force)
+	suite, lowered, err := d.checkImportTarget(ctx, store, export, opts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -503,6 +517,9 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 			// agreeing.
 			summary += "; it " + what
 		}
+		if lowered != "" {
+			summary += "; it lowers the secrets floor " + lowered
+		}
 		return Result{Summary: summary, Data: importSummary(export, recoveryKey, "")}, nil
 	}
 
@@ -519,7 +536,7 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 	runErr := d.withLock(ctx, opID, domain.OpTypeImport, opts.Options, func(ctx context.Context) error {
 		// Asked again once the lock is held: a command this one waited
 		// behind can have made an installation or an identity.
-		if _, err := d.checkImportTarget(ctx, store, export, opts.Force); err != nil {
+		if _, _, err := d.checkImportTarget(ctx, store, export, opts); err != nil {
 			return err
 		}
 		var err error
@@ -528,6 +545,15 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 	})
 
 	out := Result{Record: result.Record}
+	// A lowering is break-glass, and attested whatever its outcome (RFC
+	// 0076 §5.3): the statement's steps say whether the identity moved.
+	if opts.LowerFloor != "" && result.Record.ID != "" {
+		after, err := d.State.LoadInstallation(ctx)
+		if err != nil {
+			after = export.Installation
+		}
+		emitAttestation(ctx, d, result.Record, attestationInputs(after, domain.Release{}, domain.ReleaseRecord{}, domain.Version{}, nil))
+	}
 	if runErr != nil {
 		return out, runErr
 	}
@@ -594,6 +620,9 @@ func importFlags(opts ImportOptions) map[string]string {
 		// was replaced, which an incident review will want to see.
 		flags["force"] = "true"
 	}
+	if opts.LowerFloor != "" {
+		flags["lower_floor"] = opts.LowerFloor
+	}
 	return flags
 }
 
@@ -616,21 +645,54 @@ func importSummary(e domain.InstallationExport, recoveryKey, machineKey string) 
 
 // checkImportTarget refuses a target the import would clobber or mix, and
 // answers the suite create-identity mints in: an installation there without
-// --force, or an identity checkImportSuites refuses.
+// --force, one whose secrets floor the export would lower unnamed, or an
+// identity checkImportSuites refuses. It also says what a named lowering
+// lowers, "from hybrid to compatible", or nothing.
 func (d *Deps) checkImportTarget(
-	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, force bool,
-) (agecrypt.Suite, error) {
+	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, opts ImportOptions,
+) (agecrypt.Suite, string, error) {
 	exists, err := d.State.InstallationExists(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if exists && !force {
-		return "", domain.InstallationError(domain.ErrAlreadyInstalled,
+	if exists && !opts.Force {
+		return "", "", domain.InstallationError(domain.ErrAlreadyInstalled,
 			"an installation already exists at %s", d.Paths.EtcDir).
 			WithHint("importing would replace its identity and secret state; " +
 				"pass --force if that is what you mean")
 	}
-	return checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile())
+	lower := opts.LowerFloor == lowerFloorSecrets
+	var lowered string
+	if exists {
+		if lowered, err = d.checkImportFloor(ctx, export, lower); err != nil {
+			return "", "", err
+		}
+	}
+	suite, err := checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile(), lower)
+	return suite, lowered, err
+}
+
+// checkImportFloor refuses an export whose secrets floor is below that of the
+// installation it replaces, unless the lowering is named (RFC 0076 decision
+// 8). State it cannot read is refused as write-installation would refuse it,
+// before anything is created.
+func (d *Deps) checkImportFloor(ctx context.Context, export domain.InstallationExport, lower bool) (string, error) {
+	target, err := d.State.LoadInstallation(ctx)
+	if err != nil {
+		return "", err
+	}
+	from, to := target.Crypto.SecretsMode(), export.Installation.Crypto.SecretsMode()
+	// Two modes, so below is hybrid over compatible.
+	if from != domain.CryptoHybrid || to == domain.CryptoHybrid {
+		return "", nil
+	}
+	if !lower {
+		return "", domain.SecretsError(nil,
+			"this export's secrets floor is %s and the installation it replaces holds %s", to, from).
+			WithHint("an import that lowers a floor is break-glass: pass --lower-floor secrets to name it, "+
+				"or export the installation again from a machine at %s", from)
+	}
+	return fmt.Sprintf("from %s to %s", from, to), nil
 }
 
 // checkImportSuites judges the suites of an export before anything is created,
@@ -644,6 +706,7 @@ func (d *Deps) checkImportTarget(
 // the identity it finds.
 func checkImportSuites(
 	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, identityPath string,
+	lower bool,
 ) (agecrypt.Suite, error) {
 	keys, err := store.StateRecipients([]byte(export.Secrets.State))
 	if err != nil {
@@ -672,11 +735,14 @@ func checkImportSuites(
 		return "", domain.AsError(err).WithHint("an import keeps the identity it finds, and needs to read it; "+
 			"restore it, or move the identity at %s aside to import onto a new one", identityPath)
 	}
-	if _, own, err := agecrypt.ParseRecipient(machine); err == nil && own != suite {
+	// With the lowering named, move-identity-aside takes the identity out of
+	// create-identity's way (RFC 0077 row 20).
+	if _, own, err := agecrypt.ParseRecipient(machine); err == nil && own != suite && !lower {
 		return "", domain.SecretsError(nil,
 			"this machine's age identity is %s and this export's keys are %s", own, suite).
 			WithHint("an import keeps the identity it finds, and one set of recipients holds keys of one "+
-				"suite; move the identity at %s aside to import onto a new one", identityPath)
+				"suite; move the identity at %s aside to import onto a new one, or name the lowering "+
+				"with --lower-floor secrets", identityPath)
 	}
 	return suite, nil
 }
@@ -746,11 +812,16 @@ func importSteps(
 		stepCreateSigningKey(d),
 		stepWriteImportedInstallation(d, export),
 		stepRestoreSecretState(d, export),
+	}
+	if opts.LowerFloor != "" {
+		steps = append(steps, stepMoveIdentityAside(d, suite))
+	}
+	steps = append(steps,
 		// In the suite of the export's set, so the set adopted is one
 		// suite (RFC 0077 decision 17).
 		stepCreateIdentity(d, suite),
 		stepAdoptSecretState(d, export, opts, recoveryStore),
-	}
+	)
 	if opts.InstallUnits {
 		// EnableNew, not init's EnableAll. On the fresh host an import
 		// is for, every unit is new and both enable the lot; over an
@@ -759,6 +830,53 @@ func importSteps(
 		steps = append(steps, stepInstallUnits(d, export.Installation.Product, ports.EnableNew))
 	}
 	return steps
+}
+
+// stepMoveIdentityAside moves a machine identity of another suite than the
+// export's out of create-identity's way, for an import that names the
+// lowering (RFC 0077 rows 20 and 22). It is kept, 0400, under a name of its
+// own, never `.previous`, which a migrated installation may still hold, and
+// nothing deletes it; doctor reports it. The move passes the point of no
+// return: the record and ciphertext it opened are already replaced, so no
+// step moves it back, and running the import again finishes it.
+func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
+	return engine.Step{
+		ID:          "move-identity-aside",
+		Description: "move the machine identity of another suite aside",
+		Idempotent:  true,
+		OnFailure:   engine.Abort,
+		Timeout:     time.Minute,
+		Execute: func(ctx context.Context, st *engine.State) error {
+			key, err := d.Secrets.IdentityPublicKey(ctx)
+			if errors.Is(err, domain.ErrNotFound) {
+				st.Detail("no identity here")
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if _, own, err := agecrypt.ParseRecipient(key); err == nil && own == suite {
+				st.Detail("the identity is %s already", suite)
+				return nil
+			}
+			path := d.Paths.AgeIdentityFile()
+			aside := path + ".lowered-" + d.now().UTC().Format("20060102T150405Z")
+			// A rename over a kept identity would lose the key it holds.
+			if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
+				return domain.SecretsError(err, "%s already exists, and the identity is not moved over it", aside)
+			}
+			if err := os.Rename(path, aside); err != nil {
+				return domain.SecretsError(err, "cannot move the identity at %s aside", path)
+			}
+			st.PassPointOfNoReturn("the machine identity was moved aside to " + aside)
+			if err := os.Chmod(aside, 0o400); err != nil {
+				return domain.SecretsError(err, "cannot make %s 0400", aside)
+			}
+			st.SetFlag("identity_aside", aside)
+			st.Detail("moved to %s", aside)
+			return nil
+		},
+	}
 }
 
 // stepWriteImportedInstallation writes the exported installation verbatim.

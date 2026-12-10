@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 30 to record the kind as
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
+- `installation import --lower-floor secrets` lets an export taken before a
+  migration to hybrid keys replace the migrated installation, which `--force`
+  alone now refuses. A machine identity of another suite is moved aside, kept
+  `0400` as `<identity>.lowered-<time>`, and reported by `doctor`'s
+  `secrets.identity-aside` until removed. The lowering is journaled and
+  attested.
 - `secret recipients migrate --finish` removes the old identity and state a
   migration kept, once the newest backup taken since the migration that
   carries the installation export verifies.
