@@ -242,14 +242,14 @@ func (u *Unpacker) verifiedSums(dir string) ([]byte, error) {
 // root's suite none of which verify against it, refuses the release.
 func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
 	path := filepath.Join(dir, ports.ManagerSignaturesFileName)
-	raw, err := readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)
+	raw, err := ReadSignatureSet(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
 		return err
 	}
-	if err := CheckSignatureSet(sums, raw, u.roots...); err != nil {
+	if _, err := CheckSignatureSet(sums, raw, u.roots...); err != nil {
 		return domain.AsError(err).WithHint("do not install it; check the release page before installing anything: " +
 			"https://github.com/morzecrew/morzer/releases")
 	}
@@ -257,16 +257,16 @@ func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
 }
 
 // CheckSignatureSet judges raw, a release's `SHA256SUMS.sigs`, over sums
-// against roots, as a self-update does. tools/rootkey runs it on the set it
-// signed, so a set that would refuse the release is never written.
-func CheckSignatureSet(sums, raw []byte, roots ...domain.PublicKey) error {
+// against roots, as a self-update does, and returns what each suite came to.
+// tools/rootkey runs it on the set it signed, so a set that would refuse the
+// release is never written, and on a draft's set before it is published.
+func CheckSignatureSet(sums, raw []byte, roots ...domain.PublicKey) ([]domain.SuiteCoverage, error) {
 	entries, err := domain.ParseSignatureFile(ports.ManagerSignaturesFileName, raw, domain.PurposeManager)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	results := mldsa.CheckSet(sums, domain.PurposeManager, entries, roots)
-	_, err = domain.JudgeSignatureSet(ports.ManagerSignaturesFileName, domain.PurposeManager, entries, roots, results, false)
-	return err
+	return domain.JudgeSignatureSet(ports.ManagerSignaturesFileName, domain.PurposeManager, entries, roots, results, false)
 }
 
 // Version implements ports.ManagerUnpacker.
@@ -303,6 +303,18 @@ func sums(dir string) (map[string]string, error) {
 		return nil, err
 	}
 	return parseSums(data), nil
+}
+
+// ReadSums reads a release's SHA256SUMS within the bound a self-update
+// reads it with.
+func ReadSums(path string) ([]byte, error) {
+	return readBounded(path, path, maxSums)
+}
+
+// ReadSignatureSet reads a release's SHA256SUMS.sigs within the bound a
+// self-update reads it with.
+func ReadSignatureSet(path string) ([]byte, error) {
+	return readBounded(path, "the signature set at "+path, domain.MaxSignatureFileSize)
 }
 
 // readBounded reads a file no larger than limit; what names it in an error.

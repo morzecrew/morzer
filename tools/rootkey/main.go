@@ -20,6 +20,13 @@
 // root compiled into the tool from this tree, through the check a
 // self-update runs: a set that does not verify would make every manager from
 // 0.24.0 refuse the release.
+//
+//	go run ./tools/rootkey verify -in SHA256SUMS -sigs SHA256SUMS.sigs
+//
+// It exits 0 only when the set passes that check and carries a signature by
+// the compiled-in root over SHA256SUMS. A self-update lets a set with no
+// root signature through as unverified; a release is never published with
+// one, so the publish workflow refuses it here.
 package main
 
 import (
@@ -43,7 +50,8 @@ import (
 // seedPrefix starts a seed file's one line.
 const seedPrefix = "mldsa87-seed:"
 
-const usage = "usage: rootkey generate -seed PATH | rootkey sign -seed PATH -in SHA256SUMS -out SHA256SUMS.sigs"
+const usage = "usage: rootkey generate -seed PATH | rootkey sign -seed PATH -in SHA256SUMS -out SHA256SUMS.sigs" +
+	" | rootkey verify -in SHA256SUMS -sigs SHA256SUMS.sigs"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, signed.RootKey()); err != nil {
@@ -52,11 +60,14 @@ func main() {
 	}
 }
 
-// run runs the command args name. sign checks what it signed against root,
-// which is the compiled-in root in every run but a test's.
+// run runs the command args name. sign and verify check against root, which
+// is the compiled-in root in every run but a test's.
 func run(args []string, out io.Writer, root domain.PublicKey) error {
 	if len(args) > 0 && args[0] == "sign" {
 		return sign(args[1:], out, root)
+	}
+	if len(args) > 0 && args[0] == "verify" {
+		return verify(args[1:], out, root)
 	}
 	if len(args) == 0 || args[0] != "generate" {
 		return errors.New(usage)
@@ -95,7 +106,7 @@ func sign(args []string, out io.Writer, root domain.PublicKey) error {
 		return errors.New(usage)
 	}
 
-	sums, err := os.ReadFile(*inPath) //nolint:gosec // the file the maintainer names
+	sums, err := signed.ReadSums(*inPath)
 	if err != nil {
 		return err
 	}
@@ -108,9 +119,8 @@ func sign(args []string, out io.Writer, root domain.PublicKey) error {
 	if err != nil {
 		return err
 	}
-	// One mldsa87 entry against an mldsa87 root: the check passes only when
-	// it verifies, so a seed that is not the root's is refused here.
-	if err := signed.CheckSignatureSet(sums, raw, root); err != nil {
+	// A seed that is not the root's is refused here.
+	if err := checkRoot(sums, raw, root); err != nil {
 		return fmt.Errorf("the set does not verify against %s, so nothing was written: %w",
 			root.Fingerprint(), err)
 	}
@@ -123,6 +133,46 @@ func sign(args []string, out io.Writer, root domain.PublicKey) error {
 	}
 	_, err = fmt.Fprintf(out, "%s verifies against %s\n", *outPath, root.Fingerprint())
 	return err
+}
+
+// verify checks a release's signature set, as the publish workflow does
+// before it publishes a draft.
+func verify(args []string, out io.Writer, root domain.PublicKey) error {
+	flags := flag.NewFlagSet("verify", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	inPath := flags.String("in", "", "the release's SHA256SUMS")
+	sigsPath := flags.String("sigs", "", "the release's SHA256SUMS.sigs")
+	if err := flags.Parse(args); err != nil || *inPath == "" || *sigsPath == "" || flags.NArg() > 0 {
+		return errors.New(usage)
+	}
+	sums, err := signed.ReadSums(*inPath)
+	if err != nil {
+		return err
+	}
+	raw, err := signed.ReadSignatureSet(*sigsPath)
+	if err != nil {
+		return err
+	}
+	if err := checkRoot(sums, raw, root); err != nil {
+		return fmt.Errorf("%s does not verify against %s: %w", *sigsPath, root.Fingerprint(), err)
+	}
+	_, err = fmt.Fprintf(out, "%s verifies against %s\n", *sigsPath, root.Fingerprint())
+	return err
+}
+
+// checkRoot passes a set a self-update accepts only when root signed sums in
+// it: the self-update's check alone lets a set with no root signature through.
+func checkRoot(sums, raw []byte, root domain.PublicKey) error {
+	coverage, err := signed.CheckSignatureSet(sums, raw, root)
+	if err != nil {
+		return err
+	}
+	for _, c := range coverage {
+		if c.Suite == root.Suite && c.Result == domain.CoverageVerified {
+			return nil
+		}
+	}
+	return fmt.Errorf("it carries no %s signature by the root", root.Suite)
 }
 
 // writeSeed creates path, which must not exist, holding seed at 0400. A
