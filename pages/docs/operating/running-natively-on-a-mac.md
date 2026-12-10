@@ -116,9 +116,8 @@ rotates those.
 | `runtime.services` | Each service's state from launchd, and its last exit code. |
 | `runtime.definition` | Warns while a plist on disk differs from the one the installed release renders, an edit of yours included. `apply` writes it again. |
 
-`doctor` also runs the Docker Desktop checks on every Mac, under launchd too.
-`runtime.cli` fails while root has no docker CLI to run, though no service of
-this installation needs one.
+`doctor` runs none of the Docker Desktop checks under launchd, so a Mac where
+root has no docker CLI passes.
 
 ## Next
 

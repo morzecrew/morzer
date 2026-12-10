@@ -162,8 +162,8 @@ payload's index for a `darwin/arm64` manifest marked native. It runs no
 program. Then install the release on a Mac, as
 [running natively on a Mac](../operating/running-natively-on-a-mac.md) has it,
 run `sudo morzer doctor`, and bring about each event above before you publish.
-On a Mac where root has no docker CLI, `doctor` fails `runtime.cli` today,
-though no service needs one; the checks that speak for the release are the
+Under launchd `doctor` runs no Docker Desktop check, so a Mac with no docker
+CLI passes; the checks that speak for the release are the
 [launchd ones](../operating/running-natively-on-a-mac.md#what-doctor-checks).
 
 ## Next
