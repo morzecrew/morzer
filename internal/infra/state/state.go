@@ -461,6 +461,11 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// (RFC 0082). Nothing to convert: absent removes nothing
 			// from a target, as before.
 			i.SchemaVersion = 29
+		case 29:
+			// 29 -> 30 added `crypto` (RFC 0076 decision 5). Nothing
+			// to convert: absent is every purpose in its lowest mode,
+			// as before.
+			i.SchemaVersion = 30
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

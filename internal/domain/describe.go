@@ -141,6 +141,9 @@ var installationFieldsNotDescribed = map[string]string{
 
 	"Pending": "what an authority's document gave a release this machine staged, not an " +
 		"operator's choice: another machine never staged that release (RFC 0058)",
+
+	"Crypto": "a floor raised by an operation on this machine's own keys, never by a " +
+		"document: one applied elsewhere would name a floor that machine's keys do not meet (RFC 0076 §5.3)",
 }
 
 // Describe assembles the document from an installation, the release it is

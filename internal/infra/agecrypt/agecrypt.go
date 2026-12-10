@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"filippo.io/age"
+	"filippo.io/age/armor"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -78,6 +79,21 @@ func Encrypt(dst io.Writer, src io.Reader, recipients []string) error {
 		return domain.SecretsError(err, "cannot finish encrypting")
 	}
 	return nil
+}
+
+// EncryptArmored encrypts plaintext to one recipient as ASCII-armored age, the
+// form an operator can copy out of a terminal and decrypt with `age -d` (RFC
+// 0077 §5.5, step 3).
+func EncryptArmored(plaintext []byte, recipient string) (string, error) {
+	var out bytes.Buffer
+	a := armor.NewWriter(&out)
+	if err := Encrypt(a, bytes.NewReader(plaintext), []string{recipient}); err != nil {
+		return "", err
+	}
+	if err := a.Close(); err != nil {
+		return "", domain.SecretsError(err, "cannot finish encrypting")
+	}
+	return out.String(), nil
 }
 
 // Decrypt writes the contents of src to dst, using the identities in the file

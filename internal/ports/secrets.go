@@ -164,6 +164,60 @@ type SOPSProbe struct {
 	Problem string
 }
 
+// SecretSuiteMigrator is an optional capability of a secret store: moving the
+// whole recipient set, machine identity included, to another suite in one
+// operation (RFC 0077 §5.5). Type-asserted, like SigningKeyRotator, since a
+// store with no identity file has none to replace.
+type SecretSuiteMigrator interface {
+	// BeginMigration takes the store's write lock and holds it until
+	// release is called, so nothing is written between staging and commit.
+	// The migration's own writes do not take it again (log, PR 2a).
+	BeginMigration(ctx context.Context) (m SecretMigration, release func(), err error)
+
+	// MigrationPending reports an intent record a commit left behind. Every
+	// write to the store refuses while one exists (§5.6).
+	MigrationPending() (bool, error)
+
+	// RecoveryChallenge is the answer that proves the holder of recipient's
+	// identity read the challenge encrypted to it. It is derived, keyed by
+	// this machine's identity, from installationID and recipient, so a dry
+	// run and the run after it compute the same one and nothing is stored
+	// (log, P1).
+	RecoveryChallenge(ctx context.Context, installationID, recipient string) (string, error)
+}
+
+// SecretMigration is a migration in progress, holding the store's write lock.
+// Each call can be made again after a crash: what is on disk decides what is
+// left to do.
+type SecretMigration interface {
+	// Stage mints a machine identity of suite beside the current one, or
+	// keeps one an interrupted run staged, and writes the state,
+	// re-encrypted to it and to keep, and its sidecar beside theirs. It
+	// returns the staged machine key.
+	Stage(ctx context.Context, suite string, keep []Recipient) (string, error)
+
+	// Verify proves the staged state: it decrypts through the staged
+	// identity to what the current state holds, its header names the staged
+	// set alone, all of suite, and the current identity cannot open it.
+	// Both states are rendered with schema into scratch and compared file by
+	// file.
+	Verify(ctx context.Context, suite string, schema domain.SecretSchema, scratch string) error
+
+	// Commit writes the intent record and moves the staged files into place,
+	// keeping the current ones beside them as `.previous`. Called again
+	// after a crash, the digests the record holds decide whether to finish
+	// the move or put the old files back; a file matching neither is
+	// refused and named.
+	Commit(ctx context.Context) error
+
+	// Settle removes the intent record, once installation state records the
+	// floor the commit raised.
+	Settle(ctx context.Context) error
+
+	// Discard removes staged files that were never committed.
+	Discard(ctx context.Context) error
+}
+
 // GenSpec parameterises generation.
 type GenSpec struct {
 	Generator domain.Generator
