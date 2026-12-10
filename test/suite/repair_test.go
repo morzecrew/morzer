@@ -63,7 +63,7 @@ func TestARepairKeepsWhatTheOperatorConfigured(t *testing.T) {
 	inst.Domains = []string{"app.example"}
 	inst.Policy.BackupSchedule = "Mon *-*-* 04:00:00"
 	inst.Sync = domain.SyncConfig{
-		Target: "s3://state/demo", Credentials: "sync_s3", Authority: authorityKey,
+		Target: "s3://state/demo", Credentials: "sync_s3", Authority: domain.AuthorityKeys{authorityKey},
 		Interval: "20m0s", Enabled: true,
 		Applied: &domain.SyncDocument{Serial: 7, AuthorityKeyID: domain.MinisignKeyID(authorityKey)},
 	}
@@ -105,7 +105,7 @@ func TestARepairKeepsWhatTheOperatorConfigured(t *testing.T) {
 	require.NoError(t, err)
 	after, err = h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, authorityKey2, after.Sync.Authority)
+	assert.Equal(t, domain.AuthorityKeys{authorityKey2}, after.Sync.Authority)
 	assert.Equal(t, ageRecipient, after.Sync.Recipient)
 	assert.Nil(t, after.Sync.Applied, "a new authority inherited the old one's serials")
 	assert.Equal(t, inst.Sync.Target, after.Sync.Target)

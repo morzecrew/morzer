@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -60,6 +61,10 @@ type StatePublishOptions struct {
 	// Signer signs with the authority's key.
 	Signer ports.Signer
 
+	// SetSigner signs with the authority's post-quantum key too, beside
+	// the ciphertext as its `.sigs`; nil when it has none (RFC 0078 D1).
+	SetSigner ports.SuiteSigner
+
 	// Serial is the document's serial. Zero takes the time in
 	// milliseconds (decision 18).
 	Serial int64
@@ -82,9 +87,12 @@ type StatePublishReport struct {
 	IssuedAt       domain.Time `json:"issued_at"`
 	ExpiresAt      domain.Time `json:"expires_at"`
 
-	// Document and Signature are the two keys, written in that order.
-	Document  string `json:"document"`
-	Signature string `json:"signature"`
+	// Document and Signature are the two keys, written in that order, and
+	// SignatureSet the post-quantum set written between them, when the
+	// authority has a post-quantum key.
+	Document     string `json:"document"`
+	Signature    string `json:"signature"`
+	SignatureSet string `json:"signature_set,omitempty"`
 
 	// Recipient is the machine's, from its verified row.
 	Recipient      string `json:"recipient"`
@@ -265,6 +273,18 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		return report, err
 	}
 	report.AuthorityKeyID = sig.KeyID
+	var set []byte
+	if opts.SetSigner != nil {
+		report.SignatureSet = report.Document + ports.SignaturesExt
+		entries, err := opts.SetSigner.SignSet(ctx, sealed.Bytes(), domain.PurposeDesiredState)
+		if err != nil {
+			return report, err
+		}
+		set, err = domain.FormatSignatureFile(path.Base(report.SignatureSet), domain.PurposeDesiredState, entries)
+		if err != nil {
+			return report, err
+		}
+	}
 	if opts.DryRun {
 		return report, nil
 	}
@@ -278,12 +298,15 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		if err != nil {
 			return report, err
 		}
-		changes := []ports.ObjectChange{
-			{Key: report.Document, Data: sealed.Bytes()}, {Key: report.Signature, Data: sig.Encoded},
+		changes := []ports.ObjectChange{{Key: report.Document, Data: sealed.Bytes()}}
+		if set != nil {
+			changes = append(changes, ports.ObjectChange{Key: report.SignatureSet, Data: set})
 		}
+		changes = append(changes, ports.ObjectChange{Key: report.Signature, Data: sig.Encoded})
 		for _, old := range remove {
 			doc, sigKey := domain.DesiredStateKeys(opts.Product, opts.InstallationID, old)
-			changes = append(changes, ports.ObjectChange{Key: sigKey}, ports.ObjectChange{Key: doc})
+			changes = append(changes, ports.ObjectChange{Key: sigKey},
+				ports.ObjectChange{Key: doc + ports.SignaturesExt}, ports.ObjectChange{Key: doc})
 		}
 		if err := d.Objects.PutObjects(ctx, target, changes); err != nil {
 			return report, err
@@ -294,9 +317,15 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 
 	// The ciphertext first and its signature last: until the signature is
 	// there, the pair is not a document, so a publish cut off part way
-	// leaves the previous one in force (decision 26).
+	// leaves the previous one in force (decision 26). The post-quantum set
+	// between them, so a document is never there without it.
 	if err := d.Objects.PutObject(ctx, target, report.Document, sealed.Bytes()); err != nil {
 		return report, err
+	}
+	if set != nil {
+		if err := d.Objects.PutObject(ctx, target, report.SignatureSet, set); err != nil {
+			return report, err
+		}
 	}
 	if err := d.Objects.PutObject(ctx, target, report.Signature, sig.Encoded); err != nil {
 		return report, err
@@ -422,7 +451,7 @@ func (d *Deps) authorityPairs(
 // publish or one an earlier key signed. A lone object is removed only below
 // the serial just published, since one above it may be another publish in
 // flight. Each pair loses its signature first, so a pair half removed is not
-// a document.
+// a document, then its post-quantum set, then its ciphertext.
 func (d *Deps) pruneDesiredState(
 	ctx context.Context, target ports.TargetRef, product, id, key string, published int64,
 ) ([]int64, string) {
@@ -438,7 +467,7 @@ func (d *Deps) pruneDesiredState(
 	var pruned []int64
 	for _, serial := range remove {
 		doc, sig := domain.DesiredStateKeys(product, id, serial)
-		for _, k := range []string{sig, doc} {
+		for _, k := range []string{sig, doc + ports.SignaturesExt, doc} {
 			if err := d.Objects.DeleteObject(ctx, target, k); err != nil {
 				return pruned, domain.AsError(err).Message
 			}

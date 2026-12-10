@@ -123,8 +123,8 @@ here. The reference column points at the section that documents it; the
 | `morzer fleet publish` | Write this installation's row to the targets it already uses | [fleet](fleet.md#the-fleet-view) |
 | `morzer fleet ls` (also `list`) | Read every installation's row off a target | [fleet](fleet.md#the-fleet-view) |
 | `morzer state` | Publish desired state for installations that follow an authority | [desired-state](desired-state.md#desired-state) |
-| `morzer state key` | Make the authority's signing key | [desired-state](desired-state.md#desired-state) |
-| `morzer state key generate` | Write a new authority signing key; show its public key | [desired-state](desired-state.md#state-key-generate) |
+| `morzer state key` | Make the authority's signing keys | [desired-state](desired-state.md#desired-state) |
+| `morzer state key generate` | Write new authority signing keys; show the minisign public key | [desired-state](desired-state.md#state-key-generate) |
 | `morzer state publish` | Encrypt and sign a document for one installation, where it pulls it | [desired-state](desired-state.md#state-publish) |
 | `morzer state ls` (also `list`) | Show what each installation applied and refused | [desired-state](desired-state.md#state-ls) |
 | `morzer state facts` | Print the facts one installation published, once they check out | [desired-state](desired-state.md#state-facts) |

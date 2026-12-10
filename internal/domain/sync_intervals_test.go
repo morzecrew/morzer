@@ -19,7 +19,7 @@ func intervalsInstallation(asked domain.SyncIntervals) domain.Installation {
 		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
 		Backup: domain.BackupConfig{Targets: []domain.BackupTargetConfig{{URL: "s3://b/p"}}},
 		Sync: domain.SyncConfig{
-			Enabled: true, Target: "s3://b/state", Authority: "RWQfakekey", Interval: "15m",
+			Enabled: true, Target: "s3://b/state", Authority: domain.AuthorityKeys{"RWQfakekey"}, Interval: "15m",
 			AllowIntervals: domain.AllowIntervalsBounded,
 			Applied:        &domain.SyncDocument{Serial: 40, AuthorityKeyID: "K"},
 			Intervals:      &asked,

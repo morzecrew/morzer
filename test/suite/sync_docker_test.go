@@ -206,7 +206,7 @@ func TestTwoProductsFollowOneAuthorityThroughOneBucket(t *testing.T) {
 		})
 		inst := r.inst
 		inst.Backup.Targets = []domain.BackupTargetConfig{{URL: url, Credentials: "fleet_s3"}}
-		inst.Sync.Target, inst.Sync.Credentials, inst.Sync.Authority = url, "sync_s3", demo.key
+		inst.Sync.Target, inst.Sync.Credentials, inst.Sync.Authority = url, "sync_s3", domain.AuthorityKeys{demo.key}
 		require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
 		_, err = ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
 		require.NoError(t, err)

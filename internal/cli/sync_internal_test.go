@@ -112,7 +112,7 @@ func TestTheTimersTickReadsTheHint(t *testing.T) {
 	require.NoError(t, st.SaveInstallation(ctx, domain.Installation{
 		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
 		Sync: domain.SyncConfig{
-			Enabled: true, Target: "file:///srv/state", Authority: "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3",
+			Enabled: true, Target: "file:///srv/state", Authority: domain.AuthorityKeys{"RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"},
 			Hint:      "_hint.example.org",
 			LastFetch: &domain.SyncFetch{At: domain.NewTime(now.Add(-time.Minute)), Result: domain.SyncCurrent},
 			HintSeen:  &domain.SyncHint{Digest: digest, State: domain.HintOK},

@@ -62,6 +62,7 @@ At most 1 MiB once decrypted, and the ciphertext at most 1 MiB on the target.
 
 ```text
 state/<product>/<installation-id>/<serial>.age
+state/<product>/<installation-id>/<serial>.age.sigs
 state/<product>/<installation-id>/<serial>.age.minisig
 ```
 
@@ -75,9 +76,16 @@ state/<product>/<installation-id>/<serial>.age.minisig
     morzer desired-state product=<product> installation=<installation-id> serial=<serial>
     ```
 
-Each pair is written once and never replaced: the ciphertext first and the
-signature last. A machine takes the highest serial that has both objects, so a
-publish cut off before its signature leaves the previous document in force.
+- **`<serial>.age.sigs`** is the authority's ML-DSA-65 signature over the same
+  ciphertext, in a [signature set](release-commands.md#post-quantum-signatures) for the `desired-state`
+  purpose. It is there when the authority has an ML-DSA key. A machine on 0.25
+  or later refuses a malformed one, and checks the signature when
+  `sync.authority` pins the key.
+
+Each pair is written once and never replaced: the ciphertext first, then the
+set, and the minisign signature last. A machine takes the highest serial that
+has the ciphertext and its `.minisig`, so a publish cut off before its signature
+leaves the previous document in force.
 
 The machine lists `state/<product>/<installation-id>`, so a read-only credential
 with listing on that prefix is all [`sync.credentials`](parameters.md#installation-settings-are-not-parameters)
@@ -228,9 +236,14 @@ Each tick, or `morzer sync now`:
    `unreachable`.
 2. Compare its serial with the watermark: the same as the last applied or
    refused is `current`, and lower than either is `replay`.
-3. Verify the signature against `sync.authority`, then check that the trusted
-   comment names this product, this installation and the pair's serial.
-   Otherwise `bad-signature`.
+3. Verify the signature against the minisign key in `sync.authority`, then
+   check that the trusted comment names this product, this installation and
+   the pair's serial. Then read the `.sigs` beside the ciphertext, if there is
+   one, and refuse it malformed. With an ML-DSA key pinned in `sync.authority`,
+   verify a signature by that key over the ciphertext. A missing set, or one
+   with no signature by the pinned key, fails the document too, and nothing
+   falls back to the minisign signature alone. Otherwise `bad-signature`,
+   before anything is decrypted.
 4. Decrypt with the machine's age identity, read the envelope, check it against
    the comment, and check `expires_at`.
 5. Check every name against the release's [`managed`](manifest.md#managed) list.
@@ -517,10 +530,25 @@ where the authority's key is.
 morzer state key generate ./authority.key
 ```
 
-Writes a new minisign secret key, unencrypted and `0400`, and prints the public
-key the machines pin as `sync.authority`. It refuses a path that exists. A key
-from `minisign -G -W` serves too; one with a password does not, since `state
-publish` runs without a prompt.
+Writes a new minisign secret key to the path and a new ML-DSA-65 key beside it,
+at `<path>.mldsa65`, each unencrypted and `0400`. It prints the minisign public
+key, which every machine pins as `sync.authority`; `--json` adds `public_keys`,
+both keys in their typed form, and a notice on stderr names the ML-DSA key.
+
+A machine on 0.25 or later pins both, comma-separated:
+
+```sh
+morzer config set sync.authority=RWQ...,mldsa65:...
+```
+
+From then on it refuses a document without the ML-DSA signature. Re-pinning with
+the ML-DSA key added keeps the watermark, since the minisign key is the same;
+a new minisign key starts a new one.
+
+With one of the two files there, it makes only the other, so an authority made
+before 0.25 gets its ML-DSA key from the same command; it refuses when both
+exist. A key from `minisign -G -W` serves too; one with a password does not,
+since `state publish` runs without a prompt.
 
 ### state publish
 
@@ -552,15 +580,17 @@ In order:
    `--recipient`, which must all be one kind of age key: X25519 or hybrid
    post-quantum, never [both](../explanation/secrets.md#one-kind-of-key-per-set). It refuses a ciphertext over 1 MiB, the most a machine
    reads.
-7. Signs the ciphertext with the trusted comment that names it.
-8. Writes the ciphertext, then the signature, then prunes.
+7. Signs the ciphertext with the trusted comment that names it, and with the
+   ML-DSA key at `<key>.mldsa65` when that file exists.
+8. Writes the ciphertext, then the `.sigs`, then the `.minisig`, then prunes.
+   `--json` names the set as `signature_set`.
 
 The prune keeps the newest three pairs the authority's key signed and removes
 every other complete pair, whether an older one of its own, one an earlier key
 signed, or one planted there. It removes a lone object only below the serial
 just published, since one above it may be another publish in flight. Each pair
-loses its signature first. A failed prune fails nothing: the next publish
-prunes again.
+loses its signature first, then its set. A failed prune fails nothing: the next
+publish prunes again.
 
 | Flag | Meaning |
 | --- | --- |
@@ -568,7 +598,7 @@ prunes again.
 | `--expect` | The [roster](fleet.md#the-roster). Required. |
 | `--product`, `--installation` | Which installation the document is for. Required. |
 | `--file` | The document, or `-` for stdin. Required. |
-| `--key` | The authority's minisign secret key. Required. |
+| `--key` | The authority's minisign secret key. Required. The ML-DSA key beside it, `<key>.mldsa65`, signs too when it exists. |
 | `--serial` | The serial. Default: the time in milliseconds. |
 | `--valid-for` | How long the document stays valid, at least `1m`. Default `168h`. |
 | `--recipient` | An age recipient to encrypt to as well, such as the authority's own. Repeat for several. |

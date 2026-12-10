@@ -278,7 +278,7 @@ const maxIntervalNames = 3
 // field added there reaches the row only by being named here.
 func fleetSync(inst Installation) *FleetSync {
 	c, pending := inst.Sync, inst.Pending
-	if c.Target == "" && c.Authority == "" {
+	if c.Target == "" && len(c.Authority) == 0 {
 		return nil
 	}
 	doc := func(d *SyncDocument) *FleetSyncDocument {
@@ -291,7 +291,7 @@ func fleetSync(inst Installation) *FleetSync {
 		}
 	}
 	out := &FleetSync{
-		Enabled: c.Enabled, AuthorityKeyID: MinisignKeyID(c.Authority),
+		Enabled: c.Enabled, AuthorityKeyID: c.Authority.KeyID(),
 		Applied: doc(c.Applied), Refused: doc(c.Refused),
 		// As the timer runs it: both back ends render whole seconds (#473).
 		Interval:  c.SyncInterval().Truncate(time.Second).String(),

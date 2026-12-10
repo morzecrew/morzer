@@ -23,7 +23,7 @@ func statedInstallation(schema int) domain.Installation {
 		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
 		Backup: domain.BackupConfig{Targets: []domain.BackupTargetConfig{{URL: "s3://b/p"}}},
 		Sync: domain.SyncConfig{
-			Enabled: true, Target: "s3://b/state", Authority: key, Hint: "_morzer.demo.example.com",
+			Enabled: true, Target: "s3://b/state", Authority: domain.AuthorityKeys{key}, Hint: "_morzer.demo.example.com",
 			Applied: &domain.SyncDocument{Serial: 40, AuthorityKeyID: domain.MinisignKeyID(key), FleetSchema: schema},
 		},
 	}
@@ -41,7 +41,7 @@ func TestARowIsWrittenInTheSchemaTheAuthorityReads(t *testing.T) {
 	assert.NotEmpty(t, row.FleetSchedule, "a field schema 6 has is left out")
 
 	inst := statedInstallation(6)
-	inst.Sync.Authority = "RWQanother"
+	inst.Sync.Authority = domain.AuthorityKeys{"RWQanother"}
 	assert.Equal(t, domain.FleetSchemaVersion, domain.NewFleetRow(domain.FleetRowInputs{Installation: inst}).Schema,
 		"a document another key signed says what this authority reads")
 

@@ -204,7 +204,7 @@ func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult
 			return preflight.OK("%s", columns(unconfigured, keyList(nonEmpty(inst.Signing.PublicKey)), "unknown"))
 		}),
 		cryptoCheck("authority", "what protects the documents this machine follows", func(context.Context) events.CheckResult {
-			return preflight.OK("%s", columns(unconfigured, keyList(nonEmpty(inst.Sync.Authority)), authorityVerified(inst.Sync)))
+			return preflight.OK("%s", columns(unconfigured, keyList(inst.Sync.Authority), authorityVerified(inst.Sync)))
 		}),
 	}
 }
@@ -319,11 +319,11 @@ func (d *Deps) releaseVerified(ctx context.Context, inst domain.Installation) st
 // authorityVerified is the applied document, which counts only when its key
 // is the authority pinned now (SyncConfig.AuthorityFleetSchema's rule).
 func authorityVerified(sync domain.SyncConfig) string {
-	if sync.Authority == "" {
+	if len(sync.Authority) == 0 {
 		return "none"
 	}
 	a := sync.Applied
-	if a == nil || a.AuthorityKeyID != domain.MinisignKeyID(sync.Authority) {
+	if a == nil || a.AuthorityKeyID != sync.Authority.KeyID() {
 		return "no document by this key applied"
 	}
 	at, _ := a.At.MarshalText()

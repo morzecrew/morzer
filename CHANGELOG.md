@@ -68,6 +68,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `release index` takes `--key` again for an ML-DSA key, and then publishes
   `index.json.sigs` beside the index, which a manager from 0.24 checks.
 
+- `sync.authority` takes the authority's ML-DSA-65 key beside its minisign
+  key, comma-separated. With one pinned, a desired-state document without a
+  valid signature by it in the `.sigs` beside it is refused as
+  `bad-signature`, before it is decrypted. Schema 30 records the list.
+
+- `state key generate` also writes an ML-DSA-65 key at `<path>.mldsa65`, and
+  makes only the missing key when one exists. `state publish` signs with both,
+  and a machine on 0.23 or 0.24 reads the document as before.
+
 ### Changed
 
 - Adding a hybrid key to an X25519 set with `secret recipients add` is still
