@@ -181,13 +181,24 @@ func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runs
 			v.add(field, "must list at least one file")
 		}
 		within, withinField := runsOn, runsOnField
-		if narrowed, ok := decl.Platforms[profile]; ok {
+		narrowed, isNarrowed := decl.Platforms[profile]
+		if isNarrowed {
 			within, withinField = narrowed, base+".platforms."+profile
 		}
 		for i, f := range files {
 			at := fmt.Sprintf("%s[%d]", field, i)
 			v.checkRelPath(at, f.File)
 			v.checkFilePlatforms(at+".platforms", f.Platforms, within, withinField)
+			if !isNarrowed {
+				continue
+			}
+			// A profile may be narrowed partly outside its runtime's
+			// runs_on (RFC 0084 decision 5); its files stay within both.
+			for _, p := range f.Platforms {
+				if slices.Contains(narrowed, p) && !slices.Contains(runsOn, p) {
+					v.add(at+".platforms", "lists %s, which %s does not", p, runsOnField)
+				}
+			}
 		}
 		for _, p := range known {
 			if runs, _ := decl.ProfileRunsOn(profile, string(p)); runs && len(files) > 0 &&
