@@ -3318,7 +3318,14 @@ and writes an attestation, whose steps say whether an identity moved.</p>
 export's is moved aside, to the identity's path with <code>.lowered-</code> and the UTC
 time appended, <code>0400</code>. Nothing deletes it: backups and exports encrypted to it
 before the import still open with it, and <code>doctor</code>'s <code>secrets.identity-aside</code>
-warns until you remove it.</p>
+warns until you remove it. <code>--dry-run</code> says when the import would lower the
+floor, move an identity aside, or both. An identity of another suite can stand
+at the same floor, as one <code>init --suite hybrid</code> made does, so the move can come
+without the floor.</p>
+<p>The <code>.previous</code> files a migration keeps until <code>--finish</code> stay too, and
+<code>secrets.migration</code> warns while they are kept. <code>secret recipients migrate
+--finish</code> no longer removes them, since the installation now records no
+migration: remove them once no backup you keep needs them.</p>
 <p>The move cannot be undone by the import. A failure after it leaves the
 operation needing intervention, and every other operation waits. Run the same
 import again with <code>--force</code>: it finds no identity to move, makes the key in the

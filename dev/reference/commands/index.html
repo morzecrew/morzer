@@ -4385,7 +4385,7 @@ does not — pointing at <code>rotate</code> there would point at a command that
 </tr>
 <tr>
 <td><code>secrets.migration</code></td>
-<td>Fails while a <a href="../secret-commands/#secret-recipients-migrate">migration of the secret state</a> stopped after it began to move files, naming <code>--resume</code>: every write of the secret state refuses until it finishes. Warns while the old identity and state are kept as <code>.previous</code>, naming <code>--finish</code>, or <code>morzer backup</code> first when no backup taken since the migration carries the installation export, and naming what failed when the backups cannot be listed. Once they are gone, ok says how many retained backups predate the migration, which the new keys do not open.</td>
+<td>Fails while a <a href="../secret-commands/#secret-recipients-migrate">migration of the secret state</a> stopped once its commit began, naming <code>--resume</code>: every write of the secret state refuses until it finishes. Warns while the old identity and state are kept as <code>.previous</code>, naming <code>--finish</code>, or <code>morzer backup</code> first when no backup taken since the migration carries the installation export, and naming what failed when the backups cannot be listed. Once they are gone, ok says how many retained backups predate the migration, which the new keys do not open. After an <a href="../installation-commands/#lowering-the-secrets-floor">import that lowered the floor</a>, it warns while the <code>.previous</code> files remain and names their removal by hand, since <code>--finish</code> needs a migration the installation records.</td>
 </tr>
 <tr>
 <td><code>manager.binary</code></td>
