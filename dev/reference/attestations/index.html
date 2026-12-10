@@ -2906,6 +2906,11 @@ adds <code>desired_state</code> and nothing else, v3 added <code>inputs</code>, 
 <code>schemas/morzer-attestation-v3.json</code>, <code>schemas/morzer-attestation-v2.json</code> or
 <code>schemas/morzer-attestation-v1.json</code>, which stay published unchanged, and are
 still read by <code>attest verify</code>.</p>
+<p><code>attest verify</code> also reads <code>…/attestation/v5</code>, which statements carry once the
+machine signs with a post-quantum key beside its minisign one: v4 plus
+<code>signing_keys</code>, the machine's key of each suite. The manager that writes v5
+publishes its schema. Like <code>signing_key</code>, those keys are what the statement
+says, never what it is checked against.</p>
 <p>It pins <code>_type</code> and <code>predicateType</code> to single values, so a document from another
 contract does not validate against it — notably a <strong>SLSA provenance</strong> document,
 which describes how an artifact was <em>built</em> where this describes how one was
@@ -2955,11 +2960,37 @@ outcomes, and the third is the one worth understanding:</p>
 64 KiB is refused without being read, and the statement is reported unreadable,
 which is a problem. So is a statement larger than 1 MiB.</p>
 <p><code>--json</code> also carries each statement's <code>signatures</code>, what was found for each
-signature suite: <code>minisign-ed25519</code> as the outcome above, and <code>mldsa65</code>
-<code>unverified</code> when a post-quantum signature file <code>&lt;statement&gt;.sigs</code> sits beside
-the statement, <code>absent</code> when none does. Nothing writes one yet and no key could
-check it, so it is noted from the directory and never read, and the row says
-<code>mldsa65 unverified</code> only beside a statement that has one.</p>
+signature suite: <code>minisign-ed25519</code> as the outcome above, then what the
+post-quantum signature file <code>&lt;statement&gt;.sigs</code> beside it established, and the
+row names it only beside a statement that has one. The file is read, up to
+64 KiB, and checked against the same keys as the minisign signature, this
+installation's own, current and retired, never a key the statement names:</p>
+<table>
+<thead>
+<tr>
+<th><code>mldsa65</code></th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>✓</code></td>
+<td>A signature in it verifies against a key this installation records.</td>
+</tr>
+<tr>
+<td><code>unverified</code></td>
+<td>It is well formed, and this installation records no key of its suite.</td>
+</tr>
+<tr>
+<td><code>absent</code></td>
+<td>There is no <code>&lt;statement&gt;.sigs</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A file that is malformed, cannot be read, or whose signatures no recorded key
+of its suite verifies <strong>refuses the statement</strong>: a problem, whatever the
+minisign signature established, carried in <code>--json</code> as
+<code>signature_set_refused</code>. The statement still joins the chain.</p>
 <p>A predecessor match is reported as passing, because a rebuilt or rotated machine
 is a normal history rather than a fault. What it establishes is that the bytes
 came from an <strong>earlier incarnation of this installation</strong> — not that the

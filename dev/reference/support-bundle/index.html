@@ -2975,19 +2975,46 @@ not earned:</p>
 <span class="go">  signature verified against the key you named</span>
 <span class="go">RWQAjdUPyq2+wfrTz2Sea5r7DjoThqJQH69EfC+RnVHvBAchqC0iptOI</span>
 </code></pre></div>
-<p><code>--key</code> takes the key itself or a file holding one. A key this
+<p><code>--key</code> takes the key itself or a file holding one, once per suite: the
+machine's minisign key, and its ML-DSA key beside it. One of them must be
+the minisign key, because every archive carries the machine's minisign
+signature; with none, or with two keys of one suite, the keys are refused
+with a warning and the signature reported not checked. A key this
 installation has <strong>retired</strong> is reported as its own outcome rather than as
 valid — it establishes where the archive came from, not that it is
-current. An archive is signed with the machine's minisign key, so a
-post-quantum key given as <code>--key</code> checks nothing: it is refused with a
-warning, and the signature reported not checked. With nothing checked, an
-encrypted archive and no <code>--identity</code> leave nothing to report, so the
-archive is refused, naming <code>--identity</code>.</p>
+current. With nothing checked, an encrypted archive and no <code>--identity</code>
+leave nothing to report, so the archive is refused, naming <code>--identity</code>.</p>
 <p>The report ends with a <code>signatures</code> line, such as
-<code>minisign ✓, mldsa65 absent</code>, and <code>--json</code> carries it as <code>signatures</code>.
-<code>mldsa65</code> is <code>unverified</code> when a post-quantum signature file <code>&lt;archive&gt;.sigs</code>
-sits beside the archive. Nothing writes one yet and no key could check it, so
-it is noted and never read.</p>
+<code>minisign ✓, mldsa65 absent</code>, and <code>--json</code> carries it as <code>signatures</code>.</p>
+<p>A post-quantum signature file <code>&lt;archive&gt;.sigs</code> beside the archive is read,
+up to 64 KiB, and checked against the same keys as the minisign signature,
+before anything is decrypted:</p>
+<table>
+<thead>
+<tr>
+<th><code>mldsa65</code></th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>✓</code></td>
+<td>A signature in it verifies against a key you named, or one this installation records.</td>
+</tr>
+<tr>
+<td><code>unverified</code></td>
+<td>It is well formed, and no key of its suite was there to check it against.</td>
+</tr>
+<tr>
+<td><code>absent</code></td>
+<td>There is no <code>&lt;archive&gt;.sigs</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A file that is malformed, cannot be read, or whose signatures no key of
+its suite verifies <strong>refuses the archive</strong>, whatever the minisign signature
+says. The report says so under the signature, and <code>--json</code> carries the
+reason as <code>signature_set_refused</code>.</p>
 <h2 id="checking-something-you-are-sending-by-hand">Checking something you are sending by hand<a class="headerlink" href="#checking-something-you-are-sending-by-hand" title="Permanent link">&para;</a></h2>
 <p><code>morzer support redact</code> with <code>--check</code> runs the same redactor over a file
 you were going to send anyway — a log you tailed into a file, a paste, a
