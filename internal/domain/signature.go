@@ -306,6 +306,32 @@ func ParseSignatureFile(name string, raw []byte, purpose SignaturePurpose) ([]Si
 	return out, nil
 }
 
+// FormatSignatureFile writes entries, signed for purpose, as the signature file
+// called name. What ParseSignatureFile would refuse, past the bounds included,
+// is refused rather than written: the file is read back before it is returned,
+// so the writer cannot drift from the reader (RFC 0078 decision 29).
+func FormatSignatureFile(name string, purpose SignaturePurpose, entries []SignatureEntry) ([]byte, error) {
+	file := signatureFile{
+		Format:     SignatureFileFormat,
+		Purpose:    string(purpose),
+		Signatures: make([]signatureFileEntry, 0, len(entries)),
+	}
+	for _, e := range entries {
+		file.Signatures = append(file.Signatures, signatureFileEntry{
+			Suite: string(e.Suite), KeyID: e.KeyID, Signature: base64.StdEncoding.EncodeToString(e.Bytes),
+		})
+	}
+	raw, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return nil, ValidationError(err, "cannot write %s", name)
+	}
+	raw = append(raw, '\n')
+	if _, err := ParseSignatureFile(name, raw, purpose); err != nil {
+		return nil, ValidationError(err, "cannot write %s", name)
+	}
+	return raw, nil
+}
+
 func malformedSigs(name, format string, args ...any) *Error {
 	return ValidationError(nil, "%s is not a signature file this manager reads: %s",
 		name, fmt.Sprintf(format, args...)).

@@ -101,42 +101,17 @@ func (s *Signer) mint(path string) (ports.PublicSigningKey, bool, error) {
 	if err != nil {
 		return ports.PublicSigningKey{}, false, err
 	}
-	dir := filepath.Dir(path)
-	if err := atomicfs.MkdirAll(dir, 0o700); err != nil {
+	if err := atomicfs.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return ports.PublicSigningKey{}, false, err
 	}
-
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
+	created, err := atomicfs.CreateExclusive(path, pair.secretFile, keyMode)
+	switch {
+	case err != nil:
 		return ports.PublicSigningKey{}, false, domain.SecretsError(err,
 			"cannot write the signing key to %s", path)
+	case !created:
+		return ports.PublicSigningKey{}, false, nil
 	}
-	// The link is what keeps the key; the temporary name always goes.
-	defer func() { _ = os.Remove(tmp.Name()) }()
-
-	writeErr := tmp.Chmod(keyMode)
-	if writeErr == nil {
-		_, writeErr = tmp.Write(pair.secretFile)
-	}
-	if writeErr == nil {
-		writeErr = tmp.Sync()
-	}
-	if err := tmp.Close(); writeErr == nil {
-		writeErr = err
-	}
-	if writeErr != nil {
-		return ports.PublicSigningKey{}, false, domain.SecretsError(writeErr,
-			"cannot write the signing key to %s", path)
-	}
-
-	if err := os.Link(tmp.Name(), path); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return ports.PublicSigningKey{}, false, nil
-		}
-		return ports.PublicSigningKey{}, false, domain.SecretsError(err,
-			"cannot write the signing key to %s", path)
-	}
-	atomicfs.SyncDir(dir)
 	return ports.PublicSigningKey{Line: pair.publicLine, KeyID: pair.keyID}, true, nil
 }
 

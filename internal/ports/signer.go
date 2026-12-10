@@ -80,6 +80,26 @@ type SigningKeyRotator interface {
 	DiscardStagedKey(ctx context.Context) error
 }
 
+// SuiteSigner makes the entries of a signature set, the `.sigs` file beside
+// a signed artifact (RFC 0078 §5.1). Optional and type-asserted, beside
+// Signer, as SetChecker is beside SignatureChecker: minisign's signature
+// stays Signer's, and a signer without a post-quantum key signs with
+// minisign alone.
+//
+// It never mints a key. Which keys a machine, an authority or a vendor holds,
+// and when one is made, is the caller's to decide.
+type SuiteSigner interface {
+	// SignSet signs data for purpose with each key it holds, one entry per
+	// key. The purpose's context is ML-DSA's context, so a signature made
+	// for one purpose fails as another.
+	SignSet(ctx context.Context, data []byte, purpose domain.SignaturePurpose) ([]domain.SignatureEntry, error)
+
+	// PublicKeys returns the public half of each key SignSet signs with.
+	// Returns ErrNoSigningKey when there is none, which is a normal state
+	// and not a failure.
+	PublicKeys(ctx context.Context) ([]domain.PublicKey, error)
+}
+
 // PublicSigningKey is the public half of a machine's signing key.
 type PublicSigningKey struct {
 	// Line is the key as minisign's -P flag accepts it, and as it is

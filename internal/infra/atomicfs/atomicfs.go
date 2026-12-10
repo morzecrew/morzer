@@ -107,6 +107,47 @@ func missingAncestors(dir string) []string {
 	}
 }
 
+// CreateExclusive writes data to path at mode unless something is already
+// there, and reports whether it was the one that wrote it. path's directory
+// must exist.
+//
+// Written whole and synced under a temporary name, then hard-linked into
+// place. A link to a complete file is created or refused in one step, so path
+// is never seen half-written, and of callers racing to create it exactly one
+// wins: a rename would let the last writer replace the first, and O_EXCL on the
+// final name makes the file visible before its bytes are.
+func CreateExclusive(path string, data []byte, mode fs.FileMode) (bool, error) {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return false, err
+	}
+	// The link is what keeps the file; the temporary name always goes.
+	defer func() { _ = os.Remove(tmp.Name()) }()
+
+	writeErr := tmp.Chmod(mode)
+	if writeErr == nil {
+		_, writeErr = tmp.Write(data)
+	}
+	if writeErr == nil {
+		writeErr = tmp.Sync()
+	}
+	if err := tmp.Close(); writeErr == nil {
+		writeErr = err
+	}
+	if writeErr != nil {
+		return false, writeErr
+	}
+	if err := os.Link(tmp.Name(), path); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	SyncDir(dir)
+	return true, nil
+}
+
 // SyncDir fsyncs a directory, making a rename or create inside it durable.
 //
 // Failure is deliberately swallowed, matching syncDirIn: the data itself is

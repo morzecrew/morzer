@@ -168,6 +168,47 @@ func TestASignatureFileIsReadStrictly(t *testing.T) {
 	}
 }
 
+// The writer's file is the one the reader reads, and what the reader would
+// refuse is refused before it is written (RFC 0078 decision 29).
+func TestASignatureFileWrittenIsTheOneRead(t *testing.T) {
+	set := []domain.SignatureEntry{
+		{Suite: domain.SuiteMLDSA65, KeyID: "0123456789abcdef", Bytes: keyBytes(3309, 1)},
+		{Suite: domain.SuiteMLDSA87, KeyID: "fedcba9876543210", Bytes: keyBytes(4627, 2)},
+	}
+	raw, err := domain.FormatSignatureFile("index.json.sigs", domain.PurposeChannelIndex, set)
+	require.NoError(t, err)
+	read, err := domain.ParseSignatureFile("index.json.sigs", raw, domain.PurposeChannelIndex)
+	require.NoError(t, err)
+	assert.Equal(t, set, read)
+	_, err = domain.ParseSignatureFile("index.json.sigs", raw, domain.PurposeRelease)
+	assert.Error(t, err, "written for one purpose, read as another")
+
+	one := set[0]
+	other := func(id string) domain.SignatureEntry { e := one; e.KeyID = id; return e }
+	slh := domain.SignatureEntry{Suite: domain.SuiteSLHDSA, KeyID: "00112233445566ff", Bytes: keyBytes(29792, 4)}
+	slh2 := slh
+	slh2.KeyID = "10112233445566ff"
+	for name, c := range map[string]struct {
+		entries []domain.SignatureEntry
+		says    string
+	}{
+		"none":           {nil, "no signatures"},
+		"five":           {[]domain.SignatureEntry{one, other("1123456789abcdef"), other("2123456789abcdef"), other("3123456789abcdef"), other("4123456789abcdef")}, "at most 4"},
+		"minisign":       {[]domain.SignatureEntry{{Suite: domain.SuiteMinisign, KeyID: "0123456789abcdef", Bytes: keyBytes(64, 1)}}, "minisign"},
+		"short":          {[]domain.SignatureEntry{{Suite: domain.SuiteMLDSA65, KeyID: "0123456789abcdef", Bytes: keyBytes(3308, 1)}}, "3309"},
+		"twice":          {[]domain.SignatureEntry{one, one}, "more than once"},
+		"key id upper":   {[]domain.SignatureEntry{other("0123456789ABCDEF")}, "key_id"},
+		"past the bound": {[]domain.SignatureEntry{slh, slh2}, "65536"},
+	} {
+		raw, err := domain.FormatSignatureFile("index.json.sigs", domain.PurposeChannelIndex, c.entries)
+		assert.Nil(t, raw, name)
+		if assert.Error(t, err, name) {
+			assert.Contains(t, err.Error(), c.says, name)
+			assert.Contains(t, domain.AsError(err).Message, "index.json.sigs", name)
+		}
+	}
+}
+
 // What a signature set means in P1 (decision D2), one case per outcome.
 func TestASignatureSetIsJudgedPerSuite(t *testing.T) {
 	trusted, err := domain.ParsePublicKey(typed(domain.SuiteMLDSA65, keyBytes(1952, 7)))
