@@ -614,6 +614,36 @@ func TestResumeContinuesFromFirstIncompleteStep(t *testing.T) {
 		"a resumed run continues the same operation rather than starting a new one")
 }
 
+// A stop after the last step was journaled, before the operation was, leaves
+// it running with every step finished. A resume closes it as succeeded: the
+// completed non-idempotent step keeps its credit, and nothing else is left
+// to run (#671).
+func TestResumeClosesAnOperationWhoseStepsAllFinished(t *testing.T) {
+	eng, store, _ := newEngine()
+	tr := &tracker{}
+
+	prior := domain.OperationRecord{
+		ID: "op_test", Type: domain.OpTypeApply, Status: domain.StatusRunning,
+		StartedAt: domain.NewTime(time.Now()),
+		Steps: []domain.StepRecord{
+			{ID: "a", Status: domain.StepSucceeded, Idempotent: false},
+			{ID: "b", Status: domain.StepSkipped, Idempotent: false},
+		},
+	}
+
+	a, b := step(tr, "a", false, true), step(tr, "b", false, true)
+	a.Idempotent, b.Idempotent = false, false
+
+	result, err := eng.Run(context.Background(), operation(a, b), Options{Resume: true, Prior: &prior})
+
+	require.NoError(t, err, "a record whose steps all finished could not be resumed")
+	assert.Empty(t, tr.executed, "a finished step ran again")
+	assert.Equal(t, "op_test", result.Record.ID)
+	assert.Equal(t, domain.StatusSucceeded, store.last().Status)
+	assert.Equal(t, domain.StepSkipped, store.last().Steps[1].Status,
+		"the journal dropped a finished step's outcome")
+}
+
 // A completed non-idempotent step is never re-run by resume, so it must not
 // block one. This is what makes an update interrupted after its pre-update
 // backup -- non-idempotent, completed, and at index 2 of everything that
