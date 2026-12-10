@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"time"
@@ -107,14 +108,14 @@ func newInitCommand(app *App) *cobra.Command {
 				}
 				product = manifest.Metadata.Name
 				if needRuntime {
-					if runtimeName, err = ops.RuntimeForManifest(manifest); err != nil {
+					if runtimeName, err = ops.RuntimeForManifest(manifest, goruntime.GOOS, app.bundleRuntimes); err != nil {
 						return err
 					}
 				}
 			} else if needRuntime && releasePath != "" {
 				if ref, err := ports.ParseRef(releasePath); err == nil && (ref.IsLocal() || !app.Flags.dryRun) {
 					if manifest, err := app.releaseManifest(cmd.Context(), releasePath); err == nil {
-						if runtimeName, err = ops.RuntimeForManifest(manifest); err != nil {
+						if runtimeName, err = ops.RuntimeForManifest(manifest, goruntime.GOOS, app.bundleRuntimes); err != nil {
 							return err
 						}
 					}

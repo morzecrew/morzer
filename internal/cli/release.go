@@ -694,6 +694,32 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	}
 
 	var problems []string
+	// Where the declared runtimes run, adapterless ones included (RFC 0084
+	// decision 5): every platform the release is made for runs one, and a
+	// profile narrowed to platforms is narrowed to one its runtime runs on.
+	// Judged once the release declares the manager that counts runtimes by
+	// platform, and as before while it declares less (logs/rfc-0084.md).
+	if !declaredFloor.LessThan(domain.MustParseVersion(domain.RuntimePlatformsMinManagerVersion)) {
+		var covered []domain.Platform
+		for _, name := range declaredRuntimes.Names() {
+			on := ops.RuntimeRunsOn(name, runtimes, rel.Manifest.RuntimePlatforms(name))
+			covered = append(covered, on...)
+			narrowed := declaredRuntimes[name].Platforms
+			for _, profile := range slices.Sorted(maps.Keys(narrowed)) {
+				runsThere := slices.ContainsFunc(narrowed[profile], func(p domain.Platform) bool { return slices.Contains(on, p) })
+				if len(on) > 0 && !runsThere {
+					problems = append(problems, fmt.Sprintf("%s: profile %q is narrowed to %s, where %s does not run, "+
+						"so no installation can select it", name, profile, domain.JoinPlatforms(narrowed[profile]), name))
+				}
+			}
+		}
+		for _, p := range rel.Manifest.Requirements.RunsOn() {
+			if len(declaredRuntimes) > 0 && !slices.Contains(covered, p) {
+				problems = append(problems, fmt.Sprintf(
+					"requirements.platforms lists %s, where no runtime the release declares runs", p))
+			}
+		}
+	}
 	needs := payloadNeeds{}
 	for _, runtime := range runtimes {
 		reader, ok := runtime.(ports.BundleReader)
@@ -731,7 +757,14 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		// The files each platform the runtime runs on layers, every profile
 		// joined, and read once when no platform's differ (RFC 0080 decision
 		// 18; logs/rfc-0080.md).
-		platforms := runtimeRunsOn(runtime.Name(), runtimes, rel.Manifest.Requirements.RunsOn())
+		platforms := ops.RuntimeRunsOn(runtime.Name(), runtimes, rel.Manifest.RuntimePlatforms(runtime.Name()))
+		if namer, says := runtime.(ports.PlatformNamer); len(platforms) == 0 && says && decl.RunsOn != nil {
+			// Narrowed by its runs_on to platforms its adapter does not
+			// run on (RFC 0084 decision 5).
+			problems = append(problems, fmt.Sprintf("%s is narrowed to %s, where it does not run; it runs on %s",
+				runtime.Name(), domain.JoinPlatforms(decl.RunsOn), domain.JoinPlatforms(namer.Platforms())))
+			continue
+		}
 		if len(platforms) == 0 {
 			// Ruled out everywhere the release runs: refused once the
 			// release declares the manager that knows where each runtime
@@ -847,7 +880,8 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				"a secret's services must be ones the runtime files define; " +
 				"a release declaring backup.data: none defines no named volume; " +
 				"a release reading the host's platform or architecture declares the manager that sets them; " +
-				"a runtime runs on a platform the release declares, and holds only what it can")
+				"a runtime runs on a platform the release declares, and holds only what it can; " +
+				"each platform the release declares runs one of its runtimes")
 	}
 	return needs, nil
 }

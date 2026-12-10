@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 30 to record the kind as
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
+- A runtime may name the platforms it runs on for a release, with
+  `runtimes.<name>.runs_on`. `init` counts the declared runtimes that run on
+  the machine's platform: it takes one, refuses none, and asks for
+  `--runtime` with two or more. A release can then run as Compose services on
+  Linux and as launchd services on a Mac with no `--runtime` on either. The
+  count is by platform alone, so root and a user are asked the same. `update`,
+  `sync`, `apply` and `init --repair` refuse a release that narrows the
+  installation's runtime away from its platform. The key needs
+  `min_manager_version` 0.25.0 (#656).
 
 ### Changed
 

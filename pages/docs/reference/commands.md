@@ -126,11 +126,18 @@ units: systemd's, or launchd's jobs on a Mac.
 It never overwrites an existing installation, and it does not start the product:
 run `apply` afterwards.
 
+The installation's runtime is the one the release runs on this machine's
+platform. With two or more running here, `--runtime` names one; with none,
+the release is refused, exit 9. The count is by platform, never by what this
+machine can drive: root on Linux drives no `quadlet`, and is still asked to
+choose between `compose` and `quadlet` as a user is. See [Choosing between
+runtimes](manifest.md#choosing-between-runtimes).
+
 Before it creates any state, it checks the tools it will need: those of the
 runtime it will use, the one `--runtime` names, a repair's, or with no release
 the default, and `sops`. A
 machine that lacks one is refused, exit 3, naming what is missing, and no state
-is created, but on a Mac the two directories below. With a release that declares several runtimes and none named, any
+is created, but on a Mac the two directories below. With a release that runs several runtimes here and none named, any
 runtime that has its tools will do, as for [`doctor`](#doctor) with no
 installation. Docker is asked its version through its daemon, so a daemon that
 is down is refused too: start Docker before `init`. A dry run and a repair are
@@ -152,7 +159,7 @@ morzer init --release ./bundle --profile embedded --domain example.com \
 | --- | --- |
 | `--release` | Release bundle to stage during init. The product name is taken from its manifest. |
 | `--profile` | Deployment profile from the release manifest. Repeat, or separate with commas, for several where the release lists them as [`combinable`](manifest.md#combinable-profiles). With `--release`, a selection the release cannot deploy is refused before anything is created. |
-| `--runtime` | The runtime to install with, one the release declares. Required when it declares several ([Choosing between runtimes](manifest.md#choosing-between-runtimes)), and checked when it declares one. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without `--release`. |
+| `--runtime` | The runtime to install with, one the release declares and runs on this platform. Required when two or more of its runtimes run here ([Choosing between runtimes](manifest.md#choosing-between-runtimes)), and checked when one does. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without `--release`. |
 | `--domain` | Public domain. Repeat for several; the first is canonical. |
 | `--recovery-recipient` | Offline age public key that can also decrypt the secret state. It must be the kind of key the machine's is: the kind `--suite` names, or the kind of an identity already at the path. A key of the other kind is refused before anything is created, since a set of recipients holds [one kind](../explanation/secrets.md#one-kind-of-key-per-set). |
 | `--no-recovery-recipient` | Proceed without one. Losing this machine then loses its secrets. |

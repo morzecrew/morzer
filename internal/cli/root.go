@@ -1177,9 +1177,12 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		LockerFor: func(p domain.Paths) ports.Locker { return lock.ForLayout(p) },
 		Runtime:   runtime,
 		Runtimes:  runtimes,
-		Secrets:   secrets,
-		Source:    sources,
-		Targets:   targets,
+		// Every adapter, whichever this host drives, for the platforms
+		// each runs on: `init` counts by them (RFC 0084 decision 12).
+		KnownRuntimes: a.bundleRuntimes,
+		Secrets:       secrets,
+		Source:        sources,
+		Targets:       targets,
 		// The same registry again, seen through the half of it that
 		// holds things which are not backups, with the stores that hold
 		// nothing else. Two fields, because a build that pushes backups

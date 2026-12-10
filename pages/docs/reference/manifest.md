@@ -113,6 +113,7 @@ runtimes:
 | `profiles` | map | | Named deployment topologies; each is a list of *additional* files, written as `files` is. |
 | `combinable` | list | | The profiles that may run together, in the order their files are layered. See [Combinable profiles](#combinable-profiles). |
 | `platforms` | map | | Profiles narrowed to some platforms, each a list. See [Platforms](#platforms). |
+| `runs_on` | list | | The platforms this runtime runs on for this release. Absent, it runs wherever its runtime and the release do. See [Choosing between runtimes](#choosing-between-runtimes). |
 | `options` | map | | Settings this runtime understands and the manager does not. Keys are lower-case identifiers, values one short line. |
 
 One `files` field for every runtime, rather than a differently named key per
@@ -215,12 +216,56 @@ installation was created against is refused rather than run on a substitute.
 ### Choosing between runtimes
 
 A release may declare several runtimes, each with its own files. An
-installation runs on one. `init` takes the one a release declares, or with
-several the one [`init --runtime`](commands.md#init) names; without
-`--runtime` it refuses, since nothing on the machine decides which one an
-operator meant. On Linux the manager drives `compose` and `quadlet`, and on
-a Mac `compose` only. A runtime the machine's manager cannot drive is
-refused before anything is created.
+installation runs on one. `init` counts the declared runtimes that run on
+the machine's platform, and:
+
+- **with one, takes it**, with no `--runtime`;
+- **with none, refuses** the release as not made for the machine, naming
+  where each runtime runs, exit 9;
+- **with two or more, refuses** until [`init --runtime`](commands.md#init)
+  names one, since nothing on the machine decides which one an operator
+  meant.
+
+A runtime runs on the platforms its runtime can run on (`compose` on Linux
+and a Mac, `quadlet` on Linux, `launchd` on a Mac), of those
+`requirements.platforms` lists, narrowed by its `runs_on` when it has one:
+
+```yaml
+requirements:
+  platforms: [linux, darwin]
+runtimes:
+  compose:
+    runs_on: [linux]
+    files: [compose/compose.yaml]
+  launchd:
+    files: [launchd/services.yaml]
+compatibility:
+  min_manager_version: "0.25.0"
+```
+
+This release installs as Compose services on Linux and as launchd services on
+a Mac, with no `--runtime` on either. Without `runs_on`, Compose would run on
+both, and a Mac would ask which of the two to use.
+
+The count is by platform alone, never by what the machine can drive at that
+moment. Root on Linux drives no `quadlet`, so a release declaring `compose`
+and `quadlet` asks for `--runtime` as root and as a user alike. A runtime the
+machine cannot drive, once chosen, is refused before anything is created. So
+is a `--runtime` naming one that does not run on this platform.
+
+`runs_on` names `linux` or `darwin`, at least one, each once, and only
+platforms `requirements.platforms` lists. It needs
+`compatibility.min_manager_version` of at least `0.25.0`, because an older
+manager refuses it as unknown. From that version, `release verify` also
+refuses a `runs_on` naming no platform its runtime runs on, a platform the
+release lists where none of its runtimes runs, and a profile narrowed by
+`platforms` only to where its runtime does not run.
+
+**Narrowing a runtime retires its installations elsewhere.** An
+installation's runtime never changes, so once a release narrows `compose` to
+Linux, a Mac's Compose installation cannot take it: `update`, `sync`,
+`apply` and `init --repair` refuse it, exit 9, and the installation stays on
+the release it runs.
 
 ### quadlet
 
@@ -533,11 +578,12 @@ compatibility:
   on a Mac, and what lists it still runs there without it.
 
 Each list names `linux` or `darwin`, at least one, each once, and stays within
-`requirements.platforms`. A profile's file stays within the profile's
-platforms too. A mapping names its platforms. `{file: x}` alone is refused,
-since `x` is how a file for every platform is written. No platform the release
-runs on may be left with no file in `files`, and no profile may be left with
-none where it runs: narrow the profile instead. A runtime that never runs on a
+`requirements.platforms`, or within the runtime's `runs_on` when it has one. A
+profile's file stays within the profile's platforms too. A mapping names its
+platforms. `{file: x}` alone is refused, since `x` is how a file for every
+platform is written. No platform the release runs the runtime on may be left
+with no file in `files`, and no profile may be left with none where it runs:
+narrow the profile instead. A runtime that never runs on a
 platform, Quadlet on a Mac, needs no `platforms` on its files. Either key needs
 `compatibility.min_manager_version` of at least `0.24.0`, because an older
 manager cannot decode it.
