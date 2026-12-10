@@ -1510,7 +1510,8 @@ manager takes it literally and refuses the rollback, naming the backup instead.
 **A key written as `null` needs its `min_manager_version` too.** This manager
 reads `runs_on: null` as if the key were absent, but an older manager refuses
 the key as unknown whatever it holds. So the manifest is refused below the
-key's floor either way, as it is for a key with a value.
+key's floor either way, as it is for a key with a value. The same holds for a
+secret's `owner` and `env` in the secret schema.
 
 ### `database_schema_produces` is what opts a release into unattended updates
 
