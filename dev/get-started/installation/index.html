@@ -2901,8 +2901,10 @@ you trust produced the checksum file; the checksum says the archive you have is
 the one that file describes.</p>
 <h2 id="checking-the-post-quantum-root">Checking the post-quantum root<a class="headerlink" href="#checking-the-post-quantum-root" title="Permanent link">&para;</a></h2>
 <p>The manager you install carries a post-quantum root, an ML-DSA-87 key, which
-every <code>self-update</code> after checks a release's post-quantum signatures against.
-<code>install.sh</code> checks minisign only, so check the root once, after installing:</p>
+every <code>self-update</code> after checks a release's post-quantum signatures,
+<code>SHA256SUMS.sigs</code>, against; each release from 0.25.0 on carries them.
+<code>install.sh</code> and the steps above check minisign only, so check the root once,
+after installing:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>version<span class="w">    </span><span class="c1"># the `pq root` line</span>
 </code></pre></div>
 <p>It must read</p>
