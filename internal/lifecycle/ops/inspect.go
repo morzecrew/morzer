@@ -116,6 +116,36 @@ type LogStream struct {
 // debugging.
 const attributionTimeout = 5 * time.Second
 
+// RotateLogs rotates the services' logs a runtime keeps itself, each past the
+// runtime's bound, and names the services it rotated; `logs --rotate`, which
+// the supervisor's hourly job runs (#661). It needs no installed release, only
+// the installation, and takes no lock, as reading logs takes none.
+func RotateLogs(ctx context.Context, d *Deps) (Result, error) {
+	rotator, ok := d.Runtime.(ports.LogRotator)
+	if !ok {
+		return Result{}, domain.Usage("this runtime's engine keeps its services' logs, so the manager has none to rotate")
+	}
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	rotated, err := rotator.RotateLogs(ctx, ports.RuntimeConfig{Product: inst.Product})
+	report := LogRotateReport{Rotated: append([]string{}, rotated...)}
+	if err != nil {
+		return Result{Data: report}, err
+	}
+	summary := "no service's log is past its bound"
+	if len(rotated) > 0 {
+		summary = "rotated the logs of " + strings.Join(rotated, ", ")
+	}
+	return Result{Data: report, Summary: summary}, nil
+}
+
+// LogRotateReport is what `logs --rotate` rotated, and its --json shape.
+type LogRotateReport struct {
+	Rotated []string `json:"rotated"`
+}
+
 // StreamLogs opens the deployment's logs.
 //
 // No lock, deliberately: reading logs must never queue behind an update, since

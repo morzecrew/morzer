@@ -141,6 +141,7 @@ func FleetLabel(product string) string   { return Label(product) + "-fleet" }
 func SyncLabel(product string) string    { return Label(product) + "-sync" }
 func DoctorLabel(product string) string  { return Label(product) + "-doctor" }
 func MetricsLabel(product string) string { return Label(product) + "-metrics" }
+func LogsLabel(product string) string    { return Label(product) + "-logs" }
 
 // Labels lists every job this supervisor may own for a product, whether or not
 // this installation has it: the superset removal walks, as systemd.UnitNames
@@ -148,7 +149,7 @@ func MetricsLabel(product string) string { return Label(product) + "-metrics" }
 func Labels(product string) []string {
 	return []string{
 		Label(product), BackupLabel(product), UpdateLabel(product), FleetLabel(product),
-		SyncLabel(product), DoctorLabel(product), MetricsLabel(product),
+		SyncLabel(product), DoctorLabel(product), MetricsLabel(product), LogsLabel(product),
 	}
 }
 
@@ -268,6 +269,12 @@ func (s *Supervisor) jobs(p ports.UnitParams) ([]job, error) {
 		}
 		jobs = append(jobs, job{label: MetricsLabel(p.Product),
 			args: command("metrics", "--textfile", p.MetricsDir), calendar: []interval{{}}})
+	}
+	if p.RotateLogs {
+		// A job systemd has no counterpart of: no Linux runtime leaves its
+		// services' logs to the manager. Hourly, since a chatty service
+		// passes the bound in hours (logs/rfc-0074.md, #661).
+		jobs = append(jobs, job{label: LogsLabel(p.Product), args: command("logs", "--rotate"), every: time.Hour})
 	}
 	return jobs, nil
 }

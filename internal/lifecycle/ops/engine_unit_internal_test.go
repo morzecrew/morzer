@@ -32,3 +32,28 @@ func TestTheUnitsWaitForTheEngineTheRuntimeNames(t *testing.T) {
 		t.Errorf("a runtime that names no engine got units waiting for %q", got)
 	}
 }
+
+// rotatingRuntime keeps its services' logs itself, as launchd does.
+type rotatingRuntime struct {
+	ports.Runtime
+	cfg ports.RuntimeConfig
+}
+
+func (r *rotatingRuntime) RotateLogs(_ context.Context, cfg ports.RuntimeConfig) ([]string, error) {
+	r.cfg = cfg
+	return []string{"app"}, nil
+}
+
+// The hourly rotation job is asked for where the runtime keeps its services'
+// logs itself, and nowhere else (#661).
+func TestTheUnitsRotateLogsWhereTheRuntimeKeepsThem(t *testing.T) {
+	inst := domain.Installation{Product: "demo"}
+	d := &Deps{Runtime: &rotatingRuntime{}}
+	if !d.unitParams(context.Background(), inst).RotateLogs {
+		t.Error("a runtime that keeps its services' logs got no rotation job")
+	}
+	d = &Deps{Runtime: struct{ ports.Runtime }{}}
+	if d.unitParams(context.Background(), inst).RotateLogs {
+		t.Error("a runtime whose engine keeps its logs got a rotation job")
+	}
+}

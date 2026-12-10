@@ -750,6 +750,17 @@ type HostReleaser interface {
 	ReleaseHost(ctx context.Context, product string) error
 }
 
+// LogRotator is a runtime that keeps its services' logs in files of its own,
+// which no engine rotates: launchd. RotateLogs rotates each that is past the
+// runtime's bound and names the services it rotated (#661).
+//
+// Optional and type-asserted. Its presence is what installs the supervisor's
+// hourly rotation job (UnitParams.RotateLogs). It takes no lock, as reading
+// logs takes none.
+type LogRotator interface {
+	RotateLogs(ctx context.Context, cfg RuntimeConfig) ([]string, error)
+}
+
 // HostSecretReader is a runtime whose services read their rendered secrets on
 // the host, each as its own user, rather than through a mount an engine makes:
 // launchd. Each passes through the secrets directory to reach its file, so the

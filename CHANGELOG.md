@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sync`, `apply` and `init --repair` refuse a release that narrows the
   installation's runtime away from its platform. The key needs
   `min_manager_version` 0.25.0 (#656).
+- Under the launchd runtime, a service's log no longer grows without bound. An
+  hourly job, `dev.morzer.<installation>-logs`, runs the new `morzer logs
+  --rotate`, which copies a log past 10 MB aside and empties it in place,
+  keeping five copies. The service keeps running; the lines it writes while
+  the copy is made are lost.
 
 ### Changed
 

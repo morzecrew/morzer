@@ -78,7 +78,9 @@ func every(t *testing.T) ports.UnitParams {
 // KeepAlive from the boot job above all (RFC 0055 §6).
 func TestEachJobRendersAsItsGoldenFile(t *testing.T) {
 	f := newFixture(t)
-	units, err := f.s.Units(every(t))
+	p := every(t)
+	p.RotateLogs = true
+	units, err := f.s.Units(p)
 	require.NoError(t, err)
 
 	for _, u := range units {
@@ -656,6 +658,25 @@ func TestTheFleetJobRunsOnAnIntervalInPlaceOfItsCalendar(t *testing.T) {
 	require.NotEmpty(t, fleet, "no fleet job")
 	assert.Contains(t, fleet, "<key>StartInterval</key>\n\t<integer>900</integer>")
 	assert.NotContains(t, fleet, "StartCalendarInterval", "the job keeps its calendar beside the interval")
+}
+
+// The job that rotates the services' logs is there when the runtime keeps them
+// itself, and not otherwise, whatever else is set (#661).
+func TestTheLogsJobIsThereWhenTheRuntimeRotates(t *testing.T) {
+	f := newFixture(t)
+	names := func(p ports.UnitParams) []string {
+		units, err := f.s.Units(p)
+		require.NoError(t, err)
+		var out []string
+		for _, u := range units {
+			out = append(out, u.Name)
+		}
+		return out
+	}
+	assert.NotContains(t, names(every(t)), launchd.LogsLabel("demo"))
+	assert.Contains(t, names(ports.UnitParams{Product: "demo", SkipBackupTimer: true, RotateLogs: true}),
+		launchd.LogsLabel("demo"))
+	assert.Contains(t, launchd.Labels("demo"), launchd.LogsLabel("demo"), "removal would leave the job behind")
 }
 
 // doctor compares what InstalledUnit reads with what Units renders (#580), so

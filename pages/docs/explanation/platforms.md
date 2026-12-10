@@ -190,7 +190,9 @@ current context, is refused too: a relay there cannot reach the Mac.
 `init` installs a LaunchDaemon in `/Library/LaunchDaemons` for each thing
 systemd runs on Linux: `dev.morzer.<product>`, which runs `apply --startup` at
 boot, and one for each schedule the installation sets,
-`dev.morzer.<product>-backup` and so on. Each job writes its output to
+`dev.morzer.<product>-backup` and so on. An installation on the launchd
+runtime has one more, `dev.morzer.<product>-logs`, which rotates its
+services' logs hourly. Each job writes its output to
 `/var/lib/<product>/logs/<job>.log`, which newsyslog rotates. launchd times
 nothing there, so each line with anything on it names its own time in UTC: a
 log record in its `time` field, and any other line at its start.
