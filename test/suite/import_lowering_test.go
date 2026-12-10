@@ -90,8 +90,9 @@ func TestAnImportLowersTheSecretsFloorOnlyWhenNamed(t *testing.T) {
 	statement := filepath.Join(m.Paths.AttestationsDir(), res.Record.ID+".json")
 	assert.FileExists(t, statement, "the lowering was not attested")
 
-	// Run again, as one stopped after the move is finished: the identity is
-	// the export's suite now, so nothing more is moved (RFC 0077 row 22).
+	// Run again: the identity is the export's suite now, so the move does
+	// nothing, which is what lets a re-run finish an import stopped after it
+	// (RFC 0077 row 22). The stop itself is not reproduced here.
 	_, err = ops.Import(ctx, m.Deps, importOpts)
 	require.NoError(t, err)
 	again, err := filepath.Glob(m.Paths.AgeIdentityFile() + ".lowered-*")
