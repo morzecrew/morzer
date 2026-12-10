@@ -73,12 +73,11 @@ func newLogsCommand(app *App) *cobra.Command {
 				if len(args) > 0 || follow || since != "" || noRedact || cmd.Flags().Changed("tail") {
 					return domain.Usage("--rotate takes no services and none of the flags that read logs")
 				}
+				// Finished before the error, as runOperation does, so a
+				// rotation that fails partway still reports what it rotated.
 				result, err := ops.RotateLogs(cmd.Context(), app.Deps)
-				if err != nil {
-					return err
-				}
 				app.finish(result)
-				return nil
+				return err
 			}
 			at, err := parseSince(since, time.Now())
 			if err != nil {
