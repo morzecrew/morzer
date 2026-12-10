@@ -2263,6 +2263,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-key-per-suite" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A key per suite
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-key-is-optional-and-the-reader-says-which-are-missing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2783,6 +2794,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#a-key-per-suite" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A key per suite
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-key-is-optional-and-the-reader-says-which-are-missing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2939,11 +2961,13 @@ fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.minisig
 <a href="../attestations/">attestation</a>, not a second thing to learn.</p>
 <p>A <code>status.json.sigs</code> beside a row is a post-quantum signature file, which
 nothing writes yet. <code>fleet ls</code> treats it as the row's own, as it does the
-<code>.minisig</code>, reports one with no row beside it as a problem, and notes one
-beside a row in the <code>signature</code> column as <code>mldsa65 unverified</code>, since no key
-could check it yet. <code>--json</code> carries each row's <code>signatures</code>, a list of
-<code>suite</code> and <code>result</code>. The same file beside <code>facts.age</code> is the facts', not a
-row.</p>
+<code>.minisig</code>, and reports one with no row beside it as a problem. Beside a row
+the <a href="#the-roster">roster</a>'s minisign key verified, the set is read and judged
+against the roster entry's other keys, never the row's: see
+<a href="#a-key-per-suite">a key per suite</a>. Beside any other row it is only noted, as
+<code>mldsa65 unverified</code>, since nothing anchors a key to check it with. <code>--json</code>
+carries each row's <code>signatures</code>, a list of <code>suite</code> and <code>result</code>. The same file
+beside <code>facts.age</code> is the facts', not a row.</p>
 <p><code>morzer init</code> installs a timer for this on any machine that has a backup
 target — see <a href="#publishing-on-a-schedule">Publishing on a schedule</a>. Running it
 by hand is safe at any time and safe to repeat.</p>
@@ -3179,6 +3203,10 @@ is recovered with.</p>
 <td>the public half, for comparing a fingerprint by eye</td>
 </tr>
 <tr>
+<td><code>signing_keys</code></td>
+<td>the public half of each key the machine signs with, one per suite, typed, beside <code>signing_key</code>'s minisign line; display only, like it. A reader keeps each that parses as a key, the first of its suite, and drops the rest. Schema 9</td>
+</tr>
+<tr>
 <td><code>age_recipient</code></td>
 <td>this machine's age public key, which an authority encrypts <a href="../desired-state/">desired-state documents</a> to; trusted only from a row that verifies against the <a href="#the-roster">roster</a>. Read whole up to 1,959 bytes, a hybrid post-quantum key's length, which needs <a href="#the-authoritys-schema">schema 8</a>; 0.24 left a hybrid machine key out rather than cut it</td>
 </tr>
@@ -3213,7 +3241,10 @@ is recovered with.</p>
 </tbody>
 </table>
 <p>Rows are schema 8, which added the <code>backup</code> block's <code>attestations</code> and
-widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid key's length. Schema 7
+widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid key's length. This
+manager also reads schema 9, which adds <code>signing_keys</code>, a release before a
+machine writes it: one signing with a post-quantum key writes it from the next
+release. Schema 7
 added <code>fleet_interval</code> and the <code>sync</code> block's <code>hint_interval</code> and <code>intervals</code>.
 Schema 6 added the <code>sync</code> block's <code>last_hint</code>,
 <code>hint_state</code> and <code>release</code>. Schema 5 added <code>fleet_schedule</code>, the <code>sync</code> block's <code>interval</code>
@@ -3252,7 +3283,8 @@ the field.</p>
 </tr>
 </tbody>
 </table>
-<p>A machine writes no schema older than 6. Each later schema adds its row here.
+<p>This manager states schema 9, the newest it reads, and writes 8 still. A
+machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
 schema left it out.</p>
@@ -3354,7 +3386,7 @@ is complete by construction and complete-looking tables are the failure mode of
 every fleet view ever built.</p>
 <p>One file answers both, because they are one fact: <em>these installations, signing
 with these keys, are the fleet</em>.</p>
-<div class="highlight"><span class="filename">roster.yaml</span><pre><span></span><code><span class="nt">schema</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<div class="highlight"><span class="filename">roster.yaml</span><pre><span></span><code><span class="nt">schema</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="nt">installations</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">product</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">demo</span>
 <span class="w">    </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inst_01K2Z9QW8ERT6YH3VXNBM5CDFG</span>
@@ -3385,17 +3417,25 @@ with these keys, are the fleet</em>.</p>
 </tr>
 <tr>
 <td><code>key</code></td>
-<td>the minisign public key it signs with — the single base64 line, not the whole <code>.pub</code> file, or the same line after <code>minisign-ed25519:</code>; optional, see below. A post-quantum key is refused here: a roster of this schema holds one key per machine</td>
+<td>the minisign public key it signs with — the single base64 line, not the whole <code>.pub</code> file, or the same line after <code>minisign-ed25519:</code>; optional, see below</td>
+</tr>
+<tr>
+<td><code>keys</code></td>
+<td>instead of <code>key</code>, every key it signs with, one per suite, the minisign key among them: see <a href="#a-key-per-suite">a key per suite</a>. Schema 2</td>
 </tr>
 </tbody>
 </table>
-<p>Keep it in version control beside whatever else describes the fleet. It is the
+<p>A roster of schema 1 is still read; it takes only <code>key</code>, a minisign key. A
+manager before 0.25 refuses a roster of schema 2 by its version.
+Keep it in version control beside whatever else describes the fleet. It is the
 anchor for every verdict the reader prints, so it wants reviewing when a machine
 joins and diffing when one leaves.</p>
 <p>The file is refused, naming the entry, rather than read into a table: a
 duplicate installation, an id that could never be a key, a schema that is not a
 version, and a key that is not a minisign public key — the <code>.pub</code> file pasted in
-whole, a line the terminal wrapped, or one truncated in transit. A key that
+whole, a line the terminal wrapped, or one truncated in transit — an entry
+giving both <code>key</code> and <code>keys</code>, two keys of one suite, and <code>keys</code> with no
+minisign key among them. A key that
 cannot verify anything reports the machine it names as <code>unverifiable</code> on every
 run, which is indistinguishable from the attack the roster was added to catch,
 so a typo is worth catching at the file instead.</p>
@@ -3470,6 +3510,29 @@ verdicts. It does <strong>not</strong> for a row from an installation the roster
 about: that row is shown and noted, because a roster covering three of twelve
 machines is a legitimate way to start, and a reader that failed on the other
 nine would be unusable on the way in.</p>
+<h3 id="a-key-per-suite">A key per suite<a class="headerlink" href="#a-key-per-suite" title="Permanent link">&para;</a></h3>
+<p>A machine that signs with a post-quantum key too lists it under <code>keys</code>, beside
+its minisign key, which every row's signature is still checked against:</p>
+<div class="highlight"><span class="filename">roster.yaml</span><pre><span></span><code><span class="nt">schema</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="nt">installations</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">product</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">demo</span>
+<span class="w">    </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inst_01K2Z9QW8ERT6YH3VXNBM5CDFG</span>
+<span class="w">    </span><span class="nt">keys</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RWT7rtLRtKF6w2xzWe+mSOZBhXrz+VxeN1mdnNL2xgQq1jwtbt+ccErb</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mldsa65:&lt;the base64 key&gt;</span>
+</code></pre></div>
+<p>Once the minisign key verifies a row, the set beside it is judged against the
+entry's other keys. A set that is not a signature file, or that carries a
+signature of a suite the entry names a key of and none that verifies against
+it, makes the row <code>unverifiable</code>. A row with no signature of a suite the entry
+names a key of is <code>missing-signature</code>: the entry says the machine signs with
+that key. Either way the row's payload is not shown, and <code>state publish</code> and
+<code>state facts</code> refuse it as they refuse a row the minisign key does not verify.
+The facts beside the row are held to the same keys, through <code>facts.age.sigs</code>:
+see <a href="../desired-state/#state-facts"><code>state facts</code></a>.</p>
+<p>So list a machine's post-quantum key only once it signs with one. A key the
+row carries in <code>signing_keys</code> is never one a row is checked against; only the
+roster's are.</p>
 <h3 id="a-key-is-optional-and-the-reader-says-which-are-missing">A key is optional, and the reader says which are missing<a class="headerlink" href="#a-key-is-optional-and-the-reader-says-which-are-missing" title="Permanent link">&para;</a></h3>
 <p>An entry with no <code>key</code> still says the installation is expected, so absence
 reporting works before you have collected a single public key. The trade is

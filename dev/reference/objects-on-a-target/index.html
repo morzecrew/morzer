@@ -2974,28 +2974,28 @@ backup it chooses it reads only <code>backup.json</code> and the <code>export</c
 <tr>
 <td><code>fleet ls</code></td>
 <td><code>fleet/</code></td>
-<td>every <code>status.json</code> and its <code>.minisig</code></td>
+<td>every <code>status.json</code> and its <code>.minisig</code>, and its <code>.sigs</code> when the roster's key verified it</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
 <tr>
 <td><code>state ls</code></td>
 <td><code>fleet/</code>, and <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code> for each row</td>
-<td>every <code>status.json</code> and its <code>.minisig</code></td>
+<td>every <code>status.json</code> and its <code>.minisig</code>, and its <code>.sigs</code> when the roster's key verified it</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
 <tr>
 <td><code>state publish</code></td>
 <td><code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code>, <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
-<td>the row and its <code>.minisig</code>; each complete pair, to find the newest its key signed</td>
+<td>the row, its <code>.minisig</code> and its <code>.sigs</code>; each complete pair, to find the newest its key signed</td>
 <td><code>&lt;serial&gt;.age</code>, then <code>&lt;serial&gt;.age.minisig</code></td>
 <td>the pairs <a href="../desired-state/#state-publish">its prune</a> removes, signature first</td>
 </tr>
 <tr>
 <td><code>state facts</code></td>
 <td><code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
-<td>the row and its <code>.minisig</code>, then <code>facts.age.minisig</code> and <code>facts.age</code>, up to three times while they disagree</td>
+<td>the row, its <code>.minisig</code> and its <code>.sigs</code>, then <code>facts.age.minisig</code>, <code>facts.age</code> and <code>facts.age.sigs</code>, up to three times while they disagree</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
