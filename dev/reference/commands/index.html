@@ -3677,11 +3677,17 @@ configuration, the encrypted secret state and, optionally, the init system's
 units: systemd's, or launchd's jobs on a Mac.</p>
 <p>It never overwrites an existing installation, and it does not start the product:
 run <code>apply</code> afterwards.</p>
+<p>The installation's runtime is the one the release runs on this machine's
+platform. With two or more running here, <code>--runtime</code> names one; with none,
+the release is refused, exit 9. The count is by platform, never by what this
+machine can drive: root on Linux drives no <code>quadlet</code>, and is still asked to
+choose between <code>compose</code> and <code>quadlet</code> as a user is. See <a href="../manifest/#choosing-between-runtimes">Choosing between
+runtimes</a>.</p>
 <p>Before it creates any state, it checks the tools it will need: those of the
 runtime it will use, the one <code>--runtime</code> names, a repair's, or with no release
 the default, and <code>sops</code>. A
 machine that lacks one is refused, exit 3, naming what is missing, and no state
-is created, but on a Mac the two directories below. With a release that declares several runtimes and none named, any
+is created, but on a Mac the two directories below. With a release that runs several runtimes here and none named, any
 runtime that has its tools will do, as for <a href="#doctor"><code>doctor</code></a> with no
 installation. Docker is asked its version through its daemon, so a daemon that
 is down is refused too: start Docker before <code>init</code>. A dry run and a repair are
@@ -3713,7 +3719,7 @@ them with no installation.</p>
 </tr>
 <tr>
 <td><code>--runtime</code></td>
-<td>The runtime to install with, one the release declares. Required when it declares several (<a href="../manifest/#choosing-between-runtimes">Choosing between runtimes</a>), and checked when it declares one. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without <code>--release</code>.</td>
+<td>The runtime to install with, one the release declares and runs on this platform. Required when two or more of its runtimes run here (<a href="../manifest/#choosing-between-runtimes">Choosing between runtimes</a>), and checked when one does. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without <code>--release</code>.</td>
 </tr>
 <tr>
 <td><code>--domain</code></td>

@@ -2300,6 +2300,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#one-release-for-linux-and-a-mac" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One release for Linux and a Mac
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bundled-images-go-through-a-relay" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2477,6 +2488,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Nothing routes the Mac
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-release-for-linux-and-a-mac" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One release for Linux and a Mac
       </span>
     </span>
   </a>
@@ -2722,6 +2744,31 @@ the Mac cannot run. A file restricted to Linux is left out on a Mac without
 asking anyone, and the release runs there without what it defines. The first
 is for what an operator selects, the second for what the release always runs
 where it can.</p>
+<h2 id="one-release-for-linux-and-a-mac">One release for Linux and a Mac<a class="headerlink" href="#one-release-for-linux-and-a-mac" title="Permanent link">&para;</a></h2>
+<p>A product whose Mac side must open a TUN can still be one release. Its
+containers run as Compose services on Linux, and on a Mac a native program
+runs as a launchd service, where it can open the Mac's own TUN. The release
+declares both runtimes, and narrows Compose to Linux with <code>runs_on</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">requirements</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">darwin</span><span class="p p-Indicator">]</span>
+<span class="nt">runtimes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">compose</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">runs_on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">compose/compose.yaml</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">launchd</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">launchd/services.yaml</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<p><code>init</code> counts the runtimes that run on the machine's platform. On Linux that
+is Compose, since launchd runs on a Mac alone; on a Mac it is launchd, since
+<code>runs_on</code> keeps Compose on Linux. Each takes its one with no <code>--runtime</code>, and
+the templates, tasks and parameters are written once. The count never asks
+what the machine can drive, so root and a user are given the same answer:
+<a href="../../reference/manifest/#choosing-between-runtimes">Choosing between runtimes</a>
+has the rules.</p>
+<p>An installation keeps its runtime for good, so narrowing a runtime retires its
+installations on the other platform. A Mac's Compose installation of an
+earlier release refuses an update to this one, and stays on the release it
+runs.</p>
 <h2 id="bundled-images-go-through-a-relay">Bundled images go through a relay<a class="headerlink" href="#bundled-images-go-through-a-relay" title="Permanent link">&para;</a></h2>
 <p>A release whose images travel in the bundle loads them on a Mac as it does on
 Linux: the daemon pulls each from the registry the manager serves on the
