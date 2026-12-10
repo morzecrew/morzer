@@ -10,8 +10,10 @@ set -eu
 
 anchor=com.apple/demo.killswitch
 
-# Enable pf with a reference of our own, released when we stop.
-token=$(pfctl -E 2>&1 | sed -n 's/^Token : //p')
+# Enable pf with a reference of our own, released when we stop. Run apart
+# from the sed that reads its token, so a refusal stops the script.
+enabled=$(pfctl -E 2>&1)
+token=$(printf '%s\n' "$enabled" | sed -n 's/^Token : //p')
 
 pfctl -a "$anchor" -f - <<'RULES'
 block drop out all
