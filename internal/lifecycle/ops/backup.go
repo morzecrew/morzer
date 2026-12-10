@@ -745,7 +745,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
-				_, declared := rel.Manifest.Operation(domain.OpRestore)
+				_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
 					return Result{}, domain.AsError(err).WithHint(
 						"restore again from the start under a release that declares a `restore` operation, "+
@@ -768,7 +768,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// A database with no restore hook to put it back, refused here and
 		// not in a step: before anything stops, and before the journal
 		// records a restore that never began.
-		_, declared := rel.Manifest.Operation(domain.OpRestore)
+		_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
 		if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
 			return Result{}, err
 		}
@@ -1078,7 +1078,7 @@ func servicesLeftStopped(rec domain.OperationRecord) bool {
 func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) []engine.Step {
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
-		stepCheckRestoreCompatibility(d, rel, ref),
+		stepCheckRestoreCompatibility(d, inst, rel, ref),
 		stepCheckStagingSpace(d, inst, ref, opts),
 		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
@@ -1133,7 +1133,7 @@ func stepVerifyBackupBeforeRestore(d *Deps, ref ports.BackupRef) engine.Step {
 
 // stepCheckRestoreCompatibility refuses a backup the installed release cannot
 // read. Restartable, as verifying the backup is.
-func stepCheckRestoreCompatibility(d *Deps, rel domain.Release, ref ports.BackupRef) engine.Step {
+func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef) engine.Step {
 	return engine.Step{
 		ID:          "check-compatibility",
 		Description: "check release compatibility",
@@ -1147,7 +1147,7 @@ func stepCheckRestoreCompatibility(d *Deps, rel domain.Release, ref ports.Backup
 			}
 
 			if manifest.SchemaAtBackup > 0 {
-				compat := rel.Manifest.Compatibility
+				compat := rel.Manifest.EffectiveCompatibility(inst.RuntimeName())
 				if compat.DatabaseSchemaMax > 0 && manifest.SchemaAtBackup > compat.DatabaseSchemaMax {
 					return domain.IncompatibleError(nil,
 						"the backup holds schema %d but release %s supports at most %d",
@@ -1275,7 +1275,7 @@ func stepRestoreVolumes(d *Deps, inst domain.Installation, ref ports.BackupRef, 
 func stepRunRestore(
 	d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions,
 ) engine.Step {
-	hook, _ := rel.Manifest.Operation(domain.OpRestore)
+	hook, _ := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
 	return engine.Step{
 		ID:          "restore-data",
 		Description: "restore database and files",

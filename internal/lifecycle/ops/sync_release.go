@@ -189,13 +189,14 @@ func (d *Deps) installNamed(
 		// The signature half holds by sync.allow_release's own rule, and
 		// the backup half was refused as no-backup already.
 		if inst.Sync.AllowRelease != domain.AllowReleaseUngated {
-			gate := domain.AssessUnattended(installed.Manifest.EffectiveCompatibility(),
-				target.Manifest.EffectiveCompatibility(), inst)
+			gate := domain.AssessUnattended(installed.Manifest.EffectiveCompatibility(inst.RuntimeName()),
+				target.Manifest.EffectiveCompatibility(inst.RuntimeName()), inst)
 			if !gate.OK {
 				return refuse(domain.ReleaseGate, errors.New(strings.Join(gate.Reasons, "; ")))
 			}
 		}
-		if report := domain.CheckUpgrade(current.Version, target.Version(), target.Manifest.Compatibility,
+		if report := domain.CheckUpgrade(current.Version, target.Version(),
+			target.Manifest.EffectiveCompatibility(inst.RuntimeName()),
 			d.ManagerVersion, current.SchemaAtInstall); !report.OK {
 			return refuse(domain.ReleaseUpgradeFrom, errors.New(strings.Join(report.Problems, "; ")))
 		}

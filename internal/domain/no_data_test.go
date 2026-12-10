@@ -20,7 +20,7 @@ func manifestWithNoData() Manifest {
 func TestAReleaseMayDeclareItKeepsNoData(t *testing.T) {
 	m := manifestWithNoData()
 	require.NoError(t, m.Validate())
-	assert.True(t, m.Backup.KeepsNoData())
+	assert.True(t, m.KeepsNoData(""))
 }
 
 // Anything that says the product keeps data contradicts the declaration, so it
@@ -73,8 +73,8 @@ func TestABackupDataDeclarationOtherThanNoneIsRefused(t *testing.T) {
 func TestAReleaseThatKeepsNoDataKeepsNoDatabaseForTheGates(t *testing.T) {
 	m := manifestWithNoData()
 	assert.Empty(t, m.Compatibility.Database, "the declaration is read, not rewritten")
-	assert.Equal(t, DatabaseNone, m.EffectiveCompatibility().Database)
+	assert.Equal(t, DatabaseNone, m.EffectiveCompatibility("").Database)
 
 	m.Backup.Data = ""
-	assert.Empty(t, m.EffectiveCompatibility().Database, "a release with data says nothing of a database")
+	assert.Empty(t, m.EffectiveCompatibility("").Database, "a release with data says nothing of a database")
 }

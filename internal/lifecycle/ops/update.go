@@ -135,7 +135,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		}
 		fallback = &fallbackRelease{
 			Version:       from.Version,
-			Compatibility: running.Manifest.Compatibility,
+			Compatibility: running.Manifest.EffectiveCompatibility(inst.RuntimeName()),
 			Known:         relErr == nil,
 		}
 		if relErr == nil {
@@ -789,7 +789,7 @@ func updateSteps(
 
 	steps := []engine.Step{
 		stepVerifyBundle(d, inst, source, opts),
-		stepCheckCompatibility(d, from, fallback, staged),
+		stepCheckCompatibility(d, inst.RuntimeName(), from, fallback, staged),
 		stepPreUpdateBackup(d, inst, from, staged, opts),
 	}
 	// Nothing was running before a first install, so there is nothing to
@@ -1123,8 +1123,11 @@ func stepVerifyBundle(d *Deps, inst domain.Installation, source domain.Release, 
 // installed over what is running is stating a fact about its migrations, not
 // expressing a preference.
 func stepCheckCompatibility(
-	d *Deps, from domain.ReleaseRecord, fallback *fallbackRelease, staged domain.Release,
+	d *Deps, runtime string, from domain.ReleaseRecord, fallback *fallbackRelease, staged domain.Release,
 ) engine.Step {
+	// The bounds of the installation's runtime: none for one that keeps no
+	// data (RFC 0084 decision 8).
+	compat := staged.Manifest.EffectiveCompatibility(runtime)
 	return engine.Step{
 		ID:          "check-compatibility",
 		Description: "check compatibility",
@@ -1142,7 +1145,7 @@ func stepCheckCompatibility(
 			report := domain.CheckUpgrade(
 				from.Version,
 				staged.Version(),
-				staged.Manifest.Compatibility,
+				compat,
 				d.ManagerVersion,
 				from.SchemaAtInstall,
 			)
@@ -1157,7 +1160,7 @@ func stepCheckCompatibility(
 			// The manager does not own the database. Saying so is
 			// better than letting an operator believe the schema was
 			// checked when no release reported one.
-			if from.SchemaAtInstall == 0 && staged.Manifest.Compatibility.DatabaseSchemaMax > 0 {
+			if from.SchemaAtInstall == 0 && compat.DatabaseSchemaMax > 0 {
 				st.Warn("database schema version is unknown, so the schema range was not checked")
 			}
 			return nil

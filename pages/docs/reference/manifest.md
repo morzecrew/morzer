@@ -114,6 +114,7 @@ runtimes:
 | `combinable` | list | | The profiles that may run together, in the order their files are layered. See [Combinable profiles](#combinable-profiles). |
 | `platforms` | map | | Profiles narrowed to some platforms, each a list. See [Platforms](#platforms). |
 | `runs_on` | list | | The platforms this runtime runs on for this release. Absent, it runs wherever its runtime and the release do. See [Choosing between runtimes](#choosing-between-runtimes). |
+| `backup` | map | | `data: none` says this runtime's installations keep no data. See [Data per runtime](#data-per-runtime). |
 | `options` | map | | Settings this runtime understands and the manager does not. Keys are lower-case identifiers, values one short line. |
 
 One `files` field for every runtime, rather than a differently named key per
@@ -239,12 +240,15 @@ runtimes:
     files: [compose/compose.yaml]
   launchd:
     files: [launchd/services.yaml]
+    backup:
+      data: none
 compatibility:
   min_manager_version: "0.25.0"
 ```
 
 This release installs as Compose services on Linux and as launchd services on
-a Mac, with no `--runtime` on either. Without `runs_on`, Compose would run on
+a Mac, with no `--runtime` on either. Compose keeps its volumes, and launchd,
+which holds none, keeps no data ([Data per runtime](#data-per-runtime)). Without `runs_on`, Compose would run on
 both, and a Mac would ask which of the two to use.
 
 The count is by platform alone, never by what the machine can drive at that
@@ -1316,6 +1320,50 @@ a product that keeps nothing on one either.
 
 A manifest that declares it needs `compatibility.min_manager_version` of at
 least 0.20.0. An older manager refuses the key as unknown.
+
+### Data per runtime
+
+A runtime can say that its installations keep no data while the release's
+other runtimes keep theirs:
+
+```yaml
+runtimes:
+  compose:
+    files: [compose/compose.yaml]
+  launchd:
+    files: [launchd/services.yaml]
+    backup:
+      data: none
+backup:
+  volumes:
+    cache: {consistency: hot}
+compatibility:
+  min_manager_version: "0.25.0"
+```
+
+An installation keeps no data when the release declares `backup.data: none`
+or its runtime does. The release-wide keys the section above refuses beside
+`backup.data: none` stay allowed beside a runtime's. They serve the other
+runtimes, and do not apply to one that keeps no data. Its installations:
+
+- run no `backup`, `restore` or `migrate` operation, as if the release
+  declared none, so **a `backup` operation written for Compose is not run on
+  launchd**;
+- read no `backup.volumes`, and report no `backup.off_machine` expectation in
+  `doctor` or the fleet row;
+- see `compatibility.database` as `none` and no `database_schema_*` bounds,
+  so no schema gate of `update`, `rollback` or an unattended update holds
+  them.
+
+`release verify` refuses a named volume only in the files of a runtime that
+keeps no data. It still requires `none`, for the release or the runtime, of a
+runtime that can hold no volume, such as `launchd`. `release show` notes
+each runtime that keeps no data.
+
+The value is `none`, and a runtime's `backup` says nothing else. It is
+refused beside the release's `backup.data: none`, which says it for every
+runtime, and on every runtime the release declares, which is the release's
+key. It needs `compatibility.min_manager_version` of at least `0.25.0`.
 
 ## managed
 

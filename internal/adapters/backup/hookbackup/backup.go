@@ -284,7 +284,7 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 		components = ports.AllComponents
 	}
 
-	spec, hasHook := e.release.Manifest.Operation(domain.OpBackup)
+	spec, hasHook := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpBackup)
 	if hasHook && spec.Kind != domain.OperationKindHook {
 		return ports.BackupRef{}, domain.BackupError(domain.ErrUnsupported,
 			"the backup operation must be a hook, not %q", spec.Kind)
@@ -300,10 +300,11 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	// containing only a manifest is not a backup and somebody would
 	// eventually try to restore it.
 	//
-	// Unless the release says its product keeps no data (RFC 0063): then
+	// Unless the release says its product keeps no data (RFC 0063), on
+	// this installation's runtime or on all (RFC 0084 decision 8): then
 	// the configuration and the export are the backup, and nothing of the
 	// product was ever there to capture.
-	keepsNoData := e.release.Manifest.Backup.KeepsNoData()
+	keepsNoData := e.release.Manifest.KeepsNoData(e.installation.RuntimeName())
 	_, canCapture := e.volumeSupport()
 	wantVolumes := canCapture && componentSelected(components, ports.ComponentVolumes)
 	if !hasHook && !wantVolumes && !keepsNoData {
@@ -1074,7 +1075,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 		}
 	}
 
-	spec, hasHook := e.release.Manifest.Operation(domain.OpRestore)
+	spec, hasHook := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpRestore)
 	// Whichever part this is, and before the volumes part writes anything:
 	// the lifecycle layer refuses first, but a resume of a restore journaled
 	// before that refusal existed reaches here without it.
@@ -1151,7 +1152,7 @@ func restoredBy(opts ports.RestoreOptions) func(ports.Component) bool {
 // the release declares one, this is not the volumes' part, and the restore
 // puts back the database or the files.
 func (e *Engine) runsHook(opts ports.RestoreOptions) bool {
-	_, declared := e.release.Manifest.Operation(domain.OpRestore)
+	_, declared := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpRestore)
 	return declared && opts.Part != ports.RestoreVolumes && ports.SelectsHookData(opts.Components)
 }
 

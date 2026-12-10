@@ -300,7 +300,7 @@ func (d *Deps) onDemandDigests(
 	ctx context.Context, inst domain.Installation, rel domain.Release,
 ) (map[string]bool, error) {
 	var oneShots []string
-	for _, step := range rel.Manifest.Operations[domain.OpMigrate] {
+	for _, step := range rel.Manifest.OperationSteps(inst.RuntimeName(), domain.OpMigrate) {
 		if step.Kind == domain.OperationKindRuntimeService {
 			oneShots = append(oneShots, step.Service)
 		}

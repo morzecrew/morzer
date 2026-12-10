@@ -287,7 +287,14 @@ func (e *Engine) planVolumeCapture(ctx context.Context) (volumeCapture, error) {
 		return volumeCapture{}, err
 	}
 
-	plan := planVolumes(storage, e.release.Manifest.Backup, e.allowDowntime)
+	// Beside a runtime's own `backup.data: none`, the release-wide volume
+	// policy is the other runtimes' (RFC 0084 decision 9): a volume this
+	// runtime's project defines anyway gets the normal policy.
+	policy := e.release.Manifest.Backup
+	if policy.Data != domain.BackupDataNone && e.release.Manifest.KeepsNoData(e.installation.RuntimeName()) {
+		policy = domain.BackupSpec{}
+	}
+	plan := planVolumes(storage, policy, e.allowDowntime)
 	if len(plan.capture) == 0 {
 		return volumeCapture{caps: caps, plan: plan}, nil
 	}

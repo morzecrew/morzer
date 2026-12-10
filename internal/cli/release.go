@@ -656,7 +656,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	}
 
 	// What one read of a runtime's files says, each problem unlabelled.
-	judge := func(read ports.BundleFiles) []string {
+	judge := func(runtime string, read ports.BundleFiles) []string {
 		var found []string
 		for _, v := range read.Variables {
 			judged := strings.HasPrefix(v, prefix+"IMAGE_") || strings.HasPrefix(v, prefix+"PARAM_")
@@ -684,7 +684,9 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		found = append(found, envFileProblems(rel, schema, read, "")...)
 		// A named volume is data, and the declaration must not hide it from
 		// the backup that would otherwise capture it (RFC 0063 decision 6).
-		if rel.Manifest.Backup.KeepsNoData() {
+		// Asked of this runtime: another may keep the volume its own files
+		// define (RFC 0084 decision 8).
+		if rel.Manifest.KeepsNoData(runtime) {
 			for _, vol := range read.Volumes {
 				found = append(found, fmt.Sprintf(
 					"the files define the named volume %q, and backup.data: none says the product keeps no data", vol))
@@ -741,9 +743,9 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		// capability).
 		_, inspects := runtime.(ports.VolumeInspector)
 		_, captures := runtime.(ports.VolumeCapturer)
-		if !inspects && !captures && !rel.Manifest.Backup.KeepsNoData() {
+		if !inspects && !captures && !rel.Manifest.KeepsNoData(runtime.Name()) {
 			problems = append(problems, fmt.Sprintf("%s keeps no data a backup can capture, so the release "+
-				"must declare backup.data: none", runtime.Name()))
+				"must declare backup.data: none, for itself or under runtimes.%s", runtime.Name(), runtime.Name()))
 		}
 		if _, ok := runtime.(ports.EnvFileFormatter); !ok {
 			for _, s := range schema.Secrets {
@@ -827,7 +829,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			partial = partial || read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)
 			servicesPartial = servicesPartial || read.ServicesPartial
 			services = append(services, read.Services...)
-			for _, msg := range judge(read) {
+			for _, msg := range judge(runtime.Name(), read) {
 				if _, seen := foundOn[msg]; !seen {
 					messages = append(messages, msg)
 				}
