@@ -58,12 +58,18 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(err).Message)
 			}
 			if len(left) > 0 {
+				kept := strings.Join(left, ", ")
 				remedy := "remove them with `morzer secret recipients migrate --finish`"
-				if ref, _, err := d.backupSince(ctx, since); err == nil && ref.IsZero() {
+				ref, _, err := d.backupSince(ctx, since)
+				switch {
+				case err != nil:
+					// --finish would stop at the same error.
+					return preflight.Warn(domain.AsError(err).Hint, "the old machine identity and secret state "+
+						"are still kept: %s; cannot list the backups: %s", kept, domain.AsError(err).Message)
+				case ref.IsZero():
 					remedy = "take a backup with `morzer backup`, then run `morzer secret recipients migrate --finish`"
 				}
-				return preflight.Warn(remedy, "the old machine identity and secret state are still kept: %s",
-					strings.Join(left, ", "))
+				return preflight.Warn(remedy, "the old machine identity and secret state are still kept: %s", kept)
 			}
 			older, err := d.backupsBefore(ctx, since)
 			if err != nil {

@@ -540,6 +540,13 @@ func TestASecretMigrationIsNotFinishedWithoutABackupThatVerifies(t *testing.T) {
 	report, err := ops.Doctor(context.Background(), h.Deps)
 	require.NoError(t, err)
 	assert.Contains(t, findCheck(t, report, "secrets.migration").Remedy, "take a backup with `morzer backup`")
+	h.Backup.Fail = map[string]error{"List": domain.BackupError(nil, "the backup directory cannot be read")}
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "secrets.migration")
+	assert.Contains(t, check.Message, "cannot list the backups")
+	assert.NotContains(t, check.Remedy, "--finish", "a --finish that cannot list the backups was recommended")
+	h.Backup.Fail = nil
 
 	afterTheMigration(h)
 	_, err = ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "manual"})
