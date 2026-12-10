@@ -5695,7 +5695,8 @@ manager takes it literally and refuses the rollback, naming the backup instead.<
 <p><strong>A key written as <code>null</code> needs its <code>min_manager_version</code> too.</strong> This manager
 reads <code>runs_on: null</code> as if the key were absent, but an older manager refuses
 the key as unknown whatever it holds. So the manifest is refused below the
-key's floor either way, as it is for a key with a value.</p>
+key's floor either way, as it is for a key with a value. The same holds for a
+secret's <code>owner</code> and <code>env</code> in the secret schema.</p>
 <h3 id="database_schema_produces-is-what-opts-a-release-into-unattended-updates"><code>database_schema_produces</code> is what opts a release into unattended updates<a class="headerlink" href="#database_schema_produces-is-what-opts-a-release-into-unattended-updates" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nt">compatibility</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">rollback_safe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
