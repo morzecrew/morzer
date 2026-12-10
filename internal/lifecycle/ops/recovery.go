@@ -522,7 +522,7 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 			summary += "; it " + what
 		}
 		if lowered != "" {
-			summary += "; it lowers the secrets floor " + lowered
+			summary += "; it " + lowered
 		}
 		return Result{Summary: summary, Data: importSummary(export, recoveryKey, "")}, nil
 	}
@@ -653,7 +653,8 @@ func importSummary(e domain.InstallationExport, recoveryKey, machineKey string) 
 // answers the suite create-identity mints in: an installation there without
 // --force, one whose secrets floor the export would lower unnamed, or an
 // identity checkImportSuites refuses. It also says what a named lowering
-// lowers, "from hybrid to compatible", or nothing.
+// does, for the dry run: the floor it lowers, the identity it moves aside, or
+// nothing.
 func (d *Deps) checkImportTarget(
 	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, opts ImportOptions,
 ) (agecrypt.Suite, string, error) {
@@ -668,14 +669,25 @@ func (d *Deps) checkImportTarget(
 				"pass --force if that is what you mean")
 	}
 	lower := opts.LowerFloor == lowerFloorSecrets
-	var lowered string
+	var does []string
 	if exists {
-		if lowered, err = d.checkImportFloor(ctx, export, lower); err != nil {
+		floor, err := d.checkImportFloor(ctx, export, lower)
+		if err != nil {
 			return "", "", err
 		}
+		if floor != "" {
+			does = append(does, "lowers the secrets floor "+floor)
+		}
 	}
-	suite, err := checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile(), lower)
-	return suite, lowered, err
+	suite, aside, err := checkImportSuites(ctx, store, export, d.Paths.AgeIdentityFile(), lower)
+	if err != nil {
+		return "", "", err
+	}
+	// At the same floor too: a P2 hybrid identity records no crypto section.
+	if aside != "" {
+		does = append(does, fmt.Sprintf("moves this machine's %s identity aside", aside))
+	}
+	return suite, strings.Join(does, " and "), nil
 }
 
 // checkImportFloor refuses an export whose secrets floor is below that of the
@@ -709,48 +721,53 @@ func (d *Deps) checkImportFloor(ctx context.Context, export domain.InstallationE
 // the keys its SOPS header names, which restore writes first (log, E13). A
 // mixed union is refused, and so is one over a machine identity of the other
 // suite, which would leave adoption writing a mixed set: create-identity keeps
-// the identity it finds.
+// the identity it finds. aside is the suite of an identity a named lowering
+// moves out of its way, or empty.
 func checkImportSuites(
 	ctx context.Context, store ports.RecoverableSecretStore, export domain.InstallationExport, identityPath string,
 	lower bool,
-) (agecrypt.Suite, error) {
+) (suite, aside agecrypt.Suite, err error) {
 	keys, err := store.StateRecipients([]byte(export.Secrets.State))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, r := range export.Secrets.Recipients {
 		keys = append(keys, r.PublicKey)
 	}
-	suite, err := agecrypt.ValidateSet(agecrypt.Unique(keys))
+	suite, err = agecrypt.ValidateSet(agecrypt.Unique(keys))
 	if err != nil {
 		if errors.Is(err, agecrypt.ErrMixedSuites) {
-			return "", domain.AsError(err).WithHint("the installation it came from holds a set of recipients " +
+			return "", "", domain.AsError(err).WithHint("the installation it came from holds a set of recipients " +
 				"of two suites, which no release imports; make its recipients one suite there and export again")
 		}
-		return "", err
+		return "", "", err
 	}
 	machine, err := store.IdentityPublicKey(ctx)
 	if errors.Is(err, domain.ErrNotFound) {
 		// No identity yet, which create-identity mints in the export's
 		// suite.
-		return suite, nil
+		return suite, "", nil
 	}
 	if err != nil {
 		// One it cannot read, create-identity passes over, since the file
 		// exists, and adoption fails on after the writes (log, P2 review).
-		return "", domain.AsError(err).WithHint("an import keeps the identity it finds, and needs to read it; "+
+		return "", "", domain.AsError(err).WithHint("an import keeps the identity it finds, and needs to read it; "+
 			"restore it, or move the identity at %s aside to import onto a new one", identityPath)
 	}
 	// With the lowering named, move-identity-aside takes the identity out of
 	// create-identity's way (RFC 0077 row 20).
-	if _, own, err := agecrypt.ParseRecipient(machine); err == nil && own != suite && !lower {
-		return "", domain.SecretsError(nil,
+	_, own, perr := agecrypt.ParseRecipient(machine)
+	if perr != nil || own == suite {
+		return suite, "", nil
+	}
+	if !lower {
+		return "", "", domain.SecretsError(nil,
 			"this machine's age identity is %s and this export's keys are %s", own, suite).
 			WithHint("an import keeps the identity it finds, and one set of recipients holds keys of one "+
 				"suite; move the identity at %s aside to import onto a new one, or name the lowering "+
 				"with --lower-floor secrets", identityPath)
 	}
-	return suite, nil
+	return suite, own, nil
 }
 
 // checkRecoveryKey refuses an identity the export was not encrypted for.

@@ -46,6 +46,11 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 		// resumed; what --finish leaves only warns.
 		Fatal: true,
 		Run: func(ctx context.Context) events.CheckResult {
+			// The kept files, then the intent, then the record: the order a
+			// commit reverses, renaming under its intent and recording the
+			// floor before the intent goes. Files with no intent left behind
+			// them are therefore in a record read after both.
+			left, leftErr := migrator.PreviousLeft()
 			pending, err := migrator.MigrationPending()
 			if err != nil {
 				return preflight.Warn("", "cannot read the migration's intent: %s", domain.AsError(err).Message)
@@ -54,14 +59,28 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 				return preflight.Fail("finish it with `morzer secret recipients migrate --resume`",
 					"a migration of the secret state did not finish its commit")
 			}
+			if leftErr != nil {
+				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(leftErr).Message)
+			}
+			// doctor read the installation before its checks, which a
+			// migration may have committed since.
+			if (inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil) && len(left) > 0 {
+				if fresh, err := d.State.LoadInstallation(ctx); err == nil {
+					inst = fresh
+				}
+			}
 			if inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil {
-				return preflight.OK("no migration recorded")
+				if len(left) == 0 {
+					return preflight.OK("no migration recorded")
+				}
+				// An import that lowered the floor replaced the record that
+				// --finish reads, and not the files the migration kept.
+				return preflight.Warn("remove them by hand once no backup you keep needs them: "+
+					"nothing that finishes a migration runs on an installation that does not record one",
+					"a migration's old machine identity and secret state are still kept, though the installation "+
+						"no longer records it: %s", strings.Join(left, ", "))
 			}
 			since := inst.Crypto.Secrets.Since
-			left, err := migrator.PreviousLeft()
-			if err != nil {
-				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(err).Message)
-			}
 			if len(left) > 0 {
 				kept := strings.Join(left, ", ")
 				remedy := "remove them with `morzer secret recipients migrate --finish`"

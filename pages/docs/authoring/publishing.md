@@ -9,7 +9,7 @@ summary: Building, signing and packing a bundle, and where to put it
 A bundle is a directory. Publishing it means summing it, signing it, packing it,
 and putting it somewhere your users can reach.
 
-Three commands, in this order, and the middle one is not morzer's:
+Three commands, in this order:
 
 ```sh
 morzer release build   ./my-product
@@ -23,8 +23,9 @@ bundle, and `build` then sums the result.
 
 The order is forced rather than chosen. The signature is a file *inside* the
 bundle — a sibling would not survive being packed and unpacked — so it has to
-exist before the bundle is packed. And morzer does not sign, so the step in the
-middle is yours.
+exist before the bundle is packed. The middle step is minisign's, or `morzer
+release sign`'s when you [sign with a post-quantum key
+too](#with-a-post-quantum-key-too).
 
 ## Build it
 
@@ -66,6 +67,42 @@ my-product/
 
 Inside rather than beside, so the signature survives being packed into an
 archive and unpacked again on the other machine.
+
+### With a post-quantum key too
+
+A minisign signature is Ed25519, which a large enough quantum computer could
+forge. A bundle can carry ML-DSA signatures beside it, which a manager from
+0.24 checks against the ML-DSA keys its operator trusts. `release sign` makes
+them, after `release build` and before `release archive`:
+
+```sh
+morzer release key generate ./release.mldsa65.key   # once; prints the public key
+morzer release build   ./my-product
+morzer release sign    ./my-product --key ./release.mldsa65.key --key ./morzer-bundles.key
+morzer release archive ./my-product
+```
+
+`release key generate` writes a new ML-DSA-65 key, readable only by you, and
+prints its public half as one line beginning `mldsa65:`. Publish that line
+beside your minisign key; your users trust it with `release trust add`, as they
+trust the minisign one.
+
+`release sign` writes `PQSUMS`, a second checksum list, and `PQSUMS.sigs`, the
+ML-DSA signatures over it, then writes `SHA256SUMS` again so it lists both, and
+signs that with minisign when you give it the minisign key. A manager before
+0.24 checksums the two new files like any other and checks the minisign
+signature as it always has. `--key` is given once per key, and the command
+tells the kinds apart by each file's first line. The minisign key must have no
+password; if yours has one, leave it out, and sign `SHA256SUMS` by hand
+afterwards with `minisign -Sm`. A bundle already carrying a
+`SHA256SUMS.minisig` is refused without the minisign key, since the new list
+would leave that signature over the old one.
+
+It signs only a bundle whose `SHA256SUMS` still matches its files, so run it on
+the tree `release build` just built. It verifies what it wrote against the
+keys' public halves, and a bundle that fails is put back as it was. A
+`release build` after it refuses the signed bundle until you pass `--force`,
+which removes `PQSUMS` and both signatures, as it does for minisign's.
 
 The list has to be complete. A bundle that ships a `SHA256SUMS` naming only some
 of its files is refused, naming the ones it left out — an unlisted file is a
@@ -131,10 +168,10 @@ install.
 minisign -G -p morzer-bundles.pub -s morzer-bundles.key
 ```
 
-The private half belongs in your release pipeline and nowhere else. There is no
-`morzer sign` command on purpose: building signing into the manager would invite
-the signing key onto a deployment host, which is the one machine it should never
-be on.
+The private half belongs in your release pipeline and nowhere else.
+`release sign` and `release index` sign with it on the machine they run on, so
+run them there and never on a deployment host, which is the one machine the key
+should never be on.
 
 Ship the public half in the bundle as `minisign.pub`, the file `minisign -G`
 wrote, and copy it in before `release build`, so `SHA256SUMS` lists it and the
@@ -339,6 +376,15 @@ key is the one your bundles are signed with, since a machine checks the index
 against the keys it already pins for your releases. It has to have no password,
 because a scheduled job has nobody to type one. If you keep a password on it,
 sign by hand, as shown below.
+
+Give `--key` again with your ML-DSA key, and the index carries
+`index.json.sigs` too, which a machine from 0.24 checks against the ML-DSA keys
+it trusts for your releases:
+
+```sh
+morzer release index oci://registry.example/demo/bundle:stable \
+    --key ./release.key --key ./release.mldsa65.key
+```
 
 The expiry is a trade. A short one notices a freeze sooner, and costs a job that
 must not miss. A re-sign that does not happen makes every machine following the

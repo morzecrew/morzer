@@ -36,7 +36,7 @@ func TestAnIndexReadsBackAsPushed(t *testing.T) {
 	assert.False(t, found, "a channel with no index tag has no index")
 
 	index, sig := []byte(`{"schema":1}`+"\n"), []byte("untrusted comment: x\nsig\n")
-	digest, err := src.PushIndex(ctx, channelRef(repo), index, sig)
+	digest, err := src.PushIndex(ctx, channelRef(repo), index, sig, nil)
 	require.NoError(t, err)
 	tagged, ok := reg.Tagged("stable.index")
 	require.True(t, ok, "the index is not under stable.index")
