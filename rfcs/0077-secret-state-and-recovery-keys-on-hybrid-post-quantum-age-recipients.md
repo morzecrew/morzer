@@ -12,7 +12,7 @@
   P3, the migration, shipped in #654, #655, #669, #678 and #680, after
   0.24.0. Rows 41–56 record what its build added, from the same log,
   accepted by the author in #684. Rows 57 and 58 record two gaps #686
-  closed after it, from the same log, accepted by the author. Rows 1–3 are
+  closed after it, from the same log, accepted by the author in #690. Rows 1–3 are
   `LOCKED`.
 - **Scope:** Moves every age recipient morzer generates or accepts from
   X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,

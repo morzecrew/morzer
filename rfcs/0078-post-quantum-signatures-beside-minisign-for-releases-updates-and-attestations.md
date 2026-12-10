@@ -11,8 +11,8 @@
   P2, the manager's root, shipped in #648; decisions 39 to 42 record its
   build, accepted by the author in #675. P3's release half shipped in #683,
   #685 and #687. Decisions 43 to 55 record P3's plan and that build, from the
-  same log, accepted by the author, who ruled 43 to 45 on 2026-12-10, as
-  leaned.
+  same log, accepted by the author in #690, who ruled 43 to 45 on
+  2026-12-10, as leaned.
 - **Scope:** Adds ML-DSA signatures **beside** every minisign signature morzer
   makes or checks, without replacing minisign, `SHA256SUMS`, the verifier
   chain, the update engine, the channel index or the machine's key lifecycle:
