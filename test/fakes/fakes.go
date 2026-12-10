@@ -12,6 +12,7 @@ package fakes
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -987,6 +988,13 @@ type SecretStore struct {
 	// some files new.
 	RenderFailsAfterWriting error
 
+	// migration is a migration in progress; stopCommit makes the next
+	// commit stop after its intent, and stopSettle the next settle after
+	// it removed it, each with its error.
+	migration  fakeMigration
+	stopCommit error
+	stopSettle error
+
 	Now func() time.Time
 }
 
@@ -1389,6 +1397,129 @@ func (s *SecretStore) IdentityPublicKey(ctx context.Context) (string, error) {
 		}
 	}
 	return "", domain.SecretsError(domain.ErrNotFound, "no machine identity exists")
+}
+
+// fakeMigration is a migration's staged set, held in memory: the staged
+// recipients and the values as staging found them, which a commit installs as
+// the real store's does, and whether a commit wrote its intent and stopped.
+type fakeMigration struct {
+	staged  []ports.Recipient
+	values  map[string]string
+	pending bool
+}
+
+var _ ports.SecretSuiteMigrator = (*SecretStore)(nil)
+
+// BeginMigration is the real store's, without a lock to take.
+func (s *SecretStore) BeginMigration(ctx context.Context) (ports.SecretMigration, func(), error) {
+	if err := s.fail("BeginMigration"); err != nil {
+		return nil, nil, err
+	}
+	return &secretMigration{s: s}, func() {}, nil
+}
+
+// MigrationPending reports a commit that wrote its intent and stopped.
+func (s *SecretStore) MigrationPending() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.migration.pending, nil
+}
+
+// StopCommitAfterIntent makes the next commit write its intent and return err
+// before it moves anything, as a crash (domain.ErrInterrupted) or a failure
+// there would leave it.
+func (s *SecretStore) StopCommitAfterIntent(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopCommit = err
+}
+
+// StopSettleAfterRemoving makes the next settle remove the intent and return
+// err, as a crash before the step's success was journaled would leave it.
+func (s *SecretStore) StopSettleAfterRemoving(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopSettle = err
+}
+
+// RecoveryChallenge is derived, as the real store's is, from the machine key
+// rather than its identity, which the fake does not keep.
+func (s *SecretStore) RecoveryChallenge(ctx context.Context, installationID, recipient string) (string, error) {
+	machine, err := s.IdentityPublicKey(ctx)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(machine + "\x00" + installationID + "\x00" + recipient))
+	return hex.EncodeToString(sum[:12]), nil
+}
+
+// secretMigration stages in memory.
+type secretMigration struct {
+	s *SecretStore
+}
+
+func (m *secretMigration) Stage(ctx context.Context, suite string, keep []ports.Recipient) (string, error) {
+	if err := m.s.fail("Stage"); err != nil {
+		return "", err
+	}
+	machine := ports.Recipient{PublicKey: fakeMachineKey(agecrypt.Suite(suite)), Kind: ports.RecipientMachine}
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	if m.s.migration.pending {
+		return "", domain.Internal(nil, "the secret state is being committed and cannot be staged again")
+	}
+	m.s.migration.staged = append([]ports.Recipient{machine}, keep...)
+	m.s.migration.values = maps.Clone(m.s.values)
+	return machine.PublicKey, nil
+}
+
+func (m *secretMigration) Verify(ctx context.Context, suite string, schema domain.SecretSchema, scratch string) error {
+	if err := m.s.fail("Verify"); err != nil {
+		return err
+	}
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	if len(m.s.migration.staged) == 0 {
+		return domain.SecretsError(nil, "nothing is staged")
+	}
+	return nil
+}
+
+func (m *secretMigration) Commit(ctx context.Context) error {
+	if err := m.s.fail("Commit"); err != nil {
+		return err
+	}
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	if len(m.s.migration.staged) == 0 {
+		return domain.SecretsError(nil, "nothing is staged")
+	}
+	m.s.migration.pending = true
+	if err := m.s.stopCommit; err != nil {
+		m.s.stopCommit = nil
+		return err
+	}
+	m.s.recipients, m.s.migration.staged = m.s.migration.staged, nil
+	m.s.values, m.s.migration.values = m.s.migration.values, nil
+	return nil
+}
+
+func (m *secretMigration) Settle(ctx context.Context) error {
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	m.s.migration.pending = false
+	if err := m.s.stopSettle; err != nil {
+		m.s.stopSettle = nil
+		return err
+	}
+	return nil
+}
+
+func (m *secretMigration) Discard(ctx context.Context) error {
+	m.s.mu.Lock()
+	defer m.s.mu.Unlock()
+	m.s.migration.staged = nil
+	return nil
 }
 
 // ValidateRecipient is the real store's parse, both suites, so a test using a

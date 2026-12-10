@@ -104,8 +104,14 @@ age1pq1…` on an X25519 installation is refused.
 A new installation starts on hybrid keys with `init --suite hybrid`: the
 machine key is hybrid, and so must the recovery key be, which `secret
 recipients generate-recovery-key --suite hybrid` makes. Without the flag `init`
-mints an X25519 key, as before. An existing installation is not moved from one
-kind to the other. A hybrid installation's fleet row carries its key whole, in
+mints an X25519 key, as before. An existing installation moves whole, with
+[`secret recipients migrate --to hybrid`](../reference/secret-commands.md#secret-recipients-migrate):
+a new machine key, new recovery and operator keys, each recovery key proved by
+a challenge decrypted offline, and the state re-encrypted to them. It records
+the kind as `crypto.secrets.mode`, and nothing routine moves the state back.
+What the old keys could read stays readable by them: a copy of the old state,
+an old backup, an old export. The migration lists the secrets to rotate. A
+hybrid installation's fleet row carries its key whole, in
 schema 8, so an authority on 0.23 or earlier refuses the row by its version
 until it is updated, rather than cutting the key. `installation import`
 mints the new machine key in the kind of the export's keys, so a hybrid

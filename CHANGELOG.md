@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `secret recipients migrate --to hybrid` moves an existing installation's
+  secret state to hybrid post-quantum keys in one operation: a new machine key,
+  new recovery and operator keys, and the state re-encrypted to them. Each
+  recovery key is proved first by a challenge decrypted offline, the old
+  identity and state are kept as `.previous`, and a backup to the new keys
+  follows. A copy of the old state, an old backup or an old export stays
+  readable by the old keys, and the summary lists the secrets to rotate.
+  Installation state moves to schema 30 to record the kind as
+  `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
+  run on.
+
 ### Changed
 
 - A hybrid installation's fleet row carries its machine key whole, so it takes

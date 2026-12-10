@@ -179,6 +179,10 @@ func sandboxClassification() map[string]sandboxVerdict {
 		// import` clears it for every machine, sandbox or not, because it
 		// describes the old machine's runtime (RFC 0040).
 		"Stopped": keep("cleared by import, not dropped: the old machine's stop"),
+
+		// A floor reaches nothing: it only refuses weaker keys, and an
+		// import carries it as found (RFC 0076 §5.3).
+		"Crypto": keep("a floor on the secret state's keys, which reaches no production system"),
 	}
 }
 

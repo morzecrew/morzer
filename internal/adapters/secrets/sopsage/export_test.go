@@ -1,5 +1,7 @@
 package sopsage
 
+import "github.com/morzecrew/morzer/internal/domain"
+
 // The two seams the failure tests drive: a sops that is somewhere else, and a
 // clock that does not move.
 //
@@ -11,3 +13,14 @@ var (
 	WithSOPSBinary = withSOPSBinary
 	WithClock      = withClock
 )
+
+// WriteMigrationIntent writes a commit's intent record and moves nothing, as a
+// crash right after it would leave the files.
+func WriteMigrationIntent(m any) error {
+	mig, ok := m.(*migration)
+	if !ok {
+		return domain.Internal(nil, "%T is not this store's migration", m)
+	}
+	_, err := mig.writeIntent()
+	return err
+}

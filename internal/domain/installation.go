@@ -152,7 +152,11 @@ import (
 // for the write path, as every field added to the state has been. An older
 // manager's `config set` would drop it, and the targets would keep every
 // statement again.
-const InstallationSchemaVersion = 29
+// Bumped to 30 for `crypto` (RFC 0076 decision 5), whose first writer is the
+// migration to hybrid keys (RFC 0077 §5.5). Here the read path matters as much
+// as the write: an older manager would read past the floor and write the
+// secret state to whatever keys it was given, so it refuses the state instead.
+const InstallationSchemaVersion = 30
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -503,6 +507,10 @@ type Installation struct {
 	// reboot is the one event it has to survive: boot and the update timer
 	// read it and leave the product down until `morzer start` clears it.
 	Stopped *Stop `yaml:"stopped,omitempty" json:"stopped,omitempty"`
+
+	// Crypto is the floor of each cryptographic purpose (RFC 0076 §5.3),
+	// nil while every purpose is in its lowest mode.
+	Crypto *Crypto `yaml:"crypto,omitempty" json:"crypto,omitempty"`
 }
 
 // Stop is when and why an operator took the product down, and which release
@@ -1570,6 +1578,7 @@ func (i Installation) Validate() error {
 		}
 		checkProxies(&v, "sync", "proxy", scheme, i.Sync.Proxy, i.Sync.ProxyCredentials)
 	}
+	i.Crypto.validate(&v)
 
 	return v.err()
 }
