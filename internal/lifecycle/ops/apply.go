@@ -1547,6 +1547,34 @@ func (d *Deps) resolveCurrentRelease(ctx context.Context, record domain.ReleaseR
 // one it is continuing -- and no other: a crashed update must still block an
 // `apply --resume` that would mutate over it.
 func (d *Deps) gateUnfinished(ctx context.Context, exclude string) error {
+	if err := d.gateSecretMigration(); err != nil {
+		return err
+	}
+	return d.gateUnfinishedOperations(ctx, exclude)
+}
+
+// gateSecretMigration holds every operation while a secret migration's
+// commit is unfinished: its record may say only that it failed, and the
+// secret state may be half moved until --resume finishes it (RFC 0077 §5.6).
+func (d *Deps) gateSecretMigration() error {
+	migrator, ok := d.Secrets.(ports.SecretSuiteMigrator)
+	if !ok {
+		return nil
+	}
+	pending, err := migrator.MigrationPending()
+	if err != nil {
+		return err
+	}
+	if pending {
+		return domain.Preflight(errUnfinishedOperation, "a migration of the secret state did not finish").
+			WithHint("run `morzer secret recipients migrate --resume` to finish it")
+	}
+	return nil
+}
+
+// gateUnfinishedOperations is gateUnfinished without the secret migration's
+// gate, for the migration itself, which finishes what that gate holds.
+func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) error {
 	unfinished, err := d.State.UnfinishedOperations(ctx)
 	if err != nil {
 		return err

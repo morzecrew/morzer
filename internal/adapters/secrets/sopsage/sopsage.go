@@ -122,7 +122,27 @@ const lockName = "secrets"
 // at once would each save what they loaded, and the later save would drop the
 // earlier one's change. Reads take no lock: a save replaces the file
 // atomically, so a reader sees one version or the other.
+//
+// While a migration's intent record exists every write refuses, after the lock
+// is taken so a write that waited behind the migration sees the record it left
+// (RFC 0077 §5.6).
 func (s *Store) exclusive(ctx context.Context) (func(), error) {
+	release, err := s.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if pending, err := s.MigrationPending(); err != nil || pending {
+		release()
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.errMigrationPending()
+	}
+	return release, nil
+}
+
+// acquire takes the write lock, whatever a migration left.
+func (s *Store) acquire(ctx context.Context) (func(), error) {
 	if s.locker == nil {
 		return func() {}, nil
 	}
@@ -223,7 +243,10 @@ func (s *Store) load(ctx context.Context) (document, error) {
 	}
 
 	res, err := s.runner.Run(ctx, exec.Command{
-		Argv:          []string{s.sopsBinary, "--decrypt", "--output-type", "json", s.file},
+		// The input type is named, not inferred from the extension: a
+		// migration's staged state ends in `.staged` (RFC 0077 §5.5),
+		// and every file this store writes is YAML.
+		Argv:          []string{s.sopsBinary, "--decrypt", "--input-type", "yaml", "--output-type", "json", s.file},
 		Env:           exec.BaseEnv(s.sopsEnv()),
 		Timeout:       60 * time.Second,
 		CaptureOutput: true,
