@@ -1873,6 +1873,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#secret-recipients-migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secret recipients migrate
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2656,6 +2667,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#secret-recipients-migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        secret recipients migrate
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2993,6 +3015,90 @@ mode <code>0400</code>, and prints its public key on stdout — so it can be fed
 <p>A recovery key kept on the machine it is meant to recover protects nothing.
 The private half exists so a <em>rebuilt</em> machine can read the old state.</p>
 </div>
+<h3 id="secret-recipients-migrate">secret recipients migrate<a class="headerlink" href="#secret-recipients-migrate" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--to<span class="w"> </span>hybrid<span class="w"> </span>--recovery<span class="w"> </span>&lt;age1pq1…&gt;<span class="w"> </span>--dry-run
+morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--to<span class="w"> </span>hybrid<span class="w"> </span>--recovery<span class="w"> </span>&lt;age1pq1…&gt;<span class="w"> </span>--recovery-answer<span class="w"> </span>&lt;answer&gt;
+morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--resume
+</code></pre></div>
+<p>Moves an X25519 installation's whole set of recipients to
+<a href="../../explanation/secrets/#one-kind-of-key-per-set">hybrid post-quantum</a> keys in
+one operation: a new hybrid machine key, the recovery and operator keys named,
+and the secret state re-encrypted to them with a new data key. No key of the old
+set is carried, since a set holds keys of one kind. The installation then
+records <code>crypto.secrets.mode: hybrid</code>, and nothing routine moves it back.</p>
+<p>Each new recovery key is proved before anything changes. <code>--dry-run</code> prints a
+challenge encrypted to each one. Decrypt each on the host that holds that key,
+with <code>age -d -i &lt;recovery key file&gt;</code>, and pass what it prints as
+<code>--recovery-answer</code>, in the order of <code>--recovery</code>. The challenge is derived, not
+stored, so the run after the plan asks the same one. A missing or wrong answer
+changes nothing.</p>
+<p>The run, in order:</p>
+<ol>
+<li>Checks that this host's sops round-trips a hybrid key, as <code>doctor</code>'s
+   <code>secrets.sops-hybrid</code> does, and the answers.</li>
+<li>Mints the new machine key and writes the new state beside the old, as
+   <code>.staged</code> files.</li>
+<li>Checks the staged state: it holds the same values as the current one, it is
+   encrypted to the new keys alone, the old machine key cannot open it, and the
+   release's secrets render from it byte for byte as they do from the current
+   one.</li>
+<li>Moves the new identity, state and recipient list into place. The old
+   identity and state stay beside them as <code>.previous</code>.</li>
+<li>Takes a backup to the new keys, verifies it, and copies it to the backup
+   targets, then publishes the fleet row with the new machine key.</li>
+</ol>
+<p>A backup or fleet row that fails after step 4 does not undo the move: the
+summary names a failed backup, and <code>morzer backup</code> takes one. Until a backup to
+the new keys is verified, the newest backup that restores this installation is
+an old one, which only the old recovery key opens.</p>
+<p>A copy of the old state, an old backup or an old export stays readable by the
+old keys; the migration does not re-encrypt them. The summary lists the secrets
+the old keys could read: the generated ones, which <code>secret rotate</code> replaces,
+and those set by hand, to change where they are issued.</p>
+<p>Refused before anything changes: <code>--to</code> other than <code>hybrid</code>, a set already on
+hybrid keys, no <code>--recovery</code> key, a key that is not hybrid or is named twice,
+an installation with no installed release or no backup target, and a
+migration that has not finished.</p>
+<p>While it runs, every other write of the secret state waits. One that stops
+after it began to move files leaves a record of what it moved; every write of
+the secret state, and <code>apply</code>, <code>update</code> and the other operations that wait for
+an unfinished one, refuse until <code>--resume</code> finishes the move. A resume needs no
+answers when the stopped run had proved the keys, and stages again when the
+stopped run had not begun to move files.</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--to</code></td>
+<td>The kind of key to move to. Only <code>hybrid</code>.</td>
+</tr>
+<tr>
+<td><code>--recovery</code></td>
+<td>A hybrid recovery key for the new set. At least one; repeat for more.</td>
+</tr>
+<tr>
+<td><code>--operator</code></td>
+<td>A hybrid operator key for the new set. Repeat for more.</td>
+</tr>
+<tr>
+<td><code>--recovery-answer</code></td>
+<td>What decrypting a recovery key's challenge printed, one per <code>--recovery</code>, in the same order.</td>
+</tr>
+<tr>
+<td><code>--resume</code></td>
+<td>Finish a migration that stopped, with the keys it started with.</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Print the plan and the challenges, and change nothing.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="why-sops-is-a-subprocess">Why <code>sops</code> is a subprocess<a class="headerlink" href="#why-sops-is-a-subprocess" title="Permanent link">&para;</a></h2>
 <p><code>sops</code> is executed rather than imported. The library pulls in the AWS, GCP and
 Azure KMS SDKs for a deployment that only ever uses age. It sits behind a port,

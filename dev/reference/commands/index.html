@@ -4329,7 +4329,10 @@ columns in this order, separated by <code>;</code>:</p>
 <ul>
 <li><code>configured</code>: the mode the purpose is held to. It reads
   <code>compatible (no crypto section)</code>, or <code>compatible (compiled in)</code> for
-  <code>crypto.manager</code>, since no setting chooses a mode yet. <code>compatible</code> requires
+  <code>crypto.manager</code>, since no setting chooses a mode yet. On <code>crypto.secrets</code> it
+  reads <code>hybrid</code> once
+  <a href="../secret-commands/#secret-recipients-migrate"><code>secret recipients migrate</code></a>
+  has run. <code>compatible</code> requires
   no evidence, so <code>unknown</code> in the columns after it is not a problem.</li>
 <li><code>found</code>: how many keys, and each key's suite. For the secret state, how many
   recipients of each kind, and their suite (<code>age-x25519</code> or
@@ -4337,8 +4340,8 @@ columns in this order, separated by <code>;</code>:</p>
   <code>mldsa65</code> or <code>mldsa87</code>) and its id. A key this manager cannot parse is
   counted as <code>unknown</code>. Never a whole key.</li>
 <li><code>verified</code>: what checked the keys, when anything recorded it.</li>
-<li><code>recovery proved</code>, on <code>crypto.secrets</code> alone: <code>not recorded</code>, since nothing
-  records that the offline recovery key was tested yet.</li>
+<li><code>recovery proved</code>, on <code>crypto.secrets</code> alone: when the migration proved the
+  recovery keys, or <code>not recorded</code> for an installation that has not migrated.</li>
 </ul>
 <table>
 <thead>
