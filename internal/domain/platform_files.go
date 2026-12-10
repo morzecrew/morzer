@@ -161,12 +161,12 @@ func (v *validationErrors) checkFilePlatforms(field string, platforms, within []
 // looks for one of its own, and could find the very file left out; a profile
 // adding nothing on a platform it runs on would deploy the base topology
 // quietly there.
-func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runsOn []Platform) {
+func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runsOn []Platform, runsOnField string) {
 	known := slices.DeleteFunc(slices.Clone(runsOn), func(p Platform) bool { return !slices.Contains(KnownPlatforms, p) })
 	for i, f := range decl.Files {
 		field := fmt.Sprintf("%s.files[%d]", base, i)
 		v.checkRelPath(field, f.File)
-		v.checkFilePlatforms(field+".platforms", f.Platforms, runsOn, "requirements.platforms")
+		v.checkFilePlatforms(field+".platforms", f.Platforms, runsOn, runsOnField)
 	}
 	for _, p := range known {
 		if len(decl.Files) > 0 && !slices.ContainsFunc(decl.Files, func(f RuntimeFile) bool { return f.On(string(p)) }) {
@@ -180,7 +180,7 @@ func (v *validationErrors) checkRuntimeFiles(base string, decl RuntimeDecl, runs
 		if len(files) == 0 {
 			v.add(field, "must list at least one file")
 		}
-		within, withinField := runsOn, "requirements.platforms"
+		within, withinField := runsOn, runsOnField
 		if narrowed, ok := decl.Platforms[profile]; ok {
 			within, withinField = narrowed, base+".platforms."+profile
 		}
