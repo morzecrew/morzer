@@ -213,7 +213,13 @@ func ParseManifest(data []byte, source string) (domain.Manifest, error) {
 
 	m.ApplyDefaults()
 
-	if err := m.Validate(); err != nil {
+	// Validate reads the decoded manifest, where a key written as null is
+	// absent, so the keys written so are held to their floors apart (#673).
+	err := m.Validate()
+	if err == nil {
+		err = m.CheckNullKeys(nullKeys(data))
+	}
+	if err != nil {
 		// Prefix the source so an author with several bundles open
 		// knows which file is being complained about.
 		e := domain.AsError(err)
@@ -731,4 +737,35 @@ func ManifestAt(path string) (domain.Manifest, error) {
 		return ParseManifest(data, path)
 	}
 	return LoadManifest(filepath.Join(path, ManifestFileName))
+}
+
+// nullKeys lists the mapping keys a document writes as null, each as its path
+// from the root: a map key by name, a list item as "[]". Nil when the document
+// does not decode, which the strict decode has already reported.
+func nullKeys(data []byte) [][]string {
+	var doc any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil
+	}
+	var found [][]string
+	var walk func(node any, path []string)
+	walk = func(node any, path []string) {
+		switch node := node.(type) {
+		case map[string]any:
+			for key, value := range node {
+				at := append(slices.Clone(path), key)
+				if value == nil {
+					found = append(found, at)
+					continue
+				}
+				walk(value, at)
+			}
+		case []any:
+			for _, item := range node {
+				walk(item, append(slices.Clone(path), "[]"))
+			}
+		}
+	}
+	walk(doc, nil)
+	return found
 }

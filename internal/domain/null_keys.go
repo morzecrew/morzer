@@ -1,0 +1,60 @@
+package domain
+
+import "strings"
+
+// flooredKeys are the manifest keys a manager older than the floor beside each
+// refuses as unknown, by path: `*` is any map key, `[]` any list item.
+//
+// Validate's floor checks read the decoded manifest, where a key written as
+// null is absent, so each passes such a key by. An older manager decodes
+// strictly and refuses the key whatever it holds, null included, so the
+// release would claim a manager that cannot read it (#673).
+var flooredKeys = []struct{ path, floor string }{
+	{"managed", DesiredStateMinManagerVersion},
+	{"published", DesiredStateMinManagerVersion},
+	{"published.refresh", FactsRefreshMinManagerVersion},
+	{"published.refresh_every", FactsRefreshEveryMinManagerVersion},
+	{"requirements.platforms", PlatformsMinManagerVersion},
+	{"runtimes.*.platforms", PlatformsMinManagerVersion},
+	{"runtimes.*.combinable", CombinableProfilesMinManagerVersion},
+	{"runtimes.*.runs_on", RuntimePlatformsMinManagerVersion},
+	{"runtimes.*.backup", RuntimeDataMinManagerVersion},
+	{"operations.restore.restartable", RestartableRestoreMinManagerVersion},
+	{"operations.restore.[].restartable", RestartableRestoreMinManagerVersion},
+	{"tasks", TasksMinManagerVersion},
+	{"tasks.*.inputs", TaskInputsMinManagerVersion},
+	{"preflight", PreflightMinManagerVersion},
+	{"boot", BootMinManagerVersion},
+	{"backup.off_machine", BackupOffMachineMinManagerVersion},
+	{"backup.data", BackupNoDataMinManagerVersion},
+}
+
+// CheckNullKeys holds each key the manifest writes as null, given by path, to
+// the floor it would need if it held a value.
+func (m Manifest) CheckNullKeys(nulls [][]string) error {
+	var v validationErrors
+	for _, path := range nulls {
+		for _, k := range flooredKeys {
+			if minimum := MustParseVersion(k.floor); matchesKeyPath(k.path, path) &&
+				m.Compatibility.MinManagerVersion.LessThan(minimum) {
+				v.add("compatibility.min_manager_version",
+					"must be at least %s, because the release writes %s, which an older "+
+						"manager refuses as an unknown field even when it is null", minimum, strings.Join(path, "."))
+			}
+		}
+	}
+	return v.err()
+}
+
+func matchesKeyPath(pattern string, path []string) bool {
+	want := strings.Split(pattern, ".")
+	if len(want) != len(path) {
+		return false
+	}
+	for i, w := range want {
+		if w != "*" && w != path[i] {
+			return false
+		}
+	}
+	return true
+}

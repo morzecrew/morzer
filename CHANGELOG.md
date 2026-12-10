@@ -70,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, so it no longer checks for one. `runtime.cli` and
   `runtime.engine-version` are Compose's checks.
 
+- A manifest that writes a key as `null`, such as `runtimes.<name>.backup:
+  null` or `tasks: null`, is now held to that key's `min_manager_version`. It
+  passed below it, so the release claimed a manager that refuses the key as
+  unknown (#673).
+
 ## [0.24.0] - 2026-12-09
 
 A Mac can run a release's native programs as launchd services, with no
