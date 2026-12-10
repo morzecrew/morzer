@@ -10,8 +10,8 @@
   P2, new keys, shipped in #651, in P1's release (row 33). Rows 33–40 record
   what its build added, from the same log, accepted by the author in #652.
   P3, the migration, shipped in #654, #655, #669, #678 and #680, after
-  0.24.0. Rows 41–56 record what its build added, from the same log.
-  Rows 1–3 are `LOCKED`.
+  0.24.0. Rows 41–56 record what its build added, from the same log,
+  accepted by the author in #684. Rows 1–3 are `LOCKED`.
 - **Scope:** Moves every age recipient morzer generates or accepts from
   X25519 alone to age's hybrid ML-KEM-768 + X25519 recipient (`age1pq1…`,
   identity `AGE-SECRET-KEY-PQ-1…`), and moves an existing installation across

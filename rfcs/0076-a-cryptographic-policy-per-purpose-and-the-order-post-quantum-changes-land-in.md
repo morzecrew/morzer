@@ -7,8 +7,9 @@
   [logs/rfc-0076.md](../logs/rfc-0076.md), accepted by the author in #634.
   P2, the section, shipped in #655 with 0077 P3, its first writer. Rows
   27–29 record what that build added, from
-  [logs/rfc-0077.md](../logs/rfc-0077.md). Rows 1–4 are `LOCKED` because
-  RFCs 0077 and 0078 are written on top of them.
+  [logs/rfc-0077.md](../logs/rfc-0077.md), accepted by the author in #684.
+  Rows 1–4 are `LOCKED` because RFCs 0077 and 0078 are written on top of
+  them.
 - **Scope:** What RFCs [0077](0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients.md)
   (encryption) and [0078](0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)
   (signatures) share, so that neither decides it alone and the two do not
