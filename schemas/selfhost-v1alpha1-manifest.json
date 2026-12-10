@@ -839,6 +839,17 @@
               "type": "array"
             },
             "type": "object"
+          },
+          "runs_on": {
+            "items": {
+              "enum": [
+                "linux",
+                "darwin"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
           }
         },
         "type": "object"

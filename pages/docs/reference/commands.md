@@ -126,11 +126,18 @@ units: systemd's, or launchd's jobs on a Mac.
 It never overwrites an existing installation, and it does not start the product:
 run `apply` afterwards.
 
+The installation's runtime is the one the release runs on this machine's
+platform. With two or more running here, `--runtime` names one; with none,
+the release is refused, exit 9. The count is by platform, never by what this
+machine can drive: root on Linux drives no `quadlet`, and is still asked to
+choose between `compose` and `quadlet` as a user is. See [Choosing between
+runtimes](manifest.md#choosing-between-runtimes).
+
 Before it creates any state, it checks the tools it will need: those of the
 runtime it will use, the one `--runtime` names, a repair's, or with no release
 the default, and `sops`. A
 machine that lacks one is refused, exit 3, naming what is missing, and no state
-is created, but on a Mac the two directories below. With a release that declares several runtimes and none named, any
+is created, but on a Mac the two directories below. With a release that runs several runtimes here and none named, any
 runtime that has its tools will do, as for [`doctor`](#doctor) with no
 installation. Docker is asked its version through its daemon, so a daemon that
 is down is refused too: start Docker before `init`. A dry run and a repair are
@@ -152,7 +159,7 @@ morzer init --release ./bundle --profile embedded --domain example.com \
 | --- | --- |
 | `--release` | Release bundle to stage during init. The product name is taken from its manifest. |
 | `--profile` | Deployment profile from the release manifest. Repeat, or separate with commas, for several where the release lists them as [`combinable`](manifest.md#combinable-profiles). With `--release`, a selection the release cannot deploy is refused before anything is created. |
-| `--runtime` | The runtime to install with, one the release declares. Required when it declares several ([Choosing between runtimes](manifest.md#choosing-between-runtimes)), and checked when it declares one. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without `--release`. |
+| `--runtime` | The runtime to install with, one the release declares and runs on this platform. Required when two or more of its runtimes run here ([Choosing between runtimes](manifest.md#choosing-between-runtimes)), and checked when one does. Fixed for good once the installation exists. A repair keeps the installation's runtime, and refuses another named. Refused without `--release`. |
 | `--domain` | Public domain. Repeat for several; the first is canonical. |
 | `--recovery-recipient` | Offline age public key that can also decrypt the secret state. It must be the kind of key the machine's is: the kind `--suite` names, or the kind of an identity already at the path. A key of the other kind is refused before anything is created, since a set of recipients holds [one kind](../explanation/secrets.md#one-kind-of-key-per-set). |
 | `--no-recovery-recipient` | Proceed without one. Losing this machine then loses its secrets. |
@@ -610,8 +617,8 @@ A Mac adds these checks, for what is weaker there (see
 | --- | --- |
 | `secrets.disk-encryption` | Fails while FileVault is off, with [`secrets.allow_unencrypted_disk`](parameters.md#installation-settings-are-not-parameters) set or not: the age identity, and any decrypted secret, is readable by anyone with the disk. If the disk left your hands while it was off, rotate the identity and every secret. |
 | `storage.run-directory` | Fails while an account other than root can write `/var/run`, where the run directory sits. Such an account could move the run directory aside and redirect where root writes decrypted secrets. `/var/run` is writable by its group, so take the accounts it names out of that group. |
-| `runtime.cli` | Says which `docker` CLI root runs: a copy of Docker Desktop's, signed by Docker, or one on `PATH` that only root can replace. Fails while root has neither to run. Warns when the docker config root reads names a credential helper someone else could replace: the manager leaves it out, and `docker login` run as root with that config stores the credential where the manager reads it. `sudo` keeps `HOME`, so that config is the one in your home directory, and the remedy names it and the `--config` to log in with. |
-| `runtime.engine-version` | Warns when Docker Desktop is a release the acceptance run of this manager did not pass on. Nothing to change if it works: how it shares the Mac's files is the part of it least pinned by documentation. |
+| `runtime.cli` | Under Compose, says which `docker` CLI root runs: a copy of Docker Desktop's, signed by Docker, or one on `PATH` that only root can replace. Fails while root has neither to run. Warns when the docker config root reads names a credential helper someone else could replace: the manager leaves it out, and `docker login` run as root with that config stores the credential where the manager reads it. `sudo` keeps `HOME`, so that config is the one in your home directory, and the remedy names it and the `--config` to log in with. |
+| `runtime.engine-version` | Under Compose, warns when Docker Desktop is a release the acceptance run of this manager did not pass on. Nothing to change if it works: how it shares the Mac's files is the part of it least pinned by documentation. |
 | `runtime.file-sharing` | Fails while a container cannot list each managed directory and write the data directory, which is what `/opt` missing from Docker Desktop's file sharing looks like. `apply` runs it too, before it starts anything. It runs `sh`, `ls`, `mktemp` and `rm` in the [volume helper image](../operating/backups.md#the-helper-image), and warns when it cannot run. |
 | `secrets.owner` | Warns while the release declares an `owner` for a secret: on a Mac every container that mounts it can read it. |
 
