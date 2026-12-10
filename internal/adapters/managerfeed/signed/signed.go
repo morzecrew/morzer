@@ -249,16 +249,24 @@ func (u *Unpacker) checkSignatureSet(dir string, sums []byte) error {
 	case err != nil:
 		return err
 	}
-	entries, err := domain.ParseSignatureFile(ports.ManagerSignaturesFileName, raw, domain.PurposeManager)
-	if err == nil {
-		results := mldsa.CheckSet(sums, domain.PurposeManager, entries, u.roots)
-		_, err = domain.JudgeSignatureSet(ports.ManagerSignaturesFileName, domain.PurposeManager, entries, u.roots, results, false)
-	}
-	if err != nil {
+	if err := CheckSignatureSet(sums, raw, u.roots...); err != nil {
 		return domain.AsError(err).WithHint("do not install it; check the release page before installing anything: " +
 			"https://github.com/morzecrew/morzer/releases")
 	}
 	return nil
+}
+
+// CheckSignatureSet judges raw, a release's `SHA256SUMS.sigs`, over sums
+// against roots, as a self-update does. tools/rootkey runs it on the set it
+// signed, so a set that would refuse the release is never written.
+func CheckSignatureSet(sums, raw []byte, roots ...domain.PublicKey) error {
+	entries, err := domain.ParseSignatureFile(ports.ManagerSignaturesFileName, raw, domain.PurposeManager)
+	if err != nil {
+		return err
+	}
+	results := mldsa.CheckSet(sums, domain.PurposeManager, entries, roots)
+	_, err = domain.JudgeSignatureSet(ports.ManagerSignaturesFileName, domain.PurposeManager, entries, roots, results, false)
+	return err
 }
 
 // Version implements ports.ManagerUnpacker.

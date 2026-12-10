@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/mldsa"
 	"encoding/base64"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 	"github.com/morzecrew/morzer/internal/domain"
 )
 
@@ -20,7 +22,7 @@ import (
 func TestGenerateWritesASeedThatMakesThePrintedKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "root.seed")
 	var out bytes.Buffer
-	require.NoError(t, run([]string{"generate", "-seed", path}, &out))
+	require.NoError(t, run([]string{"generate", "-seed", path}, &out, domain.PublicKey{}))
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
@@ -54,7 +56,7 @@ func TestGenerateRefusesAPathThatExists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "root.seed")
 	require.NoError(t, os.WriteFile(path, []byte("kept\n"), 0o600))
 	var out bytes.Buffer
-	require.Error(t, run([]string{"generate", "-seed", path}, &out))
+	require.Error(t, run([]string{"generate", "-seed", path}, &out, domain.PublicKey{}))
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, "kept\n", string(raw))
@@ -63,13 +65,85 @@ func TestGenerateRefusesAPathThatExists(t *testing.T) {
 
 func TestUsage(t *testing.T) {
 	for name, args := range map[string][]string{
-		"no command":        nil,
-		"another command":   {"sign"},
-		"no seed path":      {"generate"},
-		"an extra argument": {"generate", "-seed", "a", "b"},
+		"no command":         nil,
+		"another command":    {"verify"},
+		"sign with no paths": {"sign"},
+		"sign with no out":   {"sign", "-seed", "a", "-in", "b"},
+		"no seed path":       {"generate"},
+		"an extra argument":  {"generate", "-seed", "a", "b"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.EqualError(t, run(args, &bytes.Buffer{}), usage)
+			assert.EqualError(t, run(args, &bytes.Buffer{}, domain.PublicKey{}), usage)
 		})
 	}
+}
+
+// generateRoot mints a test root as the maintainer does, and returns its seed
+// file and public key.
+func generateRoot(t *testing.T) (string, domain.PublicKey) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "root.seed")
+	var out bytes.Buffer
+	require.NoError(t, run([]string{"generate", "-seed", path}, &out, domain.PublicKey{}))
+	pub, err := domain.ParsePublicKey(strings.SplitN(out.String(), "\n", 2)[0])
+	require.NoError(t, err)
+	return path, pub
+}
+
+func writeSums(t *testing.T) (dir, sums string) {
+	t.Helper()
+	dir = t.TempDir()
+	sums = filepath.Join(dir, "SHA256SUMS")
+	require.NoError(t, os.WriteFile(sums, []byte("0123  morzer_0.25.0_linux_amd64.tar.zst\n"), 0o600))
+	return dir, sums
+}
+
+// The set sign writes is one the root verifies through a self-update's own
+// check, and it holds one mldsa87 entry by the root.
+func TestSignWritesASetASelfUpdateVerifies(t *testing.T) {
+	seed, root := generateRoot(t)
+	dir, sums := writeSums(t)
+	sigs := filepath.Join(dir, "SHA256SUMS.sigs")
+	var out bytes.Buffer
+	require.NoError(t, run([]string{"sign", "-seed", seed, "-in", sums, "-out", sigs}, &out, root))
+
+	raw, err := os.ReadFile(sigs)
+	require.NoError(t, err)
+	body, err := os.ReadFile(sums)
+	require.NoError(t, err)
+	require.NoError(t, signed.CheckSignatureSet(body, raw, root))
+	entries, err := domain.ParseSignatureFile("SHA256SUMS.sigs", raw, domain.PurposeManager)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, domain.SuiteMLDSA87, entries[0].Suite)
+	assert.Equal(t, root.ID(), entries[0].KeyID)
+	assert.Equal(t, sigs+" verifies against "+root.Fingerprint()+"\n", out.String())
+
+	assert.Error(t, signed.CheckSignatureSet(append(body, '\n'), raw, root), "over other bytes it fails")
+}
+
+// A seed that is not the root's makes a set the root refuses: nothing is
+// written, since every manager from 0.24.0 would refuse the release.
+func TestSignWithAnotherSeedWritesNothing(t *testing.T) {
+	seed, _ := generateRoot(t)
+	_, root := generateRoot(t)
+	dir, sums := writeSums(t)
+	sigs := filepath.Join(dir, "SHA256SUMS.sigs")
+	err := run([]string{"sign", "-seed", seed, "-in", sums, "-out", sigs}, &bytes.Buffer{}, root)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "nothing was written")
+	_, err = os.Stat(sigs)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+// A set already there is never overwritten.
+func TestSignRefusesAnOutThatExists(t *testing.T) {
+	seed, root := generateRoot(t)
+	dir, sums := writeSums(t)
+	sigs := filepath.Join(dir, "SHA256SUMS.sigs")
+	require.NoError(t, os.WriteFile(sigs, []byte("kept\n"), 0o600))
+	require.Error(t, run([]string{"sign", "-seed", seed, "-in", sums, "-out", sigs}, &bytes.Buffer{}, root))
+	raw, err := os.ReadFile(sigs)
+	require.NoError(t, err)
+	assert.Equal(t, "kept\n", string(raw))
 }
