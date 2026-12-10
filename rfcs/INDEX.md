@@ -66,8 +66,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   📝 Proposed together 2026-12-05 and ruled the same day, every `OPEN` row as
   leaned. Not scheduled. 0076's P1, a read-only `doctor` report, shipped in
   #632, and its P2, the `crypto` section, in #655, with 0077's P3. The
-  reader phases have shipped: 0077's P1 in #625, and 0078's P1 in #626,
-  whose P2, the manager's root, can start. 0077's P2, new keys, shipped in
+  reader phases have shipped: 0077's P1 in #625, and 0078's P1 in #626.
+  0078's P2, the manager's root, shipped in #648, and its P3's release half,
+  the signers, in #683, #685 and #687. 0077's P2, new keys, shipped in
   P1's release (#651), and its P3, the migration, after it (#654, #655,
   #669, #678 and #680).
 - **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
