@@ -313,7 +313,7 @@ an OCI layout under `<bundle-dir>/images/`, then regenerates `SHA256SUMS`.
 | Flag | Meaning |
 | --- | --- |
 | `--platform` | Which platform to select from a multi-platform image, e.g. `linux/amd64`. Defaults to whatever the registry resolves. |
-| `--force` | Discard an existing `SHA256SUMS.minisig`, which repacking invalidates. |
+| `--force` | Discard an existing `SHA256SUMS.minisig` or `PQSUMS.sigs`, which repacking invalidates, with `PQSUMS`. |
 
 Credentials come from the ambient Docker configuration, exactly as a
 `docker pull` on this machine would — so this runs on your build machine, and
@@ -370,7 +370,7 @@ same way `verify` does.
 | `--version` | Version to stamp into `manifest.yaml` **and** `VERSION`. |
 | `--version-from-git` | Derive it from the last commit that changed the bundle directory, counted from the nearest tag: `<next-patch>-dev.<distance>.g<sha>`, or the tag itself when the tag already holds the bundle. Mutually exclusive with `--version`. |
 | `--allow-dirty` | With `--version-from-git`, permit uncommitted changes in the bundle directory; the version gains a `.dirty` identifier. |
-| `--force` | Discard an existing `SHA256SUMS.minisig`, which regenerating the list invalidates. |
+| `--force` | Discard an existing `SHA256SUMS.minisig` or `PQSUMS.sigs`, which regenerating the list invalidates, with `PQSUMS`. |
 
 With neither version flag, the manifest's own version is used and nothing is
 stamped — except `0.0.0`, which is refused. It also refuses a manifest still
@@ -399,7 +399,73 @@ A bundle that already carries a signature is refused: regenerating the list
 necessarily invalidates any signature over it. `--force` **deletes** the
 signature rather than building around it — keeping one that no longer verifies
 produces a bundle that fails on the customer's machine for a reason the vendor
-cannot see from their own tree.
+cannot see from their own tree. A [`release sign`](#release-sign)ed bundle's
+`PQSUMS.sigs` counts as one: the build re-lists `SHA256SUMS` and not `PQSUMS`,
+so a changed file would leave the two lists disagreeing. `--force` removes
+`PQSUMS` with it.
+
+## release sign
+
+```sh
+morzer release sign <bundle-dir> --key FILE [--key FILE]...
+```
+
+Signs a built bundle with your ML-DSA key, and with your minisign key when
+given it, writing four files in this order:
+
+1. `PQSUMS`, in `SHA256SUMS`'s format, listing every file but `SHA256SUMS`,
+   `PQSUMS` and their signatures.
+2. `PQSUMS.sigs`, a [signature file](#post-quantum-signatures) over `PQSUMS`,
+   one signature per ML-DSA key, with the context `morzer-release`.
+3. `SHA256SUMS` again, now listing `PQSUMS` and `PQSUMS.sigs` too.
+4. `SHA256SUMS.minisig` over that list, when a minisign key is given.
+
+A manager before 0.24 checksums `PQSUMS` and `PQSUMS.sigs` like any other file
+and checks the minisign signature as it always has.
+
+| Flag | Meaning |
+| --- | --- |
+| `--key` | A key to sign with: an ML-DSA key from [`release key generate`](#release-key-generate), or your minisign secret key, unencrypted. Give it once per key. One ML-DSA key or more is needed, up to four, and one minisign key at most. Each file's first line says which kind it is. |
+| `--dry-run` | Read the keys and check the bundle, and write nothing. |
+
+It signs only a bundle whose `SHA256SUMS` matches its files, with `PQSUMS`
+agreeing when there is one, so run it on the tree `release build` just built.
+Before returning it verifies the bundle as `release verify` does with each
+key's public half as `--signing-key`, and, given a minisign key, against the
+`minisign.pub` the bundle ships. A refusal after the first write puts back
+every file it found and removes the ones it added, so a refused bundle is as
+it was.
+
+Without a minisign key, `SHA256SUMS` is left with no minisign signature: sign
+it by hand afterwards with `minisign -Sm`, which is how a key with a password
+signs. `--json` carries `root`, `written`, the files in the order written, and
+`signatures`, each key's `file`, `suite` and `key_id`.
+
+### What it refuses
+
+| Situation | Exit |
+| --- | --- |
+| No `--key`, only a minisign key, two minisign keys, more than four ML-DSA keys, or no file at a key's path | 2 |
+| A key file that is neither a minisign secret key nor an ML-DSA key, or a minisign key with a password | 6 |
+| No `SHA256SUMS`, or one that does not match the bundle's files or its `PQSUMS` | 2 |
+| A `SHA256SUMS.minisig` with no minisign key given, since the new list would leave it over the old one. Nothing is written | 2 |
+| A result that does not verify, such as a shipped `minisign.pub` that is not the minisign key given | 2 |
+
+## release key generate
+
+```sh
+morzer release key generate <path>
+```
+
+Writes a new ML-DSA-65 key to `<path>`, created `0400`, and prints its public
+half as one line, `mldsa65:<base64>`: the line your users give
+[`release trust add`](#release-trust) and your CI gives `release verify
+--signing-key`. `--json` carries `public_key`, `path` and `suite`.
+
+The file is one line, `mldsa65-seed:<base64>`, the key's 32-byte seed. A path
+that exists is refused, exit 2: a key replaced is every signature it made
+broken. Keep it where your release pipeline signs. Your minisign key is still
+`minisign -G`'s to make.
 
 The list is written in the archive's entry order, and the checksums are bare
 hex, so `sha256sum -c SHA256SUMS` reads it without this tool.
@@ -429,8 +495,8 @@ morzer release archive ./my-product
 Signing sits in the middle, and that is why these are separate commands rather
 than one. The signature is a file *inside* the bundle — a sibling file would not
 survive being packed and unpacked — so it has to exist before the bundle is
-packed. And morzer does not sign: a manager that signs is a manager that holds
-signing keys.
+packed. It is minisign's, or [`release sign`](#release-sign)'s, which runs where
+your release pipeline holds its keys and never on a deployment host.
 
 ### What it refuses
 
@@ -629,7 +695,7 @@ newer version do not follow a channel backwards.
 
 ```sh
 morzer release index oci://<registry>/<repository>:<channel> --key FILE \
-    [--valid-for DURATION]
+    [--key FILE] [--valid-for DURATION]
 ```
 
 Signs a statement of which release a channel points at, and until when, and
@@ -661,7 +727,7 @@ manifest digest. The index is `index.json`:
 
 | Flag | Meaning |
 | --- | --- |
-| `--key` | The minisign secret key your bundles are signed with. It must have no password: a scheduled re-sign has no one to type it. |
+| `--key` | The minisign secret key your bundles are signed with. It must have no password: a scheduled re-sign has no one to type it. Given again with an ML-DSA key from [`release key generate`](#release-key-generate), up to four, it also signs `index.json.sigs`. Each file's first line says which kind it is. |
 | `--valid-for` | How long the index stays valid, at least `1m`. Default `168h`. |
 | `--dry-run` | Pull, check and sign, and push nothing. |
 
@@ -691,19 +757,20 @@ follower checks it after the minisign signature, against its trusted ML-DSA
 keys: a set that is malformed, or whose signatures verify against none of the
 trusted keys of their suite, refuses the index, and the one accepted before
 stands. With no trusted key of its suite the minisign signature decides. A
-manager before this one skips the layer by its media type. `release index`
-does not write it yet. `--json` carries `channel`, `reference`,
+manager before 0.24 skips the layer by its media type. `release index` writes
+it when given an ML-DSA key. `--json` carries `channel`, `reference`,
 `sequence`, `issued_at`, `expires_at`, `release` with its `version` and
-`digest`, `key_id`, `manifest_digest`, and `replaced` when an index was
-replaced, with the reason.
+`digest`, `key_id`, the minisign key's, `signatures`, each key that signed with
+its `file`, `suite` and `key_id`, `manifest_digest`, and `replaced` when an
+index was replaced, with the reason.
 
 ### What it refuses
 
 | Situation | Exit |
 | --- | --- |
 | A reference that is not `oci://`, names no tag, names a digest, a version, or a tag ending in `.index` | 2 |
-| No `--key`, no file at its path, or `--valid-for` under `1m` | 2 |
-| A key with a password, or a file that is not a minisign secret key | 6 |
+| No `--key`, no file at a key's path, no minisign key among them, two minisign keys, more than four ML-DSA keys, or `--valid-for` under `1m` | 2 |
+| A key with a password, or a file that is neither a minisign secret key nor an ML-DSA key | 6 |
 | A sequence not higher than the index this key already signed under the tag | 2 |
 | No artifact under the channel tag, or a bundle there that does not extract | 2 |
 | The registry refuses the credentials | 2 |
@@ -969,7 +1036,8 @@ release pipeline rather than on a deployment host.
 ### Post-quantum signatures
 
 A bundle may carry ML-DSA signatures beside its minisign one, in two files a
-manager before this one checksums like any other and never reads:
+manager before 0.24 checksums like any other and never reads.
+[`release sign`](#release-sign) writes them:
 
 ```text
 release/

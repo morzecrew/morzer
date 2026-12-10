@@ -146,8 +146,9 @@ func readIndexLayer(ctx context.Context, repo Registry, layer ocispec.Descriptor
 
 // PushIndex publishes an index and its signature under the index tag of the
 // channel ref names, replacing what the tag pointed at, and returns the
-// artifact's manifest digest.
-func (s *Source) PushIndex(ctx context.Context, ref ports.Ref, index, signature []byte) (string, error) {
+// artifact's manifest digest. A post-quantum signature set, when there is one,
+// is the third layer; nil writes the two an index always had.
+func (s *Source) PushIndex(ctx context.Context, ref ports.Ref, index, signature, signatures []byte) (string, error) {
 	reference, err := indexReference(ref)
 	if err != nil {
 		return "", err
@@ -158,14 +159,19 @@ func (s *Source) PushIndex(ctx context.Context, ref ports.Ref, index, signature 
 	}
 	_, tag, _ := splitReference(reference)
 
-	layers := make([]ocispec.Descriptor, 0, 2)
-	for _, part := range []struct {
+	type part struct {
 		mediaType, title string
 		data             []byte
-	}{
+	}
+	parts := []part{
 		{IndexMediaType, domain.ChannelIndexFile, index},
 		{IndexSignatureMediaType, domain.ChannelIndexSignatureFile, signature},
-	} {
+	}
+	if signatures != nil {
+		parts = append(parts, part{IndexSignaturesMediaType, domain.ChannelIndexSignaturesFile, signatures})
+	}
+	layers := make([]ocispec.Descriptor, 0, len(parts))
+	for _, part := range parts {
 		desc, err := oras.PushBytes(ctx, repo, part.mediaType, part.data)
 		if err != nil {
 			return "", registryError(err, reference)

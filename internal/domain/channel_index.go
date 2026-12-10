@@ -17,10 +17,13 @@ import (
 const ChannelIndexSchema = 1
 
 // ChannelIndexFile and ChannelIndexSignatureFile are the two files the index
-// artifact carries, by the titles its layers have.
+// artifact carries, by the titles its layers have, and
+// ChannelIndexSignaturesFile the post-quantum set it may carry as a third
+// (RFC 0078 §5.2).
 const (
-	ChannelIndexFile          = "index.json"
-	ChannelIndexSignatureFile = "index.json.minisig"
+	ChannelIndexFile           = "index.json"
+	ChannelIndexSignatureFile  = "index.json.minisig"
+	ChannelIndexSignaturesFile = "index.json.sigs"
 )
 
 // ChannelIndexTagSuffix is what a channel's tag takes to name its index.
