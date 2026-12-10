@@ -49,8 +49,23 @@ decision 14).
       gh release upload v<version> SHA256SUMS.sigs
       ```
 
-6. Publish the draft. Publishing deploys the version's documentation.
+6. Publish the draft with the Publish workflow:
 
-A release from 0.25.0 on carries `SHA256SUMS.sigs`. Nothing requires one yet,
-so a release published without it still installs, but it is checked by
-minisign alone.
+   ```sh
+   gh workflow run publish.yaml -f tag=v<version>
+   ```
+
+   It downloads the draft's `SHA256SUMS` and `SHA256SUMS.sigs`, builds
+   `tools/rootkey` from the tag, and runs
+   `rootkey verify -in SHA256SUMS -sigs SHA256SUMS.sigs`. It publishes only
+   when the set carries the root's signature over that `SHA256SUMS`, and
+   refuses a draft with no `SHA256SUMS.sigs`, one signed by another key, or
+   one over other bytes. Then it starts the docs deploy for the version. It
+   holds no key.
+
+   Do not publish from the release page instead: that skips the check.
+
+A release from 0.25.0 on carries `SHA256SUMS.sigs`. Nothing on a machine
+requires one yet, so a release published without it still installs, but it is
+checked by minisign alone; the Publish workflow is what keeps a release from
+going out that way.

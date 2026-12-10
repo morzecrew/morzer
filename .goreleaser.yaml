@@ -138,5 +138,6 @@ release:
   extra_files:
     - glob: install.sh
   # A release an operator installs is a release a human looked at first. The
-  # draft is published by hand after checking the notes.
+  # draft is published after checking the notes, by the Publish workflow,
+  # which refuses it without the post-quantum root's SHA256SUMS.sigs.
   prerelease: auto
