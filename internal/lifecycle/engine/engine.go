@@ -136,7 +136,11 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 		if err != nil {
 			return Result{Record: rec, State: st, Err: err}, err
 		}
-		st.Info("resuming %s from step %d of %d (%s)", op.Type, startAt+1, len(op.Steps), op.Steps[startAt].ID)
+		if startAt == len(op.Steps) {
+			st.Info("closing %s: every step finished before it stopped", op.Type)
+		} else {
+			st.Info("resuming %s from step %d of %d (%s)", op.Type, startAt+1, len(op.Steps), op.Steps[startAt].ID)
+		}
 	}
 
 	e.journal(ctx, rec)
@@ -602,7 +606,12 @@ func (e *Engine) resumePoint(op Operation, opts Options, rec *domain.OperationRe
 	}
 
 	idx, resumable := prior.FirstIncompleteStep()
-	if !resumable {
+	// Every step finished, and the stop came before the operation was
+	// journaled as finished: nothing is left to run, and the resume closes
+	// it (#671). Refusing left a record nothing could close but
+	// `status --clear-intervention`, since a fresh run meets it unfinished.
+	closing := idx == len(prior.Steps)
+	if !resumable && !closing {
 		return 0, domain.Usage("operation %s cannot be resumed safely", prior.ID).
 			WithHint("its journal holds a step in a state this manager cannot " +
 				"continue from; run `morzer doctor` and start a fresh operation")
@@ -632,8 +641,8 @@ func (e *Engine) resumePoint(op Operation, opts Options, rec *domain.OperationRe
 		}
 	}
 	// No idx bounds check: resumable implies idx < len(prior.Steps), and
-	// the length equality above makes that idx < len(op.Steps); a record
-	// with nothing incomplete was already refused as not resumable.
+	// the length equality above makes that idx < len(op.Steps). A closing
+	// record has no step left to ask the question below of.
 
 	// The step being re-run is the safety question: journaled Pending it
 	// never started, but Running, Interrupted or Failed may have applied
@@ -645,14 +654,16 @@ func (e *Engine) resumePoint(op Operation, opts Options, rec *domain.OperationRe
 	//
 	// Restartable answers the same question for a step that is not
 	// idempotent: each side may say either (RFC 0051 decision 5).
-	code, prev := op.Steps[idx], prior.Steps[idx]
-	again := (code.Idempotent || code.Restartable) && (prev.Idempotent || prev.Restartable)
-	if prev.Status != domain.StepPending && !again {
-		return 0, domain.Usage(
-			"cannot resume: step %q was %s when the operation stopped and is not safe to repeat",
-			op.Steps[idx].ID, prev.Status).
-			WithHint("run `morzer doctor`, repair manually, then acknowledge the record " +
-				"with `morzer status --clear-intervention` and start a fresh operation")
+	if !closing {
+		code, prev := op.Steps[idx], prior.Steps[idx]
+		again := (code.Idempotent || code.Restartable) && (prev.Idempotent || prev.Restartable)
+		if prev.Status != domain.StepPending && !again {
+			return 0, domain.Usage(
+				"cannot resume: step %q was %s when the operation stopped and is not safe to repeat",
+				op.Steps[idx].ID, prev.Status).
+				WithHint("run `morzer doctor`, repair manually, then acknowledge the record " +
+					"with `morzer status --clear-intervention` and start a fresh operation")
+		}
 	}
 
 	// Carry the prior run's step outcomes forward so the journal shows one

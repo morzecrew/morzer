@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, so it no longer checks for one. `runtime.cli` and
   `runtime.engine-version` are Compose's checks.
 
+- An operation stopped after its last step finished, but before the operation
+  itself was recorded as finished, can now be closed with `--resume`. The
+  resume runs no step again unless that step is safe to repeat, and records the
+  operation as succeeded. Before, `--resume` refused it as "cannot be resumed
+  safely", a fresh run refused it as unfinished, and only
+  `morzer status --clear-intervention` got past it (#671).
+  
 - Verifying a backup now stops when the operation is cancelled or reaches
   its `--timeout`, rather than hashing the rest of the backup with the
   deployment lock held. This covers `backup verify`, the verification after
