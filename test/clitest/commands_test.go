@@ -332,6 +332,21 @@ func TestSecretRecipientsRefusesAKeyOfTheOtherSuite(t *testing.T) {
 	require.Equal(t, string(before), string(after), "a refused recipient rewrote the secret state")
 }
 
+// TestSecretRecipientsMigrateFindsTheBackupEngine. A migration ends in a
+// backup to the new keys and --finish verifies one, so the command needs the
+// installation's backup engine; without it a machine with a target was
+// refused as having none.
+func TestSecretRecipientsMigrateFindsTheBackupEngine(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	r.Run("backup", "target", "add", "file://"+t.TempDir()).ExitCode(0)
+	_, hybrid, err := agecrypt.GenerateIdentity(agecrypt.SuiteHybrid)
+	require.NoError(t, err)
+
+	r.Run("secret", "recipients", "migrate", "--to", "hybrid", "--recovery", hybrid, "--dry-run").
+		ExitCode(0).
+		NoOutputContains("no backup engine")
+}
+
 func TestReleaseListAndShow(t *testing.T) {
 	r := clitest.NewInstalled(t)
 

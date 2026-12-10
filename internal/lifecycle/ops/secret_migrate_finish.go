@@ -180,7 +180,8 @@ func (d *Deps) planFinish(ctx context.Context, migrator ports.SecretSuiteMigrato
 // any backup at all was taken since.
 func (d *Deps) backupSince(ctx context.Context, since domain.Time) (ref ports.BackupRef, taken bool, err error) {
 	if d.Backup == nil {
-		return ports.BackupRef{}, false, domain.BackupError(domain.ErrUnsupported, "no backup engine is configured")
+		return ports.BackupRef{}, false, domain.BackupError(domain.ErrUnsupported, "no backup engine is configured").
+			WithHint("the engine is built from the installed release; `morzer doctor` says why it does not load")
 	}
 	refs, err := d.Backup.List(ctx)
 	if err != nil {

@@ -481,6 +481,12 @@ func newSecretRecipientsMigrateCommand(app *App) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.Options = app.operationOptions()
+			// A migration ends in a backup and --finish verifies one. A
+			// --finish with nothing left needs no engine, so a release that
+			// will not load refuses it only once one is needed.
+			if err := app.attachBackupEngine(cmd.Context()); err != nil && !opts.Finish {
+				return err
+			}
 			return app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				return ops.SecretMigrate(ctx, app.Deps, opts)
 			})
