@@ -3019,6 +3019,7 @@ The private half exists so a <em>rebuilt</em> machine can read the old state.</p
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--to<span class="w"> </span>hybrid<span class="w"> </span>--recovery<span class="w"> </span>&lt;age1pq1…&gt;<span class="w"> </span>--dry-run
 morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--to<span class="w"> </span>hybrid<span class="w"> </span>--recovery<span class="w"> </span>&lt;age1pq1…&gt;<span class="w"> </span>--recovery-answer<span class="w"> </span>&lt;answer&gt;
 morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--resume
+morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>migrate<span class="w"> </span>--finish
 </code></pre></div>
 <p>Moves an X25519 installation's whole set of recipients to
 <a href="../../explanation/secrets/#one-kind-of-key-per-set">hybrid post-quantum</a> keys in
@@ -3050,7 +3051,8 @@ changes nothing.</p>
 <p>A backup or fleet row that fails after step 4 does not undo the move: the
 summary names a failed backup, and <code>morzer backup</code> takes one. Until a backup to
 the new keys is verified, the newest backup that restores this installation is
-an old one, which only the old recovery key opens.</p>
+an old one, which only the old set's keys open: the old machine key kept as
+<code>.previous</code>, and the old recovery and operator keys.</p>
 <p>A copy of the old state, an old backup or an old export stays readable by the
 old keys; the migration does not re-encrypt them. The summary lists the secrets
 the old keys could read: the generated ones, which <code>secret rotate</code> replaces,
@@ -3059,6 +3061,15 @@ and those set by hand, to change where they are issued.</p>
 hybrid keys, no <code>--recovery</code> key, a key that is not hybrid or is named twice,
 an installation with no installed release or no backup target, and a
 migration that has not finished.</p>
+<p><code>--finish</code> removes the old identity, state and recipient list, the <code>.previous</code>
+files, once the newest backup taken since the migration that carries the
+installation export verifies. A backup whose <code>--component</code> leaves the export
+out holds no secret state to recover, so it does not count. <code>--finish</code> verifies
+that backup itself, and refuses while there is none, naming <code>morzer backup</code>.
+Each file is overwritten before it is removed. It is journaled as its own
+operation, <code>secret-migrate-finish</code>, and running it again when nothing is left
+succeeds and says so. One that stopped, even one killed outright, is finished
+with <code>--finish --resume</code>. <code>doctor</code>'s <code>secrets.migration</code> warns until it has run.</p>
 <p>While it runs, every other write of the secret state waits. One that stops
 after it began to move files leaves a record of what it moved; every write of
 the secret state, and <code>apply</code>, <code>update</code> and the other operations that wait for
@@ -3092,6 +3103,10 @@ stopped run had not begun to move files.</p>
 <tr>
 <td><code>--resume</code></td>
 <td>Finish a migration that stopped, with the keys it started with.</td>
+</tr>
+<tr>
+<td><code>--finish</code></td>
+<td>Remove the old identity and state once a backup taken since the migration verifies. Takes <code>--dry-run</code> and <code>--resume</code>, and none of the other flags.</td>
 </tr>
 <tr>
 <td><code>--dry-run</code></td>
