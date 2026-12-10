@@ -46,6 +46,11 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 		// resumed; what --finish leaves only warns.
 		Fatal: true,
 		Run: func(ctx context.Context) events.CheckResult {
+			// The kept files, then the intent, then the record: the order a
+			// commit reverses, renaming under its intent and recording the
+			// floor before the intent goes. Files with no intent left behind
+			// them are therefore in a record read after both.
+			left, leftErr := migrator.PreviousLeft()
 			pending, err := migrator.MigrationPending()
 			if err != nil {
 				return preflight.Warn("", "cannot read the migration's intent: %s", domain.AsError(err).Message)
@@ -54,9 +59,15 @@ func (d *Deps) checkSecretMigration(inst domain.Installation, migrator ports.Sec
 				return preflight.Fail("finish it with `morzer secret recipients migrate --resume`",
 					"a migration of the secret state did not finish its commit")
 			}
-			left, err := migrator.PreviousLeft()
-			if err != nil {
-				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(err).Message)
+			if leftErr != nil {
+				return preflight.Warn("", "cannot read what the migration kept: %s", domain.AsError(leftErr).Message)
+			}
+			// doctor read the installation before its checks, which a
+			// migration may have committed since.
+			if (inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil) && len(left) > 0 {
+				if fresh, err := d.State.LoadInstallation(ctx); err == nil {
+					inst = fresh
+				}
 			}
 			if inst.Crypto.SecretsMode() != domain.CryptoHybrid || inst.Crypto.Secrets == nil {
 				if len(left) == 0 {
