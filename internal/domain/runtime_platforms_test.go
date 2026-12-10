@@ -103,6 +103,24 @@ func TestARuntimesFilesAreJudgedWhereItRuns(t *testing.T) {
 	assert.Contains(t, err.Error(), "runtimes.compose.files[0].platforms: lists darwin, which runtimes.compose.runs_on does not")
 }
 
+// A profile narrowed partly outside its runtime's runs_on keeps its files
+// within the runs_on as well as within the profile's platforms.
+func TestAProfilesFilesStayWhereItsRuntimeRuns(t *testing.T) {
+	both := []Platform{PlatformLinux, PlatformDarwin}
+	withProfileFile := func(platforms []Platform) error {
+		m := manifestRunningOn(both, []Platform{PlatformLinux})
+		decl := m.Runtimes[LegacyRuntimeName]
+		decl.Profiles = map[string][]RuntimeFile{"vpn": {{File: "vpn.yaml", Platforms: platforms}}}
+		decl.Platforms = map[string][]Platform{"vpn": both}
+		m.Runtimes[LegacyRuntimeName] = decl
+		return m.Validate()
+	}
+	require.NoError(t, withProfileFile([]Platform{PlatformLinux}))
+	err := withProfileFile([]Platform{PlatformDarwin})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "runtimes.compose.profiles.vpn[0].platforms: lists darwin, which runtimes.compose.runs_on does not")
+}
+
 // Decision 6: an installation's runtime narrowed away from its platform is
 // refused, naming runs_on and that the runtime never moves; a runtime the
 // release does not narrow, or narrows to this platform, is not.
