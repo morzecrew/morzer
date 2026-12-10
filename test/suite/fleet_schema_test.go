@@ -104,14 +104,16 @@ func (a *authorityRig) doctorCheck(t *testing.T) checkResult {
 }
 
 // An authority on the newest schema states it, which is what production does:
-// Deps.FleetSchema is zero there.
+// Deps.FleetSchema is zero there. It reads a schema a release before its
+// machines write it (RFC 0076 decision 2), so the row stays at the one they
+// write.
 func TestAnAuthorityStatesTheSchemaItReads(t *testing.T) {
 	a := newAuthorityRig(t)
 	report, err := a.publishSerial(t, 100, "parameters:\n  log_level: debug\n")
 	require.NoError(t, err)
-	assert.Equal(t, domain.FleetSchemaVersion, report.FleetSchema)
+	assert.Equal(t, domain.FleetReadSchema, report.FleetSchema)
 	assert.Equal(t, domain.SyncOK, a.syncOK(t).Result)
-	assert.Equal(t, domain.FleetSchemaVersion, a.state(t).Applied.FleetSchema)
+	assert.Equal(t, domain.FleetReadSchema, a.state(t).Applied.FleetSchema)
 	assert.Equal(t, domain.FleetSchemaVersion, a.fleetRowStatus(t).Row.Schema)
 }
 

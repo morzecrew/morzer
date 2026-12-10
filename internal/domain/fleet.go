@@ -51,6 +51,14 @@ const (
 	// an authority that reads no newer (#551).
 	FleetSchemaVersion = 8
 
+	// FleetReadSchema is the newest fleet row schema this manager reads,
+	// and states in the documents it publishes (#551). It runs a release
+	// ahead of FleetSchemaVersion when a schema's writer waits for its
+	// reader to ship first (RFC 0076 decision 2): 9 adds `signing_keys`,
+	// which a machine fills once it signs with a post-quantum key too
+	// (RFC 0078 §5.4), a release after this one reads it.
+	FleetReadSchema = 9
+
 	// FleetPrefix is the key namespace rows live under on a target.
 	//
 	// Beside `attestations` and beside the backups, and invisible to both:
@@ -120,6 +128,11 @@ type FleetRow struct {
 	//
 	// Never the trust anchor. See FleetBound.
 	SigningKey string `json:"signing_key,omitempty"`
+
+	// SigningKeys is the public half of each key the machine signs with,
+	// one per suite, typed, beside SigningKey's minisign line, which a
+	// schema 8 reader shows. Display only, like SigningKey. Schema 9.
+	SigningKeys []string `json:"signing_keys,omitempty"`
 
 	// AgeRecipient is this machine's age public key, which an authority
 	// encrypts its desired-state documents to (RFC 0057 §5.4). Schema 2.
@@ -889,7 +902,7 @@ func ValidateInstallationID(id string) error {
 // future installation. Reading the fields this manager happens to recognise out
 // of a document it does not understand would produce a row that looks complete
 // and is not.
-func (r FleetRow) Validate() error { return r.ValidateUpTo(FleetSchemaVersion) }
+func (r FleetRow) Validate() error { return r.ValidateUpTo(FleetReadSchema) }
 
 // ValidateUpTo is Validate for a reader whose newest schema is newest.
 func (r FleetRow) ValidateUpTo(newest int) error {
@@ -957,6 +970,7 @@ func (r FleetRow) Bounded() FleetRow {
 	r.Staged = boundedText(r.Staged)
 	r.ManagerVersion = boundedText(r.ManagerVersion)
 	r.SigningKey = boundedText(r.SigningKey)
+	r.SigningKeys = boundedSigningKeys(r.SigningKeys)
 	r.AgeRecipient = boundedTextN(r.AgeRecipient, MaxAgeRecipient)
 	r.FactsDigest = boundedText(r.FactsDigest)
 	r.FactsProblem = boundedText(r.FactsProblem)
@@ -981,6 +995,25 @@ func (r FleetRow) Bounded() FleetRow {
 	r.Health.Running = copyCount(r.Health.Running)
 	r.Drift.Targets = copyCount(r.Drift.Targets)
 	return r
+}
+
+// boundedSigningKeys keeps each key that parses, the first of its suite, in
+// its canonical text, which bounds it at its suite's exact length (RFC 0078
+// §5.4). A key that does not parse is dropped: the field is display only, and
+// showing what a row's writer chose to put there unparsed would be showing
+// remote text for no reason.
+func boundedSigningKeys(keys []string) []string {
+	var out []string
+	seen := map[SignatureSuite]bool{}
+	for _, line := range keys {
+		key, err := ParsePublicKey(line)
+		if err != nil || seen[key.Suite] {
+			continue
+		}
+		seen[key.Suite] = true
+		out = append(out, key.String())
+	}
+	return out
 }
 
 // Age is how long ago this row was published, as of now.

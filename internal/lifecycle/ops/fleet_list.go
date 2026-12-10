@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -696,6 +697,17 @@ func (d *Deps) fleetRowAt(
 		}
 	}
 	status.Signatures = domain.SiblingCoverage(domain.PurposeFleet, status.Signature.coverage(), setPresent)
+
+	// The set is judged where the roster's minisign key authenticated the
+	// row, against the entry's keys and never the row's (RFC 0078
+	// decision 24). Elsewhere nothing could anchor it, and it is noted.
+	if status.Signature == FleetVerified {
+		coverage, refused, why := d.judgeSetBeside(ctx, target, key, body, entry, setPresent)
+		status.Signatures = coverage
+		if refused != "" {
+			status.Signature, status.Problem = refused, why
+		}
+	}
 	if status.Problem != "" {
 		return status
 	}
@@ -773,7 +785,7 @@ func (d *Deps) fleetVerdict(
 	expected, signed bool,
 	body []byte,
 ) (FleetSignature, string) {
-	anchor := strings.TrimSpace(entry.PublicKey)
+	anchor := entry.MinisignKey()
 	if d.Checker == nil || !expected || anchor == "" {
 		// Nothing to check against. The reason is in the report's
 		// limitations rather than on the row: it is a property of what
@@ -806,6 +818,68 @@ func (d *Deps) fleetVerdict(
 	}
 
 	return FleetUnverifiable, "no key the roster names produced these bytes"
+}
+
+// judgeSetBeside judges the post-quantum set beside the row at key, whose
+// minisign signature the roster entry's key verified: fetched when the listing
+// named it, then judged by judgeRosterSet.
+func (d *Deps) judgeSetBeside(
+	ctx context.Context, target ports.TargetRef, key string, body []byte, entry domain.FleetRosterEntry,
+	setPresent bool,
+) (coverage []domain.SuiteCoverage, refused FleetSignature, why string) {
+	var raw []byte
+	if setPresent {
+		var err error
+		if raw, err = d.Objects.GetObject(ctx, target, key+ports.SignaturesExt); err != nil {
+			return []domain.SuiteCoverage{{Suite: domain.SuiteMinisign, Result: domain.CoverageVerified}},
+				FleetUnverifiable, domain.BoundedText(
+					"the post-quantum signatures beside it could not be read: " + domain.AsError(err).Message)
+		}
+	}
+	return d.judgeRosterSet(path.Base(key)+ports.SignaturesExt, domain.PurposeFleet, body, raw, setPresent, entry)
+}
+
+// judgeRosterSet judges a post-quantum set, raw, over body, whose minisign
+// signature the roster entry's key verified, against the entry's other keys
+// and never the object's own (RFC 0078 decisions 24 and 28). The coverage is
+// minisign verified, then the set's suites. A set that is malformed, or that
+// carries signatures of a suite the entry names a key of and none that
+// verifies against one, refuses the object as unverifiable. A suite the entry
+// names a key of and the set carries no signature of refuses it as missing a
+// signature: the entry says the machine signs with that key (§5.4).
+func (d *Deps) judgeRosterSet(
+	name string, purpose domain.SignaturePurpose, body, raw []byte, present bool, entry domain.FleetRosterEntry,
+) (coverage []domain.SuiteCoverage, refused FleetSignature, why string) {
+	coverage = []domain.SuiteCoverage{{Suite: domain.SuiteMinisign, Result: domain.CoverageVerified}}
+	trusted := entry.PostQuantumKeys()
+
+	var entries []domain.SignatureEntry
+	if present {
+		var err error
+		if entries, err = domain.ParseSignatureFile(name, raw, purpose); err != nil {
+			return coverage, FleetUnverifiable, domain.BoundedText(domain.AsError(err).Message)
+		}
+	}
+
+	var results []domain.KeyResult
+	if checker, ok := d.Checker.(ports.SetChecker); ok {
+		results = checker.CheckSet(body, purpose, entries, trusted)
+	}
+	judged, err := domain.JudgeSignatureSet(name, purpose, entries, trusted, results, false)
+	if err != nil {
+		return coverage, FleetUnverifiable, domain.BoundedText(domain.AsError(err).Message)
+	}
+	coverage = append(coverage, judged...)
+	for _, k := range trusted {
+		for _, c := range judged {
+			if c.Suite == k.Suite && c.Result != domain.CoverageVerified {
+				return coverage, FleetMissingSignature, fmt.Sprintf(
+					"the roster names a %s key for this installation, and there is no %s signature by it",
+					k.Suite, k.Suite)
+			}
+		}
+	}
+	return coverage, "", ""
 }
 
 // embeddedSigningKey reads the public key a row claims for itself.

@@ -191,7 +191,9 @@ func TestAttestVerifyReadsAStatementNoFurtherThanTheBound(t *testing.T) {
 
 // A row's set is accounted for by its row, as its .minisig is; one with no
 // row beside it is a finding; and the set beside a machine's facts is the
-// facts', not a row.
+// facts', not a row. The set beside the row is well formed and by a key the
+// schema 1 roster cannot name, so it is unverified: from P3 a malformed one
+// beside a row the roster checked is refused (fleet_pq_test.go).
 func TestFleetListReportsASignatureSetBesideARow(t *testing.T) {
 	ctx := context.Background()
 	h := fleetHarness(t)
@@ -215,7 +217,9 @@ func TestFleetListReportsASignatureSetBesideARow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, coverageWith(domain.CoverageAbsent), coverageOf(rowAt(t, report, inst.ID).Signatures))
 
-	plant(rowKey + ports.SignaturesExt)
+	sk, _ := pqKeypair(t, 1)
+	_, body := publishedRow(t, offsite, inst)
+	plantAt(t, offsite, rowKey+ports.SignaturesExt, pqSet(t, sk, body, domain.PurposeFleet))
 	plant(factsKey + ports.SignaturesExt)
 	plant(orphanKey + ports.SignaturesExt)
 	report, err = ops.FleetList(ctx, h.Deps, ops.FleetListOptions{Roster: rosterFor(inst)})
