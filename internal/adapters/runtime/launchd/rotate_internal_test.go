@@ -100,3 +100,27 @@ func TestRotateLogsKeepsFiveGenerations(t *testing.T) {
 func writeLogPath(h *host, service string) string {
 	return h.paths.VarDir + "/logs/" + Label("demo", service) + ".log"
 }
+
+// A copy that fails moves no generation: the oldest is dropped only once the
+// new copy is there to take a place (#661).
+func TestRotateLogsThatCannotCopyKeepsEveryGeneration(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	path := writeLog(t, h, "app", "")
+	for i := range logKeep {
+		require.NoError(t, os.WriteFile(fmt.Sprintf("%s.%d", path, i), fmt.Appendf(nil, "old-%d\n", i), 0o600))
+	}
+	pastBound(t, path, "live\n")
+	require.NoError(t, os.Mkdir(path+".0.tmp", 0o700), "a directory where the copy goes makes it fail")
+
+	_, err := h.r.RotateLogs(ctx, h.cfg)
+	require.Error(t, err)
+	for i := range logKeep {
+		data, err := os.ReadFile(fmt.Sprintf("%s.%d", path, i)) //nolint:gosec // the test's own file
+		require.NoError(t, err, "generation %d is gone", i)
+		assert.Equal(t, fmt.Sprintf("old-%d\n", i), string(data), "generation %d moved", i)
+	}
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, int64(logBound+1), info.Size(), "the live log was truncated with no copy of it")
+}

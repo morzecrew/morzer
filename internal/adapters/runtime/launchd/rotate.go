@@ -74,13 +74,19 @@ func rotate(root *os.Root, name string) (bool, error) {
 	if !info.Mode().IsRegular() || info.Size() <= logBound {
 		return false, nil
 	}
+	// The copy first: one that fails has moved no generation, and the
+	// oldest is dropped only once the new copy is there to take a place.
+	tmp := generation(name, 0) + ".tmp"
+	if err := copyTo(root, name, tmp); err != nil {
+		return false, err
+	}
 	for i := logKeep - 1; i > 0; i-- {
 		err := root.Rename(generation(name, i-1), generation(name, i))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return false, err
 		}
 	}
-	if err := copyAside(root, name, generation(name, 0)); err != nil {
+	if err := root.Rename(tmp, generation(name, 0)); err != nil {
 		return false, err
 	}
 	live, err := root.OpenFile(name, os.O_WRONLY, 0)
@@ -91,15 +97,14 @@ func rotate(root *os.Root, name string) (bool, error) {
 	return true, live.Truncate(0)
 }
 
-// copyAside copies name to to, root's at 0600, through a temporary file so a
-// crash leaves no half generation under to's name.
-func copyAside(root *os.Root, name, to string) (err error) {
+// copyTo copies name to tmp, root's at 0600, synced; a failed copy leaves no
+// tmp behind.
+func copyTo(root *os.Root, name, tmp string) (err error) {
 	src, err := root.Open(name)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = src.Close() }()
-	tmp := to + ".tmp"
 	dst, err := root.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -115,10 +120,7 @@ func copyAside(root *os.Root, name, to string) (err error) {
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil {
-		return err
-	}
-	return root.Rename(tmp, to)
+	return err
 }
 
 func generation(name string, i int) string { return fmt.Sprintf("%s.%d", name, i) }
