@@ -1588,6 +1588,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Sign it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#with-a-post-quantum-key-too" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        With a post-quantum key too
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2568,6 +2585,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Sign it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#with-a-post-quantum-key-too" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        With a post-quantum key too
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2794,7 +2828,7 @@
 <h1 id="signing-and-publishing">Signing and publishing<a class="headerlink" href="#signing-and-publishing" title="Permanent link">&para;</a></h1>
 <p>A bundle is a directory. Publishing it means summing it, signing it, packing it,
 and putting it somewhere your users can reach.</p>
-<p>Three commands, in this order, and the middle one is not morzer's:</p>
+<p>Three commands, in this order:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>build<span class="w">   </span>./my-product
 minisign<span class="w"> </span>-Sm<span class="w"> </span>./my-product/SHA256SUMS
 morzer<span class="w"> </span>release<span class="w"> </span>archive<span class="w"> </span>./my-product
@@ -2804,8 +2838,9 @@ pack ./my-product</code> comes first — it copies them out of your registry int
 bundle, and <code>build</code> then sums the result.</p>
 <p>The order is forced rather than chosen. The signature is a file <em>inside</em> the
 bundle — a sibling would not survive being packed and unpacked — so it has to
-exist before the bundle is packed. And morzer does not sign, so the step in the
-middle is yours.</p>
+exist before the bundle is packed. The middle step is minisign's, or <code>morzer
+release sign</code>'s when you <a href="#with-a-post-quantum-key-too">sign with a post-quantum key
+too</a>.</p>
 <h2 id="build-it">Build it<a class="headerlink" href="#build-it" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>build<span class="w"> </span>./my-product
 </code></pre></div>
@@ -2833,6 +2868,35 @@ signature only this program can verify.</p>
 </code></pre></div>
 <p>Inside rather than beside, so the signature survives being packed into an
 archive and unpacked again on the other machine.</p>
+<h3 id="with-a-post-quantum-key-too">With a post-quantum key too<a class="headerlink" href="#with-a-post-quantum-key-too" title="Permanent link">&para;</a></h3>
+<p>A minisign signature is Ed25519, which a large enough quantum computer could
+forge. A bundle can carry ML-DSA signatures beside it, which a manager from
+0.24 checks against the ML-DSA keys its operator trusts. <code>release sign</code> makes
+them, after <code>release build</code> and before <code>release archive</code>:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>key<span class="w"> </span>generate<span class="w"> </span>./release.mldsa65.key<span class="w">   </span><span class="c1"># once; prints the public key</span>
+morzer<span class="w"> </span>release<span class="w"> </span>build<span class="w">   </span>./my-product
+morzer<span class="w"> </span>release<span class="w"> </span>sign<span class="w">    </span>./my-product<span class="w"> </span>--key<span class="w"> </span>./release.mldsa65.key<span class="w"> </span>--key<span class="w"> </span>./morzer-bundles.key
+morzer<span class="w"> </span>release<span class="w"> </span>archive<span class="w"> </span>./my-product
+</code></pre></div>
+<p><code>release key generate</code> writes a new ML-DSA-65 key, readable only by you, and
+prints its public half as one line beginning <code>mldsa65:</code>. Publish that line
+beside your minisign key; your users trust it with <code>release trust add</code>, as they
+trust the minisign one.</p>
+<p><code>release sign</code> writes <code>PQSUMS</code>, a second checksum list, and <code>PQSUMS.sigs</code>, the
+ML-DSA signatures over it, then writes <code>SHA256SUMS</code> again so it lists both, and
+signs that with minisign when you give it the minisign key. A manager before
+0.24 checksums the two new files like any other and checks the minisign
+signature as it always has. <code>--key</code> is given once per key, and the command
+tells the kinds apart by each file's first line. The minisign key must have no
+password; if yours has one, leave it out, and sign <code>SHA256SUMS</code> by hand
+afterwards with <code>minisign -Sm</code>. A bundle already carrying a
+<code>SHA256SUMS.minisig</code> is refused without the minisign key, since the new list
+would leave that signature over the old one.</p>
+<p>It signs only a bundle whose <code>SHA256SUMS</code> still matches its files, so run it on
+the tree <code>release build</code> just built. It verifies what it wrote against the
+keys' public halves, and a bundle that fails is put back as it was. A
+<code>release build</code> after it refuses the signed bundle until you pass <code>--force</code>,
+which removes <code>PQSUMS</code> and both signatures, as it does for minisign's.</p>
 <p>The list has to be complete. A bundle that ships a <code>SHA256SUMS</code> naming only some
 of its files is refused, naming the ones it left out — an unlisted file is a
 file the signature does not cover, and the file an attacker adds is a file
@@ -2879,10 +2943,10 @@ install.</p>
 <h3 id="the-key">The key<a class="headerlink" href="#the-key" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>minisign<span class="w"> </span>-G<span class="w"> </span>-p<span class="w"> </span>morzer-bundles.pub<span class="w"> </span>-s<span class="w"> </span>morzer-bundles.key
 </code></pre></div>
-<p>The private half belongs in your release pipeline and nowhere else. There is no
-<code>morzer sign</code> command on purpose: building signing into the manager would invite
-the signing key onto a deployment host, which is the one machine it should never
-be on.</p>
+<p>The private half belongs in your release pipeline and nowhere else.
+<code>release sign</code> and <code>release index</code> sign with it on the machine they run on, so
+run them there and never on a deployment host, which is the one machine the key
+should never be on.</p>
 <p>Ship the public half in the bundle as <code>minisign.pub</code>, the file <code>minisign -G</code>
 wrote, and copy it in before <code>release build</code>, so <code>SHA256SUMS</code> lists it and the
 signature covers it:</p>
@@ -3054,6 +3118,12 @@ key is the one your bundles are signed with, since a machine checks the index
 against the keys it already pins for your releases. It has to have no password,
 because a scheduled job has nobody to type one. If you keep a password on it,
 sign by hand, as shown below.</p>
+<p>Give <code>--key</code> again with your ML-DSA key, and the index carries
+<code>index.json.sigs</code> too, which a machine from 0.24 checks against the ML-DSA keys
+it trusts for your releases:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>index<span class="w"> </span>oci://registry.example/demo/bundle:stable<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--key<span class="w"> </span>./release.key<span class="w"> </span>--key<span class="w"> </span>./release.mldsa65.key
+</code></pre></div>
 <p>The expiry is a trade. A short one notices a freeze sooner, and costs a job that
 must not miss. A re-sign that does not happen makes every machine following the
 channel warn, and refuse to install unattended under <code>auto_apply</code>, until you
