@@ -2861,11 +2861,15 @@ declares both runtimes, and narrows Compose to Linux with <code>runs_on</code>:<
 <span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">compose/compose.yaml</span><span class="p p-Indicator">]</span>
 <span class="w">  </span><span class="nt">launchd</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">launchd/services.yaml</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">backup</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
 </code></pre></div>
 <p><code>init</code> counts the runtimes that run on the machine's platform. On Linux that
 is Compose, since launchd runs on a Mac alone; on a Mac it is launchd, since
 <code>runs_on</code> keeps Compose on Linux. Each takes its one with no <code>--runtime</code>, and
-the templates, tasks and parameters are written once. The count never asks
+the templates, tasks and parameters are written once. The Compose installation
+keeps and backs up its volumes. The launchd one keeps no data, so it runs none
+of the release's data operations and is held to no schema bounds. The count never asks
 what the machine can drive, so root and a user are given the same answer:
 <a href="../../reference/manifest/#choosing-between-runtimes">Choosing between runtimes</a>
 has the rules.</p>

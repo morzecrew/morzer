@@ -2356,6 +2356,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#data-per-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data per runtime
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3371,6 +3382,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#data-per-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data per runtime
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3913,6 +3935,12 @@ declaring several carries a set of files for each.</p>
 <td>The platforms this runtime runs on for this release. Absent, it runs wherever its runtime and the release do. See <a href="#choosing-between-runtimes">Choosing between runtimes</a>.</td>
 </tr>
 <tr>
+<td><code>backup</code></td>
+<td>map</td>
+<td style="text-align: center;"></td>
+<td><code>data: none</code> says this runtime's installations keep no data. See <a href="#data-per-runtime">Data per runtime</a>.</td>
+</tr>
+<tr>
 <td><code>options</code></td>
 <td>map</td>
 <td style="text-align: center;"></td>
@@ -4033,11 +4061,14 @@ and a Mac, <code>quadlet</code> on Linux, <code>launchd</code> on a Mac), of tho
 <span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">compose/compose.yaml</span><span class="p p-Indicator">]</span>
 <span class="w">  </span><span class="nt">launchd</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">launchd/services.yaml</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">backup</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
 <span class="nt">compatibility</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.25.0"</span>
 </code></pre></div>
 <p>This release installs as Compose services on Linux and as launchd services on
-a Mac, with no <code>--runtime</code> on either. Without <code>runs_on</code>, Compose would run on
+a Mac, with no <code>--runtime</code> on either. Compose keeps its volumes, and launchd,
+which holds none, keeps no data (<a href="#data-per-runtime">Data per runtime</a>). Without <code>runs_on</code>, Compose would run on
 both, and a Mac would ask which of the two to use.</p>
 <p>The count is by platform alone, never by what the machine can drive at that
 moment. Root on Linux drives no <code>quadlet</code>, so a release declaring <code>compose</code>
@@ -5409,6 +5440,44 @@ mount is never captured, with the key or without it, so declare <code>none</code
 a product that keeps nothing on one either.</p>
 <p>A manifest that declares it needs <code>compatibility.min_manager_version</code> of at
 least 0.20.0. An older manager refuses the key as unknown.</p>
+<h3 id="data-per-runtime">Data per runtime<a class="headerlink" href="#data-per-runtime" title="Permanent link">&para;</a></h3>
+<p>A runtime can say that its installations keep no data while the release's
+other runtimes keep theirs:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtimes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">compose</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">compose/compose.yaml</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">launchd</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">launchd/services.yaml</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">backup</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
+<span class="nt">backup</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">cache</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">consistency</span><span class="p">:</span><span class="w"> </span><span class="nv">hot</span><span class="p p-Indicator">}</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.25.0"</span>
+</code></pre></div>
+<p>An installation keeps no data when the release declares <code>backup.data: none</code>
+or its runtime does. The release-wide keys the section above refuses beside
+<code>backup.data: none</code> stay allowed beside a runtime's. They serve the other
+runtimes, and do not apply to one that keeps no data. Its installations:</p>
+<ul>
+<li>run no <code>backup</code>, <code>restore</code> or <code>migrate</code> operation, as if the release
+  declared none, so <strong>a <code>backup</code> operation written for Compose is not run on
+  launchd</strong>;</li>
+<li>read no <code>backup.volumes</code>, and report no <code>backup.off_machine</code> expectation in
+  <code>doctor</code> or the fleet row;</li>
+<li>see <code>compatibility.database</code> as <code>none</code> and no <code>database_schema_*</code> bounds,
+  so no schema gate of <code>update</code>, <code>rollback</code> or an unattended update holds
+  them.</li>
+</ul>
+<p><code>release verify</code> refuses a named volume only in the files of a runtime that
+keeps no data. It still requires <code>none</code>, for the release or the runtime, of a
+runtime that can hold no volume, such as <code>launchd</code>. <code>release show</code> notes
+each runtime that keeps no data.</p>
+<p>The value is <code>none</code>, and a runtime's <code>backup</code> says nothing else. It is
+refused beside the release's <code>backup.data: none</code>, which says it for every
+runtime, and on every runtime the release declares, which is the release's
+key. It needs <code>compatibility.min_manager_version</code> of at least <code>0.25.0</code>.</p>
 <h2 id="managed">managed<a class="headerlink" href="#managed" title="Permanent link">&para;</a></h2>
 <p>What a desired-state document an authority publishes may change on an
 installation that follows it. Absent, nothing is: a release opts in name by
