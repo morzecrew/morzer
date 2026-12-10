@@ -103,7 +103,9 @@ func dscl(ctx context.Context, runner exec.Runner, args ...string) (string, erro
 		Timeout:       10 * time.Second,
 		CaptureOutput: true,
 	})
-	return res.Stdout + res.Stderr, err
+	// Apart: dscl -read prints a record's keys on stdout and "No such key"
+	// for each it lacks on stderr, and its stdout may end with no newline.
+	return res.Stdout + "\n" + res.Stderr, err
 }
 
 // nameFor finds the name whose id is id in `dscl . -list <path> <key>`, which

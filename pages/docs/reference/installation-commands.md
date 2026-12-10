@@ -349,6 +349,7 @@ that should match, and reviewing what changed after somebody ran `config set`.
 | `signing` | Machine identity. The public half is derived from the key file, and a rebuilt machine is honestly a different signer. |
 | `attestation_salt` | Minted, not chosen — and publishing it in a file meant for a git repository would make the digest it salts brute-forceable again. |
 | `stopped` | An operation's record, not a choice: `morzer stop` writes it and `morzer start` clears it, and a document applied on another machine must not stop that one. |
+| `crypto` | A floor this machine's own keys meet, raised by an operation on them such as [`secret recipients migrate`](secret-commands.md#secret-recipients-migrate). A document applied on another machine would name a floor that machine's keys do not meet. |
 | `sync` | Trust set locally and root-only, and a record of the documents the machine applied. A committed file must not hand a machine to an authority. |
 | `pending` | What an authority's document gave a release this machine staged, not an operator's choice: another machine never staged that release. |
 

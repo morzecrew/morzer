@@ -28,13 +28,45 @@ import (
 // files while the fake needs nothing: the suite must not assume either.
 type RuntimeFactory func(t *testing.T) (ports.Runtime, ports.RuntimeConfig)
 
-// RunRuntimeSuite runs every Runtime contract test.
+// Part is a part of the runtime battery a runtime can lack by design.
+type Part string
+
+const (
+	// PartOneShotImages is reporting a one-shot's image (ServiceImager).
+	PartOneShotImages Part = "a one-shot's image"
+	// PartVolumes is the volume capabilities.
+	PartVolumes Part = "volumes"
+	// PartLogInstants is an instant on every framed log line. Declining it
+	// still checks the framing, without asking for instants.
+	PartLogInstants Part = "log instants"
+)
+
+// Declined is a part a runtime lacks by design, and the decision that rules
+// it out. The battery reports it as a skip giving that reason, so a declined
+// part reads as a decision rather than as a test nobody ran, and a lane
+// cannot lose a part by leaving an interface out (RFC 0074, the launchd lane).
+type Declined struct {
+	Part   Part
+	Reason string
+}
+
+// declines reports whether parts declines part, and why.
+func declines(parts []Declined, part Part) (string, bool) {
+	for _, d := range parts {
+		if d.Part == part {
+			return d.Reason, true
+		}
+	}
+	return "", false
+}
+
+// RunRuntimeSuite runs every Runtime contract test, less the parts declined.
 //
 // These are the behaviours the lifecycle layer depends on. The ones that
 // matter most are idempotence and the volume-removal refusal: `apply` calls Up
 // on every boot, and a compensation that silently destroyed data would be
 // worse than the failure it was undoing.
-func RunRuntimeSuite(t *testing.T, newRuntime RuntimeFactory) {
+func RunRuntimeSuite(t *testing.T, newRuntime RuntimeFactory, declined ...Declined) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -144,6 +176,9 @@ func RunRuntimeSuite(t *testing.T, newRuntime RuntimeFactory) {
 	})
 
 	t.Run("a one-shot's image is reported only when it is named", func(t *testing.T) {
+		if why, ok := declines(declined, PartOneShotImages); ok {
+			t.Skipf("%s, declined: %s", PartOneShotImages, why)
+		}
 		rt, cfg := newRuntime(t)
 		imager, ok := rt.(ports.ServiceImager)
 		require.True(t, ok, "this runtime cannot report its services' images")
@@ -204,8 +239,8 @@ func RunRuntimeSuite(t *testing.T, newRuntime RuntimeFactory) {
 	})
 
 	runQuiesceSuite(t, newRuntime)
-	runVolumeSuite(t, newRuntime)
-	runInspectionSuite(t, newRuntime)
+	runVolumeSuite(t, newRuntime, declined)
+	runInspectionSuite(t, newRuntime, declined)
 	RunOptionSuite(t, newRuntime)
 }
 
@@ -317,7 +352,7 @@ func RunStartKeepsValuesSuite(t *testing.T, newRuntime RuntimeFactory) {
 // the fake would notice, because the fake would be emitting whatever shape the
 // parser expects. And `docker stats` accepts flags that a scripted runner will
 // agree to whatever they are.
-func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory) {
+func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory, declined []Declined) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -325,7 +360,11 @@ func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory) {
 		rt, cfg := newRuntime(t)
 		require.NoError(t, rt.Up(ctx, cfg, ports.UpOptions{Wait: true, WaitTimeout: 2 * time.Minute}))
 
-		reader, err := rt.Logs(ctx, cfg, ports.LogOptions{Tail: 100, Timestamps: true})
+		why, noInstants := declines(declined, PartLogInstants)
+		if noInstants {
+			t.Logf("%s, declined: %s; the framing is checked without them", PartLogInstants, why)
+		}
+		reader, err := rt.Logs(ctx, cfg, ports.LogOptions{Tail: 100, Timestamps: !noInstants})
 		require.NoError(t, err)
 		defer func() { _ = reader.Close() }()
 
@@ -347,6 +386,9 @@ func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory) {
 
 			assert.NotEmpty(t, strings.TrimSpace(prefix),
 				"a framed line named no container, so nothing can attribute it")
+			if noInstants {
+				continue
+			}
 
 			// The instant, because it was asked for. Without it a
 			// `--json` record's `ts` would have to be the moment the
@@ -465,10 +507,15 @@ func anyOccupies(states []ports.ServiceState) bool {
 // Required rather than skipped when absent: every Runtime in this repository
 // implements them, and a suite that quietly skips is how a contract stops being
 // checked -- the failure RFC 0005 records for the secret store. A runtime that
-// genuinely cannot read volumes should have to edit this line on purpose.
-func runVolumeSuite(t *testing.T, newRuntime RuntimeFactory) {
+// genuinely cannot read volumes should have to edit this line on purpose: its
+// lane declines PartVolumes, naming the decision, and the skip says so.
+func runVolumeSuite(t *testing.T, newRuntime RuntimeFactory, declined []Declined) {
 	t.Helper()
 	ctx := context.Background()
+	if why, ok := declines(declined, PartVolumes); ok {
+		t.Run("volumes", func(t *testing.T) { t.Skipf("%s, declined: %s", PartVolumes, why) })
+		return
+	}
 
 	t.Run("the project's volumes are reported sorted", func(t *testing.T) {
 		rt, cfg := newRuntime(t)

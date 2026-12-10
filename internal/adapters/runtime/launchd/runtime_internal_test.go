@@ -257,6 +257,20 @@ func TestNamedServicesKeepTheirOrder(t *testing.T) {
 		h.f.took())
 }
 
+// A service the release defines and launchd does not hold, as it never holds
+// a one-shot, has nothing to restart and is passed over, as the runtime
+// contract has it; a name the release does not define is refused (#660).
+func TestRestartPassesOverADefinedServiceNotInstalled(t *testing.T) {
+	h := newHost(t)
+	require.NoError(t, h.r.Restart(ctx, h.cfg, []string{"app"}))
+	assert.Empty(t, h.f.took())
+	require.ErrorContains(t, h.r.Restart(ctx, h.cfg, []string{"nope"}), `no launchd service "nope"`)
+
+	h.up(t)
+	require.NoError(t, h.r.Restart(ctx, h.cfg, []string{"app"}))
+	assert.Equal(t, []string{"kickstart -k system/dev.morzer.demo.app"}, h.f.took())
+}
+
 // A plist edited on disk is put back by the next Up, as doctor's remedy for
 // definition drift says, and one left as written is not written again.
 func TestUpPutsBackAnEditedPlist(t *testing.T) {

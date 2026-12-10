@@ -713,6 +713,10 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 				// rotation killed after it recorded the new key leaves
 				// state naming a key that was never moved into place.
 				remedy = "finish it with `morzer installation rotate-signing-key --resume`"
+			case domain.OpTypeSecretMigrate:
+				// Resumed for the same reason: past its commit, the
+				// intent record names files only a resume moves.
+				remedy = "finish it with `morzer secret recipients migrate --resume`"
 			}
 			return Fail(remedy,
 				"operation %s (%s) did not finish", rec.ID, rec.Type)

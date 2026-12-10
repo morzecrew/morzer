@@ -64,6 +64,11 @@ const (
 	// though it changes none of them, because when the program that runs
 	// an installation changed is what an incident review asks first.
 	OpTypeManagerUpdate OperationType = "manager-update"
+
+	// OpTypeSecretMigrate moves the secret state to hybrid post-quantum age
+	// keys (RFC 0077 §5.5). Its own type, because it raises a floor nothing
+	// routine lowers, and the journal is where an auditor reads when.
+	OpTypeSecretMigrate OperationType = "secret-migrate"
 )
 
 // OperationStatus is the lifecycle of one operation.

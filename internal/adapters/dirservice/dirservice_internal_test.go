@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -75,4 +76,30 @@ func TestWritersCountsNestedGroupsAndTheOwner(t *testing.T) {
 	writers, err = Writers(context.Background(), listings(""), dir)
 	require.NoError(t, err)
 	assert.Equal(t, owner, writers, "an owner other than root was not counted")
+}
+
+// dscl prints the keys a record has on stdout, with no newline after the last,
+// and "No such key" for each it lacks on stderr, as for a stock Mac's daemon
+// group, which nests none: the two are read apart, so root stays root and
+// /var/run, which daemon can write, has no other writer.
+func TestWritersReadDsclsStdoutAndStderrApart(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Chmod(dir, 0o775))
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	uid, gid, err := ownerOf(info)
+	require.NoError(t, err)
+	var owner []string // the test's own account owns dir, unless it is root
+	if uid != 0 {
+		owner = []string{"tester"}
+	}
+	runner := fakes.NewScripted().
+		OnOutput("-list /Groups PrimaryGroupID", fmt.Sprintf("daemon %d\n", gid)).
+		On("-read /Groups/daemon", exec.Result{Stdout: "GroupMembership: root", Stderr: "No such key: NestedGroups\n"}).
+		OnOutput("-list /Users PrimaryGroupID", "root 0\n").
+		OnOutput("-list /Users UniqueID", fmt.Sprintf("root 0\ntester %d\n", uid))
+
+	writers, err := Writers(context.Background(), runner, dir)
+	require.NoError(t, err)
+	assert.Equal(t, owner, writers)
 }
