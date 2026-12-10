@@ -220,8 +220,8 @@ func TestVerifyAcceptsTheLaunchdExample(t *testing.T) {
 	r, reg := clitest.New(t), fakes.NewRegistry()
 	srv := httptest.NewServer(reg)
 	t.Cleanup(srv.Close)
-	ref := strings.TrimPrefix(srv.URL, "http://") + "/demo/proxy@" +
-		reg.Put("demo/proxy", "", ocispec.MediaTypeImageIndex, nativeIndex("darwin/arm64"))
+	index := reg.Put("demo/proxy", "", ocispec.MediaTypeImageIndex, nativeIndex("darwin/arm64"))
+	ref := strings.TrimPrefix(srv.URL, "http://") + "/demo/proxy@" + index
 
 	bundle := filepath.Join(t.TempDir(), "bundle-launchd")
 	require.NoError(t, os.CopyFS(bundle, os.DirFS(filepath.Join("..", "..", "testdata", "bundle-launchd"))))
@@ -233,5 +233,5 @@ func TestVerifyAcceptsTheLaunchdExample(t *testing.T) {
 	require.NoError(t, os.WriteFile(manifest, []byte(strings.Replace(string(data), pinned, ref, 1)), 0o600))
 
 	r.Run("release", "verify", bundle).ExitCode(0)
-	assert.Positive(t, reg.Requests(), "the payload's index was not read")
+	assert.False(t, reg.ReadAt(index).IsZero(), "the payload's index was not read")
 }
