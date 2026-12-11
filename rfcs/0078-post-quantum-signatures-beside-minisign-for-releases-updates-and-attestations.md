@@ -14,7 +14,10 @@
   same log, accepted by the author in #690, who ruled 43 to 45 on
   2026-12-10, as leaned. P3's readers and authority shipped in #689, #691
   and #692, with the publish guard in #688; decisions 56 to 68 record that
-  build, from the same log, accepted by the author in #694.
+  build, from the same log, accepted by the author in #694. The root was
+  replaced before 0.25.0 (#695), and P3's machine key shipped in #698;
+  decisions 69 to 87 record both, from the same log, accepted by the author
+  in #705.
 - **Scope:** Adds ML-DSA signatures **beside** every minisign signature morzer
   makes or checks, without replacing minisign, `SHA256SUMS`, the verifier
   chain, the update engine, the channel index or the machine's key lifecycle:

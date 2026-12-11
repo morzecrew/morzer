@@ -5,7 +5,9 @@
   decisions 5, 9, 12, 14 and 16, each its lean. Decisions 24 to 38 record
   what the builds and #612's review added, from
   [logs/rfc-0082.md](../logs/rfc-0082.md), accepted by the author in #595 and
-  #615. Decision 18 stays `OPEN` for spike S1, which gates nothing: the build
+  #615. Decisions 39 to 41 record what #703 changed for #701, from
+  [logs/issue-701.md](../logs/issue-701.md), accepted by the author in #705.
+  Decision 18 stays `OPEN` for spike S1, which gates nothing: the build
   lists `attestations/` recursively, as the row leans, and S1's outcome is a
   follow-up if it says so.
 - **Scope:** Bounds the signed statements a machine pushes to its backup
