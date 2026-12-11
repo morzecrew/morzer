@@ -531,3 +531,20 @@ func TestImagesToTagRefusesWhatWouldProtectLessThanAsked(t *testing.T) {
 		t.Errorf("a registry with a port: %v", err)
 	}
 }
+
+// A probe asks for the digest alone: Docker's `manifest inspect` fetches a
+// `repo:tag@digest` by its tag and fails once the tag has moved on, and
+// Podman's refuses a reference with both (#711).
+func TestDigestRefDropsTheTagOfAPinnedReference(t *testing.T) {
+	for ref, want := range map[string]string{
+		"registry.example/vendor/proxy:2.11.9@sha256:aa": "registry.example/vendor/proxy@sha256:aa",
+		"registry.example:5000/proxy:2.11.9@sha256:aa":   "registry.example:5000/proxy@sha256:aa",
+		"registry.example:5000/proxy@sha256:aa":          "registry.example:5000/proxy@sha256:aa",
+		"registry.example:5000/proxy:2.11.9":             "registry.example:5000/proxy:2.11.9",
+		"postgres:17":                                    "postgres:17",
+	} {
+		if got := DigestRef(ref); got != want {
+			t.Errorf("DigestRef(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}

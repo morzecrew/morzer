@@ -64,7 +64,9 @@ var _ ports.RegistryProber = (*Runtime)(nil)
 // uses: Docker Hub says "requested access to the resource is denied", quay.io
 // "unauthorized".
 func (r *Runtime) ProbeRegistry(ctx context.Context, imageRef string) error {
-	cmd := r.command(30*time.Second, r.podman, "manifest", "inspect", imageRef)
+	// By the digest alone: Podman refuses a reference with a tag and a
+	// digest, which a release may pin (#711).
+	cmd := r.command(30*time.Second, r.podman, "manifest", "inspect", domain.DigestRef(imageRef))
 	cmd.OnLine = nil // the manifest itself, which nobody reads
 	res, err := r.runner.Run(ctx, cmd)
 	if err == nil {
