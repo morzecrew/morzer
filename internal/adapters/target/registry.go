@@ -146,6 +146,14 @@ func (r *Registry) DeleteObject(ctx context.Context, ref ports.TargetRef, key st
 	return store.DeleteObject(ctx, ref, key)
 }
 
+func (r *Registry) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	store, err := r.objectStore(ref)
+	if err != nil {
+		return 0, err
+	}
+	return store.DeleteObjects(ctx, ref, keys)
+}
+
 func (r *Registry) PutObjects(ctx context.Context, ref ports.TargetRef, changes []ports.ObjectChange) error {
 	store, err := r.objectStore(ref)
 	if err != nil {
@@ -250,6 +258,14 @@ func (o *Objects) DeleteObject(ctx context.Context, ref ports.TargetRef, key str
 		return err
 	}
 	return s.DeleteObject(ctx, ref, key)
+}
+
+func (o *Objects) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	s, err := o.store(ref)
+	if err != nil {
+		return 0, err
+	}
+	return s.DeleteObjects(ctx, ref, keys)
 }
 
 func (o *Objects) PutObjects(ctx context.Context, ref ports.TargetRef, changes []ports.ObjectChange) error {

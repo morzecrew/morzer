@@ -538,6 +538,33 @@ func runObjectStoreCases(t *testing.T, newTarget BackupTargetFactory) {
 		}
 	})
 
+	t.Run("objects deleted together are absent, and an unsafe key stops the rest", func(t *testing.T) {
+		store, h := objects(t)
+		ctx := context.Background()
+
+		// The remote attestation prune removes a target's oldest
+		// statements in batches (#701), absent keys among them when a
+		// prune that stopped part way is run again.
+		const dir = "attestations/demo/inst/"
+		kept := dir + "3.json"
+		for _, key := range []string{dir + "1.json.minisig", dir + "1.json", kept} {
+			require.NoError(t, store.PutObject(ctx, h.Ref, key, []byte("x")))
+		}
+		n, err := store.DeleteObjects(ctx, h.Ref, []string{dir + "1.json.minisig", dir + "1.json", dir + "2.json"})
+		require.NoError(t, err)
+		assert.Equal(t, 3, n, "a delete did not count every key removed")
+		keys, err := store.ObjectKeys(ctx, h.Ref, "attestations")
+		require.NoError(t, err)
+		assert.Equal(t, []string{kept}, keys, "a delete removed more, or less, than its keys")
+
+		n, err = store.DeleteObjects(ctx, h.Ref, []string{kept, "../escaped.json", dir + "4.json"})
+		assert.Error(t, err, "an unsafe key was accepted")
+		assert.Equal(t, 1, n, "the count does not name the key that failed")
+		keys, err = store.ObjectKeys(ctx, h.Ref, "attestations")
+		require.NoError(t, err)
+		assert.Empty(t, keys, "the key before the unsafe one was not removed")
+	})
+
 	t.Run("an object reads back byte for byte", func(t *testing.T) {
 		store, h := objects(t)
 		ctx := context.Background()
