@@ -555,3 +555,21 @@ func TestARepairThatCannotReadTheJournalMintsNoKey(t *testing.T) {
 	require.Error(t, err)
 	assert.NoFileExists(t, h.Paths.SigningKeyFile(), "a repair minted a key before reading the journal")
 }
+
+// After the ML-DSA move fails, the keys on disk disagree with the record by
+// design: a fresh rotation names the resume that finishes it, not a repair,
+// which keeps the record as it is.
+func TestAFreshRotationAfterAFailedMLDSAMoveNamesTheResume(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQActivation{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --resume")
+}

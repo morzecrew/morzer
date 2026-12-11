@@ -72,20 +72,21 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 			return Result{}, err
 		}
 	}
+	// A rotation killed part-way is finished with --resume, never run
+	// over: a fresh one would leave the old record unfinished, blocking
+	// every later operation with nothing left to resume. Asked before the
+	// keys, which a stopped rotation leaves disagreeing with the record.
+	if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
+		return Result{}, err
+	}
+	if err := d.refuseOverStoppedRotation(ctx, opts); err != nil {
+		return Result{}, err
+	}
 	// Refused before anything is journaled, and asked again under the lock.
 	if _, err := d.keyToRetire(ctx, prior); err != nil {
 		return Result{}, err
 	}
 	if _, err := d.pqKeyToRetire(ctx, prior); err != nil {
-		return Result{}, err
-	}
-	// A rotation killed part-way is finished with --resume, never run
-	// over: a fresh one would leave the old record unfinished, blocking
-	// every later operation with nothing left to resume.
-	if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
-		return Result{}, err
-	}
-	if err := d.refuseOverStoppedRotation(ctx, opts); err != nil {
 		return Result{}, err
 	}
 
