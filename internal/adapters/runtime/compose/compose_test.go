@@ -1276,3 +1276,16 @@ func lookup(env []string, name string) string {
 	}
 	return ""
 }
+
+// A tag pinned with its digest is probed by the digest alone: `docker manifest
+// inspect` fetches `repo:tag@digest` by its tag and fails once the vendor has
+// pushed a new build under it, while the pinned image still pulls (#711).
+func TestProbeRegistryAsksForThePinnedDigestAlone(t *testing.T) {
+	r, runner := newRuntime()
+	if err := r.ProbeRegistry(context.Background(), "registry.example/vendor/proxy:2.11.9@sha256:aaa"); err != nil {
+		t.Fatalf("ProbeRegistry: %v", err)
+	}
+	if !runner.Ran("manifest inspect registry.example/vendor/proxy@sha256:aaa") {
+		t.Errorf("the probe did not ask for the digest alone:\n%s", runner.CommandLines())
+	}
+}
