@@ -725,6 +725,9 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		}
 	}
 	needs := payloadNeeds{}
+	// Every service the runtimes' files define, for a secret's services.
+	var services []string
+	servicesPartial := false
 	for _, runtime := range runtimes {
 		reader, ok := runtime.(ports.BundleReader)
 		if !ok {
@@ -803,9 +806,9 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			sets, platforms = sets[:1], nil
 		}
 
-		var messages, services []string
+		var messages []string
 		foundOn := map[string][]string{}
-		partial, servicesPartial := false, false
+		partial := false
 		for i, files := range sets {
 			read, err := reader.ReadBundle(rel.Name(), rel.Root, files)
 			if err != nil {
@@ -842,21 +845,6 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				}
 			}
 		}
-		// A secret's service is looked for in every platform's files at
-		// once: one that only some platforms define is left out elsewhere,
-		// as one behind a profile is. A file that includes others defines
-		// services this did not read, and refusing one of those would
-		// refuse a correct bundle.
-		if !servicesPartial {
-			for _, s := range schema.Secrets {
-				for _, svc := range s.Services {
-					if !slices.Contains(services, svc) {
-						msg := fmt.Sprintf("secret %q restarts service %q, which no runtime file defines", s.Name, svc)
-						messages, foundOn[msg] = append(messages, msg), nil
-					}
-				}
-			}
-		}
 		for _, msg := range messages {
 			label := strings.TrimSpace(named + " " + strings.Join(foundOn[msg], ", "))
 			if label != "" {
@@ -873,6 +861,23 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			fmt.Fprintf(warn, "warning: %sthe runtime files include, extend or read env files verify cannot follow, "+
 				"which were not checked for %sPLATFORM or %sARCHITECTURE; a manager before %s sets "+
 				"neither, so read them with a fallback or declare that version\n", label, prefix, prefix, floor)
+		}
+	}
+
+	// A secret's service is looked for in every runtime's files, and every
+	// platform's, at once: one that only some define is left out elsewhere,
+	// as one behind a profile is, since a restart keeps the services its
+	// runtime defines (logs/issue-697.md). A file that includes others
+	// defines services this did not read, and refusing one of those would
+	// refuse a correct bundle.
+	if !servicesPartial {
+		for _, s := range schema.Secrets {
+			for _, svc := range s.Services {
+				if !slices.Contains(services, svc) {
+					problems = append(problems,
+						fmt.Sprintf("secret %q restarts service %q, which no runtime file defines", s.Name, svc))
+				}
+			}
 		}
 	}
 

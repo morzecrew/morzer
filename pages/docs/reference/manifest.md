@@ -115,6 +115,7 @@ runtimes:
 | `platforms` | map | | Profiles narrowed to some platforms, each a list. See [Platforms](#platforms). |
 | `runs_on` | list | | The platforms this runtime runs on for this release. Absent, it runs wherever its runtime and the release do. See [Choosing between runtimes](#choosing-between-runtimes). |
 | `backup` | map | | `data: none` says this runtime's installations keep no data. See [Data per runtime](#data-per-runtime). |
+| `requirements` | map | | `tools` this runtime's installations need beside `requirements.tools`. See [Tools per runtime](#tools-per-runtime). |
 | `options` | map | | Settings this runtime understands and the manager does not. Keys are lower-case identifiers, values one short line. |
 
 One `files` field for every runtime, rather than a differently named key per
@@ -499,6 +500,43 @@ Checked in preflight and reported by `doctor`.
 | `disk` | size | Minimum free disk, e.g. `5GiB`. |
 | `cpus` | int | Logical CPUs the release wants. A cgroup quota is honoured where one is in force, so a containerised manager sees what it may actually use rather than what the host has. |
 | `ports` | list | Host ports the release publishes, checked free before an `apply` starts anything. Each is `[address:]port[/protocol]`, and may be templated. See [Ports](#ports). |
+
+### Tools per runtime
+
+A runtime can name tools its installations need and the release's other
+runtimes do not, such as the Docker and Compose a Compose runtime was tested
+with beside a launchd runtime that runs neither:
+
+```yaml
+requirements:
+  platforms: [linux, darwin]
+  tools:
+    jq: ">=1.6"
+runtimes:
+  compose:
+    runs_on: [linux]
+    files: [compose/compose.yaml]
+    requirements:
+      tools:
+        docker: ">=24"
+        compose: ">=2.30"
+  launchd:
+    files: [launchd/services.yaml]
+    backup:
+      data: none
+compatibility:
+  min_manager_version: "0.26.0"
+```
+
+An installation is checked for the release's `requirements.tools` and its
+runtime's together, in preflight and in `doctor`. A runtime's entry of the
+same name replaces the release's constraint for that runtime alone. Here a
+Compose installation needs `jq`, `docker` and `compose`, and a launchd one
+needs `jq`.
+
+A runtime's `requirements` names at least one tool, and says nothing else. It
+needs `compatibility.min_manager_version` of at least `0.26.0`, because an
+older manager refuses it as unknown.
 
 ### Platforms
 
@@ -1609,7 +1647,7 @@ Each declaration:
 | `required` | bool | Whether `doctor` reports its absence as a failure. An unset secret that is not required renders as an empty file; see [below](#an-optional-secret). |
 | `generator` | table | How the manager may produce it: `kind`, `length`, `alphabet`. It does at `init`, and at the `update` whose release first declares the secret. |
 | `file` | string | Filename under the render directory. Defaults to `name`. |
-| `services` | list | Compose services that consume it. A change restarts exactly these, except one behind a profile that is not active, which reads the file when the profile is turned on. |
+| `services` | list | Services that consume it. A change restarts exactly these, except one behind a profile that is not active, which reads the file when the profile is turned on, and one the installation's runtime does not define. |
 | `rotation_period` | duration | Advisory; `doctor` warns when a secret is older. |
 | `owner` | string | Numeric uid, or `uid:gid`, the rendered file is given to. Absent, the file is the manager's. See below. |
 | `env` | string | The environment variable the services in `services` also get the value as, for an image that reads it nowhere else. See [below](#env). |

@@ -319,13 +319,14 @@ func Tool(registry *tools.Registry, name string, constraint domain.Constraint) C
 	}
 }
 
-// Tools builds a check per entry in requirements.tools, in a stable order.
-func Tools(registry *tools.Registry, req domain.Requirements) []Check {
-	names := slices.Sorted(maps.Keys(req.Tools))
+// Tools builds a check per tool an installation needs, as
+// Manifest.ToolsFor gives them, in a stable order.
+func Tools(registry *tools.Registry, need map[string]domain.Constraint) []Check {
+	names := slices.Sorted(maps.Keys(need))
 
 	checks := make([]Check, 0, len(names))
 	for _, name := range names {
-		checks = append(checks, Tool(registry, name, req.Tools[name]))
+		checks = append(checks, Tool(registry, name, need[name]))
 	}
 	return checks
 }

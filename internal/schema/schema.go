@@ -222,6 +222,18 @@ func manifestSchema() map[string]any {
 							"compatibility.min_manager_version " + domain.RuntimeDataMinManagerVersion + "."
 					}
 				}
+				// A runtime's requirements name a tool, which the loader
+				// refuses written empty (logs/issue-697.md).
+				if req, ok := fields["requirements"].(map[string]any); ok {
+					req["required"] = []string{"tools"}
+					if tools, ok := req["properties"].(map[string]any)["tools"].(map[string]any); ok {
+						atLeastOne(tools, "minProperties")
+						tools["description"] = "Tools this runtime's installations need, beside " +
+							"requirements.tools: an entry of the same name replaces the release's " +
+							"constraint for this runtime. Needs compatibility.min_manager_version " +
+							domain.RuntimeToolsMinManagerVersion + "."
+					}
+				}
 			}
 		}
 	}
