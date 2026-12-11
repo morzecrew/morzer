@@ -85,14 +85,16 @@ func newStateKeyGenerateCommand(app *App) *cobra.Command {
 				return err
 			}
 			pq := mldsa.New(pqPath, domain.SuiteMLDSA65)
-			var pqKey domain.PublicKey
-			if pqErr == nil {
-				keys, err := pq.PublicKeys(cmd.Context())
-				if err != nil {
-					return err
+			pqKey, err := pq.Mint(cmd.Context())
+			if errors.Is(err, fs.ErrExist) {
+				// There already, or made by a run beside this one since the
+				// check above: read it, as EnsureKey reads the minisign key.
+				var keys []domain.PublicKey
+				if keys, err = pq.PublicKeys(cmd.Context()); err == nil {
+					pqKey = keys[0]
 				}
-				pqKey = keys[0]
-			} else if pqKey, err = pq.Mint(cmd.Context()); err != nil {
+			}
+			if err != nil {
 				return err
 			}
 			if err := app.render(views.KeyPair{
