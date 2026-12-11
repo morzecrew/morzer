@@ -62,3 +62,17 @@ evidence: internal/lifecycle/ops/rotate.go:440 — the record step retires the p
 action: decided
 proposal: ASSUMED — "An abandoned rotation keeps each new key that moved into place, its predecessor retired; for a key that never moved, the predecessor it retired is current again and out of `previous_keys`, and the successor is dropped, never having signed. The staged keys are discarded. A key on disk that is neither is `init --repair`'s."
 ```
+
+### Review of ed7efe3b
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-12T00:20:00Z
+attempt: 2
+claim: found in review: an abandonment a killed process left journaled as running held back its own retry, since the unfinished-operation gate excluded only the rotation it ends, and `--resume` refuses an abandonment. `--abandon` now asks the gate under the deployment lock alone, where the lock proves that process gone, and first closes the killed abandonment as failed, marked `abandoned_by` the retry. Other unfinished operations still block. The entry at 20:38:00Z said a failed abandonment is abandoned again; a killed one now is too
+evidence: internal/lifecycle/ops/rotate_abandon.go:82 — the killed abandonment closed under the lock; test/suite/signing_rotation_abandon_test.go:209 — a killed abandonment finished by abandoning again
+action: decided
+proposal: ASSUMED — "An abandonment a killed process left running is closed as failed by the next `--abandon`, under the deployment lock, before that one is gated."
+```
