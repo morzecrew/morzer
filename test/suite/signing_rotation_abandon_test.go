@@ -192,3 +192,47 @@ func TestAbandoningNamesAnUnrecordedMLDSAKey(t *testing.T) {
 	assert.Empty(t, after.Signing.PQKey)
 	assert.Contains(t, res.Summary, "init --repair", "an ML-DSA key the record does not name reads as in place")
 }
+
+// interruptedDiscard stops an abandonment as it removes the staged keys.
+type interruptedDiscard struct {
+	*signer.Signer
+	cancel context.CancelFunc
+}
+
+func (s interruptedDiscard) DiscardStagedKey(ctx context.Context) error {
+	s.cancel()
+	return ctx.Err()
+}
+
+// An abandonment a killed process left journaled as running is closed by the
+// next --abandon, which then finishes it, rather than blocking its own retry.
+func TestAKilledAbandonmentIsFinishedByAbandoningAgain(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	interruptedRotation(t, h)
+	real := h.Deps.Signer
+	stop, cancel := context.WithCancel(ctx)
+	defer cancel()
+	h.Deps.Signer = interruptedDiscard{Signer: signer.New(h.Paths.SigningKeyFile(), "demo"), cancel: cancel}
+	_, err := ops.AbandonRotation(stop, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.Signer = real
+	recs, err := h.Deps.State.Operations(ctx, ports.Filter{Type: domain.OpTypeRotateSigningKey})
+	require.NoError(t, err)
+	killed := recs[0]
+	require.NotEmpty(t, killed.Flags["abandons"])
+	killed.Status = domain.StatusRunning
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, killed))
+
+	_, err = ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err, "a killed abandonment blocks its own retry")
+	closed, err := h.Deps.State.Operations(ctx, ports.Filter{ID: killed.ID})
+	require.NoError(t, err)
+	assert.NotEqual(t, domain.StatusRunning, closed[0].Status)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing, after.Signing)
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err, "the killed abandonment still holds back the next operation")
+}

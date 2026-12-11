@@ -51,18 +51,18 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 	if err != nil {
 		return Result{}, err
 	}
-	stopped, err := d.stoppedRotation(ctx)
+	// Gated under the lock alone: an abandonment a killed process left
+	// running holds back the gate until the lock proves it dead, and is
+	// closed there before the gate is asked.
+	stopped, _, err := d.stoppedRotation(ctx)
 	if err != nil {
-		return Result{}, err
-	}
-	if err := d.gateUnfinished(ctx, stopped.ID); err != nil {
 		return Result{}, err
 	}
 
 	opID := d.newOpID()
 	var result engine.Result
 	runErr := d.withLock(ctx, opID, domain.OpTypeRotateSigningKey, opts, func(ctx context.Context) error {
-		fresh, err := d.stoppedRotation(ctx)
+		fresh, newest, err := d.stoppedRotation(ctx)
 		if err != nil {
 			return err
 		}
@@ -72,6 +72,13 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 				WithHint("run the command again to abandon %s", fresh.ID)
 		}
 		stopped = fresh
+		// Under the lock, so its process is gone: left running, it would
+		// hold back this retry and every later operation.
+		if newest.ID != stopped.ID && !opts.DryRun && newest.Status == domain.StatusRunning {
+			if err := d.State.AppendOperation(ctx, closeAbandoned(*newest, opID, d.now())); err != nil {
+				return err
+			}
+		}
 		if err := d.gateUnfinished(ctx, stopped.ID); err != nil {
 			return err
 		}
@@ -122,27 +129,43 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 }
 
 // stoppedRotation is the rotation --abandon ends: the one --resume would find,
-// or the one an abandonment that did not finish names.
-func (d *Deps) stoppedRotation(ctx context.Context) (*domain.OperationRecord, error) {
+// or the one an abandonment that did not finish names. newest is the record
+// --resume would find, that abandonment when there is one.
+func (d *Deps) stoppedRotation(ctx context.Context) (rotation, newest *domain.OperationRecord, err error) {
 	rec, err := d.latestResumable(ctx, domain.OpTypeRotateSigningKey)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if rec == nil {
-		return nil, domain.Usage("no stopped rotation to abandon")
+		return nil, nil, domain.Usage("no stopped rotation to abandon")
 	}
 	id := rec.Flags[flagAbandons]
 	if id == "" {
-		return rec, nil
+		return rec, rec, nil
 	}
 	recs, err := d.State.Operations(ctx, ports.Filter{ID: id})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(recs) == 0 {
-		return nil, domain.InstallationError(nil, "the rotation %s, which %s abandons, is not in the journal", id, rec.ID)
+		return nil, nil, domain.InstallationError(nil, "the rotation %s, which %s abandons, is not in the journal", id, rec.ID)
 	}
-	return &recs[0], nil
+	return &recs[0], rec, nil
+}
+
+// closeAbandoned is rec ended by the abandonment by: marked with it, and
+// failed if a killed process left it running, which would hold back every
+// later operation.
+func closeAbandoned(rec domain.OperationRecord, by string, now time.Time) domain.OperationRecord {
+	rec.Flags = maps.Clone(rec.Flags)
+	if rec.Flags == nil {
+		rec.Flags = map[string]string{}
+	}
+	rec.Flags[flagAbandonedBy] = by
+	if rec.Status == domain.StatusRunning {
+		rec.Status, rec.FinishedAt = domain.StatusFailed, domain.NewTime(now)
+	}
+	return rec
 }
 
 // abandonStep puts the record back to the keys in place, discards the staged
@@ -181,18 +204,7 @@ func abandonStep(d *Deps, stopped domain.OperationRecord) engine.Step {
 			if err := d.discardStagedKeys(ctx); err != nil {
 				return err
 			}
-			closed := stopped
-			closed.Flags = maps.Clone(stopped.Flags)
-			if closed.Flags == nil {
-				closed.Flags = map[string]string{}
-			}
-			closed.Flags[flagAbandonedBy] = st.OpID
-			// Left running by a killed process, it would hold back every
-			// later operation.
-			if closed.Status == domain.StatusRunning {
-				closed.Status, closed.FinishedAt = domain.StatusFailed, domain.NewTime(d.now())
-			}
-			return d.State.AppendOperation(ctx, closed)
+			return d.State.AppendOperation(ctx, closeAbandoned(stopped, st.OpID, d.now()))
 		},
 	}
 }
