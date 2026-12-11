@@ -601,7 +601,7 @@ columns in this order, separated by `;`:
 | `crypto.secrets` | The recipients in the secret state's header, by [kind](secret-commands.md#secret-recipients) and suite | What `secrets.sops-hybrid` found in the same run: the sops version that round-trips a hybrid key, or the step that failed |
 | `crypto.release` | The keys [`release trust`](release-commands.md#release-trust) lists, `policy.signing_keys` | The signature the release record says was checked when the installed release was staged. A suite the record cannot hold reads `not recorded` |
 | `crypto.manager` | The keys this binary verifies a `self-update` against | `unknown`: each self-update checks them, and nothing records it |
-| `crypto.machine` | `signing.public_key` and `signing.pq_key` in state, the minisign and ML-DSA-65 keys this machine signs with | `unknown` |
+| `crypto.machine` | `signing.public_key` in state, the key this machine signs with, and `signing.pq_key`, its ML-DSA-65 key | `unknown` |
 | `crypto.authority` | [`sync.authority`](parameters.md#installation-settings-are-not-parameters) | The applied document, when the key pinned now signed it |
 
 Each is ok, except that `crypto.secrets` warns while the recipients are of

@@ -508,10 +508,9 @@ A product with nothing of it on the machine is refused, so a typo in
 morzer installation rotate-signing-key
 ```
 
-Replaces the keys this machine signs its own statements with: the
+Replaces the key this machine signs its own statements with: the
 [attestations](attestations.md) it files and the [fleet](fleet.md) row it
-publishes. A machine has two, a minisign key and an ML-DSA-65 key, and they
-rotate together. It mints a new key of each, records the current ones as the
+publishes. Its ML-DSA-65 key, which `init` mints beside it, rotates with it. It mints a new key of each, records the current ones as the
 newest entries of `signing.previous_keys` with `reason: rotation` and the time
 they were retired, minisign's first, and moves the new keys into place. The old
 private keys are gone afterwards; their public halves stay in installation
