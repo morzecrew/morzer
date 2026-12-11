@@ -71,6 +71,10 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 		if prior, err = d.findResumable(ctx, domain.OpTypeRotateSigningKey); err != nil {
 			return Result{}, err
 		}
+		if id := prior.Flags[flagAbandons]; id != "" {
+			return Result{}, domain.Usage("%s, which abandons the rotation %s, stopped before it finished", prior.ID, id).
+				WithHint("run `morzer installation rotate-signing-key --abandon` to finish abandoning it")
+		}
 	}
 	// A rotation killed part-way is finished with --resume, never run
 	// over: a fresh one would leave the old record unfinished, blocking
@@ -224,7 +228,8 @@ func (d *Deps) refuseOverStoppedRotation(ctx context.Context, opts Options) erro
 	}
 	if stopped != nil {
 		return domain.Preflight(errUnfinishedOperation, "rotation %s stopped before it finished", stopped.ID).
-			WithHint("run `morzer installation rotate-signing-key --resume` to finish it")
+			WithHint("run `morzer installation rotate-signing-key --resume` to finish it, or " +
+				"`morzer installation rotate-signing-key --abandon` to end it with the keys in place")
 	}
 	return nil
 }
@@ -520,7 +525,9 @@ func activated(onDisk, recorded, kind string) error {
 		return nil
 	}
 	return domain.SecretsError(nil,
-		"the %s signing key in place is not the one this rotation recorded: the staged key it records is gone", kind)
+		"the %s signing key in place is not the one this rotation recorded: the staged key it records is gone", kind).
+		WithHint("the rotation cannot finish; `morzer installation rotate-signing-key --abandon` ends it " +
+			"with the keys in place")
 }
 
 // journalHolds refuses a fresh rotation the journal has not taken whole: one

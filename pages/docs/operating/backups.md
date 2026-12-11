@@ -261,15 +261,17 @@ implementation detail and is unreadable under a rootless or remote daemon.
 
 That is one more image to have locally. An `apply` or `update` that pulls the
 release's images from a registry pulls the helper too, so a machine with a
-network has it before its first backup. An `update` pulls it before its
-pre-update backup, so `docker image prune -a`, which removes it between
-backups, does not stop the next update. If that pull fails, for example because
-your registry mirror does not carry busybox, the operation warns and carries on.
+network has it before its first backup. A backup that captures volumes pulls it
+first when it is missing, as an `update` does before its pre-update backup, so
+`docker image prune -a`, which removes the unused helper between backups, does
+not stop the next one. That pull gives up after two minutes. If it fails, for
+example because your registry mirror does not carry busybox, `apply` and
+`update` warn and carry on, and a backup refuses with the command to pull it,
+rather than failing with a registry error halfway through.
 
-A backup never pulls it: a pull in the middle of a backup at 3am on a flaky link
-is the failure that refusal exists to avoid. On a machine that pulls nothing,
-`morzer doctor` reports the helper when it is absent, with the command to pull
-it — ask **before** you disconnect the machine, not during a backup:
+On a machine that pulls nothing, `morzer doctor` reports the helper when it is
+absent, with the command to pull it — ask **before** you disconnect the
+machine, not during a backup:
 
 ```sh
 docker pull busybox@sha256:...   # doctor prints the exact reference
