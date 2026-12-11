@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-11
+
+An installation on X25519 keys can move its secret state to hybrid
+post-quantum keys in one operation, and remove the old keys once a backup to
+the new ones verifies. Vendors sign bundles and channel indexes with ML-DSA
+keys beside minisign, an authority signs desired state with both, and a
+machine can pin its authority's ML-DSA key. An ML-DSA signature beside a fleet
+row, its facts, an attestation or a support archive is now checked, and the
+manager's own releases carry a signature by its post-quantum root. A runtime
+can name the platforms it runs on and declare that it keeps no data, so one
+release can run as Compose services on Linux and as launchd services on a
+Mac, and launchd services' logs are rotated.
+
+Installation state moves to schema 30, so a 0.24 manager refuses a machine
+0.25.0 has run on. Machines still write fleet rows of schema 8 and now read
+schema 9, which they write from the next release, and a fleet roster of schema
+2, which a 0.24 reader refuses. Operators may notice:
+
+- A hybrid installation's fleet row now carries its machine key whole, so it
+  takes desired state. A machine whose authority reads schema 7 writes 8 for
+  it, which that authority refuses until it is updated.
+
+- Once `sync.authority` pins the authority's ML-DSA key, a desired-state
+  document without a valid signature by that key is refused as
+  `bad-signature`, before it is decrypted.
+
+- A roster entry that names an installation's ML-DSA key makes `fleet ls` and
+  the `state` commands refuse that installation's rows and facts not signed
+  by it.
+
+- `attest verify` and `support inspect` refuse a statement or archive whose
+  `.sigs` is malformed or verified by no key of its suite, whatever minisign
+  says. `support inspect --key` is given once per suite, minisign's among
+  them.
+
+- `installation import --force` no longer replaces an installation migrated
+  to hybrid keys with an export taken before the migration; that takes
+  `--lower-floor secrets`.
+
+- `release build` and `release pack` refuse a bundle `release sign` signed,
+  as they refuse one carrying `SHA256SUMS.minisig`, and `--force` removes
+  both signatures and `PQSUMS`.
+
+- Each release from 0.25.0 on carries `SHA256SUMS.sigs`, made offline by the
+  manager's post-quantum root. `self-update` from 0.24.0 refuses a release
+  whose signature does not verify; none is required yet.
+
+- A release naming `runtimes.<name>.runs_on` or declaring
+  `runtimes.<name>.backup.data: none` declares
+  `min_manager_version: "0.25.0"`.
+
+- Backup and restore hooks are still told the backup's variables under an
+  installation's own name, which 0.23.0 deprecated.
+
 ### Added
 
 - `secret recipients migrate --to hybrid` moves an existing installation's
@@ -19,21 +73,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Installation state moves to schema 30 to record the kind as
   `crypto.secrets.mode`, so a 0.24 manager refuses a machine this release has
   run on.
+
 - An installation export names each recipient's suite, `age-x25519` or
   `age-mlkem768x25519`, for whoever reads the file. Import still reads each
   key's suite from the key.
+
 - `installation import --lower-floor secrets` lets an export taken before a
   migration to hybrid keys replace the migrated installation, which `--force`
   alone now refuses. A machine identity of another suite is moved aside, kept
   `0400` as `<identity>.lowered-<time>`, and reported by `doctor`'s
   `secrets.identity-aside` until removed; `--dry-run` names the move. The
   lowering is journaled and attested.
+
 - `secret recipients migrate --finish` removes the old identity and state a
   migration kept, once the newest backup taken since the migration that
   carries the installation export verifies.
   `doctor`'s `secrets.migration` fails while a migration is stopped partway,
   warns while the old files remain, and counts the retained backups that
   predate the migration, which the new keys do not open.
+
 - A runtime may name the platforms it runs on for a release, with
   `runtimes.<name>.runs_on`. `init` counts the declared runtimes that run on
   the machine's platform: it takes one, refuses none, and asks for
@@ -43,6 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sync`, `apply` and `init --repair` refuse a release that narrows the
   installation's runtime away from its platform. The key needs
   `min_manager_version` 0.25.0 (#656).
+
 - A runtime may declare that its installations keep no data, with
   `runtimes.<name>.backup.data: none`, while the release's other runtimes
   keep theirs. Such an installation runs no `backup`, `restore` or `migrate`
@@ -50,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `release verify` refuses a named volume only in its files. A release can
   then keep a Compose volume beside launchd services. The key needs
   `min_manager_version` 0.25.0 (#656).
+
 - Under the launchd runtime, a service's log no longer grows without bound. An
   hourly job, `dev.morzer.<installation>-logs`, runs the new `morzer logs
   --rotate`, which copies a log past 10 MB aside and empties it in place,
@@ -140,20 +200,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An export written by a newer manager is refused as one, exit `9`, with the
   hint to upgrade the manager. It was reported as an invalid manifest, which
   read as a damaged file.
-  
+
 - A manifest that writes a key as `null`, such as `runtimes.<name>.backup:
   null` or `tasks: null`, is now held to that key's `min_manager_version`. It
   passed below it, so the release claimed a manager that refuses the key as
   unknown (#673). A secret schema that writes a secret's `owner` or `env` as
   `null` is held to the floor the same way.
-  
+
 - An operation stopped after its last step finished, but before the operation
   itself was recorded as finished, can now be closed with `--resume`. The
   resume runs no step again unless that step is safe to repeat, and records the
   operation as succeeded. Before, `--resume` refused it as "cannot be resumed
   safely", a fresh run refused it as unfinished, and only
   `morzer status --clear-intervention` got past it (#671).
-  
+
 - Verifying a backup now stops when the operation is cancelled or reaches
   its `--timeout`, rather than hashing the rest of the backup with the
   deployment lock held. This covers `backup verify`, the verification after
@@ -3079,7 +3139,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.24.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/morzecrew/morzer/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/morzecrew/morzer/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/morzecrew/morzer/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/morzecrew/morzer/compare/v0.21.0...v0.22.0
