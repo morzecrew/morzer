@@ -1666,10 +1666,10 @@ func (m Manifest) KeepsNoData(runtime string) bool {
 // A new map, so a caller cannot change the release through it.
 func (m Manifest) ToolsFor(runtime string) map[string]Constraint {
 	tools := maps.Clone(m.Requirements.Tools)
+	if tools == nil {
+		tools = map[string]Constraint{}
+	}
 	if r := m.DeclaredRuntimes()[runtime].Requirements; r != nil {
-		if tools == nil {
-			tools = map[string]Constraint{}
-		}
 		maps.Copy(tools, r.Tools)
 	}
 	return tools

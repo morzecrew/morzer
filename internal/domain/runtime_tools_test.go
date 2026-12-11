@@ -42,6 +42,11 @@ func TestEachRuntimeIsCheckedForTheToolsItNeeds(t *testing.T) {
 	assert.Equal(t, map[string]string{"docker": ">=24.0.0", "jq": ">=1.6"}, names(m.ToolsFor("launchd")),
 		"a runtime that names no tools of its own is held to the release's")
 
+	// A release with no tools of its own still holds a runtime to its own.
+	m.Requirements.Tools = nil
+	assert.Equal(t, map[string]string{"docker": ">=28.0.0", "compose": ">=2.35.0"}, names(m.ToolsFor(LegacyRuntimeName)))
+	m.Requirements.Tools = map[string]Constraint{"jq": constraint(t, ">=1.6")}
+
 	// Read, not written: a caller cannot change the release by changing
 	// what it was handed.
 	m.ToolsFor(LegacyRuntimeName)["jq"] = constraint(t, ">=9")
