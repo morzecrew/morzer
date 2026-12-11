@@ -86,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docker image prune -a` removed no longer fails every scheduled backup
   until something runs `apply` (#712).
 
+- `attest push` no longer calls a statement already on a target that lacks its
+  signature when the signature beside it cannot be looked at. It tries to send
+  it, and the target's error says why it failed. `attest log` no longer lists
+  such a statement as unsigned.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
