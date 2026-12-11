@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -30,6 +31,9 @@ type RotationReport struct {
 
 	DryRun bool `json:"dry_run"`
 }
+
+// stepActivatePQKey is the step that moves the new ML-DSA key into place.
+const stepActivatePQKey = "activate-pq-signing-key"
 
 // keyRotatedFrom is the installation as it stood before record-signing-key
 // changed it, so the step can put it back.
@@ -103,6 +107,16 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 		}
 		if err := d.refuseOverStoppedRotation(ctx, opts); err != nil {
 			return err
+		}
+		// A rotation an older manager stopped journaled no ML-DSA step,
+		// and the engine resumes only the step list it journaled: it is
+		// finished as that manager planned it, and the next rotation
+		// gives the machine its ML-DSA key.
+		pqRotator := pqRotator
+		if prior != nil && !slices.ContainsFunc(prior.Steps, func(s domain.StepRecord) bool {
+			return s.ID == stepActivatePQKey
+		}) {
+			pqRotator = nil
 		}
 		// Under the lock, so a rotation queued behind another retires the
 		// key the other one minted rather than the one it read before
@@ -406,7 +420,7 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 		return steps
 	}
 	return append(steps, engine.Step{
-		ID:          "activate-pq-signing-key",
+		ID:          stepActivatePQKey,
 		Description: "sign with the new ML-DSA key from now on",
 		Idempotent:  true,
 		// Abort, not Compensate: the minisign key has moved, and its

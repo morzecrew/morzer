@@ -440,3 +440,36 @@ func TestAnUnreadableJournalIsNotAnEmptyOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, stopped.Signing, after.Signing)
 }
+
+// A rotation 0.25 stopped journaled no ML-DSA step, and the engine resumes
+// only the step list it journaled. This build finishes it as 0.25 planned it,
+// and the next rotation gives the machine its first ML-DSA key.
+func TestARotationAnOlderManagerStoppedIsFinishedByResume(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := signingInstallation(t, h)
+	real := signer.New(h.Paths.SigningKeyFile(), "demo")
+	suite := h.Deps.SuiteSigner
+
+	stop, cancel := context.WithCancel(ctx)
+	defer cancel()
+	h.Deps.Signer, h.Deps.SuiteSigner = interruptedActivation{Signer: real, cancel: cancel}, nil
+	_, err := ops.RotateSigningKey(stop, h.Deps, ops.Options{})
+	require.Error(t, err)
+
+	h.Deps.Signer, h.Deps.SuiteSigner = real, suite
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err, "the stopped rotation can no longer be finished")
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Empty(t, after.Signing.PQKey)
+	require.Len(t, after.Signing.PreviousKeys, 1)
+	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[0].Key)
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	after, err = h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}

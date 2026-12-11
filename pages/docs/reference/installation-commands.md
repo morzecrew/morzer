@@ -552,7 +552,9 @@ new keys recorded, since the old minisign key is gone by then. One that was
 interrupted or stopped there is finished by `morzer installation
 rotate-signing-key --resume`, which retires the keys the interrupted run named
 and mints no second ones. Until it has, `init --repair` keeps the keys the
-rotation recorded rather than the ones on disk.
+rotation recorded rather than the ones on disk. A rotation an older manager
+stopped is finished as that manager planned it, minisign's key alone, and the
+next rotation gives the machine its ML-DSA key.
 
 It refuses a machine with no signing key, which has nothing to rotate, and one
 whose key file, of either suite, is not the key installation state records,

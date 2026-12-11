@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ML-DSA key stops with both new keys recorded, for `--resume` to finish;
   a fresh rotation is refused until it has.
 
+- A rotation 0.25 stopped is finished by `installation rotate-signing-key
+  --resume` as 0.25 planned it, rotating minisign's key alone.
+
 - `installation import` mints both keys and retires both of the lost
   machine's.
 
