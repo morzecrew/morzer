@@ -286,3 +286,93 @@ func TestARotationRetiresAnMLDSAKeyStateNeverRecorded(t *testing.T) {
 	assert.Equal(t, unrecorded, after.Signing.PreviousKeys[1].Key, "the key the machine held was not retired")
 	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
 }
+
+// A repair while a rotation waits for --resume would record the key on disk
+// over the one the rotation recorded, and the resume would then move the other
+// into place. It keeps the rotation's record for the resume to finish.
+func TestARepairKeepsTheKeysOfAnUnfinishedRotation(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQActivation{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+	stopped, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+
+	repaired := repaired(t, h)
+	assert.Equal(t, stopped.Signing, repaired.Signing, "a repair recorded the key on disk over the rotation's")
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}
+
+// A machine's first ML-DSA key that did not move into place is named to its
+// operator as the resume, which is what finishes it: a fresh rotation is
+// refused over the unfinished one.
+func TestAFirstMLDSAKeyThatDidNotMoveIsFinishedByResume(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	signingInstallation(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQActivation{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+
+	check := doctorCheck(t, h, "secrets.signing-identity-pq")
+	assert.Contains(t, check.Message, "there is none at")
+	assert.Contains(t, check.Remedy, "rotate-signing-key --resume")
+
+	// Run over, it would take the staged key for a new one and record it
+	// as both current and retired.
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err, "a fresh rotation ran over one waiting for --resume")
+	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --resume")
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}
+
+// stuckPQStage is an ML-DSA signer that cannot read back its staged key.
+type stuckPQStage struct{ *signmldsa.Signer }
+
+func (stuckPQStage) StageKey(context.Context) (domain.PublicKey, error) {
+	return domain.PublicKey{}, domain.SecretsError(nil, "injected: cannot read the staged ML-DSA key")
+}
+
+// A resume whose keys the interrupted run staged and recorded moves them, and
+// stages nothing again: a failure staging would discard keys the record names.
+func TestAResumeDoesNotStageAgainWhatTheRecordNames(t *testing.T) {
+	h := verifyHarness(t)
+	initialized(t, h)
+	real := signer.New(h.Paths.SigningKeyFile(), "demo")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Deps.Signer = interruptedActivation{Signer: real, cancel: cancel}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	stopped, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+
+	h.Deps.Signer = real
+	h.Deps.SuiteSigner = stuckPQStage{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err = ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, stopped.Signing, after.Signing)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}

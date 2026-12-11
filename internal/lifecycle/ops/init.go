@@ -1128,6 +1128,13 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		if inst.Signing.PQKey == "" {
 			inst.Signing.PQKey = existing.Signing.PQKey
 		}
+		// A rotation waiting for --resume recorded the keys it staged,
+		// and the keys on disk are the ones it retires: recorded here,
+		// they would sit under the staged keys the resume moves into
+		// place.
+		if rotating, _ := d.findResumable(ctx, domain.OpTypeRotateSigningKey); rotating != nil {
+			inst.Signing = existing.Signing
+		}
 		if existing.AttestationSalt != "" {
 			inst.AttestationSalt = existing.AttestationSalt
 		}

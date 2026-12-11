@@ -81,6 +81,9 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
 		return Result{}, err
 	}
+	if err := d.refuseOverStoppedRotation(ctx, opts); err != nil {
+		return Result{}, err
+	}
 
 	opID := d.newOpID()
 	var (
@@ -96,6 +99,9 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 			}
 		}
 		if err := d.gateUnfinished(ctx, excludeID(prior)); err != nil {
+			return err
+		}
+		if err := d.refuseOverStoppedRotation(ctx, opts); err != nil {
 			return err
 		}
 		// Under the lock, so a rotation queued behind another retires the
@@ -173,6 +179,21 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	}
 	out.Data = report
 	return out, nil
+}
+
+// refuseOverStoppedRotation refuses a fresh rotation while one that stopped is
+// waiting for --resume. gateUnfinished does not hold back a failed or
+// interrupted record, and run over, the new rotation would take the stopped
+// one's staged keys for its own and record them as both current and retired.
+func (d *Deps) refuseOverStoppedRotation(ctx context.Context, opts Options) error {
+	if opts.Resume {
+		return nil
+	}
+	if stopped, _ := d.findResumable(ctx, domain.OpTypeRotateSigningKey); stopped != nil {
+		return domain.Preflight(errUnfinishedOperation, "rotation %s stopped before it finished", stopped.ID).
+			WithHint("run `morzer installation rotate-signing-key --resume` to finish it")
+	}
+	return nil
 }
 
 // pqKeyToRetire is the ML-DSA key a rotation retires: the one the interrupted
@@ -270,12 +291,24 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 			// Done when the key on disk is no longer the one this
 			// rotation set out to retire: a resumed run whose key was
 			// already moved into place must not mint a second one.
+			//
+			// Or when the record names a successor: the interrupted run
+			// staged and recorded the keys and did not move them. Staged
+			// again, they would only be read back, and a failure reading
+			// them would discard keys the record names.
 			Check: func(ctx context.Context, st *engine.State) (bool, error) {
 				key, err := d.Signer.PublicKey(ctx)
 				if err != nil {
 					return false, err
 				}
-				return key.Line != old.Line, nil
+				if key.Line != old.Line {
+					return true, nil
+				}
+				inst, err := d.State.LoadInstallation(ctx)
+				if err != nil {
+					return false, err
+				}
+				return inst.Signing.PublicKey != "" && inst.Signing.PublicKey != old.Line, nil
 			},
 			Execute: func(ctx context.Context, st *engine.State) error {
 				key, err := rotator.StageKey(ctx)

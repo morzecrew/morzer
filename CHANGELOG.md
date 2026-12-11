@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `installation rotate-signing-key` rotates both keys, retiring them minisign's
   first, and gives a machine without an ML-DSA key its first. A failure moving
-  the ML-DSA key stops with both new keys recorded, for `--resume` to finish.
+  the ML-DSA key stops with both new keys recorded, for `--resume` to finish;
+  a fresh rotation is refused until it has.
 
 - `installation import` mints both keys and retires both of the lost
   machine's.
