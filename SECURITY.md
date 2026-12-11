@@ -186,7 +186,9 @@ a passphrase for an unattended signer is a passphrase stored beside the key.
 
 **Losing it is not recoverable, and that is an accepted cost.** Old signatures
 stay verifiable against the recorded public key; only the ability to make new
-ones is lost. That is a small enough loss that a recovery path — one more secret
+ones is lost. `morzer init --repair` signs with a new key from then on and keeps
+the lost one under `signing.previous_keys` with `reason: repair`. That is a
+small enough loss that a recovery path — one more secret
 to protect, travelling in an export — is the worse trade. The age identity is
 the opposite case, and is why it gets ceremony this key does not.
 
