@@ -46,9 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the release's runtimes defines, as each runtime restarts only the
   services it defines, and still refuses a service no runtime defines (#697).
 
-- The prune `retention.attestations_remote` asks for no longer holds the
-  attestations lock while it removes statements from the targets, so other
-  operations do not wait for the removals (#701).
+- The prune `retention.attestations_remote` asks for holds the attestations
+  lock for one removal request at a time, not for all of them, so another
+  operation waits for one request at most (#701). A statement an operation
+  resumed files again meanwhile keeps both its keys on the target (#710).
 
 - The same prune asks an `s3://` target to remove up to 1,000 keys a request
   instead of one (#701).

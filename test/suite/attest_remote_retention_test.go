@@ -370,49 +370,161 @@ func TestADeleteThatFailsUnrefusedNamesNoPolicy(t *testing.T) {
 	assert.NotContains(t, about[0], "let its credential", "a delete the store did not refuse was blamed on its policy")
 }
 
-// lockedDeletes notes, at each delete it is sent, whether the attestation lock
-// was held.
+// countedLock counts the takings of the attestations lock, and how many are
+// held, so a delete can tell whether it was sent under a taking of its own.
+type countedLock struct {
+	ports.Locker
+	taken, held *int
+}
+
+func (l countedLock) Acquire(ctx context.Context, name string, opts ports.LockOptions) (func() error, error) {
+	release, err := l.Locker.Acquire(ctx, name, opts)
+	if err != nil || name != "attestations" {
+		return release, err
+	}
+	*l.taken++
+	*l.held++
+	return func() error {
+		*l.held--
+		return release()
+	}, nil
+}
+
+// lockedDeletes notes, at each delete request, which taking of the lock it
+// was sent under and how many were held.
 type lockedDeletes struct {
 	*fakes.BackupTarget
-	locker ports.Locker
-	held   *int
-}
-
-func (d lockedDeletes) note(ctx context.Context) {
-	if release, err := d.locker.Acquire(ctx, "attestations", ports.LockOptions{}); err == nil {
-		_ = release()
-		return
-	}
-	*d.held++
-}
-
-func (d lockedDeletes) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
-	d.note(ctx)
-	return d.BackupTarget.DeleteObject(ctx, ref, key)
+	lock  countedLock
+	under *[][2]int
 }
 
 func (d lockedDeletes) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
-	d.note(ctx)
+	*d.under = append(*d.under, [2]int{*d.lock.taken, *d.lock.held})
 	return d.BackupTarget.DeleteObjects(ctx, ref, keys)
 }
 
-// TestTheRemoteDeletesRunWithTheLockFree. The keys are chosen under the
-// attestations lock and removed after it is released, so a long prune never
-// makes another operation wait for the lock, or write its statement without it
-// (#701).
-func TestTheRemoteDeletesRunWithTheLockFree(t *testing.T) {
+// TestEachRemoteDeleteRequestTakesTheLockAlone. The keys are chosen under the
+// attestations lock, and each delete request is sent under a taking of its
+// own, released before the next: another operation waits for one request,
+// never the whole prune (#701), and a statement filed again between two
+// requests is seen by the next (#710).
+func TestEachRemoteDeleteRequestTakesTheLockAlone(t *testing.T) {
 	h := retentionHarness(t)
 	inst, fake, store := onFakeTarget(t, h, false)
 	for range 3 {
 		applyOnce(t, h)
 	}
-	held := new(int)
-	h.Deps.Objects = lockedDeletes{BackupTarget: fake, locker: h.Deps.Locker, held: held}
+	lock := countedLock{Locker: h.Deps.Locker, taken: new(int), held: new(int)}
+	under := new([][2]int)
+	h.Deps.Locker = lock
+	h.Deps.Objects = lockedDeletes{BackupTarget: fake, lock: lock, under: under}
 	setBound(t, h, 1)
 	applyOnce(t, h)
 
 	assert.ElementsMatch(t, pairs(filedNames(t, h)[3]), underPrefix(store.keys(t), ownPrefix(t, inst)))
-	assert.Zero(t, *held, "a delete was sent while the attestation lock was held")
+	require.Len(t, *under, 2, "the keys were not removed in two requests")
+	for i, at := range *under {
+		assert.Equal(t, 1, at[1], "request %d was not sent under the lock alone", i)
+		if i > 0 {
+			assert.Greater(t, at[0], (*under)[i-1][0], "request %d shared a taking of the lock with the one before", i)
+		}
+	}
+	assert.Zero(t, *lock.held, "the prune kept the lock")
+}
+
+// refusedAfterListing refuses the attestations lock once a target has been
+// listed, as when another operation holds it past the wait.
+type refusedAfterListing struct {
+	ports.Locker
+	listed *bool
+}
+
+func (l refusedAfterListing) Acquire(ctx context.Context, name string, opts ports.LockOptions) (func() error, error) {
+	if name == "attestations" && *l.listed {
+		return nil, errors.New("gave up waiting for the attestations lock")
+	}
+	return l.Locker.Acquire(ctx, name, opts)
+}
+
+type listedTarget struct {
+	*fakes.BackupTarget
+	listed *bool
+}
+
+func (t listedTarget) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix string) ([]string, error) {
+	*t.listed = true
+	return t.BackupTarget.ObjectKeys(ctx, ref, prefix)
+}
+
+// TestARemotePruneThatCannotRetakeTheLockStops. A delete request the lock
+// cannot be taken for is not sent: the prune stops for the run with one
+// warning, and the next operation starts again from the oldest (decision 12).
+func TestARemotePruneThatCannotRetakeTheLockStops(t *testing.T) {
+	h := retentionHarness(t)
+	_, fake, _ := onFakeTarget(t, h, false)
+	for range 3 {
+		applyOnce(t, h)
+	}
+	listed := new(bool)
+	h.Deps.Locker = refusedAfterListing{Locker: h.Deps.Locker, listed: listed}
+	h.Deps.Objects = listedTarget{BackupTarget: fake, listed: listed}
+	setBound(t, h, 1)
+	warned := messages(h, events.LevelWarn)
+	applyOnce(t, h)
+
+	assert.Empty(t, fake.Deletes(), "a key was removed without the lock")
+	about := containing(*warned, "cannot remove attestations past retention.attestations_remote")
+	require.Len(t, about, 1, "%q", *warned)
+	assert.Contains(t, about[0], "the next operation starts again from the oldest")
+}
+
+// refiledMidPrune stands in for a resumed operation that files its statement
+// again, under its first name, once the prune's first delete request is done,
+// and pushes it with its signature (#710).
+type refiledMidPrune struct {
+	*fakes.BackupTarget
+	after func()
+	calls *int
+}
+
+func (d refiledMidPrune) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	n, err := d.BackupTarget.DeleteObjects(ctx, ref, keys)
+	if *d.calls++; *d.calls == 1 {
+		d.after()
+	}
+	return n, err
+}
+
+// TestAStatementFiledAgainMidPruneKeepsItsSignature. A resumed operation files
+// its statement again under its first start time and id, so the prune may
+// already have chosen its keys. Once it is filed again the prune removes none
+// of them, and the target holds the statement with its signature rather than
+// a signature for nothing (#710).
+func TestAStatementFiledAgainMidPruneKeepsItsSignature(t *testing.T) {
+	h := retentionHarness(t)
+	inst, fake, store := onFakeTarget(t, h, false)
+	own := ownPrefix(t, inst)
+	for range 3 {
+		applyOnce(t, h)
+	}
+	resumed := filedNames(t, h)[0]
+	file := filepath.Join(h.Deps.Paths.AttestationsDir(), resumed)
+	h.Deps.Objects = refiledMidPrune{BackupTarget: fake, calls: new(int), after: func() {
+		for _, name := range []string{resumed, resumed + ".minisig"} {
+			data, err := os.ReadFile(filepath.Join(filepath.Dir(file), name))
+			require.NoError(t, err)
+			again := filepath.Join(filepath.Dir(file), ".again")
+			require.NoError(t, os.WriteFile(again, data, 0o644))
+			require.NoError(t, os.Rename(again, filepath.Join(filepath.Dir(file), name)))
+			store.put(t, own+"/"+name, data)
+		}
+	}}
+	setBound(t, h, 1)
+	applyOnce(t, h)
+
+	filed := filedNames(t, h)
+	assert.ElementsMatch(t, pairs(resumed, filed[len(filed)-1]), underPrefix(store.keys(t), own),
+		"a statement filed again during the prune lost a key")
 }
 
 // TestAnInterruptedPruneIsFinishedByTheNext. A prune interrupted between a

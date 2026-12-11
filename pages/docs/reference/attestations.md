@@ -426,8 +426,9 @@ pushes its statement, the rest are removed from every target the machine could
 list, oldest first, each signature before its statement; the operation says how
 many it removed from each target it removed any from. An `s3://` target is
 asked to remove up to 1,000 keys a request; a `file://` or `ssh://` target, one
-key at a time. The removal runs after the operation has released the
-attestations lock, so other operations do not wait for it. `config unset retention.attestations_remote` removes
+key at a time. Each request takes the attestations lock on its own, so
+another operation waits for one request at most, and a statement filed again
+meanwhile, as a resumed operation does, keeps both its keys. `config unset retention.attestations_remote` removes
 nothing from any target again. There is no default, and the release cannot set
 one.
 
