@@ -375,8 +375,10 @@ func (d *Deps) attestationPushState(
 	hasSet := make(map[string]bool, len(local))
 	for _, file := range local {
 		signed[file] = hasSignature(file)
+		// Only a set that is not there is none: one that cannot be
+		// looked at is sent, and the send says why it failed.
 		_, err := os.Stat(file + ports.SignaturesExt)
-		hasSet[file] = err == nil
+		hasSet[file] = !errors.Is(err, fs.ErrNotExist)
 	}
 
 	// Each at most once a reading, and only when a name needs it: the

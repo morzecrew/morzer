@@ -255,3 +255,23 @@ func TestASupportArchiveWithoutAnMLDSAKeyHasNoSet(t *testing.T) {
 	assert.Empty(t, written.SignatureSetPath)
 	assert.NoFileExists(t, written.Path+ports.SignaturesExt)
 }
+
+// A set beside a statement that cannot be looked at, here a link to itself, is
+// not taken for no set: the statement counts as missing from a target that
+// lacks one, so `attest push` tries it and says why it failed rather than
+// calling it already there.
+func TestASetThatCannotBeStattedIsNotTakenForNone(t *testing.T) {
+	h := verifyHarness(t)
+	h.withAttestationTarget(t)
+	applyOnce(t, h)
+	file := statementsOnDisk(t, h)[0]
+	require.NoError(t, os.Symlink(filepath.Base(file)+ports.SignaturesExt, file+ports.SignaturesExt))
+
+	result, err := ops.AttestPush(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.NotContains(t, result.Summary, "already on", "a statement whose set could not be checked was called pushed")
+	report, ok := result.Data.(ops.AttestPushReport)
+	require.True(t, ok)
+	require.Len(t, report.Targets, 1)
+	assert.Contains(t, report.Targets[0].Error, "signature set", "the target's failure does not say why")
+}
