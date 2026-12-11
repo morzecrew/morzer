@@ -1,0 +1,98 @@
+# Publish a manager release's draft, once its post-quantum signature verifies.
+#
+# The Release workflow leaves a draft signed with minisign. The post-quantum
+# root never enters CI (RFC 0078 decision 14): a maintainer signs SHA256SUMS
+# on a machine with no network and attaches SHA256SUMS.sigs (RELEASING.md).
+# This is the step that publishes, so a draft whose set is missing, signed by
+# another key or over other bytes is refused here rather than published. It
+# holds no key: it checks against the root compiled into tools/rootkey from
+# the tag.
+name: Publish a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The draft to publish, as vMAJOR.MINOR.PATCH
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Verify the post-quantum signature and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # publishes the draft
+      actions: write # starts the docs deploy; see the last step
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Refuse a tag that is not a version
+        run: |
+          set -euo pipefail
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::${TAG} is not a vMAJOR.MINOR.PATCH tag" >&2
+            exit 1
+          fi
+
+      # The tag, not main: the verifier checks against the root compiled into
+      # it, and this is the tree the release was built from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Refuse a release that is not a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "${TAG}" --json isDraft --jq .isDraft)
+          if [ "${draft}" != "true" ]; then
+            echo "::error::${TAG} is not a draft; nothing to publish" >&2
+            exit 1
+          fi
+
+      - name: Download SHA256SUMS and SHA256SUMS.sigs from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/release"
+          gh release download "${TAG}" --dir "${dir}" \
+            --pattern SHA256SUMS --pattern SHA256SUMS.sigs
+          echo "RELEASE_DIR=${dir}" >> "$GITHUB_ENV"
+
+      # No cache, as in the Release workflow: other jobs write the Go caches,
+      # and this job builds the check that decides what is published.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # A missing SHA256SUMS.sigs fails here too: the download fetches only
+      # what the draft carries, and verify reads both files.
+      - name: Refuse a set the root did not sign
+        run: |
+          set -euo pipefail
+          go run ./tools/rootkey verify \
+            -in "${RELEASE_DIR}/SHA256SUMS" -sigs "${RELEASE_DIR}/SHA256SUMS.sigs"
+
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${TAG}" --draft=false
+
+      # A release published with this job's token starts no other workflow,
+      # so the docs deploy its `published` event would start is started here,
+      # on the tag. Dispatches are the only events this token may start.
+      - name: Deploy the version's documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs-release.yaml --ref "${TAG}"
