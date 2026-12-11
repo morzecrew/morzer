@@ -108,8 +108,10 @@ morzer state publish --target s3://acme-state/demo --expect ./roster.yaml \
 It refuses an installation the roster does not list, and a row that does not
 verify against the roster's key. It stamps the serial, the time in milliseconds,
 and an expiry seven days out (`--valid-for` changes it), encrypts the document
-to the recipient the row carries, and signs it. It writes the ciphertext first
-and the signature last, and removes all but the newest three documents.
+to the recipient the row carries, and signs it. With `authority.key.mldsa65`
+beside the key, it signs with both: it writes the ciphertext first, then the
+ML-DSA signature set (`.sigs`), and the minisign signature last, and removes all
+but the newest three documents.
 `--dry-run` does everything except the writes.
 
 ## 4. Watch it apply

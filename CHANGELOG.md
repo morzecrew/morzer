@@ -94,8 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `bad-signature`, before it is decrypted. Schema 30 records the list.
 
 - `state key generate` also writes an ML-DSA-65 key at `<path>.mldsa65`, and
-  makes only the missing key when one exists. `state publish` signs with both,
-  and a machine on 0.23 or 0.24 reads the document as before.
+  makes only the missing key when one exists. `state publish --key <path>`
+  signs with both when `<path>.mldsa65` is there, and a machine on 0.23 or
+  0.24 reads the document as before.
 
 ### Changed
 
