@@ -728,8 +728,12 @@ func (e *Engine) refuseOccupiedVolumes(
 	for _, service := range names {
 		mounted := blockers[service]
 		sort.Strings(mounted)
+		holder := service
+		if occupied[service].OneOff {
+			holder = fmt.Sprintf("a one-off run of %s, %s,", service, occupied[service].Container)
+		}
 		details = append(details, fmt.Sprintf("%s is %s (%s)",
-			service, occupied[service].State, strings.Join(mounted, ", ")))
+			holder, occupied[service].State, strings.Join(mounted, ", ")))
 	}
 
 	return domain.BackupError(nil,
@@ -761,6 +765,13 @@ func (e *Engine) occupiedServices(ctx context.Context) (map[string]ports.Service
 
 	occupied := make(map[string]ports.ServiceState, len(states))
 	for _, s := range states {
+		// A one-off run still going is reported under its service's name,
+		// and outranks the service's own row: stopping the service does not
+		// stop the run, and starting it again would bring up a service the
+		// operator had stopped (#704).
+		if held, ok := occupied[s.Name]; ok && held.OneOff {
+			continue
+		}
 		if s.OccupiesVolume() {
 			occupied[s.Name] = s
 		}
@@ -804,6 +815,8 @@ func (e *Engine) quiesceAmong(ctx context.Context, services []string) ([]string,
 		case !up:
 			// Already down: nothing to stop, and nothing holding
 			// the volume.
+		case state.OneOff:
+			stuck = append(stuck, fmt.Sprintf("a one-off run of %s, %s, is %s", s, state.Container, state.State))
 		case !state.Quiescible():
 			stuck = append(stuck, fmt.Sprintf("%s is %s", s, state.State))
 		default:
@@ -816,9 +829,9 @@ func (e *Engine) quiesceAmong(ctx context.Context, services []string) ([]string,
 			"cannot take a cold copy while a service that holds the volume open "+
 				"cannot be stopped: %s", strings.Join(stuck, ", ")).
 			WithHint("nothing was stopped and the backup was abandoned; `removing` " +
-				"is transient, so wait for the container to finish going away and " +
-				"run the backup again -- or declare `consistency: hot` in the " +
-				"release manifest for the volumes that may be read live")
+				"is transient and a one-off run ends, so wait for the container to " +
+				"finish and run the backup again -- or declare `consistency: hot` in " +
+				"the release manifest for the volumes that may be read live")
 	}
 	return out, nil
 }

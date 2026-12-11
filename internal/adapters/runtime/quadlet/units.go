@@ -220,6 +220,15 @@ func readFiles(product string, paths []string, read func(string) ([]byte, error)
 		generated[u.unitName()] = name
 		b.units = append(b.units, u)
 	}
+	// A run's copy of a unit is `<file>-run-<id>.container` (oneshot.go): a
+	// file named so is one a run of the other could replace, and Status
+	// would take it for that run's copy (#704).
+	for _, u := range b.containers() {
+		if service, ok := b.runOf(strings.TrimSuffix(u.name, ".container")); ok {
+			return b, refusal(u.name, "is named as a one-off run of the service %s names its copy "+
+				"of that unit, so a run could replace it", service)
+		}
+	}
 	return b, nil
 }
 

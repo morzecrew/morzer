@@ -107,4 +107,42 @@ func TestStatusReportsAOneOffRunStillRunning(t *testing.T) {
 	assert.Equal(t, "job", run.Name, "a run is reported under its service")
 	assert.Equal(t, ports.StateRunning, run.State)
 	assert.True(t, run.OccupiesVolume())
+	assert.True(t, run.OneOff, "the backup engine cannot stop a run, and must know it is one")
+	assert.False(t, got["systemd-demo-web"].OneOff)
+}
+
+// A product of one-shots alone has no service Up starts, and its run is still
+// found (#704).
+func TestStatusReportsARunOfAProductOfOneShotsAlone(t *testing.T) {
+	cfg := bundleOf(t, "demo", map[string]string{"demo-job.container": web + "[Service]\nType=oneshot\n"})
+	b, err := checkBundle(cfg)
+	require.NoError(t, err)
+	host := &podmanHost{containers: map[string]string{"demo-job-run-0a1b2c3d": "running"}}
+	r := &Runtime{runner: host, podman: "podman", systemctl: "systemctl", runtimeDir: t.TempDir()}
+	dir, err := r.unitDir("demo")
+	require.NoError(t, err)
+	require.NoError(t, install(dir, b, cfg.Env, installOptions{parameters: true, containers: true}))
+
+	states, err := r.Status(context.Background(), cfg)
+	require.NoError(t, err)
+
+	require.Len(t, states, 1, "%+v", states)
+	assert.Equal(t, "job", states[0].Name)
+	assert.True(t, states[0].OneOff)
+}
+
+// A file named as a run's copy of another unit is one a run could replace, and
+// one Status would take for that copy (#704).
+func TestAFileNamedAsARunOfAnotherIsRefused(t *testing.T) {
+	_, err := checkBundle(bundleOf(t, "demo", map[string]string{
+		"demo-web.container":              web,
+		"demo-web-run-0a1b2c3d.container": web,
+	}))
+	assert.ErrorContains(t, err, "demo-web-run-0a1b2c3d.container is named as a one-off run of the service web")
+
+	_, err = checkBundle(bundleOf(t, "demo", map[string]string{
+		"demo-web.container":       web,
+		"demo-web-run-a.container": web,
+	}))
+	assert.NoError(t, err, "only RunOneShot's own shape is refused")
 }

@@ -105,7 +105,8 @@ type Runtime interface {
 	// cannot hold a volume open (ServiceState.OccupiesVolume) is never
 	// reported, or a run killed midway would fail the next start check
 	// (#700). One still running is reported under its service, with its
-	// container, since it may hold a volume a restore would write (#704).
+	// container and marked OneOff, since it may hold a volume a restore
+	// would write (#704).
 	Status(ctx context.Context, cfg RuntimeConfig) ([]ServiceState, error)
 
 	// Logs streams service logs. The caller closes the reader.
@@ -469,6 +470,11 @@ type ServiceState struct {
 	Health   ServiceHealth `json:"health"`
 	ExitCode int           `json:"exit_code,omitempty"`
 	Status   string        `json:"status,omitempty"` // human-readable, e.g. "Up 3 hours"
+
+	// OneOff marks the container of a one-off run, a task's or a
+	// migration's, still going under Name. Stop and Start do not reach it,
+	// so a cold capture cannot stop it and must wait for it instead (#704).
+	OneOff bool `json:"one_off,omitempty"`
 }
 
 // Running reports whether the service is up and not unhealthy. A service with

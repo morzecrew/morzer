@@ -82,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under Compose. The unit copy such a run leaves behind no longer counts as a
   service, so it no longer fails the next start check (#704).
 
+- A cold backup no longer copies a volume that a task or migration run still
+  holds, under either runtime. It refuses and names the run, and no longer
+  starts again a service you had stopped because the run was going. A Quadlet
+  bundle file named like a run of another, `<file>-run-` and eight hex digits,
+  is refused (#704).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

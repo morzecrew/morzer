@@ -94,7 +94,7 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 			services = append(services, s)
 		}
 	}
-	if len(services) == 0 {
+	if len(b.containers()) == 0 {
 		return nil, nil
 	}
 	var units, names []string
@@ -103,9 +103,13 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 		units = append(units, u.unitName())
 		names = append(names, b.containerName(u))
 	}
-	states, err := r.unitStates(ctx, units)
-	if err != nil {
-		return nil, err
+	// A product of one-shots alone has no unit to read, and may still have
+	// a run going.
+	var states []unitState
+	if len(units) > 0 {
+		if states, err = r.unitStates(ctx, units); err != nil {
+			return nil, err
+		}
 	}
 	containers, err := r.inspectWhere(ctx, func(n string) bool {
 		_, run := b.runOf(n)
@@ -142,7 +146,7 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 	for _, name := range runs {
 		service, _ := b.runOf(name)
 		st := fromContainer(ports.ServiceState{
-			Name: service, Container: name, Health: ports.HealthNone, Status: "one-off run",
+			Name: service, Container: name, Health: ports.HealthNone, Status: "one-off run", OneOff: true,
 		}, containers[name])
 		// One that ended holds nothing, and would fail the next start (#700).
 		if st.OccupiesVolume() {
