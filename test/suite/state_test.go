@@ -265,7 +265,7 @@ func TestAPublishCutOffBeforeItsMinisignSignatureLeavesNoDocument(t *testing.T) 
 	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), a.inst))
 	report := a.syncOK(t)
 	assert.Equal(t, domain.SyncAbsent, report.Result)
-	assert.Zero(t, report.Serial,"a ciphertext and a set with no minisign signature were read as a document")
+	assert.Zero(t, report.Serial, "a ciphertext and a set with no minisign signature were read as a document")
 	assert.Nil(t, a.state(t).Applied)
 }
 
