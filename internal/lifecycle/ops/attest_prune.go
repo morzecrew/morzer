@@ -43,8 +43,8 @@ func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 
 // pruneLocal reads the targets and removes this machine's statements past
 // limit, under the attestations lock, and returns the reading the remote
-// prune acts on, none when it could not be taken, with the file at each chosen
-// statement's name as it stood then.
+// prune acts on, none when it could not be taken, with this machine's
+// statements as they stood when it was taken.
 func pruneLocal(
 	ctx context.Context, d *Deps, inst domain.Installation, limit int, remote bool,
 ) (AttestPushReport, map[string]os.FileInfo) {
@@ -63,6 +63,14 @@ func pruneLocal(
 		d.warnf("cannot prune the attestations in %s: %s", dir, domain.AsError(err).Message)
 		return AttestPushReport{}, nil
 	}
+	// Before the targets are read: an operation that gave up waiting for the
+	// lock may file a statement again while they are (#710).
+	stamps := map[string]os.FileInfo{}
+	for _, file := range local {
+		if info, err := os.Stat(file); err == nil {
+			stamps[filepath.Base(file)] = info
+		}
+	}
 	due := limit > 0 && len(local) > limit
 	if !due && !remote {
 		return AttestPushReport{}, nil
@@ -75,7 +83,7 @@ func pruneLocal(
 		return AttestPushReport{}, nil
 	}
 	if !due {
-		return state, stampChosen(dir, state)
+		return state, stamps
 	}
 
 	// Oldest first, and only a prefix: a statement removed from between two
@@ -96,21 +104,7 @@ func pruneLocal(
 		d.Bus.Publish(events.Message(events.LevelInfo,
 			"removed the %d oldest attestation(s) in %s: retention.attestations keeps %d", removed, dir, limit))
 	}
-	return state, stampChosen(dir, state)
-}
-
-// stampChosen notes the file at the name of each statement a target's prune
-// chose, after the local prune and under the lock every statement is filed
-// under, so one filed again before its keys are removed is told apart (#710).
-func stampChosen(dir string, state AttestPushReport) map[string]os.FileInfo {
-	stamps := map[string]os.FileInfo{}
-	for _, t := range state.Targets {
-		for _, keys := range t.prune {
-			name := chosenName(keys)
-			stamps[name], _ = os.Stat(filepath.Join(dir, name))
-		}
-	}
-	return stamps
+	return state, stamps
 }
 
 // chosenName is the statement a target's keys belong to.
@@ -119,17 +113,18 @@ func chosenName(keys []string) string {
 	return name
 }
 
-// filedAgain reports whether the file at a chosen statement's name is not the
-// one stamped when its keys were chosen: only a resumed operation files a
-// statement again under its first name, and pushes it after.
+// filedAgain reports whether a file at a chosen statement's name is not the
+// one stamped before its keys were chosen: only a resumed operation files a
+// statement again under its first name, and pushes it after. One removed
+// since, as the local prune does, was not filed again.
 func filedAgain(dir string, stamps map[string]os.FileInfo, keys []string) bool {
 	name := chosenName(keys)
-	was := stamps[name]
-	now, _ := os.Stat(filepath.Join(dir, name))
-	if was == nil || now == nil {
-		return (was == nil) != (now == nil)
+	now, err := os.Stat(filepath.Join(dir, name))
+	if err != nil {
+		return false
 	}
-	return !os.SameFile(was, now) || !was.ModTime().Equal(now.ModTime()) || was.Size() != now.Size()
+	was := stamps[name]
+	return was == nil || !os.SameFile(was, now) || !was.ModTime().Equal(now.ModTime()) || was.Size() != now.Size()
 }
 
 // maxDeleteBatch is how many statements one delete request covers: S3's

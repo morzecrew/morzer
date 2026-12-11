@@ -490,52 +490,73 @@ func TestARemotePruneThatCannotRetakeTheLockStops(t *testing.T) {
 }
 
 // refiledMidPrune stands in for a resumed operation that files its statement
-// again, under its first name, once the prune's first delete request is done,
-// and pushes it with its signature (#710).
+// again, under its first name, and pushes it with its signature (#710): once
+// the prune's first delete request is done or, with onList, while the prune
+// lists the target under the lock, as one that gave up waiting for it does.
 type refiledMidPrune struct {
 	*fakes.BackupTarget
-	after func()
-	calls *int
+	after  func()
+	calls  *int
+	onList bool
+}
+
+func (d refiledMidPrune) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefix string) ([]string, error) {
+	keys, err := d.BackupTarget.ObjectKeys(ctx, ref, prefix)
+	if d.onList && strings.HasPrefix(prefix, domain.AttestationsPrefix) {
+		d.refile()
+	}
+	return keys, err
 }
 
 func (d refiledMidPrune) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
 	n, err := d.BackupTarget.DeleteObjects(ctx, ref, keys)
+	if !d.onList {
+		d.refile()
+	}
+	return n, err
+}
+
+func (d refiledMidPrune) refile() {
 	if *d.calls++; *d.calls == 1 {
 		d.after()
 	}
-	return n, err
 }
 
 // TestAStatementFiledAgainMidPruneKeepsItsSignature. A resumed operation files
 // its statement again under its first start time and id, so the prune may
 // already have chosen its keys. Once it is filed again the prune removes none
 // of them, and the target holds the statement with its signature rather than
-// a signature for nothing (#710).
+// a signature for nothing (#710). That holds too for one filed again while
+// the prune still holds the lock it chooses keys under.
 func TestAStatementFiledAgainMidPruneKeepsItsSignature(t *testing.T) {
-	h := retentionHarness(t)
-	inst, fake, store := onFakeTarget(t, h, false)
-	own := ownPrefix(t, inst)
-	for range 3 {
-		applyOnce(t, h)
-	}
-	resumed := filedNames(t, h)[0]
-	file := filepath.Join(h.Deps.Paths.AttestationsDir(), resumed)
-	h.Deps.Objects = refiledMidPrune{BackupTarget: fake, calls: new(int), after: func() {
-		for _, name := range []string{resumed, resumed + ".minisig"} {
-			data, err := os.ReadFile(filepath.Join(filepath.Dir(file), name))
-			require.NoError(t, err)
-			again := filepath.Join(filepath.Dir(file), ".again")
-			require.NoError(t, os.WriteFile(again, data, 0o644))
-			require.NoError(t, os.Rename(again, filepath.Join(filepath.Dir(file), name)))
-			store.put(t, own+"/"+name, data)
-		}
-	}}
-	setBound(t, h, 1)
-	applyOnce(t, h)
+	for _, onList := range []bool{false, true} {
+		t.Run(map[bool]string{false: "after a delete request", true: "while the target is listed"}[onList], func(t *testing.T) {
+			h := retentionHarness(t)
+			inst, fake, store := onFakeTarget(t, h, false)
+			own := ownPrefix(t, inst)
+			for range 3 {
+				applyOnce(t, h)
+			}
+			resumed := filedNames(t, h)[0]
+			dir := h.Deps.Paths.AttestationsDir()
+			h.Deps.Objects = refiledMidPrune{BackupTarget: fake, calls: new(int), onList: onList, after: func() {
+				for _, name := range []string{resumed, resumed + ".minisig"} {
+					data, err := os.ReadFile(filepath.Join(dir, name))
+					require.NoError(t, err)
+					again := filepath.Join(dir, ".again")
+					require.NoError(t, os.WriteFile(again, data, 0o644))
+					require.NoError(t, os.Rename(again, filepath.Join(dir, name)))
+					store.put(t, own+"/"+name, data)
+				}
+			}}
+			setBound(t, h, 1)
+			applyOnce(t, h)
 
-	filed := filedNames(t, h)
-	assert.ElementsMatch(t, pairs(resumed, filed[len(filed)-1]), underPrefix(store.keys(t), own),
-		"a statement filed again during the prune lost a key")
+			filed := filedNames(t, h)
+			assert.ElementsMatch(t, pairs(resumed, filed[len(filed)-1]), underPrefix(store.keys(t), own),
+				"a statement filed again during the prune lost a key")
+		})
+	}
 }
 
 // TestAnInterruptedPruneIsFinishedByTheNext. A prune interrupted between a
