@@ -42,7 +42,7 @@ decision 14).
       be the one in [`SECURITY.md`](SECURITY.md#the-post-quantum-root). With
       the wrong seed or another `SHA256SUMS` it writes nothing: a
       `SHA256SUMS.sigs` that does not verify would make every manager from
-      0.24.0 refuse the release.
+      0.25.0 refuse the release.
    4. Carry `SHA256SUMS.sigs` back and attach it to the draft:
 
       ```sh
@@ -65,7 +65,12 @@ decision 14).
 
    Do not publish from the release page instead: that skips the check.
 
-A release from 0.25.0 on carries `SHA256SUMS.sigs`. Nothing on a machine
+0.25.0 is the exception: it replaced the root 0.24.0 compiled in, and 0.24.0
+refuses a set by the new one, so it went out without `SHA256SUMS.sigs`,
+published with `gh release edit v0.25.0 --draft=false` and its docs deploy
+started with `gh workflow run docs-release.yaml --ref v0.25.0`.
+
+A release from 0.26.0 on carries `SHA256SUMS.sigs`. Nothing on a machine
 requires one yet, so a release published without it still installs, but it is
 checked by minisign alone; the Publish workflow is what keeps a release from
 going out that way.
