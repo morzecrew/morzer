@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -71,6 +72,12 @@ func (r *Runtime) unitStates(ctx context.Context, units []string) ([]unitState, 
 // reports its unit's, so a stopped service is still listed and reads as
 // exited, which the backup engine takes as not holding its volume. Nothing
 // installed is nothing to report, before the first Up included.
+//
+// A one-off run is no service, nor is the copy of a unit it installed, which a
+// morzer killed mid-run leaves behind: counted as one, a copy whose run had
+// ended failed the next start. A run still running is reported under its
+// service, by its container, since it may hold a volume a restore would write,
+// as Compose reports its own (#704).
 func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceState, error) {
 	dir, err := r.unitDir(cfg.Product)
 	if err != nil {
@@ -80,7 +87,13 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 	if err != nil {
 		return nil, err
 	}
-	services := b.started()
+	var services []string
+	for _, s := range b.started() {
+		u, _ := b.service(s)
+		if _, copied := b.runOf(strings.TrimSuffix(u.name, ".container")); !copied {
+			services = append(services, s)
+		}
+	}
 	if len(services) == 0 {
 		return nil, nil
 	}
@@ -94,7 +107,10 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 	if err != nil {
 		return nil, err
 	}
-	containers, err := r.inspect(ctx, names)
+	containers, err := r.inspectWhere(ctx, func(n string) bool {
+		_, run := b.runOf(n)
+		return run || slices.Contains(names, n)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -108,28 +124,52 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 			st.Health = ports.HealthUnknown
 		}
 		if c, ok := containers[names[i]]; ok {
-			st.State = strings.ToLower(c.State.Status)
-			st.ExitCode = c.State.ExitCode
-			if c.Image != "" {
-				st.Image = c.Image
-			}
-			if c.State.Health != nil {
-				switch c.State.Health.Status {
-				case "healthy":
-					st.Health = ports.HealthHealthy
-				case "unhealthy":
-					st.Health = ports.HealthUnhealthy
-				case "starting":
-					st.Health = ports.HealthStarting
-				}
-			}
+			st = fromContainer(st, c)
 		} else {
 			st.State, st.ExitCode = stateOfUnit(states[i])
 		}
 		st.Status = states[i].active + " (" + states[i].sub + ")"
 		out = append(out, st)
 	}
+
+	var runs []string
+	for name := range containers {
+		if _, run := b.runOf(name); run {
+			runs = append(runs, name)
+		}
+	}
+	sort.Strings(runs)
+	for _, name := range runs {
+		service, _ := b.runOf(name)
+		st := fromContainer(ports.ServiceState{
+			Name: service, Container: name, Health: ports.HealthNone, Status: "one-off run",
+		}, containers[name])
+		// One that ended holds nothing, and would fail the next start (#700).
+		if st.OccupiesVolume() {
+			out = append(out, st)
+		}
+	}
 	return out, nil
+}
+
+// fromContainer fills a state in from what Podman says of its container.
+func fromContainer(st ports.ServiceState, c inspected) ports.ServiceState {
+	st.State = strings.ToLower(c.State.Status)
+	st.ExitCode = c.State.ExitCode
+	if c.Image != "" {
+		st.Image = c.Image
+	}
+	if c.State.Health != nil {
+		switch c.State.Health.Status {
+		case "healthy":
+			st.Health = ports.HealthHealthy
+		case "unhealthy":
+			st.Health = ports.HealthUnhealthy
+		case "starting":
+			st.Health = ports.HealthStarting
+		}
+	}
+	return st
 }
 
 // stateOfUnit maps a unit with no container onto the container states the

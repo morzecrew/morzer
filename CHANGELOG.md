@@ -63,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   container it left; `status`, `doctor` and the metrics no longer list that
   container as a service either (#700).
 
+- Under Quadlet, a task or migration run still going after the morzer that
+  started it was killed now keeps a `restore` off the volumes it holds, as
+  under Compose. The unit copy such a run leaves behind no longer counts as a
+  service, so it no longer fails the next start check (#704).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

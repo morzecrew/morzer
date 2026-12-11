@@ -104,8 +104,8 @@ type Runtime interface {
 	// run's container, a task's or a migration's, is no service. One that
 	// cannot hold a volume open (ServiceState.OccupiesVolume) is never
 	// reported, or a run killed midway would fail the next start check
-	// (#700). Whether a running one is reported differs: Compose's is,
-	// and a Quadlet run's transient unit is not.
+	// (#700). One still running is reported under its service, with its
+	// container, since it may hold a volume a restore would write (#704).
 	Status(ctx context.Context, cfg RuntimeConfig) ([]ServiceState, error)
 
 	// Logs streams service logs. The caller closes the reader.

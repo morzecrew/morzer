@@ -261,6 +261,21 @@ func (b bundle) started() []string {
 	return out
 }
 
+// runOf reports the service a one-off run of name belongs to. RunOneShot names
+// its copy of the unit, and the copy's container, after the unit's file, then
+// "-run-" and randomID's eight hex digits (oneshot.go).
+func (b bundle) runOf(name string) (string, bool) {
+	for _, u := range b.containers() {
+		id, ok := strings.CutPrefix(name, strings.TrimSuffix(u.name, ".container")+"-run-")
+		if ok && runIDPattern.MatchString(id) {
+			return u.service, true
+		}
+	}
+	return "", false
+}
+
+var runIDPattern = regexp.MustCompile(`^[0-9a-f]{8}$`)
+
 // file finds a bundle file by name.
 func (b bundle) file(name string) (unitFile, bool) {
 	for _, u := range b.units {
