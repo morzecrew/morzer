@@ -728,6 +728,19 @@ func TestNoUnfinishedOperation(t *testing.T) {
 		}
 	})
 
+	t.Run("an abandonment a killed process left", func(t *testing.T) {
+		res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
+			{ID: "op-789", Type: domain.OpTypeRotateSigningKey, Status: domain.StatusRunning,
+				Flags: map[string]string{"abandons": "op-123"}},
+		}).Run(context.Background())
+		if strings.Contains(res.Remedy, "--resume") {
+			t.Errorf("remedy %q offers --resume, which refuses an abandonment", res.Remedy)
+		}
+		if !strings.Contains(res.Remedy, "rotate-signing-key --abandon") {
+			t.Errorf("remedy %q does not say --abandon finishes it", res.Remedy)
+		}
+	})
+
 	t.Run("one that needs a human", func(t *testing.T) {
 		res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
 			{ID: "op-456", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention},
