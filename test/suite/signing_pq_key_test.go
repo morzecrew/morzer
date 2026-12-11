@@ -14,6 +14,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -661,4 +662,31 @@ func TestARotationThatCannotPutTheRecordBackKeepsItsKeys(t *testing.T) {
 	require.NotEqual(t, keyOnDisk(t, h), after.Signing.PublicKey, "the record was put back")
 	assert.FileExists(t, h.Paths.SigningKeyFile()+".next", "a staged key the record names was discarded")
 	assert.FileExists(t, h.Paths.SigningKeyPQFile()+".next", "a staged key the record names was discarded")
+}
+
+// unwritableJournal is a state store whose journal takes no record.
+type unwritableJournal struct{ ports.StateStore }
+
+func (unwritableJournal) AppendOperation(context.Context, domain.OperationRecord) error {
+	return domain.InstallationError(nil, "injected: cannot write the journal")
+}
+
+// A rotation the journal does not hold could not be resumed if a move failed,
+// so it changes no key.
+func TestARotationTheJournalCannotHoldChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	h.Deps.State = unwritableJournal{h.Deps.State}
+	h.Deps.Engine = engine.New(h.Deps.State, h.Deps.Bus)
+
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing, after.Signing)
+	assert.Equal(t, inst.Signing.PublicKey, keyOnDisk(t, h))
+	assert.Equal(t, inst.Signing.PQKey, pqKeyOnDisk(t, h))
+	assert.NoFileExists(t, h.Paths.SigningKeyFile()+".next")
+	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next")
 }
