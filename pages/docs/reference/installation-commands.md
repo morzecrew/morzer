@@ -562,7 +562,8 @@ next rotation gives the machine its ML-DSA key.
 It refuses a machine with no signing key, which has nothing to rotate, and one
 whose key file, of either suite, is not the key installation state records,
 because it is not clear which key to retire; `morzer init --repair` records the
-key on disk. A recorded ML-DSA key whose file is gone is retired as it stands. A key
+key on disk, and keeps the one it replaces under `signing.previous_keys` with
+`reason: repair`, as it does a minisign key it mints in place of a lost one. A recorded ML-DSA key whose file is gone is retired as it stands. A key
 file state records no key for at all, as on a machine migrated to schema 6 that
 minted one before anything recorded it, is not a disagreement: that key is
 retired like a recorded one, so what it signed stays attributable. A rotation

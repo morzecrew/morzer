@@ -162,7 +162,9 @@ import (
 // Bumped to 31 for `signing.pq_key`, the machine's ML-DSA-65 key, and a
 // `signing.previous_keys` entry of that suite (RFC 0078 decision 32). An older
 // manager would drop the key on its next write and take a retired one for a
-// malformed minisign key, so it refuses the state instead.
+// malformed minisign key, so it refuses the state instead. 31 also carries
+// the `repair` retirement reason, which a manager before it would refuse as
+// unknown; one release's fields share its bump.
 const InstallationSchemaVersion = 31
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -214,8 +216,8 @@ type RetiredKey struct {
 	// appearance and not in fact. RFC 0028 §5.3 and decision 11.
 	RetiredAt Time `yaml:"retired_at" json:"retired_at,omitempty"`
 
-	// Reason is why the key was retired: RetiredByRebuild or
-	// RetiredByRotation.
+	// Reason is why the key was retired: RetiredByRebuild,
+	// RetiredByRotation or RetiredByRepair.
 	Reason RetirementReason `yaml:"reason" json:"reason,omitempty"`
 }
 
@@ -232,11 +234,18 @@ const (
 	// RFC 0028 -- named here so the field has both its values from the
 	// start and a reader is not left wondering what else can appear.
 	RetiredByRotation RetirementReason = "rotation"
+
+	// RetiredByRepair is a key `init --repair` replaced: its file was lost
+	// and a new key minted, or the file holds another key, which the repair
+	// recorded. Kept rather than forgotten, so what it signed still
+	// verifies as a predecessor's (the author's ruling of 2026-12-11; see
+	// logs/repair-retires-key.md).
+	RetiredByRepair RetirementReason = "repair"
 )
 
 // Valid reports whether a retirement reason is one this manager writes.
 func (r RetirementReason) Valid() bool {
-	return r == RetiredByRebuild || r == RetiredByRotation
+	return r == RetiredByRebuild || r == RetiredByRotation || r == RetiredByRepair
 }
 
 // HasKey reports whether this installation has a current signing key.
@@ -1557,8 +1566,8 @@ func (i Installation) Validate() error {
 			v.add(field+".key", "is required")
 		}
 		if prev.Reason != "" && !prev.Reason.Valid() {
-			v.add(field+".reason", "unknown reason %q (%s or %s)",
-				prev.Reason, RetiredByRebuild, RetiredByRotation)
+			v.add(field+".reason", "unknown reason %q (%s, %s or %s)",
+				prev.Reason, RetiredByRebuild, RetiredByRotation, RetiredByRepair)
 		}
 	}
 

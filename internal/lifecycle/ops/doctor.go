@@ -721,9 +721,9 @@ func (d *Deps) checkSigningIdentity() preflight.Check {
 					// signs from now on will be signed by
 					// a key nobody was told about.
 					return preflight.Fail(
-						fmt.Sprintf("restore %s from a backup, or accept a new "+
-							"signer -- artifacts signed with the recorded key "+
-							"cannot be reproduced", d.Paths.SigningKeyFile()),
+						fmt.Sprintf("restore %s from a backup, or run `morzer init --repair` "+
+							"to sign with a new key; the recorded key is kept as retired, so "+
+							"what it signed still verifies", d.Paths.SigningKeyFile()),
 						"installation state records a signing key, and there is none at %s",
 						d.Paths.SigningKeyFile())
 				}
@@ -746,8 +746,11 @@ func (d *Deps) checkSigningIdentity() preflight.Check {
 
 			if inst.Signing.PublicKey != key.Line {
 				return preflight.Fail(
-					fmt.Sprintf("this machine signs with %s while state says otherwise; "+
-						"nothing it signs can be attributed until they agree", key.KeyID),
+					fmt.Sprintf("this machine signs with %s while state says otherwise, and "+
+						"nothing it signs can be attributed until they agree. If a rotation stopped "+
+						"before it moved this key, `morzer installation rotate-signing-key --resume` "+
+						"finishes it; otherwise `morzer init --repair` records it and keeps the "+
+						"recorded key as retired", key.KeyID),
 					"the signing key at %s is not the key installation state records",
 					d.Paths.SigningKeyFile())
 			}
