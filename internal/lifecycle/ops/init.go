@@ -1137,12 +1137,8 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		if recipient != "" && recipient != existing.Sync.Recipient {
 			inst.Sync.Recipient, inst.Sync.Facts = recipient, nil
 		}
-		if len(authority) > 0 && !slices.Equal(authority, existing.Sync.Authority) {
-			inst.Sync.Authority = authority
-			// Only a new minisign key is a new authority (RFC 0078 D1).
-			if authority.KeyID() != existing.Sync.Authority.KeyID() {
-				inst.Sync.Applied, inst.Sync.Refused = nil, nil
-			}
+		if len(authority) > 0 {
+			repinAuthority(&inst.Sync, authority)
 		}
 
 		// A repair inherits the mode rather than resetting it. `init

@@ -598,19 +598,7 @@ var settings = map[string]setting{
 			for n, k := range keys {
 				keys[n] = canonicalKey(k)
 			}
-			switch {
-			case keys.KeyID() != i.Sync.Authority.KeyID():
-				// The ref's tip too: a read under the old key refused what
-				// the new key may accept (RFC 0069 decision 6). And the
-				// intervals the old key set (RFC 0070 decision 12).
-				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen, i.Sync.Intervals = nil, nil, nil, nil
-			case !slices.Equal(keys, i.Sync.Authority):
-				// The same authority with a key added or taken away: its
-				// watermark stands, and the next read is judged afresh
-				// (logs/rfc-0078.md, PR 6).
-				i.Sync.RefSeen = nil
-			}
-			i.Sync.Authority = keys
+			repinAuthority(&i.Sync, keys)
 			return nil
 		},
 		Clear: func(i *domain.Installation) {
@@ -811,6 +799,22 @@ var settings = map[string]setting{
 		func(i *domain.Installation) *string { return &i.Sync.HintIntervalMin }),
 	"sync.hint_interval_max": intervalBoundSetting("sync.hint_interval", "max", domain.DefaultSyncHintIntervalMax,
 		func(i *domain.Installation) *string { return &i.Sync.HintIntervalMax }),
+}
+
+// repinAuthority pins keys, as `config set sync.authority` and `init --repair`
+// both do. A new minisign key is a new authority: its serials, the ref's tip a
+// read under the old key refused (RFC 0069 decision 6) and the intervals the
+// old key set (RFC 0070 decision 12) all go. The same authority with a key
+// added or taken away keeps its watermark, and its next read is judged afresh
+// (logs/rfc-0078.md, PR 6).
+func repinAuthority(s *domain.SyncConfig, keys domain.AuthorityKeys) {
+	switch {
+	case keys.KeyID() != s.Authority.KeyID():
+		s.Applied, s.Refused, s.RefSeen, s.Intervals = nil, nil, nil, nil
+	case !slices.Equal(keys, s.Authority):
+		s.RefSeen = nil
+	}
+	s.Authority = keys
 }
 
 // intervalBoundSetting is one bound a document's interval for field is held

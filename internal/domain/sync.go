@@ -800,6 +800,12 @@ func (a AuthorityKeys) PostQuantum() []string {
 func (a AuthorityKeys) Check() error {
 	seen := map[SignatureSuite]bool{}
 	for _, k := range a {
+		if strings.TrimSpace(k) == "" {
+			// KeySuite reads a blank line as minisign's, so it would stand
+			// in for the key every document is checked with.
+			return ValidationError(nil, "sync.authority holds a blank key").
+				WithHint("pin the authority's keys, comma-separated: `morzer state key generate` prints them")
+		}
 		suite := KeySuite(k)
 		if suite != SuiteMinisign && suite != PurposeDesiredState.suite() {
 			// An authority signs with ML-DSA-65 (RFC 0078 §5.3): a key of

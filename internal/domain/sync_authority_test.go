@@ -70,6 +70,7 @@ func TestAPerSuiteAuthorityRoundTrips(t *testing.T) {
 func TestAnAuthorityNoMachineCanFollowIsRefused(t *testing.T) {
 	for name, keys := range map[string]domain.AuthorityKeys{
 		"a post-quantum key alone": {authorityMLDSA},
+		"a blank key":              {"", authorityMLDSA},
 		"two minisign keys":        {authorityMinisign, authorityMinisign},
 		"two mldsa65 keys":         {authorityMinisign, authorityMLDSA, authorityMLDSA},
 		"an mldsa87 key": {authorityMinisign,
