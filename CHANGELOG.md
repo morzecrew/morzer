@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A runtime can name the tools its installations need with
+  `runtimes.<name>.requirements.tools`, beside the release's
+  `requirements.tools`, so a launchd installation is not refused a Docker that
+  only the release's Compose runtime runs. Such a release declares
+  `min_manager_version: "0.26.0"` (#697).
+
+### Fixed
+
+- `release verify` accepts a secret whose `services` names a service only one
+  of the release's runtimes defines, as each runtime restarts only the
+  services it defines, and still refuses a service no runtime defines (#697).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

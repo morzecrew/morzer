@@ -19,6 +19,7 @@ var flooredKeys = []struct{ path, floor string }{
 	{"runtimes.*.combinable", CombinableProfilesMinManagerVersion},
 	{"runtimes.*.runs_on", RuntimePlatformsMinManagerVersion},
 	{"runtimes.*.backup", RuntimeDataMinManagerVersion},
+	{"runtimes.*.requirements", RuntimeToolsMinManagerVersion},
 	{"operations.restore.restartable", RestartableRestoreMinManagerVersion},
 	{"operations.restore.[].restartable", RestartableRestoreMinManagerVersion},
 	{"tasks", TasksMinManagerVersion},

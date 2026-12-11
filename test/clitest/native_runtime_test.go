@@ -164,8 +164,6 @@ func TestVerifyRefusesWhatLaunchdCannotHold(t *testing.T) {
 		{"a dependency cycle", "launchd/services.yaml", "    user: demo\n  db:",
 			"    user: demo\n    depends_on: [db]\n  db:\n    depends_on: [app]",
 			"launchd: the service files launchd/services.yaml are not valid"},
-		{"a secret's service it does not define", "launchd/services.yaml", "  db:\n", "  database:\n",
-			`- launchd: secret "token" restarts service "db", which no runtime file defines`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _ := withLaunchd(t, nativeIndex("darwin/arm64"))
@@ -173,6 +171,21 @@ func TestVerifyRefusesWhatLaunchdCannotHold(t *testing.T) {
 			r.Run("release", "verify", r.Bundle).Failed().OutputContains(tc.want)
 		})
 	}
+}
+
+// A secret may restart a service one runtime defines and another does not, as
+// it may one only some platforms define: each runtime restarts the services
+// it defines (#697). A service no runtime defines is still refused, once and
+// naming no runtime.
+func TestVerifyFindsASecretsServiceInAnyRuntime(t *testing.T) {
+	r, _ := withLaunchd(t, nativeIndex("darwin/arm64"))
+	editBundle(t, r, "launchd/services.yaml", "  db:\n", "  database:\n")
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
+
+	editBundle(t, r, "secrets.schema.yaml", "services: [app, db]", "services: [app, dbb]")
+	failed := r.Run("release", "verify", r.Bundle).Failed().
+		OutputContains(`- secret "token" restarts service "dbb", which no runtime file defines`)
+	assert.Equal(t, 1, strings.Count(failed.Stdout+failed.Stderr, `restarts service "dbb"`))
 }
 
 // A bundled image's index is read from the bundle's own layout, and no

@@ -489,6 +489,12 @@ type RuntimeDecl struct {
 	// keys do not apply to such a runtime.
 	Backup *RuntimeBackup `yaml:"backup,omitempty" json:"backup,omitempty"`
 
+	// Requirements holds the tools this runtime's installations need beside
+	// the release-wide ones, such as the docker and compose a Compose
+	// runtime was tested with, which launchd beside it never runs
+	// (logs/issue-697.md).
+	Requirements *RuntimeRequirements `yaml:"requirements,omitempty" json:"requirements,omitempty"`
+
 	// Options are settings this runtime understands and the manager does
 	// not. They are carried, bounded and compared here, and never
 	// interpreted: what `project` means is Compose's business, and a
@@ -959,6 +965,18 @@ const RuntimePlatformsMinManagerVersion = "0.25.0"
 // (RFC 0084 decision 11). P1's minor, as both phases ship in one.
 const RuntimeDataMinManagerVersion = "0.25.0"
 
+// RuntimeToolsMinManagerVersion is the manager release that reads
+// `runtimes.<name>.requirements`, which an older one refuses as an unknown
+// field (logs/issue-697.md).
+const RuntimeToolsMinManagerVersion = "0.26.0"
+
+// RuntimeRequirements is what one runtime's installations need.
+type RuntimeRequirements struct {
+	// Tools add to the release's requirements.tools, and one of the same
+	// name replaces the release's constraint for this runtime.
+	Tools map[string]Constraint `yaml:"tools" json:"tools,omitempty"`
+}
+
 // RuntimeBackup is what one runtime's installations keep.
 type RuntimeBackup struct {
 	// Data is backup.data's one value, for this runtime alone.
@@ -1038,6 +1056,17 @@ func (m Manifest) RuntimeRefusal(runtime, platform string) error {
 func (m Manifest) declaresRunsOn() bool {
 	for _, decl := range m.DeclaredRuntimes() {
 		if decl.RunsOn != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// declaresRuntimeRequirements reports whether a runtime writes requirements,
+// empty included: an older manager refuses the key, not its contents.
+func (m Manifest) declaresRuntimeRequirements() bool {
+	for _, decl := range m.DeclaredRuntimes() {
+		if decl.Requirements != nil {
 			return true
 		}
 	}
@@ -1632,6 +1661,20 @@ func (m Manifest) KeepsNoData(runtime string) bool {
 	return b != nil && b.Data == BackupDataNone
 }
 
+// ToolsFor is the tools an installation on runtime needs: the release's
+// requirements.tools, with the runtime's own over them (logs/issue-697.md).
+// A new map, so a caller cannot change the release through it.
+func (m Manifest) ToolsFor(runtime string) map[string]Constraint {
+	tools := maps.Clone(m.Requirements.Tools)
+	if tools == nil {
+		tools = map[string]Constraint{}
+	}
+	if r := m.DeclaredRuntimes()[runtime].Requirements; r != nil {
+		maps.Copy(tools, r.Tools)
+	}
+	return tools
+}
+
 // EffectiveCompatibility is the compatibility the gates read for an
 // installation on runtime. A product that keeps no data keeps no database
 // either, so `backup.data: none` answers the schema questions as
@@ -2138,6 +2181,10 @@ func (m *Manifest) Validate() error {
 					"which says it for every runtime")
 			}
 		}
+		// Written, it says something, as a runtime's backup must.
+		if decl.Requirements != nil && len(decl.Requirements.Tools) == 0 {
+			v.add(base+".requirements.tools", "must name at least one tool")
+		}
 		if decl.Platforms != nil && len(decl.Platforms) == 0 {
 			v.add(base+".platforms", "must narrow at least one profile")
 		}
@@ -2205,6 +2252,12 @@ func (m *Manifest) Validate() error {
 		m.Compatibility.MinManagerVersion.LessThan(minimum) {
 		v.add("compatibility.min_manager_version",
 			"must be at least %s, because a runtime declares backup, which an older "+
+				"manager refuses as an unknown field", minimum)
+	}
+	if minimum := MustParseVersion(RuntimeToolsMinManagerVersion); m.declaresRuntimeRequirements() &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because a runtime declares requirements, which an older "+
 				"manager refuses as an unknown field", minimum)
 	}
 	if minimum := MustParseVersion(PlatformFilesMinManagerVersion); m.declaresPlatformFiles() &&
