@@ -266,12 +266,14 @@ func TestTheRecordedMLDSAKeyMustBeOne(t *testing.T) {
 	}
 }
 
-// A v4 statement's previous_keys are minisign lines; a retired ML-DSA key
-// waits for v5's typed list (RFC 0078 decision 49).
-func TestAV4StatementNamesOnlyMinisignPredecessors(t *testing.T) {
+// A v5 statement names the machine's key of each suite in signing_keys, keeps
+// signing_key the minisign line, and names its predecessors of every suite,
+// each typed or a bare minisign line (RFC 0078 decisions 49 and 57).
+func TestAV5StatementNamesTheKeysOfEverySuite(t *testing.T) {
+	const minisign = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
 	stmt := domain.Attest(domain.OperationRecord{ID: "op_1", Type: domain.OpTypeApply}, domain.AttestationInputs{
 		Installation: domain.Installation{Signing: domain.Signing{
-			PublicKey: "RWQcurrent",
+			PublicKey: minisign,
 			PQKey:     testPQKey(1),
 			PreviousKeys: []domain.RetiredKey{
 				{Key: "RWQold", Reason: domain.RetiredByRotation},
@@ -279,7 +281,16 @@ func TestAV4StatementNamesOnlyMinisignPredecessors(t *testing.T) {
 			},
 		}},
 	})
-	require.Len(t, stmt.Predicate.Installation.PreviousKeys, 1)
+	assert.Equal(t, domain.PredicateTypeV5, stmt.PredicateType)
+	assert.Equal(t, minisign, stmt.Predicate.Installation.SigningKey)
+	assert.Equal(t, []string{minisign, testPQKey(1)}, stmt.Predicate.Installation.SigningKeys)
+	require.Len(t, stmt.Predicate.Installation.PreviousKeys, 2)
 	assert.Equal(t, "RWQold", stmt.Predicate.Installation.PreviousKeys[0].Key)
-	assert.Equal(t, "RWQcurrent", stmt.Predicate.Installation.SigningKey)
+	assert.Equal(t, testPQKey(2), stmt.Predicate.Installation.PreviousKeys[1].Key)
+
+	// A machine before its first ML-DSA key names its minisign key alone.
+	stmt = domain.Attest(domain.OperationRecord{ID: "op_2", Type: domain.OpTypeApply}, domain.AttestationInputs{
+		Installation: domain.Installation{Signing: domain.Signing{PublicKey: minisign}},
+	})
+	assert.Equal(t, []string{minisign}, stmt.Predicate.Installation.SigningKeys)
 }

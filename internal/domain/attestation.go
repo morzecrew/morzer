@@ -38,26 +38,28 @@ const (
 	//
 	// v2 added verification.signature_verified_when_staged, v3 added
 	// `inputs`, the files an operator passed to a task (RFC 0041 decision
-	// 12), and v4 adds `desired_state`, the document a sync applied (RFC
-	// 0057 decision 15). Each schema refuses any field it does not name, so
-	// a v4 document claiming to be v3 would fail the schema an auditor
-	// validates it with (RFC 0025 decision 1).
-	PredicateType = "https://morzecrew.github.io/morzer/attestation/v4"
+	// 12), v4 added `desired_state`, the document a sync applied (RFC 0057
+	// decision 15), and v5 adds `signing_keys`, the machine's key of each
+	// suite, and names predecessors of every suite (RFC 0078 decision 49).
+	// Each schema refuses any field it does not name, so a v5 document
+	// claiming to be v4 would fail the schema an auditor validates it with
+	// (RFC 0025 decision 1).
+	//
+	// v5 is written a release after 0.25 shipped its reader (RFC 0076
+	// decision 2), by every machine, its own ML-DSA key or not: the keys it
+	// names are never what it is checked against, so a reader ignores them.
+	PredicateType = PredicateTypeV5
 
-	// PredicateTypeV3, PredicateTypeV2 and PredicateTypeV1 are what
-	// statements written before v4 carry. Still read: each version only adds
-	// a field, so an older document is a v4 document without it.
+	// PredicateTypeV5 is the predicate this manager writes.
+	PredicateTypeV5 = "https://morzecrew.github.io/morzer/attestation/v5"
+
+	// PredicateTypeV4, PredicateTypeV3, PredicateTypeV2 and PredicateTypeV1
+	// are what statements written before v5 carry. Still read: each version
+	// only adds a field, so an older document is a v5 document without it.
+	PredicateTypeV4 = "https://morzecrew.github.io/morzer/attestation/v4"
 	PredicateTypeV3 = "https://morzecrew.github.io/morzer/attestation/v3"
 	PredicateTypeV2 = "https://morzecrew.github.io/morzer/attestation/v2"
 	PredicateTypeV1 = "https://morzecrew.github.io/morzer/attestation/v1"
-
-	// PredicateTypeV5 is read and not yet written: v4 plus `signing_keys`,
-	// the machine's key of each suite, which a statement carries once the
-	// machine signs with a post-quantum key too (RFC 0078 §5.4). Read
-	// before it is written so a manager a release behind reads what the
-	// next one writes (RFC 0076 decision 2); the keys it names are never
-	// what it is checked against, so a reader ignores them.
-	PredicateTypeV5 = "https://morzecrew.github.io/morzer/attestation/v5"
 
 	// AttestationBound is what a signature over this document proves, and
 	// -- as important -- what it does not.
@@ -74,10 +76,9 @@ const (
 )
 
 // ReadablePredicateType reports whether this manager reads statements of the
-// given predicate type: the current one, the v3, v2 and v1 it extends, and the
-// v5 that extends it.
+// given predicate type: the current one, and the v4, v3, v2 and v1 it extends.
 func ReadablePredicateType(t string) bool {
-	return t == PredicateTypeV5 || t == PredicateType || t == PredicateTypeV3 ||
+	return t == PredicateTypeV5 || t == PredicateTypeV4 || t == PredicateTypeV3 ||
 		t == PredicateTypeV2 || t == PredicateTypeV1
 }
 
@@ -170,9 +171,17 @@ type AttestedInstallation struct {
 	// the happy machine is the risk RFC 0028 §5.6 names.
 	SigningKey string `json:"signing_key,omitempty"`
 
+	// SigningKeys is the public half of each key the machine signs with,
+	// one per suite, typed, a bare line being minisign's: SigningKey and,
+	// once it has one, its ML-DSA key. Shown, never trusted: a statement is
+	// checked against the installation's own record (RFC 0078 decision
+	// 58). v5.
+	SigningKeys []string `json:"signing_keys,omitempty"`
+
 	// PreviousKeys lets a verifier recognise a predecessor's signature
 	// across a rebuild as *provenance* -- never as plain validity. See
-	// RetiredKey: retired_at is history, not a check.
+	// RetiredKey: retired_at is history, not a check. From v5 a key of any
+	// suite, typed, a bare line being minisign's.
 	PreviousKeys []RetiredKey `json:"previous_keys,omitempty"`
 }
 
@@ -329,7 +338,8 @@ func Attest(rec OperationRecord, in AttestationInputs) Statement {
 				Mode:           in.Installation.Mode,
 				ManagerVersion: rec.ManagerVersion,
 				SigningKey:     in.Installation.Signing.PublicKey,
-				PreviousKeys:   minisignRetiredKeys(in.Installation.Signing.PreviousKeys),
+				SigningKeys:    boundedSigningKeys([]string{in.Installation.Signing.PublicKey, in.Installation.Signing.PQKey}),
+				PreviousKeys:   copyRetiredKeys(in.Installation.Signing.PreviousKeys),
 			},
 			Release:      in.Release,
 			Verification: in.Verification,
