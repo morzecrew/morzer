@@ -132,6 +132,11 @@ type SupportReport struct {
 	// a preview, and empty when the archive went out unsigned.
 	SignaturePath string `json:"signature_path,omitempty"`
 
+	// SignatureSetPath is the `.sigs` beside the archive, the machine's
+	// ML-DSA signature, which travels with it (RFC 0078 §5.4). Empty when
+	// the machine signs with minisign alone.
+	SignatureSetPath string `json:"signature_set_path,omitempty"`
+
 	// Signed is whether a signature was written, kept separate from
 	// SignaturePath being non-empty so a `--json` consumer asks a boolean
 	// rather than inferring one from a string. On a preview it is what
@@ -535,7 +540,8 @@ func SupportBundle(ctx context.Context, d *Deps, opts SupportOptions) (SupportRe
 	}
 	report.Path = path
 
-	sigPath, err := signSupportArchive(ctx, d, inst, path, signingKey)
+	sigPath, setPath, err := signSupportArchive(ctx, d, inst, path, signingKey)
+	report.SignatureSetPath = setPath
 	switch {
 	case err != nil:
 		// The archive exists and is correct; only its signature is
@@ -591,12 +597,14 @@ func (d *Deps) supportSigningKey(
 // have made authenticity a question only a key holder could ask.
 //
 // Returns an empty path and no error when this machine cannot sign, which the
-// caller has already reported through `signed: false`.
+// caller has already reported through `signed: false`. The set's path is
+// empty when the machine signs with minisign alone; it is written before the
+// `.minisig`, as every statement's is (RFC 0078 decision 68's order).
 func signSupportArchive(
 	ctx context.Context, d *Deps, inst domain.Installation, path, signingKey string,
-) (string, error) {
+) (sigPath, setPath string, err error) {
 	if d.Signer == nil || signingKey == "" {
-		return "", nil
+		return "", "", nil
 	}
 
 	// Read back rather than signing the buffer that was written: the
@@ -606,7 +614,15 @@ func signSupportArchive(
 	// is the file, so the file is what gets signed.
 	body, err := os.ReadFile(path) //nolint:gosec // the archive this command just wrote
 	if err != nil {
-		return "", domain.Internal(err, "cannot read the archive back to sign it")
+		return "", "", domain.Internal(err, "cannot read the archive back to sign it")
+	}
+
+	if set := d.signatureSet(ctx, body, domain.PurposeSupport, filepath.Base(path)+ports.SignaturesExt); set != nil {
+		if err := atomicfs.WriteFile(path+ports.SignaturesExt, set, 0o644); err != nil {
+			d.warnf("%s goes without its post-quantum signature: %s", path, domain.AsError(err).Message)
+		} else {
+			setPath = path + ports.SignaturesExt
+		}
 	}
 
 	// One printable line, which `minisign -V` prints on success. Names the
@@ -616,18 +632,17 @@ func signSupportArchive(
 	sig, err := d.Signer.Sign(ctx, body, fmt.Sprintf(
 		"morzer support %s %s", inst.Product, inst.ID))
 	if err != nil {
-		return "", err
+		return "", setPath, err
 	}
 
 	// 0644, as an attestation's signature is written and as the plaintext
 	// archive itself is: a signature is public by construction -- it is the
 	// thing you hand to somebody so they can check the file -- and the pair
 	// travels together to whoever asked for it.
-	sigPath := path + minisigExt
-	if err := atomicfs.WriteFile(sigPath, sig.Encoded, 0o644); err != nil {
-		return "", err
+	if err := atomicfs.WriteFile(path+minisigExt, sig.Encoded, 0o644); err != nil {
+		return "", setPath, err
 	}
-	return sigPath, nil
+	return path + minisigExt, setPath, nil
 }
 
 // supportRecipients resolves who this archive is encrypted to.
