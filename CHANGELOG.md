@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the release's runtimes defines, as each runtime restarts only the
   services it defines, and still refuses a service no runtime defines (#697).
 
+- A Compose task run killed before or during its run no longer makes the
+  next `apply` or `update` fail its start check and roll back over the
+  container it left; `status`, `doctor` and the metrics no longer list that
+  container as a service either (#700).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

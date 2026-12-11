@@ -100,7 +100,10 @@ type Runtime interface {
 	// one returns domain.ErrUnsupported.
 	ExecInteractive(ctx context.Context, cfg RuntimeConfig, service string, argv []string, streams ExecIO) (int, error)
 
-	// Status reports the state of every service in the project.
+	// Status reports the state of every service in the project. A one-off
+	// run's container, a task's or a migration's, is no service: one that
+	// cannot hold a volume open (ServiceState.OccupiesVolume) is left out,
+	// or a run killed midway would fail the next start check (#700).
 	Status(ctx context.Context, cfg RuntimeConfig) ([]ServiceState, error)
 
 	// Logs streams service logs. The caller closes the reader.

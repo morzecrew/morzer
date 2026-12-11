@@ -1118,6 +1118,13 @@ func parsePS(raw string) ([]ports.ServiceState, error) {
 		if e.Service != "" {
 			state.Container = e.Name
 		}
+		// `--all` also lists `compose run` containers, and a task run killed
+		// before or during its run leaves one, created or exited (#700).
+		// It is no service, and counted as one it failed the next start.
+		// One still running stays: it may hold a volume a restore writes.
+		if label(e.Labels, "com.docker.compose.oneoff") == "True" && !state.OccupiesVolume() {
+			continue
+		}
 		out = append(out, state)
 	}
 	return out, nil
