@@ -556,6 +556,43 @@ func TestARepairThatCannotReadTheJournalMintsNoKey(t *testing.T) {
 	assert.NoFileExists(t, h.Paths.SigningKeyFile(), "a repair minted a key before reading the journal")
 }
 
+// A resume whose staged minisign key is gone has not moved the recorded key
+// into place, and must not say it has, nor move the ML-DSA key after it.
+func TestAResumeWhoseStagedKeyIsGoneDoesNotFinish(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	interruptedRotation(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyFile()+".next"))
+
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err, "a resume reported a key in place that is not")
+	assert.Equal(t, inst.Signing.PublicKey, keyOnDisk(t, h))
+	assert.Equal(t, inst.Signing.PQKey, pqKeyOnDisk(t, h), "the ML-DSA key moved after a minisign move that did not happen")
+}
+
+// Likewise for the ML-DSA key: a resume that finds its staged key gone and the
+// old one in place stops, and stays waiting for --resume.
+func TestAResumeWhoseStagedMLDSAKeyIsGoneDoesNotFinish(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQActivation{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+	require.NoError(t, os.Remove(h.Paths.SigningKeyPQFile()+".next"))
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err, "a resume reported an ML-DSA key in place that is not")
+	assert.Equal(t, inst.Signing.PQKey, pqKeyOnDisk(t, h))
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --resume", "the rotation no longer waits for --resume")
+}
+
 // After the ML-DSA move fails, the keys on disk disagree with the record by
 // design: a fresh rotation names the resume that finishes it, not a repair,
 // which keeps the record as it is.

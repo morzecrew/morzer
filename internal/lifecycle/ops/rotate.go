@@ -328,6 +328,10 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 			// staged and recorded the keys and did not move them. Staged
 			// again, they would only be read back, and a failure reading
 			// them would discard keys the record names.
+			//
+			// The activation steps confirm the key they leave in place
+			// is the one the record names, so neither inference is
+			// taken on trust.
 			Check: func(ctx context.Context, st *engine.State) (bool, error) {
 				key, err := d.Signer.PublicKey(ctx)
 				switch {
@@ -426,6 +430,19 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 			Execute: func(ctx context.Context, st *engine.State) error {
 				return rotator.ActivateStagedKey(ctx)
 			},
+			// A staged file that is gone moves nothing and is no error,
+			// which is right only when the record's key is in place.
+			Verify: func(ctx context.Context, st *engine.State) error {
+				inst, err := d.State.LoadInstallation(ctx)
+				if err != nil {
+					return err
+				}
+				key, err := d.Signer.PublicKey(ctx)
+				if err != nil && !errors.Is(err, domain.ErrNoSigningKey) {
+					return err
+				}
+				return activated(key.Line, inst.Signing.PublicKey, "minisign")
+			},
 		},
 	}
 	if pqRotator == nil {
@@ -446,5 +463,30 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 		Execute: func(ctx context.Context, st *engine.State) error {
 			return pqRotator.ActivateStagedKey(ctx)
 		},
+		Verify: func(ctx context.Context, st *engine.State) error {
+			inst, err := d.State.LoadInstallation(ctx)
+			if err != nil {
+				return err
+			}
+			var onDisk string
+			keys, err := d.SuiteSigner.PublicKeys(ctx)
+			switch {
+			case err == nil:
+				onDisk = keys[0].String()
+			case !errors.Is(err, domain.ErrNoSigningKey):
+				return err
+			}
+			return activated(onDisk, inst.Signing.PQKey, "ML-DSA")
+		},
 	})
+}
+
+// activated is nil when the key in place is the one installation state
+// records, which a rotation's move has to leave there.
+func activated(onDisk, recorded, kind string) error {
+	if onDisk == recorded {
+		return nil
+	}
+	return domain.SecretsError(nil,
+		"the %s signing key in place is not the one this rotation recorded: the staged key it records is gone", kind)
 }
