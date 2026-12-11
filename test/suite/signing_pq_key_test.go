@@ -610,3 +610,23 @@ func TestAFreshRotationAfterAFailedMLDSAMoveNamesTheResume(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --resume")
 }
+
+// A build that rotates the minisign key alone leaves the ML-DSA key it did not
+// move where it is, recorded and not retired.
+func TestAMinisignOnlyRotationKeepsTheMLDSAKey(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	h.Deps.SuiteSigner = nil
+
+	res, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing.PQKey, after.Signing.PQKey, "the ML-DSA key nothing moved is no longer recorded")
+	require.Len(t, after.Signing.PreviousKeys, 1, "the ML-DSA key nothing moved was retired")
+	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[0].Key)
+	report, ok := res.Data.(ops.RotationReport)
+	require.True(t, ok)
+	assert.Empty(t, report.RetiredPQ, "the report names an ML-DSA key nothing retired")
+}

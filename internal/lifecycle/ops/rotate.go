@@ -129,6 +129,11 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 		if oldPQ, err = d.pqKeyToRetire(ctx, prior); err != nil {
 			return err
 		}
+		// A plan that moves no ML-DSA key retires none: the one on disk
+		// stays, and stays recorded.
+		if pqRotator == nil {
+			oldPQ = ""
+		}
 		// Public halves only. Journaled so a resume retires the key
 		// this run named rather than whatever is on disk by then.
 		flags := map[string]string{flagRetiringKey: old.Line, flagRetiringKeyID: old.KeyID}
@@ -403,6 +408,8 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 					return nil
 				}
 				st.Set(keyRotatedFrom, inst)
+				// The ML-DSA key a plan without its move leaves in place.
+				kept := inst.Signing.PQKey
 				// The key on disk, which is also the recorded one, or the
 				// key a migrated machine minted before anything recorded
 				// it (§5.6): either way the one this machine signed with.
@@ -411,6 +418,9 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 				inst = inst.SucceedSigning(domain.NewTime(d.now()), domain.RetiredByRotation)
 				inst.Signing.PublicKey = next
 				inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
+				if pqRotator == nil {
+					inst.Signing.PQKey = kept
+				}
 				return d.saveInstallation(ctx, inst)
 			},
 			Compensate: func(ctx context.Context, st *engine.State) error {
