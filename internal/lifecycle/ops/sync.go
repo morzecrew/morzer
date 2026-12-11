@@ -367,7 +367,7 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	if !ok || d.Objects == nil || d.Targets == nil {
 		return SyncReport{}, domain.Internal(nil, "sync needs a signature checker and a target registry")
 	}
-	keyID := domain.MinisignKeyID(cfg.Authority)
+	keyID := cfg.Authority.KeyID()
 	now := domain.NewTime(d.now())
 
 	// The proxy that carried the fetch, not one a backup during the apply
@@ -406,7 +406,7 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 			// authority re-pinned, the target moved or sync turned off
 			// while it did, and what it fetched is no longer this
 			// machine's to apply (RFC 0070 decision 12).
-			if after.Sync.Authority != cfg.Authority || after.Sync.Target != cfg.Target || !after.Sync.Enabled {
+			if !slices.Equal(after.Sync.Authority, cfg.Authority) || after.Sync.Target != cfg.Target || !after.Sync.Enabled {
 				return errSyncStale
 			}
 			if applied, _ := syncSerials(after.Sync, keyID); doc.serial <= applied {
@@ -556,7 +556,7 @@ func (d *Deps) fetchDesiredState(
 		return doc, domain.SyncUnreachable, nil
 	}
 
-	comment, verified := checker.CheckComment(body, sig, cfg.Authority)
+	comment, verified := checker.CheckComment(body, sig, cfg.Authority.Minisign())
 	if !verified {
 		return doc, domain.SyncBadSignature, nil
 	}
@@ -566,6 +566,11 @@ func (d *Deps) fetchDesiredState(
 		// installation's document copied here, or a name that is not
 		// the serial signed.
 		return doc, domain.SyncBadSignature, nil
+	}
+	// With a post-quantum key pinned, its signature too, over the same
+	// ciphertext, before anything is decrypted (RFC 0078 D1).
+	if outcome := d.judgeAuthoritySet(ctx, target, docKey, serial, body, cfg.Authority); outcome != "" {
+		return doc, outcome, nil
 	}
 
 	// The serial is the authority's from here, so a refusal is recorded.
@@ -603,6 +608,61 @@ func (d *Deps) fetchDesiredState(
 		}
 	}
 	return doc, "", nil
+}
+
+// judgeAuthoritySet is what the document's signature set makes of it, or empty
+// when it passes. A set that is present is judged, as every set is (RFC 0078
+// decision 24): one malformed or too large refuses the document. With a
+// post-quantum key pinned beside the minisign one, the set must also carry a
+// signature by each pinned key that verifies over the ciphertext, or the
+// document is refused as a bad signature, as one whose minisign signature
+// fails is: pinning the key is what raises the authority purpose (§5.4;
+// logs/rfc-0078.md, PR 6).
+func (d *Deps) judgeAuthoritySet(
+	ctx context.Context, target ports.TargetRef, docKey string, serial int64, body []byte, keys domain.AuthorityKeys,
+) domain.SyncOutcome {
+	pinned := keys.PostQuantum()
+	name := docKey[strings.LastIndex(docKey, "/")+1:] + ports.SignaturesExt
+	refuse := func(format string, args ...any) domain.SyncOutcome {
+		d.warnf("desired-state document %d is refused: %s", serial, fmt.Sprintf(format, args...))
+		return domain.SyncBadSignature
+	}
+	raw, err := d.Objects.GetObject(ctx, target, docKey+ports.SignaturesExt)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if len(pinned) == 0 {
+			return ""
+		}
+		return refuse("sync.authority pins a post-quantum key, and no %s is beside it", name)
+	case errors.Is(err, ports.ErrObjectTooLarge):
+		return refuse("%s is larger than a signature file is", name)
+	case err != nil:
+		d.warnf("cannot fetch %s: %s", name, domain.AsError(err).Message)
+		return domain.SyncUnreachable
+	}
+	entries, err := domain.ParseSignatureFile(name, raw, domain.PurposeDesiredState)
+	if err != nil {
+		return refuse("%s", domain.AsError(err).Message)
+	}
+	if len(pinned) == 0 {
+		// Signatures of a suite with no key pinned change nothing.
+		return ""
+	}
+	trusted, err := domain.ParseTrustedKeys(pinned)
+	checker, ok := d.Checker.(ports.SetChecker)
+	if err != nil || !ok {
+		return refuse("this manager cannot check the post-quantum key sync.authority pins")
+	}
+	results := checker.CheckSet(body, domain.PurposeDesiredState, entries, trusted)
+	if _, err := domain.JudgeSignatureSet(name, domain.PurposeDesiredState, entries, trusted, results, false); err != nil {
+		return refuse("%s", domain.AsError(err).Message)
+	}
+	for _, key := range trusted {
+		if !slices.ContainsFunc(results, func(r domain.KeyResult) bool { return r.Verified && r.Key.Equal(key) }) {
+			return refuse("%s carries no %s signature by the key sync.authority pins", name, key.Suite)
+		}
+	}
+	return ""
 }
 
 // newestCompletePair is the highest serial with both its objects (decision
@@ -871,12 +931,12 @@ func (d *Deps) recordFetch(
 // authority was re-pinned meanwhile: what this cycle found belongs to the old
 // key, and so is nothing to notify about either.
 func (d *Deps) updateSync(
-	ctx context.Context, authority string, opts SyncOptions, change func(*domain.SyncConfig),
+	ctx context.Context, authority domain.AuthorityKeys, opts SyncOptions, change func(*domain.SyncConfig),
 ) (bool, error) {
 	wrote := false
 	err := d.withLock(ctx, d.newOpID(), domain.OpTypeConfig, opts.Options, func(ctx context.Context) error {
 		inst, err := d.loadInstallation(ctx)
-		if err != nil || inst.Sync.Authority != authority {
+		if err != nil || !slices.Equal(inst.Sync.Authority, authority) {
 			return err
 		}
 		change(&inst.Sync)
@@ -908,7 +968,7 @@ func refuseManagedLocally(inst domain.Installation, rel domain.Release, hasRel b
 		return nil
 	}
 	return domain.Usage("%s managed by the authority this installation follows (key %s)",
-		strings.Join(managed, ", "), domain.MinisignKeyID(inst.Sync.Authority)).
+		strings.Join(managed, ", "), inst.Sync.Authority.KeyID()).
 		WithHint("change it in what the authority publishes; --force changes it here, " +
 			"until the authority's next document sets it back")
 }
@@ -964,7 +1024,7 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		fleetRow = &schema
 	}
 	return SyncStatusReport{
-		Enabled: s.Enabled, Target: s.Target, AuthorityKeyID: domain.MinisignKeyID(s.Authority),
+		Enabled: s.Enabled, Target: s.Target, AuthorityKeyID: s.Authority.KeyID(),
 		Interval: s.SyncInterval().String(),
 		Applied:  s.Applied, Refused: s.Refused, LastFetch: s.LastFetch, LastReached: s.LastReached,
 		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,

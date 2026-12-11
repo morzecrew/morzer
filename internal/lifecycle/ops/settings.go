@@ -577,41 +577,35 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.ProxyCredentials = nil },
 	},
 	"sync.authority": {
-		Description: "the minisign public key a desired-state document must be signed with",
-		Read:        func(i domain.Installation) string { return i.Sync.Authority },
+		Description: "the public keys a desired-state document must be signed with, one per suite and " +
+			"comma-separated: the authority's minisign key, and its mldsa65 key once it signs with one",
+		Read: func(i domain.Installation) string { return i.Sync.Authority.String() },
 		// A new authority starts a watermark of its own: a compromised key
 		// may have published a very high serial before it was replaced,
 		// and every ordinary serial from its successor would be refused
 		// against it (decision 27).
 		Apply: func(_ context.Context, d *Deps, i *domain.Installation, raw string) error {
-			raw = strings.TrimSpace(raw)
-			if err := d.checkSigningKeys([]string{raw}); err != nil {
+			keys := domain.ParseAuthorityKeys(raw)
+			if err := d.checkSigningKeys(keys); err != nil {
 				return err
 			}
-			// One key, and documents and fleet rows are verified with it
-			// as minisign's: a key of another suite here could only replace
-			// the key they are checked with (RFC 0078 D4).
-			if raw != "" && !domain.HasMinisignKey([]string{raw}) {
-				return domain.ValidationError(nil,
-					"sync.authority holds the authority's minisign key, and this is a %s key", domain.KeySuite(raw)).
-					WithHint("an authority's post-quantum key has no place to be pinned yet; " +
-						"set its minisign key, which `morzer state key generate` prints")
+			// One key per suite, a minisign one among them: documents
+			// are still checked with it, and the post-quantum key is
+			// checked beside it (RFC 0078 D1).
+			if err := keys.Check(); err != nil {
+				return err
 			}
-			raw = canonicalKey(raw)
-			if raw != i.Sync.Authority {
-				// The ref's tip too: a read under the old key refused what
-				// the new key may accept (RFC 0069 decision 6). And the
-				// intervals the old key set (RFC 0070 decision 12).
-				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen, i.Sync.Intervals = nil, nil, nil, nil
+			for n, k := range keys {
+				keys[n] = canonicalKey(k)
 			}
-			i.Sync.Authority = raw
+			repinAuthority(&i.Sync, keys)
 			return nil
 		},
 		Clear: func(i *domain.Installation) {
-			if i.Sync.Authority != "" {
+			if len(i.Sync.Authority) > 0 {
 				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen, i.Sync.Intervals = nil, nil, nil, nil
 			}
-			i.Sync.Authority = ""
+			i.Sync.Authority = nil
 		},
 	},
 	"sync.recipient": {
@@ -807,6 +801,22 @@ var settings = map[string]setting{
 		func(i *domain.Installation) *string { return &i.Sync.HintIntervalMax }),
 }
 
+// repinAuthority pins keys, as `config set sync.authority` and `init --repair`
+// both do. A new minisign key is a new authority: its serials, the ref's tip a
+// read under the old key refused (RFC 0069 decision 6) and the intervals the
+// old key set (RFC 0070 decision 12) all go. The same authority with a key
+// added or taken away keeps its watermark, and its next read is judged afresh
+// (logs/rfc-0078.md, PR 6).
+func repinAuthority(s *domain.SyncConfig, keys domain.AuthorityKeys) {
+	switch {
+	case keys.KeyID() != s.Authority.KeyID():
+		s.Applied, s.Refused, s.RefSeen, s.Intervals = nil, nil, nil, nil
+	case !slices.Equal(keys, s.Authority):
+		s.RefSeen = nil
+	}
+	s.Authority = keys
+}
+
 // intervalBoundSetting is one bound a document's interval for field is held
 // within (RFC 0070 §5.4). Its floor for the target kind, and its order
 // against the other bound, are checkIntervalSettings', asked of the whole
@@ -857,7 +867,7 @@ func checkSyncPolicy(before, after domain.Installation) error {
 		return nil
 	}
 	switch {
-	case after.Sync.Authority == "":
+	case len(after.Sync.Authority) == 0:
 		return domain.Usage("sync.enabled needs sync.authority, the key a document must be signed with").
 			WithHint("set it with `morzer config set sync.authority=<minisign public key>`")
 	case after.Sync.Target == "":
@@ -1353,7 +1363,7 @@ func SetSettings(ctx context.Context, d *Deps, opts SetSettingsOptions) (Result,
 func journalled(before, after domain.Installation) bool {
 	return !slices.Equal(before.Domains, after.Domains) || !sameProfiles(before.Profiles, after.Profiles) ||
 		signatureDropped(before, after) || unencryptedDiskAllowed(before, after) ||
-		before.Sync.Authority != after.Sync.Authority || intervalsDropped(before, after)
+		!slices.Equal(before.Sync.Authority, after.Sync.Authority) || intervalsDropped(before, after)
 }
 
 // intervalsDropped is a change that hands the timers back from the
@@ -1381,8 +1391,8 @@ func settingsFlags(before, after domain.Installation) map[string]string {
 	if unencryptedDiskAllowed(before, after) {
 		flags["secrets.allow_unencrypted_disk"] = "true"
 	}
-	if before.Sync.Authority != after.Sync.Authority {
-		flags["sync.authority"] = after.Sync.Authority
+	if !slices.Equal(before.Sync.Authority, after.Sync.Authority) {
+		flags["sync.authority"] = after.Sync.Authority.String()
 	}
 	if intervalsDropped(before, after) {
 		flags["sync.intervals"] = "dropped"

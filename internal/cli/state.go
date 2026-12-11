@@ -1,16 +1,21 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	"github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/views"
 )
 
@@ -33,11 +38,12 @@ func newStateCommand(app *App) *cobra.Command {
 	}
 	key := &cobra.Command{
 		Use:   "key",
-		Short: "Make the authority's signing key",
-		Long: "The authority signs every document with a minisign key, and each\n" +
-			"machine pins its public half as sync.authority. A key made with\n" +
-			"`minisign -G -W` works too; one with a password does not, since\n" +
-			"`state publish` runs without a prompt.",
+		Short: "Make the authority's signing keys",
+		Long: "The authority signs every document with a minisign key, and with an\n" +
+			"ML-DSA-65 key beside it, and each machine pins their public halves as\n" +
+			"sync.authority. A minisign key made with `minisign -G -W` works too;\n" +
+			"one with a password does not, since `state publish` runs without a\n" +
+			"prompt.",
 	}
 	key.AddCommand(newStateKeyGenerateCommand(app))
 	cmd.AddCommand(key, newStatePublishCommand(app), newStateListCommand(app), newStateFactsCommand(app))
@@ -47,30 +53,62 @@ func newStateCommand(app *App) *cobra.Command {
 func newStateKeyGenerateCommand(app *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "generate <path>",
-		Short: "Write a new authority signing key; show its public key",
-		Long: "Writes a new minisign secret key to <path>, unencrypted and readable\n" +
-			"only by you, and prints the public key the machines pin as\n" +
-			"sync.authority. Keep the file off the machines it signs for: a key\n" +
-			"held by a managed machine lets that machine manage the rest.",
+		Short: "Write new authority signing keys; show the minisign public key",
+		Long: "Writes a new minisign secret key to <path> and a new ML-DSA-65 key to\n" +
+			"<path>.mldsa65, unencrypted and readable only by you, and prints the\n" +
+			"minisign public key the machines pin as sync.authority; --json adds\n" +
+			"both typed public keys. With one of the two there already, only the\n" +
+			"other is made, so an authority made before 0.25 gets its ML-DSA key.\n" +
+			"Keep the files off the machines they sign for: a key held by a\n" +
+			"managed machine lets that machine manage the rest.",
 		Example: "  morzer state key generate ./authority.key",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := args[0]
+			pqPath := authorityPQKeyPath(path)
 			if app.Flags.dryRun {
 				// A key cannot be shown without being made, and --dry-run
 				// makes nothing.
 				return domain.Usage("state key generate has nothing to plan, and --dry-run writes no key").
 					WithHint("run it without --dry-run")
 			}
-			if _, err := os.Stat(path); err == nil {
-				return domain.Usage("%s already exists", path).
+			_, minisignErr := os.Lstat(path)
+			_, pqErr := os.Lstat(pqPath)
+			if minisignErr == nil && pqErr == nil {
+				return domain.Usage("%s already exists, and so does %s", path, pqPath).
 					WithHint("refusing to overwrite an existing key")
 			}
+			// The one missing is minted, and the one there is read: a key
+			// is never replaced (logs/rfc-0078.md, PR 6).
 			pub, err := signer.New(path, "morzer desired-state authority").EnsureKey(cmd.Context())
 			if err != nil {
 				return err
 			}
-			return app.render(views.KeyPair{PublicKey: pub.Line, Path: path})
+			pq := mldsa.New(pqPath, domain.SuiteMLDSA65)
+			pqKey, err := pq.Mint(cmd.Context())
+			if errors.Is(err, fs.ErrExist) {
+				// There already, or made by a run beside this one since the
+				// check above: read it, as EnsureKey reads the minisign key.
+				var keys []domain.PublicKey
+				if keys, err = pq.PublicKeys(cmd.Context()); err == nil {
+					pqKey = keys[0]
+				}
+			}
+			if err != nil {
+				return err
+			}
+			if err := app.render(views.KeyPair{
+				PublicKey: pub.Line, Path: path, PublicKeys: []string{pub.Line, pqKey.String()},
+			}); err != nil {
+				return err
+			}
+			// On stderr: stdout is the minisign key, which a script and
+			// every machine before 0.25 pins.
+			app.notice(ui.Callout{Title: "post-quantum key", Body: []string{
+				fmt.Sprintf("Its ML-DSA-65 key is at %s; `state publish --key %s` signs with both.", pqPath, path),
+				"Machines on 0.25 or later pin both, comma-separated: sync.authority=" + pub.Line + "," + pqKey.String(),
+			}})
+			return nil
 		},
 	}
 }
@@ -129,10 +167,14 @@ func newStatePublishCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			setSigner, err := authorityPQSigner(keyPath)
+			if err != nil {
+				return err
+			}
 			report, err := ops.StatePublish(cmd.Context(), app.Deps, ops.StatePublishOptions{
 				TargetOptions: target,
 				Roster:        roster, Product: product, InstallationID: installation,
-				Document: doc, Signer: signer.New(keyPath, "authority"),
+				Document: doc, Signer: signer.New(keyPath, "authority"), SetSigner: setSigner,
 				Serial: serial, ValidFor: validFor, Recipients: recipients,
 			})
 			if err != nil {
@@ -150,12 +192,29 @@ func newStatePublishCommand(app *App) *cobra.Command {
 	f.StringVar(&product, "product", "", "the installation's product")
 	f.StringVar(&installation, "installation", "", "the installation's id")
 	f.StringVar(&file, "file", "", "the document to publish, or - for stdin")
-	f.StringVar(&keyPath, "key", "", "the authority's minisign secret key, unencrypted")
+	f.StringVar(&keyPath, "key", "", "the authority's minisign secret key, unencrypted; its ML-DSA key beside it, <key>.mldsa65, signs too")
 	f.Int64Var(&serial, "serial", 0, "the document's serial (default: the time in milliseconds)")
 	f.DurationVar(&validFor, "valid-for", 0, "how long the document stays valid, at least 1m (default 168h)")
 	f.StringArrayVar(&recipients, "recipient", nil,
 		"age recipient to encrypt to as well as the machine, such as the authority's own; repeat for several")
 	return cmd
+}
+
+// authorityPQKeyPath is where the authority's ML-DSA key sits beside its
+// minisign key (RFC 0078 D8).
+func authorityPQKeyPath(keyPath string) string { return keyPath + ".mldsa65" }
+
+// authorityPQSigner signs with the authority's ML-DSA key when it has one, and
+// is nil when it has none.
+func authorityPQSigner(keyPath string) (ports.SuiteSigner, error) {
+	path := authorityPQKeyPath(keyPath)
+	switch _, err := os.Lstat(path); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, domain.SecretsError(err, "cannot read the authority's ML-DSA key at %s", path)
+	}
+	return mldsa.New(path, domain.SuiteMLDSA65), nil
 }
 
 // readStateDocument reads the document --file names, bounded as a change

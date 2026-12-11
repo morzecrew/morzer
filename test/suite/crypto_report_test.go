@@ -306,7 +306,7 @@ func TestTheCryptoReportNamesTheAuthoritysKey(t *testing.T) {
 	id := domain.MinisignKeyID(key)
 	at := domain.NewTime(h.Deps.Now())
 	saveInstallation(t, h, func(i *domain.Installation) {
-		i.Sync.Authority = key
+		i.Sync.Authority = domain.AuthorityKeys{key}
 		i.Sync.Applied = &domain.SyncDocument{Serial: 7, AuthorityKeyID: id, At: at}
 	})
 	check = doctorCheck(t, h, "crypto.authority")

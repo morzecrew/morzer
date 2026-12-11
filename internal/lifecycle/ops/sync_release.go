@@ -351,7 +351,7 @@ func (d *Deps) releaseCycle(
 // recordRelease writes what became of the named release, under the lock, only
 // over the document it belongs to: a newer one applied meanwhile has its own.
 // Reports whether the record changed.
-func (d *Deps) recordRelease(ctx context.Context, authority string, opts SyncOptions, outcome domain.SyncRelease) (bool, error) {
+func (d *Deps) recordRelease(ctx context.Context, authority domain.AuthorityKeys, opts SyncOptions, outcome domain.SyncRelease) (bool, error) {
 	changed := false
 	_, err := d.updateSync(ctx, authority, opts, func(s *domain.SyncConfig) {
 		r := s.Release

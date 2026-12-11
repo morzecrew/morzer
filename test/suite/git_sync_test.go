@@ -14,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
 	"github.com/morzecrew/morzer/internal/adapters/target"
+	mldsaverify "github.com/morzecrew/morzer/internal/adapters/verify/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
@@ -329,6 +331,44 @@ func TestAnAuthorityPublishesThroughGitAndTheMachineApplies(t *testing.T) {
 
 	assert.Equal(t, domain.SyncOK, r.tick(t).Result)
 	assert.Equal(t, "debug", installation(t, r.h).Parameters["log_level"])
+	assert.Equal(t, int64(5), r.state(t).Applied.Serial)
+}
+
+// Through git too, an authority with an ML-DSA key commits each pair's set
+// with it, a prune takes the set with its pair, and a machine pinning both
+// keys applies the document (RFC 0078 D1).
+func TestAnAuthoritySignsWithBothKeysThroughGit(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	ctx := context.Background()
+	r.h.Deps.Checker = mldsaverify.NewChecker(signer.NewChecker())
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	_, err := ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	inst := installation(t, r.h)
+	a := &authorityRig{syncRig: r, target: g.url(), roster: domain.FleetRoster{Schema: 1,
+		Installations: []domain.FleetRosterEntry{{Product: inst.Product, ID: inst.ID, PublicKey: inst.Signing.PublicKey}}}}
+	pq := signmldsa.New(filepath.Join(t.TempDir(), "authority.key.mldsa65"), domain.SuiteMLDSA65)
+	pk, err := pq.Mint(ctx)
+	require.NoError(t, err)
+
+	opts := a.publishOpts("parameters:\n  log_level: debug\n")
+	opts.SetSigner = pq
+	for serial := int64(1); serial <= 5; serial++ {
+		opts.Serial = serial
+		_, err = a.statePublish(t, opts)
+		require.NoError(t, err)
+	}
+	var names []string
+	for _, path := range strings.Split(gitRun(t, g.dir, "ls-tree", "-r", "--name-only", gitStateRefOf(r)), "\n") {
+		names = append(names, filepath.Base(path))
+	}
+	assert.ElementsMatch(t, []string{
+		"3.age", "3.age.sigs", "3.age.minisig", "4.age", "4.age.sigs", "4.age.minisig",
+		"5.age", "5.age.sigs", "5.age.minisig",
+	}, names)
+
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": r.key + "," + pk.String()}))
+	assert.Equal(t, domain.SyncOK, r.tick(t).Result)
 	assert.Equal(t, int64(5), r.state(t).Applied.Serial)
 }
 

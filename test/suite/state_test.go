@@ -17,6 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
+	mldsaverify "github.com/morzecrew/morzer/internal/adapters/verify/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -197,6 +199,76 @@ func TestStatePublishKeepsTheNewestThree(t *testing.T) {
 	}, names)
 }
 
+// An authority with an ML-DSA key signs with both: the ciphertext, then its
+// `.sigs`, then its `.minisig`, and a machine pinning both keys applies it.
+// A prune takes a pair's set with it (RFC 0078 D1).
+func TestStatePublishSignsWithBothKeys(t *testing.T) {
+	ctx := context.Background()
+	a := newAuthorityRig(t)
+	a.h.Deps.Checker = mldsaverify.NewChecker(signer.NewChecker())
+	pq := signmldsa.New(filepath.Join(t.TempDir(), "authority.key.mldsa65"), domain.SuiteMLDSA65)
+	pk, err := pq.Mint(ctx)
+	require.NoError(t, err)
+	inst := installation(t, a.h)
+	inst.Sync.Authority = domain.AuthorityKeys{a.key, pk.String()}
+	require.NoError(t, a.h.Deps.State.SaveInstallation(ctx, inst))
+
+	opts := a.publishOpts("parameters:\n  log_level: debug\n")
+	opts.SetSigner = pq
+	var last ops.StatePublishReport
+	for serial := int64(1); serial <= 5; serial++ {
+		opts.Serial = serial
+		last, err = a.statePublish(t, opts)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, last.Document+ports.SignaturesExt, last.SignatureSet)
+	assert.Equal(t, domain.SyncOK, a.syncOK(t).Result)
+	assert.Equal(t, "debug", installation(t, a.h).Parameters["log_level"])
+
+	entries, err := os.ReadDir(filepath.Join(a.offsite, "state", a.inst.Product, a.inst.ID))
+	require.NoError(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	assert.ElementsMatch(t, []string{
+		"3.age", "3.age.sigs", "3.age.minisig", "4.age", "4.age.sigs", "4.age.minisig",
+		"5.age", "5.age.sigs", "5.age.minisig",
+	}, names)
+}
+
+// A publish cut off after the set and before the minisign signature leaves no
+// document: the set alone does not make one.
+func TestAPublishCutOffBeforeItsMinisignSignatureLeavesNoDocument(t *testing.T) {
+	a := newAuthorityRig(t)
+	pq := signmldsa.New(filepath.Join(t.TempDir(), "authority.key.mldsa65"), domain.SuiteMLDSA65)
+	_, err := pq.Mint(context.Background())
+	require.NoError(t, err)
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: ".minisig"}
+	opts := a.publishOpts("parameters:\n  log_level: debug\n")
+	opts.SetSigner, opts.Serial = pq, 7
+	_, err = a.statePublish(t, opts)
+	require.Error(t, err)
+
+	doc, _ := domain.DesiredStateKeys(a.inst.Product, a.inst.ID, 7)
+	_, err = os.Stat(filepath.Join(a.offsite, filepath.FromSlash(doc+ports.SignaturesExt)))
+	require.NoError(t, err, "the set is written before the minisign signature")
+
+	// And the machine, pinning both keys, finds no document there.
+	a.h.Deps.Objects = objects
+	a.h.Deps.Checker = mldsaverify.NewChecker(signer.NewChecker())
+	pqKeys, err := pq.PublicKeys(context.Background())
+	require.NoError(t, err)
+	a.inst = installation(t, a.h)
+	a.inst.Sync.Authority = domain.AuthorityKeys{a.key, pqKeys[0].String()}
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), a.inst))
+	report := a.syncOK(t)
+	assert.Equal(t, domain.SyncAbsent, report.Result)
+	assert.Zero(t, report.Serial, "a ciphertext and a set with no minisign signature were read as a document")
+	assert.Nil(t, a.state(t).Applied)
+}
+
 // The machine reads a document back through a 1 MiB bound, so a ciphertext
 // over it is refused before it is written (decision 20).
 func TestStatePublishRefusesACiphertextAMachineCannotRead(t *testing.T) {
@@ -346,7 +418,7 @@ func TestARowTheRosterDoesNotListIsRefusedUntilItDoes(t *testing.T) {
 	inst := installation(t, other.h)
 	inst.ID = "inst_01NOTINTHEROSTER0000000000"
 	inst.Backup.Targets = []domain.BackupTargetConfig{{URL: a.target}}
-	inst.Sync = domain.SyncConfig{Target: a.target, Authority: a.key, Enabled: true}
+	inst.Sync = domain.SyncConfig{Target: a.target, Authority: domain.AuthorityKeys{a.key}, Enabled: true}
 	require.NoError(t, other.h.Deps.State.SaveInstallation(ctx, inst))
 	_, err := ops.FleetPublish(ctx, other.h.Deps, ops.FleetPublishOptions{})
 	require.NoError(t, err)

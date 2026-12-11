@@ -55,6 +55,9 @@ type KeyPair struct {
 	// Suite names the key's kind as RFC 0076 decision 14 does, in JSON
 	// alone: stdout's plain line stays the key.
 	Suite string `json:"suite,omitempty"`
+	// PublicKeys are every key made with it, typed, in JSON alone, where
+	// one command makes a key of each suite (RFC 0078 D1).
+	PublicKeys []string `json:"public_keys,omitempty"`
 }
 
 // RecoveryKeyCallout is the warning that travels beside a KeyPair on stderr.

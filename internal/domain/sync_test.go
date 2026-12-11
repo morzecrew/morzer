@@ -283,7 +283,7 @@ func TestAReleaseIsInForceOnlyWithItsDocument(t *testing.T) {
 func TestTheRowCarriesTheReleaseAndNeverItsMessage(t *testing.T) {
 	inst := domain.Installation{
 		SchemaVersion: domain.InstallationSchemaVersion, ID: "inst_01", Product: "demo",
-		Sync: domain.SyncConfig{Target: "s3://b/p", Authority: "RWQfakekey", Release: &domain.SyncRelease{
+		Sync: domain.SyncConfig{Target: "s3://b/p", Authority: domain.AuthorityKeys{"RWQfakekey"}, Release: &domain.SyncRelease{
 			Serial: 40, Version: "1.3.0", State: domain.ReleaseRefused, Class: domain.ReleaseGate,
 			Digest: "sha256:abc", Message: "the release reads pw1a2b",
 		}},

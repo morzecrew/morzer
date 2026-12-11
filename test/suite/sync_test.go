@@ -105,7 +105,7 @@ func newSyncRigOn(t *testing.T, h *harness) *syncRig {
 	r.key = pub.Line
 
 	r.inst = installation(t, h)
-	r.inst.Sync = domain.SyncConfig{Target: "file://" + r.offsite, Authority: r.key, Enabled: true}
+	r.inst.Sync = domain.SyncConfig{Target: "file://" + r.offsite, Authority: domain.AuthorityKeys{r.key}, Enabled: true}
 	require.NoError(t, h.Deps.State.SaveInstallation(ctx, r.inst))
 	return r
 }
@@ -742,7 +742,7 @@ func TestAnAuthorityRepinnedMidCycleWins(t *testing.T) {
 			}
 			once = true
 			inst := installation(t, r.h)
-			inst.Sync.Authority = authorityKey2
+			inst.Sync.Authority = domain.AuthorityKeys{authorityKey2}
 			require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
 		}
 	}
