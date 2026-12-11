@@ -294,3 +294,57 @@ func TestAV5StatementNamesTheKeysOfEverySuite(t *testing.T) {
 	})
 	assert.Equal(t, []string{minisign}, stmt.Predicate.Installation.SigningKeys)
 }
+
+// A key `init --repair` replaces is kept as retired, so what it signed still
+// verifies as this installation's predecessor (the author's ruling of
+// 2026-12-11; logs/repair-retires-key.md). Both suites, minisign's first.
+func TestARepairRetiresTheKeysItReplaces(t *testing.T) {
+	before := domain.Signing{
+		PublicKey:    "RWQlost",
+		PQKey:        testPQKey(1),
+		PreviousKeys: []domain.RetiredKey{{Key: "RWQolder", Reason: domain.RetiredByRotation}},
+	}
+	after := domain.Signing{
+		PublicKey:    "RWQminted",
+		PQKey:        testPQKey(2),
+		PreviousKeys: before.PreviousKeys,
+	}
+
+	got := after.RetireReplaced(before, at("2026-12-11T20:00:00Z"))
+
+	assert.Equal(t, "RWQminted", got.PublicKey)
+	assert.Equal(t, testPQKey(2), got.PQKey)
+	require.Len(t, got.PreviousKeys, 3)
+	assert.Equal(t, "RWQlost", got.PreviousKeys[0].Key)
+	assert.Equal(t, testPQKey(1), got.PreviousKeys[1].Key)
+	assert.Equal(t, "RWQolder", got.PreviousKeys[2].Key)
+	for _, prev := range got.PreviousKeys[:2] {
+		assert.Equal(t, domain.RetiredByRepair, prev.Reason)
+		assert.Equal(t, at("2026-12-11T20:00:00Z"), prev.RetiredAt)
+	}
+	assert.True(t, domain.RetiredByRepair.Valid())
+	require.Len(t, before.PreviousKeys, 1, "the input was changed")
+
+	inst := domain.Installation{
+		SchemaVersion: domain.InstallationSchemaVersion,
+		ID:            "inst-1",
+		Product:       "demo",
+		Signing:       got,
+	}
+	require.NoError(t, inst.Validate())
+}
+
+// A repair that records the keys already recorded, or a first key where none
+// was, replaces nothing and retires nothing.
+func TestARepairThatKeepsOrAddsAKeyRetiresNone(t *testing.T) {
+	for name, before := range map[string]domain.Signing{
+		"same keys": {PublicKey: "RWQsame", PQKey: testPQKey(1)},
+		"none yet":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			after := domain.Signing{PublicKey: "RWQsame", PQKey: testPQKey(1)}
+			got := after.RetireReplaced(before, at("2026-12-11T20:00:00Z"))
+			assert.Empty(t, got.PreviousKeys)
+		})
+	}
+}
