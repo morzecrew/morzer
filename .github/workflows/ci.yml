@@ -315,6 +315,31 @@ jobs:
       # time, when the only signal is a red badge on main.
       - run: just build-docs
 
+  # The divergence logs a change touched. Not change-gated: it needs no
+  # toolchain, and a log is edited by pull requests no filter above matches.
+  # #691's merge interleaved two branches' entries in logs/rfc-0078.md and
+  # every check stayed green until #693 rebuilt it; `just ci` ran this, CI did
+  # not.
+  logs:
+    name: Decision logs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The diff below reaches back to the base or the previous tip.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+
+      - name: Check the logs this change touched
+        env:
+          # A pull request against its base, a push against the tip it moved.
+          # A tag or a manual run leaves this empty, and every log is checked.
+          SINCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: just log-check origin/main "$SINCE"
+
   acceptance:
     name: Acceptance (real Docker)
     needs: [changes, test]
@@ -662,6 +687,7 @@ jobs:
       - macos
       - launchd
       - docs
+      - logs
       - acceptance
       - acceptance-podman
       - containers

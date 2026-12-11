@@ -501,12 +501,39 @@ docs-check:
 # half: it declares the paths a LOCKED decision governs, so a diff touching one
 # with no entry citing that decision is the silence worth catching. Worth
 # writing when a wave has a lock worth watching, and not before.
+#
+# `since`, a commit, narrows the check to the logs changed between it and HEAD,
+# which is what CI passes. An entry's evidence is checked against today's tree,
+# and the log is append-only: a pull request that deletes or shortens a file an
+# old entry cites would fail on a record it may not edit. A change to the log
+# itself is what this exists to catch -- a merge that interleaves two branches'
+# entries, as #691's did (#693) -- and that change is in the diff. A log the
+# range deletes fails, since nothing else would report it. `since` is also the
+# base a task file's silence check diffs against. Empty or all zeros, as on a
+# tag or a new branch, checks every log.
 
 # Check every divergence log that does not declare itself pre-format.
-log-check base="origin/main":
+log-check base="origin/main" $since="":
     #!/usr/bin/env sh
     set -eu
     checker=.agents/skills/flag-dont-flip/scripts/log_check.py
+    case "$since" in *[!0]*) ;; *) since="" ;; esac
+    status=0
+    if [ -n "$since" ]; then
+        logs=$(git diff --name-only --diff-filter=d "$since" HEAD -- 'logs/*.md')
+        gone=$(git diff --name-only --diff-filter=D "$since" HEAD -- 'logs/*.md')
+    else
+        logs=$(ls logs/*.md 2>/dev/null || true)
+        gone=""
+    fi
+    # One path per line, unexpanded: a name with a space in it is one log.
+    IFS='
+    '
+    set -f
+    for log in $gone; do
+        echo "log-check: ${log} was deleted, and a log is append-only"
+        status=1
+    done
     # Anchored, and only in the header. Matching the sentence anywhere in the
     # file let a current-format log opt itself out by *quoting* it -- in a
     # claim, in evidence, in prose about the migration -- and a log that skips
@@ -514,11 +541,10 @@ log-check base="origin/main":
     # whose `claim` quoted the sentence, which the unanchored form skipped while
     # reporting OK.
     marker='^> \*\*Migrated from `rfcs/EXECUTION-LOG.md`, verbatim\.\*\*'
-    [ -d logs ] || { echo "log-check: no logs/ yet, nothing to check"; exit 0; }
-    status=0
+    [ -d logs ] || { echo "log-check: no logs/ yet, nothing to check"; exit "$status"; }
     checked=0
     skipped=0
-    for log in logs/*.md; do
+    for log in $logs; do
         [ -e "$log" ] || continue
         if head -n 12 "$log" | grep -qE "$marker"; then
             skipped=$((skipped + 1))
@@ -527,9 +553,9 @@ log-check base="origin/main":
         id=$(basename "$log" .md)
         set -- --log "$log" --root .
         if [ -f "tasks/${id}.json" ]; then
-            set -- "$@" --task "tasks/${id}.json" --base "{{base}}"
+            set -- "$@" --task "tasks/${id}.json" --base "${since:-{{base}}}"
         elif [ -f "tasks/${id}.yaml" ]; then
-            set -- "$@" --task "tasks/${id}.yaml" --base "{{base}}"
+            set -- "$@" --task "tasks/${id}.yaml" --base "${since:-{{base}}}"
         fi
         python3 "$checker" "$@" || status=1
         checked=$((checked + 1))
