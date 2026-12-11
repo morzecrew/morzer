@@ -60,7 +60,11 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 	}
 
 	opID := d.newOpID()
-	var result engine.Result
+	var (
+		result  engine.Result
+		after   = inst
+		inPlace bool
+	)
 	runErr := d.withLock(ctx, opID, domain.OpTypeRotateSigningKey, opts, func(ctx context.Context) error {
 		fresh, newest, err := d.stoppedRotation(ctx)
 		if err != nil {
@@ -90,6 +94,14 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 			Flags:       map[string]string{flagAbandons: stopped.ID},
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts, inst.ID, nil))
+		if opts.DryRun {
+			return err
+		}
+		// Read under the lock, so a rotation queued behind this one cannot
+		// change what the report and the statement describe.
+		if read, lerr := d.State.LoadInstallation(ctx); lerr == nil {
+			after, inPlace = read, d.keysInPlace(ctx, read.Signing)
+		}
 		return err
 	})
 	if result.Record.ID == "" {
@@ -104,10 +116,6 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 	}
 	d.notifyFinished(ctx, result.Record.ID, domain.OpTypeRotateSigningKey, result.Record, runErr)
 
-	after, err := d.State.LoadInstallation(ctx)
-	if err != nil {
-		after = inst
-	}
 	current, err := d.State.CurrentRelease(ctx)
 	if err != nil {
 		current = domain.ReleaseRecord{}
@@ -121,7 +129,7 @@ func AbandonRotation(ctx context.Context, d *Deps, opts Options) (Result, error)
 	report.Current, report.CurrentPQ = after.Signing.PublicKey, after.Signing.PQKey
 	out.Data = report
 	out.Summary = "abandoned the rotation " + stopped.ID + "; installation state names the keys in place"
-	if !d.keysInPlace(ctx, after.Signing) {
+	if !inPlace {
 		out.Summary = "abandoned the rotation " + stopped.ID +
 			"; a signing key on disk is not the one installation state names, so run `morzer init --repair`"
 	}
