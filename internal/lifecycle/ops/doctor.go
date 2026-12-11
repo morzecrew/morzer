@@ -721,7 +721,9 @@ func (d *Deps) checkSigningIdentity() preflight.Check {
 					// signs from now on will be signed by
 					// a key nobody was told about.
 					return preflight.Fail(
-						fmt.Sprintf("restore %s from a backup, or run `morzer init --repair` "+
+						fmt.Sprintf("if a rotation stopped before it moved this key, "+
+							"`morzer installation rotate-signing-key --resume` finishes it; "+
+							"otherwise restore %s from a backup, or run `morzer init --repair` "+
 							"to sign with a new key; the recorded key is kept as retired, so "+
 							"what it signed still verifies", d.Paths.SigningKeyFile()),
 						"installation state records a signing key, and there is none at %s",

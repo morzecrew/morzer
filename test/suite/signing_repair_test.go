@@ -85,3 +85,16 @@ func TestARepairThatChangesNoKeyRetiresNone(t *testing.T) {
 
 	assert.Equal(t, inst.Signing, after.Signing)
 }
+
+// While a rotation waits for --resume, a repair keeps its record and mints
+// nothing, so doctor names the resume before the repair for a lost key.
+func TestDoctorNamesTheResumeForAKeyLostMidRotation(t *testing.T) {
+	h := verifyHarness(t)
+	initialized(t, h)
+	interruptedRotation(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyFile()))
+
+	check := doctorCheck(t, h, "secrets.signing-identity")
+	assert.Equal(t, events.CheckWarn, check.Status, check.Message)
+	assert.Contains(t, check.Remedy, "rotate-signing-key --resume")
+}
