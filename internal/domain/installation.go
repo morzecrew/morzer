@@ -1545,6 +1545,10 @@ func (i Installation) Validate() error {
 			v.add("signing.pq_key", "%s", AsError(err).Message)
 		} else if key.Suite != SuiteMLDSA65 {
 			v.add("signing.pq_key", "is a %s key; the machine's is %s", key.Suite, SuiteMLDSA65)
+		} else if key.String() != line {
+			// Compared as written by doctor and the rotation, so a
+			// key with space around it would read as another key.
+			v.add("signing.pq_key", "must be the key alone, `%s:<base64>`", SuiteMLDSA65)
 		}
 	}
 	for idx, prev := range i.Signing.PreviousKeys {

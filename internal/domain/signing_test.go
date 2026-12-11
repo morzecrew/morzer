@@ -254,10 +254,15 @@ func TestTheRecordedMLDSAKeyMustBeOne(t *testing.T) {
 	for name, pq := range map[string]string{
 		"a minisign key": "RWQcurrent",
 		"too short":      "mldsa65:AAAA",
+		// Parsed alike, and compared as written: doctor and the
+		// rotation would take it for another key than the one on disk.
+		"space around it": " " + testPQKey(1) + "\n",
 	} {
-		err := inst(pq).Validate()
-		require.Error(t, err, name)
-		assert.Contains(t, domain.AsError(err).Message, "signing.pq_key", name)
+		t.Run(name, func(t *testing.T) {
+			err := inst(pq).Validate()
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Message, "signing.pq_key")
+		})
 	}
 }
 
