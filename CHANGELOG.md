@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `init --repair` keeps a signing key it replaces, of either suite, under
+  `signing.previous_keys` with `reason: repair`: a minisign key whose file was
+  lost, or a recorded key that the key file no longer holds. What it signed still
+  verifies, as signed by a predecessor.
+
 - `installation rotate-signing-key` rotates both keys, retiring them minisign's
   first, and gives a machine without an ML-DSA key its first. A failure moving
   the ML-DSA key stops with both new keys recorded, for `--resume` to finish;
@@ -62,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next `apply` or `update` fail its start check and roll back over the
   container it left; `status`, `doctor` and the metrics no longer list that
   container as a service either (#700).
+
+- `doctor`'s backup coverage check no longer warns about bind mounts morzer
+  puts back itself: a file the release renders, the release's directory, and
+  the rendered secrets. Any other bind mount still warns (#709).
 
 - `doctor`'s `network.registry` no longer warns about a reachable registry
   when a release pins an image as `tag@digest`: it asks for the digest alone.
