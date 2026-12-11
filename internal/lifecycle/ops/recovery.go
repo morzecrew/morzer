@@ -920,11 +920,11 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 			if key := engine.MustGet[string](st, engine.KeySigningKey); key != "" {
 				inst.Signing.PublicKey = key
 			}
-			inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
-			// Through this manager's migrations before anything else
-			// reads it: an older export gains `signing.pq_key` above, and
-			// at its own schema a manager that predates the key would
-			// read the record and drop the key on its next write.
+			// Through this manager's migrations before the ML-DSA key
+			// is set: at an older export's own schema, a manager that
+			// predates the key would read the record and drop the key on
+			// its next write. So no write, an interrupted one included,
+			// holds the key at a schema older than the key's.
 			if err := d.State.SaveInstallation(ctx, inst); err != nil {
 				return err
 			}
@@ -932,6 +932,7 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 			if err != nil {
 				return err
 			}
+			inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
 			// The ID and CreatedAt come across untouched. Everything
 			// that keys on them -- backups above all -- keeps
 			// working, which is the reason to import rather than

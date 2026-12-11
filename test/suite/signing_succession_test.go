@@ -13,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // Succession across a real rebuild, through the real export and import.
@@ -115,6 +116,20 @@ func TestARebuiltMachineRecordsItsPredecessorAndNotItsKey(t *testing.T) {
 		"the rebuild re-minted the attestation salt and broke its own chain")
 }
 
+// schemaSpy fails a test whose installation write records an ML-DSA key at a
+// schema that predates it.
+type schemaSpy struct {
+	ports.StateStore
+	t *testing.T
+}
+
+func (s schemaSpy) SaveInstallation(ctx context.Context, i domain.Installation) error {
+	if i.Signing.PQKey != "" && i.SchemaVersion != 0 && i.SchemaVersion < domain.InstallationSchemaVersion {
+		s.t.Errorf("wrote signing.pq_key at schema %d", i.SchemaVersion)
+	}
+	return s.StateStore.SaveInstallation(ctx, i)
+}
+
 // An export from before schema 31 gains the ML-DSA key on import, and is
 // written at the current schema with it: written at its own, a manager that
 // predates the key would read the record and drop the key on its next write.
@@ -136,6 +151,9 @@ func TestAnOlderExportIsImportedAtTheCurrentSchema(t *testing.T) {
 	export.Installation.Signing.PQKey = ""
 
 	rebuilt := newMachine(t, t.TempDir())
+	// Every write, not only the last: an import stopped between two of
+	// them leaves the earlier one on disk.
+	rebuilt.Deps.State = schemaSpy{StateStore: rebuilt.Deps.State, t: t}
 	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
 		SourcePath:   exportPath,
 		Export:       export,
