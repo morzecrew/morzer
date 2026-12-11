@@ -27,6 +27,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/minio/minio-go/v7/pkg/s3utils"
 
 	"github.com/morzecrew/morzer/internal/adapters/proxydial"
 	"github.com/morzecrew/morzer/internal/adapters/target/blob"
@@ -448,12 +449,16 @@ func (s *bucketStore) Delete(ctx context.Context, key string) error {
 
 var _ blob.BatchDeleter = (*bucketStore)(nil)
 
-// DeleteBatch removes keys with S3's DeleteObjects, 1,000 to a request. The
-// SDK itself sends single deletes to an endpoint it knows has none (GCS); one
-// that answers NotImplemented is reported unsupported, so blob deletes the
-// keys one by one. A key counts as removed only when the store says so: a
-// request that failed stops the SDK, and the keys after it are never sent.
+// DeleteBatch removes keys with S3's DeleteObjects, 1,000 to a request. An
+// endpoint with none, GCS or one that answers NotImplemented, is reported
+// unsupported, so blob deletes the keys one by one: the SDK's own single
+// deletes for GCS report nothing for a key already absent. A key counts as
+// removed only when the store says so: a request that failed stops the SDK,
+// and the keys after it are never sent.
 func (s *bucketStore) DeleteBatch(ctx context.Context, keys []string) (int, error) {
+	if s3utils.IsGoogleEndpoint(*s.client.EndpointURL()) {
+		return 0, errors.ErrUnsupported
+	}
 	objects := make([]string, len(keys))
 	for i, key := range keys {
 		object, err := s.resolve(key)

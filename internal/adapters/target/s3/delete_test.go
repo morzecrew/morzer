@@ -132,3 +132,20 @@ func TestAStoreWithNoBatchDeleteRemovesOneByOne(t *testing.T) {
 		"DELETE /bucket/offsite/attestations/2.json",
 	}, sent[2:])
 }
+
+// TestAGCSEndpointDeletesOneByOne. The SDK's single deletes on GCS report
+// nothing for a key already absent, which a batch would read as a key not
+// removed, so GCS is left to blob's one-by-one loop before any request.
+func TestAGCSEndpointDeletesOneByOne(t *testing.T) {
+	client, err := minio.New("storage.googleapis.com", &minio.Options{
+		Creds:  credentials.NewStaticV4("id", "secret", ""),
+		Secure: true,
+		Region: "us-east-1",
+	})
+	require.NoError(t, err)
+	s := &bucketStore{client: client, bucket: "bucket", ref: ports.TargetRef{Scheme: "s3", Path: "/bucket"}, target: New()}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = s.DeleteBatch(ctx, batch)
+	assert.ErrorIs(t, err, errors.ErrUnsupported)
+}
