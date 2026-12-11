@@ -501,12 +501,26 @@ docs-check:
 # half: it declares the paths a LOCKED decision governs, so a diff touching one
 # with no entry citing that decision is the silence worth catching. Worth
 # writing when a wave has a lock worth watching, and not before.
+#
+# `since`, a commit, narrows the check to the logs changed between it and HEAD,
+# which is what CI passes. An entry's evidence is checked against today's tree,
+# and the log is append-only: a pull request that deletes or shortens a file an
+# old entry cites would fail on a record it may not edit. A change to the log
+# itself is what this exists to catch -- a merge that interleaves two branches'
+# entries, as #691's did (#693) -- and that change is in the diff. Empty or all
+# zeros, as on a tag or a new branch, checks every log.
 
 # Check every divergence log that does not declare itself pre-format.
-log-check base="origin/main":
+log-check base="origin/main" $since="":
     #!/usr/bin/env sh
     set -eu
     checker=.agents/skills/flag-dont-flip/scripts/log_check.py
+    case "$since" in *[!0]*) ;; *) since="" ;; esac
+    if [ -n "$since" ]; then
+        logs=$(git diff --name-only --diff-filter=d "$since" HEAD -- 'logs/*.md')
+    else
+        logs=$(ls logs/*.md 2>/dev/null || true)
+    fi
     # Anchored, and only in the header. Matching the sentence anywhere in the
     # file let a current-format log opt itself out by *quoting* it -- in a
     # claim, in evidence, in prose about the migration -- and a log that skips
@@ -518,7 +532,7 @@ log-check base="origin/main":
     status=0
     checked=0
     skipped=0
-    for log in logs/*.md; do
+    for log in $logs; do
         [ -e "$log" ] || continue
         if head -n 12 "$log" | grep -qE "$marker"; then
             skipped=$((skipped + 1))
