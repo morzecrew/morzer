@@ -208,7 +208,9 @@ backup 20260805T181102Z created (1.2GiB, 8.1GiB before compression),
 - **Bind mounts.** A bind mount points at an arbitrary host path — it can be
   `/`, it can be a network mount, it can be shared with something the manager
   knows nothing about. They are reported in the backup manifest and in
-  `morzer doctor`, never copied. Copying one is yours to arrange.
+  `morzer doctor`, never copied. Copying one is yours to arrange. `doctor`
+  leaves out the ones morzer puts back itself: a file the release renders, a
+  path in the release's directory, and the rendered secrets.
 - **Volumes the release excludes.** `consistency: exclude` is the vendor saying
   their backup hook owns that data.
 - **`tmpfs` mounts**, which hold nothing that outlives the container.
