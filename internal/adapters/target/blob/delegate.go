@@ -115,6 +115,14 @@ func (d Delegate) DeleteObject(ctx context.Context, ref ports.TargetRef, key str
 	return DeleteObject(ctx, s, key)
 }
 
+func (d Delegate) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	s, err := d.Object(ctx, ref, false)
+	if err != nil {
+		return 0, err
+	}
+	return DeleteObjects(ctx, s, keys)
+}
+
 // PutObjects writes and deletes in the order given, each as PutObject and
 // DeleteObject would: an object store has no change spanning keys, so a
 // caller orders them as it orders single writes (RFC 0069 decision 4).

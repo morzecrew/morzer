@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the release's runtimes defines, as each runtime restarts only the
   services it defines, and still refuses a service no runtime defines (#697).
 
+- The prune `retention.attestations_remote` asks for no longer holds the
+  attestations lock while it removes statements from the targets, so other
+  operations do not wait for the removals (#701).
+
+- The same prune asks an `s3://` target to remove up to 1,000 keys a request
+  instead of one (#701).
+
+- A delete the target did not refuse, because it could not be reached, timed
+  out or throttled the prune, no longer tells you to change the credential's
+  policy; the warning says the next operation starts again from the oldest
+  (#701).
+  
 - A Compose task run killed before or during its run no longer makes the
   next `apply` or `update` fail its start check and roll back over the
   container it left; `status`, `doctor` and the metrics no longer list that

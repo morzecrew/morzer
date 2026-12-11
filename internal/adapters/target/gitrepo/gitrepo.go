@@ -280,6 +280,19 @@ func (t *Target) DeleteObject(ctx context.Context, ref ports.TargetRef, key stri
 	return t.PutObjects(ctx, ref, []ports.ObjectChange{{Key: key}})
 }
 
+// DeleteObjects is PutObjects deleting every key, in one commit: all of them
+// or none.
+func (t *Target) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	changes := make([]ports.ObjectChange, len(keys))
+	for i, key := range keys {
+		changes[i] = ports.ObjectChange{Key: key}
+	}
+	if err := t.PutObjects(ctx, ref, changes); err != nil {
+		return 0, err
+	}
+	return len(keys), nil
+}
+
 // PutObjects applies every change to the ref's files as this command read
 // them, and replaces the ref with one parentless commit of the result, pushed
 // with a lease on the tip that read saw (decisions 3, 4, 13, 21). Every key

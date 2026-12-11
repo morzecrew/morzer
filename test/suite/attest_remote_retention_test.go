@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -154,7 +155,9 @@ func (s armingSigner) Sign(ctx context.Context, data []byte, comment string) (po
 // TestTheRemoteBoundRemovesTheOldestCompanionsFirst. With the bound below what
 // a target holds, the next operation removes this installation's oldest
 // statements from it, each signature before its statement (decisions 10 and
-// 11), and nothing from this machine.
+// 11), and nothing from this machine. The keys go in batches, each holding one
+// key of each statement, so the signatures go in one request and the
+// statements in the next (#701).
 func TestTheRemoteBoundRemovesTheOldestCompanionsFirst(t *testing.T) {
 	for _, adapter := range []string{"memory", "file"} {
 		t.Run(adapter, func(t *testing.T) {
@@ -176,9 +179,10 @@ func TestTheRemoteBoundRemovesTheOldestCompanionsFirst(t *testing.T) {
 			assert.ElementsMatch(t, pairs(filed[2:]...), underPrefix(store.keys(t), own))
 			if fake != nil {
 				assert.Equal(t, []string{
-					own + "/" + filed[0] + ".minisig", own + "/" + filed[0],
-					own + "/" + filed[1] + ".minisig", own + "/" + filed[1],
+					own + "/" + filed[0] + ".minisig", own + "/" + filed[1] + ".minisig",
+					own + "/" + filed[0], own + "/" + filed[1],
 				}, fake.Deletes())
+				assert.Equal(t, 2, fake.DeleteRequests(), "the keys were not removed in batches")
 			}
 		})
 	}
@@ -322,7 +326,7 @@ func TestARefusedDeleteStopsOneTargetAndFailsNothing(t *testing.T) {
 	applyOnce(t, h)
 	applyOnce(t, h)
 
-	refusing.FailDeleteWith = domain.BackupError(nil, "AccessDenied: deletes are not allowed here\x1b[2J")
+	refusing.FailDeleteWith = domain.BackupError(fs.ErrPermission, "AccessDenied: deletes are not allowed here\x1b[2J")
 	setBound(t, h, 1)
 	warned := messages(h, events.LevelWarn)
 	_, applyErr := ops.Apply(ctx, h.Deps, ops.Options{})
@@ -342,6 +346,73 @@ func TestARefusedDeleteStopsOneTargetAndFailsNothing(t *testing.T) {
 
 	applyOnce(t, h)
 	assert.Len(t, refusing.Deletes(), 2, "the next operation did not try again")
+}
+
+// TestADeleteThatFailsUnrefusedNamesNoPolicy. A store that could not be
+// reached, timed out or throttled the prune did not refuse it: the warning
+// says the next operation starts again from the oldest, and sends nobody to a
+// policy that already grants the delete (#701).
+func TestADeleteThatFailsUnrefusedNamesNoPolicy(t *testing.T) {
+	h := retentionHarness(t)
+	_, fake, _ := onFakeTarget(t, h, false)
+	applyOnce(t, h)
+	applyOnce(t, h)
+
+	fake.FailDeleteWith = domain.BackupError(errors.New("503 SlowDown"), "cannot reach the backup target memory:///offsite")
+	setBound(t, h, 1)
+	warned := messages(h, events.LevelWarn)
+	applyOnce(t, h)
+
+	about := containing(*warned, "retention.attestations_remote")
+	require.Len(t, about, 1, "the failed delete was not warned about exactly once: %q", *warned)
+	assert.Contains(t, about[0], "cannot reach the backup target memory:///offsite")
+	assert.Contains(t, about[0], "the next operation starts again from the oldest")
+	assert.NotContains(t, about[0], "let its credential", "a delete the store did not refuse was blamed on its policy")
+}
+
+// lockedDeletes notes, at each delete it is sent, whether the attestation lock
+// was held.
+type lockedDeletes struct {
+	*fakes.BackupTarget
+	locker ports.Locker
+	held   *int
+}
+
+func (d lockedDeletes) note(ctx context.Context) {
+	if release, err := d.locker.Acquire(ctx, "attestations", ports.LockOptions{}); err == nil {
+		_ = release()
+		return
+	}
+	*d.held++
+}
+
+func (d lockedDeletes) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
+	d.note(ctx)
+	return d.BackupTarget.DeleteObject(ctx, ref, key)
+}
+
+func (d lockedDeletes) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	d.note(ctx)
+	return d.BackupTarget.DeleteObjects(ctx, ref, keys)
+}
+
+// TestTheRemoteDeletesRunWithTheLockFree. The keys are chosen under the
+// attestations lock and removed after it is released, so a long prune never
+// makes another operation wait for the lock, or write its statement without it
+// (#701).
+func TestTheRemoteDeletesRunWithTheLockFree(t *testing.T) {
+	h := retentionHarness(t)
+	inst, fake, store := onFakeTarget(t, h, false)
+	for range 3 {
+		applyOnce(t, h)
+	}
+	held := new(int)
+	h.Deps.Objects = lockedDeletes{BackupTarget: fake, locker: h.Deps.Locker, held: held}
+	setBound(t, h, 1)
+	applyOnce(t, h)
+
+	assert.ElementsMatch(t, pairs(filedNames(t, h)[3]), underPrefix(store.keys(t), ownPrefix(t, inst)))
+	assert.Zero(t, *held, "a delete was sent while the attestation lock was held")
 }
 
 // TestAnInterruptedPruneIsFinishedByTheNext. A prune interrupted between a

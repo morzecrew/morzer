@@ -3,6 +3,7 @@ package blob
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"path"
 	"strings"
@@ -41,6 +42,39 @@ func DeleteObject(ctx context.Context, s Store, key string) error {
 		return err
 	}
 	return s.Delete(ctx, key)
+}
+
+// BatchDeleter is a Store that removes many keys in one request, as S3's
+// DeleteObjects does. DeleteBatch reports what ports.ObjectStore's
+// DeleteObjects does, and errors.ErrUnsupported, having removed nothing, when
+// the store turns out to have no such request.
+type BatchDeleter interface {
+	DeleteBatch(ctx context.Context, keys []string) (int, error)
+}
+
+// DeleteObjects removes keys, each guarded as DeleteObject's is: in batches
+// where the store has them, and otherwise one by one in order, stopping at the
+// first that fails.
+func DeleteObjects(ctx context.Context, s Store, keys []string) (int, error) {
+	for i, key := range keys {
+		if refused := guardObjectKey(key); refused != nil {
+			if n, err := DeleteObjects(ctx, s, keys[:i]); err != nil {
+				return n, err
+			}
+			return i, refused
+		}
+	}
+	if b, ok := s.(BatchDeleter); ok {
+		if n, err := b.DeleteBatch(ctx, keys); !errors.Is(err, errors.ErrUnsupported) {
+			return n, err
+		}
+	}
+	for i, key := range keys {
+		if err := s.Delete(ctx, key); err != nil {
+			return i, err
+		}
+	}
+	return len(keys), nil
 }
 
 // GetObject reads back what is at key, bounded.

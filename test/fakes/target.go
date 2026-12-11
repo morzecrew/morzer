@@ -44,11 +44,13 @@ type BackupTarget struct {
 	// separates "the backup is safe" from "the disk is tidy".
 	FailRemoveWith error
 
-	// FailDeleteWith fails only DeleteObject, which is how the suite
-	// arranges a store that takes statements and refuses to remove one
-	// (RFC 0082 decision 12). Every request is still logged in deletes.
+	// FailDeleteWith fails only DeleteObject and DeleteObjects, which is
+	// how the suite arranges a store that takes statements and refuses to
+	// remove one (RFC 0082 decision 12). Every key asked for is still
+	// logged in deletes.
 	FailDeleteWith error
 	deletes        []string
+	requests       int
 
 	// ListablePrefixes, when set, refuses a listing whose prefix matches
 	// none of them, as a credential limited to one installation's prefixes
@@ -168,6 +170,36 @@ func (t *BackupTarget) GetObject(ctx context.Context, ref ports.TargetRef, key s
 
 func (t *BackupTarget) DeleteObject(ctx context.Context, ref ports.TargetRef, key string) error {
 	t.mu.Lock()
+	t.requests++
+	t.mu.Unlock()
+	return t.deleteKey(ctx, ref, key)
+}
+
+// DeleteObjects asks for keys in one request, as a store with a batch delete
+// does, and removes them in order, stopping at the first that fails, which the
+// port allows of one.
+func (t *BackupTarget) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	t.mu.Lock()
+	t.requests++
+	t.mu.Unlock()
+	for i, key := range keys {
+		if err := t.deleteKey(ctx, ref, key); err != nil {
+			return i, err
+		}
+	}
+	return len(keys), nil
+}
+
+// DeleteRequests is how many delete requests the target was sent: one for each
+// DeleteObject, and one for each DeleteObjects however many keys it held.
+func (t *BackupTarget) DeleteRequests() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.requests
+}
+
+func (t *BackupTarget) deleteKey(ctx context.Context, ref ports.TargetRef, key string) error {
+	t.mu.Lock()
 	t.deletes = append(t.deletes, key)
 	t.mu.Unlock()
 	if t.FailWith != nil {
@@ -179,8 +211,8 @@ func (t *BackupTarget) DeleteObject(ctx context.Context, ref ports.TargetRef, ke
 	return blob.DeleteObject(ctx, t.store(ctx, ref), key)
 }
 
-// Deletes are the keys DeleteObject was asked for, refused ones included, in
-// the order it was asked.
+// Deletes are the keys a delete was asked for, refused ones included, in the
+// order they were asked.
 func (t *BackupTarget) Deletes() []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()

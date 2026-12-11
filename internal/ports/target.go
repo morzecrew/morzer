@@ -152,6 +152,15 @@ type ObjectStore interface {
 	// objects it removed the first time.
 	DeleteObject(ctx context.Context, target TargetRef, key string) error
 
+	// DeleteObjects removes keys in as few requests as the store allows
+	// (S3's DeleteObjects takes 1,000 a request), and one by one in the
+	// order given where it has no such request. Keys of one call go in no
+	// order among themselves, so a caller that needs one key gone before
+	// another asks in two calls. An absent key is not an error. It reports
+	// how many keys, from the first, are known removed: on an error,
+	// keys[n] is the key that failed, and a key after it may be gone or not.
+	DeleteObjects(ctx context.Context, target TargetRef, keys []string) (int, error)
+
 	// PutObjects writes and deletes keys as one change where the store can
 	// (a git repository: one commit and one push), and otherwise in the
 	// order given, as callers write them one by one (RFC 0069 decision 4).

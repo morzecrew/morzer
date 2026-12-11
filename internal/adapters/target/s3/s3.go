@@ -27,6 +27,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/minio/minio-go/v7/pkg/s3utils"
 
 	"github.com/morzecrew/morzer/internal/adapters/proxydial"
 	"github.com/morzecrew/morzer/internal/adapters/target/blob"
@@ -329,7 +330,14 @@ func (t *Target) unreachable(ref ports.TargetRef, cause error) error {
 	if errors.As(cause, &resp) {
 		switch resp.Code {
 		case "InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied":
-			return domain.BackupError(nil,
+			var refused error
+			if resp.Code == "AccessDenied" {
+				// A policy that does not grant the request, as a
+				// file's permission error is: what tells a refusal
+				// from a store that could not be reached.
+				refused = fs.ErrPermission
+			}
+			return domain.BackupError(refused,
 				"the backup target %s refused these credentials (%s)", ref, resp.Code).
 				WithHint("check the secret named by --credentials; on a rebuilt " +
 					"machine, pass them with --credentials-file instead")
@@ -437,6 +445,73 @@ func (s *bucketStore) Delete(ctx context.Context, key string) error {
 		return s.target.unreachable(s.ref, err)
 	}
 	return nil
+}
+
+var _ blob.BatchDeleter = (*bucketStore)(nil)
+
+// DeleteBatch removes keys with S3's DeleteObjects, 1,000 to a request. An
+// endpoint with none, GCS or one that answers NotImplemented, is reported
+// unsupported, so blob deletes the keys one by one: the SDK's own single
+// deletes for GCS report nothing for a key already absent. A key counts as
+// removed only when the store says so: a request that failed stops the SDK,
+// and the keys after it are never sent.
+func (s *bucketStore) DeleteBatch(ctx context.Context, keys []string) (int, error) {
+	if s3utils.IsGoogleEndpoint(*s.client.EndpointURL()) {
+		return 0, errors.ErrUnsupported
+	}
+	objects := make([]string, len(keys))
+	for i, key := range keys {
+		object, err := s.resolve(key)
+		if err != nil {
+			if n, err := s.DeleteBatch(ctx, keys[:i]); err != nil {
+				return n, err
+			}
+			return i, err
+		}
+		objects[i] = object
+	}
+	results, err := s.client.RemoveObjectsWithIter(ctx, s.bucket, func(yield func(minio.ObjectInfo) bool) {
+		for _, object := range objects {
+			if !yield(minio.ObjectInfo{Key: object}) {
+				return
+			}
+		}
+	}, minio.RemoveObjectsOptions{})
+	if err != nil {
+		return 0, s.target.unreachable(s.ref, err)
+	}
+	removed := make(map[string]bool, len(objects))
+	failed := map[string]error{}
+	var first error
+	for r := range results {
+		switch {
+		case r.Err == nil || notFound(r.Err):
+			removed[r.ObjectName] = true
+		case minio.ToErrorResponse(r.Err).Code == "NotImplemented" && len(removed) == 0:
+			return 0, errors.ErrUnsupported
+		default:
+			if first == nil {
+				first = r.Err
+			}
+			if _, seen := failed[r.ObjectName]; !seen {
+				failed[r.ObjectName] = r.Err
+			}
+		}
+	}
+	for i, object := range objects {
+		if removed[object] {
+			continue
+		}
+		cause := failed[object]
+		if cause == nil {
+			cause = first
+		}
+		if cause == nil {
+			cause = errors.New("the store did not report the key removed")
+		}
+		return i, s.target.unreachable(s.ref, cause)
+	}
+	return len(objects), nil
 }
 
 // resolve joins a key onto the prefix and refuses one that escapes it.
