@@ -687,8 +687,9 @@ the last run keeps the facts the machine has. Its stdout, at most 64 KiB, is enc
 with the machine's key, with a trusted comment naming the installation.
 
 A row publish on a machine that holds facts writes them beside the row as
-`fleet/<product>/<installation-id>/facts.age`, its `.sigs` for an authority
-that [states schema 9](fleet.md#the-authoritys-schema), and its `.minisig`, then the row,
+`fleet/<product>/<installation-id>/facts.age`, its `.sigs` when the machine
+holds an ML-DSA key and its authority [states schema 9](fleet.md#the-authoritys-schema),
+and its `.minisig`, then the row,
 which names their digest in `facts_digest`. A target that refuses the facts
 gets no new row. A machine with no facts yet, or whose facts were made for a
 recipient no longer set, publishes its row without either. Changing or

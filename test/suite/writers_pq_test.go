@@ -20,8 +20,9 @@ import (
 )
 
 // The statement writers (RFC 0078 P3): a machine that holds an ML-DSA key
-// writes a set beside each statement, row, facts document and support archive,
-// and the readers 0.25 shipped verify what it wrote.
+// writes a set beside each statement and support archive, and beside its row
+// and facts when its authority states schema 9, and the readers 0.25 shipped
+// verify what it wrote.
 
 // withPQKey mints the machine's ML-DSA key and records it, as `init` does.
 func withPQKey(t *testing.T, h *harness) string {
