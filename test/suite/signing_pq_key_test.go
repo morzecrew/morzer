@@ -501,3 +501,57 @@ func TestAResumeThatCannotMoveTheKeyCanBeResumedAgain(t *testing.T) {
 	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
 	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
 }
+
+// interruptedRotation stops a rotation as its minisign key is moved, with both
+// new keys staged and recorded, and returns the record it left.
+func interruptedRotation(t *testing.T, h *harness) domain.Installation {
+	t.Helper()
+	real := signer.New(h.Paths.SigningKeyFile(), "demo")
+	stop, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Deps.Signer = interruptedActivation{Signer: real, cancel: cancel}
+	_, err := ops.RotateSigningKey(stop, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.Signer = real
+	stopped, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	return stopped
+}
+
+// A repair while a rotation waits for --resume mints no key in place of one
+// whose file is gone: the record names the rotation's keys, and a key minted
+// here would be neither. The resume then moves the recorded key into place.
+func TestARepairMintsNoKeyWhileARotationWaits(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	stopped := interruptedRotation(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyFile()))
+
+	repaired := repaired(t, h)
+	assert.Equal(t, stopped.Signing, repaired.Signing)
+	assert.NoFileExists(t, h.Paths.SigningKeyFile(), "a repair minted a key while a rotation waits")
+
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, stopped.Signing, after.Signing)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}
+
+// Whether a rotation waits is asked before a repair writes a key: a journal
+// that cannot be read stops it with nothing minted.
+func TestARepairThatCannotReadTheJournalMintsNoKey(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	interruptedRotation(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyFile()))
+
+	h.Deps.State = unreadableJournal{h.Deps.State}
+	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, Repair: true})
+	require.Error(t, err)
+	assert.NoFileExists(t, h.Paths.SigningKeyFile(), "a repair minted a key before reading the journal")
+}

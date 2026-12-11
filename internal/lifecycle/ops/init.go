@@ -818,6 +818,20 @@ func stepCreateSigningKey(d *Deps, repair bool) engine.Step {
 			return false, nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
+			// Asked before any key is written. A rotation waiting for
+			// --resume owns the record and the key files: a key minted
+			// here for a lost one would be neither the key it retires
+			// nor the one it moves into place.
+			if repair {
+				rotating, err := d.latestResumable(ctx, domain.OpTypeRotateSigningKey)
+				if err != nil {
+					return err
+				}
+				if rotating != nil {
+					st.Detail("kept: rotation %s waits for --resume", rotating.ID)
+					return nil
+				}
+			}
 			key, err := d.Signer.EnsureKey(ctx)
 			if err != nil {
 				return err
@@ -839,7 +853,8 @@ func stepCreateSigningKey(d *Deps, repair bool) engine.Step {
 			return nil
 		},
 		Verify: func(ctx context.Context, st *engine.State) error {
-			if d.Signer == nil {
+			// Nothing written: no signer, or a rotation keeps the keys.
+			if d.Signer == nil || engine.MustGet[string](st, engine.KeySigningKey) == "" {
 				return nil
 			}
 			files := []string{d.Paths.SigningKeyFile()}

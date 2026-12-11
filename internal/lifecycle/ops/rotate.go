@@ -329,10 +329,13 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 			// them would discard keys the record names.
 			Check: func(ctx context.Context, st *engine.State) (bool, error) {
 				key, err := d.Signer.PublicKey(ctx)
-				if err != nil {
+				switch {
+				case errors.Is(err, domain.ErrNoSigningKey):
+					// The old key's file is gone: the record says
+					// whether the keys to move are staged.
+				case err != nil:
 					return false, err
-				}
-				if key.Line != old.Line {
+				case key.Line != old.Line:
 					return true, nil
 				}
 				inst, err := d.State.LoadInstallation(ctx)
