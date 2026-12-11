@@ -2684,7 +2684,7 @@
 libc. Getting it is a download and a checksum.</p>
 <h2 id="the-script">The script<a class="headerlink" href="#the-script" title="Permanent link">&para;</a></h2>
 <p>On a machine that will run installations, install it for root:</p>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://morzecrew.github.io/morzer/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>sh<span class="w"> </span>-s<span class="w"> </span>--<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.24.0
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://morzecrew.github.io/morzer/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>sh<span class="w"> </span>-s<span class="w"> </span>--<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.25.0
 </code></pre></div>
 <p>It resolves the archive for this machine's architecture, checks the checksum
 against the release's own <code>SHA256SUMS</code>, checks the signature when <code>minisign</code> is
@@ -2714,11 +2714,11 @@ curl<span class="w"> </span>-fsSL<span class="w"> </span>https://morzecrew.githu
 
 <span class="c1"># A production runbook: pin the version, and refuse to install unsigned.</span>
 curl<span class="w"> </span>-fsSL<span class="w"> </span>https://morzecrew.github.io/morzer/install.sh<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>sh<span class="w"> </span>-s<span class="w"> </span>--<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.24.0<span class="w"> </span>--require-signature
+<span class="w">  </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>sh<span class="w"> </span>-s<span class="w"> </span>--<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.25.0<span class="w"> </span>--require-signature
 
 <span class="c1"># Somewhere else, without touching a startup file.</span>
 curl<span class="w"> </span>-fsSL<span class="w"> </span>https://morzecrew.github.io/morzer/install.sh<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>sh<span class="w"> </span>-s<span class="w"> </span>--<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.24.0<span class="w"> </span>--dir<span class="w"> </span>/opt/morzer/bin<span class="w"> </span>--no-modify-path
+<span class="w">  </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>sh<span class="w"> </span>-s<span class="w"> </span>--<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.25.0<span class="w"> </span>--dir<span class="w"> </span>/opt/morzer/bin<span class="w"> </span>--no-modify-path
 </code></pre></div>
 <p><code>sh -s --</code> is how arguments reach a script that arrived on stdin. <code>MORZER_VERSION</code>
 and <code>MORZER_INSTALL_DIR</code> do the same job for a runbook that would rather set
@@ -2783,7 +2783,7 @@ it:</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-fsSLO<span class="w"> </span>https://morzecrew.github.io/morzer/install.sh
 less<span class="w"> </span>install.sh
 sh<span class="w"> </span>install.sh<span class="w"> </span>--print-only
-sh<span class="w"> </span>install.sh<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.24.0
+sh<span class="w"> </span>install.sh<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.25.0
 </code></pre></div>
 <p>The same file is at
 <a href="https://raw.githubusercontent.com/morzecrew/morzer/main/install.sh"><code>raw.githubusercontent.com</code></a>
@@ -2843,7 +2843,7 @@ the installed binary with <code>sudo xattr -d com.apple.quarantine
 repository:</p>
 <div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">morzecrew/morzer/actions/setup@&lt;tag or commit&gt;</span>
 <span class="w">  </span><span class="nt">with</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.24.0</span>
+<span class="w">    </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25.0</span>
 </code></pre></div>
 <p>It runs the script above, at the ref you call the action at, as
 <code>--version &lt;version&gt; --require-signature --no-modify-path --no-completions</code>
@@ -2878,7 +2878,7 @@ no <code>curl</code> or <code>zstd</code> until the job installs them.</p>
 <p>The script is doing this. It stays documented because an operator who wants to
 check its work needs to be able to, and because a machine that cannot reach the
 site can still install from a release it already has.</p>
-<div class="highlight"><pre><span></span><code><span class="nv">VERSION</span><span class="o">=</span><span class="m">0</span>.24.0<span class="w">                           </span><span class="c1"># the release you mean, not "whatever is newest"</span>
+<div class="highlight"><pre><span></span><code><span class="nv">VERSION</span><span class="o">=</span><span class="m">0</span>.25.0<span class="w">                           </span><span class="c1"># the release you mean, not "whatever is newest"</span>
 <span class="nv">ARCHIVE</span><span class="o">=</span>morzer_<span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span>_linux_amd64.tar.zst
 <span class="nv">BASE</span><span class="o">=</span>https://github.com/morzecrew/morzer/releases/download/v<span class="si">${</span><span class="nv">VERSION</span><span class="si">}</span>
 
@@ -2902,13 +2902,13 @@ the one that file describes.</p>
 <h2 id="checking-the-post-quantum-root">Checking the post-quantum root<a class="headerlink" href="#checking-the-post-quantum-root" title="Permanent link">&para;</a></h2>
 <p>The manager you install carries a post-quantum root, an ML-DSA-87 key, which
 every <code>self-update</code> after checks a release's post-quantum signatures,
-<code>SHA256SUMS.sigs</code>, against; each release from 0.25.0 on carries them.
+<code>SHA256SUMS.sigs</code>, against; each release from 0.26.0 on carries them.
 <code>install.sh</code> and the steps above check minisign only, so check the root once,
 after installing:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>version<span class="w">    </span><span class="c1"># the `pq root` line</span>
 </code></pre></div>
 <p>It must read</p>
-<div class="highlight"><pre><span></span><code>350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+<div class="highlight"><pre><span></span><code>cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551
 </code></pre></div>
 <p>the fingerprint that <code>SECURITY.md</code> in the repository and each release's notes
 publish too, each by a different route than the release mirror. If it differs,
