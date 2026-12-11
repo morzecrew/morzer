@@ -172,7 +172,7 @@ func refuseSetOfManaged(inst domain.Installation, rel domain.Release, given map[
 		return nil
 	}
 	return domain.Usage("%s managed by the authority this installation follows (key %s)",
-		strings.Join(managed, ", "), domain.MinisignKeyID(inst.Sync.Authority)).
+		strings.Join(managed, ", "), inst.Sync.Authority.KeyID()).
 		WithHint("give it in what the authority publishes; --force sets it here, " +
 			"until the authority's next document sets it back")
 }

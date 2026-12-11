@@ -38,9 +38,11 @@ The document format and every outcome are in the
 morzer state key generate ./authority.key
 ```
 
-It prints the public key the machines pin. Keep `authority.key` off the
-machines: a key a managed machine holds lets that machine manage the rest. A key
-from `minisign -G -W` works too; one with a password does not.
+It writes `authority.key`, a minisign key, and `authority.key.mldsa65`, a
+post-quantum ML-DSA-65 key, and prints the minisign public key. A notice on
+stderr prints the ML-DSA public key. `state publish` signs with both. Keep both
+files off the machines: a key a managed machine holds lets that machine manage
+the rest. A key from `minisign -G -W` works too; one with a password does not.
 
 ## 2. Point the machine at it
 
@@ -106,8 +108,10 @@ morzer state publish --target s3://acme-state/demo --expect ./roster.yaml \
 It refuses an installation the roster does not list, and a row that does not
 verify against the roster's key. It stamps the serial, the time in milliseconds,
 and an expiry seven days out (`--valid-for` changes it), encrypts the document
-to the recipient the row carries, and signs it. It writes the ciphertext first
-and the signature last, and removes all but the newest three documents.
+to the recipient the row carries, and signs it. With `authority.key.mldsa65`
+beside the key, it signs with both: it writes the ciphertext first, then the
+ML-DSA signature set (`.sigs`), and the minisign signature last, and removes all
+but the newest three documents.
 `--dry-run` does everything except the writes.
 
 ## 4. Watch it apply
@@ -309,3 +313,17 @@ morzer config set sync.authority=RWQ...
 The change is journalled and clears the serials the machine applied and
 refused, so the new key's documents are not held back by the old key's. A
 document can never change `sync.*`.
+
+## Pinning the authority's post-quantum key
+
+On 0.25 or later, pin the ML-DSA key beside the minisign one, comma-separated:
+
+```sh
+morzer config set sync.authority=RWQ...,mldsa65:...
+```
+
+From then on, a document without a valid ML-DSA signature by that key is refused
+as `bad-signature`, before it is decrypted. The minisign key is the same, so the
+serials applied and refused stand. An authority made before 0.25 gets its ML-DSA
+key from `morzer state key generate` on the same path: it makes the missing key
+and keeps the minisign key it finds.

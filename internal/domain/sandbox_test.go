@@ -367,7 +367,7 @@ func TestTheDropSummaryAgreesWithItsCount(t *testing.T) {
 // an authority, a credential name and production's serials are production's.
 func TestASandboxDropsSyncWithoutATarget(t *testing.T) {
 	in := domain.Installation{Sync: domain.SyncConfig{
-		Authority: "RWQkey", Credentials: "sync_s3",
+		Authority: domain.AuthorityKeys{"RWQkey"}, Credentials: "sync_s3",
 		Applied: &domain.SyncDocument{Serial: 7},
 	}}
 	out, dropped := in.Sandboxed()

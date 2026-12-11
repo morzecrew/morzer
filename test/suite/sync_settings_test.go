@@ -62,7 +62,7 @@ func TestANewAuthorityClearsTheWatermarkAndIsJournalled(t *testing.T) {
 	h := newHarness(t)
 	inst := h.install()
 	inst.Sync = domain.SyncConfig{
-		Authority: authorityKey,
+		Authority: domain.AuthorityKeys{authorityKey},
 		Applied:   &domain.SyncDocument{Serial: 99999999999999, AuthorityKeyID: "OLD"},
 		Refused:   &domain.SyncDocument{Serial: 99999999999999, AuthorityKeyID: "OLD"},
 	}
@@ -70,7 +70,7 @@ func TestANewAuthorityClearsTheWatermarkAndIsJournalled(t *testing.T) {
 
 	require.NoError(t, setSettings(t, h, map[string]string{"sync.authority": authorityKey2}))
 	after := installation(t, h).Sync
-	assert.Equal(t, authorityKey2, after.Authority)
+	assert.Equal(t, domain.AuthorityKeys{authorityKey2}, after.Authority)
 	assert.Nil(t, after.Applied, "the old authority's high serial would refuse every one of the new one's")
 	assert.Nil(t, after.Refused)
 
@@ -180,7 +180,7 @@ func TestInitRecordsWhatToFollow(t *testing.T) {
 	require.NoError(t, err)
 	got := installation(t, h).Sync
 	assert.Equal(t, "file:///srv/state", got.Target)
-	assert.Equal(t, authorityKey, got.Authority)
+	assert.Equal(t, domain.AuthorityKeys{authorityKey}, got.Authority)
 	assert.Equal(t, ageRecipient, got.Recipient)
 	assert.False(t, got.Enabled)
 }

@@ -63,9 +63,10 @@ func TestARepairKeepsWhatTheOperatorConfigured(t *testing.T) {
 	inst.Domains = []string{"app.example"}
 	inst.Policy.BackupSchedule = "Mon *-*-* 04:00:00"
 	inst.Sync = domain.SyncConfig{
-		Target: "s3://state/demo", Credentials: "sync_s3", Authority: authorityKey,
+		Target: "s3://state/demo", Credentials: "sync_s3", Authority: domain.AuthorityKeys{authorityKey},
 		Interval: "20m0s", Enabled: true,
 		Applied: &domain.SyncDocument{Serial: 7, AuthorityKeyID: domain.MinisignKeyID(authorityKey)},
+		RefSeen: &domain.SyncRef{Tip: "0123456789abcdef0123456789abcdef01234567"},
 	}
 	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
 
@@ -105,11 +106,30 @@ func TestARepairKeepsWhatTheOperatorConfigured(t *testing.T) {
 	require.NoError(t, err)
 	after, err = h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, authorityKey2, after.Sync.Authority)
+	assert.Equal(t, domain.AuthorityKeys{authorityKey2}, after.Sync.Authority)
 	assert.Equal(t, ageRecipient, after.Sync.Recipient)
 	assert.Nil(t, after.Sync.Applied, "a new authority inherited the old one's serials")
+	assert.Nil(t, after.Sync.RefSeen, "a new authority skips the tip the old one refused")
 	assert.Equal(t, inst.Sync.Target, after.Sync.Target)
 	assert.True(t, after.Sync.Enabled)
+
+	// The same authority with its post-quantum key added keeps its watermark,
+	// and reads the tip afresh, as `config set sync.authority` does: a
+	// document the old pin refused may verify under the new one.
+	after.Sync.Applied = &domain.SyncDocument{Serial: 9, AuthorityKeyID: domain.MinisignKeyID(authorityKey2)}
+	after.Sync.RefSeen = inst.Sync.RefSeen
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, after))
+	_, pq := pqKeypair(t, 7)
+	_, err = ops.Init(ctx, h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, RecoveryRecipient: recoveryPub, SyncAuthority: authorityKey2 + "," + pq,
+	})
+	require.NoError(t, err)
+	after, err = h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, domain.AuthorityKeys{authorityKey2, pq}, after.Sync.Authority)
+	require.NotNil(t, after.Sync.Applied, "adding the post-quantum key forgot the applied document")
+	assert.Equal(t, int64(9), after.Sync.Applied.Serial)
+	assert.Nil(t, after.Sync.RefSeen, "a re-pin skips the tip the old pin refused")
 
 	// And the other half of that rule: a schedule that *was* given outranks
 	// the carried Policy. Without this the branch above is only ever tested

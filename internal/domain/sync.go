@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
@@ -31,8 +32,9 @@ type SyncConfig struct {
 	Proxy            []string `yaml:"proxy,omitempty" json:"proxy,omitempty"`
 	ProxyCredentials []string `yaml:"proxy_credentials,omitempty" json:"proxy_credentials,omitempty"`
 
-	// Authority is the minisign public key a document must be signed with.
-	Authority string `yaml:"authority,omitempty" json:"authority,omitempty"`
+	// Authority is the authority's public keys a document must be signed
+	// with, one per suite, a minisign key among them (RFC 0078 D1).
+	Authority AuthorityKeys `yaml:"authority,omitempty" json:"authority,omitempty"`
 
 	// Recipient is the authority's age recipient, which this machine's
 	// published facts are encrypted to (RFC 0057 §5.10). Without one,
@@ -174,7 +176,7 @@ func (c SyncConfig) AllowsIntervals() bool { return c.AllowIntervals == AllowInt
 // lapse with the document: a row the authority cannot read would keep it from
 // publishing the next one (#551).
 func (c SyncConfig) AuthorityFleetSchema() int {
-	if a := c.Applied; a != nil && a.AuthorityKeyID == MinisignKeyID(c.Authority) {
+	if a := c.Applied; a != nil && a.AuthorityKeyID == c.Authority.KeyID() {
 		return a.FleetSchema
 	}
 	return 0
@@ -741,6 +743,141 @@ func MinisignKeyID(key string) string {
 		return ""
 	}
 	return k.ID()
+}
+
+// AuthorityKeys is `sync.authority`: the authority's public key of each suite
+// it signs with, a minisign key among them (RFC 0078 D1). A bare line is one
+// key, as every installation before it wrote the setting, and one key is
+// written back as that line.
+type AuthorityKeys []string
+
+// ParseAuthorityKeys reads the keys `config set sync.authority` and `init
+// --sync-authority` take, comma-separated as `sync.proxy`'s list is.
+func ParseAuthorityKeys(raw string) AuthorityKeys {
+	var out AuthorityKeys
+	for k := range strings.SplitSeq(raw, ",") {
+		if k = strings.TrimSpace(k); k != "" {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// String is the keys as `config get` shows them and `config set` takes them.
+func (a AuthorityKeys) String() string { return strings.Join(a, ",") }
+
+// Minisign is the minisign key, which a document's trusted comment is checked
+// with; empty when there is none.
+func (a AuthorityKeys) Minisign() string {
+	for _, k := range a {
+		if KeySuite(k) == SuiteMinisign {
+			return k
+		}
+	}
+	return ""
+}
+
+// KeyID is the minisign key's id, which the watermark is kept under: the
+// authority is the same one while it is (RFC 0057 decision 27).
+func (a AuthorityKeys) KeyID() string { return MinisignKeyID(a.Minisign()) }
+
+// PostQuantum is the keys of every other suite, each of which a document must
+// carry a signature by (RFC 0078 §5.4, the authority row).
+func (a AuthorityKeys) PostQuantum() []string {
+	var out []string
+	for _, k := range a {
+		if KeySuite(k) != SuiteMinisign {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// Check holds the keys to the shape a machine can follow: one per suite, and a
+// minisign key among them, since until P4 a required signature is minisign's
+// (RFC 0078 decision 25). Shape only, as the rest of Validate is: the
+// verifier judges each key where one is set.
+func (a AuthorityKeys) Check() error {
+	seen := map[SignatureSuite]bool{}
+	for _, k := range a {
+		if strings.TrimSpace(k) == "" {
+			// KeySuite reads a blank line as minisign's, so it would stand
+			// in for the key every document is checked with.
+			return ValidationError(nil, "sync.authority holds a blank key").
+				WithHint("pin the authority's keys, comma-separated: `morzer state key generate` prints them")
+		}
+		suite := KeySuite(k)
+		if suite != SuiteMinisign && suite != PurposeDesiredState.suite() {
+			// An authority signs with ML-DSA-65 (RFC 0078 §5.3): a key of
+			// another suite would refuse every document it publishes.
+			return ValidationError(nil, "sync.authority holds a %s key, and an authority signs with %s",
+				suite.label(), PurposeDesiredState.suite()).
+				WithHint("pin the key `morzer state key generate` printed for the authority")
+		}
+		if seen[suite] {
+			return ValidationError(nil, "sync.authority holds two %s keys, and holds one key per suite", suite.label()).
+				WithHint("pin the authority's current key of each suite")
+		}
+		seen[suite] = true
+	}
+	if len(a) > 0 && !seen[SuiteMinisign] {
+		return ValidationError(nil, "sync.authority holds no minisign key, which every document is still signed with").
+			WithHint("pin the authority's minisign key beside its post-quantum one: `morzer state key generate` prints it")
+	}
+	return nil
+}
+
+// UnmarshalYAML reads a bare line as one key, and a sequence as the list.
+func (a *AuthorityKeys) UnmarshalYAML(unmarshal func(any) error) error {
+	var shape any
+	if err := unmarshal(&shape); err != nil {
+		return err
+	}
+	var keys []string
+	if _, isList := shape.([]any); isList {
+		if err := unmarshal(&keys); err != nil {
+			return err
+		}
+	} else {
+		var one string
+		if err := unmarshal(&one); err != nil {
+			return err
+		}
+		keys = ParseAuthorityKeys(one)
+	}
+	*a = keys
+	return nil
+}
+
+// MarshalYAML writes one key as the bare line it always was.
+func (a AuthorityKeys) MarshalYAML() (any, error) {
+	if len(a) == 1 {
+		return a[0], nil
+	}
+	return []string(a), nil
+}
+
+// UnmarshalJSON reads a string as one key, and an array as the list.
+func (a *AuthorityKeys) UnmarshalJSON(data []byte) error {
+	var keys []string
+	if err := json.Unmarshal(data, &keys); err == nil {
+		*a = keys
+		return nil
+	}
+	var one string
+	if err := json.Unmarshal(data, &one); err != nil {
+		return err
+	}
+	*a = ParseAuthorityKeys(one)
+	return nil
+}
+
+// MarshalJSON writes one key as the string it always was.
+func (a AuthorityKeys) MarshalJSON() ([]byte, error) {
+	if len(a) == 1 {
+		return json.Marshal(a[0])
+	}
+	return json.Marshal([]string(a))
 }
 
 // FactsLimit bounds a facts task's output (RFC 0057 §5.10).

@@ -216,7 +216,7 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 			return Result{}, err
 		}
 	}
-	opts.SyncTarget, opts.SyncAuthority = follow.Sync.Target, follow.Sync.Authority
+	opts.SyncTarget, opts.SyncAuthority = follow.Sync.Target, follow.Sync.Authority.String()
 	opts.SyncRecipient = follow.Sync.Recipient
 
 	// A parameter can only be checked against a release that declares it,
@@ -963,7 +963,7 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		Policy:        domain.DefaultPolicy(),
 		Parameters:    opts.Parameters,
 		Sync: domain.SyncConfig{
-			Target: opts.SyncTarget, Authority: opts.SyncAuthority, Recipient: opts.SyncRecipient,
+			Target: opts.SyncTarget, Authority: domain.ParseAuthorityKeys(opts.SyncAuthority), Recipient: opts.SyncRecipient,
 		},
 	}
 	if opts.Source != nil {
@@ -1137,9 +1137,8 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		if recipient != "" && recipient != existing.Sync.Recipient {
 			inst.Sync.Recipient, inst.Sync.Facts = recipient, nil
 		}
-		if authority != "" && authority != existing.Sync.Authority {
-			inst.Sync.Authority = authority
-			inst.Sync.Applied, inst.Sync.Refused = nil, nil
+		if len(authority) > 0 {
+			repinAuthority(&inst.Sync, authority)
 		}
 
 		// A repair inherits the mode rather than resetting it. `init

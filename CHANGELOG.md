@@ -88,6 +88,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them, and `attest verify` reads attestation predicate v5, which the next
   release writes.
 
+- `sync.authority` takes the authority's ML-DSA-65 key beside its minisign
+  key, comma-separated. With one pinned, a desired-state document without a
+  valid signature by it in the `.sigs` beside it is refused as
+  `bad-signature`, before it is decrypted. Schema 30 records the list.
+
+- `state key generate` also writes an ML-DSA-65 key at `<path>.mldsa65`, and
+  makes only the missing key when one exists. `state publish --key <path>`
+  signs with both when `<path>.mldsa65` is there, and a machine on 0.23 or
+  0.24 reads the document as before.
+
 ### Changed
 
 - `fleet ls` reads the signature set beside a row the roster's key verified,

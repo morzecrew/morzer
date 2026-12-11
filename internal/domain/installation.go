@@ -156,6 +156,9 @@ import (
 // migration to hybrid keys (RFC 0077 §5.5). Here the read path matters as much
 // as the write: an older manager would read past the floor and write the
 // secret state to whatever keys it was given, so it refuses the state instead.
+// 30 also carries `sync.authority` as a list, one key per suite (RFC 0078 D1),
+// which an older manager cannot read as the one key it expects; one release's
+// fields share its bump.
 const InstallationSchemaVersion = 30
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -1457,8 +1460,11 @@ func (i Installation) Validate() error {
 	// The rules `config set` keeps, for state edited by hand: sync on
 	// with nothing to follow, as auto-apply with no signature required
 	// below, and an interval no timer can tick on (RFC 0057 §5.5).
-	if i.Sync.Enabled && (i.Sync.Target == "" || i.Sync.Authority == "") {
+	if i.Sync.Enabled && (i.Sync.Target == "" || len(i.Sync.Authority) == 0) {
 		v.add("sync.enabled", "needs sync.target and sync.authority, or there is nothing to follow")
+	}
+	if err := i.Sync.Authority.Check(); err != nil {
+		v.add("sync.authority", "%s", strings.TrimPrefix(AsError(err).Message, "sync.authority "))
 	}
 	if i.Sync.Interval != "" {
 		if d, err := time.ParseDuration(i.Sync.Interval); err != nil || d < i.Sync.MinInterval() {

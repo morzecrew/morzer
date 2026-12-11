@@ -321,7 +321,7 @@ func newInitCommand(app *App) *cobra.Command {
 		"target URL an authority publishes this installation's desired state to; "+
 			"sync stays off until sync.enabled is set")
 	f.StringVar(&syncAuthority, "sync-authority", "",
-		"minisign public key a desired-state document must be signed with")
+		"public keys a desired-state document must be signed with, comma-separated: minisign, and mldsa65 once the authority has one")
 	f.StringVar(&syncRecipient, "sync-recipient", "",
 		"the authority's age recipient, which this machine's facts are encrypted to")
 	f.StringVar(&sourceFile, "source-secret-file", "",
