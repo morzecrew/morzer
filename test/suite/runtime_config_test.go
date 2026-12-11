@@ -140,6 +140,50 @@ func TestAnUpdatePullsTheVolumeHelperBeforeItsBackup(t *testing.T) {
 	assert.False(t, h.Runtime.HelperMissing)
 }
 
+// A scheduled backup on a machine whose helper `docker image prune -a` removed
+// failed night after night until something ran apply (#712). It pulls the
+// helper first, as an update's backup does.
+func TestABackupPullsAMissingVolumeHelper(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Deps.Backup = capturingBackup{Backup: fakes.NewBackup(), rt: h.Runtime}
+	h.Runtime.HelperMissing = true
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "scheduled"})
+	require.NoError(t, err, "the backup refused for want of a helper it could have pulled")
+	assert.False(t, h.Runtime.HelperMissing)
+}
+
+// A pull that fails, on a machine with no network, leaves the backup to refuse
+// as before, with the command that fixes it.
+func TestABackupThatCannotPullTheHelperStillNamesThePull(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Deps.Backup = capturingBackup{Backup: fakes.NewBackup(), rt: h.Runtime}
+	h.Runtime.HelperMissing = true
+	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: no network")
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "scheduled"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not on this machine")
+}
+
+// A backup that reads no volume has no use for the helper.
+func TestABackupWithoutVolumesPullsNoHelper(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Runtime.HelperMissing = true
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{
+		Reason: "manual", Components: []ports.Component{ports.ComponentFiles},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, h.Runtime.PulledImages, h.Runtime.HelperImage())
+}
+
 // pinnedHelper reports a helper override that capture would refuse, the way
 // the Compose adapter judges one.
 type pinnedHelper struct {

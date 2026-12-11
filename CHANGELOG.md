@@ -63,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   container it left; `status`, `doctor` and the metrics no longer list that
   container as a service either (#700).
 
+- A backup that captures volumes pulls the volume helper image first when it
+  is missing, as an update does before its backup, so a helper that
+  `docker image prune -a` removed no longer fails every scheduled backup
+  until something runs `apply` (#712).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

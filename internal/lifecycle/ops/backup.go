@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -530,6 +531,16 @@ func stepCreateBackup(d *Deps, inst domain.Installation, rel domain.Release, opt
 		OnFailure:   engine.Compensate,
 		Timeout:     2 * time.Hour,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			// A helper `docker image prune -a` removed is fetched first, as
+			// an update's backup fetches it: a scheduled backup otherwise
+			// refused night after night until something ran apply (#712).
+			// A pull that fails leaves the capture to refuse as before,
+			// naming the command that fixes it.
+			if len(opts.Components) == 0 || slices.Contains(opts.Components, ports.ComponentVolumes) {
+				if cfg, err := d.runtimeConfig(rel, inst, nil); err == nil {
+					d.pullVolumeHelper(ctx, st, cfg)
+				}
+			}
 			ref, err := d.Backup.Create(ctx, ports.Scope{
 				Components: opts.Components,
 				Reason:     opts.Reason,
