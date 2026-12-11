@@ -244,7 +244,8 @@ func TestAPublishCutOffBeforeItsMinisignSignatureLeavesNoDocument(t *testing.T) 
 	pq := signmldsa.New(filepath.Join(t.TempDir(), "authority.key.mldsa65"), domain.SuiteMLDSA65)
 	_, err := pq.Mint(context.Background())
 	require.NoError(t, err)
-	a.h.Deps.Objects = putFailing{ObjectStore: a.h.Deps.Objects, suffix: ".minisig"}
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: ".minisig"}
 	opts := a.publishOpts("parameters:\n  log_level: debug\n")
 	opts.SetSigner, opts.Serial = pq, 7
 	_, err = a.statePublish(t, opts)
@@ -253,6 +254,19 @@ func TestAPublishCutOffBeforeItsMinisignSignatureLeavesNoDocument(t *testing.T) 
 	doc, _ := domain.DesiredStateKeys(a.inst.Product, a.inst.ID, 7)
 	_, err = os.Stat(filepath.Join(a.offsite, filepath.FromSlash(doc+ports.SignaturesExt)))
 	require.NoError(t, err, "the set is written before the minisign signature")
+
+	// And the machine, pinning both keys, finds no document there.
+	a.h.Deps.Objects = objects
+	a.h.Deps.Checker = mldsaverify.NewChecker(signer.NewChecker())
+	pqKeys, err := pq.PublicKeys(context.Background())
+	require.NoError(t, err)
+	a.inst = installation(t, a.h)
+	a.inst.Sync.Authority = domain.AuthorityKeys{a.key, pqKeys[0].String()}
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), a.inst))
+	report := a.syncOK(t)
+	assert.Equal(t, domain.SyncAbsent, report.Result)
+	assert.Zero(t, report.Serial,"a ciphertext and a set with no minisign signature were read as a document")
+	assert.Nil(t, a.state(t).Applied)
 }
 
 // The machine reads a document back through a 1 MiB bound, so a ciphertext
