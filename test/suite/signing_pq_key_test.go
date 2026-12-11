@@ -15,6 +15,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // RFC 0078 P3: the machine's ML-DSA-65 key, minted by `init` and rotated with
@@ -373,6 +374,42 @@ func TestAResumeDoesNotStageAgainWhatTheRecordNames(t *testing.T) {
 	after, err := h.Deps.State.LoadInstallation(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, stopped.Signing, after.Signing)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}
+
+// unreadableKey is a minisign signer whose current key cannot be read.
+type unreadableKey struct{ *signer.Signer }
+
+func (unreadableKey) PublicKey(context.Context) (ports.PublicSigningKey, error) {
+	return ports.PublicSigningKey{}, domain.SecretsError(nil, "injected: cannot read the signing key")
+}
+
+// A failure while staging changed nothing in state, so the run stays
+// resumable and keeps what it staged: a resume whose check cannot read the
+// current key must not discard keys the record names.
+func TestAResumeThatCannotStageKeepsTheStagedKeys(t *testing.T) {
+	h := verifyHarness(t)
+	initialized(t, h)
+	real := signer.New(h.Paths.SigningKeyFile(), "demo")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Deps.Signer = interruptedActivation{Signer: real, cancel: cancel}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+
+	h.Deps.Signer = unreadableKey{real}
+	_, err = ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{Resume: true})
+	require.Error(t, err)
+	assert.FileExists(t, h.Paths.SigningKeyFile()+".next", "the staged minisign key was discarded")
+	assert.FileExists(t, h.Paths.SigningKeyPQFile()+".next", "the staged ML-DSA key was discarded")
+
+	h.Deps.Signer = real
+	_, err = ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err, "the rotation can no longer be resumed")
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
 	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
 	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
 }

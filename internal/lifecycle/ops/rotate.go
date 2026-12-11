@@ -286,8 +286,13 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 			ID:          "stage-signing-key",
 			Description: "mint the new signing key",
 			Idempotent:  true,
-			OnFailure:   engine.Compensate,
-			Timeout:     time.Minute,
+			// Abort: a failure here has changed nothing in state, and
+			// on a resume the keys staged are the ones the record names.
+			// The run stays resumable, and a later step's failure still
+			// discards what was staged, once the record step has put the
+			// old record back.
+			OnFailure: engine.Abort,
+			Timeout:   time.Minute,
 			// Done when the key on disk is no longer the one this
 			// rotation set out to retire: a resumed run whose key was
 			// already moved into place must not mint a second one.
