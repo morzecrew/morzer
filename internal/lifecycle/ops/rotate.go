@@ -189,7 +189,11 @@ func (d *Deps) refuseOverStoppedRotation(ctx context.Context, opts Options) erro
 	if opts.Resume {
 		return nil
 	}
-	if stopped, _ := d.findResumable(ctx, domain.OpTypeRotateSigningKey); stopped != nil {
+	stopped, err := d.latestResumable(ctx, domain.OpTypeRotateSigningKey)
+	if err != nil {
+		return err
+	}
+	if stopped != nil {
 		return domain.Preflight(errUnfinishedOperation, "rotation %s stopped before it finished", stopped.ID).
 			WithHint("run `morzer installation rotate-signing-key --resume` to finish it")
 	}

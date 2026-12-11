@@ -413,3 +413,30 @@ func TestAResumeThatCannotStageKeepsTheStagedKeys(t *testing.T) {
 	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
 	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
 }
+
+// Whether a rotation waits for --resume is read from the journal, and a
+// journal that cannot be read is not one that holds none: neither a repair nor
+// a fresh rotation goes on as though nothing waited.
+func TestAnUnreadableJournalIsNotAnEmptyOne(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQStage{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+	stopped, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+
+	store := h.Deps.State
+	h.Deps.State = unreadableJournal{store}
+	_, err = ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, Repair: true})
+	assert.Error(t, err, "a repair went on without knowing whether a rotation waits")
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	assert.Error(t, err, "a rotation ran without knowing whether one waits")
+
+	after, err := store.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, stopped.Signing, after.Signing)
+}

@@ -1132,7 +1132,11 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		// and the keys on disk are the ones it retires: recorded here,
 		// they would sit under the staged keys the resume moves into
 		// place.
-		if rotating, _ := d.findResumable(ctx, domain.OpTypeRotateSigningKey); rotating != nil {
+		rotating, err := d.latestResumable(ctx, domain.OpTypeRotateSigningKey)
+		if err != nil {
+			return domain.Installation{}, err
+		}
+		if rotating != nil {
 			inst.Signing = existing.Signing
 		}
 		if existing.AttestationSalt != "" {
