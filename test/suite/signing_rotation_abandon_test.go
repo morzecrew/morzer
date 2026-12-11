@@ -171,3 +171,24 @@ func TestAnAbandonmentThatFailsIsFinishedByAbandoningAgain(t *testing.T) {
 	assert.Equal(t, inst.Signing, after.Signing)
 	assert.NoFileExists(t, h.Paths.SigningKeyFile()+".next")
 }
+
+// A rotation giving a machine its first ML-DSA key that is abandoned leaves the
+// record naming none; an ML-DSA key on disk then is one the record does not
+// name, and the summary says so rather than that the keys are in place.
+func TestAbandoningNamesAnUnrecordedMLDSAKey(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyPQFile()))
+	recordNoPQKey(t, h)
+	interruptedRotation(t, h)
+	_, err := signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65).Mint(ctx)
+	require.NoError(t, err)
+
+	res, err := ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, after.Signing.PQKey)
+	assert.Contains(t, res.Summary, "init --repair", "an ML-DSA key the record does not name reads as in place")
+}

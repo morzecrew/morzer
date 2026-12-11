@@ -283,9 +283,17 @@ func (d *Deps) keysInPlace(ctx context.Context, s domain.Signing) bool {
 	if err != nil || key.Line != s.PublicKey {
 		return false
 	}
-	if d.SuiteSigner == nil || s.PQKey == "" {
+	if d.SuiteSigner == nil {
 		return true
 	}
+	// A key on disk with none recorded is as out of place as a wrong one.
+	var live string
 	keys, err := d.SuiteSigner.PublicKeys(ctx)
-	return err == nil && keys[0].String() == s.PQKey
+	switch {
+	case err == nil:
+		live = keys[0].String()
+	case !errors.Is(err, domain.ErrNoSigningKey):
+		return false
+	}
+	return live == s.PQKey
 }
