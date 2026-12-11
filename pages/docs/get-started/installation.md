@@ -219,7 +219,7 @@ the one that file describes.
 
 The manager you install carries a post-quantum root, an ML-DSA-87 key, which
 every `self-update` after checks a release's post-quantum signatures,
-`SHA256SUMS.sigs`, against; each release from 0.25.0 on carries them.
+`SHA256SUMS.sigs`, against; each release from 0.26.0 on carries them.
 `install.sh` and the steps above check minisign only, so check the root once,
 after installing:
 
@@ -230,7 +230,7 @@ morzer version    # the `pq root` line
 It must read
 
 ```text
-350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551
 ```
 
 the fingerprint that `SECURITY.md` in the repository and each release's notes

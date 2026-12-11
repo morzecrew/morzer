@@ -15,7 +15,7 @@ the new ones verifies. Vendors sign bundles and channel indexes with ML-DSA
 keys beside minisign, an authority signs desired state with both, and a
 machine can pin its authority's ML-DSA key. An ML-DSA signature beside a fleet
 row, its facts, an attestation or a support archive is now checked, and the
-manager's own releases carry a signature by its post-quantum root. A runtime
+manager's post-quantum root is replaced before it signed anything. A runtime
 can name the platforms it runs on and declare that it keeps no data, so one
 release can run as Compose services on Linux and as launchd services on a
 Mac, and launchd services' logs are rotated.
@@ -50,9 +50,15 @@ schema 9, which they write from the next release, and a fleet roster of schema
   as they refuse one carrying `SHA256SUMS.minisig`, and `--force` removes
   both signatures and `PQSUMS`.
 
-- Each release from 0.25.0 on carries `SHA256SUMS.sigs`, made offline by the
-  manager's post-quantum root. `self-update` from 0.24.0 refuses a release
-  whose signature does not verify; none is required yet.
+- 0.25.0 replaces the post-quantum root 0.24.0 compiled in, whose seed was
+  lost before it signed anything. The new root's fingerprint is
+  `cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551`, and the
+  one in 0.24.0's release notes no longer applies.
+
+- 0.25.0 carries no `SHA256SUMS.sigs`, so a 0.24.0 manager updates to it.
+  Each release from 0.26.0 on carries one by the new root, which 0.24.0
+  refuses, so a machine on 0.24.0 updates to 0.25.0 first:
+  `self-update --to 0.25.0` once a later release is out.
 
 - A release naming `runtimes.<name>.runs_on` or declaring
   `runtimes.<name>.backup.data: none` declares
@@ -180,10 +186,10 @@ schema 9, which they write from the next release, and a fleet roster of schema
 
 ### Security
 
-- Each release from this one on carries `SHA256SUMS.sigs`, an ML-DSA-87
-  signature over `SHA256SUMS` by the manager's post-quantum root, made
-  offline and never in CI. `self-update` from 0.24.0 refuses a release whose
-  signature does not verify against the compiled-in root. None is required.
+- The manager's post-quantum root is replaced; the one 0.24.0 compiled in
+  signed nothing. Each release from 0.26.0 on carries `SHA256SUMS.sigs`, an
+  ML-DSA-87 signature over `SHA256SUMS` by the new root, made offline, which
+  `self-update` checks against the compiled-in root; none is required.
 
 ### Fixed
 

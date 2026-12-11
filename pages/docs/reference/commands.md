@@ -1170,7 +1170,7 @@ into it, as `pq root`. The root is the ML-DSA-87 key a `self-update` checks a
 release's post-quantum signatures against; this manager's is
 
 ```text
-350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551
 ```
 
 Compare it with the copies in `SECURITY.md` and in each release's notes, which

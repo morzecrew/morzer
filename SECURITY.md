@@ -83,7 +83,7 @@ The manager also carries a post-quantum root, an ML-DSA-87 key, in
 A `self-update` checks a release's post-quantum signatures, `SHA256SUMS.sigs`,
 against it whenever the release carries them, and refuses one whose signatures
 do not verify; none is required yet, so a release without them installs as
-before. Each release from 0.25.0 on carries them, made with the root on a
+before. Each release from 0.26.0 on carries them, made with the root on a
 machine with no network: the root never enters CI, and
 [`RELEASING.md`](RELEASING.md) has the step. The root is learned now, while
 minisign still holds, so that a later release can require it
@@ -93,13 +93,17 @@ decision 4).
 Its fingerprint, which `morzer version` prints as `pq root`:
 
 ```text
-350587a31c48c93d34702a863724ebe6086027f2c6228e818b83827bbd6ee21a
+cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551
 ```
 
 This file, each release's notes and the
 [installation page](https://morzecrew.github.io/morzer/get-started/installation/#checking-the-post-quantum-root)
 publish it, each by a different route than the release mirror. Compare the
 one your manager prints with at least one of them, and stop if they differ.
+
+0.25.0 replaced the root 0.24.0 compiled in, which signed nothing before its
+seed was lost. The fingerprint in 0.24.0's release notes is that root's and no
+longer applies.
 
 This is a different key from the one an installation configures in
 `policy.signing_keys`. That one belongs to whoever publishes the release bundles

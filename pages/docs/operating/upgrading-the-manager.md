@@ -78,7 +78,7 @@ takes any lock or replaces anything. On a machine without the internet,
 download the release's archive for that machine's platform (on amd64 Linux,
 `morzer_${VERSION}_linux_amd64.tar.zst`, and on a Mac,
 `morzer_${VERSION}_darwin_arm64.tar.zst`), `SHA256SUMS` and
-`SHA256SUMS.minisig`, and `SHA256SUMS.sigs`, which each release from 0.25.0 on
+`SHA256SUMS.minisig`, and `SHA256SUMS.sigs`, which each release from 0.26.0 on
 has, into one
 directory elsewhere, carry them over, and run
 `morzer self-update --from <directory>`. The
