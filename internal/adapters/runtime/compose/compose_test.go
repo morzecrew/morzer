@@ -459,6 +459,33 @@ func TestStatusReportsAContainerThatDied(t *testing.T) {
 	}
 }
 
+// TestStatusLeavesOutOneOffRunsThatHoldNothing pins #700: `ps --all` lists a
+// `compose run` container beside the services, and a task run killed before
+// or during its run leaves one behind. Counted as a service it failed the next
+// apply's start check. One still running stays: it may hold a volume open,
+// which a restore must see.
+func TestStatusLeavesOutOneOffRunsThatHoldNothing(t *testing.T) {
+	r, runner := newRuntime()
+	runner.OnOutput("ps", strings.Join([]string{
+		`{"Service":"web","Name":"demo-web-1","State":"running","Labels":"com.docker.compose.oneoff=False"}`,
+		`{"Service":"task","Name":"demo-task-run-a","State":"created","Labels":"com.docker.compose.oneoff=True"}`,
+		`{"Service":"task","Name":"demo-task-run-b","State":"exited","ExitCode":137,"Labels":"com.docker.compose.project=demo,com.docker.compose.oneoff=True"}`,
+		`{"Service":"task","Name":"demo-task-run-c","State":"running","Labels":"com.docker.compose.oneoff=True"}`,
+	}, "\n"))
+
+	states, err := r.Status(context.Background(), cfg())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range states {
+		got = append(got, s.Container)
+	}
+	if want := []string{"demo-web-1", "demo-task-run-c"}; !slices.Equal(got, want) {
+		t.Errorf("containers = %v, want %v", got, want)
+	}
+}
+
 func TestStatusOnAProjectThatWasNeverStarted(t *testing.T) {
 	r, runner := newRuntime()
 	runner.OnOutput("ps", "")
