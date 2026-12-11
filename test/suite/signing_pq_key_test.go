@@ -1,0 +1,288 @@
+package suite
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+)
+
+// RFC 0078 P3: the machine's ML-DSA-65 key, minted by `init` and rotated with
+// the minisign key. Nothing signs with it yet; these pin that the record and
+// the key file agree at every step that writes either.
+
+// pqKeyOnDisk is the ML-DSA key the machine holds now, typed.
+func pqKeyOnDisk(t *testing.T, h *harness) string {
+	t.Helper()
+	keys, err := h.Deps.SuiteSigner.PublicKeys(context.Background())
+	require.NoError(t, err)
+	return keys[0].String()
+}
+
+// initialized runs `init` on h and returns what it recorded.
+func initialized(t *testing.T, h *harness) domain.Installation {
+	t.Helper()
+	h.setHookEnv()
+	realIdentity(t, h)
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true})
+	require.NoError(t, err)
+	inst, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	return inst
+}
+
+// repaired runs `init --repair` on h and returns what it recorded.
+func repaired(t *testing.T, h *harness) domain.Installation {
+	t.Helper()
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, Repair: true})
+	require.NoError(t, err)
+	inst, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	return inst
+}
+
+// recordNoPQKey makes the record name no ML-DSA key, as on a machine minted
+// before 0.26.
+func recordNoPQKey(t *testing.T, h *harness) {
+	t.Helper()
+	inst, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	inst.Signing.PQKey = ""
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+}
+
+func TestInitMintsAndRecordsBothKeys(t *testing.T) {
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+
+	assert.Equal(t, keyOnDisk(t, h), inst.Signing.PublicKey)
+	require.NotEmpty(t, inst.Signing.PQKey, "init minted no ML-DSA key")
+	assert.Equal(t, domain.SuiteMLDSA65, domain.KeySuite(inst.Signing.PQKey))
+	assert.Equal(t, pqKeyOnDisk(t, h), inst.Signing.PQKey, "state records an ML-DSA key the machine does not hold")
+	ok, detail, err := atomicfs.CheckMode(h.Paths.SigningKeyPQFile(), 0o400)
+	require.NoError(t, err)
+	assert.True(t, ok, detail)
+
+	set, err := inst.Signing.SetKeys()
+	require.NoError(t, err)
+	require.Len(t, set, 1, "a set is not judged against the machine's ML-DSA key")
+	assert.Equal(t, inst.Signing.PQKey, set[0].String())
+
+	assert.Equal(t, events.CheckOK, doctorCheck(t, h, "secrets.signing-identity-pq").Status)
+}
+
+// Decision 45: only init and the rotation mint the ML-DSA key. A repair records
+// one it finds and mints none, and doctor names the remedy for each case.
+func TestARepairRecordsAnMLDSAKeyAndMintsNone(t *testing.T) {
+	t.Run("a machine without one is told to rotate", func(t *testing.T) {
+		h := verifyHarness(t)
+		initialized(t, h)
+		require.NoError(t, os.Remove(h.Paths.SigningKeyPQFile()))
+		recordNoPQKey(t, h)
+
+		check := doctorCheck(t, h, "secrets.signing-identity-pq")
+		assert.Equal(t, events.CheckWarn, check.Status, check.Message)
+		assert.Contains(t, check.Remedy, "rotate-signing-key")
+
+		after := repaired(t, h)
+		assert.NoFileExists(t, h.Paths.SigningKeyPQFile(), "a repair minted an ML-DSA key outside a rotation")
+		assert.Empty(t, after.Signing.PQKey)
+	})
+
+	t.Run("a key on disk that state lacks is recorded", func(t *testing.T) {
+		h := verifyHarness(t)
+		initialized(t, h)
+		recordNoPQKey(t, h)
+
+		check := doctorCheck(t, h, "secrets.signing-identity-pq")
+		assert.Equal(t, events.CheckWarn, check.Status, check.Message)
+		assert.Contains(t, check.Remedy, "init --repair")
+
+		after := repaired(t, h)
+		assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+		assert.Equal(t, events.CheckOK, doctorCheck(t, h, "secrets.signing-identity-pq").Status)
+	})
+
+	t.Run("a recorded key whose file is gone is kept for the rotation to retire", func(t *testing.T) {
+		h := verifyHarness(t)
+		inst := initialized(t, h)
+		require.NoError(t, os.Remove(h.Paths.SigningKeyPQFile()))
+
+		check := doctorCheck(t, h, "secrets.signing-identity-pq")
+		assert.Equal(t, events.CheckWarn, check.Status, check.Message)
+		assert.Contains(t, check.Message, "there is none at")
+		assert.Contains(t, check.Remedy, "rotate-signing-key")
+
+		after := repaired(t, h)
+		assert.NoFileExists(t, h.Paths.SigningKeyPQFile(), "a repair re-minted the ML-DSA key and forgot the recorded one")
+		assert.Equal(t, inst.Signing.PQKey, after.Signing.PQKey, "the repair dropped the recorded key")
+
+		_, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+		require.NoError(t, err)
+		rotated, err := h.Deps.State.LoadInstallation(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, pqKeyOnDisk(t, h), rotated.Signing.PQKey)
+		require.Len(t, rotated.Signing.PreviousKeys, 2)
+		assert.Equal(t, inst.Signing.PQKey, rotated.Signing.PreviousKeys[1].Key, "the lost key was not retired")
+	})
+}
+
+// Decision 18: one rotation retires both keys and records both new ones.
+func TestARotationRetiresBothKeysAndRecordsBoth(t *testing.T) {
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+
+	result, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey, "state records an ML-DSA key the machine does not hold")
+	assert.NotEqual(t, inst.Signing.PQKey, after.Signing.PQKey, "the ML-DSA key did not change")
+
+	require.Len(t, after.Signing.PreviousKeys, 2)
+	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[0].Key, "minisign's is not the newest predecessor")
+	assert.Equal(t, inst.Signing.PQKey, after.Signing.PreviousKeys[1].Key)
+	for _, prev := range after.Signing.PreviousKeys {
+		assert.Equal(t, domain.RetiredByRotation, prev.Reason)
+		assert.Equal(t, after.Signing.PreviousKeys[0].RetiredAt, prev.RetiredAt, "one rotation retired its keys at two times")
+	}
+
+	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next", "the staged ML-DSA key was left behind")
+	ok, detail, err := atomicfs.CheckMode(h.Paths.SigningKeyPQFile(), 0o400)
+	require.NoError(t, err)
+	assert.True(t, ok, detail)
+
+	report, ok := result.Data.(ops.RotationReport)
+	require.True(t, ok)
+	assert.Equal(t, inst.Signing.PQKey, report.RetiredPQ)
+	assert.Equal(t, after.Signing.PQKey, report.CurrentPQ)
+	assert.Equal(t, events.CheckOK, doctorCheck(t, h, "secrets.signing-identity-pq").Status)
+}
+
+// Decision 45: a machine minted before 0.26 gets its ML-DSA key from the
+// rotation doctor names, which retires only the minisign key.
+func TestARotationGivesAMachineWithoutAnMLDSAKeyItsFirst(t *testing.T) {
+	h := verifyHarness(t)
+	inst := signingInstallation(t, h)
+	assert.Equal(t, events.CheckWarn, doctorCheck(t, h, "secrets.signing-identity-pq").Status)
+
+	_, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+	require.Len(t, after.Signing.PreviousKeys, 1, "a key the machine never had was retired")
+	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[0].Key)
+	assert.Equal(t, events.CheckOK, doctorCheck(t, h, "secrets.signing-identity-pq").Status)
+}
+
+// stuckPQActivation is an ML-DSA signer whose new key cannot be moved into
+// place.
+type stuckPQActivation struct{ *signmldsa.Signer }
+
+func (stuckPQActivation) ActivateStagedKey(context.Context) error {
+	return domain.SecretsError(nil, "injected: cannot move the new ML-DSA key into place")
+}
+
+// The ML-DSA key moves after the minisign key, whose predecessor is gone by
+// then: a failure there must not put the old record back over the new minisign
+// key. The run stops with both new keys recorded, doctor names the resume, and
+// the resume finishes the move without rotating again.
+func TestAnMLDSAMoveThatFailsIsFinishedByResume(t *testing.T) {
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQActivation{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+
+	_, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+
+	stopped, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, keyOnDisk(t, h), stopped.Signing.PublicKey, "the record no longer names the minisign key in place")
+	assert.Equal(t, inst.Signing.PQKey, pqKeyOnDisk(t, h))
+	assert.FileExists(t, h.Paths.SigningKeyPQFile()+".next", "the staged ML-DSA key was discarded")
+	check := doctorCheck(t, h, "secrets.signing-identity-pq")
+	assert.Equal(t, events.CheckWarn, check.Status)
+	assert.Contains(t, check.Message, "is not the key installation state records")
+	assert.Contains(t, check.Remedy, "--resume")
+
+	_, err = ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, stopped.Signing, after.Signing, "the resume rotated again")
+	assert.Equal(t, after.Signing.PQKey, pqKeyOnDisk(t, h))
+	assert.Len(t, after.Signing.PreviousKeys, 2)
+	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next")
+}
+
+// The minisign move failing leaves both old keys, and no staged key of either.
+func TestARotationThatCannotMoveTheMinisignKeyLeavesBothOldKeys(t *testing.T) {
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	h.Deps.Signer = stuckActivation{signer.New(h.Paths.SigningKeyFile(), "demo")}
+
+	_, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+	require.Error(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing, after.Signing)
+	assert.Equal(t, inst.Signing.PQKey, pqKeyOnDisk(t, h))
+	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next", "the staged ML-DSA key was left behind")
+}
+
+// An ML-DSA key on disk that is not the recorded one leaves no clear key to
+// retire, as for the minisign key.
+func TestARotationIsRefusedWhenTheMLDSAKeysDisagree(t *testing.T) {
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	other, err := signmldsa.New(filepath.Join(t.TempDir(), "other.key"), domain.SuiteMLDSA65).Mint(context.Background())
+	require.NoError(t, err)
+	inst.Signing.PQKey = other.String()
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+
+	check := doctorCheck(t, h, "secrets.signing-identity-pq")
+	assert.Equal(t, events.CheckWarn, check.Status)
+	assert.Contains(t, check.Message, "is not the key installation state records")
+
+	_, err = ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "init --repair")
+	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next", "a refused rotation staged a key")
+}
+
+// An ML-DSA key on disk that state never recorded is the one the machine holds,
+// and the rotation retires it as the minisign rotation retires an unrecorded
+// minisign key, so nothing it signed reads as an unknown signer.
+func TestARotationRetiresAnMLDSAKeyStateNeverRecorded(t *testing.T) {
+	h := verifyHarness(t)
+	initialized(t, h)
+	unrecorded := pqKeyOnDisk(t, h)
+	recordNoPQKey(t, h)
+
+	_, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{})
+	require.NoError(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	require.Len(t, after.Signing.PreviousKeys, 2)
+	assert.Equal(t, unrecorded, after.Signing.PreviousKeys[1].Key, "the key the machine held was not retired")
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}

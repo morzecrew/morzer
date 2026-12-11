@@ -46,7 +46,10 @@ func New(keyPath string, suite domain.SignatureSuite) *Signer {
 	return &Signer{keyPath: keyPath, suite: suite}
 }
 
-var _ ports.SuiteSigner = (*Signer)(nil)
+var (
+	_ ports.SuiteSigner     = (*Signer)(nil)
+	_ ports.SuiteKeyRotator = (*Signer)(nil)
+)
 
 // Mint writes a new key to the signer's path and returns its public half. A
 // path that holds a file already is refused and left as it was: a key

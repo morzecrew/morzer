@@ -247,6 +247,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkRecoveryRecipient(),
 		d.checkSecretsOnEphemeralStorage(),
 		d.checkSigningIdentity(),
+		d.checkPQSigningIdentity(),
 		d.checkInstallationFileMatchesState(),
 		d.checkDiskSpace(),
 		d.checkStagedInputs(),
@@ -752,6 +753,64 @@ func (d *Deps) checkSigningIdentity() preflight.Check {
 			}
 
 			return preflight.OK("key %s", key.KeyID)
+		},
+	}
+}
+
+// checkPQSigningIdentity is checkSigningIdentity for the machine's ML-DSA-65
+// key, and the one place a machine with no such key is told how to get one:
+// only `installation rotate-signing-key` mints it on an existing installation
+// (RFC 0078 decision 45). A machine with no minisign key is not told, since it
+// has nothing to rotate yet.
+func (d *Deps) checkPQSigningIdentity() preflight.Check {
+	return preflight.Check{
+		ID:          "secrets.signing-identity-pq",
+		Category:    preflight.CategorySecrets,
+		Description: "machine post-quantum signing key agrees with what state records",
+		Fatal:       false,
+		Run: func(ctx context.Context) events.CheckResult {
+			inst, err := d.State.LoadInstallation(ctx)
+			if err != nil {
+				return preflight.Fail("", "%s", domain.AsError(err).Message)
+			}
+			if d.SuiteSigner == nil {
+				return preflight.OK("this build has no post-quantum signer configured")
+			}
+			file := d.Paths.SigningKeyPQFile()
+
+			keys, err := d.SuiteSigner.PublicKeys(ctx)
+			switch {
+			case errors.Is(err, domain.ErrNoSigningKey):
+				switch {
+				case inst.Signing.PQKey != "":
+					return preflight.Fail(
+						"run `morzer installation rotate-signing-key` to retire it and sign with new keys",
+						"installation state records an ML-DSA signing key, and there is none at %s", file)
+				case inst.Signing.HasKey():
+					return preflight.Warn(
+						"run `morzer installation rotate-signing-key`, which retires the minisign key and mints both",
+						"this machine signs with minisign alone: it has no ML-DSA key")
+				}
+				return preflight.OK("no signing key yet")
+			case err != nil:
+				return preflight.Fail("", "%s", domain.AsError(err).Message)
+			}
+
+			key := keys[0]
+			switch inst.Signing.PQKey {
+			case "":
+				return preflight.Warn(
+					"run `morzer init --repair` to record it",
+					"there is an ML-DSA signing key at %s that installation state does not record", file)
+			case key.String():
+				return preflight.OK("%s key %s", key.Suite, key.ID())
+			}
+			return preflight.Fail(
+				fmt.Sprintf("if a rotation stopped before it moved this key, "+
+					"`morzer installation rotate-signing-key --resume` finishes it; otherwise this machine "+
+					"signs with %s key %s while state says otherwise, and nothing it signs can be attributed "+
+					"until they agree", key.Suite, key.ID()),
+				"the ML-DSA signing key at %s is not the key installation state records", file)
 		},
 	}
 }

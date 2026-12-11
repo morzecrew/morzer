@@ -313,4 +313,8 @@ const (
 	// mints it to the step that records it in installation state, so the
 	// two cannot disagree about what this machine's key is.
 	KeySigningKey = "signing-public-key"
+
+	// KeyPQSigningKey is KeySigningKey for the machine's ML-DSA-65 key,
+	// typed (RFC 0078 P3).
+	KeyPQSigningKey = "signing-pq-public-key"
 )

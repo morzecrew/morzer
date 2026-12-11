@@ -329,7 +329,7 @@ func Attest(rec OperationRecord, in AttestationInputs) Statement {
 				Mode:           in.Installation.Mode,
 				ManagerVersion: rec.ManagerVersion,
 				SigningKey:     in.Installation.Signing.PublicKey,
-				PreviousKeys:   copyRetiredKeys(in.Installation.Signing.PreviousKeys),
+				PreviousKeys:   minisignRetiredKeys(in.Installation.Signing.PreviousKeys),
 			},
 			Release:      in.Release,
 			Verification: in.Verification,

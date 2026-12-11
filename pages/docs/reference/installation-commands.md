@@ -220,10 +220,11 @@ why the messages do.
 What it does, in order:
 
 1. Creates the managed directory layout.
-2. Mints a **new** signing key for this host. The lost machine's key is
-   recorded as its predecessor, because its private half did not travel.
+2. Mints **new** signing keys for this host, minisign and ML-DSA-65. The lost
+   machine's keys are recorded as its predecessors, because their private
+   halves did not travel.
 3. Writes the installation record **with its original id** and the new signing
-   key.
+   keys.
 4. Restores the encrypted secret state from the export.
 5. Generates a **new** age identity for this host.
 6. Re-encrypts the state for that new key plus every non-machine recipient, and
@@ -507,12 +508,20 @@ A product with nothing of it on the machine is refused, so a typo in
 morzer installation rotate-signing-key
 ```
 
-Replaces the key this machine signs its own statements with: the
+Replaces the keys this machine signs its own statements with: the
 [attestations](attestations.md) it files and the [fleet](fleet.md) row it
-publishes. It mints a new key, records the current one as the newest entry of
-`signing.previous_keys` with `reason: rotation` and the time it was retired, and
-moves the new key into place. The old private key is gone afterwards; its public
-half stays in installation state.
+publishes. A machine has two, a minisign key and an ML-DSA-65 key, and they
+rotate together. It mints a new key of each, records the current ones as the
+newest entries of `signing.previous_keys` with `reason: rotation` and the time
+they were retired, minisign's first, and moves the new keys into place. The old
+private keys are gone afterwards; their public halves stay in installation
+state.
+
+A machine made by `init` before 0.26 has a minisign key and no ML-DSA key, and
+this command is how it gets one: it retires the minisign key and mints both.
+`morzer doctor` names it under `secrets.signing-identity-pq`. `init --repair`
+mints no ML-DSA key, so that the only change to a machine's keys outside `init`
+is a rotation, which records what it retired.
 
 Everything the old key signed still verifies, as **signed by a predecessor** and
 never as the current key: provenance, not validity, the same outcome a rebuilt
@@ -534,16 +543,20 @@ journaled with the public key it retires, attested, and planned by `--dry-run`
 without minting anything. It asks for no confirmation beyond its name, as
 `secret rotate` does.
 
-The order is chosen so a crash cannot lose the old public key. The new key is
-staged beside the current one, the old public key is recorded as retired, and
-only then is the new key moved into place. A rotation that fails before the
-move puts state back and removes the staged key. One that was interrupted is
-finished by `morzer installation rotate-signing-key --resume`, which retires
-the key the interrupted run named and mints no second one.
+The order is chosen so a crash cannot lose the old public key. The new keys
+are staged beside the current ones, the old public keys are recorded as
+retired, and only then are the new keys moved into place, minisign's first. A
+rotation that fails before the minisign key moves puts state back and removes
+the staged keys. One that fails after it, moving the ML-DSA key, stops with both
+new keys recorded, since the old minisign key is gone by then. One that was
+interrupted or stopped there is finished by `morzer installation
+rotate-signing-key --resume`, which retires the keys the interrupted run named
+and mints no second ones.
 
 It refuses a machine with no signing key, which has nothing to rotate, and one
-whose key file is not the key installation state records, because it is not
-clear which key to retire; `morzer init --repair` records the key on disk. A key
+whose key file, of either suite, is not the key installation state records,
+because it is not clear which key to retire; `morzer init --repair` records the
+key on disk. A recorded ML-DSA key whose file is gone is retired as it stands. A key
 file state records no key for at all, as on a machine migrated to schema 6 that
 minted one before anything recorded it, is not a disagreement: that key is
 retired like a recorded one, so what it signed stays attributable. A rotation

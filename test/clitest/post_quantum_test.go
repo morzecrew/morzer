@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/mldsa"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -223,12 +224,43 @@ func TestTheAuthorityKeyStaysMinisign(t *testing.T) {
 		StderrContains("sync.authority", "minisign")
 }
 
+// withoutMLDSAKey makes r's machine one minted before its ML-DSA key: no key
+// file, and none in state.
+func withoutMLDSAKey(t *testing.T, r *clitest.Runner) {
+	t.Helper()
+	if err := os.Remove(r.Path("etc", "demo", "signing", "identity.mldsa65.key")); err != nil {
+		t.Fatal(err)
+	}
+	file := r.Path("var", "lib", "demo", "manager", "installation.json")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	inst, _ := doc["installation"].(map[string]any)
+	signing, _ := inst["signing"].(map[string]any)
+	if _, ok := signing["pq_key"]; !ok {
+		t.Fatalf("init recorded no ML-DSA key to remove: %s", raw)
+	}
+	delete(signing, "pq_key")
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // attest verify reports each statement's coverage through the mapping the
 // command line does, and judges a set beside a statement (RFC 0078 decisions
 // 24 and 28): one this installation holds no key of its suite for is
 // unverified; a malformed one refuses the statement, a problem.
 func TestAttestVerifyJudgesASignatureSetThroughTheBinary(t *testing.T) {
 	r := clitest.NewInstalled(t)
+	withoutMLDSAKey(t, r)
 	r.Run("config", "set", "http_port=9000").ExitCode(0)
 	res := r.Run("--json", "attest", "verify").ExitCode(0)
 	assertCoverage(t, res.Field("data.statements.0.signatures"),

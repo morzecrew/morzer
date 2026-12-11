@@ -160,6 +160,14 @@ a running machine, `morzer fleet publish --dry-run --json` prints the key that
 would sign the row and mints nothing. `morzer installation describe` deliberately
 does not: that document is desired state, and a signing key is machine identity.
 
+Beside it, `init` mints an ML-DSA-65 key at
+`/etc/<product>/signing/identity.mldsa65.key`, under the same permissions, and
+records its public half as `signing.pq_key`
+([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)
+P3). A machine made before 0.26 has none until its keys are rotated, which
+`morzer doctor` names. The two keys rotate together, and a rebuilt machine
+mints both.
+
 This does not reverse the rule that keeps release signing off deployment hosts
 ([RFC 0004](rfcs/0004-distribution-and-verification.md) decision 8). That rule
 protects a *vendor's* key, whose signatures every customer trusts. This one

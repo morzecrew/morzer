@@ -22,6 +22,12 @@ type RotationReport struct {
 	Current   string `json:"current_key,omitempty"`
 	CurrentID string `json:"current_key_id,omitempty"`
 
+	// RetiredPQ and CurrentPQ are the machine's ML-DSA-65 keys, which rotate
+	// with it (RFC 0078 decision 18). RetiredPQ is empty on a machine that
+	// had none, whose first is minted by this rotation (decision 45).
+	RetiredPQ string `json:"retired_pq_key,omitempty"`
+	CurrentPQ string `json:"current_pq_key,omitempty"`
+
 	DryRun bool `json:"dry_run"`
 }
 
@@ -33,6 +39,7 @@ const keyRotatedFrom = "rotation-previous-installation"
 const (
 	flagRetiringKey   = "retiring_key"
 	flagRetiringKeyID = "retiring_key_id"
+	flagRetiringPQKey = "retiring_pq_key"
 )
 
 // RotateSigningKey replaces the machine's signing key (RFC 0028 P2).
@@ -52,6 +59,8 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	if !ok {
 		return Result{}, domain.Usage("this build cannot rotate a signing key")
 	}
+	// Nil in a build that signs with minisign alone, which rotates only it.
+	pqRotator, _ := d.SuiteSigner.(ports.SuiteKeyRotator)
 
 	var prior *domain.OperationRecord
 	if opts.Resume {
@@ -61,6 +70,9 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	}
 	// Refused before anything is journaled, and asked again under the lock.
 	if _, err := d.keyToRetire(ctx, prior); err != nil {
+		return Result{}, err
+	}
+	if _, err := d.pqKeyToRetire(ctx, prior); err != nil {
 		return Result{}, err
 	}
 	// A rotation killed part-way is finished with --resume, never run
@@ -73,6 +85,7 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	opID := d.newOpID()
 	var (
 		old    ports.PublicSigningKey
+		oldPQ  string
 		result engine.Result
 	)
 	runErr := d.withLock(ctx, opID, domain.OpTypeRotateSigningKey, opts, func(ctx context.Context) error {
@@ -92,14 +105,21 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 		if old, err = d.keyToRetire(ctx, prior); err != nil {
 			return err
 		}
+		if oldPQ, err = d.pqKeyToRetire(ctx, prior); err != nil {
+			return err
+		}
+		// Public halves only. Journaled so a resume retires the key
+		// this run named rather than whatever is on disk by then.
+		flags := map[string]string{flagRetiringKey: old.Line, flagRetiringKeyID: old.KeyID}
+		if oldPQ != "" {
+			flags[flagRetiringPQKey] = oldPQ
+		}
 		op := engine.Operation{
 			ID:          opID,
 			Type:        domain.OpTypeRotateSigningKey,
 			Description: "rotate the signing key " + old.KeyID,
-			Steps:       rotationSteps(d, rotator, old),
-			// Public halves only. Journaled so a resume retires the key
-			// this run named rather than whatever is on disk by then.
-			Flags: map[string]string{flagRetiringKey: old.Line, flagRetiringKeyID: old.KeyID},
+			Steps:       rotationSteps(d, rotator, pqRotator, old, oldPQ),
+			Flags:       flags,
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts, inst.ID, prior))
 		return err
@@ -110,7 +130,7 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 		return Result{}, runErr
 	}
 
-	report := RotationReport{Retired: old.Line, RetiredID: old.KeyID, DryRun: opts.DryRun}
+	report := RotationReport{Retired: old.Line, RetiredID: old.KeyID, RetiredPQ: oldPQ, DryRun: opts.DryRun}
 	out := Result{Record: result.Record, Data: report}
 	if opts.DryRun {
 		out.Summary = "would rotate the signing key " + old.KeyID
@@ -142,11 +162,49 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	}
 	if key, err := d.Signer.PublicKey(ctx); err == nil {
 		report.Current, report.CurrentID = key.Line, key.KeyID
-		out.Data = report
 	}
 	out.Summary = "rotated the signing key: " + old.KeyID + " is retired, " +
 		report.CurrentID + " signs from now on"
+	if pqRotator != nil {
+		if keys, err := d.SuiteSigner.PublicKeys(ctx); err == nil {
+			report.CurrentPQ = keys[0].String()
+			out.Summary += ", with " + string(keys[0].Suite) + " key " + keys[0].ID() + " beside it"
+		}
+	}
+	out.Data = report
 	return out, nil
+}
+
+// pqKeyToRetire is the ML-DSA key a rotation retires: the one the interrupted
+// run journaled, on a resume; else the one on disk, which the record must name
+// if it names one, as keyToRetire holds the minisign key; else the one the
+// record names, whose file is gone. Empty on a machine that has none, which
+// the rotation gives its first (RFC 0078 decision 45).
+func (d *Deps) pqKeyToRetire(ctx context.Context, prior *domain.OperationRecord) (string, error) {
+	if prior != nil {
+		return prior.Flags[flagRetiringPQKey], nil
+	}
+	inst, err := d.State.LoadInstallation(ctx)
+	if err != nil {
+		return "", err
+	}
+	if d.SuiteSigner == nil {
+		return inst.Signing.PQKey, nil
+	}
+	keys, err := d.SuiteSigner.PublicKeys(ctx)
+	switch {
+	case errors.Is(err, domain.ErrNoSigningKey):
+		return inst.Signing.PQKey, nil
+	case err != nil:
+		return "", err
+	}
+	if onDisk := keys[0].String(); inst.Signing.PQKey == "" || inst.Signing.PQKey == onDisk {
+		return onDisk, nil
+	}
+	return "", domain.SecretsError(nil,
+		"the %s signing key on disk is not the one installation state records, so it is not clear which key to retire",
+		keys[0].Suite).
+		WithHint("run `morzer init --repair` to record the key on disk, then rotate")
 }
 
 // keyToRetire is the key a rotation retires, or why there is none to.
@@ -194,8 +252,15 @@ func (d *Deps) keyToRetire(ctx context.Context, prior *domain.OperationRecord) (
 // predecessor, so everything the old key signed reads as an unknown signer.
 // This way round the old public key is recorded before its private key is gone,
 // and `--resume` finishes the move.
-func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, old ports.PublicSigningKey) []engine.Step {
-	return []engine.Step{
+//
+// The ML-DSA key is staged and recorded beside the minisign key, so one
+// rotation has one undo (RFC 0078 decision 18), and moves into place after it.
+// pqRotator is nil in a build that signs with minisign alone; oldPQ is empty on
+// a machine that had none.
+func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.SuiteKeyRotator,
+	old ports.PublicSigningKey, oldPQ string,
+) []engine.Step {
+	steps := []engine.Step{
 		{
 			ID:          "stage-signing-key",
 			Description: "mint the new signing key",
@@ -218,11 +283,24 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, old ports.PublicSig
 					return err
 				}
 				st.Set(engine.KeySigningKey, key.Line)
-				st.Detail("key %s", key.KeyID)
+				if pqRotator == nil {
+					st.Detail("key %s", key.KeyID)
+					return nil
+				}
+				pq, err := pqRotator.StageKey(ctx)
+				if err != nil {
+					return err
+				}
+				st.Set(engine.KeyPQSigningKey, pq.String())
+				st.Detail("key %s, and %s key %s", key.KeyID, pq.Suite, pq.ID())
 				return nil
 			},
 			Compensate: func(ctx context.Context, st *engine.State) error {
-				return rotator.DiscardStagedKey(ctx)
+				err := rotator.DiscardStagedKey(ctx)
+				if pqRotator != nil {
+					err = errors.Join(err, pqRotator.DiscardStagedKey(ctx))
+				}
+				return err
 			},
 		},
 		{
@@ -232,6 +310,10 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, old ports.PublicSig
 			OnFailure:   engine.Compensate,
 			Timeout:     time.Minute,
 			PlanDetail: func(ctx context.Context, st *engine.State) (string, string) {
+				if key, err := domain.ParsePublicKey(oldPQ); err == nil {
+					return "retire " + old.KeyID + " and " + string(key.Suite) + " key " + key.ID() +
+						"; they stay in previous_keys", ""
+				}
 				return "retire " + old.KeyID + "; it stays in previous_keys", ""
 			},
 			Execute: func(ctx context.Context, st *engine.State) error {
@@ -253,8 +335,10 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, old ports.PublicSig
 				// key a migrated machine minted before anything recorded
 				// it (§5.6): either way the one this machine signed with.
 				inst.Signing.PublicKey = old.Line
+				inst.Signing.PQKey = oldPQ
 				inst = inst.SucceedSigning(domain.NewTime(d.now()), domain.RetiredByRotation)
 				inst.Signing.PublicKey = next
+				inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
 				return d.saveInstallation(ctx, inst)
 			},
 			Compensate: func(ctx context.Context, st *engine.State) error {
@@ -276,4 +360,23 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, old ports.PublicSig
 			},
 		},
 	}
+	if pqRotator == nil {
+		return steps
+	}
+	return append(steps, engine.Step{
+		ID:          "activate-pq-signing-key",
+		Description: "sign with the new ML-DSA key from now on",
+		Idempotent:  true,
+		// Abort, not Compensate: the minisign key has moved, and its
+		// predecessor's private half is gone, so putting the old record
+		// back would name a key the machine no longer holds. The run
+		// ends failed with both new keys recorded, and `--resume`
+		// finishes this move: the stage step finds the minisign key
+		// moved and stages nothing.
+		OnFailure: engine.Abort,
+		Timeout:   time.Minute,
+		Execute: func(ctx context.Context, st *engine.State) error {
+			return pqRotator.ActivateStagedKey(ctx)
+		},
+	})
 }

@@ -268,8 +268,10 @@ func TestASecondRotationQueuedBehindAFirstRotatesAgain(t *testing.T) {
 
 	after, err := h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
-	require.Len(t, after.Signing.PreviousKeys, 2, "the second rotation retired nothing")
-	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[1].Key)
+	// The first retires the minisign key and mints the first ML-DSA key;
+	// the second retires both of the first's.
+	require.Len(t, after.Signing.PreviousKeys, 3, "the second rotation retired nothing")
+	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[2].Key)
 	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
 }
 

@@ -159,7 +159,11 @@ import (
 // 30 also carries `sync.authority` as a list, one key per suite (RFC 0078 D1),
 // which an older manager cannot read as the one key it expects; one release's
 // fields share its bump.
-const InstallationSchemaVersion = 30
+// Bumped to 31 for `signing.pq_key`, the machine's ML-DSA-65 key, and a
+// `signing.previous_keys` entry of that suite (RFC 0078 decision 32). An older
+// manager would drop the key on its next write and take a retired one for a
+// malformed minisign key, so it refuses the state instead.
+const InstallationSchemaVersion = 31
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -183,8 +187,14 @@ type Signing struct {
 	// one, which is not an error.
 	PublicKey string `yaml:"public_key" json:"public_key,omitempty"`
 
+	// PQKey is the machine's ML-DSA-65 key, typed (`mldsa65:<base64>`),
+	// beside the minisign key (RFC 0078 P3). Empty on a machine minted
+	// before 0.26, which gets one by rotating both keys (decision 45).
+	PQKey string `yaml:"pq_key,omitempty" json:"pq_key,omitempty"`
+
 	// PreviousKeys are the keys this installation signed with before,
-	// newest first.
+	// newest first. A retired ML-DSA key keeps its suite's prefix; a bare
+	// line is minisign's.
 	PreviousKeys []RetiredKey `yaml:"previous_keys" json:"previous_keys,omitempty"`
 }
 
@@ -242,7 +252,7 @@ func (s Signing) HasKey() bool { return strings.TrimSpace(s.PublicKey) != "" }
 // record holds and this manager cannot parse is an error: left out, a set it
 // should refuse would read as unverified.
 func (s Signing) SetKeys() ([]PublicKey, error) {
-	raw := []string{s.PublicKey}
+	raw := []string{s.PublicKey, s.PQKey}
 	for _, prev := range s.PreviousKeys {
 		raw = append(raw, prev.Key)
 	}
@@ -1530,6 +1540,13 @@ func (i Installation) Validate() error {
 	// predecessor is usable: an entry with no key names a signer nobody can
 	// check against, and a verifier walking the list would report "unknown
 	// signer" for a machine whose history is right there.
+	if line := i.Signing.PQKey; line != "" {
+		if key, err := ParsePublicKey(line); err != nil {
+			v.add("signing.pq_key", "%s", AsError(err).Message)
+		} else if key.Suite != SuiteMLDSA65 {
+			v.add("signing.pq_key", "is a %s key; the machine's is %s", key.Suite, SuiteMLDSA65)
+		}
+	}
 	for idx, prev := range i.Signing.PreviousKeys {
 		field := fmt.Sprintf("signing.previous_keys[%d]", idx)
 		if strings.TrimSpace(prev.Key) == "" {

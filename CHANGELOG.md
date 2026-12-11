@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `init` mints an ML-DSA-65 signing key beside the machine's minisign key, at
+  `/etc/<product>/signing/identity.mldsa65.key`, and records its public half
+  as `signing.pq_key`. Nothing signs with it yet.
+
+- `doctor`'s `secrets.signing-identity-pq` checks the ML-DSA key against
+  installation state. It names `installation rotate-signing-key` to a machine
+  made before this release, which has none: `init --repair` records a key it
+  finds and mints none.
+
+### Changed
+
+- `installation rotate-signing-key` rotates both keys, retiring them minisign's
+  first, and gives a machine without an ML-DSA key its first. A failure moving
+  the ML-DSA key stops with both new keys recorded, for `--resume` to finish.
+
+- `installation import` mints both keys and retires both of the lost
+  machine's.
+
+- Installation state moves to schema 31 to record `signing.pq_key`, so a 0.25
+  manager refuses a machine this release has run on.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

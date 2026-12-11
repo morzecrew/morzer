@@ -527,7 +527,7 @@ func initSteps(d *Deps, opts InitOptions, trust releaseTrust) []engine.Step {
 		// Before the installation is written, because the write records
 		// the public half. The other order would leave state claiming
 		// no key on a machine that has one.
-		stepCreateSigningKey(d),
+		stepCreateSigningKey(d, opts.Repair),
 	}
 
 	// Staging puts the bundle on disk and the release into the engine's
@@ -778,7 +778,10 @@ func SuiteFlag(s agecrypt.Suite) string {
 // Idempotent through the port: EnsureKey reads before it mints, so this step
 // running a second time on a machine that already signed returns the same key
 // rather than orphaning every artifact that machine has emitted.
-func stepCreateSigningKey(d *Deps) engine.Step {
+//
+// The ML-DSA-65 key is minted here too (RFC 0078 decision 45), except by a
+// repair: pqKeyForInit says when.
+func stepCreateSigningKey(d *Deps, repair bool) engine.Step {
 	return engine.Step{
 		ID:          "create-signing-key",
 		Description: "create machine signing key",
@@ -823,25 +826,69 @@ func stepCreateSigningKey(d *Deps) engine.Step {
 			// rather than each of them asking the port separately
 			// and risking two answers.
 			st.Set(engine.KeySigningKey, key.Line)
-			st.Detail("key %s", key.KeyID)
+			pq, err := d.pqKeyForInit(ctx, repair)
+			if err != nil {
+				return err
+			}
+			if pq.Suite == "" {
+				st.Detail("key %s", key.KeyID)
+				return nil
+			}
+			st.Set(engine.KeyPQSigningKey, pq.String())
+			st.Detail("key %s, and %s key %s", key.KeyID, pq.Suite, pq.ID())
 			return nil
 		},
 		Verify: func(ctx context.Context, st *engine.State) error {
 			if d.Signer == nil {
 				return nil
 			}
-			ok, detail, err := atomicfs.CheckMode(d.Paths.SigningKeyFile(), 0o400)
-			if err != nil {
-				return err
+			files := []string{d.Paths.SigningKeyFile()}
+			if engine.MustGet[string](st, engine.KeyPQSigningKey) != "" {
+				files = append(files, d.Paths.SigningKeyPQFile())
 			}
-			if !ok {
-				return domain.SecretsError(nil,
-					"the signing key at %s is not 0400: %s",
-					d.Paths.SigningKeyFile(), detail)
+			for _, file := range files {
+				ok, detail, err := atomicfs.CheckMode(file, 0o400)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return domain.SecretsError(nil,
+						"the signing key at %s is not 0400: %s", file, detail)
+				}
 			}
 			return nil
 		},
 	}
+}
+
+// pqKeyForInit is the machine's ML-DSA key for init to record: the one on
+// disk, or one minted now. A repair of an installation that exists records the
+// key on disk and mints none: minting would change the record outside the
+// rotation, which is what `doctor` names to a machine without one, and which
+// also retires a recorded key whose file is gone rather than forget it (RFC
+// 0078 decision 45). The zero key when there is none to record.
+func (d *Deps) pqKeyForInit(ctx context.Context, repair bool) (domain.PublicKey, error) {
+	if d.SuiteSigner == nil {
+		return domain.PublicKey{}, nil
+	}
+	keys, err := d.SuiteSigner.PublicKeys(ctx)
+	switch {
+	case err == nil:
+		return keys[0], nil
+	case !errors.Is(err, domain.ErrNoSigningKey):
+		return domain.PublicKey{}, err
+	}
+	if repair {
+		exists, err := d.State.InstallationExists(ctx)
+		if err != nil || exists {
+			return domain.PublicKey{}, err
+		}
+	}
+	minter, ok := d.SuiteSigner.(ports.SuiteKeyRotator)
+	if !ok {
+		return domain.PublicKey{}, nil
+	}
+	return minter.Mint(ctx)
 }
 
 // RefuseInitOnUnencryptedDisk is init's FileVault gate for what runs before
@@ -1031,6 +1078,7 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 	if key := engine.MustGet[string](st, engine.KeySigningKey); key != "" {
 		inst.Signing.PublicKey = key
 	}
+	inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
 
 	salt, err := newAttestationSalt()
 	if err != nil {
@@ -1076,6 +1124,9 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		inst.Signing.PreviousKeys = existing.Signing.PreviousKeys
 		if inst.Signing.PublicKey == "" {
 			inst.Signing.PublicKey = existing.Signing.PublicKey
+		}
+		if inst.Signing.PQKey == "" {
+			inst.Signing.PQKey = existing.Signing.PQKey
 		}
 		if existing.AttestationSalt != "" {
 			inst.AttestationSalt = existing.AttestationSalt

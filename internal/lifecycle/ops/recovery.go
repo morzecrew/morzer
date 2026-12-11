@@ -832,7 +832,7 @@ func importSteps(
 		// first signature minted a key that state never heard of,
 		// which `doctor` then reported (RFC 0028 §5.3: a rebuilt
 		// machine is a new signer).
-		stepCreateSigningKey(d),
+		stepCreateSigningKey(d, false),
 		stepWriteImportedInstallation(d, export),
 		stepRestoreSecretState(d, export),
 	}
@@ -920,6 +920,7 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 			if key := engine.MustGet[string](st, engine.KeySigningKey); key != "" {
 				inst.Signing.PublicKey = key
 			}
+			inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
 			// The ID and CreatedAt come across untouched. Everything
 			// that keys on them -- backups above all -- keeps
 			// working, which is the reason to import rather than
