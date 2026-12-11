@@ -630,10 +630,16 @@ morzer state facts --target s3://acme-state/demo --expect ./roster.yaml \
 Prints an installation's [facts](#facts), as its task printed them, once three
 checks pass, and prints nothing otherwise:
 
-1. its fleet row verifies against the key the roster lists;
+1. its fleet row verifies against the key the roster lists, and the set beside
+   it against the entry's other keys, as [`fleet ls`](fleet.md#a-key-per-suite)
+   holds it;
 2. the facts are the ones that row names in `facts_digest`;
 3. the facts' signature verifies against that key, and its trusted comment
-   names the installation.
+   names the installation;
+4. with a roster entry naming a [key per suite](fleet.md#a-key-per-suite),
+   `facts.age.sigs` carries a signature by each of its post-quantum keys, for
+   facts. It names no installation: the verified row binds the facts, by their
+   digest.
 
 An older pair put back by a bucket writer fails the second check, and so do
 facts somebody else encrypted to the authority's recipient. The machine writes

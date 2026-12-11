@@ -218,3 +218,14 @@ func TestInspectPrintsWhatWasFoundForEachSuite(t *testing.T) {
 	})
 	assert.Contains(t, flatten(out), "minisign ✓, mldsa65 absent")
 }
+
+// RFC 0078 decision 24: a set that refuses the archive is said on its own line,
+// beside a minisign signature that verifies.
+func TestInspectSaysWhenTheSetRefusesTheArchive(t *testing.T) {
+	out := render(t, 200, ops.SupportInspectReport{
+		Signature: ops.SupportSignature{Present: true, Source: ops.SignatureSourceInstallation,
+			Result: domain.SignatureResult{Outcome: domain.SignedByCurrentKey, Key: "RWQkey"}},
+		SignatureSetRefused: "bundle.tar.zst.sigs's mldsa65 signature does not verify",
+	})
+	assert.Contains(t, flatten(out), "REFUSES this archive: bundle.tar.zst.sigs's mldsa65 signature does not verify")
+}

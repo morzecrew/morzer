@@ -132,10 +132,10 @@ backup it chooses it reads only `backup.json` and the `export` component.
 
 | Command | Lists | Reads | Writes | Deletes |
 | --- | --- | --- | --- | --- |
-| `fleet ls` | `fleet/` | every `status.json` and its `.minisig` | nothing | nothing |
-| `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json` and its `.minisig` | nothing | nothing |
-| `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row and its `.minisig`; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
-| `state facts` | `fleet/<product>/<installation-id>/` | the row and its `.minisig`, then `facts.age.minisig` and `facts.age`, up to three times while they disagree | nothing | nothing |
+| `fleet ls` | `fleet/` | every `status.json` and its `.minisig`, and its `.sigs` when the roster's key verified it | nothing | nothing |
+| `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json` and its `.minisig`, and its `.sigs` when the roster's key verified it | nothing | nothing |
+| `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row, its `.minisig` and its `.sigs`; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
+| `state facts` | `fleet/<product>/<installation-id>/` | the row, its `.minisig` and its `.sigs`, then `facts.age.minisig`, `facts.age` and `facts.age.sigs`, up to three times while they disagree | nothing | nothing |
 
 ## What prefix-only changes
 

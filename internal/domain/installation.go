@@ -235,6 +235,32 @@ func (r RetirementReason) Valid() bool {
 // each comparing against "" and each deciding what an empty string means.
 func (s Signing) HasKey() bool { return strings.TrimSpace(s.PublicKey) != "" }
 
+// SetKeys are the keys a signature set beside what this installation signed is
+// judged against: current and retired, of every suite but minisign's, which
+// VerifySignature judges (RFC 0078 decision 24). A retired key keeps its suite,
+// so a statement signed before a rotation still verifies as its own. A key the
+// record holds and this manager cannot parse is an error: left out, a set it
+// should refuse would read as unverified.
+func (s Signing) SetKeys() ([]PublicKey, error) {
+	raw := []string{s.PublicKey}
+	for _, prev := range s.PreviousKeys {
+		raw = append(raw, prev.Key)
+	}
+	var out []PublicKey
+	for _, line := range raw {
+		if strings.TrimSpace(line) == "" || KeySuite(line) == SuiteMinisign {
+			continue
+		}
+		key, err := ParsePublicKey(line)
+		if err != nil {
+			return nil, ValidationError(err, "the installation's signing record holds a key this "+
+				"manager cannot check: %s", AsError(err).Message)
+		}
+		out = append(out, key)
+	}
+	return out, nil
+}
+
 // Mode declares what a machine is for.
 //
 // Absent means production. That is the rule SkipBackupBeforeUpdate learned the

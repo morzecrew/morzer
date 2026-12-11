@@ -68,6 +68,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `release index` takes `--key` again for an ML-DSA key, and then publishes
   `index.json.sigs` beside the index, which a manager from 0.24 checks.
 
+- A fleet roster of schema 2 lists an installation's keys, one per suite,
+  under `keys`. `fleet ls` and the `state` commands judge the ML-DSA
+  signatures beside a row and its facts against them, and refuse a row or
+  facts not signed by each. Schema 1 is still read; 0.24 refuses schema 2.
+
+- Fleet rows of schema 9 are read, with `signing_keys`, the machine's public
+  keys one per suite, which a machine writes from the next release. An
+  authority states schema 9 in its desired-state documents; machines on this
+  release still write 8.
+  
+- `attest verify` and `support inspect` check the post-quantum signature file
+  `<file>.sigs` beside a statement or archive against the keys its minisign
+  signature is checked with. A malformed one, or one no key of its suite
+  verifies, refuses it whatever minisign says; `--json` gives the reason as
+  `signature_set_refused`.
+
+- `support inspect --key` is given once per suite, the minisign key among
+  them, and `attest verify` reads attestation predicate v5, which the next
+  release writes.
+
 - `sync.authority` takes the authority's ML-DSA-65 key beside its minisign
   key, comma-separated. With one pinned, a desired-state document without a
   valid signature by it in the `.sigs` beside it is refused as
@@ -78,6 +98,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a machine on 0.23 or 0.24 reads the document as before.
 
 ### Changed
+
+- `fleet ls` reads the signature set beside a row the roster's key verified,
+  where 0.24 only noted it, and a set that is not a signature file makes the
+  row `unverifiable`.
 
 - Adding a hybrid key to an X25519 set with `secret recipients add` is still
   refused, and the refusal now names `secret recipients migrate --to hybrid`,

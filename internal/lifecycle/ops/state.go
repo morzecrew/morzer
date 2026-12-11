@@ -152,7 +152,7 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 	case !ok:
 		return report, domain.Usage("the roster does not list %s %s", opts.Product, opts.InstallationID).
 			WithHint("add it with the key its row signs with; a machine that is not in the roster is refused")
-	case entry.PublicKey == "":
+	case entry.MinisignKey() == "":
 		return report, domain.Usage("the roster lists %s %s without a key", opts.Product, opts.InstallationID).
 			WithHint("add the key its row signs with: `morzer fleet publish --dry-run --json` on that machine prints it")
 	}
@@ -671,7 +671,7 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 			WithHint("facts are read only from a machine whose row verifies against the key the roster lists")
 	case !listed:
 		return report, domain.Usage("the roster does not list %s %s", opts.Product, opts.InstallationID)
-	case entry.PublicKey == "":
+	case entry.MinisignKey() == "":
 		return report, domain.Usage("the roster lists %s %s without a key", opts.Product, opts.InstallationID)
 	case opts.Identity == "":
 		return report, domain.Usage("state facts needs --identity, the authority's age identity")
@@ -691,7 +691,7 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 		torn   bool
 	)
 	for read, wait := 1, factsBackoff; ; read, wait = read+1, wait*2 {
-		row, sealed, torn, err = d.readFacts(ctx, target, checker, entry.PublicKey, opts, torn)
+		row, sealed, torn, err = d.readFacts(ctx, target, checker, entry, opts, torn)
 		if !torn || read == factsReads {
 			break
 		}
@@ -726,9 +726,14 @@ func StateFacts(ctx context.Context, d *Deps, opts StateFactsOptions) (StateFact
 // is out of step with it, and its signature says nothing either way: the
 // signature read beside it may be the one before or after it. Only the
 // ciphertext the row names, failing its signature, is a signature problem.
+//
+// The post-quantum set beside the facts is judged against the roster entry's
+// keys, as the row's is. It carries no installation of its own: the row the
+// roster verified names the facts' digest, and that binds them (RFC 0078
+// decision 19, D2).
 func (d *Deps) readFacts(
-	ctx context.Context, target ports.TargetRef, checker ports.CommentChecker, key string, opts StateFactsOptions,
-	publishing bool,
+	ctx context.Context, target ports.TargetRef, checker ports.CommentChecker, entry domain.FleetRosterEntry,
+	opts StateFactsOptions, publishing bool,
 ) (row domain.FleetRow, sealed []byte, torn bool, err error) {
 	row, err = d.verifiedRow(ctx, target, opts.Roster, opts.Product, opts.InstallationID)
 	if err != nil {
@@ -764,11 +769,24 @@ func (d *Deps) readFacts(
 			WithHint("an older pair was put back, or somebody other than the machine wrote them, " +
 				"as anyone who knows the authority's recipient can; the machine's next publish writes both")
 	}
-	comment, verified := checker.CheckComment(sealed, sig, key)
+	comment, verified := checker.CheckComment(sealed, sig, entry.MinisignKey())
 	if !verified || comment != domain.FactsComment(opts.Product, opts.InstallationID) {
 		return row, nil, true, domain.Usage("the facts beside the row of %s %s are not signed by the key the roster lists for it",
 			opts.Product, opts.InstallationID).
 			WithHint("they are the ones its row names, and their signature is not the machine's for this installation")
+	}
+
+	set, err := d.Objects.GetObject(ctx, target, docKey+ports.SignaturesExt)
+	present := err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return row, nil, false, err
+	}
+	if _, refused, why := d.judgeRosterSet(domain.FactsFileName+ports.SignaturesExt, domain.PurposeFacts,
+		sealed, set, present, entry); refused != "" {
+		return row, nil, true, domain.Usage("the facts beside the row of %s %s are refused: %s",
+			opts.Product, opts.InstallationID, why).
+			WithHint("they are the ones its row names, and their post-quantum signatures are not " +
+				"by the keys the roster lists for it")
 	}
 	return row, sealed, false, nil
 }

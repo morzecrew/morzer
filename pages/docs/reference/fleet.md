@@ -42,11 +42,13 @@ The signature is detached and covers the bytes as published, so checking one is
 
 A `status.json.sigs` beside a row is a post-quantum signature file, which
 nothing writes yet. `fleet ls` treats it as the row's own, as it does the
-`.minisig`, reports one with no row beside it as a problem, and notes one
-beside a row in the `signature` column as `mldsa65 unverified`, since no key
-could check it yet. `--json` carries each row's `signatures`, a list of
-`suite` and `result`. The same file beside `facts.age` is the facts', not a
-row.
+`.minisig`, and reports one with no row beside it as a problem. Beside a row
+the [roster](#the-roster)'s minisign key verified, the set is read and judged
+against the roster entry's other keys, never the row's: see
+[a key per suite](#a-key-per-suite). Beside any other row it is only noted, as
+`mldsa65 unverified`, since nothing anchors a key to check it with. `--json`
+carries each row's `signatures`, a list of `suite` and `result`. The same file
+beside `facts.age` is the facts', not a row.
 
 `morzer init` installs a timer for this on any machine that has a backup
 target — see [Publishing on a schedule](#publishing-on-a-schedule). Running it
@@ -198,6 +200,7 @@ is recovered with.
 | `drift` | how many configuration targets differ — a count, never a diff |
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |
+| `signing_keys` | the public half of each key the machine signs with, one per suite, typed, beside `signing_key`'s minisign line; display only, like it. A reader keeps each that parses as a key, the first of its suite, and drops the rest. Schema 9 |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster). Read whole up to 1,959 bytes, a hybrid post-quantum key's length, which needs [schema 8](#the-authoritys-schema); 0.24 left a hybrid machine key out rather than cut it |
 | `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
@@ -208,7 +211,10 @@ is recovered with.
 | `published_at` | when this row was written |
 
 Rows are schema 8, which added the `backup` block's `attestations` and
-widened `age_recipient` from 300 bytes to 1,959, a hybrid key's length. Schema 7
+widened `age_recipient` from 300 bytes to 1,959, a hybrid key's length. This
+manager also reads schema 9, which adds `signing_keys`, a release before a
+machine writes it: one signing with a post-quantum key writes it from the next
+release. Schema 7
 added `fleet_interval` and the `sync` block's `hint_interval` and `intervals`.
 Schema 6 added the `sync` block's `last_hint`,
 `hint_state` and `release`. Schema 5 added `fleet_schedule`, the `sync` block's `interval`
@@ -234,7 +240,8 @@ the field.
 | 7 | `fleet_interval`, `sync.intervals` | `sync.hint_interval` |
 | 8 | an `age_recipient` longer than 300 bytes, a hybrid key | `backup.attestations` |
 
-A machine writes no schema older than 6. Each later schema adds its row here.
+This manager states schema 9, the newest it reads, and writes 8 still. A
+machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
 schema left it out.
@@ -321,7 +328,7 @@ One file answers both, because they are one fact: *these installations, signing
 with these keys, are the fleet*.
 
 ```yaml title="roster.yaml"
-schema: 1
+schema: 2
 installations:
   - product: demo
     id: inst_01K2Z9QW8ERT6YH3VXNBM5CDFG
@@ -336,8 +343,11 @@ installations:
 | `schema` | the roster's own version, stated rather than inferred |
 | `product` | which product this installation runs |
 | `id` | its installation id — the one in the key it publishes at. `inst_` and a ULID; an installation created by an older morzer keeps the `op_` id it was given |
-| `key` | the minisign public key it signs with — the single base64 line, not the whole `.pub` file, or the same line after `minisign-ed25519:`; optional, see below. A post-quantum key is refused here: a roster of this schema holds one key per machine |
+| `key` | the minisign public key it signs with — the single base64 line, not the whole `.pub` file, or the same line after `minisign-ed25519:`; optional, see below |
+| `keys` | instead of `key`, every key it signs with, one per suite, the minisign key among them: see [a key per suite](#a-key-per-suite). Schema 2 |
 
+A roster of schema 1 is still read; it takes only `key`, a minisign key. A
+manager before 0.25 refuses a roster of schema 2 by its version.
 Keep it in version control beside whatever else describes the fleet. It is the
 anchor for every verdict the reader prints, so it wants reviewing when a machine
 joins and diffing when one leaves.
@@ -345,7 +355,9 @@ joins and diffing when one leaves.
 The file is refused, naming the entry, rather than read into a table: a
 duplicate installation, an id that could never be a key, a schema that is not a
 version, and a key that is not a minisign public key — the `.pub` file pasted in
-whole, a line the terminal wrapped, or one truncated in transit. A key that
+whole, a line the terminal wrapped, or one truncated in transit — an entry
+giving both `key` and `keys`, two keys of one suite, and `keys` with no
+minisign key among them. A key that
 cannot verify anything reports the machine it names as `unverifiable` on every
 run, which is indistinguishable from the attack the roster was added to catch,
 so a typo is worth catching at the file instead.
@@ -407,6 +419,35 @@ verdicts. It does **not** for a row from an installation the roster says nothing
 about: that row is shown and noted, because a roster covering three of twelve
 machines is a legitimate way to start, and a reader that failed on the other
 nine would be unusable on the way in.
+
+### A key per suite
+
+A machine that signs with a post-quantum key too lists it under `keys`, beside
+its minisign key, which every row's signature is still checked against:
+
+```yaml title="roster.yaml"
+schema: 2
+installations:
+  - product: demo
+    id: inst_01K2Z9QW8ERT6YH3VXNBM5CDFG
+    keys:
+      - RWT7rtLRtKF6w2xzWe+mSOZBhXrz+VxeN1mdnNL2xgQq1jwtbt+ccErb
+      - mldsa65:<the base64 key>
+```
+
+Once the minisign key verifies a row, the set beside it is judged against the
+entry's other keys. A set that is not a signature file, or that carries a
+signature of a suite the entry names a key of and none that verifies against
+it, makes the row `unverifiable`. A row with no signature of a suite the entry
+names a key of is `missing-signature`: the entry says the machine signs with
+that key. Either way the row's payload is not shown, and `state publish` and
+`state facts` refuse it as they refuse a row the minisign key does not verify.
+The facts beside the row are held to the same keys, through `facts.age.sigs`:
+see [`state facts`](desired-state.md#state-facts).
+
+So list a machine's post-quantum key only once it signs with one. A key the
+row carries in `signing_keys` is never one a row is checked against; only the
+roster's are.
 
 ### A key is optional, and the reader says which are missing
 

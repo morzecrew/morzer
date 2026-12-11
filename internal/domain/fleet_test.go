@@ -1,6 +1,8 @@
 package domain_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -275,7 +277,7 @@ func TestParsingAKeyRefusesWhatWritingOneWould(t *testing.T) {
 // fact is worse than one saying it cannot read the row.
 func TestARowFromANewerManagerIsRefusedWhole(t *testing.T) {
 	row := domain.FleetRow{
-		Schema:         domain.FleetSchemaVersion + 1,
+		Schema:         domain.FleetReadSchema + 1,
 		Product:        "demo",
 		InstallationID: "op_1",
 		PublishedAt:    at("2026-08-13T10:00:00Z"),
@@ -298,6 +300,24 @@ func TestARowWithNoPublishTimeIsRefused(t *testing.T) {
 		InstallationID: "op_1",
 	}
 	require.Error(t, row.Validate())
+}
+
+// Schema 9 is read a release before a machine writes it (RFC 0076 decision 2):
+// `signing_keys`, display only, keeps each key that parses, the first of its
+// suite, and drops the rest, which bounds each at its suite's length.
+func TestARowOfSchema9IsReadBeforeItIsWritten(t *testing.T) {
+	assert.Equal(t, 8, domain.FleetSchemaVersion, "a machine writes schema 9 once it signs with both keys")
+	pq := "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, domain.MLDSA65PublicKeySize))
+	other := "mldsa65:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, domain.MLDSA65PublicKeySize))
+	row := domain.FleetRow{
+		Schema:         9,
+		Product:        "demo",
+		InstallationID: "op_1",
+		PublishedAt:    at("2026-08-13T10:00:00Z"),
+		SigningKeys:    []string{"minisign-ed25519:" + fixtureKey, pq, other, "mldsa65:\u001b[2J", "garbage"},
+	}
+	require.NoError(t, row.Validate())
+	assert.Equal(t, []string{fixtureKey, pq}, row.Bounded().SigningKeys)
 }
 
 func TestARowThisManagerWroteValidates(t *testing.T) {
