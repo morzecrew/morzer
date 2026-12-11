@@ -547,7 +547,7 @@ are staged beside the current ones, the old public keys are recorded as
 retired, and only then are the new keys moved into place, minisign's first. A
 rotation that fails before the minisign key moves puts state back and removes
 the staged keys, except one that fails staging them, which has changed nothing
-in state and stops for `--resume`. One that fails after it, moving the ML-DSA key, stops with both
+in state, and a resumed one: both stop for `--resume`. One that fails after it, moving the ML-DSA key, stops with both
 new keys recorded, since the old minisign key is gone by then. One that was
 interrupted or stopped there is finished by `morzer installation
 rotate-signing-key --resume`, which retires the keys the interrupted run named

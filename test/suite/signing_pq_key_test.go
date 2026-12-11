@@ -473,3 +473,31 @@ func TestARotationAnOlderManagerStoppedIsFinishedByResume(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
 }
+
+// A resume whose keys the record already names has no record of its own to
+// put back, so a failure moving the minisign key stops it for --resume again
+// rather than ending it compensated, which nothing can resume.
+func TestAResumeThatCannotMoveTheKeyCanBeResumedAgain(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	real := signer.New(h.Paths.SigningKeyFile(), "demo")
+
+	stop, cancel := context.WithCancel(ctx)
+	defer cancel()
+	h.Deps.Signer = interruptedActivation{Signer: real, cancel: cancel}
+	_, err := ops.RotateSigningKey(stop, h.Deps, ops.Options{})
+	require.Error(t, err)
+
+	h.Deps.Signer = stuckActivation{real}
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err)
+
+	h.Deps.Signer = real
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.NoError(t, err, "the rotation can no longer be resumed")
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+}

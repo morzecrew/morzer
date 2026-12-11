@@ -138,7 +138,7 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 			ID:          opID,
 			Type:        domain.OpTypeRotateSigningKey,
 			Description: "rotate the signing key " + old.KeyID,
-			Steps:       rotationSteps(d, rotator, pqRotator, old, oldPQ),
+			Steps:       rotationSteps(d, rotator, pqRotator, old, oldPQ, prior != nil),
 			Flags:       flags,
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts, inst.ID, prior))
@@ -296,9 +296,17 @@ func (d *Deps) keyToRetire(ctx context.Context, prior *domain.OperationRecord) (
 // rotation has one undo (RFC 0078 decision 18), and moves into place after it.
 // pqRotator is nil in a build that signs with minisign alone; oldPQ is empty on
 // a machine that had none.
+//
+// A resume's move aborts rather than compensates: the record it would put back
+// may be one the interrupted run wrote, which this run has no copy of, and a
+// rotation ended compensated is one nothing can resume.
 func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.SuiteKeyRotator,
-	old ports.PublicSigningKey, oldPQ string,
+	old ports.PublicSigningKey, oldPQ string, resume bool,
 ) []engine.Step {
+	activateOnFailure := engine.Compensate
+	if resume {
+		activateOnFailure = engine.Abort
+	}
 	steps := []engine.Step{
 		{
 			ID:          "stage-signing-key",
@@ -409,7 +417,7 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 			ID:          "activate-signing-key",
 			Description: "sign with the new key from now on",
 			Idempotent:  true,
-			OnFailure:   engine.Compensate,
+			OnFailure:   activateOnFailure,
 			Timeout:     time.Minute,
 			Execute: func(ctx context.Context, st *engine.State) error {
 				return rotator.ActivateStagedKey(ctx)
