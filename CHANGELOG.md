@@ -23,8 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The prune `retention.attestations_remote` asks for no longer holds the
   attestations lock while it removes statements from the targets, so other
-  operations neither wait for it nor write their statements without the lock
-  (#701).
+  operations do not wait for the removals (#701).
 
 - The same prune asks an `s3://` target to remove up to 1,000 keys a request
   instead of one (#701).
