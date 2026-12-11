@@ -554,7 +554,19 @@ rotate-signing-key --resume`, which retires the keys the interrupted run named
 and mints no second ones, and which stops again if a key it recorded is not
 the one in place after the move, as when its staged file is gone. Until it
 has, `init --repair` keeps the keys the rotation recorded rather than the ones
-on disk, and mints none in place of a lost one. A rotation the operation
+on disk, and mints none in place of a lost one.
+
+A rotation that cannot finish, because a key it staged is gone, is ended by
+`morzer installation rotate-signing-key --abandon`. It keeps each new key that
+moved into place, which may have signed, with its predecessor retired. For a
+key that never moved, the predecessor is current again and leaves
+`previous_keys`, and the new key, which never signed anything, is dropped. The
+staged keys are removed. A lost key is not recovered: if a key on disk is not
+the one installation state names afterwards, the summary says to run
+`morzer init --repair`. The abandonment is a `rotate-signing-key` operation of
+its own, journaled with `abandons` and attested, and the stopped rotation's
+record gains `abandoned_by`; after it, `--resume` has nothing to finish and a
+new rotation can run. One that fails is finished by `--abandon` again. A rotation the operation
 journal cannot record changes no key. A rotation an older manager
 stopped is finished as that manager planned it, minisign's key alone, and the
 next rotation gives the machine its ML-DSA key.

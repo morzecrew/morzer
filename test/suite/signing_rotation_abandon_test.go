@@ -1,0 +1,173 @@
+package suite
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// A rotation whose staged key is lost cannot be resumed. --abandon ends it:
+// neither new key moved, so the record names the keys in place again, as it
+// did before the rotation, and a fresh rotation can run.
+func TestAbandoningARotationWhoseStagedKeyIsGone(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	interruptedRotation(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyFile()+".next"))
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err)
+
+	res, err := ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary, "abandoned")
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing, after.Signing, "the record does not name the keys in place")
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey)
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next", "a staged key was left behind")
+
+	stopped, err := h.Deps.State.Operations(ctx, ports.Filter{Type: domain.OpTypeRotateSigningKey})
+	require.NoError(t, err)
+	require.Len(t, stopped, 2)
+	assert.Equal(t, stopped[1].ID, stopped[0].Flags["abandons"])
+	assert.Equal(t, stopped[0].ID, stopped[1].Flags["abandoned_by"])
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err, "an abandoned rotation was resumed")
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err, "a fresh rotation is refused after the stopped one was abandoned")
+	rotated, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, keyOnDisk(t, h), rotated.Signing.PublicKey)
+	require.Len(t, rotated.Signing.PreviousKeys, 2)
+	assert.Equal(t, inst.Signing.PublicKey, rotated.Signing.PreviousKeys[0].Key)
+}
+
+// A minisign key that moved into place may have signed, so an abandonment
+// keeps it, retired predecessor and all; the ML-DSA key that never moved is
+// current again and no longer retired.
+func TestAbandoningKeepsAKeyThatMoved(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	real := h.Deps.SuiteSigner
+	h.Deps.SuiteSigner = stuckPQActivation{signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)}
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.SuiteSigner = real
+	require.NoError(t, os.Remove(h.Paths.SigningKeyPQFile()+".next"))
+
+	_, err = ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.NotEqual(t, inst.Signing.PublicKey, after.Signing.PublicKey)
+	assert.Equal(t, keyOnDisk(t, h), after.Signing.PublicKey, "the minisign key that moved is not current")
+	assert.Equal(t, inst.Signing.PQKey, after.Signing.PQKey, "the ML-DSA key in place is not current")
+	assert.Equal(t, pqKeyOnDisk(t, h), after.Signing.PQKey)
+	require.Len(t, after.Signing.PreviousKeys, 1, "the ML-DSA key that never stopped signing is still retired")
+	assert.Equal(t, inst.Signing.PublicKey, after.Signing.PreviousKeys[0].Key)
+	assert.Equal(t, domain.RetiredByRotation, after.Signing.PreviousKeys[0].Reason)
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+}
+
+func TestAbandonRefusesWhenNoRotationWaits(t *testing.T) {
+	h := verifyHarness(t)
+	initialized(t, h)
+	_, err := ops.AbandonRotation(context.Background(), h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.Equal(t, domain.CodeUsage, domain.AsError(err).Code)
+}
+
+func TestAbandonRefusesResume(t *testing.T) {
+	h := verifyHarness(t)
+	initialized(t, h)
+	interruptedRotation(t, h)
+	_, err := ops.AbandonRotation(context.Background(), h.Deps, ops.Options{Resume: true})
+	require.Error(t, err)
+	assert.Equal(t, domain.CodeUsage, domain.AsError(err).Code)
+}
+
+// The refusals that send an operator to --resume name --abandon beside it, for
+// the rotation --resume cannot finish.
+func TestAStoppedRotationNamesAbandon(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	interruptedRotation(t, h)
+	require.NoError(t, os.Remove(h.Paths.SigningKeyFile()+".next"))
+
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --abandon")
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --abandon")
+}
+
+// A rotation a killed process left journaled as running would hold back every
+// later operation; abandoning it closes it as failed.
+func TestAbandoningARotationLeftRunningClosesIt(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	interruptedRotation(t, h)
+	recs, err := h.Deps.State.Operations(ctx, ports.Filter{Type: domain.OpTypeRotateSigningKey})
+	require.NoError(t, err)
+	running := recs[0]
+	running.Status = domain.StatusRunning
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, running))
+
+	_, err = ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	closed, err := h.Deps.State.Operations(ctx, ports.Filter{ID: running.ID})
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusFailed, closed[0].Status)
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err, "the abandoned rotation still holds back the next operation")
+}
+
+// failingDiscard is a minisign signer that cannot remove a staged key.
+type failingDiscard struct{ *signer.Signer }
+
+func (failingDiscard) DiscardStagedKey(context.Context) error {
+	return domain.SecretsError(nil, "injected: cannot remove the staged signing key")
+}
+
+// An abandonment that fails is not a rotation to resume: --resume refuses it,
+// and --abandon again finishes it.
+func TestAnAbandonmentThatFailsIsFinishedByAbandoningAgain(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	interruptedRotation(t, h)
+	real := h.Deps.Signer
+	h.Deps.Signer = failingDiscard{signer.New(h.Paths.SigningKeyFile(), "demo")}
+	_, err := ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	h.Deps.Signer = real
+
+	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{Resume: true})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "rotate-signing-key --abandon")
+
+	_, err = ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err, "the abandonment that failed cannot be finished")
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing, after.Signing)
+	assert.NoFileExists(t, h.Paths.SigningKeyFile()+".next")
+}

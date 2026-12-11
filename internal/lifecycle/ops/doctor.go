@@ -785,7 +785,8 @@ func (d *Deps) checkPQSigningIdentity() preflight.Check {
 				case inst.Signing.PQKey != "":
 					return preflight.Fail(
 						"if a rotation stopped before it moved this key, "+
-							"`morzer installation rotate-signing-key --resume` finishes it; otherwise run "+
+							"`morzer installation rotate-signing-key --resume` finishes it, or `--abandon` "+
+							"ends it with the keys in place; otherwise run "+
 							"`morzer installation rotate-signing-key` to retire it and sign with new keys",
 						"installation state records an ML-DSA signing key, and there is none at %s", file)
 				case inst.Signing.HasKey():
@@ -809,7 +810,8 @@ func (d *Deps) checkPQSigningIdentity() preflight.Check {
 			}
 			return preflight.Fail(
 				fmt.Sprintf("if a rotation stopped before it moved this key, "+
-					"`morzer installation rotate-signing-key --resume` finishes it; otherwise this machine "+
+					"`morzer installation rotate-signing-key --resume` finishes it, or `--abandon` "+
+					"ends it with the keys in place; otherwise this machine "+
 					"signs with %s key %s while state says otherwise, and nothing it signs can be attributed "+
 					"until they agree", key.Suite, key.ID()),
 				"the ML-DSA signing key at %s is not the key installation state records", file)

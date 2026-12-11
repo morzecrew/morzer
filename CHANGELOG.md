@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the release's Compose runtime runs. Such a release declares
   `min_manager_version: "0.26.0"` (#697).
 
+- `installation rotate-signing-key --abandon` ends a rotation that cannot
+  finish, as when a key it staged is gone. Each new key that moved into place
+  stays current; for a key that never moved, the old one is current again.
+
 ### Changed
 
 - `installation rotate-signing-key` rotates both keys, retiring them minisign's
