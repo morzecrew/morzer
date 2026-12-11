@@ -1275,9 +1275,13 @@ func (r *Runtime) RemoveImage(ctx context.Context, ref string) error {
 // this cheap enough for `doctor` to run on every invocation. Distinguishing
 // "unreachable" from "unauthorised" matters: the remedies are a network fix
 // and a `docker login` respectively.
+//
+// A pinned reference is probed by its digest alone: given `repo:tag@digest`,
+// the CLI fetches the tag and fails once a rebuild has moved it, while the
+// pinned image still pulls (#711).
 func (r *Runtime) ProbeRegistry(ctx context.Context, imageRef string) error {
 	res, err := r.runner.Run(ctx, exec.Command{
-		Argv:          []string{r.docker, "manifest", "inspect", imageRef},
+		Argv:          []string{r.docker, "manifest", "inspect", domain.DigestRef(imageRef)},
 		Timeout:       30 * time.Second,
 		Redact:        r.redact,
 		CaptureOutput: true,

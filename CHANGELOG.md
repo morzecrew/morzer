@@ -76,6 +76,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   puts back itself: a file the release renders, the release's directory, and
   the rendered secrets. Any other bind mount still warns (#709).
 
+- `doctor`'s `network.registry` no longer warns about a reachable registry
+  when a release pins an image as `tag@digest`: it asks for the digest alone.
+  Docker failed such a probe once the tag moved on, and Podman refused it
+  outright (#711).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
