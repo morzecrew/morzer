@@ -1135,7 +1135,9 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		//
 		// PreviousKeys always, PublicKey only when this run did not
 		// mint -- an operator repairing a machine whose key file was
-		// lost gets the new key recorded, not the stale one.
+		// lost gets the new key recorded, not the stale one. The stale
+		// one is retired as `repair` rather than forgotten, so what it
+		// signed still verifies as a predecessor's.
 		inst.Signing.PreviousKeys = existing.Signing.PreviousKeys
 		if inst.Signing.PublicKey == "" {
 			inst.Signing.PublicKey = existing.Signing.PublicKey
@@ -1143,6 +1145,7 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 		if inst.Signing.PQKey == "" {
 			inst.Signing.PQKey = existing.Signing.PQKey
 		}
+		inst.Signing = inst.Signing.RetireReplaced(existing.Signing, domain.NewTime(d.now()))
 		// A rotation waiting for --resume recorded the keys it staged,
 		// and the keys on disk are the ones it retires: recorded here,
 		// they would sit under the staged keys the resume moves into

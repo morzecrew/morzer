@@ -57,6 +57,21 @@ func (i Installation) SucceedSigning(at Time, reason RetirementReason) Installat
 	return i
 }
 
+// RetireReplaced returns s with each key of prev that s no longer holds as
+// its suite's current key retired as RetiredByRepair, minisign's first, ahead
+// of the predecessors s already records. A key s holds as well, or a suite
+// prev had no key for, retires nothing.
+func (s Signing) RetireReplaced(prev Signing, at Time) Signing {
+	var replaced []RetiredKey
+	for _, pair := range [][2]string{{prev.PublicKey, s.PublicKey}, {prev.PQKey, s.PQKey}} {
+		if strings.TrimSpace(pair[0]) != "" && pair[0] != pair[1] {
+			replaced = append(replaced, RetiredKey{Key: pair[0], RetiredAt: at, Reason: RetiredByRepair})
+		}
+	}
+	s.PreviousKeys = append(replaced, copyRetiredKeys(s.PreviousKeys)...)
+	return s
+}
+
 // copyRetiredKeys detaches the slice so a caller mutating the returned
 // installation cannot reach into the one it was built from.
 //
