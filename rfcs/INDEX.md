@@ -68,7 +68,8 @@ phase shipped, and a reader deciding what to work on needs the other half.
   #632, and its P2, the `crypto` section, in #655, with 0077's P3. The
   reader phases have shipped: 0077's P1 in #625, and 0078's P1 in #626.
   0078's P2, the manager's root, shipped in #648, and its P3's release half,
-  the signers, in #683, #685 and #687. 0077's P2, new keys, shipped in
+  the signers, in #683, #685 and #687, then its readers and authority in
+  #689, #691 and #692. 0077's P2, new keys, shipped in
   P1's release (#651), and its P3, the migration, after it (#654, #655,
   #669, #678 and #680).
 - **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
