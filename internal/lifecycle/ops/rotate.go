@@ -92,9 +92,11 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 
 	opID := d.newOpID()
 	var (
-		old    ports.PublicSigningKey
-		oldPQ  string
-		result engine.Result
+		old         ports.PublicSigningKey
+		oldPQ       string
+		successor   ports.PublicSigningKey
+		successorPQ domain.PublicKey
+		result      engine.Result
 	)
 	runErr := d.withLock(ctx, opID, domain.OpTypeRotateSigningKey, opts, func(ctx context.Context) error {
 		var err error
@@ -148,7 +150,18 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 			Flags:       flags,
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts, inst.ID, prior))
-		return err
+		if err != nil || opts.DryRun {
+			return err
+		}
+		// Read under the lock, so a rotation queued behind this one
+		// cannot pair its key with this one's in the report.
+		successor, _ = d.Signer.PublicKey(ctx)
+		if pqRotator != nil {
+			if keys, kerr := d.SuiteSigner.PublicKeys(ctx); kerr == nil {
+				successorPQ = keys[0]
+			}
+		}
+		return nil
 	})
 	if result.Record.ID == "" {
 		// Refused under the lock before a step ran: nothing to announce
@@ -186,16 +199,12 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 	if runErr != nil {
 		return out, runErr
 	}
-	if key, err := d.Signer.PublicKey(ctx); err == nil {
-		report.Current, report.CurrentID = key.Line, key.KeyID
-	}
+	report.Current, report.CurrentID = successor.Line, successor.KeyID
 	out.Summary = "rotated the signing key: " + old.KeyID + " is retired, " +
 		report.CurrentID + " signs from now on"
-	if pqRotator != nil {
-		if keys, err := d.SuiteSigner.PublicKeys(ctx); err == nil {
-			report.CurrentPQ = keys[0].String()
-			out.Summary += ", with " + string(keys[0].Suite) + " key " + keys[0].ID() + " beside it"
-		}
+	if successorPQ.Suite != "" {
+		report.CurrentPQ = successorPQ.String()
+		out.Summary += ", with " + string(successorPQ.Suite) + " key " + successorPQ.ID() + " beside it"
 	}
 	out.Data = report
 	return out, nil
