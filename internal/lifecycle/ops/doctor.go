@@ -2908,6 +2908,33 @@ func (d *Deps) checkVolumeHelperImage(inst domain.Installation, rel domain.Relea
 	}
 }
 
+// ownBindSource reports whether a bind mount's source is morzer's own: a file
+// rel renders on this platform, or a path under the release store or the
+// rendered secrets. Each is written again by an apply or a restore. Compared
+// where the paths really are, so neither `..` nor a link can make an
+// operator's path pass for one of these.
+func (d *Deps) ownBindSource(rel domain.Release) func(string) bool {
+	var roots []string
+	for _, root := range []string{d.Paths.ReleasesDir(), d.Paths.SecretsRenderDir()} {
+		// A Deps with no paths has nothing of its own to leave out.
+		if filepath.IsAbs(root) {
+			roots = append(roots, resolvedPath(root))
+		}
+	}
+	for _, cfg := range rel.Manifest.ConfigurationOn(d.platform()) {
+		roots = append(roots, resolvedPath(d.configTarget(cfg.Target)))
+	}
+	return func(source string) bool {
+		at := resolvedPath(source)
+		for _, root := range roots {
+			if r, err := filepath.Rel(root, at); err == nil && r != ".." && !strings.HasPrefix(r, "../") {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 // checkVolumeCoverage reports project storage no backup would capture.
 //
 // The question it answers is the one the whole volumes component exists for: is
@@ -2953,24 +2980,39 @@ func (d *Deps) checkVolumeCoverage(inst domain.Installation, rel domain.Release)
 					"the release declares backup.data: none, and the project defines the named volume(s) %s",
 					strings.Join(named, ", "))
 			}
+			// A bind mount of morzer's own is put back by an apply or a
+			// restore, so it is no copy the operator owes; warning about
+			// it on every machine would bury the one that is (#709).
+			own := d.ownBindSource(rel)
+			var binds []string
+			skipped := 0
+			for _, bind := range storage.Binds {
+				if own(bind.Source) {
+					skipped++
+					continue
+				}
+				binds = append(binds, bind.Source)
+			}
+			left := ""
+			if skipped > 0 {
+				left = fmt.Sprintf(" (%d bind mount(s) morzer puts back itself left out)", skipped)
+			}
+
 			// Anonymous volumes and declarations naming a volume the
 			// project does not have are both reported below, so a
 			// project holding only those must not short-circuit here:
 			// a deployment whose data lives entirely on anonymous
 			// volumes would otherwise get a clean bill of health.
-			if len(storage.Volumes) == 0 && len(storage.Binds) == 0 &&
+			if len(storage.Volumes) == 0 && len(binds) == 0 &&
 				len(storage.Anonymous) == 0 && len(rel.Manifest.Backup.Volumes) == 0 {
-				return preflight.OK("the project declares no volumes")
+				return preflight.OK("the project declares no volumes%s", left)
 			}
 
-			var excluded, binds []string
+			var excluded []string
 			for _, vol := range storage.Volumes {
 				if rel.Manifest.Backup.Consistency(vol.Name) == domain.VolumeExclude {
 					excluded = append(excluded, vol.Name)
 				}
-			}
-			for _, bind := range storage.Binds {
-				binds = append(binds, bind.Source)
 			}
 
 			var notes []string
@@ -3019,7 +3061,7 @@ func (d *Deps) checkVolumeCoverage(inst domain.Installation, rel domain.Release)
 
 			captured := len(storage.Volumes) - len(excluded)
 			if len(notes) == 0 {
-				return preflight.OK("%d named volume(s) captured", captured)
+				return preflight.OK("%d named volume(s) captured%s", captured, left)
 			}
 
 			// "0 of 0 named volumes captured" is what a project with
@@ -3030,6 +3072,7 @@ func (d *Deps) checkVolumeCoverage(inst domain.Installation, rel domain.Release)
 			if len(storage.Volumes) == 0 {
 				coverage = "this project declares no named volumes"
 			}
+			coverage += left
 
 			return preflight.Warn(
 				"an excluded volume is the vendor saying its backup hook owns that "+

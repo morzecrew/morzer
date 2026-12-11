@@ -63,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   container it left; `status`, `doctor` and the metrics no longer list that
   container as a service either (#700).
 
+- `doctor`'s backup coverage check no longer warns about bind mounts morzer
+  puts back itself: a file the release renders, the release's directory, and
+  the rendered secrets. Any other bind mount still warns (#709).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
