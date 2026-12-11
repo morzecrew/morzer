@@ -313,7 +313,7 @@ func stepPreflight(d *Deps, inst domain.Installation, rel domain.Release, opts O
 				preflight.Platform(rel.Manifest.Requirements, d.platform()),
 				preflight.OperatingSystem(rel.Manifest.Requirements),
 			}
-			checks = append(checks, preflight.Tools(d.Tools, rel.Manifest.Requirements)...)
+			checks = append(checks, preflight.Tools(d.Tools, rel.Manifest.ToolsFor(inst.RuntimeName()))...)
 			checks = append(checks,
 				preflight.Disk(d.Paths.VarDir, rel.Manifest.Requirements.Disk),
 				preflight.Memory(rel.Manifest.Requirements.Memory),

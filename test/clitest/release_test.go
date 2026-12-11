@@ -636,13 +636,14 @@ func TestVerifyChecksEveryRuntimeTheReleaseDeclares(t *testing.T) {
 	r.Run("release", "verify", r.Bundle).Failed().
 		OutputContains("quadlet: DEMO_IMAGE_AP is interpolated")
 
+	// A secret's service only compose defines is one only compose restarts,
+	// so quadlet's files need not define it (#697).
 	write("demo-app.container", "[Container]\nImage=${DEMO_IMAGE_APP}\n")
 	require.NoError(t, os.Remove(filepath.Join(dir, "demo-db.container")))
 	write("demo-dbb.container", "[Container]\nImage=${DEMO_IMAGE_DB}\n")
 	require.NoError(t, os.WriteFile(manifest, []byte(strings.Replace(string(raw), "runtimes:\n",
 		"runtimes:\n  quadlet:\n    files: [quadlet/demo-app.container, quadlet/demo-dbb.container]\n", 1)), 0o600))
-	r.Run("release", "verify", r.Bundle).Failed().
-		OutputContains(`quadlet: secret "db_password" restarts service "db"`)
+	r.Run("release", "verify", r.Bundle).ExitCode(0)
 }
 
 // TestVerifyAndShowReadTheArchiveAnAuthorShips: the archive `release archive`

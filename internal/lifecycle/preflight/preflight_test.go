@@ -347,11 +347,9 @@ func TestToolReportsWhatIsMissing(t *testing.T) {
 
 func TestToolsAreBuiltInAStableOrder(t *testing.T) {
 	registry := tools.NewRegistry(exec.New())
-	req := domain.Requirements{Tools: map[string]domain.Constraint{
-		"zsh": {}, "docker": {}, "awk": {},
-	}}
+	need := map[string]domain.Constraint{"zsh": {}, "docker": {}, "awk": {}}
 
-	checks := preflight.Tools(registry, req)
+	checks := preflight.Tools(registry, need)
 	if len(checks) != 3 {
 		t.Fatalf("got %d checks for 3 tools", len(checks))
 	}
@@ -366,7 +364,7 @@ func TestToolsAreBuiltInAStableOrder(t *testing.T) {
 }
 
 func TestToolsOnAReleaseThatRequiresNone(t *testing.T) {
-	if got := preflight.Tools(tools.NewRegistry(exec.New()), domain.Requirements{}); len(got) != 0 {
+	if got := preflight.Tools(tools.NewRegistry(exec.New()), nil); len(got) != 0 {
 		t.Errorf("got %d checks for no required tools", len(got))
 	}
 }

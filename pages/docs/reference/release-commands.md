@@ -136,8 +136,9 @@ The runtime files are read too, with no Docker. A
 parameter in the manifest sets is refused, because on every machine it falls
 back to whatever default the file carries and the manifest's digest pin decides
 nothing. `<PRODUCT>` is `metadata.name` in capitals. So is a secret whose
-`services` names a service no Compose file defines, profiles' files and every
-platform's included.
+`services` names a service no runtime file defines, every runtime's files,
+profiles' files and every platform's included: a release with several
+runtimes may name one that only some of them define.
 An `include` is followed as Compose follows it, relative to the file that
 includes it. One that leaves the bundle, such as a remote one, or whose path
 Compose would interpolate first, is not read, so the services are not checked

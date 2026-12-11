@@ -305,7 +305,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		expectsOffMachine = rel.Manifest.ExpectsOffMachine(inst.RuntimeName())
 		checks = append(checks, preflight.Architecture(rel.Manifest.Requirements),
 			preflight.Platform(rel.Manifest.Requirements, d.platform()))
-		checks = append(checks, preflight.Tools(d.Tools, rel.Manifest.Requirements)...)
+		checks = append(checks, preflight.Tools(d.Tools, rel.Manifest.ToolsFor(inst.RuntimeName()))...)
 		checks = append(checks,
 			preflight.CPUs(rel.Manifest.Requirements.CPUs),
 			preflight.RequiredParameters(rel.Manifest.Parameters, inst.Parameters),
