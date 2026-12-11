@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `init` mints an ML-DSA-65 signing key beside the machine's minisign key, at
   `/etc/<product>/signing/identity.mldsa65.key`, and records its public half
-  as `signing.pq_key`. Nothing signs with it yet.
+  as `signing.pq_key`.
 
 - `doctor`'s `secrets.signing-identity-pq` checks the ML-DSA key against
   installation state. It names `installation rotate-signing-key` to a machine
@@ -24,7 +24,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the release's Compose runtime runs. Such a release declares
   `min_manager_version: "0.26.0"` (#697).
 
+- A machine that holds an ML-DSA key signs each attestation with it beside
+  minisign, as `op_<id>.json.sigs`, written after the statement and before its
+  `.minisig`. `attest push` sends it, and both retention bounds remove it
+  before its statement. `attest verify` checks it.
+
+- `support bundle` writes the archive's `.sigs` beside its `.minisig` on such
+  a machine, and `--json` names it in `signature_set_path`. `support inspect`
+  checks it.
+
+- For an authority whose document states fleet schema 9, such a machine
+  writes its row in schema 9, with `signing_keys`, and a `.sigs` beside the
+  row and beside its facts. An authority that states less, or nothing, gets
+  schema 8 and no `.sigs`. `fleet ls` and `state facts` check them.
+
+- `schemas/morzer-attestation-v5.json` ships beside the earlier schemas.
+
 ### Changed
+
+- Attestations are predicate v5, which adds `installation.signing_keys`, the
+  machine's key of each suite. `previous_keys` names retired keys of every
+  suite, where v4 named minisign's alone.
 
 - `installation rotate-signing-key` rotates both keys, retiring them minisign's
   first, and gives a machine without an ML-DSA key its first. A failure moving
