@@ -97,6 +97,11 @@ type Deps struct {
 	// migration (RFC 0028 decision 9).
 	Signer ports.Signer
 
+	// SuiteSigner is this machine's ML-DSA-65 key, beside Signer's minisign
+	// key (RFC 0078 P3). Nil in a build or a test that signs with minisign
+	// alone, which mints and rotates the minisign key as before.
+	SuiteSigner ports.SuiteSigner
+
 	// Checker verifies a detached signature against a public key. Separate
 	// from Signer because verification needs no private key: `attest
 	// verify` must work on a machine that cannot produce new statements.

@@ -18,6 +18,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/render/gotemplate"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	signminisign "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
 	"github.com/morzecrew/morzer/internal/adapters/source/local"
 	"github.com/morzecrew/morzer/internal/adapters/target"
 	"github.com/morzecrew/morzer/internal/adapters/target/localdir"
@@ -95,6 +96,7 @@ func newMachine(t *testing.T, root string) *machine {
 		Runtime:        runtime,
 		Secrets:        secrets,
 		Signer:         signer,
+		SuiteSigner:    signmldsa.New(paths.SigningKeyPQFile(), domain.SuiteMLDSA65),
 		Health:         health,
 		Renderer:       gotemplate.New(),
 		Source:         local.New(),

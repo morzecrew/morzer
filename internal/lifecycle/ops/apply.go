@@ -1826,6 +1826,18 @@ func describeRelease(r domain.ReleaseRecord) string {
 // (running, manual-intervention), and an interrupted operation is exactly the
 // one the operator was told `--resume` would continue.
 func (d *Deps) findResumable(ctx context.Context, opType domain.OperationType) (*domain.OperationRecord, error) {
+	rec, err := d.latestResumable(ctx, opType)
+	if err != nil || rec != nil {
+		return rec, err
+	}
+	return nil, domain.Usage("no interrupted %s operation to resume", opType).
+		WithHint("run the command without --resume")
+}
+
+// latestResumable is findResumable without the refusal: nil when nothing
+// waits for --resume. A journal that cannot be read is an error, never the
+// absence of a record.
+func (d *Deps) latestResumable(ctx context.Context, opType domain.OperationType) (*domain.OperationRecord, error) {
 	all, err := d.State.Operations(ctx, ports.Filter{})
 	if err != nil {
 		return nil, err
@@ -1840,8 +1852,7 @@ func (d *Deps) findResumable(ctx context.Context, opType domain.OperationType) (
 		}
 		break
 	}
-	return nil, domain.Usage("no interrupted %s operation to resume", opType).
-		WithHint("run the command without --resume")
+	return nil, nil
 }
 
 // replacedFlag prefixes the journal flag that records a kept copy, keyed by

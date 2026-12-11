@@ -127,8 +127,29 @@ type State struct {
 	// flags are journal flags a step learned while it ran. See SetFlag.
 	flags map[string]string
 
+	// journalErr is the first journal write of this run that failed. See
+	// JournalErr.
+	journalErr error
+
 	bus    *events.Bus
 	stepID string
+}
+
+// JournalErr is the first journal write of this run that failed, nil while
+// every one has landed. The engine takes such a failure as a warning; a step
+// whose recovery rests on the journal can refuse to go on without it.
+func (s *State) JournalErr() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.journalErr
+}
+
+func (s *State) journalFailed(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.journalErr == nil {
+		s.journalErr = err
+	}
 }
 
 // PassPointOfNoReturn records that the running step has done something the
@@ -313,4 +334,8 @@ const (
 	// mints it to the step that records it in installation state, so the
 	// two cannot disagree about what this machine's key is.
 	KeySigningKey = "signing-public-key"
+
+	// KeyPQSigningKey is KeySigningKey for the machine's ML-DSA-65 key,
+	// typed (RFC 0078 P3).
+	KeyPQSigningKey = "signing-pq-public-key"
 )

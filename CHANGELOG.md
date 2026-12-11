@@ -9,11 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `init` mints an ML-DSA-65 signing key beside the machine's minisign key, at
+  `/etc/<product>/signing/identity.mldsa65.key`, and records its public half
+  as `signing.pq_key`. Nothing signs with it yet.
+
+- `doctor`'s `secrets.signing-identity-pq` checks the ML-DSA key against
+  installation state. It names `installation rotate-signing-key` to a machine
+  made before this release, which has none: `init --repair` records a key it
+  finds and mints none.
+
 - A runtime can name the tools its installations need with
   `runtimes.<name>.requirements.tools`, beside the release's
   `requirements.tools`, so a launchd installation is not refused a Docker that
   only the release's Compose runtime runs. Such a release declares
   `min_manager_version: "0.26.0"` (#697).
+
+### Changed
+
+- `installation rotate-signing-key` rotates both keys, retiring them minisign's
+  first, and gives a machine without an ML-DSA key its first. A failure moving
+  the ML-DSA key stops with both new keys recorded, for `--resume` to finish;
+  a fresh rotation is refused until it has.
+
+- A rotation 0.25 stopped is finished by `installation rotate-signing-key
+  --resume` as 0.25 planned it, rotating minisign's key alone.
+
+- `installation import` mints both keys and retires both of the lost
+  machine's.
+
+- Installation state moves to schema 31 to record `signing.pq_key`, so a 0.25
+  manager refuses a machine this release has run on.
 
 ### Fixed
 

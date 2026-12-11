@@ -100,6 +100,22 @@ type SuiteSigner interface {
 	PublicKeys(ctx context.Context) ([]domain.PublicKey, error)
 }
 
+// SuiteKeyRotator mints and replaces a SuiteSigner's key (RFC 0078 decisions
+// 18 and 45). Optional and type-asserted on the machine's SuiteSigner, as
+// SigningKeyRotator is on its Signer: SuiteSigner never mints, so when a key
+// is made stays the caller's.
+type SuiteKeyRotator interface {
+	// Mint writes a new key where there is none, and refuses to replace
+	// one.
+	Mint(ctx context.Context) (domain.PublicKey, error)
+
+	// StageKey, ActivateStagedKey and DiscardStagedKey are
+	// SigningKeyRotator's, for this signer's key.
+	StageKey(ctx context.Context) (domain.PublicKey, error)
+	ActivateStagedKey(ctx context.Context) error
+	DiscardStagedKey(ctx context.Context) error
+}
+
 // PublicSigningKey is the public half of a machine's signing key.
 type PublicSigningKey struct {
 	// Line is the key as minisign's -P flag accepts it, and as it is

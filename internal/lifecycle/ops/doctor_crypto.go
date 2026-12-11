@@ -201,7 +201,7 @@ func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult
 			return preflight.OK("%s", columns("compatible (compiled in)", keyList(keys), "unknown"))
 		}),
 		cryptoCheck("machine", "what protects what this machine signs", func(context.Context) events.CheckResult {
-			return preflight.OK("%s", columns(unconfigured, keyList(nonEmpty(inst.Signing.PublicKey)), "unknown"))
+			return preflight.OK("%s", columns(unconfigured, keyList(nonEmpty(inst.Signing.PublicKey, inst.Signing.PQKey)), "unknown"))
 		}),
 		cryptoCheck("authority", "what protects the documents this machine follows", func(context.Context) events.CheckResult {
 			return preflight.OK("%s", columns(unconfigured, keyList(inst.Sync.Authority), authorityVerified(inst.Sync)))
@@ -346,11 +346,14 @@ func keyList(keys []string) string {
 	return fmt.Sprintf("%d %s: %s", len(keys), plural(len(keys), "key"), strings.Join(named, ", "))
 }
 
-func nonEmpty(key string) []string {
-	if key == "" {
-		return nil
+func nonEmpty(keys ...string) []string {
+	var out []string
+	for _, key := range keys {
+		if key != "" {
+			out = append(out, key)
+		}
 	}
-	return []string{key}
+	return out
 }
 
 func plural(n int, noun string) string {

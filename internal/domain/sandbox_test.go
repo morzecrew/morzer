@@ -169,6 +169,7 @@ func sandboxClassification() map[string]sandboxVerdict {
 		// machine does not claim to sign with a key it does not hold.
 		"Signing":              keep("retired by SucceedSigning on import, not dropped"),
 		"Signing.PublicKey":    keep("cleared by SucceedSigning; the new machine mints its own"),
+		"Signing.PQKey":        keep("retired with PublicKey by SucceedSigning; the new machine mints its own"),
 		"Signing.PreviousKeys": keep("the chain of what this installation used to sign with"),
 
 		"AttestationSalt": keep("preserved deliberately (RFC 0025 decision 10): re-minting " +

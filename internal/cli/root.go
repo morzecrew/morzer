@@ -33,6 +33,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	signminisign "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
 	"github.com/morzecrew/morzer/internal/adapters/source"
 	"github.com/morzecrew/morzer/internal/adapters/source/https"
 	"github.com/morzecrew/morzer/internal/adapters/source/local"
@@ -1200,6 +1201,7 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		// a vendor's signature over a release, and this one signs
 		// statements about this installation. RFC 0028 §2.
 		Signer:         signminisign.New(paths.SigningKeyFile(), paths.Product),
+		SuiteSigner:    signmldsa.New(paths.SigningKeyPQFile(), domain.SuiteMLDSA65),
 		Checker:        mldsa.NewChecker(signminisign.NewChecker()),
 		Hints:          dnshint.New(),
 		Renderer:       gotemplate.New(),

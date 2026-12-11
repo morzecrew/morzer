@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 // Signing succession across a rebuild.
 //
 // An export carries the installation identity and the *encrypted* secret state,
@@ -31,8 +33,17 @@ package domain
 // Idempotent in the way that matters: an export from a machine that never
 // signed has no key to carry, and this records nothing rather than an empty
 // predecessor entry that a verifier would have to skip.
+//
+// The ML-DSA key retires with the minisign key, the minisign one first, each
+// keeping its suite (RFC 0078 decision 18).
 func (i Installation) SucceedSigning(at Time, reason RetirementReason) Installation {
-	if !i.Signing.HasKey() {
+	previous := make([]RetiredKey, 0, len(i.Signing.PreviousKeys)+2)
+	for _, key := range []string{i.Signing.PublicKey, i.Signing.PQKey} {
+		if strings.TrimSpace(key) != "" {
+			previous = append(previous, RetiredKey{Key: key, RetiredAt: at, Reason: reason})
+		}
+	}
+	if len(previous) == 0 {
 		// Nothing to succeed. Note that PreviousKeys is still carried
 		// through untouched by the copy below -- a machine rebuilt
 		// twice, whose middle incarnation never signed, keeps the
@@ -40,13 +51,6 @@ func (i Installation) SucceedSigning(at Time, reason RetirementReason) Installat
 		i.Signing.PreviousKeys = copyRetiredKeys(i.Signing.PreviousKeys)
 		return i
 	}
-
-	previous := make([]RetiredKey, 0, len(i.Signing.PreviousKeys)+1)
-	previous = append(previous, RetiredKey{
-		Key:       i.Signing.PublicKey,
-		RetiredAt: at,
-		Reason:    reason,
-	})
 	previous = append(previous, i.Signing.PreviousKeys...)
 
 	i.Signing = Signing{PreviousKeys: previous}
@@ -64,4 +68,18 @@ func copyRetiredKeys(in []RetiredKey) []RetiredKey {
 		return nil
 	}
 	return append([]RetiredKey(nil), in...)
+}
+
+// minisignRetiredKeys is the predecessors a v4 statement names: minisign's
+// alone, since v4's `previous_keys[].key` is a minisign line and the typed
+// keys are v5's (RFC 0078 decision 49). A fresh slice, as copyRetiredKeys
+// gives.
+func minisignRetiredKeys(in []RetiredKey) []RetiredKey {
+	var out []RetiredKey
+	for _, key := range in {
+		if KeySuite(key.Key) == SuiteMinisign {
+			out = append(out, key)
+		}
+	}
+	return out
 }

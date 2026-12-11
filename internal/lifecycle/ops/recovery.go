@@ -832,7 +832,7 @@ func importSteps(
 		// first signature minted a key that state never heard of,
 		// which `doctor` then reported (RFC 0028 §5.3: a rebuilt
 		// machine is a new signer).
-		stepCreateSigningKey(d),
+		stepCreateSigningKey(d, false),
 		stepWriteImportedInstallation(d, export),
 		stepRestoreSecretState(d, export),
 	}
@@ -920,6 +920,19 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 			if key := engine.MustGet[string](st, engine.KeySigningKey); key != "" {
 				inst.Signing.PublicKey = key
 			}
+			// Through this manager's migrations before the ML-DSA key
+			// is set: at an older export's own schema, a manager that
+			// predates the key would read the record and drop the key on
+			// its next write. So no write, an interrupted one included,
+			// holds the key at a schema older than the key's.
+			if err := d.State.SaveInstallation(ctx, inst); err != nil {
+				return err
+			}
+			inst, err := d.State.LoadInstallation(ctx)
+			if err != nil {
+				return err
+			}
+			inst.Signing.PQKey = engine.MustGet[string](st, engine.KeyPQSigningKey)
 			// The ID and CreatedAt come across untouched. Everything
 			// that keys on them -- backups above all -- keeps
 			// working, which is the reason to import rather than

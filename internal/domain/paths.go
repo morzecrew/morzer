@@ -148,6 +148,12 @@ func (p Paths) AgeIdentityFile() string  { return filepath.Join(p.EtcDir, "age",
 func (p Paths) SigningDir() string     { return filepath.Join(p.EtcDir, "signing") }
 func (p Paths) SigningKeyFile() string { return filepath.Join(p.SigningDir(), "identity.key") }
 
+// SigningKeyPQFile is the machine's ML-DSA-65 key, beside the minisign one
+// (RFC 0078 decision 50).
+func (p Paths) SigningKeyPQFile() string {
+	return filepath.Join(p.SigningDir(), "identity.mldsa65.key")
+}
+
 // AttestationsDir holds the signed statements this machine has emitted,
 // newest last. Under VarDir rather than EtcDir: they are records the manager
 // produces, not configuration an operator edits.

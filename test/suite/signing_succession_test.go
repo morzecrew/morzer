@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // Succession across a real rebuild, through the real export and import.
@@ -40,6 +42,8 @@ func TestARebuiltMachineRecordsItsPredecessorAndNotItsKey(t *testing.T) {
 	require.NoError(t, err)
 	originalKey := inst.Signing.PublicKey
 	require.NotEmpty(t, originalKey, "init did not record a signing key")
+	originalPQ := inst.Signing.PQKey
+	require.NotEmpty(t, originalPQ, "init did not record an ML-DSA signing key")
 	require.NotEmpty(t, inst.AttestationSalt, "init did not mint an attestation salt")
 
 	exportPath := filepath.Join(t.TempDir(), "demo.export.yaml")
@@ -67,6 +71,12 @@ func TestARebuiltMachineRecordsItsPredecessorAndNotItsKey(t *testing.T) {
 		assert.NotContains(t, string(raw), line,
 			"the export carries the private signing key")
 	}
+	seed, err := os.ReadFile(origin.Paths.SigningKeyPQFile())
+	require.NoError(t, err)
+	require.NotEmpty(t, strings.TrimSpace(string(seed)))
+	// Not NotContains, whose failure message would print the seed.
+	assert.False(t, strings.Contains(string(raw), strings.TrimSpace(string(seed))),
+		"the export carries the private ML-DSA signing key")
 
 	require.NoError(t, os.RemoveAll(origin.Root))
 
@@ -83,21 +93,88 @@ func TestARebuiltMachineRecordsItsPredecessorAndNotItsKey(t *testing.T) {
 	got, err := rebuilt.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
 
-	require.Len(t, got.Signing.PreviousKeys, 1,
-		"the rebuilt machine did not record the predecessor it replaced")
+	require.Len(t, got.Signing.PreviousKeys, 2,
+		"the rebuilt machine did not record both keys of the predecessor it replaced")
 	assert.Equal(t, originalKey, got.Signing.PreviousKeys[0].Key)
-	assert.Equal(t, domain.RetiredByRebuild, got.Signing.PreviousKeys[0].Reason)
-	assert.False(t, got.Signing.PreviousKeys[0].RetiredAt.IsZero(),
-		"a predecessor with no retirement time tells an operator nothing about their own timeline")
+	assert.Equal(t, originalPQ, got.Signing.PreviousKeys[1].Key)
+	for _, prev := range got.Signing.PreviousKeys {
+		assert.Equal(t, domain.RetiredByRebuild, prev.Reason)
+		assert.False(t, prev.RetiredAt.IsZero(),
+			"a predecessor with no retirement time tells an operator nothing about their own timeline")
+	}
 
 	assert.NotEqual(t, originalKey, got.Signing.PublicKey,
 		"the rebuilt machine claims a key whose private half died with the old one")
+	assert.NotEmpty(t, got.Signing.PQKey, "the rebuilt machine minted no ML-DSA key")
+	assert.NotEqual(t, originalPQ, got.Signing.PQKey,
+		"the rebuilt machine claims an ML-DSA key whose private half died with the old one")
 
 	// The salt is carried, not re-minted. A fresh one breaks the
 	// configuration-digest chain on exactly the machine whose history most
 	// needs to line up.
 	assert.Equal(t, inst.AttestationSalt, got.AttestationSalt,
 		"the rebuild re-minted the attestation salt and broke its own chain")
+}
+
+// schemaSpy fails a test whose installation write records an ML-DSA key at a
+// schema that predates it.
+type schemaSpy struct {
+	ports.StateStore
+	t *testing.T
+}
+
+func (s schemaSpy) SaveInstallation(ctx context.Context, i domain.Installation) error {
+	if i.Signing.PQKey != "" && i.SchemaVersion != 0 && i.SchemaVersion < domain.InstallationSchemaVersion {
+		s.t.Errorf("wrote signing.pq_key at schema %d", i.SchemaVersion)
+	}
+	return s.StateStore.SaveInstallation(ctx, i)
+}
+
+// An export from before schema 31 gains the ML-DSA key on import, and is
+// written at the current schema with it: written at its own, a manager that
+// predates the key would read the record and drop the key on its next write.
+func TestAnOlderExportIsImportedAtTheCurrentSchema(t *testing.T) {
+	ctx := context.Background()
+
+	requireSOPS(t)
+	recoveryPath, recoveryPub := generateRecoveryKey(t)
+	origin := initOriginMachine(t, ctx, recoveryPub)
+	exportPath := filepath.Join(t.TempDir(), "demo.export.yaml")
+	_, err := ops.Export(ctx, origin.Deps, ops.ExportOptions{Path: exportPath})
+	require.NoError(t, err)
+	require.NoError(t, os.RemoveAll(origin.Root))
+
+	export, err := ops.LoadExport(exportPath)
+	require.NoError(t, err)
+	// As 0.25 wrote it: schema 30, and no ML-DSA key.
+	export.Installation.SchemaVersion = 30
+	export.Installation.Signing.PQKey = ""
+
+	rebuilt := newMachine(t, t.TempDir())
+	// Every write, not only the last: an import stopped between two of
+	// them leaves the earlier one on disk.
+	rebuilt.Deps.State = schemaSpy{StateStore: rebuilt.Deps.State, t: t}
+	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+		SourcePath:   exportPath,
+		Export:       export,
+		IdentityFile: recoveryPath,
+	})
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(rebuilt.Paths.InstallationState())
+	require.NoError(t, err)
+	var env struct {
+		SchemaVersion int `json:"schema_version"`
+		Installation  struct {
+			SchemaVersion int            `json:"schema_version"`
+			Signing       domain.Signing `json:"signing"`
+		} `json:"installation"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &env))
+	require.NotEmpty(t, env.Installation.Signing.PQKey)
+	assert.Equal(t, domain.InstallationSchemaVersion, env.SchemaVersion,
+		"the imported record holds an ML-DSA key at a schema that predates it")
+	assert.Equal(t, domain.InstallationSchemaVersion, env.Installation.SchemaVersion)
 }
 
 // A rebuilt machine is finished when the import is, not when somebody runs `init
@@ -140,7 +217,7 @@ func TestARebuiltMachineNeedsNoRepairAfterItsImport(t *testing.T) {
 
 	report, err := ops.Doctor(ctx, rebuilt.Deps)
 	require.NoError(t, err)
-	for _, id := range []string{"secrets.signing-identity", "system.units"} {
+	for _, id := range []string{"secrets.signing-identity", "secrets.signing-identity-pq", "system.units"} {
 		check := findCheck(t, report, id)
 		assert.Equal(t, "ok", check.Status,
 			"%s after an import: %s (remedy: %s)", id, check.Message, check.Remedy)

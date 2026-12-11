@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"encoding/base64"
 	"testing"
 	"time"
 
@@ -193,4 +194,92 @@ func TestAnUnknownRetirementReasonIsRefused(t *testing.T) {
 	err := inst.Validate()
 	require.Error(t, err)
 	assert.Contains(t, domain.AsError(err).Message, "signing.previous_keys[0].reason")
+}
+
+// testPQKey is an ML-DSA-65 public key line of the right size.
+func testPQKey(fill byte) string {
+	raw := make([]byte, domain.MLDSA65PublicKeySize)
+	raw[0] = fill
+	return "mldsa65:" + base64.StdEncoding.EncodeToString(raw)
+}
+
+// The ML-DSA key retires with the minisign key, after it and at the same time,
+// and neither stays current (RFC 0078 decision 18).
+func TestSuccessionRetiresBothKeysMinisignFirst(t *testing.T) {
+	pq := testPQKey(1)
+	before := domain.Installation{Signing: domain.Signing{
+		PublicKey:    "RWQcurrent",
+		PQKey:        pq,
+		PreviousKeys: []domain.RetiredKey{{Key: "RWQolder", Reason: domain.RetiredByRebuild}},
+	}}
+
+	after := before.SucceedSigning(at("2026-12-11T09:00:00Z"), domain.RetiredByRotation)
+
+	require.Len(t, after.Signing.PreviousKeys, 3)
+	assert.Equal(t, "RWQcurrent", after.Signing.PreviousKeys[0].Key)
+	assert.Equal(t, pq, after.Signing.PreviousKeys[1].Key)
+	assert.Equal(t, "RWQolder", after.Signing.PreviousKeys[2].Key)
+	for _, prev := range after.Signing.PreviousKeys[:2] {
+		assert.Equal(t, domain.RetiredByRotation, prev.Reason)
+		assert.Equal(t, at("2026-12-11T09:00:00Z"), prev.RetiredAt)
+	}
+	assert.Empty(t, after.Signing.PublicKey)
+	assert.Empty(t, after.Signing.PQKey, "the successor claims the predecessor's ML-DSA key")
+}
+
+// A set is judged against the current ML-DSA key as well as the retired ones.
+func TestTheSigningRecordsSetKeysIncludeTheCurrentMLDSAKey(t *testing.T) {
+	keys, err := domain.Signing{
+		PublicKey:    "RWQcurrent",
+		PQKey:        testPQKey(1),
+		PreviousKeys: []domain.RetiredKey{{Key: testPQKey(2)}},
+	}.SetKeys()
+	require.NoError(t, err)
+	require.Len(t, keys, 2)
+	assert.Equal(t, testPQKey(1), keys[0].String())
+	assert.Equal(t, testPQKey(2), keys[1].String())
+}
+
+// pq_key holds the machine's ML-DSA key and nothing else.
+func TestTheRecordedMLDSAKeyMustBeOne(t *testing.T) {
+	inst := func(pq string) domain.Installation {
+		return domain.Installation{
+			SchemaVersion: domain.InstallationSchemaVersion,
+			ID:            "inst-1",
+			Product:       "demo",
+			Signing:       domain.Signing{PQKey: pq},
+		}
+	}
+	require.NoError(t, inst(testPQKey(1)).Validate())
+	for name, pq := range map[string]string{
+		"a minisign key": "RWQcurrent",
+		"too short":      "mldsa65:AAAA",
+		// Parsed alike, and compared as written: doctor and the
+		// rotation would take it for another key than the one on disk.
+		"space around it": " " + testPQKey(1) + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := inst(pq).Validate()
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Message, "signing.pq_key")
+		})
+	}
+}
+
+// A v4 statement's previous_keys are minisign lines; a retired ML-DSA key
+// waits for v5's typed list (RFC 0078 decision 49).
+func TestAV4StatementNamesOnlyMinisignPredecessors(t *testing.T) {
+	stmt := domain.Attest(domain.OperationRecord{ID: "op_1", Type: domain.OpTypeApply}, domain.AttestationInputs{
+		Installation: domain.Installation{Signing: domain.Signing{
+			PublicKey: "RWQcurrent",
+			PQKey:     testPQKey(1),
+			PreviousKeys: []domain.RetiredKey{
+				{Key: "RWQold", Reason: domain.RetiredByRotation},
+				{Key: testPQKey(2), Reason: domain.RetiredByRotation},
+			},
+		}},
+	})
+	require.Len(t, stmt.Predicate.Installation.PreviousKeys, 1)
+	assert.Equal(t, "RWQold", stmt.Predicate.Installation.PreviousKeys[0].Key)
+	assert.Equal(t, "RWQcurrent", stmt.Predicate.Installation.SigningKey)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/release"
@@ -44,6 +45,7 @@ func verifyHarnessFor(t *testing.T, product string) *harness {
 func verifying(h *harness) *harness {
 	h.t.Helper()
 	h.Deps.Signer = signer.New(h.Paths.SigningKeyFile(), h.Paths.Product)
+	h.Deps.SuiteSigner = signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)
 	h.Deps.Checker = signer.NewChecker()
 
 	// What the services run, as the real adapter would report after an
