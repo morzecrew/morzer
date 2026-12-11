@@ -143,7 +143,7 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 		}
 	}
 
-	e.journal(ctx, rec)
+	e.journal(ctx, st, rec)
 	e.bus.Publish(events.OperationStarted(op.ID, op.Type, op.Description,
 		stepDescriptions(op.Steps), false))
 
@@ -199,7 +199,7 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 			maps.Copy(merged, flags)
 			rec.Flags = merged
 		}
-		e.journal(ctx, rec)
+		e.journal(ctx, st, rec)
 
 		if stepErr == nil {
 			if status == domain.StepSucceeded || status == domain.StepSkipped {
@@ -208,7 +208,7 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 			if noReturnIdx < 0 && st.pointOfNoReturn() != "" {
 				noReturnIdx = i
 				rec.Steps[i].Message = st.pointOfNoReturn()
-				e.journal(ctx, rec)
+				e.journal(ctx, st, rec)
 			}
 			continue
 		}
@@ -228,7 +228,7 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 	if failure == nil {
 		rec.Status = domain.StatusSucceeded
 		rec.FinishedAt = domain.NewTime(time.Now())
-		e.journal(ctx, rec)
+		e.journal(ctx, st, rec)
 		e.bus.Publish(events.OperationFinished(op.ID, op.Type, rec.Status, rec.Duration(), nil))
 		return Result{Record: rec, State: st}, nil
 	}
@@ -253,7 +253,7 @@ func (e *Engine) runStep(ctx context.Context, step Step, st *State, idx, total i
 	rec.Steps[idx].Status = domain.StepRunning
 	// Journal the transition *before* the work, so a crash inside Execute
 	// leaves a record saying which step was in flight.
-	e.journal(ctx, *rec)
+	e.journal(ctx, st, *rec)
 	e.bus.Publish(events.StepStarted(st.OpID, step.ID, step.Description, idx, total))
 
 	finish := func(status domain.StepStatus, err error) (domain.StepStatus, error) {
@@ -476,7 +476,7 @@ func (e *Engine) handleFailure(
 	}
 
 	rec.FinishedAt = domain.NewTime(time.Now())
-	e.journal(ctx, *rec)
+	e.journal(ctx, st, *rec)
 	e.bus.Publish(events.OperationFinished(op.ID, op.Type, rec.Status, rec.Duration(), rec.Error))
 
 	log.Error("operation failed", "status", string(rec.Status), "error", rec.Error.Error())
@@ -692,11 +692,12 @@ func finished(s domain.StepStatus) bool {
 // The alternative -- failing an operation because its journal could not be
 // written -- would mean a full disk turns a working deployment into a broken
 // one. The failure is logged and surfaced as a warning instead.
-func (e *Engine) journal(ctx context.Context, rec domain.OperationRecord) {
+func (e *Engine) journal(ctx context.Context, st *State, rec domain.OperationRecord) {
 	if e.state == nil {
 		return
 	}
 	if err := e.state.AppendOperation(ctx, rec); err != nil {
+		st.journalFailed(err)
 		logging.FromContext(ctx).Error("cannot write journal record", "error", err)
 		e.bus.Publish(events.Message(events.LevelWarn,
 			"could not write the operation journal: %v", domain.AsError(err).Message))

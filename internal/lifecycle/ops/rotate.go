@@ -364,7 +364,7 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 				return inst.Signing.PublicKey != "" && inst.Signing.PublicKey != old.Line, nil
 			},
 			Execute: func(ctx context.Context, st *engine.State) error {
-				if err := d.journalHolds(ctx, st); err != nil {
+				if err := journalHolds(st); err != nil {
 					return err
 				}
 				key, err := rotator.StageKey(ctx)
@@ -523,21 +523,17 @@ func activated(onDisk, recorded, kind string) error {
 		"the %s signing key in place is not the one this rotation recorded: the staged key it records is gone", kind)
 }
 
-// journalHolds refuses a fresh rotation the journal does not hold: one whose
-// move failed could not be found by --resume, and the engine takes a journal
-// write that fails as a warning. A resume was found there.
-func (d *Deps) journalHolds(ctx context.Context, st *engine.State) error {
+// journalHolds refuses a fresh rotation the journal has not taken whole: one
+// whose move failed could not be found by --resume, and the engine takes a
+// journal write that fails, or does not reach the disk, as a warning. A resume
+// was found there.
+func journalHolds(st *engine.State) error {
 	if st.Resumed {
 		return nil
 	}
-	recs, err := d.State.Operations(ctx, ports.Filter{ID: st.OpID})
-	if err != nil {
-		return err
-	}
-	if len(recs) == 0 {
-		return domain.InstallationError(nil,
-			"the operation journal at %s did not take this rotation, which --resume could then not finish",
-			d.Paths.JournalFile())
+	if err := st.JournalErr(); err != nil {
+		return domain.InstallationError(err,
+			"the operation journal did not take this rotation, which --resume could then not finish")
 	}
 	return nil
 }

@@ -690,3 +690,32 @@ func TestARotationTheJournalCannotHoldChangesNothing(t *testing.T) {
 	assert.NoFileExists(t, h.Paths.SigningKeyFile()+".next")
 	assert.NoFileExists(t, h.Paths.SigningKeyPQFile()+".next")
 }
+
+// unsyncedJournal is a state store whose journal takes each record and then
+// fails to flush it, as a write that may not survive a power cut.
+type unsyncedJournal struct{ ports.StateStore }
+
+func (s unsyncedJournal) AppendOperation(ctx context.Context, rec domain.OperationRecord) error {
+	if err := s.StateStore.AppendOperation(ctx, rec); err != nil {
+		return err
+	}
+	return domain.InstallationError(nil, "injected: cannot flush the journal")
+}
+
+// A record the journal took but could not flush is not one --resume can count
+// on, so the rotation changes no key either.
+func TestARotationTheJournalCannotFlushChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	inst := initialized(t, h)
+	h.Deps.State = unsyncedJournal{h.Deps.State}
+	h.Deps.Engine = engine.New(h.Deps.State, h.Deps.Bus)
+
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, inst.Signing, after.Signing)
+	assert.Equal(t, inst.Signing.PublicKey, keyOnDisk(t, h))
+	assert.NoFileExists(t, h.Paths.SigningKeyFile()+".next")
+}
