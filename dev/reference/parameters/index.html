@@ -3328,7 +3328,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>sync.authority</code></td>
-<td>The minisign public key a document must be signed with, the bare line or after <code>minisign-ed25519:</code>; a post-quantum key is refused, since this holds one key. Changing it is journalled, and clears the serials this machine applied and refused, so a new authority starts a watermark of its own.</td>
+<td>The public keys a document must be signed with, comma-separated, one per suite: the authority's minisign key, the bare line or after <code>minisign-ed25519:</code>, and its <code>mldsa65:</code> key once it <a href="../desired-state/#state-key-generate">signs with one</a>. A post-quantum key alone, or two of one suite, is refused. With an ML-DSA key pinned, a document must carry a signature by it too. Changing it is journalled. A new minisign key clears the serials this machine applied and refused, so a new authority starts a watermark of its own; adding or removing the ML-DSA key keeps them.</td>
 </tr>
 <tr>
 <td><code>sync.recipient</code></td>

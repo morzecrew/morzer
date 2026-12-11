@@ -1334,6 +1334,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#pinning-the-authoritys-post-quantum-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Pinning the authority's post-quantum key
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2718,6 +2729,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#pinning-the-authoritys-post-quantum-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Pinning the authority's post-quantum key
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2816,9 +2838,11 @@ managed. Nothing listens on the machine, and nothing outside it acts on it.</p>
 <h2 id="1-make-an-authority-key">1. Make an authority key<a class="headerlink" href="#1-make-an-authority-key" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>state<span class="w"> </span>key<span class="w"> </span>generate<span class="w"> </span>./authority.key
 </code></pre></div>
-<p>It prints the public key the machines pin. Keep <code>authority.key</code> off the
-machines: a key a managed machine holds lets that machine manage the rest. A key
-from <code>minisign -G -W</code> works too; one with a password does not.</p>
+<p>It writes <code>authority.key</code>, a minisign key, and <code>authority.key.mldsa65</code>, a
+post-quantum ML-DSA-65 key, and prints the minisign public key. A notice on
+stderr prints the ML-DSA public key. <code>state publish</code> signs with both. Keep both
+files off the machines: a key a managed machine holds lets that machine manage
+the rest. A key from <code>minisign -G -W</code> works too; one with a password does not.</p>
 <h2 id="2-point-the-machine-at-it">2. Point the machine at it<a class="headerlink" href="#2-point-the-machine-at-it" title="Permanent link">&para;</a></h2>
 <p>On the machine, store the target's <a href="../../reference/backup-targets/#the-credential-document">credential document</a>
 as a secret, then name the target, the credential and the key:</p>
@@ -2866,8 +2890,10 @@ credential can reach and what each tick costs are in
 <p>It refuses an installation the roster does not list, and a row that does not
 verify against the roster's key. It stamps the serial, the time in milliseconds,
 and an expiry seven days out (<code>--valid-for</code> changes it), encrypts the document
-to the recipient the row carries, and signs it. It writes the ciphertext first
-and the signature last, and removes all but the newest three documents.
+to the recipient the row carries, and signs it. With <code>authority.key.mldsa65</code>
+beside the key, it signs with both: it writes the ciphertext first, then the
+ML-DSA signature set (<code>.sigs</code>), and the minisign signature last, and removes all
+but the newest three documents.
 <code>--dry-run</code> does everything except the writes.</p>
 <h2 id="4-watch-it-apply">4. Watch it apply<a class="headerlink" href="#4-watch-it-apply" title="Permanent link">&para;</a></h2>
 <p>The next tick applies it, or run one on the machine now:</p>
@@ -3026,6 +3052,15 @@ authority's next document sets it back.</p>
 <p>The change is journalled and clears the serials the machine applied and
 refused, so the new key's documents are not held back by the old key's. A
 document can never change <code>sync.*</code>.</p>
+<h2 id="pinning-the-authoritys-post-quantum-key">Pinning the authority's post-quantum key<a class="headerlink" href="#pinning-the-authoritys-post-quantum-key" title="Permanent link">&para;</a></h2>
+<p>On 0.25 or later, pin the ML-DSA key beside the minisign one, comma-separated:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>sync.authority<span class="o">=</span>RWQ...,mldsa65:...
+</code></pre></div>
+<p>From then on, a document without a valid ML-DSA signature by that key is refused
+as <code>bad-signature</code>, before it is decrypted. The minisign key is the same, so the
+serials applied and refused stand. An authority made before 0.25 gets its ML-DSA
+key from <code>morzer state key generate</code> on the same path: it makes the missing key
+and keeps the minisign key it finds.</p>
 
 
 
