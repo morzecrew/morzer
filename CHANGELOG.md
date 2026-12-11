@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `schemas/morzer-attestation-v5.json` ships beside the earlier schemas.
 
+- `installation rotate-signing-key --abandon` ends a rotation that cannot
+  finish, as when a key it staged is gone. Each new key that moved into place
+  stays current; for a key that never moved, the old one is current again.
+
 ### Changed
 
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
@@ -91,6 +95,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `doctor`'s backup coverage check no longer warns about bind mounts morzer
   puts back itself: a file the release renders, the release's directory, and
   the rendered secrets. Any other bind mount still warns (#709).
+
+- `doctor`'s `network.registry` no longer warns about a reachable registry
+  when a release pins an image as `tag@digest`: it asks for the digest alone.
+  Docker failed such a probe once the tag moved on, and Podman refused it
+  outright (#711).
+
+- A backup that captures volumes pulls the volume helper image first when it
+  is missing, as an update does before its backup, so a helper that
+  `docker image prune -a` removed no longer fails every scheduled backup
+  until something runs `apply` (#712).
 
 ## [0.25.0] - 2026-12-11
 

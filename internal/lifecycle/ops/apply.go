@@ -978,14 +978,21 @@ func stepPullImages(d *Deps, inst domain.Installation, rel domain.Release, opts 
 	}
 }
 
+// helperPullTimeout bounds the helper's pull: a few megabytes, so a machine
+// that cannot fetch them in this long has no registry to fetch them from.
+var helperPullTimeout = 2 * time.Minute
+
 // pullVolumeHelper fetches the image backups read volumes through, while this
-// step has just shown the machine can reach a registry (#142).
+// step has just shown the machine can reach a registry (#142), and before a
+// backup, the pre-update one included, captures volumes (#712).
 //
-// Nothing else pulls it, and a capture refuses rather than pulls on purpose: a
-// pull in the middle of a backup at 3am on a flaky link is the failure that
-// refusal exists to avoid. So a networked machine's first backup, the
-// pre-update one included, refused unless somebody had acted on doctor's
-// warning beforehand.
+// A capture itself refuses rather than pulls: a `docker run` pulling in the
+// middle of a backup at 3am on a flaky link fails with a registry error
+// instead of a sentence naming the fix. So the pull happens here, before it,
+// bounded by helperPullTimeout, and a capture that still finds no helper
+// refuses as before. Without it a networked machine's first backup refused,
+// and so did every scheduled one after `docker image prune -a` removed the
+// unused helper, until something ran apply.
 //
 // Best effort. The release's images are what this step is for, and a mirror
 // that does not carry the helper is something doctor reports; failing a
@@ -1011,6 +1018,8 @@ func (d *Deps) pullVolumeHelper(ctx context.Context, st *engine.State, cfg ports
 			return
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, helperPullTimeout)
+	defer cancel()
 	if err := d.Runtime.Pull(ctx, cfg, []string{ref}); err != nil {
 		st.Warn("cannot pull the volume helper image %s, so a backup cannot capture volumes "+
 			"until it is here: %s", domain.ShortImageRef(ref), domain.AsError(err).Message)

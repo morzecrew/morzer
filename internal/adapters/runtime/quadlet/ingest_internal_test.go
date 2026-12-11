@@ -124,6 +124,16 @@ func TestARegistryProbeSaysWhatWentWrong(t *testing.T) {
 	assert.Empty(t, commandsWith(runner, " pull "), "the probe pulled")
 }
 
+// Podman refuses a reference with both a tag and a digest ("Docker
+// references with both a tag and digest are currently not supported",
+// Podman 6.2.0), so a release pinning `repo:tag@digest` is probed by the
+// digest alone (#711).
+func TestARegistryProbeAsksForThePinnedDigestAlone(t *testing.T) {
+	runner := fakes.NewScripted()
+	require.NoError(t, New(runner).ProbeRegistry(context.Background(), "registry.example/demo/app:1.2.0@"+appDigest))
+	assert.Equal(t, []string{"podman manifest inspect " + appRef}, commandsWith(runner, "manifest"))
+}
+
 // A digest pinned to one image's manifest, rather than to an index, is
 // served by the registry and then refused by `podman manifest inspect`,
 // which reads only lists. The registry answered, which is all the probe asks.

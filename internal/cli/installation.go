@@ -100,7 +100,8 @@ func newInstallationCommand(app *App) *cobra.Command {
 }
 
 func newInstallationRotateSigningKeyCommand(app *App) *cobra.Command {
-	return &cobra.Command{
+	var abandon bool
+	cmd := &cobra.Command{
 		Use:   "rotate-signing-key",
 		Short: "Replace the key this machine signs its own statements with",
 		Long: "Mints a new signing key and retires the current one into\n" +
@@ -111,16 +112,25 @@ func newInstallationRotateSigningKeyCommand(app *App) *cobra.Command {
 			"looks old: whoever holds it can back-date a statement. The retirement time\n" +
 			"is history for you, not a check any verifier makes.\n\n" +
 			"An operation like any other: journaled, attested with the new key, and\n" +
-			"planned by --dry-run. --resume finishes one that was interrupted.",
+			"planned by --dry-run. --resume finishes one that was interrupted;\n" +
+			"--abandon ends one that cannot finish, as when a staged key is gone,\n" +
+			"keeping each new key that moved into place.",
 		Example: "  morzer installation rotate-signing-key --dry-run\n" +
-			"  morzer installation rotate-signing-key",
+			"  morzer installation rotate-signing-key\n" +
+			"  morzer installation rotate-signing-key --abandon",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
+				if abandon {
+					return ops.AbandonRotation(ctx, app.Deps, app.operationOptions())
+				}
 				return ops.RotateSigningKey(ctx, app.Deps, app.operationOptions())
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&abandon, "abandon", false,
+		"end a stopped rotation with the keys in place, rather than finish it")
+	return cmd
 }
 
 func newInstallationRemoveCommand(app *App) *cobra.Command {

@@ -191,6 +191,17 @@ func RepositoryOf(ref string) string {
 	return repo
 }
 
+// DigestRef is ref by its digest alone, `repo@sha256:…`, when it pins one, and
+// ref unchanged otherwise. A registry probe asks for this: Docker's `manifest
+// inspect` fetches `repo:tag@digest` by its tag and fails once the tag has moved
+// on, and Podman's refuses a reference with both (#711).
+func DigestRef(ref string) string {
+	if at := strings.LastIndex(ref, "@"); at > 0 {
+		return RepositoryOf(ref) + ref[at:]
+	}
+	return ref
+}
+
 // RuntimeRef is the reference the runtime is handed for this image.
 //
 // The alias for a bundled image, Ref for every other -- and the distinction
