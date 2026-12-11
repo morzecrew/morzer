@@ -138,6 +138,50 @@ func TestAnAttestationCredentialPrunesItsPrefixAlone(t *testing.T) {
 	assert.Equal(t, string(events.CheckOK), check.Status, "%s: %s", check.Message, check.Remedy)
 }
 
+// #701: a credential that may write its prefix and not delete there is
+// refused by the batched delete, and the warning names the line that would let
+// it, as a refusal and not as a target that could not be reached.
+func TestAnAttestationCredentialRefusedADeleteIsToldWhatToGrant(t *testing.T) {
+	root, container := startS3Container(t)
+	const bucket = "attestations-refused"
+	createBucket(t, root, bucket)
+
+	h := retentionHarness(t)
+	ctx := context.Background()
+	registry, err := target.NewRegistry(localdir.New(), s3.New())
+	require.NoError(t, err)
+	h.Deps.Targets, h.Deps.Objects = registry, registry
+
+	inst := signingInstallation(t, h)
+	backups, err := domain.BackupPrefix(inst.Product, inst.ID)
+	require.NoError(t, err)
+	own, err := domain.AttestationPrefix(inst.Product, inst.ID)
+	require.NoError(t, err)
+	policy := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[`+
+		`{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::%[1]s",`+
+		`"Condition":{"StringLike":{"s3:prefix":["%[2]s","%[2]s/*","%[3]s"]}}},`+
+		`{"Effect":"Allow","Action":["s3:PutObject"],"Resource":"arn:aws:s3:::%[1]s/%[3]s/*"}]}`,
+		bucket, backups, own)
+	scoped := userWithPolicy(t, container, root, "writer", policy)
+
+	h.Secrets.Seed(map[string]string{"att_s3": credentialDocument(scoped)})
+	inst.Backup.Targets = []domain.BackupTargetConfig{
+		{URL: "s3://" + bucket + "/", Credentials: "att_s3", PrefixOnly: true},
+	}
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+
+	applyOnce(t, h)
+	applyOnce(t, h)
+	setBound(t, h, 1)
+	warned := messages(h, events.LevelWarn)
+	applyOnce(t, h)
+
+	about := containing(*warned, "retention.attestations_remote")
+	require.Len(t, about, 1, "the refused delete was not warned about exactly once: %q", *warned)
+	assert.Contains(t, about[0], "AccessDenied")
+	assert.Contains(t, about[0], "let its credential delete under "+own)
+}
+
 // No listing is capped (decision 13), and S3 returns at most 1,000 keys a
 // page: a prefix holding more comes back whole.
 func TestAnS3ListingPastOnePageIsWhole(t *testing.T) {

@@ -424,7 +424,10 @@ directly below `attestations/`. It keeps the newest one that succeeded as well,
 and everything newer than the oldest it keeps. After each operation files and
 pushes its statement, the rest are removed from every target the machine could
 list, oldest first, each signature before its statement; the operation says how
-many it removed from each target it removed any from. `config unset retention.attestations_remote` removes
+many it removed from each target it removed any from. An `s3://` target is
+asked to remove up to 1,000 keys a request; a `file://` or `ssh://` target, one
+key at a time. The removal runs after the operation has released the
+attestations lock, so other operations do not wait for it. `config unset retention.attestations_remote` removes
 nothing from any target again. There is no default, and the release cannot set
 one.
 
@@ -460,7 +463,10 @@ credential delete under the installation's prefix, as in the
 unset the bound. On a target not marked prefix-only the flat statements are the
 oldest and go first, so the credential needs delete directly below
 `attestations/` there too, or the target marked prefix-only once its
-old-layout backups have aged out.
+old-layout backups have aged out. A delete that fails without being refused,
+because the target could not be reached, timed out or throttled the requests,
+stops the prune the same way, and the warning says the next operation starts
+again from the oldest rather than naming a policy.
 
 The first operation after the bound is set or lowered removes everything past
 it in one run, which on a long history takes a while; later operations remove
