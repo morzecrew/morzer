@@ -198,9 +198,10 @@ prune:
 		return
 	}
 	// Only a refusal is the policy's: a store that could not be reached,
-	// timed out or throttled would refuse nothing the next time.
+	// timed out or throttled would refuse nothing the next time. A key is set
+	// only when the store failed, not the local lock.
 	next := "the next operation starts again from the oldest"
-	if errors.Is(failed, fs.ErrPermission) {
+	if key != "" && errors.Is(failed, fs.ErrPermission) {
 		next = deleteHint(t.ref, prefix, key)
 	}
 	// The store's words are bounded: one may quote the key it refused,

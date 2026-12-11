@@ -432,16 +432,17 @@ func TestEachRemoteDeleteRequestTakesTheLockAlone(t *testing.T) {
 	assert.Zero(t, *lock.held, "the prune kept the lock")
 }
 
-// refusedAfterListing refuses the attestations lock once a target has been
-// listed, as when another operation holds it past the wait.
+// refusedAfterListing refuses the attestations lock with err once a target
+// has been listed, as when another operation holds it past the wait.
 type refusedAfterListing struct {
 	ports.Locker
 	listed *bool
+	err    error
 }
 
 func (l refusedAfterListing) Acquire(ctx context.Context, name string, opts ports.LockOptions) (func() error, error) {
 	if name == "attestations" && *l.listed {
-		return nil, errors.New("gave up waiting for the attestations lock")
+		return nil, l.err
 	}
 	return l.Locker.Acquire(ctx, name, opts)
 }
@@ -459,23 +460,33 @@ func (t listedTarget) ObjectKeys(ctx context.Context, ref ports.TargetRef, prefi
 // TestARemotePruneThatCannotRetakeTheLockStops. A delete request the lock
 // cannot be taken for is not sent: the prune stops for the run with one
 // warning, and the next operation starts again from the oldest (decision 12).
+// A lock file it may not open is not the target's refusal: the warning does
+// not send the operator to the target's credential.
 func TestARemotePruneThatCannotRetakeTheLockStops(t *testing.T) {
-	h := retentionHarness(t)
-	_, fake, _ := onFakeTarget(t, h, false)
-	for range 3 {
-		applyOnce(t, h)
-	}
-	listed := new(bool)
-	h.Deps.Locker = refusedAfterListing{Locker: h.Deps.Locker, listed: listed}
-	h.Deps.Objects = listedTarget{BackupTarget: fake, listed: listed}
-	setBound(t, h, 1)
-	warned := messages(h, events.LevelWarn)
-	applyOnce(t, h)
+	for _, refusal := range []error{
+		errors.New("gave up waiting for the attestations lock"),
+		&fs.PathError{Op: "open", Path: "attestations.lock", Err: fs.ErrPermission},
+	} {
+		t.Run(refusal.Error(), func(t *testing.T) {
+			h := retentionHarness(t)
+			_, fake, _ := onFakeTarget(t, h, false)
+			for range 3 {
+				applyOnce(t, h)
+			}
+			listed := new(bool)
+			h.Deps.Locker = refusedAfterListing{Locker: h.Deps.Locker, listed: listed, err: refusal}
+			h.Deps.Objects = listedTarget{BackupTarget: fake, listed: listed}
+			setBound(t, h, 1)
+			warned := messages(h, events.LevelWarn)
+			applyOnce(t, h)
 
-	assert.Empty(t, fake.Deletes(), "a key was removed without the lock")
-	about := containing(*warned, "cannot remove attestations past retention.attestations_remote")
-	require.Len(t, about, 1, "%q", *warned)
-	assert.Contains(t, about[0], "the next operation starts again from the oldest")
+			assert.Empty(t, fake.Deletes(), "a key was removed without the lock")
+			about := containing(*warned, "cannot remove attestations past retention.attestations_remote")
+			require.Len(t, about, 1, "%q", *warned)
+			assert.Contains(t, about[0], "the next operation starts again from the oldest")
+			assert.NotContains(t, about[0], "credential")
+		})
+	}
 }
 
 // refiledMidPrune stands in for a resumed operation that files its statement
