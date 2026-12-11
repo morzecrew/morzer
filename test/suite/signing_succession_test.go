@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +73,8 @@ func TestARebuiltMachineRecordsItsPredecessorAndNotItsKey(t *testing.T) {
 	seed, err := os.ReadFile(origin.Paths.SigningKeyPQFile())
 	require.NoError(t, err)
 	require.NotEmpty(t, strings.TrimSpace(string(seed)))
-	assert.NotContains(t, string(raw), strings.TrimSpace(string(seed)),
+	// Not NotContains, whose failure message would print the seed.
+	assert.False(t, strings.Contains(string(raw), strings.TrimSpace(string(seed))),
 		"the export carries the private ML-DSA signing key")
 
 	require.NoError(t, os.RemoveAll(origin.Root))
@@ -111,6 +113,50 @@ func TestARebuiltMachineRecordsItsPredecessorAndNotItsKey(t *testing.T) {
 	// needs to line up.
 	assert.Equal(t, inst.AttestationSalt, got.AttestationSalt,
 		"the rebuild re-minted the attestation salt and broke its own chain")
+}
+
+// An export from before schema 31 gains the ML-DSA key on import, and is
+// written at the current schema with it: written at its own, a manager that
+// predates the key would read the record and drop the key on its next write.
+func TestAnOlderExportIsImportedAtTheCurrentSchema(t *testing.T) {
+	ctx := context.Background()
+
+	requireSOPS(t)
+	recoveryPath, recoveryPub := generateRecoveryKey(t)
+	origin := initOriginMachine(t, ctx, recoveryPub)
+	exportPath := filepath.Join(t.TempDir(), "demo.export.yaml")
+	_, err := ops.Export(ctx, origin.Deps, ops.ExportOptions{Path: exportPath})
+	require.NoError(t, err)
+	require.NoError(t, os.RemoveAll(origin.Root))
+
+	export, err := ops.LoadExport(exportPath)
+	require.NoError(t, err)
+	// As 0.25 wrote it: schema 30, and no ML-DSA key.
+	export.Installation.SchemaVersion = 30
+	export.Installation.Signing.PQKey = ""
+
+	rebuilt := newMachine(t, t.TempDir())
+	_, err = ops.Import(ctx, rebuilt.Deps, ops.ImportOptions{
+		SourcePath:   exportPath,
+		Export:       export,
+		IdentityFile: recoveryPath,
+	})
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(rebuilt.Paths.InstallationState())
+	require.NoError(t, err)
+	var env struct {
+		SchemaVersion int `json:"schema_version"`
+		Installation  struct {
+			SchemaVersion int            `json:"schema_version"`
+			Signing       domain.Signing `json:"signing"`
+		} `json:"installation"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &env))
+	require.NotEmpty(t, env.Installation.Signing.PQKey)
+	assert.Equal(t, domain.InstallationSchemaVersion, env.SchemaVersion,
+		"the imported record holds an ML-DSA key at a schema that predates it")
+	assert.Equal(t, domain.InstallationSchemaVersion, env.Installation.SchemaVersion)
 }
 
 // A rebuilt machine is finished when the import is, not when somebody runs `init
