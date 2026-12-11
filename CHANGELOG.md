@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
   machine's key of each suite. `previous_keys` names retired keys of every
   suite, where v4 named minisign's alone.
-
+  
 - `init --repair` keeps a signing key it replaces, of either suite, under
   `signing.previous_keys` with `reason: repair`: a minisign key whose file was
   lost, or a recorded key that the key file no longer holds. What it signed still
@@ -87,6 +87,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next `apply` or `update` fail its start check and roll back over the
   container it left; `status`, `doctor` and the metrics no longer list that
   container as a service either (#700).
+
+- `doctor`'s backup coverage check no longer warns about bind mounts morzer
+  puts back itself: a file the release renders, the release's directory, and
+  the rendered secrets. Any other bind mount still warns (#709).
 
 ## [0.25.0] - 2026-12-11
 
