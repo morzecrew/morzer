@@ -382,7 +382,17 @@ func rotationSteps(d *Deps, rotator ports.SigningKeyRotator, pqRotator ports.Sui
 				return nil
 			},
 			Compensate: func(ctx context.Context, st *engine.State) error {
-				err := rotator.DiscardStagedKey(ctx)
+				// Kept while the record names them, as it does when the
+				// record step could not put the old one back: discarded,
+				// they would leave it naming keys nobody holds.
+				inst, err := d.State.LoadInstallation(ctx)
+				if err != nil {
+					return err
+				}
+				if staged := engine.MustGet[string](st, engine.KeySigningKey); staged != "" && inst.Signing.PublicKey == staged {
+					return domain.SecretsError(nil, "the staged signing keys are kept, as installation state names them")
+				}
+				err = rotator.DiscardStagedKey(ctx)
 				if pqRotator != nil {
 					err = errors.Join(err, pqRotator.DiscardStagedKey(ctx))
 				}

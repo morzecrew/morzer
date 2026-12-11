@@ -630,3 +630,35 @@ func TestAMinisignOnlyRotationKeepsTheMLDSAKey(t *testing.T) {
 	require.True(t, ok)
 	assert.Empty(t, report.RetiredPQ, "the report names an ML-DSA key nothing retired")
 }
+
+// failingRestore is a state store whose second installation write fails: the
+// rotation records its keys, and putting the old record back is refused.
+type failingRestore struct {
+	ports.StateStore
+	saves *int
+}
+
+func (s failingRestore) SaveInstallation(ctx context.Context, inst domain.Installation) error {
+	if *s.saves++; *s.saves == 2 {
+		return domain.InstallationError(nil, "injected: cannot write installation state")
+	}
+	return s.StateStore.SaveInstallation(ctx, inst)
+}
+
+// A rotation whose old record cannot be put back keeps the keys staged that
+// the record still names, rather than leave it naming keys nobody holds.
+func TestARotationThatCannotPutTheRecordBackKeepsItsKeys(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	h.Deps.Signer = stuckActivation{signer.New(h.Paths.SigningKeyFile(), "demo")}
+	h.Deps.State = failingRestore{StateStore: h.Deps.State, saves: new(int)}
+
+	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	require.Error(t, err)
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NotEqual(t, keyOnDisk(t, h), after.Signing.PublicKey, "the record was put back")
+	assert.FileExists(t, h.Paths.SigningKeyFile()+".next", "a staged key the record names was discarded")
+	assert.FileExists(t, h.Paths.SigningKeyPQFile()+".next", "a staged key the record names was discarded")
+}
