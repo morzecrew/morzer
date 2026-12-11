@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,21 @@ type BackupOptions struct {
 	// that runs inside a stopped service would fail every night of a long
 	// window. An operator's `morzer backup` runs whatever the hooks can do.
 	Unattended bool
+}
+
+// declaresAVolume reports whether the project names a volume for a backup to
+// read through the helper. One that names none sends no offline machine to a
+// registry. A runtime that cannot say is taken to declare one.
+//
+// shortcut: a volume the release's backup policy excludes still counts, so its
+// backup pulls a helper it will not use; ask the capture plan if that matters.
+func (d *Deps) declaresAVolume(ctx context.Context, cfg ports.RuntimeConfig) bool {
+	inspector, ok := d.Runtime.(ports.VolumeInspector)
+	if !ok {
+		return true
+	}
+	storage, err := inspector.Volumes(ctx, cfg)
+	return err != nil || len(storage.Volumes) > 0
 }
 
 // Backup coordinates a backup of the database, files, configuration, the
@@ -530,6 +546,16 @@ func stepCreateBackup(d *Deps, inst domain.Installation, rel domain.Release, opt
 		OnFailure:   engine.Compensate,
 		Timeout:     2 * time.Hour,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			// A helper `docker image prune -a` removed is fetched first, as
+			// an update's backup fetches it: a scheduled backup otherwise
+			// refused night after night until something ran apply (#712).
+			// A pull that fails leaves the capture to refuse as before,
+			// naming the command that fixes it.
+			if len(opts.Components) == 0 || slices.Contains(opts.Components, ports.ComponentVolumes) {
+				if cfg, err := d.runtimeConfig(rel, inst, nil); err == nil && d.declaresAVolume(ctx, cfg) {
+					d.pullVolumeHelper(ctx, st, cfg)
+				}
+			}
 			ref, err := d.Backup.Create(ctx, ports.Scope{
 				Components: opts.Components,
 				Reason:     opts.Reason,
