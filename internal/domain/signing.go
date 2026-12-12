@@ -84,17 +84,3 @@ func copyRetiredKeys(in []RetiredKey) []RetiredKey {
 	}
 	return append([]RetiredKey(nil), in...)
 }
-
-// minisignRetiredKeys is the predecessors a v4 statement names: minisign's
-// alone, since v4's `previous_keys[].key` is a minisign line and the typed
-// keys are v5's (RFC 0078 decision 49). A fresh slice, as copyRetiredKeys
-// gives.
-func minisignRetiredKeys(in []RetiredKey) []RetiredKey {
-	var out []RetiredKey
-	for _, key := range in {
-		if KeySuite(key.Key) == SuiteMinisign {
-			out = append(out, key)
-		}
-	}
-	return out
-}

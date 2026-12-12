@@ -45,19 +45,27 @@ const (
 	// 8 added `backup.attestations` (RFC 0082 decision 15), which needs
 	// it for nothing, and an `age_recipient` a hybrid key fills, bounded at
 	// MaxAgeRecipient rather than cut to MaxAttestedText (RFC 0077 P1).
+	// 9 added `signing_keys`, the machine's key of each suite (RFC 0078
+	// decision 48), written only for an authority that states 9
+	// (FleetSetsSchema).
 	//
 	// From 7 on, each bump also adds its fields to fleetSchemaFields,
 	// saying which need it, so a machine writes the schema before it for
 	// an authority that reads no newer (#551).
-	FleetSchemaVersion = 8
+	FleetSchemaVersion = 9
 
 	// FleetReadSchema is the newest fleet row schema this manager reads,
 	// and states in the documents it publishes (#551). It runs a release
 	// ahead of FleetSchemaVersion when a schema's writer waits for its
-	// reader to ship first (RFC 0076 decision 2): 9 adds `signing_keys`,
-	// which a machine fills once it signs with a post-quantum key too
-	// (RFC 0078 §5.4), a release after this one reads it.
+	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25.
 	FleetReadSchema = 9
+
+	// FleetSetsSchema is the schema an authority's applied document must
+	// state before a machine writes a row of it, or a set beside its row or
+	// its facts (RFC 0078 decision 47): an authority that states less, or
+	// nothing, may run a manager that lists a set as a broken row. Short of
+	// it, a row is written in the schema before.
+	FleetSetsSchema = 9
 
 	// FleetPrefix is the key namespace rows live under on a target.
 	//
@@ -538,6 +546,7 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		// and this row checks its shape -- FleetKey validates the product
 		// and the id, and Validate only checks fields are non-empty.
 		SigningKey:   boundedText(in.Installation.Signing.PublicKey),
+		SigningKeys:  boundedSigningKeys([]string{in.Installation.Signing.PublicKey, in.Installation.Signing.PQKey}),
 		AgeRecipient: boundedTextN(in.AgeRecipient, MaxAgeRecipient),
 		Sync:         fleetSync(in.Installation),
 		FactsDigest:  boundedText(in.FactsDigest),
@@ -581,8 +590,13 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 		}
 	}
 	// In the schema the authority reads, when nothing here needs a newer
-	// one (#551).
-	row, _ = row.InSchema(in.Installation.Sync.AuthorityFleetSchema())
+	// one (#551), and never FleetSetsSchema or later for an authority that
+	// does not state it.
+	stated := in.Installation.Sync.AuthorityFleetSchema()
+	if stated < FleetSetsSchema {
+		row, _ = row.InSchema(FleetSetsSchema - 1)
+	}
+	row, _ = row.InSchema(stated)
 	return row
 }
 
@@ -654,6 +668,15 @@ var fleetSchemaFields = map[int][]fleetSchemaField{
 			}
 			r.AgeRecipient = ""
 			return true
+		}},
+	},
+	9: {
+		// Display only: signing_key still carries the minisign line a
+		// schema 8 reader shows.
+		{name: "signing_keys", clear: func(r *FleetRow) bool {
+			had := len(r.SigningKeys) > 0
+			r.SigningKeys = nil
+			return had
 		}},
 	},
 }

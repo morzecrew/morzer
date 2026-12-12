@@ -132,7 +132,7 @@ func TestTheFleetRowSaysWhichProxyCarriedTheFetch(t *testing.T) {
 	_, err = ops.FleetPublish(ctx, r.h.Deps, ops.FleetPublishOptions{})
 	require.NoError(t, err)
 	row, body := publishedRow(t, r.offsite, installation(t, r.h))
-	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, unstatedFleetSchema, row.Schema)
 	require.NotNil(t, row.Sync)
 	require.NotNil(t, row.Sync.LastFetch)
 	assert.Equal(t, 1, row.Sync.LastFetch.Proxy)

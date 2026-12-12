@@ -47,7 +47,7 @@ func TestAHybridMachineKeyIsPublishedAndListedWhole(t *testing.T) {
 	require.NoError(t, err)
 
 	row, _ := publishedRow(t, offsite, inst)
-	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, 8, row.Schema)
 	assert.Equal(t, pq, row.AgeRecipient, "the row carries %d of the key's %d characters",
 		len(row.AgeRecipient), len(pq))
 
@@ -148,12 +148,13 @@ func TestARowsHybridRecipientIsReadWholeAndEncryptedTo(t *testing.T) {
 	assert.Equal(t, "debug", installation(t, a.h).Parameters["log_level"])
 }
 
-// A reader at the schema before refuses that row by its version, and never
-// reads a key out of it (#551's rule, which the hybrid key relies on).
+// A reader at the schema before 8, which a hybrid key needs, refuses that row
+// by its version, and never reads a key out of it (#551's rule, which the
+// hybrid key relies on).
 func TestAReaderAtThePreviousSchemaRefusesTheRowWhole(t *testing.T) {
 	a := newAuthorityRig(t)
 	pq := hybridMachine(t, a)
-	a.h.Deps.FleetSchema = domain.FleetSchemaVersion - 1
+	a.h.Deps.FleetSchema = 7
 
 	status := a.fleetRowStatus(t)
 	assert.Contains(t, status.Problem, "written by a newer manager")
