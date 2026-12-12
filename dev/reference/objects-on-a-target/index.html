@@ -2902,8 +2902,8 @@ product.</p>
 <td>nothing</td>
 </tr>
 <tr>
-<td><code>attest push</code>; <code>doctor</code>'s <code>backup.attestations-pushed</code> and <code>backup.attestations-retained</code>; the prunes <code>retention.attestations</code> and <code>retention.attestations_remote</code> ask for, once there is something to remove</td>
-<td><code>attestations/</code>, or <code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code> on a prefix-only target</td>
+<td><code>attest push</code>; <code>doctor</code>'s <code>backup.attestations-pushed</code> and <code>backup.attestations-retained</code>; the prunes <code>retention.attestations</code> and <code>retention.attestations_remote</code> ask for, when one could be due</td>
+<td><code>attestations/</code>, or <code>attestations/&lt;product&gt;/&lt;installation-id&gt;</code> on a prefix-only target, and for the prune on a target where its reading that day found none of this installation's statements directly below <code>attestations/</code></td>
 <td>nothing</td>
 <td><code>attest push</code>: the statements the target lacks and should hold, under the installation's prefix</td>
 <td>the prune <code>retention.attestations_remote</code> asks for: this installation's statements past it, in both layouts, each signature first</td>

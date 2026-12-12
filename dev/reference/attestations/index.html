@@ -3180,9 +3180,14 @@ pushes its statement, the rest are removed from every target the machine could
 list, oldest first, each signature before its statement; the operation says how
 many it removed from each target it removed any from. An <code>s3://</code> target is
 asked to remove up to 1,000 keys a request; a <code>file://</code> or <code>ssh://</code> target, one
-key at a time. Each request takes the attestations lock on its own, so
-another operation waits for one request at most, and a statement filed again
-meanwhile, as a resumed operation does, keeps both its keys. <code>config unset retention.attestations_remote</code> removes
+key at a time. Each request takes the attestations lock on its own, and a
+statement filed again meanwhile, as a resumed operation does, keeps both its
+keys. An operation pushes its statement while it holds the same lock, so
+another operation waits for one request, or one statement's push to every
+target, at most. One that waited 30 seconds
+for it in vain writes its statement anyway, waits once more and pushes it
+then, or leaves it on this machine for <code>morzer attest push</code>, with a warning
+that says so. <code>config unset retention.attestations_remote</code> removes
 nothing from any target again. There is no default, and the release cannot set
 one.</p>
 <p>The two bounds are independent. A statement older than everything a target
@@ -3220,11 +3225,24 @@ old-layout backups have aged out. A delete that fails without being refused,
 because the target could not be reached, timed out or throttled the requests,
 stops the prune the same way, and the warning says the next operation starts
 again from the oldest rather than naming a policy.</p>
-<p>The first operation after the bound is set or lowered removes everything past
-it in one run, which on a long history takes a while; later operations remove
-a statement or two each. <code>doctor</code>'s <code>backup.attestations-retained</code> says how
-many statements each target holds, how many the next prune would remove, and,
-on a target not marked prefix-only, how many are still flat:</p>
+<p>The first operation after the bound is set or changed removes everything past
+it in one run, which on a long history takes a while. After that the prune
+reads a target only once a tenth of the bound's statements (at least one) have
+been filed since it last did, or a day later, and removes them together; the
+operations between read nothing on the target, and, with
+<code>retention.attestations</code> unset, no statement here. An operation with
+statements to remove from this machine still reads every target, and prunes
+each one it reads. So a target may hold up
+to that tenth past the bound. On a target not marked prefix-only, a reading
+that finds none of this installation's statements flat reads only its prefix
+for the rest of the day; the first reading after that reads both layouts
+again. <code>/var/lib/&lt;product&gt;/manager/attestation-listings.json</code> records when each
+target was last read; deleting it is safe, and the next operation reads every
+target in full.</p>
+<p><code>doctor</code>'s <code>backup.attestations-retained</code> says how many statements each target
+holds, how many are past the bound, and, on a target not marked prefix-only,
+how many are still flat. It warns once a target holds that tenth or more past
+the bound, which a prune that runs does not leave:</p>
 <div class="highlight"><pre><span></span><code><span class="go">! backup targets keep only the attestations retention.attestations_remote allows</span>
 <span class="go">  612 attestation(s) on s3://acme-fleet, 112 past retention.attestations_remote=500; retention.attestations_remote keeps 500</span>
 <span class="go">  the next operation removes them; if it cannot, let its credential delete under attestations/demo/inst_01M72B61SSWFT54B6KTJC26YD0, or unset retention.attestations_remote</span>
