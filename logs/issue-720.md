@@ -179,3 +179,72 @@ evidence: internal/lifecycle/ops/attest_verify.go:103 — `attest verify` reads 
 action: decided
 proposal: ASSUMED — "A facts run's statement that leaves the ring is not archived; the run's journal record is."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T14:26:38Z
+attempt: 1
+claim: the entry at 14:18:39 on what a target is owed was wrong in two places, found reading the remote prune before writing the ring's. Flat keys: only a manager before RFC 0082 pushed them, so no statement this ring records was ever pushed flat, and a credential that may not delete flat keys would refuse every request. Pace: the ring is on by default, and a facts run every five minutes would send three delete requests a run, a commit each on a git target, and a target whose credential may only write, as backup credentials often are, would be refused and warn every run. So the ring deletes only in the installation's prefix; a target's list is sent once it holds a tenth of retention.operations or a day after its oldest was added; and a target that failed is not asked again for a day, so it warns once a day. #719 already leaves an archived facts run's flat statement on the target, and that stands
+evidence: internal/lifecycle/ops/attest_prune.go:153-157 — the remote prune's slack, a tenth of its bound; internal/lifecycle/ops/attest_prune.go:410-418 — a flat key needs a credential that deletes below attestations/
+action: decided
+proposal: ASSUMED — "The statements a ring removed are deleted from each target in the installation's prefix only, by their known keys, in the remote prune's order: once a target's list holds a tenth of retention.operations or its oldest is a day old, at most a thousand a pass. A target that fails keeps its list and is not asked again for a day; one holding more than ten thousand to delete forgets the oldest with a warning."
+```
+
+```divergence
+decision: 4
+grade: ASSUMED
+class: discovery
+at: 2026-12-12T14:35:42Z
+attempt: 2
+claim: the departure at 14:18:39 dropped one of decision 4's stops it had no reason to drop: the newest statement that succeeded, which `attest verify --against-live` compares the deployment with. With retention.operations at 1, a succeeded facts run followed by a failed one would leave the failed one alone, and a machine whose other statements retention.attestations removed would have nothing to compare against. The ring keeps the newest succeeded facts run's statement past the bound, one statement at most
+evidence: internal/lifecycle/ops/attest_verify.go:409-438 — newestSucceeded picks any operation that succeeded, a facts run included; internal/lifecycle/ops/attest_facts_internal_test.go — TestTheNewestSucceededFactsStatementStays
+action: departed
+proposal: ASSUMED — "Refines decision 4: a finished facts run's statement that leaves the newest retention.operations of them is removed from this machine wherever it is in the history, and whether or not a target holds it, unless it is the newest facts run's that succeeded."
+```
+
+## Measurements
+
+On this branch, ext4 on NVMe, from a simulated year of facts runs every five
+minutes, 105,120 of them, appended through the store as the engine appends
+and trimmed as each one ends, with `retention.operations` at its default 1000.
+The record is a real facts run's last record from the suite, 729 bytes; the
+simulation varies only its ID and times, so the compression is if anything
+generous. The harness was a throwaway test, not committed.
+
+| What | Measured |
+| --- | --- |
+| Trims in the year | 1,030, one every 8.5 hours: a trim waits for a tenth past the bound |
+| One trim, whole (#719's rewrite and the archive) | mean 30 ms, p50 27 ms, p95 48 ms, max 163 ms |
+| The archive's part: one entry of 100 records, compressed, written, fsynced | p50 1.6 ms, p95 2.3 ms |
+| A month's segment | 189 to 215 KB |
+| The year's archive | 2.5 MB for 104,120 records, 24 bytes a record; the journal beside it 796 KB |
+| `history <id>` for an archived ID, store read (journal and one segment) | p50 16 to 18 ms, max 32 ms, oldest, middle and newest months alike |
+| `history --limit 0`, the year listed | 641 ms for 105,120 operations; the journal alone, 6.5 ms for 1,090 |
+
+A facts run's statement, measured in the suite: 2,129 bytes on a machine
+signing with minisign alone (1,804 the statement, 325 the `.minisig`), 9,292
+with an ML-DSA key (4,419 the statement, 325 the `.minisig`, 4,548 the
+`.sigs`). Over the year, per machine and per backup target:
+
+| | Statements | minisign alone | with ML-DSA |
+| --- | --- | --- | --- |
+| Before, kept for ever | 105,120 | 224 MB | 977 MB |
+| After, the ring | 1,001 at most | 2.1 MB | 9.3 MB |
+
+The ring holds 1,000 and, when it is older, the newest that succeeded. A
+machine upgraded with that year behind it sheds it at 1,000 statements a facts
+run, so in 105 runs, about nine hours.
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T14:45:21Z
+attempt: 2
+claim: the entry at 14:18:39 on archiving the facts runs' statements called the cost small, from #721's 44 times over a day of minisign statements. Measured, a statement on a machine with an ML-DSA key is 9,292 bytes, of which the `.sigs` and `.minisig`, 4,873 bytes, are signatures that do not compress; a year of them would keep about 500 MB in the archive however well the rest compresses. The decision stands, now on the cost too: they are not archived
+evidence: `go test ./test/suite/ -run TestZZMeasurePQStatement -v` — a throwaway test over the facts rig with `withPQKey`, printing 4419, 325 and 4548 bytes
+action: decided
+proposal: ASSUMED — "A facts run's statement that leaves the ring is not archived; the run's journal record is."
+```

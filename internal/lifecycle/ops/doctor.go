@@ -976,7 +976,7 @@ func (d *Deps) checkAttestationsRetained(inst domain.Installation) preflight.Che
 						part += ", which the prune removes when it next lists the target"
 					} else if remedy == "" {
 						remedy = "the next operation removes them; if it cannot, " +
-							deleteHint(t.ref, report.prefix, t.prune[0][0])
+							deleteHint(t.ref, report.prefix, t.prune[0][0], "unset retention.attestations_remote")
 					}
 				}
 				// Flat reading ends when the target is marked
