@@ -946,7 +946,9 @@ func (d *Deps) keptAfterRemoval(purge, dryRun bool, journal string) []string {
 			d.Paths.DataDir(), d.Paths.BackupsDir(), d.Paths.SecretsFile(), d.Paths.AgeDir())
 	}
 	if journal != "" {
-		candidates = append(candidates, journal)
+		// The journal's archive went beside it, under its name (#720).
+		segments, _ := coldlog.Segments(strings.TrimSuffix(journal, ".jsonl"))
+		candidates = append(append(candidates, journal), segments...)
 	}
 	kept := []string{}
 	for _, path := range candidates {

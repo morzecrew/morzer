@@ -169,7 +169,7 @@ func TestTheJournalsArchiveGoesWithTheJournal(t *testing.T) {
 			require.NoError(t, entry.Add([]byte(`{"schema_version":1,"id":"op_archived"}`)))
 			require.NoError(t, entry.Commit(segment, 0o640))
 
-			res, _ := removeIt(t, h, ops.RemoveOptions{Purge: purge, ConfirmedInstallationID: inst.ID})
+			res, report := removeIt(t, h, ops.RemoveOptions{Purge: purge, ConfirmedInstallationID: inst.ID})
 
 			assert.NoFileExists(t, segment)
 			moved := coldlog.Name(h.Paths.RemovedJournalArchive(res.Record.ID), month)
@@ -177,6 +177,7 @@ func TestTheJournalsArchiveGoesWithTheJournal(t *testing.T) {
 				assert.NoFileExists(t, moved)
 			} else {
 				assert.FileExists(t, moved)
+				assert.Contains(t, report.Kept, moved, "the report does not say the archive is left")
 			}
 		})
 	}
