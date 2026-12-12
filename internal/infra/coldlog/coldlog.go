@@ -209,11 +209,11 @@ func (e *Entry) Commit(path string, perm fs.FileMode) error {
 
 // wholeEntries walks the entries of f, size bytes long, from its start, calls
 // each with every whole one's frame, and returns where the last whole entry
-// ends. A header that is not one, or whose frame runs past the end or over the
-// next header, is damage: the walk goes on from the next header, so damage in
-// the middle costs only its own entry, and what follows the last whole entry
-// is a torn append, which an append cuts. A file shorter than size, cut
-// meanwhile, ends where it ends.
+// ends. A header that is not one, or whose length is not that of the frame
+// after it, which says where it ends by its blocks, is damage: the walk goes
+// on from the next header, so damage in the middle costs only its own entry,
+// and what follows the last whole entry is a torn append, which an append
+// cuts. A file shorter than size, cut meanwhile, ends where it ends.
 func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int64, error) {
 	var header [headerSize]byte
 	var at, end int64
@@ -224,67 +224,70 @@ func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int6
 		// Not negative, by the loop's condition.
 		left := size - at - headerSize
 		u := binary.LittleEndian.Uint64(header[8:])
-		if !bytes.Equal(header[:len(marker)], marker) || u > uint64(left) { //nolint:gosec // left is not negative
-			next, err := nextHeader(f, at+1, size)
+		var stop int64 = -1
+		if bytes.Equal(header[:len(marker)], marker) && u <= uint64(left) { //nolint:gosec // left is not negative
+			var err error
+			if stop, err = frameEnd(f, at+headerSize, size); err != nil {
+				return end, err
+			}
+		}
+		// A length damaged longer or shorter is not its frame's; the bytes of
+		// a line in the frame, which may look like a header, are not read.
+		if stop != at+headerSize+int64(u) { //nolint:gosec // at most left, an int64
+			next, err := nextHeader(f, max(stop, at+1), size)
 			if err != nil || next < 0 {
 				return end, err
 			}
 			at = next
 			continue
 		}
-		n := int64(u) //nolint:gosec // at most left, an int64
-		// A length damaged longer runs over the header after it: one
-		// starts inside the frame it claims.
-		if over, err := runsOver(f, at+headerSize, at+headerSize+n, size); err != nil || over >= 0 {
-			if err != nil {
-				return end, err
-			}
-			at = over
-			continue
-		}
-		if each != nil && !each(at+headerSize, n) {
+		if each != nil && !each(at+headerSize, stop-at-headerSize) {
 			return end, nil
 		}
-		at += headerSize + n
+		at = stop
 		end = at
 	}
 	return end, nil
 }
 
-// runsOver is where a header starts inside the frame from start to stop, or
-// -1: none, or stop is the end or at a header. A header's first bytes inside
-// a frame are one only with a length that fits the file: a line may hold
-// them, stored as it is.
-func runsOver(f io.ReaderAt, start, stop, size int64) (int64, error) {
-	if stop == size {
+// frameEnd is where the zstd frame at start ends, by its header and its
+// blocks' headers, or -1: not a frame, or one running past size.
+func frameEnd(f io.ReaderAt, start, size int64) (int64, error) {
+	buf := make([]byte, min(zstd.HeaderMaxSize, size-start))
+	if _, err := f.ReadAt(buf, start); err != nil {
+		return -1, eof(err)
+	}
+	var h zstd.Header
+	if err := h.Decode(buf); err != nil || h.Skippable {
 		return -1, nil
 	}
-	if stop+int64(len(marker)) <= size {
-		var at [8]byte
-		if _, err := f.ReadAt(at[:], stop); err != nil {
+	at := start + int64(h.HeaderSize)
+	var block [3]byte
+	for last := false; !last; {
+		if at+int64(len(block)) > size {
+			return -1, nil
+		}
+		if _, err := f.ReadAt(block[:], at); err != nil {
 			return -1, eof(err)
 		}
-		if bytes.Equal(at[:], marker) {
+		bh := uint32(block[0]) | uint32(block[1])<<8 | uint32(block[2])<<16
+		last = bh&1 != 0
+		switch bh >> 1 & 3 {
+		case 0, 2: // raw, compressed: the block's size follows
+			at += int64(len(block)) + int64(bh>>3)
+		case 1: // run length: one byte follows
+			at += int64(len(block)) + 1
+		default:
 			return -1, nil
 		}
 	}
-	limit := min(stop+int64(len(marker))-1, size)
-	for {
-		at, err := nextHeader(f, start, limit)
-		if err != nil || at < 0 {
-			return -1, err
-		}
-		var header [headerSize]byte
-		if at+headerSize <= size {
-			if _, err := f.ReadAt(header[:], at); err != nil {
-				return -1, eof(err)
-			}
-			if binary.LittleEndian.Uint64(header[8:]) <= uint64(size-at-headerSize) { //nolint:gosec // at+headerSize is within size
-				return at, nil
-			}
-		}
-		start = at + 1
+	if h.HasCheckSum {
+		at += 4
 	}
+	if at > size {
+		return -1, nil
+	}
+	return at, nil
 }
 
 // eof is err, unless it is the end of the file, which a reader of a segment

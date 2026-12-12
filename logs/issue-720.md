@@ -344,3 +344,15 @@ evidence: internal/infra/coldlog/coldlog.go:258 — runsOver, and at :282 the le
 action: decided
 proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it, which ends at the next entry or the end. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T18:13:28Z
+attempt: 6
+claim: the check at 17:41:02 still took a header-like run of bytes inside a frame as a header when its length fit, and a line may hold such a run whole, so a whole entry before a torn tail could still be passed over and cut. Review found it (#742). Searching a frame for headers cannot tell a line from a header, so the walk no longer searches it: a zstd frame says where it ends by its header and its blocks' headers, and an entry is whole when its length is that of the frame after it. A length damaged either way disagrees with the frame, and the walk goes on from where the frame ends. Walking a month's segment of 8,800 lines takes 2.2 ms, as before. This changes the row's wording at 16:31:27
+evidence: internal/infra/coldlog/coldlog.go:255 — frameEnd; internal/infra/coldlog/coldlog.go:236 — an entry whose length is not its frame's is damage; internal/infra/coldlog/coldlog_test.go:194 — TestALineLikeAHeaderWithAFittingLengthIsNotOne, which fails against the check at 17:41:02; internal/infra/coldlog/coldlog_test.go:139 — TestALengthDamagedLongerKeepsTheEntryItRunsOver still passes
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. An entry is whole when that length is the frame's own, as its header and blocks' headers say. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```

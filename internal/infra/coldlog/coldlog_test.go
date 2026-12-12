@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,25 @@ func TestALineLikeAHeaderIsNotOne(t *testing.T) {
 
 	commit(t, path, "after")
 	assert.Equal(t, []string{like, "after"}, read(t, path))
+}
+
+// A line holding a whole header, with a length that fits, is still not a
+// header inside the frame: the frame says where it ends by its blocks.
+func TestALineLikeAHeaderWithAFittingLengthIsNotOne(t *testing.T) {
+	like := append(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8), make([]byte, 8)...)
+	content := append(slices.Clone(like), '\n')
+	// One frame, single segment, with one raw block: the line as it is.
+	frame := append([]byte{0x28, 0xb5, 0x2f, 0xfd, 0x20, byte(len(content))}, byte(len(content)<<3|1), 0, 0)
+	frame = append(frame, content...)
+	segment := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8)
+	segment = binary.LittleEndian.AppendUint64(segment, uint64(len(frame)))
+	segment = append(append(segment, frame...), 0)
+	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
+	require.NoError(t, os.WriteFile(path, segment, 0o640))
+	assert.Equal(t, []string{string(like)}, read(t, path))
+
+	commit(t, path, "after")
+	assert.Equal(t, []string{string(like), "after"}, read(t, path))
 }
 
 // A segment shorter than its reader was told, as an append cutting a torn
