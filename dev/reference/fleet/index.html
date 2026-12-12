@@ -2323,6 +2323,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#forgetting-a-machine-that-is-gone" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Forgetting a machine that is gone
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-this-will-never-do" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2865,6 +2876,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#forgetting-a-machine-that-is-gone" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Forgetting a machine that is gone
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-this-will-never-do" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2969,7 +2991,9 @@ running where" is a <strong>read</strong>, and reads need a place to put facts a
 read facts back. Each installation writes one small document to a target it
 already uses; <code>morzer fleet ls</code> lists them.</p>
 <p>Nothing polls a managed machine. Nothing listens on one. And there is no command
-here that acts on one — see <a href="#what-this-will-never-do">what this will never do</a>.</p>
+here that acts on one — see <a href="#what-this-will-never-do">what this will never do</a>.
+<code>fleet forget</code> deletes a gone machine's objects from a target, and acts on no
+machine either.</p>
 <h2 id="publishing">Publishing<a class="headerlink" href="#publishing" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>publish
 </code></pre></div>
@@ -3662,6 +3686,65 @@ set: see <a href="../desired-state/#setting-the-intervals">setting the intervals
 <p>A tick that failed is not retried. A row that did not leave is a gap in a view
 whose subject is fine, and the next tick carries the current truth rather than
 an hour-old one.</p>
+<h2 id="forgetting-a-machine-that-is-gone">Forgetting a machine that is gone<a class="headerlink" href="#forgetting-a-machine-that-is-gone" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>forget<span class="w"> </span>inst_01K2Z9QW8ERT6YH3VXNBM5CDFG<span class="w"> </span>--product<span class="w"> </span>demo<span class="w"> </span>--target<span class="w"> </span>s3://bucket/prefix
+</code></pre></div>
+<p><code>installation remove</code> deletes its own row and facts as it goes. A machine that
+was lost, or rebuilt under a new id, leaves its row, its facts, every
+signature beside them and its identity object on the target, and every
+<code>fleet ls</code> and manager poll reads them again. <code>fleet forget</code> deletes them: the
+row first, in a call of its own, then the rest, so a target that refuses the
+row keeps it whole. On a git target the installation's ref goes with its last
+file.</p>
+<p>It refuses, unless <code>--force</code>:</p>
+<ul>
+<li>an installation of that id on this machine, whose own
+  <a href="../installation-commands/">removal</a> deletes its row, and whose next publish
+  would write it again;</li>
+<li>a row published within <code>--stale-after</code>, or within its heartbeat if that is
+  longer, since its machine may still publish;</li>
+<li>a row it cannot read, as with a write-only credential, since it cannot tell
+  then.</li>
+</ul>
+<p>The row is read unverified: its <code>published_at</code> is reported, and used only to
+refuse. A row that is not there, or
+that does not say when it was published, is what a crash or a one-off publish
+leaves, and is forgotten. A target that refuses a delete fails the command,
+which says what stays; run it again once the target lets it delete.</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--product</code></td>
+<td>the installation's product; required</td>
+</tr>
+<tr>
+<td><code>--target</code></td>
+<td>the target the row is on, a git repository among them; required</td>
+</tr>
+<tr>
+<td><code>--stale-after</code></td>
+<td>forget a row only once it is this old, or its heartbeat if longer (default 24h)</td>
+</tr>
+<tr>
+<td><code>--credentials-file</code></td>
+<td>a <abbr title="YAML Ain't Markup Language">YAML</abbr> credential document for the target, which must read and delete</td>
+</tr>
+<tr>
+<td><code>--proxy</code>, <code>--proxy-credentials-file</code></td>
+<td>as for <a href="#reading"><code>fleet ls</code></a></td>
+</tr>
+</tbody>
+</table>
+<p><code>--dry-run</code> deletes nothing and lists the keys. <code>--json</code> reports the target,
+the installation, the row's <code>published_at</code> as it read, and the keys. Nothing is
+locked, attested or kept on the machine that runs it: the authority needs no
+installation, and the target is the record.</p>
 <h2 id="what-this-will-never-do">What this will never do<a class="headerlink" href="#what-this-will-never-do" title="Permanent link">&para;</a></h2>
 <p>There is no <code>fleet update</code>, no <code>fleet exec</code> and no fan-out. Updating ten
 machines means ten <code>morzer update</code>s over ssh, and the fact that this is tedious

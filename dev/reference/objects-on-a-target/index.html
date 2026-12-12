@@ -2802,12 +2802,12 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 <tr>
 <td>Fleet row</td>
 <td>writes its own, after reading it back to check the order, best effort; deletes its own when the installation is removed, best effort</td>
-<td>lists <code>fleet/</code>, reads every row</td>
+<td>lists <code>fleet/</code>, reads every row; reads and deletes one gone installation's, with <code>fleet forget</code></td>
 </tr>
 <tr>
 <td>Facts</td>
 <td>writes its own; deletes its own when the installation is removed, best effort</td>
-<td>reads one installation's, with <code>state facts</code></td>
+<td>reads one installation's, with <code>state facts</code>; deletes one gone installation's, with <code>fleet forget</code></td>
 </tr>
 <tr>
 <td>Attestations</td>
@@ -2822,7 +2822,7 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 </tbody>
 </table>
 <p>Only <code>installation remove</code> deletes a fleet row or facts from a target, the
-installation's own, and only the prunes <code>retention.attestations_remote</code> and
+installation's own, and <code>fleet forget</code> one gone installation's; only the prunes <code>retention.attestations_remote</code> and
 <code>retention.operations</code> ask for delete an attestation. None reads an
 attestation back from one either: <code>attest verify</code> reads this
 machine's directory, as <a href="../attestations/#what-this-does-not-do-yet">what this does not do yet</a>
@@ -3012,6 +3012,13 @@ backup it chooses it reads only <code>backup.json</code> and the <code>export</c
 <td>nothing</td>
 <td>nothing</td>
 </tr>
+<tr>
+<td><code>fleet forget</code></td>
+<td>nothing</td>
+<td><code>status.json</code>, to tell whether its machine still publishes</td>
+<td>nothing</td>
+<td><code>status.json</code>, then its <code>.sigs</code> and <code>.minisig</code>, <code>facts.age</code> with its <code>.sigs</code> and <code>.minisig</code>, and <code>identity.json</code></td>
+</tr>
 </tbody>
 </table>
 <h2 id="what-prefix-only-changes">What prefix-only changes<a class="headerlink" href="#what-prefix-only-changes" title="Permanent link">&para;</a></h2>
@@ -3181,7 +3188,9 @@ policy refuses, and the error names both flags.</p>
 </code></pre></div>
 <p>It reaches no backup and no attestation. Only <code>state publish</code> writes and
 deletes, so <code>fleet ls</code>, <code>state ls</code> and <code>state facts</code> need <code>List</code> and <code>Read</code>
-alone. None of the authority's commands makes the bucket check.</p>
+alone. <code>fleet forget</code> reads a row and deletes under <code>fleet/</code>, which this
+policy does not grant: run it with a credential that may, such as one with
+<code>s3:GetObject</code> and <code>s3:DeleteObject</code> on <code>arn:aws:s3:::acme-fleet/fleet/*</code>. None of the authority's commands makes the bucket check.</p>
 
 
 

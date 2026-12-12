@@ -3034,7 +3034,11 @@ state/&lt;product&gt;/&lt;installation-id&gt;/&lt;serial&gt;.age.minisig
 <ul>
 <li><strong><code>&lt;serial&gt;.age</code></strong> is the document encrypted with <a href="https://age-encryption.org">age</a>
   to the machine's recipient, the <code>age_recipient</code> its
-  <a href="../fleet/#what-the-row-carries">fleet row</a> carries.</li>
+  <a href="../fleet/#what-the-row-carries">fleet row</a> carries. A machine on 0.26 or
+  later also reads a document compressed with zstd before it was encrypted,
+  held to the same 1 MiB once decompressed, and refuses one that does not
+  decompress as invalid. <code>state publish</code> does not compress yet: it will, a
+  release later, only for machines whose row shows a manager that reads it.</li>
 <li>
 <p><strong><code>&lt;serial&gt;.age.minisig</code></strong> is a minisign signature over the ciphertext, whose
   trusted comment names the document in the clear:</p>
@@ -3148,7 +3152,10 @@ never holds backups: <code>backup target add git+…</code> is refused.</p>
 files an object store would hold. Neither ref keeps history, so no document
 outlives the three a bucket keeps. Each push names the commit it read, and the
 host refuses it if the ref moved since: two writers never overwrite each other
-blind. A host may still keep a replaced commit, fetchable by its id, until it
+blind. A push carries only the files that commit does not already hold, so a
+publish whose facts did not change sends the row and its signatures alone. A
+write that leaves no file, as <code>installation remove</code> and <code>fleet forget</code> do,
+deletes the ref, on the same terms. A host may still keep a replaced commit, fetchable by its id, until it
 collects it; what it keeps is ciphertext and signed rows. Commits are by
 <code>morzer</code>, with the installation id in place of an address, and carry nothing
 the files do not. Nothing in a commit is trusted: documents, rows and facts
@@ -3189,7 +3196,8 @@ row or an absent one. Close what matters to you:</p>
 <li>On GitHub, a ruleset that lets only the authority's credential push
   <code>refs/heads/state/**</code> keeps machines off the documents. Let both
   <code>refs/heads/state/**</code> and <code>refs/heads/fleet/**</code> be replaced, since every
-  write replaces its ref.</li>
+  write replaces its ref, and deleted, since removing an installation deletes
+  its fleet ref.</li>
 <li>Where the list of installations is itself sensitive, give each installation
   a repository of its own, which the authority's credential reaches.</li>
 </ul>
