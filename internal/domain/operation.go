@@ -144,7 +144,7 @@ const (
 // OperationSchemaVersion versions the journal record shape.
 const OperationSchemaVersion = 1
 
-// OperationRecord is one line of the append-only journal. It is the source of
+// OperationRecord is one line of the operation journal. It is the source of
 // truth for --resume, status, and audit.
 //
 // It contains no secrets: redaction happens before writing, not at display

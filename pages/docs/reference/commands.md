@@ -650,7 +650,9 @@ Lists the operations the installation ran, newest first: every `apply`,
 `update`, `rollback`, `backup`, `restore`, `task run` and the rest, with its
 status, when it started, what it did to the installed release and how long it
 took. A dry run is listed as one. It reads the operation journal and nothing
-else, so it answers when the Docker daemon is down, and it takes no lock.
+else, so it answers when the Docker daemon is down, and it takes no lock. The
+journal keeps every operation but the finished facts runs past
+[`retention.operations`](parameters.md), so the oldest of those are not listed.
 
 | Flag | Meaning |
 | --- | --- |

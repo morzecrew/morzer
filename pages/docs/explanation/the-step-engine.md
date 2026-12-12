@@ -95,9 +95,9 @@ Before, so a crash mid-step leaves a record saying which step was in flight.
 After, so a completed step is known to be complete. That is what makes `--resume`
 possible: the journal says where to pick up, rather than the operation guessing.
 
-It is append-only and the ids are ULIDs — lexicographically sortable and
-timestamp-prefixed — so reading the file in order is reading the history in
-order.
+Operations only append to it, and the ids are ULIDs — lexicographically
+sortable and timestamp-prefixed — so reading the file in order is reading the
+history in order.
 
 Each line is the whole record, so an operation's last line is its state. A
 command that reads the journal keeps only that one per operation, so the memory
@@ -106,6 +106,17 @@ lines each of them wrote. It tells the lines apart by the operation ID each one
 starts with and decodes only the first, which places the operation, and the
 last, and it keeps what it read, so reading the journal again in the same
 command reads only what was appended since.
+
+Appending is all an operation does to the journal, but it is not all that
+happens to the file. Once it holds more than three lines an operation, or more
+finished facts runs than [`retention.operations`](../reference/parameters.md)
+keeps by a tenth, the operation that holds the deployment lock rewrites it
+before letting the lock go: each operation's last record, with the last that
+still has its steps beside one the line limit cut them from, and without the
+oldest finished facts runs. Nothing else is dropped, unfinished operations and
+those that need attention included, and what is kept reads as it did. The
+rewrite is read back before it replaces the file, and an `exec` appending
+meanwhile waits for it.
 
 ## Reuse rather than duplication
 

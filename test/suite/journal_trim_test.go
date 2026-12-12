@@ -1,0 +1,75 @@
+package suite
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// The journal keeps the newest finished facts runs retention.operations
+// allows, trimmed as an operation lets the deployment lock go, and every
+// operation that is not one (#719).
+func TestTheJournalKeepsOnlyTheNewestFactsRuns(t *testing.T) {
+	f := newFactsRig(t)
+	f.h.Deps.Now = steppingClock()
+	require.NoError(t, setSettings(t, f.h, map[string]string{"retention.operations": "2"}))
+	_, appliedBefore := journalCounts(t, f.h)
+
+	for range 4 {
+		_, err := ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+		require.NoError(t, err)
+	}
+
+	facts, applies := journalCounts(t, f.h)
+	assert.Equal(t, 2, facts, "facts runs kept")
+	assert.Equal(t, appliedBefore+4, applies, "applies kept")
+	recs, err := f.h.Deps.State.Operations(context.Background(), ports.Filter{Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, "true", recs[0].Flags["facts"], "the newest facts run is kept")
+}
+
+// journalCounts is how many facts runs and applies the journal holds.
+func journalCounts(t *testing.T, h *harness) (facts, applies int) {
+	t.Helper()
+	recs, err := h.Deps.State.Operations(context.Background(), ports.Filter{})
+	require.NoError(t, err)
+	for _, rec := range recs {
+		switch {
+		case rec.Flags["facts"] == "true":
+			facts++
+		case rec.Type == domain.OpTypeApply:
+			applies++
+		}
+	}
+	return facts, applies
+}
+
+// An operation refused before it runs still trims the journal as it lets the
+// lock go.
+func TestARefusedOperationStillTrimsTheJournal(t *testing.T) {
+	ctx := context.Background()
+	h := newHarnessAt(t, "demo", userLayout)
+	h.install()
+	h.setHookEnv()
+	require.NoError(t, setSettings(t, h, map[string]string{"retention.operations": "1"}))
+	for _, id := range []string{"op_facts_1", "op_facts_2", "op_facts_3"} {
+		require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+			ID: id, Type: domain.OpTypeTask, Status: domain.StatusSucceeded, StartedAt: domain.NewTime(time.Now()),
+			Flags: map[string]string{"facts": "true"},
+		}))
+	}
+
+	h.Runtime.Fail["ProbeEngineScope"] = domain.Preflight(nil, "the Docker daemon is the system's")
+	_, err := ops.Apply(ctx, h.Deps, ops.Options{})
+	require.ErrorIs(t, err, domain.ErrPreflight)
+
+	facts, _ := journalCounts(t, h)
+	assert.Equal(t, 1, facts)
+}

@@ -323,8 +323,7 @@ type Options struct {
 }
 
 // NewOperationID returns a ULID: lexicographically sortable and
-// timestamp-prefixed, which is what makes the append-only journal readable in
-// file order.
+// timestamp-prefixed, which is what makes the journal readable in file order.
 func NewOperationID(t time.Time) string {
 	return "op_" + ulid.MustNew(ulid.Timestamp(t), rand.Reader).String()
 }
@@ -881,7 +880,8 @@ func (d *Deps) engineOptions(opts Options, installationID string, prior *domain.
 	}
 }
 
-// withLock takes the deployment lock for the duration of fn.
+// withLock takes the deployment lock for the duration of fn, and trims the
+// journal before letting it go (#719).
 //
 // Every mutating command goes through here, and a user installation's is
 // refused here on an engine that is not the user's own. A dry run does not:
@@ -914,6 +914,9 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 	// First, whatever follows: taking the lock over replaced the only
 	// record of what its dead holder was running.
 	d.interruptAbandonedTask(ctx, d.State, abandoned)
+	// Last before the lock goes, whatever the operation did, refused
+	// included (#719).
+	defer d.trimJournal(ctx)
 
 	// A user installation's command on a daemon not the user's own would
 	// change the system's installation of the same product (RFC 0023 row

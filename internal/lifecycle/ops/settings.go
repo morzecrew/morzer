@@ -495,6 +495,23 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Policy.RetainAttestationsRemote = 0 },
 	},
+	// How many finished facts runs the journal keeps (#719). The
+	// installation's only, as above: no release knows how often a machine
+	// refreshes its facts.
+	"retention.operations": {
+		Description: "how many finished facts runs the operation journal keeps; at least 1, and unset keeps " +
+			"1000. Every other operation, and any unfinished one, is kept",
+		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainOperations) },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			n, err := retentionCount(raw)
+			if err != nil {
+				return domain.AsError(err).WithHint("`config unset` keeps the newest 1000")
+			}
+			i.Policy.RetainOperations = n
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Policy.RetainOperations = 0 },
+	},
 	"update.channel": {
 		Description: "a mutable reference to follow, e.g. oci://registry.example/demo/bundle:stable",
 		Read:        func(i domain.Installation) string { return i.Update.Channel },

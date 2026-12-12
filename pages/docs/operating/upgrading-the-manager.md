@@ -148,6 +148,15 @@ the units would go on running the old one. `doctor`'s remedy and
   writes the row in the schema the authority's documents say it reads, until
   the row needs a newer one. Update the authority's manager first all the
   same: see [updating morzer on the authority and the machines](managing-from-elsewhere.md#updating-morzer-on-the-authority-and-the-machines).
+- **The operation journal stops growing without bound.** From the first
+  operation the new manager runs, `operations.jsonl` keeps each operation's
+  last record and the newest finished facts runs
+  [`retention.operations`](../reference/parameters.md) allows, `1000` unless
+  set. On a machine that refreshes its facts often, that first operation
+  rewrites a file of tens or hundreds of megabytes once. `history` no longer
+  lists the facts runs dropped, and a flat copy on a target of one whose
+  statement the machine no longer holds is no longer removed. The file's
+  format is unchanged, so an older manager still reads it.
 
 ## Going back
 

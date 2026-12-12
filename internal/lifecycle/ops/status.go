@@ -241,9 +241,9 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 		out.LockHeldBy = &owner
 	}
 
-	// One read of the journal for all status shows from it: the file is
-	// never compacted, so each read costs more the longer the machine has
-	// run (#573). One that cannot be read shows none of it, as before.
+	// One read of the journal for all status shows from it: each read
+	// costs what the journal holds, which grows with every operation but
+	// the facts runs a trim drops (#573, #719). One that cannot be read shows none of it, as before.
 	// In the order operations last ran, since a resume keeps its first run's
 	// start time and the last operation is the one that ran last (#604).
 	recs, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
@@ -444,8 +444,9 @@ func (d *Deps) fillBackupStatus(ctx context.Context, out *Status, inst domain.In
 // It is deliberately explicit and deliberately manual: the flag exists to stop
 // automation proceeding over a state a human has not looked at, so nothing but
 // a human saying so may clear it. The resolution is journaled as a new record
-// rather than by editing the old one -- the journal is append-only, and
-// rewriting history would lose the fact that intervention was ever needed.
+// rather than by editing the old one, and it carries intervention_cleared_at:
+// a trim keeps only an operation's latest record (#719), so that flag is what
+// says intervention was ever needed.
 func ClearIntervention(ctx context.Context, d *Deps, opID string) (Result, error) {
 	// The whole acknowledgement runs under the deployment lock. Anything
 	// weaker is a snapshot: a probe can say the target's process is dead,
