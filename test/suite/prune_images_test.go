@@ -284,7 +284,14 @@ func TestADevModeUpdateRemovesThePrunedReleasesImages(t *testing.T) {
 // made it on a fleet that updates unattended had no way to have it applied
 // short of running `release prune` on every machine. Unset, nothing goes.
 func TestAProductionUpdatePrunesReleasesOnlyWhenAsked(t *testing.T) {
-	for name, asked := range map[string]bool{"asked": true, "not asked": false} {
+	cases := map[string]struct{ asked, unsetWhileWaiting bool }{
+		"asked":     {asked: true},
+		"not asked": {},
+		// Unset while the update fetched, before it took the lock: what it
+		// read then does not decide, what is recorded when it prunes does.
+		"unset while it waits": {asked: true, unsetWhileWaiting: true},
+	}
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			ctx := context.Background()
@@ -292,11 +299,20 @@ func TestAProductionUpdatePrunesReleasesOnlyWhenAsked(t *testing.T) {
 			h.setHookEnv()
 			applyBaseline(t, h)
 			set := map[string]string{"retention.releases": "1"}
-			if asked {
+			if c.asked {
 				set["update.prune_releases"] = "true"
 			}
 			_, err := ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Set: set})
 			require.NoError(t, err)
+			if c.unsetWhileWaiting {
+				h.Locker.BeforeAcquire = func() {
+					h.Locker.BeforeAcquire = nil
+					inst, err := h.Deps.State.LoadInstallation(ctx)
+					require.NoError(t, err)
+					inst.Update.PruneReleases = false
+					require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
+				}
+			}
 
 			storeRelease(t, h.Paths.ReleasesDir(), "1.0.0", pulled(appRepo, 10), pulled(dbRepo, 2))
 			storeRelease(t, h.Paths.ReleasesDir(), "1.1.0", pulled(appRepo, 11), pulled(dbRepo, 2))
@@ -305,7 +321,12 @@ func TestAProductionUpdatePrunesReleasesOnlyWhenAsked(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, domain.StatusSucceeded, result.Record.Status)
 
-			if !asked {
+			if c.unsetWhileWaiting {
+				assert.DirExists(t, filepath.Join(h.Paths.ReleasesDir(), "1.0.0"))
+				assert.Empty(t, h.Runtime.RemovedImages)
+				return
+			}
+			if !c.asked {
 				assert.DirExists(t, filepath.Join(h.Paths.ReleasesDir(), "1.0.0"))
 				assert.Empty(t, h.Runtime.RemovedImages)
 				// Said, so the backlog is seen before the disk fills, and

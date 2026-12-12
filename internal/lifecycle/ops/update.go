@@ -1552,6 +1552,17 @@ func stepPruneReleases(d *Deps) engine.Step {
 		// name deletes its layers, which for a large one takes minutes.
 		Timeout: 30 * time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			// As recorded now, not as the update read it before the lock:
+			// a `config unset update.prune_releases` that landed while it
+			// fetched keeps every release (#718).
+			now, err := d.State.LoadInstallation(ctx)
+			if err != nil {
+				return err
+			}
+			if !now.IsDev() && !now.Update.PruneReleases {
+				st.Detail("update.prune_releases is off")
+				return nil
+			}
 			res, err := PruneReleases(ctx, d, 0, false)
 			if err != nil {
 				return err
