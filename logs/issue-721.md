@@ -40,3 +40,15 @@ evidence: test/suite/backup_prefix_only_test.go:252 — TestARootWithNoOlderBack
 action: departed
 proposal: ASSUMED — "Refines decision 2: on a machine with an installation, a read skips the target's root for seven days after a listing of it found none of the installation's backups there, recorded in a derived `manager/backup-roots.json`, and lists it again after them; doctor's daily target check is the weekly re-check. A root that holds one is listed by every read."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-12T04:40:00Z
+attempt: 2
+claim: the record of clean roots was keyed by the target alone, so on one machine a root found clean of this installation's backups was skipped for another's: an import reads as on a machine with none, for the installation it names, and a machine with no installation reads whichever `--installation` says. The record is now keyed by the owner, product and installation id, and the target, so a root is skipped only for the owner whose listing found it clean
+evidence: test/suite/backup_prefix_only_test.go:295 — TestARootCleanOfOneInstallationIsListedForAnother, red before: an import for another installation found none of its older backups at the root; internal/lifecycle/ops/target_layout.go:166 — rootKey
+action: decided
+proposal: ASSUMED — "Refines decision 2, as proposed above: the record of a clean root names the installation whose listing found it clean, and only that installation's reads skip it."
+```

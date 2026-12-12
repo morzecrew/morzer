@@ -94,7 +94,7 @@ func (d *Deps) readBackups(
 	}
 	// A root found to hold none of the owner's backups is not listed again
 	// for a week: only managers before 0.20.0 wrote there (#721).
-	readRoot := !prefixOnly && (!owner.complete() || !d.rootClean(root))
+	readRoot := !prefixOnly && (!owner.complete() || !d.rootClean(owner, root))
 	if readRoot {
 		places = append(places, root)
 	}
@@ -119,7 +119,7 @@ func (d *Deps) readBackups(
 			return nil, err
 		}
 		if atRoot && owner.complete() {
-			d.noteRoot(ctx, root, !slices.ContainsFunc(manifests, owner.owns))
+			d.noteRoot(ctx, owner, root, !slices.ContainsFunc(manifests, owner.owns))
 		}
 		for _, m := range manifests {
 			if !owner.owns(m) {
@@ -153,19 +153,25 @@ func (d *Deps) readBackups(
 const rootRecheck = 7 * 24 * time.Hour
 
 // rootClean reports whether a listing of root under rootRecheck ago found
-// none of this installation's backups there. A record that cannot be read is
-// none: the root is listed, as before.
-func (d *Deps) rootClean(root ports.TargetRef) bool {
-	at, ok := d.backupRoots()[domain.BackupPushKey(root.Canonical())]
+// none of owner's backups there. A record that cannot be read is none: the
+// root is listed, as before.
+func (d *Deps) rootClean(owner backupOwner, root ports.TargetRef) bool {
+	at, ok := d.backupRoots()[rootKey(owner, root)]
 	age := d.now().Sub(at.Time)
 	return ok && age >= 0 && age < rootRecheck
 }
 
-// noteRoot records whether a listing of root found it clean of this
-// installation's backups. Best effort: an unrecorded root is listed again.
-func (d *Deps) noteRoot(ctx context.Context, root ports.TargetRef, clean bool) {
+// rootKey names a root in the record for one owner: a root clean of one
+// installation's backups may hold another's, which an import reads.
+func rootKey(owner backupOwner, root ports.TargetRef) string {
+	return owner.Product + "/" + owner.InstallationID + " " + domain.BackupPushKey(root.Canonical())
+}
+
+// noteRoot records whether a listing of root found it clean of owner's
+// backups. Best effort: an unrecorded root is listed again.
+func (d *Deps) noteRoot(ctx context.Context, owner backupOwner, root ports.TargetRef, clean bool) {
 	record := d.backupRoots()
-	key := domain.BackupPushKey(root.Canonical())
+	key := rootKey(owner, root)
 	if _, had := record[key]; !clean && !had {
 		return
 	}
@@ -183,8 +189,8 @@ func (d *Deps) noteRoot(ctx context.Context, root ports.TargetRef, clean bool) {
 	}
 }
 
-// backupRoots reads the record noteRoot writes, keyed as RFC 0061's push
-// record is, by the target's canonical URL hashed.
+// backupRoots reads the record noteRoot writes, keyed by the owner and, as
+// RFC 0061's push record is, by the target's canonical URL hashed.
 func (d *Deps) backupRoots() map[string]domain.Time {
 	record := map[string]domain.Time{}
 	if data, err := os.ReadFile(d.Paths.BackupRootsFile()); err == nil {

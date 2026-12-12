@@ -288,3 +288,31 @@ func TestARootWithNoOlderBackupsIsListedOnceAWeek(t *testing.T) {
 	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
 	require.Error(t, err, "a root holding this installation's older backup was taken for clean")
 }
+
+// A root found clean of this installation's backups is not clean of another's:
+// an import, which reads as on a machine with none, still lists it for the
+// installation it names (#721).
+func TestARootCleanOfOneInstallationIsListedForAnother(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, fake := scopedTarget(t, h, false)
+	fake.ListablePrefixes = nil
+	_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+
+	other := "inst_01BBBBBBBBBBBBBBBBBBBBBBBB"
+	body, err := json.Marshal(ports.BackupManifest{
+		SchemaVersion: 1, ID: "20200101T000001Z", InstallationID: other, Product: inst.Product,
+		CreatedAt: domain.NewTime(time.Now().Add(-time.Hour)), Reason: "scheduled",
+	})
+	require.NoError(t, err)
+	root := ports.TargetRef{Scheme: "memory", Path: "/backups"}
+	require.NoError(t, fake.PutObject(ctx, root, "20200101T000001Z/"+ports.BackupManifestFileName, body))
+
+	_, err = ops.ExportFromRemoteBackup(ctx, h.Deps,
+		ops.TargetOptions{Product: inst.Product, Installation: other}, "", "unused-identity")
+	if err != nil {
+		assert.NotContains(t, err.Error(), "no backups were found",
+			"another installation's older backup was hidden by this one's clean root")
+	}
+}
