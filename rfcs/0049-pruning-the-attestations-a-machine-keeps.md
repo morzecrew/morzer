@@ -4,6 +4,8 @@
   2026-11-05: §11's `OPEN` rows as recommended. **Built 2026-11-05** in #276;
   the entries its build and review wrote in
   [logs/attestation-retention.md](../logs/attestation-retention.md) are decisions 9–12.
+  Decision 14 records what #739 changed for #727, from
+  [logs/issue-727.md](../logs/issue-727.md), accepted by the author in #740.
 - **Scope:** A retention setting for the signed statements under
   `<VarDir>/attestations/`, which nothing prunes today. It covers what the
   limit counts, when the prune runs, which statements it never removes, and
@@ -307,6 +309,7 @@ None. Decisions 1–3 were ruled by the author 2026-11-05.
 | 11 | `ASSUMED` | *(2026-11-05, from the review; accepted 2026-11-05)* **Refines decision 4.** "Oldest" is the order `attest verify` uses, the operation's start and then its id, not the file name: an id is minted before the deployment lock, so a command that waited for it can start after one with a later id. A statement that cannot be read has no start and sorts first. See [logs/attestation-retention.md](../logs/attestation-retention.md) (decision 4, attempt 4, 10:57). |
 | 12 | `ASSUMED` | *(2026-11-05, from the review; accepted 2026-11-05)* **Refines decision 10.** The wait for the `attestations` lock is bounded at 30 seconds, since `attest push` holds it across calls to targets that may not answer. On timeout the statement is written without the lock, which the holder cannot see because it chose its files first; the prune removes nothing; and `attest push` fails. See [logs/attestation-retention.md](../logs/attestation-retention.md) (unlisted, attempt 4, 10:57). |
 | 13 | `ASSUMED` | **Supersedes decision 3, and refines decision 4's "a statement a backup target is missing".** From [RFC 0082](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md)'s P2, `retention.attestations_remote` prunes this installation's copies on its targets; unset, they are not touched, as decision 3 had it, and a store's own lifecycle rules still apply. A statement older than what a target is expected to hold under that bound is retired from it: it is not missing there, so it neither holds this prune back nor is pushed again (RFC 0082 decision 8). Added 2026-12-05. |
+| 14 | `ASSUMED` | *(2026-12-12, from #739, for #727; accepted 2026-12-12)* **Refines decision 12.** A statement written without the lock is not pushed without it. The operation waits for the lock once more, as long again, files the statement again under it, and pushes; if the lock is still held, the statement stays on this machine, with a warning naming `morzer attest push`. Decision 12 says what the prune and `attest push` do once the wait runs out, and not what happens to the push: the operation pushed without the lock, so a remote prune could remove keys it had just put (#727, RFC 0082 decision 43) (`internal/lifecycle/ops/attest.go:130-141`). See [logs/issue-727.md](../logs/issue-727.md) (decision 12, attempt 1, 2026-12-12T02:49:10Z). |
 
 ## 12. Phasing
 
