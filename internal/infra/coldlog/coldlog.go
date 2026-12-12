@@ -231,10 +231,12 @@ func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int6
 				return end, err
 			}
 		}
-		// A length damaged longer or shorter is not its frame's; the bytes of
-		// a line in the frame, which may look like a header, are not read.
-		if stop != at+headerSize+int64(u) { //nolint:gosec // at most left, an int64
-			next, err := nextHeader(f, max(stop, at+1), size)
+		// A length or a frame damaged, they disagree, and either may be the
+		// one damaged: the next header is looked for from here, each one
+		// found checked the same way, so a line's bytes that look like one
+		// do not pass for it.
+		if stop < 0 || stop-at-headerSize != int64(u) { //nolint:gosec // stop is not negative only when u is at most left, an int64
+			next, err := nextHeader(f, at+1, size)
 			if err != nil || next < 0 {
 				return end, err
 			}

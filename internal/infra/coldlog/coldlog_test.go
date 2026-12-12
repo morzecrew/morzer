@@ -189,24 +189,56 @@ func TestALineLikeAHeaderIsNotOne(t *testing.T) {
 	assert.Equal(t, []string{like, "after"}, read(t, path))
 }
 
+// rawEntry is an entry whose frame, single segment, holds one raw block: the
+// line as it is.
+func rawEntry(line []byte) []byte {
+	content := append(slices.Clone(line), '\n')
+	frame := append([]byte{0x28, 0xb5, 0x2f, 0xfd, 0x20, byte(len(content))}, byte(len(content)<<3|1), 0, 0)
+	frame = append(frame, content...)
+	entry := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8)
+	entry = binary.LittleEndian.AppendUint64(entry, uint64(len(frame)))
+	return append(entry, frame...)
+}
+
 // A line holding a whole header, with a length that fits, is still not a
 // header inside the frame: the frame says where it ends by its blocks.
 func TestALineLikeAHeaderWithAFittingLengthIsNotOne(t *testing.T) {
 	like := append(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8), make([]byte, 8)...)
-	content := append(slices.Clone(like), '\n')
-	// One frame, single segment, with one raw block: the line as it is.
-	frame := append([]byte{0x28, 0xb5, 0x2f, 0xfd, 0x20, byte(len(content))}, byte(len(content)<<3|1), 0, 0)
-	frame = append(frame, content...)
-	segment := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8)
-	segment = binary.LittleEndian.AppendUint64(segment, uint64(len(frame)))
-	segment = append(append(segment, frame...), 0)
 	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
-	require.NoError(t, os.WriteFile(path, segment, 0o640))
+	require.NoError(t, os.WriteFile(path, append(rawEntry(like), 0), 0o640))
 	assert.Equal(t, []string{string(like)}, read(t, path))
 
 	commit(t, path, "after")
 	assert.Equal(t, []string{string(like), "after"}, read(t, path))
 }
+
+// A frame and the length before it that disagree are damage, whichever is:
+// a length damaged past what an int64 holds, or a block's size damaged so
+// the frame says it ends past the entry after it. The entry after is read,
+// and kept by the next append.
+func TestALengthAndFrameThatDisagreeKeepWhatFollows(t *testing.T) {
+	for name, damage := range map[string]func(segment []byte){
+		"length past an int64": func(segment []byte) {
+			binary.LittleEndian.PutUint64(segment[8:], 0xffffffffffffffef)
+		},
+		"block size one longer": func(segment []byte) { segment[headerAndFrameHead] = 0x19 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			segment := append(rawEntry([]byte("a")), rawEntry([]byte("b"))...)
+			damage(segment)
+			path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
+			require.NoError(t, os.WriteFile(path, segment, 0o640))
+			assert.Equal(t, []string{"b"}, read(t, path))
+
+			commit(t, path, "c")
+			assert.Equal(t, []string{"b", "c"}, read(t, path))
+		})
+	}
+}
+
+// headerAndFrameHead is where a raw entry's block header starts: after the
+// entry's header and the frame's magic, descriptor and content size.
+const headerAndFrameHead = 16 + 4 + 1 + 1
 
 // A segment shorter than its reader was told, as an append cutting a torn
 // tail meanwhile leaves it, ends the walk rather than looping on it.

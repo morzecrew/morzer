@@ -356,3 +356,15 @@ evidence: internal/infra/coldlog/coldlog.go:255 — frameEnd; internal/infra/col
 action: decided
 proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. An entry is whole when that length is the frame's own, as its header and blocks' headers say. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T18:49:19Z
+attempt: 7
+claim: the walk at 18:13:28 went on from where the frame said it ended when the frame and its length disagreed, but either may be the damaged one: a block's size damaged longer put that end past the next entry's header, which was missed and then cut by the next append. And a length past what an int64 holds compared equal to a frame that was not there, and the walk read at a negative offset. Review found both (#742). The two are compared only when the frame is one, and when they disagree the next header is looked for from the entry's start, each one found checked against its own frame. The row's wording at 18:13:28 stands
+evidence: internal/infra/coldlog/coldlog.go:238 — the comparison and the search from the entry's start; internal/infra/coldlog/coldlog_test.go:219 — TestALengthAndFrameThatDisagreeKeepWhatFollows, both of whose cases fail against the walk at 18:13:28
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. An entry is whole when that length is the frame's own, as its header and blocks' headers say. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```
