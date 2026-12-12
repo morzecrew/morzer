@@ -117,7 +117,8 @@ type capturingBackup struct {
 func (b capturingBackup) Create(ctx context.Context, scope ports.Scope, labels map[string]string) (ports.BackupRef, error) {
 	if b.rt.HelperMissing {
 		return ports.BackupRef{}, domain.RuntimeError(domain.ErrToolMissing,
-			"the volume helper image %s is not on this machine", b.rt.HelperImage())
+			"the volume helper image %s is not on this machine", b.rt.HelperImage()).
+			WithHint("run `docker pull %s` while this machine has a network", b.rt.HelperImage())
 	}
 	return b.Backup.Create(ctx, scope, labels)
 }
@@ -138,6 +139,74 @@ func TestAnUpdatePullsTheVolumeHelperBeforeItsBackup(t *testing.T) {
 		ops.UpdateOptions{Ref: stageUpgradeSource(t, h)})
 	require.NoError(t, err, "the pre-update backup refused for want of a helper the update could have pulled")
 	assert.False(t, h.Runtime.HelperMissing)
+}
+
+// withAVolume gives the harness's project a named volume for a backup to
+// capture.
+func withAVolume(h *harness) {
+	h.Runtime.Storage = ports.ProjectStorage{Volumes: []ports.NamedVolume{
+		{Name: "data", Actual: "demo_data", Services: []string{"app"}},
+	}}
+}
+
+// A scheduled backup on a machine whose helper `docker image prune -a` removed
+// failed night after night until something ran apply (#712). It pulls the
+// helper first, as an update's backup does.
+func TestABackupPullsAMissingVolumeHelper(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	withAVolume(h)
+	h.Deps.Backup = capturingBackup{Backup: fakes.NewBackup(), rt: h.Runtime}
+	h.Runtime.HelperMissing = true
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "scheduled", Unattended: true})
+	require.NoError(t, err, "the backup refused for want of a helper it could have pulled")
+	assert.False(t, h.Runtime.HelperMissing)
+}
+
+// A pull that fails, on a machine with no network, leaves the backup to refuse
+// as before, with the command that fixes it.
+func TestABackupThatCannotPullTheHelperStillNamesThePull(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	withAVolume(h)
+	h.Deps.Backup = capturingBackup{Backup: fakes.NewBackup(), rt: h.Runtime}
+	h.Runtime.HelperMissing = true
+	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: no network")
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "scheduled", Unattended: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not on this machine")
+	assert.Contains(t, domain.AsError(err).Hint, "docker pull", "the remedy did not reach the operator")
+}
+
+// A project with no named volume gives the helper nothing to read, so a
+// machine without it, offline or not, is not sent to a registry for it.
+func TestABackupOfAProjectWithNoVolumePullsNoHelper(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Runtime.HelperMissing = true
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{Reason: "scheduled", Unattended: true})
+	require.NoError(t, err)
+	assert.NotContains(t, h.Runtime.PulledImages, h.Runtime.HelperImage())
+}
+
+// A backup that reads no volume has no use for the helper.
+func TestABackupWithoutVolumesPullsNoHelper(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Runtime.HelperMissing = true
+
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{
+		Reason: "manual", Components: []ports.Component{ports.ComponentFiles},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, h.Runtime.PulledImages, h.Runtime.HelperImage())
 }
 
 // pinnedHelper reports a helper override that capture would refuse, the way

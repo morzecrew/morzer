@@ -714,7 +714,13 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 				// Resumed rather than acknowledged: acknowledging a
 				// rotation killed after it recorded the new key leaves
 				// state naming a key that was never moved into place.
-				remedy = "finish it with `morzer installation rotate-signing-key --resume`"
+				remedy = "finish it with `morzer installation rotate-signing-key --resume`, " +
+					"or end it with the keys in place with `--abandon`"
+				// An abandonment (ops' "abandons" flag), which --resume
+				// refuses and --abandon finishes.
+				if rec.Flags["abandons"] != "" {
+					remedy = "finish abandoning the rotation with `morzer installation rotate-signing-key --abandon`"
+				}
 			case domain.OpTypeSecretMigrate:
 				// Resumed for the same reason: past its commit, the
 				// intent record names files only a resume moves.
