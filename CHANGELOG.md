@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finish, as when a key it staged is gone. Each new key that moved into place
   stays current; for a key that never moved, the old one is current again.
 
+- `update.prune_releases`, off by default, ends every update that succeeds on
+  a production machine by pruning releases past `retention.releases` and their
+  images, as a dev-mode machine does. `doctor`'s `storage.releases-retained`
+  says how many releases are past the count (#718).
+
 ### Changed
 
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
@@ -142,6 +147,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the volume helper image is still missing after its pull, naming the command
   that pulls it. It used to stop the product, fail at its volumes and need
   manual intervention (#732).
+
+- The settings reference no longer says an update prunes releases on every
+  machine: only on a dev-mode machine, or with `update.prune_releases` (#718).
 
 ## [0.25.0] - 2026-12-11
 

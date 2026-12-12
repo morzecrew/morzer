@@ -117,6 +117,8 @@ func sandboxClassification() map[string]sandboxVerdict {
 			"a read, and testing an update is what a sandbox is for"),
 		"Update.ManagerCheck": keep("whether to ask GitHub unprompted for a newer manager -- " +
 			"a read of a public feed, reaching nothing production owns"),
+		"Update.PruneReleases": keep("removes this machine's own old releases after an update; " +
+			"a sandbox prunes anyway"),
 		"Update.Channel":         keep("a reference this machine follows; a read"),
 		"Update.AutoApply":       keep("installs what the channel offers, here"),
 		"Update.Schedule":        keep("when this machine's own timer ticks; it reaches nothing"),

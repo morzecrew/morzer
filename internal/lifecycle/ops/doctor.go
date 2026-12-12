@@ -251,6 +251,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkPQSigningIdentity(),
 		d.checkInstallationFileMatchesState(),
 		d.checkDiskSpace(),
+		d.checkReleasesRetained(inst),
 		d.checkFetchStaging(),
 		d.checkStagedInputs(),
 		d.checkSync(inst),
@@ -1572,6 +1573,38 @@ func (d *Deps) checkDiskSpace() preflight.Check {
 			default:
 				return preflight.OK("%s free on %s", domain.ByteSize(free), d.Paths.VarDir)
 			}
+		},
+	}
+}
+
+// checkReleasesRetained says how many releases a prune would remove. Only
+// information: on a production machine nothing but `release prune` removes
+// them unless update.prune_releases is set (#718), and a small disk fills
+// with them, but keeping them is the operator's decision.
+func (d *Deps) checkReleasesRetained(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "storage.releases-retained",
+		Category:    preflight.CategoryStorage,
+		Description: "releases past retention.releases",
+		Fatal:       false,
+		Run: func(ctx context.Context) events.CheckResult {
+			entries, err := InstalledReleases(ctx, d)
+			if err != nil {
+				return preflight.Warn("", "cannot list the release store: %s", domain.AsError(err).Message)
+			}
+			retain, err := d.retentionReleases(ctx)
+			if err != nil {
+				return preflight.Warn("", "cannot read retention.releases: %s", domain.AsError(err).Message)
+			}
+			n := len(releasesPastRetention(entries, retain))
+			if n == 0 {
+				return preflight.OK("no release past retention.releases=%d", retain)
+			}
+			message := fmt.Sprintf("%d release(s) past retention.releases=%d; run `morzer release prune` to remove them", n, retain)
+			if !inst.IsDev() && !inst.Update.PruneReleases {
+				message += ", or set update.prune_releases to have each update remove them"
+			}
+			return preflight.OK("%s", message)
 		},
 	}
 }

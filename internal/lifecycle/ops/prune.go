@@ -42,6 +42,24 @@ type ReleaseEntry struct {
 // role the other never heard of.
 func (e ReleaseEntry) Exempt() bool { return e.Current || e.Previous || e.Staged }
 
+// releasesPastRetention returns the entries a prune keeping retain removes:
+// the ones past the newest retain that no role exempts.
+func releasesPastRetention(entries []ReleaseEntry, retain int) []ReleaseEntry {
+	var pruned []ReleaseEntry
+	kept := 0
+	for _, e := range entries {
+		if e.Exempt() {
+			continue
+		}
+		if kept < retain {
+			kept++
+			continue
+		}
+		pruned = append(pruned, e)
+	}
+	return pruned
+}
+
 // InstalledReleases lists the release store, newest first.
 func InstalledReleases(ctx context.Context, d *Deps) ([]ReleaseEntry, error) {
 	dir := d.Paths.ReleasesDir()
@@ -191,18 +209,7 @@ func PruneReleases(ctx context.Context, d *Deps, keep int, dryRun bool) (PruneRe
 		Retained: retain,
 		Images:   ImagesPrune{Removed: []string{}, Kept: []KeptImage{}},
 	}
-	var pruned []ReleaseEntry
-	kept := 0
-	for _, e := range entries {
-		if e.Exempt() {
-			continue
-		}
-		if kept < retain {
-			kept++
-			continue
-		}
-		pruned = append(pruned, e)
-	}
+	pruned := releasesPastRetention(entries, retain)
 
 	// A native runtime collects what no kept release names, after the
 	// directories go, rather than removing names from a shared store.

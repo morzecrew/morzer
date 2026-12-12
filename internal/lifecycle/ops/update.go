@@ -883,8 +883,9 @@ func updateSteps(
 	// own, and removing a release behind their back is removing something
 	// `rollback --to` might have wanted. A dev loop builds a release per
 	// commit, each with its own images/ layout, and nothing else in the
-	// system ever reclaims them.
-	if inst.IsDev() {
+	// system ever reclaims them. An operator who has made the decision says
+	// so with `update.prune_releases` (#718), and gets the same step.
+	if inst.IsDev() || inst.Update.PruneReleases {
 		steps = append(steps, stepPruneReleases(d))
 	}
 	return steps

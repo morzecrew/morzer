@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -276,6 +277,50 @@ func TestADevModeUpdateRemovesThePrunedReleasesImages(t *testing.T) {
 	assert.Equal(t, []string{pulled(appRepo, 10)}, h.Runtime.RemovedImages,
 		"1.1.0 is retained, and 1.2.0 is the previous release")
 	assert.True(t, slices.Contains(h.Runtime.Calls, "RemoveImage"))
+}
+
+// A production machine prunes after an update only when its operator set
+// `update.prune_releases` (#718): retention is their decision, and one who
+// made it on a fleet that updates unattended had no way to have it applied
+// short of running `release prune` on every machine. Unset, nothing goes.
+func TestAProductionUpdatePrunesReleasesOnlyWhenAsked(t *testing.T) {
+	for name, asked := range map[string]bool{"asked": true, "not asked": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			ctx := context.Background()
+			h.install()
+			h.setHookEnv()
+			applyBaseline(t, h)
+			set := map[string]string{"retention.releases": "1"}
+			if asked {
+				set["update.prune_releases"] = "true"
+			}
+			_, err := ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Set: set})
+			require.NoError(t, err)
+
+			storeRelease(t, h.Paths.ReleasesDir(), "1.0.0", pulled(appRepo, 10), pulled(dbRepo, 2))
+			storeRelease(t, h.Paths.ReleasesDir(), "1.1.0", pulled(appRepo, 11), pulled(dbRepo, 2))
+
+			result, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: stageUpgradeSource(t, h)})
+			require.NoError(t, err)
+			require.Equal(t, domain.StatusSucceeded, result.Record.Status)
+
+			if !asked {
+				assert.DirExists(t, filepath.Join(h.Paths.ReleasesDir(), "1.0.0"))
+				assert.Empty(t, h.Runtime.RemovedImages)
+				// Said, so the backlog is seen before the disk fills, and
+				// only said: keeping them is the operator's decision.
+				check := doctorCheck(t, h, "storage.releases-retained")
+				assert.Equal(t, events.CheckOK, check.Status)
+				assert.Contains(t, check.Message, "1 release(s) past retention.releases=1")
+				assert.Contains(t, check.Message, "update.prune_releases")
+				return
+			}
+			assert.NoDirExists(t, filepath.Join(h.Paths.ReleasesDir(), "1.0.0"))
+			assert.Equal(t, []string{pulled(appRepo, 10)}, h.Runtime.RemovedImages,
+				"1.1.0 is retained, and 1.2.0 is the previous release")
+		})
+	}
 }
 
 // Out of time, the prune stops removing and says so. Each call after the
