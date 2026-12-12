@@ -221,14 +221,17 @@ func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int6
 		if binary.LittleEndian.Uint32(header[0:]) != skippableMagic || binary.LittleEndian.Uint32(header[4:]) != 8 {
 			break
 		}
-		n := binary.LittleEndian.Uint64(header[8:])
-		if n > uint64(size-at-headerSize) {
+		// Not negative, by the loop's condition.
+		left := size - at - headerSize
+		u := binary.LittleEndian.Uint64(header[8:])
+		if u > uint64(left) { //nolint:gosec // left is not negative
 			break
 		}
-		if each != nil && !each(at+headerSize, int64(n)) {
+		n := int64(u) //nolint:gosec // at most left, an int64
+		if each != nil && !each(at+headerSize, n) {
 			return at, nil
 		}
-		at += headerSize + int64(n)
+		at += headerSize + n
 	}
 	return at, nil
 }
