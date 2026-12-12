@@ -69,9 +69,9 @@ phase shipped, and a reader deciding what to work on needs the other half.
   reader phases have shipped: 0077's P1 in #625, and 0078's P1 in #626.
   0078's P2, the manager's root, shipped in #648, and its P3's release half,
   the signers, in #683, #685 and #687, then its readers and authority in
-  #689, #691 and #692, and the machine's key in #698. 0077's P2, new keys,
-  shipped in P1's release (#651), and its P3, the migration, after it
-  (#654, #655, #669, #678 and #680).
+  #689, #691 and #692, the machine's key in #698 and its statements in
+  #708, which ends P3. 0077's P2, new keys, shipped in P1's release (#651),
+  and its P3, the migration, after it (#654, #655, #669, #678 and #680).
 - **[0079 — Windows as a host for an installation](0079-windows-as-a-host-for-an-installation.md).**
   📝 Proposed 2026-12-05 for #534, as RFC 0074's P4, and ruled the same day,
   every `OPEN` row as leaned. Not scheduled. Spikes S1–S5 on a Windows runner
