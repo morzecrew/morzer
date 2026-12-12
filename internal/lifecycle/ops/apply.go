@@ -1513,24 +1513,45 @@ func stepRecordState(d *Deps, inst domain.Installation, rel domain.Release, opts
 
 // resolveCurrentRelease loads the release the installation points at.
 func (d *Deps) resolveCurrentRelease(ctx context.Context, record domain.ReleaseRecord) (domain.Release, error) {
+	return d.resolveRelease(record, release.Load)
+}
+
+// resolveCurrentReleaseCached is resolveCurrentRelease for what a fleet
+// publish runs every minute, its row and its facts task: it reuses the digest
+// of a release whose files a stat says are unchanged (#724). Update, rollback,
+// `release verify` and doctor hash the whole release every time.
+func (d *Deps) resolveCurrentReleaseCached(record domain.ReleaseRecord) (domain.Release, error) {
+	return d.resolveRelease(record, func(root string) (domain.Release, error) {
+		return release.LoadWithDigest(root, d.cachedDigestTree)
+	})
+}
+
+// currentReleaseRoot is where the release record points, or failing that the
+// current symlink: a state file lost to a partial restore should not make the
+// deployment unreadable when /opt still says what is installed.
+func (d *Deps) currentReleaseRoot(record domain.ReleaseRecord) (string, error) {
 	root := record.Root
 	if root == "" {
-		// Fall back to the current symlink: a state file lost to a
-		// partial restore should not make the deployment unreadable
-		// when /opt still says what is installed.
 		target, err := atomicfs.ReadSymlink(d.Paths.CurrentLink())
 		if err != nil {
-			return domain.Release{}, err
+			return "", err
 		}
 		root = target
 	}
 	if root == "" {
-		return domain.Release{}, domain.InstallationError(domain.ErrReleaseNotFound,
+		return "", domain.InstallationError(domain.ErrReleaseNotFound,
 			"no release is installed").
 			WithHint("run `morzer update <bundle>` to install one")
 	}
+	return root, nil
+}
 
-	rel, err := release.Load(root)
+func (d *Deps) resolveRelease(record domain.ReleaseRecord, load func(string) (domain.Release, error)) (domain.Release, error) {
+	root, err := d.currentReleaseRoot(record)
+	if err != nil {
+		return domain.Release{}, err
+	}
+	rel, err := load(root)
 	if err != nil {
 		return domain.Release{}, err
 	}

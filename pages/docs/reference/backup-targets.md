@@ -154,7 +154,10 @@ a target holds under `backups/`:
 because it replaces the installation on the machine.
 
 Every read also lists the target's root, for the backups older managers wrote
-there. A credential limited to one installation's prefix cannot do that: see
+there. On a machine with an installation, once a listing finds none of its
+backups at the root, reads skip the root for a week and then list it again,
+`doctor`'s daily check among them. A credential limited to one installation's
+prefix cannot list the root: see
 [a credential limited to one installation](#a-credential-limited-to-one-installation).
 
 An installation re-created with `init` gets a new installation id, and so a

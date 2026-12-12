@@ -348,21 +348,18 @@ func classifyDescent(dir int, name string, cause error) error {
 	return cause
 }
 
-// DigestTree computes a content digest over a directory tree.
-//
-// The digest covers every file's relative path, permission bits, and contents,
-// hashed in sorted path order so it is stable across filesystems and machines.
-// Paths are included because moving a file changes the release even when no
-// byte of content does; the executable bit is included because whether a hook
-// can run is part of what the bundle is.
-func DigestTree(dir string) (string, error) {
-	type entry struct {
-		rel  string
-		mode fs.FileMode
-		path string
-	}
-	var entries []entry
+// treeEntry is one file DigestTree hashes.
+type treeEntry struct {
+	rel  string
+	path string
+	info fs.FileInfo
+}
 
+// treeEntries lists the regular files DigestTree covers, in sorted path order:
+// every file under dir but those a bundle excludes. Anything else that is not
+// a directory is refused.
+func treeEntries(dir string) ([]treeEntry, error) {
+	var entries []treeEntry
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return domain.Internal(err, "cannot walk %s", path)
@@ -393,14 +390,46 @@ func DigestTree(dir string) (string, error) {
 		if infoErr != nil {
 			return domain.Internal(infoErr, "cannot stat %s", path)
 		}
-		entries = append(entries, entry{rel: filepath.ToSlash(rel), mode: info.Mode().Perm(), path: path})
+		entries = append(entries, treeEntry{rel: filepath.ToSlash(rel), path: path, info: info})
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].rel < entries[j].rel })
+	return entries, nil
+}
+
+// TreeFingerprint summarises what a stat of each file DigestTree covers says:
+// its path, size, modification time to the nanosecond and mode. Equal
+// fingerprints of one directory mean DigestTree would very likely return the
+// digest it did when the first was taken, at the cost of a stat per file
+// rather than a read of every byte (#724). It cannot see a change that keeps
+// a file's size and modification time, which takes root to make.
+func TreeFingerprint(dir string) (string, error) {
+	entries, err := treeEntries(dir)
+	if err != nil {
 		return "", err
 	}
+	h := sha256.New()
+	for _, e := range entries {
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%d\x00%o\x00", e.rel, e.info.Size(), e.info.ModTime().UnixNano(), e.info.Mode())
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+}
 
-	sort.Slice(entries, func(i, j int) bool { return entries[i].rel < entries[j].rel })
+// DigestTree computes a content digest over a directory tree.
+//
+// The digest covers every file's relative path, permission bits, and contents,
+// hashed in sorted path order so it is stable across filesystems and machines.
+// Paths are included because moving a file changes the release even when no
+// byte of content does; the executable bit is included because whether a hook
+// can run is part of what the bundle is.
+func DigestTree(dir string) (string, error) {
+	entries, err := treeEntries(dir)
+	if err != nil {
+		return "", err
+	}
 
 	h := sha256.New()
 	for _, e := range entries {
@@ -413,7 +442,7 @@ func DigestTree(dir string) (string, error) {
 		// with the umask of whoever unpacked the bundle, and folding
 		// them in would make the digest depend on the unpacking
 		// environment rather than on the bundle.
-		if e.mode&0o100 != 0 {
+		if e.info.Mode().Perm()&0o100 != 0 {
 			_, _ = h.Write([]byte("x"))
 		}
 		_, _ = h.Write([]byte{0})

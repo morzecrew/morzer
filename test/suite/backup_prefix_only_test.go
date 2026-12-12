@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path"
@@ -242,4 +243,101 @@ func TestACredentialsFileNeedsATarget(t *testing.T) {
 	})
 	require.Error(t, err, "credentials from a file were accepted and then not used")
 	assert.Contains(t, err.Error(), "--credentials-file needs --target")
+}
+
+// TestARootWithNoOlderBackupsIsListedOnceAWeek. Once a listing of a target's
+// root finds none of this installation's backups an older manager wrote
+// there, readers list only the prefix until a week has passed (#721); a root
+// that still holds one is listed by every read.
+func TestARootWithNoOlderBackupsIsListedOnceAWeek(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, fake := scopedTarget(t, h, false)
+	at := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	h.Deps.Now = func() time.Time { return at }
+	scoped := fake.ListablePrefixes
+
+	fake.ListablePrefixes = nil
+	_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+	fake.ListablePrefixes = scoped
+	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err, "a root found to hold none of this installation's backups was listed again")
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "backup.target-reachable")
+	assert.Equal(t, string(events.CheckOK), check.Status, check.Message)
+
+	at = at.Add(8 * 24 * time.Hour)
+	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.Error(t, err, "a root found clean more than a week ago was not listed again")
+
+	// One that holds an older manager's backup of this installation is
+	// never taken for clean.
+	fake.ListablePrefixes = nil
+	body, err := json.Marshal(ports.BackupManifest{
+		SchemaVersion: 1, ID: "20200101T000001Z", InstallationID: inst.ID, Product: inst.Product,
+		CreatedAt: domain.NewTime(at.Add(-time.Hour)), Reason: "scheduled",
+	})
+	require.NoError(t, err)
+	root := ports.TargetRef{Scheme: "memory", Path: "/backups"}
+	require.NoError(t, fake.PutObject(ctx, root, "20200101T000001Z/"+ports.BackupManifestFileName, body))
+	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+	fake.ListablePrefixes = scoped
+	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.Error(t, err, "a root holding this installation's older backup was taken for clean")
+}
+
+// A root found clean of this installation's backups is not clean of another's:
+// an import, which reads as on a machine with none, still lists it for the
+// installation it names (#721).
+func TestARootCleanOfOneInstallationIsListedForAnother(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	inst, fake := scopedTarget(t, h, false)
+	fake.ListablePrefixes = nil
+	_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+
+	other := "inst_01BBBBBBBBBBBBBBBBBBBBBBBB"
+	body, err := json.Marshal(ports.BackupManifest{
+		SchemaVersion: 1, ID: "20200101T000001Z", InstallationID: other, Product: inst.Product,
+		CreatedAt: domain.NewTime(time.Now().Add(-time.Hour)), Reason: "scheduled",
+	})
+	require.NoError(t, err)
+	root := ports.TargetRef{Scheme: "memory", Path: "/backups"}
+	require.NoError(t, fake.PutObject(ctx, root, "20200101T000001Z/"+ports.BackupManifestFileName, body))
+
+	_, err = ops.ExportFromRemoteBackup(ctx, h.Deps,
+		ops.TargetOptions{Product: inst.Product, Installation: other}, "", "unused-identity")
+	if err != nil {
+		assert.NotContains(t, err.Error(), "no backups were found",
+			"another installation's older backup was hidden by this one's clean root")
+	}
+}
+
+// A record of clean roots that does not read whole is none: the root is
+// listed, not skipped on the entries read before the fault (#721).
+func TestARecordOfCleanRootsThatDoesNotReadIsNone(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	_, fake := scopedTarget(t, h, false)
+	scoped := fake.ListablePrefixes
+	fake.ListablePrefixes = nil
+	_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(h.Paths.BackupRootsFile())
+	require.NoError(t, err)
+	record := map[string]json.RawMessage{}
+	require.NoError(t, json.Unmarshal(raw, &record))
+	record["~ a later entry"] = json.RawMessage("5")
+	raw, err = json.Marshal(record)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(h.Paths.BackupRootsFile(), raw, 0o640))
+
+	fake.ListablePrefixes = scoped
+	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.Error(t, err, "a record that did not read whole still skipped the root")
 }

@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -69,7 +73,8 @@ func installationKey(m ports.BackupManifest) string { return m.Product + "/" + m
 //
 // A prefix-only target is never read at the root (decision 3), so a credential
 // limited to the prefix reads it, and the backups an older manager left there
-// are not listed, fetched or pruned.
+// are not listed, fetched or pruned. Nor, for a week, is a root whose last
+// listing found none of the owner's there (#721).
 func (d *Deps) readBackups(
 	ctx context.Context, root ports.TargetRef, owner backupOwner, prefixOnly bool,
 ) ([]targetBackup, error) {
@@ -87,16 +92,20 @@ func (d *Deps) readBackups(
 		}
 		places = append(places, found...)
 	}
-	if !prefixOnly {
+	// A root found to hold none of the owner's backups is not listed again
+	// for a week: only managers before 0.20.0 wrote there (#721).
+	readRoot := !prefixOnly && (!owner.complete() || !d.rootClean(owner, root))
+	if readRoot {
 		places = append(places, root)
 	}
 
 	var out []targetBackup
 	index := map[string]int{}
 	for i, place := range places {
+		atRoot := readRoot && i == len(places)-1
 		manifests, err := d.Targets.List(ctx, place)
 		if err != nil {
-			if !prefixOnly && i == len(places)-1 {
+			if atRoot {
 				// Everything above it answered, so this is the one
 				// listing a credential limited to the prefix refuses.
 				// Never a shorter list: nothing downstream can tell
@@ -108,6 +117,9 @@ func (d *Deps) readBackups(
 						"target, or --prefix-only with --target")
 			}
 			return nil, err
+		}
+		if atRoot && owner.complete() {
+			d.noteRoot(ctx, owner, root, !slices.ContainsFunc(manifests, owner.owns))
 		}
 		for _, m := range manifests {
 			if !owner.owns(m) {
@@ -134,6 +146,60 @@ func (d *Deps) readBackups(
 		return a.CreatedAt.After(b.CreatedAt.Time)
 	})
 	return out, nil
+}
+
+// rootRecheck is how long a root found to hold none of this installation's
+// backups goes unlisted: doctor, daily, lists it again after it (#721).
+const rootRecheck = 7 * 24 * time.Hour
+
+// rootClean reports whether a listing of root under rootRecheck ago found
+// none of owner's backups there. A record that cannot be read is none: the
+// root is listed, as before.
+func (d *Deps) rootClean(owner backupOwner, root ports.TargetRef) bool {
+	at, ok := d.backupRoots()[rootKey(owner, root)]
+	age := d.now().Sub(at.Time)
+	return ok && age >= 0 && age < rootRecheck
+}
+
+// rootKey names a root in the record for one owner: a root clean of one
+// installation's backups may hold another's, which an import reads.
+func rootKey(owner backupOwner, root ports.TargetRef) string {
+	return owner.Product + "/" + owner.InstallationID + " " + domain.BackupPushKey(root.Canonical())
+}
+
+// noteRoot records whether a listing of root found it clean of owner's
+// backups. Best effort: an unrecorded root is listed again.
+func (d *Deps) noteRoot(ctx context.Context, owner backupOwner, root ports.TargetRef, clean bool) {
+	record := d.backupRoots()
+	key := rootKey(owner, root)
+	if _, had := record[key]; !clean && !had {
+		return
+	}
+	if clean {
+		record[key] = domain.NewTime(d.now())
+	} else {
+		delete(record, key)
+	}
+	data, err := json.Marshal(record)
+	if err == nil {
+		err = atomicfs.WriteFile(d.Paths.BackupRootsFile(), append(data, '\n'), 0o640)
+	}
+	if err != nil {
+		logging.FromContext(ctx).Debug("cannot record a listed root", "error", err)
+	}
+}
+
+// backupRoots reads the record noteRoot writes, keyed by the owner and, as
+// RFC 0061's push record is, by the target's canonical URL hashed.
+func (d *Deps) backupRoots() map[string]domain.Time {
+	record := map[string]domain.Time{}
+	if data, err := os.ReadFile(d.Paths.BackupRootsFile()); err == nil {
+		// A fault can leave the entries decoded before it: none of them count.
+		if json.Unmarshal(data, &record) != nil {
+			return map[string]domain.Time{}
+		}
+	}
+	return record
 }
 
 // installationsOn finds the installation prefixes a target holds, narrowed to

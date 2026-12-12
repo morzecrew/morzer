@@ -321,7 +321,7 @@ func FormatSignatureFile(name string, purpose SignaturePurpose, entries []Signat
 			Suite: string(e.Suite), KeyID: e.KeyID, Signature: base64.StdEncoding.EncodeToString(e.Bytes),
 		})
 	}
-	raw, err := json.MarshalIndent(file, "", "  ")
+	raw, err := json.Marshal(file) // compact: signed files are not re-encoded (#726)
 	if err != nil {
 		return nil, ValidationError(err, "cannot write %s", name)
 	}

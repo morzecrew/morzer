@@ -44,7 +44,14 @@ const ReleaseNotesFileName = "RELEASE.md"
 // The digest is computed over the whole tree, so identity is content-based
 // rather than trusting what the manifest claims about itself.
 func Load(dir string) (domain.Release, error) {
-	return loadFrom(dir, "")
+	return loadFrom(dir, "", atomicfs.DigestTree)
+}
+
+// LoadWithDigest is Load with the tree's digest taken by digest, which is
+// handed the directory's absolute path: a caller that keeps the digest of a
+// release it already hashed passes one that reuses it (#724).
+func LoadWithDigest(dir string, digest func(string) (string, error)) (domain.Release, error) {
+	return loadFrom(dir, "", digest)
 }
 
 // LoadAs is Load naming `source` in whatever it refuses, instead of the
@@ -61,10 +68,10 @@ func Load(dir string) (domain.Release, error) {
 // a caller that has decided to override, and an empty string there is a bug,
 // while here the empty case is the un-overridden default and has a caller.
 func LoadAs(dir, source string) (domain.Release, error) {
-	return loadFrom(dir, source)
+	return loadFrom(dir, source, atomicfs.DigestTree)
 }
 
-func loadFrom(dir, source string) (domain.Release, error) {
+func loadFrom(dir, source string, digestTree func(string) (string, error)) (domain.Release, error) {
 	named := func(real string) string {
 		if source != "" {
 			return source
@@ -103,7 +110,7 @@ func loadFrom(dir, source string) (domain.Release, error) {
 		return domain.Release{}, err
 	}
 
-	digest, err := atomicfs.DigestTree(abs)
+	digest, err := digestTree(abs)
 	if err != nil {
 		return domain.Release{}, err
 	}

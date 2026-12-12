@@ -17,6 +17,7 @@ import (
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/release"
 )
 
 // Facts going back to the authority (RFC 0057 §5.10).
@@ -63,10 +64,25 @@ func (d *Deps) refreshFactsAfter(ctx context.Context, opts Options, rec domain.O
 // the facts kept are younger than the `refresh_every` it declares (#647). Like
 // a run after an operation, it gives way to a held lock, and a failure leaves
 // the previous facts with the reason in facts_problem.
+//
+// What it asks is read from the manifest alone, without hashing the release,
+// since most publishes run no refresh (#724).
 func (d *Deps) refreshFactsBeforePublish(ctx context.Context) {
-	inst, _, rel, err := d.taskRelease(ctx)
-	if err == nil && rel.Manifest.Published.RefreshesBeforePublish() &&
-		!d.factsYoungerThan(inst, rel.Manifest.Published.RefreshEvery) {
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return
+	}
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil || current.IsZero() {
+		return
+	}
+	root, err := d.currentReleaseRoot(current)
+	if err != nil {
+		return
+	}
+	manifest, err := release.LoadManifest(filepath.Join(root, release.ManifestFileName))
+	if err == nil && manifest.Published.RefreshesBeforePublish() &&
+		!d.factsYoungerThan(inst, manifest.Published.RefreshEvery) {
 		d.refreshFacts(ctx, true)
 	}
 }
@@ -132,7 +148,7 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 	})
 	if err != nil {
 		// A refresh under way makes the facts this one would.
-		if inst, _, rel, err := d.taskRelease(ctx); err == nil && makesFacts(inst, rel) {
+		if inst, _, rel, err := d.taskRelease(ctx, true); err == nil && makesFacts(inst, rel) {
 			return &FactsRun{}
 		}
 		return nil
@@ -140,7 +156,7 @@ func (d *Deps) refreshFacts(ctx context.Context, beforePublish bool) *FactsRun {
 	defer func() { _ = release() }()
 
 	// Read under the lock, so a stop that landed first is seen here.
-	inst, current, rel, err := d.taskRelease(ctx)
+	inst, current, rel, err := d.taskRelease(ctx, true)
 	if err != nil || !makesFacts(inst, rel) {
 		return nil
 	}

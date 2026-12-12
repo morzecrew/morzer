@@ -231,6 +231,22 @@ func (p Paths) BackupPushesFile() string {
 	return filepath.Join(p.ManagerDir(), "backup-pushes.json")
 }
 
+// BackupRootsFile records, per backup target, when a listing of its root last
+// found none of this installation's backups an older manager left there
+// (#721). Derived: deleting it costs one listing of each root, and an export
+// does not carry it.
+func (p Paths) BackupRootsFile() string {
+	return filepath.Join(p.ManagerDir(), "backup-roots.json")
+}
+
+// ReleaseDigestFile keeps the installed release's digest beside a fingerprint of
+// its files' sizes and times, so a fleet publish hashes the release again only
+// when a file changed (#724). Derived: deleting it costs one full hash, and an
+// export does not carry it.
+func (p Paths) ReleaseDigestFile() string {
+	return filepath.Join(p.ManagerDir(), "release-digest.json")
+}
+
 // AttestationOrderFile records the place of each statement under
 // AttestationsDir, so the prune reads only the statements it has not read as
 // they are now (#576). Derived: deleting it costs one reading of each

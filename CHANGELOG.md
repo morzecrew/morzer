@@ -96,6 +96,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `backup.attestations-retained` warns once a target holds a tenth of the
   bound or more past it, not one statement (#721).
 
+- `fleet publish` to an object store sends unchanged facts and their
+  signatures once an hour, not on every publish: new facts, `--force` or a row
+  it could not read still send them at once (#721).
+
+- Backup retention, `backup list --remote` and `doctor` list a target's root
+  once a week, not on every read, once a listing finds none of this
+  installation's backups an older manager left there (#721).
+
+- `installation remove` deletes the installation's fleet row and facts, with
+  their signatures, from the targets it published them to, once the removal
+  succeeds. A target whose credential cannot delete keeps them, with a
+  warning (#726).
+
+- Fleet rows, attestation statements and every `.sigs` file are written as
+  compact JSON, about a tenth to a quarter smaller. Readers, 0.25's included,
+  verify and read them as before (#726).
+
+- `fleet publish` hashes the installed release again only when a file's size,
+  time or mode changed, about 0.1 ms instead of 110 ms for 192 MiB of bundled
+  images, and reads whether to refresh facts from the manifest alone.
+  `doctor`, `update`, `rollback` and `release verify` still hash it all (#724).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one
