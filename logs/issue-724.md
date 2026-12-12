@@ -27,3 +27,33 @@ evidence: test/suite/fleet_test.go:941 — TestAPublishReusesTheReleaseDigestWhi
 action: decided
 proposal: ASSUMED — "A fleet publish, its row and the facts task it runs, reuses the installed release's digest while one fingerprint of its files' paths, sizes, modification times and modes is unchanged, kept in a derived `manager/release-digest.json`. Every other reader of the installed release hashes it in full, `doctor`, `update`, `rollback` and `release verify` among them."
 ```
+
+## RFC 0026 decision 8, found when the rows were recorded
+
+Recording A17 (#740) found that the cache sits against RFC 0026 decision 8,
+which the build above logged as unlisted instead of halting on it.
+
+```divergence
+decision: RFC 0026 D-8
+grade: LOCKED
+class: drift
+at: 2026-12-12T14:14:06Z
+attempt: 2
+claim: RFC 0026 decision 8 (LOCKED) is that what the publish uses holds no new state; `manager/release-digest.json` is new state the publish reads, and the entry above logged it as unlisted rather than halting on decision 8
+evidence: rfcs/0026-fleet-as-a-read-model.md:206 — decision 8; internal/lifecycle/ops/release_digest.go:10-16 — the record the publish reads
+action: halted
+proposal: ASSUMED — the release digest cache departs from RFC 0026 decision 8 as RFC 0061's push record did, and row 8's header names A17 beside RFC 0061 decision 15
+```
+
+```divergence
+decision: RFC 0026 D-8
+grade: LOCKED
+kind: resolved
+at: 2026-12-12T14:14:06Z
+attempt: 2
+claim: the author ruled 2026-12-12 to depart from RFC 0026 decision 8 for the cache, as RFC 0061 did; the published row is unchanged, and the record is derived, so one that cannot be read or written costs a full hash
+evidence: internal/lifecycle/ops/release_digest.go:18-23 — cachedDigestTree, a full hash when the record cannot be used
+action: departed
+```
+
+**Drift count: 1.**
