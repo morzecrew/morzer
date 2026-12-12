@@ -194,7 +194,10 @@ func (d *Deps) noteRoot(ctx context.Context, owner backupOwner, root ports.Targe
 func (d *Deps) backupRoots() map[string]domain.Time {
 	record := map[string]domain.Time{}
 	if data, err := os.ReadFile(d.Paths.BackupRootsFile()); err == nil {
-		_ = json.Unmarshal(data, &record)
+		// A fault can leave the entries decoded before it: none of them count.
+		if json.Unmarshal(data, &record) != nil {
+			return map[string]domain.Time{}
+		}
 	}
 	return record
 }

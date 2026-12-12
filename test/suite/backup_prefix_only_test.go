@@ -316,3 +316,28 @@ func TestARootCleanOfOneInstallationIsListedForAnother(t *testing.T) {
 			"another installation's older backup was hidden by this one's clean root")
 	}
 }
+
+// A record of clean roots that does not read whole is none: the root is
+// listed, not skipped on the entries read before the fault (#721).
+func TestARecordOfCleanRootsThatDoesNotReadIsNone(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	_, fake := scopedTarget(t, h, false)
+	scoped := fake.ListablePrefixes
+	fake.ListablePrefixes = nil
+	_, err := ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.NoError(t, err)
+
+	raw, err := os.ReadFile(h.Paths.BackupRootsFile())
+	require.NoError(t, err)
+	record := map[string]json.RawMessage{}
+	require.NoError(t, json.Unmarshal(raw, &record))
+	record["~ a later entry"] = json.RawMessage("5")
+	raw, err = json.Marshal(record)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(h.Paths.BackupRootsFile(), raw, 0o640))
+
+	fake.ListablePrefixes = scoped
+	_, err = ops.ListRemote(ctx, h.Deps, ops.TargetOptions{})
+	require.Error(t, err, "a record that did not read whole still skipped the root")
+}
