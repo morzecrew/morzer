@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remove` keeps the archive beside the removed journal, which an older
   manager's `remove` deletes (#720).
 
+- `history`'s argument completes an archived operation's id once the typed
+  prefix pins its month: `op_` and four characters of the id (#720).
+
 - Only the attestations of the newest finished facts runs
   `retention.operations` keeps stay, and the newest that succeeded. The rest
   are removed after each facts run, here and from each backup target by name,

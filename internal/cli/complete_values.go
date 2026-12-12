@@ -208,19 +208,22 @@ func (a *App) completeConfigAssignments(cmd *cobra.Command, args []string, toCom
 	return out, directive | cobra.ShellCompDirectiveNoSpace
 }
 
-// operations offers the journal's operations, newest first, each described by
-// what it was and how it ended. Not its archive's: a key press is no reason to
-// read a year of facts runs (#720).
-func operations(ctx context.Context, d *ops.Deps) ([]cobra.Completion, error) {
-	recs, err := d.State.Operations(ctx, ports.Filter{})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]cobra.Completion, 0, len(recs))
-	for _, rec := range recs {
-		out = append(out, cobra.CompletionWithDesc(rec.ID, string(rec.Type)+" "+string(rec.Status)))
-	}
-	return out, nil
+// completeOperations offers the operations whose id starts with what is typed,
+// newest first, each described by what it was and how it ended: the journal's,
+// and its archive's once what is typed pins the month the id was minted in.
+// Not before: a key press is no reason to read a year of facts runs (#720).
+func (a *App) completeOperations(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	return a.completeValues(func(ctx context.Context, d *ops.Deps) ([]cobra.Completion, error) {
+		recs, err := d.State.Operations(ctx, ports.Filter{IDPrefix: toComplete, Archived: toComplete != ""})
+		if err != nil {
+			return nil, err
+		}
+		out := make([]cobra.Completion, 0, len(recs))
+		for _, rec := range recs {
+			out = append(out, cobra.CompletionWithDesc(rec.ID, string(rec.Type)+" "+string(rec.Status)))
+		}
+		return out, nil
+	})(cmd, args, toComplete)
 }
 
 // backups offers this machine's backups, newest first. The listing reads only

@@ -1,0 +1,93 @@
+# issue-720 follow-ups · archived ids in completion, compressed removed journals, inputs, and an archive cap
+
+On branch `feat-archive-followups` from `main` at `63935198`, executing the four
+follow-ups #742 left for #720, which the author asked for (2026-12-12): shell
+completion of archived operation ids, compressing the journal `installation
+remove` keeps, compressing or pruning `manager/inputs/<operation-id>/` with the
+operation's record, and `retention.operations_archive`. #720's own text is the
+spec, as it was for #742. RFC 0082 decision 2 (`LOCKED`) reads the journal as
+the proof that a flat-layout statement on a target is this installation's;
+RFC 0034 decision 8 names the removed journal; RFC 0041 decision 6 says what
+becomes of a task's inputs; RFC 0057 decision 5 (`LOCKED`) keeps policy out of
+desired state.
+
+**Drift count: 0.**
+
+Where building this disagreed with the design for it, written at the moment it
+happened. Nothing here is revised afterwards to agree with what was later
+settled, and nothing here has been folded back into the spec's own text. The
+rows proposed below are put forward for the author to accept or refuse;
+execution does not write them into a decision table itself.
+
+| Class | Test | Meaning |
+|---|---|---|
+| `discovery` | Could not have been known before code existed | Healthy — the spec was right to be silent |
+| `spec-gap` | Could have been known; the spec was silent or at the wrong altitude | The design process missed something |
+| `drift` | The spec covered it and it was built otherwise anyway | **A defect** |
+| `irreducible` | No amount of design settles it | Stop and spike |
+
+## Plan
+
+- `internal/ports/state.go`, `internal/infra/state/state.go`: `Filter.IDPrefix`
+  keeps the operations whose id starts with it. With `Archived`, the archive is
+  read only for the months an id with that prefix can have been minted in, and
+  not at all for a prefix that pins more than two: a key press is no reason to
+  read a year of facts runs (#742's completion comment).
+- `internal/cli/complete_values.go`, `internal/cli/history.go`: `history`'s
+  argument completes from the journal and, once the typed prefix pins the
+  month, from that month's archive.
+- `internal/lifecycle/ops/remove.go`, `internal/domain/paths.go`: the journal a
+  removal renames is then compressed whole, as one entry, to
+  `operations-removed-<operation-id>.jsonl.zst`, and the plain file removed
+  once the entry is flushed. One that cannot be compressed stays plain, with a
+  warning. `installation remove` keeps both forms of earlier removals.
+- `internal/domain/installation.go`, `internal/lifecycle/ops/settings.go`,
+  `internal/lifecycle/ops/doctor.go`, `internal/infra/state/state.go`,
+  `schemas/selfhost-v1alpha1-installation.json`:
+  `policy.retain_operations_archive`, `retention.operations_archive=<months>`,
+  in schema 31 with #718's and #719's fields, as one release's fields share
+  its bump. Not in desired state (RFC 0057 decision 5).
+- `internal/lifecycle/ops/journal_trim.go`: after the trim, under the same
+  deployment lock, the archive's segments of months before the cap are
+  removed.
+- `manager/inputs/`: no change; see below.
+- Docs: parameters, changing-configuration, history and remove references, the
+  upgrade notes.
+
+Decisions the spec does not settle, none load-bearing past this change:
+1. How far completion reads into the archive (decided below).
+2. The removed journal's compressed form (decided below).
+3. What the cap counts: months back from the current one (decided below).
+
+## The inputs
+
+```divergence
+decision: RFC 0041 D-6
+grade: ASSUMED
+kind: resolved
+at: 2026-12-12T20:27:38Z
+attempt: 1
+claim: #720 lists `manager/inputs/<operation-id>/` as cold state to compress or prune with the operation's record, but RFC 0041 decision 6 already removes an operation's inputs when it ends, and the next `task run` sweeps what a killed run left, which `doctor` names; nothing there outlives its operation to be archived, and archiving it would keep what decision 6 deletes, gigabytes of an operator's files among it
+evidence: internal/lifecycle/ops/task.go:243-249 — the copies removed however the task ended; internal/lifecycle/ops/task_inputs.go:284-303 — sweepInputs, run by every task
+action: decided
+```
+
+**Deliberately not applied:** sweeping a killed run's inputs at the end of
+every operation rather than the next `task run`. The deployment lock is the
+only thing that keeps a sweep off a live task's files, a dry run takes it too,
+and a container of a killed manager may still be reading them; the gain is
+disk a doctor warning already names.
+
+## Completion of archived operation ids
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T20:30:19Z
+attempt: 1
+claim: #720 asks whether completion should reach archived ids without saying how far it may read; a year of archive takes 506 ms to read whole against 9.4 ms for the journal alone, so completion reads the archive only once the typed prefix pins the month an id was minted in, which "op_" and four of its characters always do (they leave about twelve days open), and then only those months' segments: 32 ms at p50 and 50 ms at most for the 3,579 runs such a prefix names in a simulated year of facts runs every five minutes
+evidence: internal/infra/state/state.go:817-844 — mintedMonths and maxPrefixMonths; internal/cli/complete_values.go:211-227 — completeOperations; test/clitest/history_test.go:85 — TestHistoryCompletesAnArchivedOperationByItsPrefix, red with the archive unread
+action: decided
+proposal: ASSUMED — "`history`'s argument completes from the journal, and from the archive's segments of the months an id with the typed prefix can have been minted in once there are at most two, which \"op_\" and four characters of the id always pin. A shorter prefix completes from the journal alone."
+```

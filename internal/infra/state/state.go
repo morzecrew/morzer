@@ -681,7 +681,7 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 		return nil, err
 	}
 	if filter.Archived {
-		if records, last, err = s.withArchived(records, last, filter.ID); err != nil {
+		if records, last, err = s.withArchived(records, last, filter.ID, filter.IDPrefix); err != nil {
 			return nil, err
 		}
 	}
@@ -703,6 +703,9 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 	out := records[:0]
 	for _, rec := range records {
 		if filter.ID != "" && rec.ID != filter.ID {
+			continue
+		}
+		if !strings.HasPrefix(rec.ID, filter.IDPrefix) {
 			continue
 		}
 		if filter.Type != "" && rec.Type != filter.Type {
@@ -747,8 +750,10 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 // withArchived adds to the journal's operations those of its archive it does
 // not hold, before them all, as they left it first, each by the first record
 // the archive holds of it (#720). With id, only that operation, looked for in
-// the segment of the month the id was minted in, and given whole.
-func (s *Store) withArchived(records []domain.OperationRecord, last []int, id string) ([]domain.OperationRecord, []int, error) {
+// the segment of the month the id was minted in, and given whole. With prefix,
+// only the months an id with it can have been minted in, and none when it
+// pins more than maxPrefixMonths.
+func (s *Store) withArchived(records []domain.OperationRecord, last []int, id, prefix string) ([]domain.OperationRecord, []int, error) {
 	hot := make(map[string]bool, len(records))
 	for _, rec := range records {
 		hot[rec.ID] = true
@@ -764,13 +769,24 @@ func (s *Store) withArchived(records []domain.OperationRecord, last []int, id st
 		month := coldlog.Name(s.paths.JournalArchive(), t)
 		paths = slices.DeleteFunc(paths, func(p string) bool { return p != month })
 	}
+	if prefix != "" {
+		months, ok := mintedMonths(prefix)
+		if !ok {
+			return records, last, nil
+		}
+		names := make([]string, len(months))
+		for k, m := range months {
+			names[k] = coldlog.Name(s.paths.JournalArchive(), m)
+		}
+		paths = slices.DeleteFunc(paths, func(p string) bool { return !slices.Contains(names, p) })
+	}
 	var archived []domain.OperationRecord
 	// Once each, by the first record that decodes: a trim stopped between
 	// its archive and its rename may append one twice.
 	seen := map[string]bool{}
 	err = coldlog.Each(paths, func(line []byte) bool {
 		at, ok := recordID(line)
-		if !ok || hot[at] || seen[at] || (id != "" && at != id) {
+		if !ok || hot[at] || seen[at] || (id != "" && at != id) || !strings.HasPrefix(at, prefix) {
 			return true
 		}
 		rec, ok := decodeRecord(line)
@@ -796,6 +812,35 @@ func (s *Store) withArchived(records []domain.OperationRecord, last []int, id st
 		at[k] = k - len(archived)
 	}
 	return append(archived, records...), append(at, last...), nil
+}
+
+// maxPrefixMonths is how many of the archive's months a prefix may pin and
+// still be read for: two, which an id's first four characters after "op_"
+// always pin, as they leave about twelve days of its time open.
+const maxPrefixMonths = 2
+
+// mintedMonths is the months, first days in UTC, an operation id starting with
+// prefix can have been minted in, if there are at most maxPrefixMonths.
+func mintedMonths(prefix string) ([]time.Time, bool) {
+	rest, ok := strings.CutPrefix(prefix, "op_")
+	if !ok || rest == "" {
+		return nil, false
+	}
+	rest = rest[:min(len(rest), 10)] // a ULID's time is its first ten
+	lo, errLo := ulid.ParseStrict(rest + strings.Repeat("0", 26-len(rest)))
+	hi, errHi := ulid.ParseStrict(rest + strings.Repeat("Z", 10-len(rest)) + strings.Repeat("0", 16))
+	if errLo != nil || errHi != nil {
+		return nil, false
+	}
+	from, to := ulid.Time(lo.Time()).UTC(), ulid.Time(hi.Time()).UTC()
+	var months []time.Time
+	for m := time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(to); m = m.AddDate(0, 1, 0) {
+		if len(months) == maxPrefixMonths {
+			return nil, false
+		}
+		months = append(months, m)
+	}
+	return months, true
 }
 
 // recordID is the operation a journal line is a record of.
