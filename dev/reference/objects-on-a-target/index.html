@@ -2710,6 +2710,7 @@ grant; for the URL grammar and the credential document, see
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.minisig
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.sigs
+  fleet/&lt;product&gt;/&lt;installation-id&gt;/identity.json a schema 10 row's keys, which a later release writes
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.minisig
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.sigs
@@ -2977,14 +2978,14 @@ backup it chooses it reads only <code>backup.json</code> and the <code>export</c
 <tr>
 <td><code>fleet ls</code></td>
 <td><code>fleet/</code></td>
-<td>every <code>status.json</code> and its <code>.minisig</code>, and its <code>.sigs</code> when the roster's key verified it</td>
+<td>every <code>status.json</code>, its <code>.minisig</code> when the roster names the installation's key, its <code>.sigs</code> when that key verified it, and the <code>identity.json</code> a schema 10 row names</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
 <tr>
 <td><code>state ls</code></td>
 <td><code>fleet/</code>, and <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code> for each row</td>
-<td>every <code>status.json</code> and its <code>.minisig</code>, and its <code>.sigs</code> when the roster's key verified it</td>
+<td>every <code>status.json</code>, its <code>.minisig</code> when the roster names the installation's key, its <code>.sigs</code> when that key verified it, and the <code>identity.json</code> a schema 10 row names</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>

@@ -2202,6 +2202,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-identity-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The identity object
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-backup-block" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2733,6 +2744,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-identity-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The identity object
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-backup-block" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3236,13 +3258,22 @@ is recovered with.</p>
 <td>how often this row is published instead, as a duration such as <code>15m0s</code>, when the timer runs on an interval, a document's included; never beside <code>fleet_schedule</code></td>
 </tr>
 <tr>
+<td><code>identity_digest</code></td>
+<td>the sha256 of the <a href="#the-identity-object">identity object</a> beside this row, which carries <code>signing_key</code>, <code>signing_keys</code> and <code>age_recipient</code> in its place. Schema 10</td>
+</tr>
+<tr>
+<td><code>heartbeat</code></td>
+<td>the longest the machine leaves an unchanged row on a target, as a duration such as <code>15m0s</code>; a reader calls the row stale only once it is older than this too. Schema 10</td>
+</tr>
+<tr>
 <td><code>published_at</code></td>
 <td>when this row was written</td>
 </tr>
 </tbody>
 </table>
 <p>Rows are schema 9, which added <code>signing_keys</code>, written only for an authority
-that <a href="#the-authoritys-schema">states it</a>. Schema 8 added the <code>backup</code> block's
+that <a href="#the-authoritys-schema">states it</a>. This manager also reads schema 10,
+which adds <code>identity_digest</code> and <code>heartbeat</code>; a later release writes it. Schema 8 added the <code>backup</code> block's
 <code>attestations</code> and widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid
 key's length. Schema 7
 added <code>fleet_interval</code> and the <code>sync</code> block's <code>hint_interval</code> and <code>intervals</code>.
@@ -3292,7 +3323,8 @@ as a machine whose authority says nothing always does, and <code>sync status</co
 its facts, only for an authority whose document states 9 or later. One that
 states less, or nothing, may run a manager that lists a <code>.sigs</code> as a row of
 its own, broken, so it gets schema 8 and no set, whatever keys the machine
-holds. This manager states schema 9, the newest it reads. A machine writes no
+holds. This manager states schema 10, the newest it reads, and writes 9 at
+most. A machine writes no
 schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
@@ -3303,6 +3335,16 @@ out for a row from 0.22.0 or before, whose manager would refuse the whole
 document. So update the manager you publish and read the fleet with first, and
 let it publish to each machine once, before that machine's manager moves past
 it.</p>
+<h3 id="the-identity-object">The identity object<a class="headerlink" href="#the-identity-object" title="Permanent link">&para;</a></h3>
+<p>A schema 10 row carries its keys in an object of its own beside it,
+<code>identity.json</code>, and names it by <code>identity_digest</code>: <code>signing_key</code>,
+<code>signing_keys</code> and <code>age_recipient</code>, which change only when the machine's keys
+do. A reader fetches it with the row and fills the row's keys from it, and
+trusts it as far as it trusts the row, through that digest: a row whose
+identity is missing, not the one it names, or of a newer schema is a row
+carrying that problem, and <code>state publish</code> encrypts to no such row. Signatures
+beside it are not read. <code>fleet ls</code> and <code>state ls</code> leave it out of the rows, as
+they do <code>facts.age</code>.</p>
 <h3 id="the-backup-block">The backup block<a class="headerlink" href="#the-backup-block" title="Permanent link">&para;</a></h3>
 <p>Built from what the machine already knows when it publishes. No target is
 listed to build it.</p>
