@@ -107,6 +107,16 @@ starts with and decodes only the first, which places the operation, and the
 last, and it keeps what it read, so reading the journal again in the same
 command reads only what was appended since.
 
+Appending is all an operation does to the journal, but it is not all that
+happens to the file. Once it holds more than three lines an operation, or more
+finished facts runs than [`retention.operations`](../reference/parameters.md)
+keeps by a tenth, the operation that holds the deployment lock rewrites it
+before letting the lock go: each operation's last line only, and without the
+oldest finished facts runs. Nothing else is dropped, unfinished operations and
+those that need attention included, and what is kept reads as it did. The
+rewrite is read back before it replaces the file, and an `exec` appending
+meanwhile waits for it.
+
 ## Reuse rather than duplication
 
 `update` is four steps of its own followed by `apply`'s eleven:

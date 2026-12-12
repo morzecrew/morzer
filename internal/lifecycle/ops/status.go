@@ -241,9 +241,9 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 		out.LockHeldBy = &owner
 	}
 
-	// One read of the journal for all status shows from it: the file is
-	// never compacted, so each read costs more the longer the machine has
-	// run (#573). One that cannot be read shows none of it, as before.
+	// One read of the journal for all status shows from it: each read
+	// costs what the journal holds, which grows with every operation but
+	// the facts runs a trim drops (#573, #719). One that cannot be read shows none of it, as before.
 	// In the order operations last ran, since a resume keeps its first run's
 	// start time and the last operation is the one that ran last (#604).
 	recs, err := d.State.Operations(ctx, ports.Filter{LastRun: true})

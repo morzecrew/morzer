@@ -164,7 +164,8 @@ import (
 // manager would drop the key on its next write and take a retired one for a
 // malformed minisign key, so it refuses the state instead. 31 also carries
 // the `repair` retirement reason, which a manager before it would refuse as
-// unknown; one release's fields share its bump.
+// unknown, and `policy.retain_operations` (#719), which an older manager's
+// `config set` would drop; one release's fields share its bump.
 const InstallationSchemaVersion = 31
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -929,6 +930,11 @@ type Policy struct {
 	// any target, as before it existed (RFC 0082 decision 6).
 	RetainAttestationsRemote int `yaml:"retain_attestations_remote" json:"retain_attestations_remote,omitempty"`
 
+	// RetainOperations is how many finished facts runs the operation
+	// journal keeps. Zero keeps DefaultRetentionOperations; every other
+	// operation is kept whatever it says (#719).
+	RetainOperations int `yaml:"retain_operations" json:"retain_operations,omitempty"`
+
 	// SkipBackupBeforeUpdate turns off the pre-update backup for every
 	// update on this installation.
 	//
@@ -1362,6 +1368,19 @@ func (i Installation) RetentionPreUpdateBackups() int {
 // when the installation sets none.
 const DefaultRetentionPreUpdateBackups = 3
 
+// RetentionOperations is how many finished facts runs the journal keeps.
+func (i Installation) RetentionOperations() int {
+	if i.Policy.RetainOperations > 0 {
+		return i.Policy.RetainOperations
+	}
+	return DefaultRetentionOperations
+}
+
+// DefaultRetentionOperations is the number of finished facts runs the journal
+// keeps when the installation sets none: about three and a half days of a run
+// every five minutes (#719).
+const DefaultRetentionOperations = 1000
+
 // Validate checks the installation is internally consistent. Called after
 // loading, so a hand-edited installation.yaml fails loudly at the start of an
 // operation rather than halfway through it.
@@ -1585,6 +1604,9 @@ func (i Installation) Validate() error {
 	}
 	if i.Policy.RetainAttestationsRemote < 0 {
 		v.add("policy.retain_attestations_remote", "must not be negative")
+	}
+	if i.Policy.RetainOperations < 0 {
+		v.add("policy.retain_operations", "must not be negative")
 	}
 	if d := i.Update.RandomizedDelay; d != nil {
 		if err := ValidateUpdateRandomizedDelay(*d); err != nil {

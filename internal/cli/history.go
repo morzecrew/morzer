@@ -7,8 +7,9 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
-// defaultHistoryLimit is one screen of a timeline. The journal is never pruned,
-// so an installation's whole history only grows.
+// defaultHistoryLimit is one screen of a timeline. The journal keeps every
+// operation but the finished facts runs past retention.operations (#719), so
+// an installation's history still grows with what it does.
 const defaultHistoryLimit = 20
 
 func newHistoryCommand(app *App) *cobra.Command {

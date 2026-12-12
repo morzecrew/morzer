@@ -84,6 +84,7 @@ func sandboxClassification() map[string]sandboxVerdict {
 		"Policy.RetainAttestations":     keep("local disk retention"),
 		"Policy.RetainAttestationsRemote": keep("retention on the backup targets, which a sandbox drops; " +
 			"with none it removes nothing"),
+		"Policy.RetainOperations":       keep("local disk retention"),
 		"Policy.SkipBackupBeforeUpdate": keep("local behaviour"),
 		"Policy.StaleBackupAfter":       keep("when doctor warns; local"),
 		"Policy.BackupSchedule": keep("when scheduled backups run -- local behaviour, and a " +

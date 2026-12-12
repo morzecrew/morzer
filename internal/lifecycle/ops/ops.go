@@ -881,7 +881,8 @@ func (d *Deps) engineOptions(opts Options, installationID string, prior *domain.
 	}
 }
 
-// withLock takes the deployment lock for the duration of fn.
+// withLock takes the deployment lock for the duration of fn, and trims the
+// journal before letting it go (#719).
 //
 // Every mutating command goes through here, and a user installation's is
 // refused here on an engine that is not the user's own. A dry run does not:
@@ -927,7 +928,9 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 		}
 	}
 
-	return fn(ctx)
+	runErr := fn(ctx)
+	d.trimJournal(ctx)
+	return runErr
 }
 
 // NotifyDeadline bounds the whole fan-out, not one request.
