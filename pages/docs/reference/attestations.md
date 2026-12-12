@@ -486,7 +486,8 @@ The first operation after the bound is set or changed removes everything past
 it in one run, which on a long history takes a while. After that the prune
 reads a target only once a tenth of the bound's statements (at least one) have
 been filed since it last did, or a day later, and removes them together; the
-operations between read nothing, here or on the target. So a target may hold up
+operations between read nothing on the target, and, with
+`retention.attestations` unset, no statement here. So a target may hold up
 to that tenth past the bound. On a target not marked prefix-only, a reading
 that finds none of this installation's statements flat reads only its prefix
 for the rest of the day; the first reading after that reads both layouts
