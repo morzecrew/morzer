@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finish, as when a key it staged is gone. Each new key that moved into place
   stays current; for a key that never moved, the old one is current again.
 
+- `fleet ls` and the `state` commands read fleet rows of schema 10, which keep
+  their keys in an `identity.json` beside the row and may state a `heartbeat`;
+  such a row is stale only once older than its heartbeat too. Machines still
+  write schema 9; a later release writes 10.
+
 ### Changed
 
 - Attestations are predicate v5, which adds `installation.signing_keys`, the

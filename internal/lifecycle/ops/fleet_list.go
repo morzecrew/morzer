@@ -500,10 +500,12 @@ func (d *Deps) fleetRowsOn(
 	//
 	// The facts pair beside a row is dropped too: it is the machine's own,
 	// read by `state facts` and not a row (RFC 0057 decision 14). Read as a
-	// row, it made every fleet that publishes facts report a problem.
+	// row, it made every fleet that publishes facts report a problem. So is
+	// the identity object beside a schema 10 row, which its row reads.
 	keys := make([]string, 0, len(listed))
 	for _, key := range listed {
-		if strings.HasPrefix(key, domain.FleetPrefix+"/") && !domain.IsFactsKey(strings.TrimSuffix(key, ports.SignaturesExt)) {
+		if strings.HasPrefix(key, domain.FleetPrefix+"/") &&
+			!domain.IsFactsKey(strings.TrimSuffix(key, ports.SignaturesExt)) && !domain.IsIdentityKey(key) {
 			keys = append(keys, key)
 		}
 	}
@@ -746,6 +748,15 @@ func (d *Deps) fleetRowAt(
 		return status
 	}
 
+	// Its keys come from the identity object it names, read with the row or
+	// not at all (#722).
+	if row.IdentityDigest != "" {
+		if err := d.readFleetIdentity(ctx, target, product, id, &row); err != nil {
+			status.Problem = domain.BoundedText(domain.AsError(err).Message)
+			return status
+		}
+	}
+
 	// Bounded once it has passed every check, and before anything can render
 	// it. Every string in it came off a target several machines can write to;
 	// see FleetRow.Bounded for what that costs if it does not happen.
@@ -758,6 +769,41 @@ func (d *Deps) fleetRowAt(
 		status.BackupAge = fleetAge(reading.now.Sub(b.PushedAt.Time))
 	}
 	return status
+}
+
+// readFleetIdentity fills a row's keys from the identity object it names.
+//
+// The row's digest is the whole of the check: the row was authenticated as far
+// as this reader authenticates it, and the digest carries that to the object,
+// so signatures beside the object add nothing here. Keys inline beside a digest
+// are not read.
+func (d *Deps) readFleetIdentity(
+	ctx context.Context, target ports.TargetRef, product, id string, row *domain.FleetRow,
+) error {
+	key, err := domain.FleetIdentityKey(product, id)
+	if err != nil {
+		return err
+	}
+	body, err := d.Objects.GetObject(ctx, target, key)
+	if err != nil {
+		return domain.ValidationError(err, "its identity object cannot be read: %s", domain.AsError(err).Message)
+	}
+	if domain.IdentityDigest(body) != row.IdentityDigest {
+		return domain.ValidationError(nil, "its identity object is not the one the row names").
+			WithHint("the machine rewrites both on its next publish")
+	}
+	var identity domain.FleetIdentity
+	if err := json.Unmarshal(body, &identity); err != nil {
+		return domain.ValidationError(nil, "its identity object is not one: %s", err)
+	}
+	if identity.Schema > d.fleetSchema() {
+		return domain.ValidationError(nil,
+			"its identity object was written by a newer manager (schema %d, this manager reads %d)",
+			identity.Schema, d.fleetSchema()).
+			WithHint("upgrade the manager reading the fleet")
+	}
+	row.SigningKey, row.SigningKeys, row.AgeRecipient = identity.SigningKey, identity.SigningKeys, identity.AgeRecipient
+	return nil
 }
 
 // fleetVerdict checks a row's signature against the roster, and says what it
