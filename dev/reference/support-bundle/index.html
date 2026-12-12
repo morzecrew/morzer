@@ -2771,7 +2771,7 @@ part of it is raw output from your product.</p>
 <tr>
 <td><code>journal.jsonl</code></td>
 <td>The operation journal</td>
-<td>Every operation this installation has run, newest first, with its steps and outcomes. It is the difference between "the update failed" and a timestamped account of which step failed and what it said.</td>
+<td>Every operation this installation has run, newest first, with its steps and outcomes, but the facts runs past <code>retention.operations</code>: the journal's archive of those is not included. It is the difference between "the update failed" and a timestamped account of which step failed and what it said.</td>
 </tr>
 <tr>
 <td><code>doctor.json</code></td>

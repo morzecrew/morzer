@@ -2693,10 +2693,21 @@ the units would go on running the old one. <code>doctor</code>'s remedy and
   last record and the newest finished facts runs
   <a href="../../reference/parameters/"><code>retention.operations</code></a> allows, <code>1000</code> unless
   set. On a machine that refreshes its facts often, that first operation
-  rewrites a file of tens or hundreds of megabytes once. <code>history</code> no longer
-  lists the facts runs dropped, and a flat copy on a target of one whose
-  statement the machine no longer holds is no longer removed. The file's
-  format is unchanged, so an older manager still reads it.</li>
+  rewrites a file of tens or hundreds of megabytes once. The facts runs it
+  drops go to <code>operations-&lt;YYYY-MM&gt;.jsonl.zst</code> beside it, which <code>history
+  --limit 0</code> and <code>history &lt;id&gt;</code> read. The journal's format is unchanged, so an
+  older manager still reads it, but not its archive: going back, its
+  <code>history</code> does not list the archived runs, and its <code>installation remove</code>
+  deletes the archive instead of keeping it beside the removed journal.</li>
+<li><strong>A facts run's attestations are bounded too, by default.</strong> From the first
+  facts run the new manager runs, only the statements of the newest finished
+  facts runs <code>retention.operations</code> allows stay, on this machine and on each
+  backup target, and the newest that succeeded; see
+  <a href="../../reference/attestations/#a-facts-runs-statements">a facts run's statements</a>.
+  A machine with a long history removes a thousand a facts run until it is
+  within the count, so a year of them at one every five minutes takes about
+  nine hours. Every other operation's statement is kept as before. To keep more,
+  set <code>retention.operations</code> higher before upgrading.</li>
 </ul>
 <h2 id="going-back">Going back<a class="headerlink" href="#going-back" title="Permanent link">&para;</a></h2>
 <p><code>self-update</code> refuses an older release. Going back means running the install

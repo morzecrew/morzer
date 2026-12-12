@@ -3300,7 +3300,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 </tr>
 <tr>
 <td><code>retention.operations</code></td>
-<td>How many finished facts runs the <a href="../../explanation/the-step-engine/">operation journal</a> keeps; at least <code>1</code>. Absent keeps <code>1000</code>, and no release sets it. Every other operation, and one unfinished or needing attention, is kept whatever it says, and <code>history</code> no longer shows the facts runs past it.</td>
+<td>How many finished facts runs the <a href="../../explanation/the-step-engine/">operation journal</a> keeps; at least <code>1</code>. Absent keeps <code>1000</code>, and no release sets it. Every other operation, and one unfinished or needing attention, is kept whatever it says. The facts runs past it move to the journal's archive, which <code>history --limit 0</code> and <code>history &lt;id&gt;</code> read, and their <a href="../attestations/#a-facts-runs-statements">attestations</a> are removed from this machine and from each backup target, but the newest that succeeded.</td>
 </tr>
 <tr>
 <td><code>secrets.allow_unencrypted_disk</code></td>

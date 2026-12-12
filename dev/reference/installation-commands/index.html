@@ -3585,10 +3585,13 @@ signing key is the last thing removed, after the statement is written. A
 statement that cannot be signed is filed unsigned with a warning, as any
 operation's is, and the key is removed all the same.</p>
 <p>The journal is then renamed to
-<code>/var/lib/&lt;product&gt;/manager/operations-removed-&lt;operation-id&gt;.jsonl</code>. A later
+<code>/var/lib/&lt;product&gt;/manager/operations-removed-&lt;operation-id&gt;.jsonl</code>, and its
+archive, each <code>operations-&lt;YYYY-MM&gt;.jsonl.zst</code>, to
+<code>operations-removed-&lt;operation-id&gt;-&lt;YYYY-MM&gt;.jsonl.zst</code> beside it. A later
 <code>init</code> starts with an empty journal and inherits no unfinished operation from an
 installation that no longer exists. With <code>--purge</code>, the renamed journal holds
-only the removal's record, and <code>attestations/</code> holds only its statement.</p>
+only the removal's record, the archive is gone, and <code>attestations/</code> holds only
+its statement.</p>
 <h4 id="when-it-fails-or-there-is-no-installation-record">When it fails, or there is no installation record<a class="headerlink" href="#when-it-fails-or-there-is-no-installation-record" title="Permanent link">&para;</a></h4>
 <p>Every step can be repeated safely. A removal that fails part way is finished by
 fixing the cause and running it again, or with <code>--resume</code>. The installation
