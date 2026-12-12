@@ -172,17 +172,31 @@ func TestALengthDamagedLongerKeepsTheEntryItRunsOver(t *testing.T) {
 	}
 }
 
+// A line holding the byte every header holds is refused, so no line this
+// package writes, stored as it is, holds a header, nor a header and a frame
+// that would pass for an entry when the walk looks for one past damage.
+func TestALineHoldingAHeaderByteIsRefused(t *testing.T) {
+	forged := []byte{
+		0x50, 0x2a, 0x4d, 0x18, 0x08, 0, 0, 0,
+		0x26, 0, 0, 0, 0, 0, 0, 0,
+		0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x1d,
+		0xe9, 0, 0, 'X',
+	}
+	e, err := coldlog.NewEntry()
+	require.NoError(t, err)
+	require.Error(t, e.Add(forged))
+	require.Error(t, e.Add([]byte{'a', 0x18, 'b'}))
+	require.NoError(t, e.Add([]byte(`{"id":"op_a","note":"\u0018"}`)), "JSON escapes the byte")
+	assert.Equal(t, 1, e.Lines())
+}
+
 // A line that holds a header's first bytes, stored as it is, is not a header
-// inside the frame: the entry before a torn tail is whole, and kept.
+// inside the frame: the entry before a torn tail is whole, and kept. This
+// package writes no such line; the walk does not rely on that.
 func TestALineLikeAHeaderIsNotOne(t *testing.T) {
 	like := string(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8))
 	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
-	commit(t, path, like)
-	torn, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
-	require.NoError(t, err)
-	_, err = torn.Write([]byte{0})
-	require.NoError(t, err)
-	require.NoError(t, torn.Close())
+	require.NoError(t, os.WriteFile(path, append(rawEntry([]byte(like)), 0), 0o640))
 	assert.Equal(t, []string{like}, read(t, path))
 
 	commit(t, path, "after")

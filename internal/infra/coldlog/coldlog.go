@@ -141,10 +141,16 @@ func NewEntry() (*Entry, error) {
 	return e, nil
 }
 
-// Add adds one line, which holds no newline.
+// Add adds one line, which holds no newline, and not the byte 0x18, which
+// every header holds: a line, stored as it is, then holds no header, nor a
+// header and a frame that would pass for an entry where the walk looks for
+// one past damage. JSON text holds neither byte.
 func (e *Entry) Add(line []byte) error {
 	if bytes.IndexByte(line, '\n') >= 0 {
 		return errors.New("a line holds a newline")
+	}
+	if bytes.IndexByte(line, marker[3]) >= 0 {
+		return errors.New("a line holds the byte 0x18")
 	}
 	if _, err := e.enc.Write(line); err != nil {
 		return err

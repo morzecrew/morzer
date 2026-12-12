@@ -368,3 +368,15 @@ evidence: internal/infra/coldlog/coldlog.go:238 — the comparison and the searc
 action: decided
 proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. An entry is whole when that length is the frame's own, as its header and blocks' headers say. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T19:24:30Z
+attempt: 8
+claim: the walk at 18:49:19, looking for the next header past damage, checks each one found against its own frame, but a line could hold a header and a whole frame after it, stored as they are in a raw block, which pass that check and cover the entry after: the walk then skips it. Review found it (#742). No check on the bytes can tell such a line from an entry, so the writer refuses the line: one holding the byte 0x18, which every header holds, is refused, and a line stored as it is then holds no header. The journal's lines are JSON, which holds no such byte, and a line the trim archives is one that decoded. The row's wording at 18:13:28 changes
+evidence: internal/infra/coldlog/coldlog.go:152 — Add refuses the byte; internal/infra/coldlog/coldlog_test.go:178 — TestALineHoldingAHeaderByteIsRefused, which fails against the writer at 18:49:19; internal/infra/state/state.go:1220 — a journal line is a record only when encoding/json decodes it, which a raw 0x18 fails
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. An entry is whole when that length is the frame's own, as its header and blocks' headers say. A line holds no newline and not the byte 0x18, which every header holds, so no line stored as it is holds a header. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```
