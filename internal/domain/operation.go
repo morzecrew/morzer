@@ -185,6 +185,14 @@ func (r OperationRecord) Duration() time.Duration {
 	return r.DurationAt(time.Now().UTC())
 }
 
+// FinishedFactsRun reports whether r is a facts run (RFC 0057) that finished
+// and needs nobody's attention: what retention.operations bounds, in the
+// journal and among the statements (#719, #721).
+func (r OperationRecord) FinishedFactsRun() bool {
+	return r.Type == OpTypeTask && r.Flags["facts"] == "true" &&
+		r.Status.Terminal() && !r.Status.NeedsAttention()
+}
+
 // DurationAt is Duration as of a given instant. A record that has finished
 // ignores it: the answer is a property of the record, not of when it is asked.
 func (r OperationRecord) DurationAt(now time.Time) time.Duration {

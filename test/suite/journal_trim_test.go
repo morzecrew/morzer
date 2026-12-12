@@ -35,6 +35,52 @@ func TestTheJournalKeepsOnlyTheNewestFactsRuns(t *testing.T) {
 	assert.Equal(t, "true", recs[0].Flags["facts"], "the newest facts run is kept")
 }
 
+// The facts runs a trim drops stay in the history, archived (#720): `history
+// --limit 0` lists them, and `history <id>` shows one whole.
+func TestTheFactsRunsATrimDropsAreArchived(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	f.h.Deps.Now = steppingClock()
+	require.NoError(t, setSettings(t, f.h, map[string]string{"retention.operations": "1"}))
+	for range 4 {
+		_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+		require.NoError(t, err)
+	}
+	hot, err := f.h.Deps.State.Operations(ctx, ports.Filter{})
+	require.NoError(t, err)
+	inHot := map[string]bool{}
+	for _, rec := range hot {
+		inHot[rec.ID] = true
+	}
+
+	all, err := ops.ListHistory(ctx, f.h.Deps, 0)
+	require.NoError(t, err)
+	assert.Equal(t, all.Total, len(all.Operations))
+	var archived []domain.OperationRecord
+	facts := 0
+	for _, rec := range all.Operations {
+		if rec.Flags["facts"] == "true" {
+			facts++
+		}
+		if !inHot[rec.ID] {
+			archived = append(archived, rec)
+		}
+	}
+	require.GreaterOrEqual(t, facts, 4)
+	require.Len(t, archived, facts-1, "every facts run but the newest is archived")
+	for _, rec := range archived {
+		assert.Equal(t, "true", rec.Flags["facts"])
+		assert.Empty(t, rec.Steps, "a listing gives an archived operation without its steps")
+		whole, err := ops.ShowOperation(ctx, f.h.Deps, rec.ID)
+		require.NoError(t, err)
+		assert.NotEmpty(t, whole.Steps, "one operation is given whole")
+	}
+
+	cut, err := ops.ListHistory(ctx, f.h.Deps, 2)
+	require.NoError(t, err)
+	assert.Equal(t, len(hot), cut.Total, "a listing cut at a limit reads the journal alone")
+}
+
 // journalCounts is how many facts runs and applies the journal holds.
 func journalCounts(t *testing.T, h *harness) (facts, applies int) {
 	t.Helper()

@@ -264,6 +264,14 @@ func (p Paths) AttestationListingsFile() string {
 	return filepath.Join(p.ManagerDir(), "attestation-listings.json")
 }
 
+// FactsStatementsFile records the statements of this machine's finished facts
+// runs, oldest first, which retention.operations bounds, and per backup target
+// those it has removed here and has still to delete there (#721). Derived:
+// deleting it costs one reading of the journal.
+func (p Paths) FactsStatementsFile() string {
+	return filepath.Join(p.ManagerDir(), "facts-statements.json")
+}
+
 // ChannelIndexesFile records, per channel, the signed index this installation
 // accepted from it and what the last poll found (RFC 0037 §5.2). Like the
 // marks it is not derived, since forgetting a sequence admits a replay, so an
@@ -299,6 +307,17 @@ func (p Paths) LockFile(name string) string {
 // (RFC 0034 decision 8).
 func (p Paths) RemovedJournalFile(opID string) string {
 	return filepath.Join(p.ManagerDir(), "operations-removed-"+opID+".jsonl")
+}
+
+// JournalArchive is the base the journal's archive is named from: a trim
+// moves the records it drops to <manager>/operations-<YYYY-MM>.jsonl.zst, the
+// month each operation's id was minted in (#720).
+func (p Paths) JournalArchive() string { return filepath.Join(p.ManagerDir(), "operations") }
+
+// RemovedJournalArchive is the base `installation remove` renames the archive
+// to, beside RemovedJournalFile.
+func (p Paths) RemovedJournalArchive(opID string) string {
+	return filepath.Join(p.ManagerDir(), "operations-removed-"+opID)
 }
 
 // Ephemeral state. Decrypted secrets never leave RunDir.

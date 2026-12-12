@@ -22,10 +22,15 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
+	"time"
+
+	"github.com/oklog/ulid/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -675,6 +680,11 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 	if err != nil {
 		return nil, err
 	}
+	if filter.Archived {
+		if records, last, err = s.withArchived(records, last, filter.ID); err != nil {
+			return nil, err
+		}
+	}
 	if filter.LastRun {
 		// By each operation's last record instead of its first, which a
 		// resume moves and the start time does not (#600).
@@ -732,6 +742,79 @@ func (s *Store) Operations(ctx context.Context, filter ports.Filter) ([]domain.O
 		out[i] = detached(out[i])
 	}
 	return out, nil
+}
+
+// withArchived adds to the journal's operations those of its archive it does
+// not hold, before them all, as they left it first, each by the first record
+// the archive holds of it (#720). With id, only that operation, looked for in
+// the segment of the month the id was minted in, and given whole.
+func (s *Store) withArchived(records []domain.OperationRecord, last []int, id string) ([]domain.OperationRecord, []int, error) {
+	hot := make(map[string]bool, len(records))
+	for _, rec := range records {
+		hot[rec.ID] = true
+	}
+	if id != "" && hot[id] {
+		return records, last, nil
+	}
+	paths, err := coldlog.Segments(s.paths.JournalArchive())
+	if err != nil {
+		return nil, nil, domain.InstallationError(err, "cannot read the operation journal's archive")
+	}
+	if t, ok := mintedAt(id); ok {
+		month := coldlog.Name(s.paths.JournalArchive(), t)
+		paths = slices.DeleteFunc(paths, func(p string) bool { return p != month })
+	}
+	var archived []domain.OperationRecord
+	err = coldlog.Each(paths, recordID, func(line []byte) bool {
+		at, _ := recordID(line)
+		if hot[at] || (id != "" && at != id) {
+			return true
+		}
+		rec, ok := decodeRecord(line)
+		if !ok || rec.ID != at {
+			return true
+		}
+		if id == "" {
+			rec.Steps = nil
+		}
+		archived = append(archived, rec)
+		return id == ""
+	})
+	if err != nil {
+		return nil, nil, domain.InstallationError(err, "cannot read the operation journal's archive")
+	}
+	if len(archived) == 0 {
+		return records, last, nil
+	}
+	// Lines before the journal's first, in the order the archive holds them.
+	at := make([]int, len(archived), len(archived)+len(last))
+	for k := range at {
+		at[k] = k - len(archived)
+	}
+	return append(archived, records...), append(at, last...), nil
+}
+
+// recordID is the operation a journal line is a record of.
+func recordID(line []byte) (string, bool) {
+	if id, ok := leadingID(line); ok {
+		return id, true
+	}
+	rec, ok := decodeRecord(line)
+	return rec.ID, ok && rec.ID != ""
+}
+
+// mintedAt is when the operation id was minted, if it is one this manager
+// writes: "op_" and a ULID.
+func mintedAt(id string) (time.Time, bool) {
+	rest, ok := strings.CutPrefix(id, "op_")
+	if !ok {
+		return time.Time{}, false
+	}
+	u, err := ulid.ParseStrict(rest)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return ulid.Time(u.Time()), true
 }
 
 func (s *Store) LastOperation(ctx context.Context) (domain.OperationRecord, bool, error) {

@@ -1,0 +1,150 @@
+package state
+
+import (
+	"context"
+	crand "crypto/rand"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// What a trim drops is archived, not lost (#720): a listing with the archive
+// reads every operation the journal held before, the archived ones without
+// their steps, and one asked for by id is given whole.
+func TestATrimArchivesWhatItDrops(t *testing.T) {
+	for seed := range uint64(100) {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			rng := mrand(seed)
+			paths := domain.PathsUnder(t.TempDir(), "demo")
+			writeJournal(t, paths, engineJournal(rng, 10+rng.IntN(60)))
+			before, _ := reads(t, paths)
+
+			dropped, err := New(paths).trim(1 + rng.IntN(5))
+			require.NoError(t, err)
+
+			hot, _ := reads(t, paths)
+			all := archivedReads(t, paths)
+			require.Len(t, all, len(before))
+			require.Len(t, hot, len(before)-dropped)
+			inHot := map[string]bool{}
+			for _, rec := range hot {
+				inHot[rec.ID] = true
+			}
+			want := map[string]domain.OperationRecord{}
+			for _, rec := range before {
+				want[rec.ID] = rec
+			}
+			for i, rec := range all {
+				if i > 0 {
+					require.False(t, rec.StartedAt.After(all[i-1].StartedAt.Time), "newest first")
+				}
+				whole := want[rec.ID]
+				if inHot[rec.ID] {
+					require.Equal(t, whole, rec)
+					continue
+				}
+				stepless := whole
+				stepless.Steps = nil
+				require.Equal(t, stepless, rec)
+				one, err := New(paths).Operations(context.Background(), ports.Filter{ID: rec.ID, Archived: true})
+				require.NoError(t, err)
+				require.Equal(t, []domain.OperationRecord{whole}, one)
+			}
+		})
+	}
+}
+
+// A trim stopped between its archive and its rename leaves a record in both,
+// which a reader of both reads once, from the journal.
+func TestARecordInTheJournalAndItsArchiveIsReadOnce(t *testing.T) {
+	rng := mrand(720)
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	writeJournal(t, paths, engineJournal(rng, 40))
+	before, _ := reads(t, paths)
+
+	s := New(paths)
+	f, err := lockJournal(paths.JournalFile(), os.O_RDONLY)
+	require.NoError(t, err)
+	read, err := readLocked(f)
+	require.NoError(t, err)
+	kept, dropped := keptOperations(read.records, read.last, 1)
+	require.Positive(t, dropped)
+	require.NoError(t, s.archive(f, read, kept))
+	require.NoError(t, s.archive(f, read, kept)) // and a second trim stopped there too
+	require.NoError(t, f.Close())
+
+	require.Equal(t, before, archivedReads(t, paths))
+}
+
+// An archived operation goes to the segment of the month its id was minted
+// in, and is found there by its id alone.
+func TestAnArchivedOperationIsFoundInItsMonth(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	s := New(paths)
+	var ids []string
+	for _, at := range []time.Time{
+		time.Date(2026, 11, 30, 23, 59, 0, 0, time.UTC),
+		time.Date(2026, 12, 1, 0, 1, 0, 0, time.UTC),
+		time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
+	} {
+		id := "op_" + ulid.MustNew(ulid.Timestamp(at), crand.Reader).String()
+		ids = append(ids, id)
+		appendFactsRun(t, s, id, 2)
+	}
+	dropped, err := New(paths).trim(1)
+	require.NoError(t, err)
+	require.Equal(t, 2, dropped)
+
+	segments, err := coldlog.Segments(paths.JournalArchive())
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		coldlog.Name(paths.JournalArchive(), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)),
+		coldlog.Name(paths.JournalArchive(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)),
+	}, segments)
+
+	// November's segment alone answers for its operation.
+	require.NoError(t, os.Remove(segments[1]))
+	one, err := New(paths).Operations(context.Background(), ports.Filter{ID: ids[0], Archived: true})
+	require.NoError(t, err)
+	require.Len(t, one, 1)
+	require.Len(t, one[0].Steps, 2)
+	gone, err := New(paths).Operations(context.Background(), ports.Filter{ID: ids[1], Archived: true})
+	require.NoError(t, err)
+	require.Empty(t, gone)
+	// And without Archived, the journal alone.
+	none, err := New(paths).Operations(context.Background(), ports.Filter{ID: ids[0]})
+	require.NoError(t, err)
+	require.Empty(t, none)
+}
+
+// A segment that cannot be written leaves the journal as it was.
+func TestATrimThatCannotArchiveLeavesTheJournal(t *testing.T) {
+	rng := mrand(7200)
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	writeJournal(t, paths, engineJournal(rng, 40))
+	data := readFile(t, paths.JournalFile())
+	// A directory where the month's segment goes.
+	require.NoError(t, os.MkdirAll(coldlog.Name(paths.JournalArchive(), time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)), 0o750))
+
+	_, err := New(paths).trim(1)
+	require.Error(t, err)
+	require.Equal(t, data, readFile(t, paths.JournalFile()))
+}
+
+func archivedReads(t *testing.T, paths domain.Paths) []domain.OperationRecord {
+	t.Helper()
+	all, err := New(paths).Operations(context.Background(), ports.Filter{Archived: true})
+	require.NoError(t, err)
+	return all
+}
+
+func mrand(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, 720)) }

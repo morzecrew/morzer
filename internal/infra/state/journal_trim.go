@@ -12,16 +12,19 @@ import (
 	"slices"
 	"sort"
 	"syscall"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
 )
 
 // TrimJournal keeps the operation journal bounded (#719). It rewrites the file
-// with each operation's latest record only, and drops the finished facts runs
-// past the newest keepFacts, once either is worth a rewrite: the finished facts
-// runs number more than keepFacts by a tenth, or the lines more than three an
-// operation. It returns how many operations it dropped.
+// with each operation's latest record only, and moves the finished facts runs
+// past the newest keepFacts to the journal's archive (#720), once either is
+// worth a rewrite: the finished facts runs number more than keepFacts by a
+// tenth, or the lines more than three an operation. It returns how many
+// operations it moved.
 //
 // What it never drops: an operation that is unfinished or needs attention, any
 // operation that is not a facts run, and the newest keepFacts facts runs. What
@@ -61,6 +64,11 @@ func (s *Store) trim(keepFacts int) (int, error) {
 		return 0, err
 	}
 	kept, dropped := keptOperations(read.records, read.last, keepFacts)
+	if dropped > 0 {
+		if err := s.archive(f, read, kept); err != nil {
+			return 0, err
+		}
+	}
 	out, err := compacted(f, read, kept)
 	if err != nil {
 		return 0, err
@@ -83,19 +91,12 @@ func (s *Store) trimDue(keepFacts int) (bool, error) {
 	s.mu.Unlock()
 	facts := 0
 	for _, rec := range records {
-		if finishedFactsRun(rec) {
+		if rec.FinishedFactsRun() {
 			facts++
 		}
 	}
 	// facts > 1.1 × keepFacts, without a product that overflows.
 	return lines > 3*len(records) || facts-keepFacts > keepFacts/10, nil
-}
-
-// finishedFactsRun is a record TrimJournal may drop: a facts run that finished
-// and needs nobody's attention.
-func finishedFactsRun(rec domain.OperationRecord) bool {
-	return rec.Type == domain.OpTypeTask && rec.Flags["facts"] == "true" &&
-		rec.Status.Terminal() && !rec.Status.NeedsAttention()
 }
 
 // journalRead is the journal under its lock, read as readJournal reads it,
@@ -144,7 +145,7 @@ func keptOperations(records []domain.OperationRecord, last []int, keepFacts int)
 	facts, dropped := 0, 0
 	for _, i := range order {
 		kept[i] = true
-		if finishedFactsRun(records[i]) {
+		if records[i].FinishedFactsRun() {
 			facts++
 			if facts > keepFacts {
 				kept[i] = false
@@ -153,6 +154,78 @@ func keptOperations(records []domain.OperationRecord, last []int, keepFacts int)
 		}
 	}
 	return kept, dropped
+}
+
+// archive writes the latest record of each operation a trim drops to the
+// journal's archive, the segment of the month its id was minted in (#720),
+// before the trim replaces the journal: one stopped between the two leaves a
+// record in both, which a reader of both reads once. Records are copied as
+// they were written. The journal holds a month's operations together, so one
+// entry is open at a time, and a month met again starts another.
+func (s *Store) archive(f *os.File, read journalRead, kept []bool) error {
+	month := map[int]time.Time{} // a dropped operation's latest line, to its month
+	for i, rec := range read.records {
+		if !kept[i] {
+			month[read.last[i]] = minted(rec)
+		}
+	}
+	base := s.paths.JournalArchive()
+	var (
+		entry *coldlog.Entry
+		path  string
+		err   error
+	)
+	add := func(line []byte, t time.Time) {
+		if err != nil {
+			return
+		}
+		if p := coldlog.Name(base, t); entry == nil || p != path {
+			if err = commit(entry, path); err != nil {
+				return
+			}
+			if entry, err = coldlog.NewEntry(); err != nil {
+				return
+			}
+			path = p
+		}
+		err = entry.Add(line)
+	}
+	scanner := journalCache{file: read.file}
+	scanner.scan(f, math.MaxInt64, func(line []byte, at lineAt) {
+		if t, ok := month[at.n]; ok {
+			add(line, t)
+		}
+	})
+	if scanner.file == nil {
+		return domain.Internal(nil, "cannot read the whole operation journal")
+	}
+	if t, ok := month[read.trailingAt]; ok && read.trailingAt > 0 {
+		add(read.trailing, t)
+	}
+	if err == nil {
+		err = commit(entry, path)
+	}
+	if err != nil {
+		return domain.Internal(err, "cannot archive what the trim drops, so the operation journal is left as it was")
+	}
+	return nil
+}
+
+// commit appends entry to the segment at path, if there is one.
+func commit(entry *coldlog.Entry, path string) error {
+	if entry == nil {
+		return nil
+	}
+	return entry.Commit(path, 0o640)
+}
+
+// minted is when rec's operation id was minted, or when it started for an id
+// that is not one this manager writes.
+func minted(rec domain.OperationRecord) time.Time {
+	if t, ok := mintedAt(rec.ID); ok {
+		return t
+	}
+	return rec.StartedAt.Time
 }
 
 // compacted is the journal a trim writes. Records are copied as they were
