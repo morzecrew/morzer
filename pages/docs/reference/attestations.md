@@ -532,8 +532,8 @@ statement that succeeded stays past the count, for `attest verify
 `retention.attestations` as above.
 
 Each backup target is then sent the same deletes, under the installation's
-prefix and by name, without listing it: once a tenth of the count is owed
-there, or a day after the oldest was, at most 1,000 statements a run, each
+prefix and by name, without listing it: once a tenth of the count (at least
+one) is owed there, or a day after the oldest was, at most 1,000 statements a run, each
 signature before its statement, a request at a time under the attestations
 lock. A target that refuses, or cannot be reached, keeps them with one warning
 and is asked again a day later; one owed more than 10,000 forgets the oldest,
@@ -542,8 +542,10 @@ which stay there. A flat copy directly below `attestations/` is left to
 its archive names the run.
 
 `/var/lib/<product>/manager/facts-statements.json` records the statements and
-what each target is owed. Deleting it is safe: the next facts run rebuilds the
-list from the journal and its archive, and forgets what the targets were owed.
+what each target is owed, before any is removed: a facts run that cannot write
+it removes nothing, with a warning. Deleting it is safe: the next facts run
+rebuilds the list from the journal and its archive, and forgets what the
+targets were owed.
 
 ## What this does not do yet
 

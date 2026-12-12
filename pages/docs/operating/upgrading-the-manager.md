@@ -165,8 +165,8 @@ the units would go on running the old one. `doctor`'s remedy and
   backup target, and the newest that succeeded; see
   [a facts run's statements](../reference/attestations.md#a-facts-runs-statements).
   A machine with a long history removes a thousand a facts run until it is
-  within the count, so a year of them at one every five minutes takes most of
-  a day. Every other operation's statement is kept as before. To keep more,
+  within the count, so a year of them at one every five minutes takes about
+  nine hours. Every other operation's statement is kept as before. To keep more,
   set `retention.operations` higher before upgrading.
 
 ## Going back

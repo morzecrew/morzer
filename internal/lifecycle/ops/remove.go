@@ -950,6 +950,11 @@ func (d *Deps) keptAfterRemoval(purge, dryRun bool, journal string) []string {
 		segments, _ := coldlog.Segments(strings.TrimSuffix(journal, ".jsonl"))
 		candidates = append(append(candidates, journal), segments...)
 	}
+	if !dryRun {
+		// What a rename the removal warned about left under the live name.
+		live, _ := coldlog.Segments(d.Paths.JournalArchive())
+		candidates = append(candidates, live...)
+	}
 	kept := []string{}
 	for _, path := range candidates {
 		if there, _ := atomicfs.Exists(path); there {
