@@ -647,6 +647,14 @@ func (r *Runtime) helperPresent() error {
 		WithHint("run `docker pull %s` while this machine has a network", r.HelperImage())
 }
 
+// RequireHelper refuses as the adapters do when the helper is missing.
+func (r *Runtime) RequireHelper(context.Context, string) (string, error) {
+	if err := r.helperPresent(); err != nil {
+		return "", err
+	}
+	return r.HelperImage(), nil
+}
+
 func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, service string, opts ports.RunOptions) (ports.ExitResult, error) {
 	if err := r.record("RunOneShot"); err != nil {
 		return ports.ExitResult{}, err

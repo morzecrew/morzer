@@ -205,6 +205,12 @@ func (r *Runtime) LocalHelperImage(ctx context.Context) (image string, local boo
 	return r.volumes().LocalHelperImage(ctx)
 }
 
+// RequireHelper refuses, naming the pull that fixes it, when the helper image
+// is not on this machine, as the volume operations do.
+func (r *Runtime) RequireHelper(ctx context.Context, needs string) (string, error) {
+	return r.volumes().RequireHelper(ctx, needs)
+}
+
 // HasImage reports whether an image is in the user's Podman store. `podman
 // image exists` answers with its exit status alone: 0 present, 1 absent.
 func (r *Runtime) HasImage(ctx context.Context, ref string) (bool, error) {

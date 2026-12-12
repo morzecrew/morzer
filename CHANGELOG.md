@@ -134,6 +134,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registry answers: an update needs it only for an image it has to pull, and
   one that cannot pull stops, leaving the running release as it is (#711).
 
+- A restore that writes volumes back refuses before it stops the product when
+  the volume helper image is still missing after its pull, naming the command
+  that pulls it. It used to stop the product, fail at its volumes and need
+  manual intervention (#732).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

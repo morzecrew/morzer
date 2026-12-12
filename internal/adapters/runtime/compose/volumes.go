@@ -156,7 +156,10 @@ func (r *Runtime) LocalHelperImage(ctx context.Context) (image string, local boo
 	return r.volumes().LocalHelperImage(ctx)
 }
 
-func (r *Runtime) requireHelper(ctx context.Context, needs string) (string, error) {
+// RequireHelper refuses, naming the pull that fixes it, when the helper image
+// is not on this machine. Exported so a restore can ask before it stops
+// anything (#732).
+func (r *Runtime) RequireHelper(ctx context.Context, needs string) (string, error) {
 	return r.volumes().RequireHelper(ctx, needs)
 }
 
