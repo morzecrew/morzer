@@ -120,8 +120,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `exec` no longer takes a task or migration run still going for its service
   running, so it no longer sends a command to a stopped service's container.
-  A settings change and `status` no longer count such a run as the product
-  being up (#704).
+  A settings change no longer restarts a service because its run is going,
+  and `doctor` no longer judges a service's health by its run (#704).
 - `attest push` no longer calls a statement already on a target that lacks its
   signature when the signature beside it cannot be looked at, a link to nothing
   included. It tries to send it, and the target's error says why it failed.
