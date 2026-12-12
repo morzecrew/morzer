@@ -229,9 +229,9 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 		// to, and no target configured to push it to.
 		if exists {
 			in := attestationInputs(inst, rel, current, domain.Version{}, nil)
-			if path, ok := fileAttestation(ctx, d, result.Record, in); ok {
+			fileAttestation(ctx, d, result.Record, in, func(path string) {
 				pushStatementTo(ctx, d, inst, targets, path)
-			}
+			})
 		}
 
 		// Named by the record, not by opID: a resumed removal continues
