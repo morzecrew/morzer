@@ -941,9 +941,10 @@ func (d *Deps) checkAttestationsPushed(inst domain.Installation) preflight.Check
 
 // checkAttestationsRetained compares what each target holds of this
 // installation's statements with retention.attestations_remote (RFC 0082
-// §5.10). An outcome, not whether the setting is set: it warns when the next
-// prune would remove something, which means the last one failed or was
-// refused, or nothing has run since the bound was lowered. Read-only: it never
+// §5.10). An outcome, not whether the setting is set: it warns when a target
+// holds the prune's slack or more past the bound, which a prune that lists the
+// target does not leave, so the last one failed or was refused, or nothing has
+// run since the bound was lowered (#721). Read-only: it never
 // deletes or probes, orders without writing the index, and reports counts,
 // never names (decisions 17 and 22).
 func (d *Deps) checkAttestationsRetained(inst domain.Installation) preflight.Check {
@@ -968,7 +969,11 @@ func (d *Deps) checkAttestationsRetained(inst domain.Installation) preflight.Che
 				part := fmt.Sprintf("%d attestation(s) on %s", t.held, t.URL)
 				if n := len(t.prune); n > 0 {
 					part += fmt.Sprintf(", %d past retention.attestations_remote=%d", n, bound)
-					if remedy == "" {
+					// Fewer than the slack is the prune
+					// waiting for its next listing (#721).
+					if n < listingSlack(bound) {
+						part += ", which the prune removes when it next lists the target"
+					} else if remedy == "" {
 						remedy = "the next operation removes them; if it cannot, " +
 							deleteHint(t.ref, report.prefix, t.prune[0][0])
 					}

@@ -35,7 +35,8 @@ import (
 // So the gap is reported instead: by a warning at the time, by `doctor` until
 // it is closed, and by `morzer attest push` which closes it.
 
-// pushStatement copies one statement, and its signature, to every target.
+// pushStatement copies one statement, and its signature, to every target. The
+// caller holds the attestations lock (#727).
 //
 // Called from the emission path, where nothing may fail: the caller has already
 // written the record locally and returning an error here would turn a
@@ -343,6 +344,17 @@ type stateRead struct {
 	// counts asks for this installation's statements on each target with the
 	// bound unset as well, as backup.attestations-retained reports them.
 	counts bool
+
+	// skip leaves these targets, by URL, unread: the remote prune's, until
+	// a prune there could be due (#721). Only when no local prune is due,
+	// which keeps whatever a target it did not read may lack.
+	skip map[string]bool
+
+	// prefixOnly reads these targets, by URL, under the installation's
+	// prefix alone, as one marked prefix-only is: the remote prune's, for a
+	// day after a listing of both layouts found none of its statements flat
+	// there (#721).
+	prefixOnly map[string]bool
 }
 
 // attestationPushState reads what each target already holds of this machine's
@@ -404,6 +416,9 @@ func (d *Deps) attestationPushState(
 	})
 
 	for _, cfg := range inst.Backup.Targets {
+		if read.skip[cfg.URL] {
+			continue
+		}
 		status := AttestTargetStatus{URL: cfg.URL, missing: map[string]bool{}, retired: map[string]bool{}}
 
 		target, err := d.resolveTarget(ctx, cfg)
@@ -420,8 +435,9 @@ func (d *Deps) attestationPushState(
 		// as a string, so a neighbour whose id begins with this one's
 		// comes back too; the lookups below name a key exactly, slash
 		// included, and never match one of the neighbour's (decision 2).
+		prefixOnly := cfg.PrefixOnly || read.prefixOnly[cfg.URL]
 		listed := domain.AttestationsPrefix
-		if cfg.PrefixOnly {
+		if prefixOnly {
 			listed = prefix
 		}
 		// Never capped: absence is inferred from what came back, so a
@@ -474,7 +490,7 @@ func (d *Deps) attestationPushState(
 		}
 
 		if bound > 0 || read.counts {
-			held, err := ownStatements(keys, prefix, cfg.PrefixOnly, local, journal)
+			held, err := ownStatements(keys, prefix, prefixOnly, local, journal)
 			if err != nil {
 				return AttestPushReport{}, err
 			}
