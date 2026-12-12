@@ -1,10 +1,12 @@
 package ops_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -306,4 +308,59 @@ func TestADesiredStateDocumentSetsTheIntervals(t *testing.T) {
 	require.NoError(t, err, "`state publish` refused a body setting the intervals")
 	require.NotNil(t, body.Intervals)
 	assert.Equal(t, 2*time.Minute, body.Intervals.Interval)
+}
+
+// A desired-state document compressed with zstd reads as it would plain, held
+// to 1 MiB however it was compressed; one that opens as zstd and does not
+// decompress is refused, never read as it stands (#726, RFC 0076 decision 3).
+func TestACompressedDesiredStateDocumentReadsWithinItsBound(t *testing.T) {
+	doc := "api_version: selfhost/v1alpha1\nkind: desired-state\nproduct: demo\ninstallation: inst_01\n" +
+		"serial: 7\nissued_at: 2026-08-03T11:00:00Z\nexpires_at: 2026-08-10T11:00:00Z\n" +
+		"parameters:\n  log_level: debug\n"
+	whole := func(t *testing.T, data string) []byte {
+		t.Helper()
+		enc, err := zstd.NewWriter(nil)
+		require.NoError(t, err)
+		defer func() { _ = enc.Close() }()
+		return enc.EncodeAll([]byte(data), nil)
+	}
+	// A stream, which names no size up front, as a streaming writer's
+	// frame does.
+	stream := func(t *testing.T, data string) []byte {
+		t.Helper()
+		var out bytes.Buffer
+		enc, err := zstd.NewWriter(&out, zstd.WithWindowSize(1<<20))
+		require.NoError(t, err)
+		_, err = enc.Write([]byte(data))
+		require.NoError(t, err)
+		require.NoError(t, enc.Close())
+		return out.Bytes()
+	}
+	pad := strings.Repeat("# padding\n", ops.ChangeDocumentLimit/10)
+
+	for name, tc := range map[string]struct {
+		data   []byte
+		refuse string
+	}{
+		"plain":                  {data: []byte(doc)},
+		"one frame":              {data: whole(t, doc)},
+		"a stream":               {data: stream(t, doc)},
+		"one frame past 1 MiB":   {data: whole(t, doc+pad), refuse: "larger than 1 MiB once decompressed"},
+		"a stream past 1 MiB":    {data: stream(t, doc+pad), refuse: "larger than 1 MiB once decompressed"},
+		"a window past 1 MiB":    {data: func() []byte { b := stream(t, doc); b[4], b[5] = 0x00, 0x70; return b }(), refuse: "a window past 1 MiB"},
+		"cut short":              {data: func() []byte { b := whole(t, doc); return b[:len(b)-3] }(), refuse: "does not decompress"},
+		"the magic and no frame": {data: []byte{0x28, 0xb5, 0x2f, 0xfd}, refuse: "does not decompress"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, change, err := ops.ParseDesiredState(tc.data)
+			if tc.refuse != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.refuse)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, int64(7), env.Serial)
+			assert.Equal(t, "debug", change.Parameters["log_level"])
+		})
+	}
 }
