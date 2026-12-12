@@ -151,56 +151,74 @@ func TestAPassThatWentThroughForgetsEveryName(t *testing.T) {
 	assert.NotEmpty(t, fake.Deletes())
 }
 
-// A record caught up from the journal keeps the journal's order, oldest first,
-// and the newest facts run that succeeded, a caught-up one included.
-func TestACaughtUpRecordKeepsTheJournalsOrderAndNewestSuccess(t *testing.T) {
-	ctx := context.Background()
+// factsRuns journals the facts runs, a minute apart, each with its statement
+// on this machine, and returns a Deps over them and the installation.
+func factsRuns(t *testing.T, statuses ...domain.OperationStatus) (*Deps, domain.Installation) {
+	t.Helper()
 	paths := domain.PathsUnder(t.TempDir(), "demo")
 	d := &Deps{Paths: paths, State: state.New(paths)}
 	require.NoError(t, os.MkdirAll(paths.AttestationsDir(), 0o755))
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	for i, run := range []struct {
-		id     string
-		status domain.OperationStatus
-	}{{"op_a", domain.StatusSucceeded}, {"op_b", domain.StatusSucceeded}, {"op_c", domain.StatusFailed}, {"op_d", domain.StatusFailed}} {
-		require.NoError(t, d.State.AppendOperation(ctx, domain.OperationRecord{
-			SchemaVersion: 1, ID: run.id, Type: domain.OpTypeTask, Status: run.status,
-			StartedAt: domain.NewTime(start.Add(time.Duration(i) * time.Minute)),
-			Flags:     map[string]string{"facts": "true"},
-		}))
-		require.NoError(t, os.WriteFile(filepath.Join(paths.AttestationsDir(), run.id+".json"), []byte("{}"), 0o640))
-	}
-	// op_b's run could not write the record, so it names op_a's success.
-	f := factsStatements{Statements: []string{"op_archived.json", "op_a.json", "op_c.json"}, Succeeded: "op_a.json"}
-
-	require.NoError(t, d.catchUpFactsStatements(ctx, &f))
-	assert.Equal(t, []string{"op_archived.json", "op_a.json", "op_b.json", "op_c.json", "op_d.json"}, f.Statements)
-	assert.Equal(t, "op_b.json", f.Succeeded)
-	assert.Equal(t, []string{"op_archived.json", "op_a.json"}, f.past(2))
-}
-
-// A record that stood stale while the journal's trim archived the runs it
-// missed catches them up from the archive.
-func TestARecordStaleAcrossATrimCatchesUpFromTheArchive(t *testing.T) {
-	ctx := context.Background()
-	paths := domain.PathsUnder(t.TempDir(), "demo")
-	store := state.New(paths)
-	d := &Deps{Paths: paths, State: store}
-	require.NoError(t, os.MkdirAll(paths.AttestationsDir(), 0o755))
-	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	for i, id := range []string{"op_a", "op_b", "op_c", "op_d"} {
-		require.NoError(t, store.AppendOperation(ctx, domain.OperationRecord{
-			SchemaVersion: 1, ID: id, Type: domain.OpTypeTask, Status: domain.StatusFailed,
+	for i, status := range statuses {
+		id := fmt.Sprintf("op_%c", 'a'+i)
+		require.NoError(t, d.State.AppendOperation(context.Background(), domain.OperationRecord{
+			SchemaVersion: 1, ID: id, Type: domain.OpTypeTask, Status: status,
 			StartedAt: domain.NewTime(start.Add(time.Duration(i) * time.Minute)),
 			Flags:     map[string]string{"facts": "true"},
 		}))
 		require.NoError(t, os.WriteFile(filepath.Join(paths.AttestationsDir(), id+".json"), []byte("{}"), 0o640))
 	}
-	dropped, err := store.TrimJournal(ctx, 1)
+	return d, domain.Installation{Product: "demo", ID: "inst_01TESTINSTALLATION"}
+}
+
+// staleRecord stands in for a record the runs after it could not write.
+func staleRecord(t *testing.T, d *Deps, inst domain.Installation, f factsStatements) {
+	t.Helper()
+	prefix, err := domain.AttestationPrefix(inst.Product, inst.ID)
+	require.NoError(t, err)
+	f.Prefix = prefix
+	require.NoError(t, d.writeFactsStatements(f))
+}
+
+// statementsLeft are the statements on this machine.
+func statementsLeft(t *testing.T, d *Deps) []string {
+	t.Helper()
+	entries, err := os.ReadDir(d.Paths.AttestationsDir())
+	require.NoError(t, err)
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+// A record the journal has to catch up keeps the journal's order, so the
+// oldest go, and the newest that succeeded among the runs it missed stays.
+func TestACaughtUpRecordRemovesTheOldestAndKeepsTheNewestSuccess(t *testing.T) {
+	d, inst := factsRuns(t, domain.StatusSucceeded, domain.StatusSucceeded, domain.StatusFailed, domain.StatusFailed)
+	inst.Policy.RetainOperations = 2
+	// op_b's run could not write the record, so it names op_a's success.
+	staleRecord(t, d, inst, factsStatements{Statements: []string{"op_a.json", "op_c.json"}, Succeeded: "op_a.json"})
+
+	boundFactsStatements(context.Background(), d, inst, domain.OperationRecord{
+		ID: "op_d", Type: domain.OpTypeTask, Status: domain.StatusFailed, Flags: map[string]string{"facts": "true"},
+	})
+	assert.Equal(t, []string{"op_b.json", "op_c.json", "op_d.json"}, statementsLeft(t, d))
+}
+
+// A record that stood stale while the journal's trim archived the runs it
+// missed catches them up from the archive, and they go in their turn.
+func TestARecordStaleAcrossATrimCatchesUpFromTheArchive(t *testing.T) {
+	ctx := context.Background()
+	d, inst := factsRuns(t, domain.StatusFailed, domain.StatusFailed, domain.StatusFailed, domain.StatusFailed)
+	inst.Policy.RetainOperations = 1
+	dropped, err := state.New(d.Paths).TrimJournal(ctx, 1)
 	require.NoError(t, err)
 	require.Equal(t, 3, dropped, "op_a to op_c archived")
-	f := factsStatements{Statements: []string{"op_a.json"}}
+	staleRecord(t, d, inst, factsStatements{Statements: []string{"op_a.json"}})
 
-	require.NoError(t, d.catchUpFactsStatements(ctx, &f))
-	assert.Equal(t, []string{"op_a.json", "op_b.json", "op_c.json", "op_d.json"}, f.Statements)
+	boundFactsStatements(ctx, d, inst, domain.OperationRecord{
+		ID: "op_d", Type: domain.OpTypeTask, Status: domain.StatusFailed, Flags: map[string]string{"facts": "true"},
+	})
+	assert.Equal(t, []string{"op_d.json"}, statementsLeft(t, d))
 }
