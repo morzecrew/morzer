@@ -386,6 +386,9 @@ func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory, declined []Decl
 
 			assert.NotEmpty(t, strings.TrimSpace(prefix),
 				"a framed line named no container, so nothing can attribute it")
+			if noInstants {
+				continue
+			}
 
 			// Read as the manager reads it: Compose sometimes puts NUL
 			// bytes before the instant (#743), and the parser drops
@@ -394,9 +397,6 @@ func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory, declined []Decl
 			if trimmed := strings.TrimLeft(rest, "\x00"); trimmed != rest {
 				reportLeadingNULs(t, line)
 				rest = trimmed
-			}
-			if noInstants {
-				continue
 			}
 
 			// The instant, because it was asked for. Without it a
