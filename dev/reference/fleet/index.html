@@ -2959,8 +2959,9 @@ fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.minisig
 <p>The signature is detached and covers the bytes as published, so checking one is
 <code>minisign -Vm status.json -P &lt;key&gt;</code> — the same gesture as an
 <a href="../attestations/">attestation</a>, not a second thing to learn.</p>
-<p>A <code>status.json.sigs</code> beside a row is a post-quantum signature file, which
-nothing writes yet. <code>fleet ls</code> treats it as the row's own, as it does the
+<p>A <code>status.json.sigs</code> beside a row is a post-quantum signature file: a machine
+that holds an ML-DSA key writes it, after the row and before the <code>.minisig</code>,
+when its authority <a href="#the-authoritys-schema">reads schema 9</a>. <code>fleet ls</code> treats it as the row's own, as it does the
 <code>.minisig</code>, and reports one with no row beside it as a problem. Beside a row
 the <a href="#the-roster">roster</a>'s minisign key verified, the set is read and judged
 against the roster entry's other keys, never the row's: see
@@ -3240,11 +3241,10 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 8, which added the <code>backup</code> block's <code>attestations</code> and
-widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid key's length. This
-manager also reads schema 9, which adds <code>signing_keys</code>, a release before a
-machine writes it: one signing with a post-quantum key writes it from the next
-release. Schema 7
+<p>Rows are schema 9, which added <code>signing_keys</code>, written only for an authority
+that <a href="#the-authoritys-schema">states it</a>. Schema 8 added the <code>backup</code> block's
+<code>attestations</code> and widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid
+key's length. Schema 7
 added <code>fleet_interval</code> and the <code>sync</code> block's <code>hint_interval</code> and <code>intervals</code>.
 Schema 6 added the <code>sync</code> block's <code>last_hint</code>,
 <code>hint_state</code> and <code>release</code>. Schema 5 added <code>fleet_schedule</code>, the <code>sync</code> block's <code>interval</code>
@@ -3259,9 +3259,9 @@ which schema its manager reads, in <code>fleet_schema</code>. A machine that app
 writes its row in that schema when it is older than its own, and nothing in
 the row needs a newer one. So a machine whose manager is updated before the
 authority's is still read, and still sent documents, until it uses a field
-the authority's schema lacks. Then it writes its newest schema, as a machine
-whose authority says nothing always does, and <code>sync status</code> and <code>doctor</code> name
-the field.</p>
+the authority's schema lacks. Then it writes its newest schema, short of 9,
+as a machine whose authority says nothing always does, and <code>sync status</code> and
+<code>doctor</code> name the field.</p>
 <table>
 <thead>
 <tr>
@@ -3281,10 +3281,19 @@ the field.</p>
 <td>an <code>age_recipient</code> longer than 300 bytes, a hybrid key</td>
 <td><code>backup.attestations</code></td>
 </tr>
+<tr>
+<td>9</td>
+<td>nothing; written only for an authority that states 9</td>
+<td><code>signing_keys</code></td>
+</tr>
 </tbody>
 </table>
-<p>This manager states schema 9, the newest it reads, and writes 8 still. A
-machine writes no schema older than 6. Each later schema adds its row here.
+<p>Schema 9 goes further: a machine writes it, and the <code>.sigs</code> beside its row and
+its facts, only for an authority whose document states 9 or later. One that
+states less, or nothing, may run a manager that lists a <code>.sigs</code> as a row of
+its own, broken, so it gets schema 8 and no set, whatever keys the machine
+holds. This manager states schema 9, the newest it reads. A machine writes no
+schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
 schema left it out.</p>
@@ -3528,8 +3537,9 @@ it, makes the row <code>unverifiable</code>. A row with no signature of a suite 
 names a key of is <code>missing-signature</code>: the entry says the machine signs with
 that key. Either way the row's payload is not shown, and <code>state publish</code> and
 <code>state facts</code> refuse it as they refuse a row the minisign key does not verify.
-The facts beside the row are held to the same keys, through <code>facts.age.sigs</code>:
-see <a href="../desired-state/#state-facts"><code>state facts</code></a>.</p>
+The facts beside the row are held to the same keys, through <code>facts.age.sigs</code>,
+which the machine signs at publish under the same rule as the row's set: see
+<a href="../desired-state/#state-facts"><code>state facts</code></a>.</p>
 <p>So list a machine's post-quantum key only once it signs with one. A key the
 row carries in <code>signing_keys</code> is never one a row is checked against; only the
 roster's are.</p>

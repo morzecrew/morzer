@@ -2706,10 +2706,13 @@ grant; for the URL grammar and the credential document, see
   state/&lt;product&gt;/&lt;installation-id&gt;/&lt;serial&gt;.age.minisig
   fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json
   fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.minisig
+  fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.sigs
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.minisig
+  fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.sigs
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.minisig
+  attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.sigs
   attestations/&lt;operation-id&gt;.json            a manager of 0.22.0 or older pushed it
   attestations/&lt;operation-id&gt;.json.minisig
 </code></pre></div>
@@ -2894,7 +2897,7 @@ product.</p>
 <td>The statement each operation files</td>
 <td>nothing</td>
 <td>nothing</td>
-<td><code>attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json</code>, then its <code>.minisig</code></td>
+<td><code>attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json</code>, then its <code>.sigs</code> when the machine holds an ML-DSA key, then its <code>.minisig</code></td>
 <td>nothing</td>
 </tr>
 <tr>
@@ -2908,7 +2911,7 @@ product.</p>
 <td><code>fleet publish</code> and its timer, and a sync cycle whose outcome is news</td>
 <td>nothing</td>
 <td>its own <code>status.json</code>, unless <code>--force</code></td>
-<td><code>facts.age</code> and its <code>.minisig</code> when it has facts, then <code>status.json</code> and its <code>.minisig</code></td>
+<td><code>facts.age</code> and its <code>.minisig</code> when it has facts, then <code>status.json</code> and its <code>.minisig</code>, each with its <code>.sigs</code> between them for an authority that states schema 9</td>
 <td>nothing</td>
 </tr>
 <tr>

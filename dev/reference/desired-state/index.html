@@ -3837,7 +3837,9 @@ way when another operation holds the lock. Output that has not changed since
 the last run keeps the facts the machine has. Its stdout, at most 64 KiB, is encrypted to <code>sync.recipient</code> and signed
 with the machine's key, with a trusted comment naming the installation.</p>
 <p>A row publish on a machine that holds facts writes them beside the row as
-<code>fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age</code> and its <code>.minisig</code>, then the row,
+<code>fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age</code>, its <code>.sigs</code> when the machine
+holds an ML-DSA key and its authority <a href="../fleet/#the-authoritys-schema">states schema 9</a>,
+and its <code>.minisig</code>, then the row,
 which names their digest in <code>facts_digest</code>. A target that refuses the facts
 gets no new row. A machine with no facts yet, or whose facts were made for a
 recipient no longer set, publishes its row without either. Changing or

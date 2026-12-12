@@ -2753,8 +2753,11 @@
 signed record of what it did:</p>
 <div class="highlight"><pre><span></span><code>/var/lib/&lt;product&gt;/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
 /var/lib/&lt;product&gt;/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
+/var/lib/&lt;product&gt;/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.sigs
 </code></pre></div>
-<p>The name is the operation id, so a statement lines up with the journal entry
+<p>The <code>.sigs</code> is there only on a machine that holds an ML-DSA key: its
+post-quantum signature over the same bytes, <a href="#reading-them-back">read by <code>attest verify</code></a>.
+The name is the operation id, so a statement lines up with the journal entry
 for the same run, and the ids sort in the order the operations happened.</p>
 <p>The manager already verifies signatures, pins digests, refuses unverified
 images and journals every step. Without this, that evidence stays on the
@@ -2897,20 +2900,21 @@ persisted record to feed a new artifact would be the tail wagging the dog.</p>
 <h2 id="validating-one">Validating one<a class="headerlink" href="#validating-one" title="Permanent link">&para;</a></h2>
 <p>A <abbr title="JavaScript Object Notation">JSON</abbr> Schema ships with every release, generated from the Go types that produce
 the document rather than written alongside them:</p>
-<div class="highlight"><pre><span></span><code>schemas/morzer-attestation-v4.json
+<div class="highlight"><pre><span></span><code>schemas/morzer-attestation-v5.json
 </code></pre></div>
-<p>The predicate type is <code>https://morzecrew.github.io/morzer/attestation/v4</code>. v4
-adds <code>desired_state</code> and nothing else, v3 added <code>inputs</code>, and v2 added
+<p>The predicate type is <code>https://morzecrew.github.io/morzer/attestation/v5</code>. v5
+adds <code>installation.signing_keys</code>, the machine's key of each suite, its minisign
+key first as the bare line <code>signing_key</code> carries and any other typed as
+<code>&lt;suite&gt;:&lt;base64&gt;</code>; <code>previous_keys</code> names retired keys of every suite the same
+way. v4 added <code>desired_state</code>, v3 added <code>inputs</code>, and v2 added
 <code>signature_verified_when_staged</code>. Statements written before them say
-<code>…/attestation/v3</code>, <code>…/attestation/v2</code> or <code>…/attestation/v1</code>, validate against
+<code>…/attestation/v4</code>, <code>…/attestation/v3</code>, <code>…/attestation/v2</code> or
+<code>…/attestation/v1</code>, validate against <code>schemas/morzer-attestation-v4.json</code>,
 <code>schemas/morzer-attestation-v3.json</code>, <code>schemas/morzer-attestation-v2.json</code> or
 <code>schemas/morzer-attestation-v1.json</code>, which stay published unchanged, and are
 still read by <code>attest verify</code>.</p>
-<p><code>attest verify</code> also reads <code>…/attestation/v5</code>, which statements carry once the
-machine signs with a post-quantum key beside its minisign one: v4 plus
-<code>signing_keys</code>, the machine's key of each suite. The manager that writes v5
-publishes its schema. Like <code>signing_key</code>, those keys are what the statement
-says, never what it is checked against.</p>
+<p>Like <code>signing_key</code>, the keys in <code>signing_keys</code> are what the statement says,
+never what it is checked against.</p>
 <p>It pins <code>_type</code> and <code>predicateType</code> to single values, so a document from another
 contract does not validate against it — notably a <strong>SLSA provenance</strong> document,
 which describes how an artifact was <em>built</em> where this describes how one was
@@ -3070,7 +3074,11 @@ as "checked".</p>
 keeps its backups on:</p>
 <div class="highlight"><pre><span></span><code>&lt;target&gt;/attestations/&lt;product&gt;/&lt;installation-id&gt;/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
 &lt;target&gt;/attestations/&lt;product&gt;/&lt;installation-id&gt;/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
+&lt;target&gt;/attestations/&lt;product&gt;/&lt;installation-id&gt;/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.sigs
 </code></pre></div>
+<p>The statement goes first, then its <code>.sigs</code>, then its <code>.minisig</code>. A statement the
+target holds without a signature file this machine has for it is sent again,
+and retention removes both signature files before the statement.</p>
 <p>They are not backups and never appear as one: <code>backup list</code> reports a directory
 only when it holds a <code>backup.json</code>, so nothing here can be restored from or
 counted by retention.</p>
