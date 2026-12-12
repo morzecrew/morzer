@@ -130,9 +130,9 @@ func TestVerifyPastTheCapReadsEachAlternativeWithEveryCombinable(t *testing.T) {
 	assert.Contains(t, warn.String(), "1024 selections of profiles on darwin, more than the 256 verify reads")
 }
 
-// Quadlet refuses a unit two files would generate. Two alternatives that each
-// carry the same unit never deploy together, so neither is refused.
-func TestVerifyReadsQuadletAlternativesApart(t *testing.T) {
+// The unit reader refuses a unit file listed twice. Two alternatives that
+// each carry the same one never deploy together, so neither is refused.
+func TestVerifyReadsAlternativesThatCarryOneUnitApart(t *testing.T) {
 	root := bundleAt(t, map[string]string{
 		"quadlet/demo-app.container":         "[Container]\nImage=app\n",
 		"quadlet/embedded/demo-db.container": "[Container]\nImage=db\n",
