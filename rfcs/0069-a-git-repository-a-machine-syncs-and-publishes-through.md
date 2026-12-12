@@ -5,7 +5,9 @@
   9, 11 and 19 as recommended, 8 as (b) and 9 as (a). Decisions 22 to 37
   record what execution added and where it departed, from
   [logs/rfc-0069-git-target.md](../logs/rfc-0069-git-target.md), accepted by
-  the author 2026-12-03.
+  the author 2026-12-03. Decisions 38 and 39 record what #748 changed for
+  #726, from [logs/issue-726-parts-2-3.md](../logs/issue-726-parts-2-3.md),
+  accepted by the author in #750.
 - **Scope:** Adds `git+https://` and `git+ssh://` targets that carry what
   [RFC 0057](0057-desired-state-an-installation-pulls-and-applies-to-itself.md)
   moves through an object store: the authority's desired-state documents for
@@ -632,6 +634,8 @@ recommendation, and were ruled by the author 2026-12-03 as recommended.
 | 35 | `ASSUMED` | **A `git+ssh` session's bounds.** Its setup is bounded by the command and two minutes, and each listing, fetch and push by five. Its advertisement is as large as the pinned host sends. Added by execution, see logs/rfc-0069-git-target.md (unlisted, 2026-12-03T08:20:00Z, 2026-12-03T10:15:00Z and 2026-12-03T11:05:00Z, a git+ssh session's bounds); accepted by the author 2026-12-03. |
 | 36 | `ASSUMED` | **Every reader finds a git `sync.target`.** Every reader of rows and documents finds a git `sync.target` as `fleet publish` does, with its credential and route. Departs from decision 8. Departed from decision 8 in execution, see logs/rfc-0069-git-target.md (decision 8, 2026-12-03T08:20:00Z); accepted by the author 2026-12-03. |
 | 37 | `ASSUMED` | **What a publish through git prunes.** Every pair past the newest three and every lone object, the ref being written whole. Departs from decision 13. Departed from decision 13 in execution, see logs/rfc-0069-git-target.md (decision 13, 2026-12-03T08:50:00Z); accepted by the author 2026-12-03. |
+| 38 | `ASSUMED` | **What a git write's pack carries.** A write's pack leaves out every blob the tip it leases holds, as this command read it: the repository holds them, reachable from that tip, and a push the lease refuses lands nothing. Trees and the commit always go. No delta is made against the tip's blobs: go-git's encoder deltas only within a pack, and a row is about 4 KB. Measured against git's own server, with the facts unchanged and a row signed with both keys, the bytes pushed per publish round fell from 11,370 to 7,357 for 1 row, from 119,124 to 81,152 for 10 and from 1,206,432 to 809,417 for 100, about a third, all of it the facts and their signatures. Chaining each commit to the last, so the server could delta them, was not built, and decision 3 stands: a chain keeps everything ever pushed reachable, and nothing on the wire would shrink (`internal/adapters/target/gitrepo/pack.go:244`; `internal/adapters/target/gitrepo/gitrepo.go:302`). Added by execution, see logs/issue-726-parts-2-3.md (unlisted, 2026-12-12T20:52:30Z, the git target's pack; decision 3, 2026-12-12T20:53:00Z, resolved); accepted by the author 2026-12-13. |
+| 39 | `ASSUMED` | **A write that empties a ref deletes it.** A write that leaves no file under a ref deletes the ref, one that already held none included, leased on the tip it read as every write is: refused, naming the moved ref, if another writer moved it since the read. A deletion carries no pack, and a later write makes the ref again. A host that protects fleet or state refs lets the credentials that write them delete them too. A removal left a commit of an empty tree, so a removed installation's fleet ref stayed, listed and fetched by every `fleet ls` and named in every v0 advertisement (`internal/adapters/target/gitrepo/gitrepo.go:341`; `internal/adapters/target/gitrepo/remote.go:417`). Added by execution, see logs/issue-726-parts-2-3.md (unlisted, 2026-12-12T20:53:30Z, amended by the unlisted entry at 21:39:30Z, the review of #748); accepted by the author 2026-12-13. |
 
 ## 12. Phasing
 
