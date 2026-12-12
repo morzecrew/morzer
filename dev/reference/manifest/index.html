@@ -4226,7 +4226,10 @@ whose program runs as the user the service names.</p>
   refused. <code>restart</code> is <code>on-failure</code>, the default, <code>always</code> or <code>no</code>.</li>
 <li><strong><code>health</code> is a list of <code>http</code> or <code>tcp</code> checks</strong> in the shape of
   <a href="#health"><code>health.checks</code></a>, a <code>tcp</code> check's <code>address</code> written <code>host:port</code>.
-  A <code>command</code> check is refused.</li>
+  A <code>command</code> check is refused. <code>status</code> runs a running service's checks once,
+  15 seconds at most for all of them together, and shows it <code>healthy</code> or
+  <code>unhealthy</code>. A check cut short, or a service that is not running, shows
+  <code>unknown</code>.</li>
 <li><strong><code>oneshot: true</code> is a task</strong>, which <code>apply</code> never starts and an operation
   or a task runs. It takes no <code>health</code> or <code>depends_on</code>, and its <code>restart</code> is
   <code>no</code>, written or left out.</li>
