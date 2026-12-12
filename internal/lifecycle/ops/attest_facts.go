@@ -232,11 +232,20 @@ func (d *Deps) deriveFactsStatements(ctx context.Context, prefix string) (factsS
 
 // catchUpFactsStatements adds to f the statements of the finished facts runs the journal
 // holds and f lacks, which this machine holds, as a run whose record was not
-// written leaves them, each where the journal places it.
+// written leaves them, each where the journal places it. The journal alone,
+// unless the newest f lists has left it: then the record stood stale while a
+// trim archived runs it missed, and the archive is read too.
 func (d *Deps) catchUpFactsStatements(ctx context.Context, f *factsStatements) error {
 	recs, err := d.State.Operations(ctx, ports.Filter{Type: domain.OpTypeTask})
 	if err != nil {
 		return err
+	}
+	if n := len(f.Statements); n > 0 && !slices.ContainsFunc(recs, func(rec domain.OperationRecord) bool {
+		return rec.ID+".json" == f.Statements[n-1]
+	}) {
+		if recs, err = d.State.Operations(ctx, ports.Filter{Type: domain.OpTypeTask, Archived: true}); err != nil {
+			return err
+		}
 	}
 	listed := make(map[string]bool, len(f.Statements))
 	for _, name := range f.Statements {

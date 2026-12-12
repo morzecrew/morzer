@@ -178,3 +178,29 @@ func TestACaughtUpRecordKeepsTheJournalsOrderAndNewestSuccess(t *testing.T) {
 	assert.Equal(t, "op_b.json", f.Succeeded)
 	assert.Equal(t, []string{"op_archived.json", "op_a.json"}, f.past(2))
 }
+
+// A record that stood stale while the journal's trim archived the runs it
+// missed catches them up from the archive.
+func TestARecordStaleAcrossATrimCatchesUpFromTheArchive(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	store := state.New(paths)
+	d := &Deps{Paths: paths, State: store}
+	require.NoError(t, os.MkdirAll(paths.AttestationsDir(), 0o755))
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for i, id := range []string{"op_a", "op_b", "op_c", "op_d"} {
+		require.NoError(t, store.AppendOperation(ctx, domain.OperationRecord{
+			SchemaVersion: 1, ID: id, Type: domain.OpTypeTask, Status: domain.StatusFailed,
+			StartedAt: domain.NewTime(start.Add(time.Duration(i) * time.Minute)),
+			Flags:     map[string]string{"facts": "true"},
+		}))
+		require.NoError(t, os.WriteFile(filepath.Join(paths.AttestationsDir(), id+".json"), []byte("{}"), 0o640))
+	}
+	dropped, err := store.TrimJournal(ctx, 1)
+	require.NoError(t, err)
+	require.Equal(t, 3, dropped, "op_a to op_c archived")
+	f := factsStatements{Statements: []string{"op_a.json"}}
+
+	require.NoError(t, d.catchUpFactsStatements(ctx, &f))
+	assert.Equal(t, []string{"op_a.json", "op_b.json", "op_c.json", "op_d.json"}, f.Statements)
+}

@@ -308,3 +308,27 @@ evidence: internal/lifecycle/ops/attest_facts.go:236 — catchUpFactsStatements;
 action: decided
 proposal: ASSUMED — "The facts runs' record, with what each target is owed, is written before any statement is removed, and a run that cannot write it removes nothing. Each facts run adds to it, in the journal's order, the finished facts runs the journal holds and it lacks whose statements are on this machine, and takes the newest that succeeded among them if it is newer."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T17:09:56Z
+attempt: 4
+claim: the check at 16:31:27 that a whole entry ends at a header skipped a frame ending within a header's length of the end, so a length damaged to end there still ran over the last entry, and the next append cut it. Review found it (#742). A frame that ends anywhere but the end or a header is now searched for a header inside it, whatever is left after it. The row's wording at 16:31:27 stands
+evidence: internal/infra/coldlog/coldlog.go:256 — runsOver; internal/infra/coldlog/coldlog_test.go:138 — TestALengthDamagedLongerKeepsTheEntryItRunsOver, whose cases ending one and four bytes before the end fail against the earlier check
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it, which ends at the next entry or the end. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T17:09:56Z
+attempt: 4
+claim: the catch-up at 16:31:27 read the journal alone, so a record that stood stale long enough for the trim to archive the runs it missed could not catch them up, and their statements stayed past the bound. Review found it (#742). When the newest statement the record lists has left the journal, the catch-up reads the archive too. In steady state the newest it lists is the run before, which the trim keeps, so the archive is read only after such a gap
+evidence: internal/lifecycle/ops/attest_facts.go:238 — catchUpFactsStatements; internal/lifecycle/ops/attest_facts_internal_test.go:184 — TestARecordStaleAcrossATrimCatchesUpFromTheArchive, which fails against the journal alone
+action: decided
+proposal: ASSUMED — "The facts runs' record, with what each target is owed, is written before any statement is removed, and a run that cannot write it removes nothing. Each facts run adds to it, in the journal's order, the finished facts runs the journal holds and it lacks whose statements are on this machine, reading the archive too when the newest it lists has left the journal, and takes the newest that succeeded among them if it is newer."
+```
