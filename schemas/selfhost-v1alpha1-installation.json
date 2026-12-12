@@ -139,6 +139,9 @@
         "retain_backups": {
           "type": "integer"
         },
+        "retain_operations": {
+          "type": "integer"
+        },
         "retain_pre_update_backups": {
           "type": "integer"
         },

@@ -110,9 +110,9 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 	m.family("morzer_manager_info", "The manager binary that wrote this file, as labels; always 1.").
 		sample(1, "version", d.ManagerVersion.String())
 
-	// One read of the journal for every family drawn from it: the file is
-	// never compacted, and this runs every minute where its timer is
-	// installed (#573). In the order operations last ran, so a type's last
+	// One read of the journal for every family drawn from it: each read
+	// costs what the journal holds, and this runs every minute where its
+	// timer is installed (#573, #719). In the order operations last ran, so a type's last
 	// outcome is that of a resume that finished after a newer start (#604).
 	records, journalErr := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if journalErr != nil {

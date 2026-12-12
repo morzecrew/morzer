@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   images, as a dev-mode machine does. `doctor`'s `storage.releases-retained`
   says how many releases are past the count (#718).
 
+- The operation journal stays bounded: it keeps each operation's last record
+  and the newest finished facts runs `retention.operations` allows, `1000`
+  unless set. Every other operation is kept, and so is any unfinished or
+  needing attention; `history` no longer lists the facts runs dropped (#719).
+
 ### Changed
 
 - Attestations are predicate v5, which adds `installation.signing_keys`, the

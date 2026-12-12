@@ -469,7 +469,8 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 		case 30:
 			// 30 -> 31 added `signing.pq_key` (RFC 0078 P3). Nothing
 			// to convert: absent is a machine with no ML-DSA key, which
-			// gets one by rotating (decision 45).
+			// gets one by rotating (decision 45). It also added
+			// `policy.retain_operations` (#719), absent keeping 1000.
 			i.SchemaVersion = 31
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
@@ -609,8 +610,9 @@ func (s *Store) writeRelease(path string, r domain.ReleaseRecord) error {
 //
 // The append is a plain O_APPEND write rather than an atomic replace: JSONL
 // exists precisely so that adding a record does not require rewriting the
-// file, and O_APPEND writes under the pipe buffer size are atomic with respect
-// to other appenders.
+// file. It holds the journal's lock, which a trim takes too (#719): `exec`
+// appends without the deployment lock, and an append to the file a trim has
+// just read would be lost with it.
 func (s *Store) AppendOperation(ctx context.Context, rec domain.OperationRecord) error {
 	if rec.SchemaVersion == 0 {
 		rec.SchemaVersion = domain.OperationSchemaVersion
@@ -641,7 +643,7 @@ func (s *Store) AppendOperation(ctx context.Context, rec domain.OperationRecord)
 		return err
 	}
 
-	f, err := os.OpenFile(s.paths.JournalFile(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
+	f, err := lockJournal(s.paths.JournalFile(), os.O_CREATE|os.O_WRONLY|os.O_APPEND)
 	if err != nil {
 		return domain.Internal(err, "cannot open the operation journal")
 	}
@@ -768,9 +770,9 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 //
 // Reduced while reading, so the memory a read takes is bounded by the
 // operations the journal names rather than by its lines. An operation writes
-// about a dozen, one at each change of status, and the file is never
-// compacted; holding every line made each command cost more the longer the
-// machine had run (#573). Each line is a whole record, so the latest one that
+// about a dozen, one at each change of status, and the file is compacted only
+// once it holds three lines an operation (#719); holding every line made each
+// command cost more the longer the machine had run (#573). Each line is a whole record, so the latest one that
 // parses is everything any reader is given.
 //
 // Decoding every line was the rest of that cost (#646), so a line is first
@@ -816,8 +818,8 @@ func (s *Store) readJournal() (records []domain.OperationRecord, last []int, err
 }
 
 // journalCache is the journal reduced as far as off: the latest record of
-// each operation, in the order the operations first appear, and the line each
-// latest record was read from.
+// each operation, in the order the operations first appear, and the lines each
+// first and latest record were read from.
 type journalCache struct {
 	file    os.FileInfo
 	off     int64  // the bytes reduced, which end with a newline
@@ -827,6 +829,7 @@ type journalCache struct {
 	lines   int    // the lines reduced
 	at      map[string]int
 	records []domain.OperationRecord
+	first   []int // where a trim places each operation (#719)
 	last    []int
 }
 
@@ -939,6 +942,7 @@ func (c *journalCache) reduce(f *os.File) []byte {
 	for _, p := range fresh {
 		c.at[p.id] = len(c.records)
 		c.records = append(c.records, p.rec)
+		c.first = append(c.first, p.first)
 		c.last = append(c.last, p.last)
 	}
 	return trailing
@@ -1028,6 +1032,11 @@ func (c *journalCache) scan(f *os.File, n int64, fn func(line []byte, at lineAt)
 			// io.EOF, or a read failure: either way what was read is what
 			// there is, the same tolerance as for an unreadable line.
 			c.remember(f)
+			if !errors.Is(err, io.EOF) {
+				// Not the whole file, which a trim must not take it for
+				// (#719), nor a read to continue from.
+				c.file = nil
+			}
 			if tooLong {
 				return nil
 			}

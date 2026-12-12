@@ -1647,14 +1647,18 @@ grep -q '^  version: 1.3.1$' "${WORK}/bundle-1.3.1/manifest.yaml" ||
 "${MORZER}" --root "${ROOT}" release fetch "${WORK}/bundle-1.3.1" >/dev/null
 
 journal="${ROOT}/var/lib/demo/manager/operations.jsonl"
-# Each operation journaled after line $1, once, as it ended, without what
+# The operations the journal holds. An operation may rewrite the file as it
+# ends (#719), so what it held, not a line count, marks a point in it.
+journaled() { jq -r .id "${journal}" | sort -u; }
+# Each operation journaled since $1 was, once, as it ended, without what
 # differs from one run to the next.
 ended() {
-	tail -n +"$(($1 + 1))" "${journal}" | jq -s -c '
-		reduce .[] as $r ({order: [], last: {}};
+	jq -s -c --arg before "$1" '
+		($before | split("\n") | map({key: ., value: true}) | from_entries) as $old
+		| reduce (.[] | select($old[.id] | not)) as $r ({order: [], last: {}};
 			(if .last[$r.id] then . else .order += [$r.id] end) | .last[$r.id] = $r)
 		| .order[] as $id | .last[$id]
-		| {type, status, from, to, flags, steps: [.steps[] | {id, status}]}'
+		| {type, status, from, to, flags, steps: [.steps[] | {id, status}]}' "${journal}"
 }
 delegate() {
 	python3 "${ROOT_DIR}/.github/scripts/console-drive.py" \
@@ -1664,14 +1668,14 @@ delegate() {
 		fail "the console did not delegate: $1"
 }
 
-typed_from=$(wc -l <"${journal}")
+typed_from=$(journaled)
 "${MORZER}" --root "${ROOT}" update --to=1.3.1 >/dev/null
 "${MORZER}" --root "${ROOT}" rollback --to=1.3.0 >/dev/null
 "${MORZER}" --root "${ROOT}" backup >/dev/null
 "${MORZER}" --root "${ROOT}" restart -- app >/dev/null
 typed=$(ended "${typed_from}")
 
-delegated_from=$(wc -l <"${journal}")
+delegated_from=$(journaled)
 delegate "update to 1.3.1"
 delegate "rollback to 1.3.0"
 delegate "backup"
