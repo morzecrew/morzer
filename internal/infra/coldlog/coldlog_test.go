@@ -2,6 +2,8 @@ package coldlog_test
 
 import (
 	"bytes"
+	"encoding/binary"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -127,6 +129,61 @@ func TestADamagedHeaderInTheMiddleKeepsWhatFollows(t *testing.T) {
 			commit(t, path, "after")
 			assert.Equal(t, []string{"first", "last", "after"}, read(t, path))
 		})
+	}
+}
+
+// A length damaged longer, still within the segment, runs over the next
+// header: that entry is found again, and an append keeps it.
+func TestALengthDamagedLongerKeepsTheEntryItRunsOver(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
+	commit(t, path, "first")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	commit(t, path, "damaged")
+	commit(t, path, "last")
+
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	require.NoError(t, err)
+	var length [8]byte
+	_, err = f.ReadAt(length[:], info.Size()+8)
+	require.NoError(t, err)
+	binary.LittleEndian.PutUint64(length[:], binary.LittleEndian.Uint64(length[:])+4)
+	_, err = f.WriteAt(length[:], info.Size()+8)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	assert.Equal(t, []string{"first", "last"}, read(t, path))
+
+	commit(t, path, "after")
+	assert.Equal(t, []string{"first", "last", "after"}, read(t, path))
+}
+
+// A segment shorter than its reader was told, as an append cutting a torn
+// tail meanwhile leaves it, ends the walk rather than looping on it.
+func TestASegmentShorterThanToldEndsTheWalk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
+	commit(t, path, "kept")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	torn, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	require.NoError(t, err)
+	_, err = torn.Write(bytes.Repeat([]byte{0x5a}, 20))
+	require.NoError(t, err)
+	require.NoError(t, torn.Close())
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+
+	done := make(chan string)
+	go func() {
+		end, err := coldlog.WholeEntriesForTest(f, info.Size()+20+64, func(int64, int64) bool { return true })
+		assert.NoError(t, err)
+		done <- fmt.Sprint(end)
+	}()
+	select {
+	case got := <-done:
+		assert.Equal(t, fmt.Sprint(info.Size()), got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the walk did not end")
 	}
 }
 

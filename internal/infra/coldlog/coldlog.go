@@ -209,16 +209,17 @@ func (e *Entry) Commit(path string, perm fs.FileMode) error {
 
 // wholeEntries walks the entries of f, size bytes long, from its start, calls
 // each with every whole one's frame, and returns where the last whole entry
-// ends. A header that is not one, or whose frame runs past the end, is damage:
-// the walk goes on from the next header after it, so damage in the middle
-// costs only its own entry, and what follows the last whole entry is a torn
-// append, which an append cuts.
+// ends. A header that is not one, or whose frame runs past the end or over the
+// next header, is damage: the walk goes on from the next header, so damage in
+// the middle costs only its own entry, and what follows the last whole entry
+// is a torn append, which an append cuts. A file shorter than size, cut
+// meanwhile, ends where it ends.
 func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int64, error) {
 	var header [headerSize]byte
 	var at, end int64
 	for at+headerSize <= size {
 		if _, err := f.ReadAt(header[:], at); err != nil {
-			return 0, err
+			return end, eof(err)
 		}
 		// Not negative, by the loop's condition.
 		left := size - at - headerSize
@@ -232,6 +233,15 @@ func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int6
 			continue
 		}
 		n := int64(u) //nolint:gosec // at most left, an int64
+		// A length damaged longer runs over the header after it: one
+		// starts inside the frame it claims.
+		if over, err := runsOver(f, at+headerSize, at+headerSize+n, size); err != nil || over >= 0 {
+			if err != nil {
+				return end, err
+			}
+			at = over
+			continue
+		}
 		if each != nil && !each(at+headerSize, n) {
 			return end, nil
 		}
@@ -241,20 +251,47 @@ func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int6
 	return end, nil
 }
 
+// runsOver is where a header starts inside the frame from start to stop, or
+// -1: none, or stop is at a header or within one header's length of the end.
+func runsOver(f io.ReaderAt, start, stop, size int64) (int64, error) {
+	if stop+int64(len(marker)) > size {
+		return -1, nil
+	}
+	var at [8]byte
+	if _, err := f.ReadAt(at[:], stop); err != nil {
+		return -1, eof(err)
+	}
+	if bytes.Equal(at[:], marker) {
+		return -1, nil
+	}
+	return nextHeader(f, start, stop+int64(len(marker))-1)
+}
+
+// eof is err, unless it is the end of the file, which a reader of a segment
+// cut meanwhile meets before the size it was told.
+func eof(err error) error {
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
 // marker is how every entry's header starts: the skippable frame's magic and
 // its size.
 var marker = binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, skippableMagic), 8)
 
-// nextHeader is where the first header at or after from starts, or -1.
+// nextHeader is where the first header at or after from, and ending by size,
+// starts, or -1.
 func nextHeader(f io.ReaderAt, from, size int64) (int64, error) {
 	buf := make([]byte, 64<<10)
 	for from+int64(len(marker)) <= size {
 		n, err := f.ReadAt(buf[:min(int64(len(buf)), size-from)], from)
-		if err != nil && !errors.Is(err, io.EOF) {
-			return 0, err
-		}
 		if i := bytes.Index(buf[:n], marker); i >= 0 {
 			return from + int64(i), nil
+		}
+		if err != nil {
+			// A read short of what was asked is the end.
+			return -1, eof(err)
 		}
 		// Overlapping, so a header across two reads is found.
 		from += int64(n - len(marker) + 1)
