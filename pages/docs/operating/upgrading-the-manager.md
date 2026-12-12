@@ -153,10 +153,21 @@ the units would go on running the old one. `doctor`'s remedy and
   last record and the newest finished facts runs
   [`retention.operations`](../reference/parameters.md) allows, `1000` unless
   set. On a machine that refreshes its facts often, that first operation
-  rewrites a file of tens or hundreds of megabytes once. `history` no longer
-  lists the facts runs dropped, and a flat copy on a target of one whose
-  statement the machine no longer holds is no longer removed. The file's
-  format is unchanged, so an older manager still reads it.
+  rewrites a file of tens or hundreds of megabytes once. The facts runs it
+  drops go to `operations-<YYYY-MM>.jsonl.zst` beside it, which `history
+  --limit 0` and `history <id>` read. The journal's format is unchanged, so an
+  older manager still reads it, but not its archive: going back, its
+  `history` does not list the archived runs, and its `installation remove`
+  deletes the archive instead of keeping it beside the removed journal.
+- **A facts run's attestations are bounded too, by default.** From the first
+  facts run the new manager runs, only the statements of the newest finished
+  facts runs `retention.operations` allows stay, on this machine and on each
+  backup target, and the newest that succeeded; see
+  [a facts run's statements](../reference/attestations.md#a-facts-runs-statements).
+  A machine with a long history removes a thousand a facts run until it is
+  within the count, so a year of them at one every five minutes takes most of
+  a day. Every other operation's statement is kept as before. To keep more,
+  set `retention.operations` higher before upgrading.
 
 ## Going back
 

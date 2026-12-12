@@ -142,7 +142,8 @@ var SupportInventory = []SupportComponent{
 		Title: "The operation journal",
 		Class: SupportInclude,
 		Reason: "Every operation this installation has run, newest first, with " +
-			"its steps and outcomes. It is the difference between \"the update " +
+			"its steps and outcomes, but the facts runs past `retention.operations`: " +
+			"the journal's archive of those is not included. It is the difference between \"the update " +
 			"failed\" and a timestamped account of which step failed and what it " +
 			"said.",
 	},

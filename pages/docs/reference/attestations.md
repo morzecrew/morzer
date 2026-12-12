@@ -513,6 +513,38 @@ A storage lifecycle rule that removes statements sooner than the bound fights
 it: the machine expects what the rule removed, and pushes it again. Use the
 bound instead, or a rule that keeps more than it.
 
+### A facts run's statements
+
+A facts run files a statement like any operation, and a machine that refreshes
+its [facts](desired-state.md#facts) every few minutes files a few hundred a day. Those say
+only that the facts task ran, so they are bounded on their own, by default:
+only the statements of the newest finished facts runs that
+[`retention.operations`](parameters.md) keeps, `1000` unless set, stay. The
+journal keeps the same runs, and its archive the rest.
+
+After a facts run files and pushes its statement, the oldest past that count
+are removed from this machine, each signature before its statement, and the
+operation says how many. One goes wherever it is in the history, and whether a
+backup target holds it yet or not: a facts run changes no release, so
+`attest verify` reads no gap where it was. Only the newest facts run's
+statement that succeeded stays past the count, for `attest verify
+--against-live`. Every other operation's statement is kept, or not, under
+`retention.attestations` as above.
+
+Each backup target is then sent the same deletes, under the installation's
+prefix and by name, without listing it: once a tenth of the count is owed
+there, or a day after the oldest was, at most 1,000 statements a run, each
+signature before its statement, a request at a time under the attestations
+lock. A target that refuses, or cannot be reached, keeps them with one warning
+and is asked again a day later; one owed more than 10,000 forgets the oldest,
+which stay there. A flat copy directly below `attestations/` is left to
+`retention.attestations_remote`, which still removes it while the journal or
+its archive names the run.
+
+`/var/lib/<product>/manager/facts-statements.json` records the statements and
+what each target is owed. Deleting it is safe: the next facts run rebuilds the
+list from the journal and its archive, and forgets what the targets were owed.
+
 ## What this does not do yet
 
 Stated here rather than discovered:

@@ -57,7 +57,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The operation journal stays bounded: it keeps each operation's last record
   and the newest finished facts runs `retention.operations` allows, `1000`
   unless set. Every other operation is kept, and so is any unfinished or
-  needing attention; `history` no longer lists the facts runs dropped (#719).
+  needing attention (#719).
+
+- The facts runs the journal drops move to its archive,
+  `manager/operations-<YYYY-MM>.jsonl.zst`. `history --limit 0` lists them
+  without their steps, and `history <id>` shows one whole. `installation
+  remove` keeps the archive beside the removed journal, which an older
+  manager's `remove` deletes (#720).
+
+- Only the attestations of the newest finished facts runs
+  `retention.operations` keeps stay, and the newest that succeeded. The rest
+  are removed after each facts run, here and from each backup target by name,
+  without listing it; a target that refuses warns once a day (#721).
 
 ### Changed
 
