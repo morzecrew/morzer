@@ -5642,7 +5642,8 @@ that asks for it should tell operators to set
 <a href="../attestations/#keeping-fewer-of-them"><code>retention.attestations</code></a>, and
 <code>retention.attestations_remote</code> for the copies on each backup target. Output that has not
 changed keeps the facts the machine has, so the row's <code>facts_digest</code> stays the
-same; the facts and the row are still written to the target on every publish.
+same; the row is still written to the target on every publish, and the facts
+on the first publish of each hour, or at once when they change.
 A machine that publishes more often than its facts change, every minute under
 a <a href="../fleet/"><code>fleet.schedule</code></a> or a document's <code>fleet.interval</code>, runs the task
 on every one of them unless the release sets <code>refresh_every</code>. With

@@ -2801,12 +2801,12 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 </tr>
 <tr>
 <td>Fleet row</td>
-<td>writes its own, after reading it back to check the order, best effort</td>
+<td>writes its own, after reading it back to check the order, best effort; deletes its own when the installation is removed, best effort</td>
 <td>lists <code>fleet/</code>, reads every row</td>
 </tr>
 <tr>
 <td>Facts</td>
-<td>writes its own</td>
+<td>writes its own; deletes its own when the installation is removed, best effort</td>
 <td>reads one installation's, with <code>state facts</code></td>
 </tr>
 <tr>
@@ -2821,15 +2821,17 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 </tr>
 </tbody>
 </table>
-<p>No command deletes a fleet row or facts from a target, and only the prune
-<code>retention.attestations_remote</code> asks for deletes an attestation. None reads an
+<p>Only <code>installation remove</code> deletes a fleet row or facts from a target, the
+installation's own, and only the prune <code>retention.attestations_remote</code> asks
+for deletes an attestation. None reads an
 attestation back from one either: <code>attest verify</code> reads this
 machine's directory, as <a href="../attestations/#what-this-does-not-do-yet">what this does not do yet</a>
 says.</p>
 <h2 id="what-each-command-lists">What each command lists<a class="headerlink" href="#what-each-command-lists" title="Permanent link">&para;</a></h2>
 <p>Below, <code>&lt;own&gt;</code> is <code>backups/&lt;product&gt;/&lt;installation-id&gt;/</code>, and <em>the root</em> is the
 target's root, where older backups are. A prefix-only target is never listed
-at the root, by any command.</p>
+at the root, by any command. On a machine with an installation, a root whose
+last listing found none of its backups there is not listed again for a week.</p>
 <h3 id="on-a-machine-with-an-installation">On a machine with an installation<a class="headerlink" href="#on-a-machine-with-an-installation" title="Permanent link">&para;</a></h3>
 <p>Every backup reader keeps only this installation's backups: those under
 <code>&lt;own&gt;</code>, and those at the root whose manifest names its installation id and
@@ -2912,8 +2914,15 @@ product.</p>
 <td><code>fleet publish</code> and its timer, and a sync cycle whose outcome is news</td>
 <td>nothing</td>
 <td>its own <code>status.json</code>, unless <code>--force</code></td>
-<td><code>facts.age</code> and its <code>.minisig</code> when it has facts, then <code>status.json</code> and its <code>.minisig</code>, each with its <code>.sigs</code> between them for an authority that states schema 9</td>
+<td><code>facts.age</code> and its <code>.minisig</code> when it has facts the row there does not already name, on the first publish of the hour, with <code>--force</code>, or when it could not read the row there, then <code>status.json</code> and its <code>.minisig</code>, each with its <code>.sigs</code> between them for an authority that states schema 9</td>
 <td>nothing</td>
+</tr>
+<tr>
+<td><code>installation remove</code>, once it succeeds</td>
+<td>nothing</td>
+<td>nothing</td>
+<td>nothing</td>
+<td>its own <code>status.json</code>, and once it is gone its <code>.sigs</code> and <code>.minisig</code>, <code>facts.age</code> with its, and <code>identity.json</code>, best effort</td>
 </tr>
 <tr>
 <td><code>sync now</code> and its timer</td>

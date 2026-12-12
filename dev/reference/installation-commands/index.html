@@ -3553,8 +3553,18 @@ says so.</p>
 <td><strong>kept</strong>, renamed</td>
 <td>only the removal's own record, renamed</td>
 </tr>
+<tr>
+<td>its <a href="../fleet/#publishing">fleet row</a>, facts and <a href="../fleet/#the-identity-object">identity object</a> on the targets it published them to</td>
+<td>removed, best effort</td>
+<td>removed, best effort</td>
+</tr>
 </tbody>
 </table>
+<p>The fleet row and facts go once the removal succeeds, from each target it
+publishes to. A target whose credential cannot delete keeps them, and the
+removal warns about it. A row that <code>fleet publish --target</code> put on another
+target stays there, since the machine keeps no record of where a one-off
+publish went.</p>
 <p>The secret state and the machine key stay with the data because they are what
 unlocks it. Backups are encrypted to the machine key, and on an installation
 created with <code>--no-recovery-recipient</code> nothing else can read them. A kept

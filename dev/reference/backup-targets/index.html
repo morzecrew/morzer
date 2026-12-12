@@ -2931,7 +2931,10 @@ a target holds under <code>backups/</code>:</p>
 <p><code>installation import --from-backup</code> always reads this way, <code>--force</code> included,
 because it replaces the installation on the machine.</p>
 <p>Every read also lists the target's root, for the backups older managers wrote
-there. A credential limited to one installation's prefix cannot do that: see
+there. On a machine with an installation, once a listing finds none of its
+backups at the root, reads skip the root for a week and then list it again,
+<code>doctor</code>'s daily check among them. A credential limited to one installation's
+prefix cannot list the root: see
 <a href="#a-credential-limited-to-one-installation">a credential limited to one installation</a>.</p>
 <p>An installation re-created with <code>init</code> gets a new installation id, and so a
 new prefix. It no longer sees the backups its predecessor left, and its

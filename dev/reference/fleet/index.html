@@ -3133,6 +3133,11 @@ observed, which is worse than no view at all.</p>
 <p>The <code>not checked</code> case is the one this design exists to make visible: reading
 installation state needs no Docker call, so a machine whose runtime is the
 problem can still publish a row saying exactly that.</p>
+<p>A publish checks the installed release against the digest recorded when it was
+installed, but hashes its files again only when one was added, removed or
+renamed, or one's size, modification time or mode changed, since the last
+publish did. An edit that keeps all three is found by <code>doctor</code>, <code>update</code>,
+<code>rollback</code> and <code>release verify</code>, which hash every file every time.</p>
 <h3 id="what-the-backup-column-says">What the backup column says<a class="headerlink" href="#what-the-backup-column-says" title="Permanent link">&para;</a></h3>
 <p>The <code>backup</code> column reads the row's <a href="#the-backup-block"><code>backup</code> block</a>:</p>
 <table>
