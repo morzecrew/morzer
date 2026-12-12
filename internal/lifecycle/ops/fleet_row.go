@@ -68,7 +68,7 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 	var rel domain.Release
 	relErr := currentErr
 	if relErr == nil && !current.IsZero() {
-		rel, relErr = d.resolveCurrentRelease(ctx, current)
+		rel, relErr = d.resolveCurrentReleaseCached(current)
 	}
 
 	// One read of the journal for the attention count and the last

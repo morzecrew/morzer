@@ -931,3 +931,43 @@ func TestARowIsCompactJSON(t *testing.T) {
 	_, body := publishedRow(t, f.offsite, f.inst)
 	assert.Equal(t, 1, strings.Count(string(body), "\n"), "the row is indented")
 }
+
+// A publish reuses the installed release's digest while a stat of its files
+// says nothing changed, instead of hashing every byte of it (#724). An edit
+// that keeps a file's size and modification time therefore goes unseen by a
+// publish, the risk the issue accepts, and doctor, which always hashes the
+// whole release, still finds it; one that changes a size is seen by the next
+// publish.
+func TestAPublishReusesTheReleaseDigestWhileItsFilesAreUnchanged(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	row := f.publishRow(t)
+	require.Empty(t, row.Drift.Problem)
+
+	current, err := f.h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	manifest := filepath.Join(current.Root, "manifest.yaml")
+	info, err := os.Stat(manifest)
+	require.NoError(t, err)
+	raw, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	edited := strings.Replace(string(raw), `min_manager_version: "0.16.0"`, `min_manager_version: "0.16.1"`, 1)
+	require.NotEqual(t, string(raw), edited)
+	require.NoError(t, os.WriteFile(manifest, []byte(edited), info.Mode()))
+	require.NoError(t, os.Chtimes(manifest, info.ModTime(), info.ModTime()))
+
+	row = f.publishRow(t)
+	assert.Empty(t, row.Drift.Problem, "a publish hashed the whole release again although no file's size or time changed")
+	report, err := ops.Doctor(ctx, f.h.Deps)
+	require.NoError(t, err)
+	found := false
+	for _, c := range report.Results {
+		found = found || strings.Contains(c.Message, "no longer matches the digest recorded")
+	}
+	assert.True(t, found, "doctor did not hash the release itself")
+
+	require.NoError(t, os.WriteFile(manifest, []byte(edited+"\n"), info.Mode()))
+	require.NoError(t, os.Chtimes(manifest, info.ModTime(), info.ModTime()))
+	row = f.publishRow(t)
+	assert.Contains(t, row.Drift.Problem, "no longer matches the digest recorded", "a file whose size changed was not hashed again")
+}

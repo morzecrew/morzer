@@ -95,7 +95,7 @@ const keyTaskRun = "task-run"
 
 // ListTasks describes the tasks the current release declares.
 func ListTasks(ctx context.Context, d *Deps) ([]TaskEntry, error) {
-	inst, _, rel, err := d.taskRelease(ctx)
+	inst, _, rel, err := d.taskRelease(ctx, false)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func RunTask(ctx context.Context, d *Deps, opts TaskOptions) (Result, error) {
 				"the task's description or its vendor says whether it is", opts.Name)
 	}
 
-	inst, current, rel, err := d.taskRelease(ctx)
+	inst, current, rel, err := d.taskRelease(ctx, opts.facts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -277,8 +277,9 @@ func RunTask(ctx context.Context, d *Deps, opts TaskOptions) (Result, error) {
 }
 
 // taskRelease loads what every task command needs: the installation and the
-// release it is running.
-func (d *Deps) taskRelease(ctx context.Context) (domain.Installation, domain.ReleaseRecord, domain.Release, error) {
+// release it is running. A cached load reuses the release's digest while its
+// files are unchanged, for the facts task a fleet publish runs (#724).
+func (d *Deps) taskRelease(ctx context.Context, cached bool) (domain.Installation, domain.ReleaseRecord, domain.Release, error) {
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return domain.Installation{}, domain.ReleaseRecord{}, domain.Release{}, err
@@ -293,7 +294,12 @@ func (d *Deps) taskRelease(ctx context.Context) (domain.Installation, domain.Rel
 				"no release is installed, so there are no tasks to run").
 				WithHint("install one with `morzer update <bundle>`")
 	}
-	rel, err := d.resolveCurrentRelease(ctx, current)
+	var rel domain.Release
+	if cached {
+		rel, err = d.resolveCurrentReleaseCached(current)
+	} else {
+		rel, err = d.resolveCurrentRelease(ctx, current)
+	}
 	if err != nil {
 		return domain.Installation{}, domain.ReleaseRecord{}, domain.Release{}, err
 	}

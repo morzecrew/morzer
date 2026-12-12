@@ -86,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compact JSON, about a tenth to a quarter smaller. Readers, 0.25's included,
   verify and read them as before (#726).
 
+- `fleet publish` hashes the installed release again only when a file's size,
+  time or mode changed, about 0.1 ms instead of 110 ms for 192 MiB of bundled
+  images, and reads whether to refresh facts from the manifest alone.
+  `doctor`, `update`, `rollback` and `release verify` still hash it all (#724).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one

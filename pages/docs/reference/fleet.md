@@ -169,6 +169,12 @@ The `not checked` case is the one this design exists to make visible: reading
 installation state needs no Docker call, so a machine whose runtime is the
 problem can still publish a row saying exactly that.
 
+A publish checks the installed release against the digest recorded when it was
+installed, but hashes its files again only when one's size, modification time
+or mode changed since the last publish did. An edit that keeps all three is
+found by `doctor`, `update`, `rollback` and `release verify`, which hash every
+file every time.
+
 ### What the backup column says
 
 The `backup` column reads the row's [`backup` block](#the-backup-block):
