@@ -23,10 +23,13 @@ grant; for the URL grammar and the credential document, see
   state/<product>/<installation-id>/<serial>.age.minisig
   fleet/<product>/<installation-id>/status.json
   fleet/<product>/<installation-id>/status.json.minisig
+  fleet/<product>/<installation-id>/status.json.sigs
   fleet/<product>/<installation-id>/facts.age
   fleet/<product>/<installation-id>/facts.age.minisig
+  fleet/<product>/<installation-id>/facts.age.sigs
   attestations/<product>/<installation-id>/<operation-id>.json
   attestations/<product>/<installation-id>/<operation-id>.json.minisig
+  attestations/<product>/<installation-id>/<operation-id>.json.sigs
   attestations/<operation-id>.json            a manager of 0.22.0 or older pushed it
   attestations/<operation-id>.json.minisig
 ```
@@ -99,9 +102,9 @@ product.
 | `backup verify --remote` | `<own>`, the root | each `backup.json`, then every component of each backup it checks | nothing | nothing |
 | `backup target add` | `<own>`, and the root unless `--prefix-only` | each `backup.json` | nothing | nothing |
 | `backup target list`; `doctor`'s `backup.target-reachable` and `backup.target-freshness` | `<own>`, the root | each `backup.json` | nothing | nothing |
-| The statement each operation files | nothing | nothing | `attestations/<product>/<installation-id>/<operation-id>.json`, then its `.minisig` | nothing |
+| The statement each operation files | nothing | nothing | `attestations/<product>/<installation-id>/<operation-id>.json`, then its `.sigs` when the machine holds an ML-DSA key, then its `.minisig` | nothing |
 | `attest push`; `doctor`'s `backup.attestations-pushed` and `backup.attestations-retained`; the prunes `retention.attestations` and `retention.attestations_remote` ask for, once there is something to remove | `attestations/`, or `attestations/<product>/<installation-id>` on a prefix-only target | nothing | `attest push`: the statements the target lacks and should hold, under the installation's prefix | the prune `retention.attestations_remote` asks for: this installation's statements past it, in both layouts, each signature first |
-| `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` | `facts.age` and its `.minisig` when it has facts, then `status.json` and its `.minisig` | nothing |
+| `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` | `facts.age` and its `.minisig` when it has facts, then `status.json` and its `.minisig`, each with its `.sigs` between them for an authority that states schema 9 | nothing |
 | `sync now` and its timer | `state/<product>/<installation-id>/`, on `sync.target` | the newest complete pair, signature first | nothing | nothing |
 
 ### On a machine with no installation

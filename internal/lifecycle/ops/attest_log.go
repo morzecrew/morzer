@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"sort"
 
@@ -120,7 +121,10 @@ func AttestLog(ctx context.Context, d *Deps, opts VerifyOptions) ([]LogEntry, er
 }
 
 // hasSignature reports whether a detached signature sits beside a statement.
+// Only one that is not there is none: one that cannot be looked at counts, a
+// link to nothing included, so a push sends it and says why it failed, and
+// `attest verify` reports it.
 func hasSignature(file string) bool {
-	_, err := os.Stat(file + minisigExt)
-	return err == nil
+	_, err := os.Lstat(file + minisigExt)
+	return !errors.Is(err, fs.ErrNotExist)
 }

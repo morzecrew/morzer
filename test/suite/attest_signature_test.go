@@ -177,7 +177,7 @@ func TestVerifyReadsAV1StatementAndRefusesAForeignOne(t *testing.T) {
 
 	for predicate, readable := range map[string]bool{
 		domain.PredicateTypeV1:           true,
-		domain.PredicateTypeV5:           true,
+		domain.PredicateTypeV4:           true,
 		"https://slsa.dev/provenance/v1": false,
 	} {
 		rewritten := strings.Replace(string(body), domain.PredicateType, predicate, 1)

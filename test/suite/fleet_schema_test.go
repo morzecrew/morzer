@@ -196,8 +196,8 @@ func (a *authorityRig) rawBackup(t *testing.T) (schema float64, backup map[strin
 }
 
 // RFC 0082 P3: the row reports both attestation bounds, a count and null for
-// one unset, to an authority that reads schema 8; a machine whose authority
-// reads 7 writes 7 without them (decisions 14 and 15).
+// one unset, to an authority that reads schema 8 or later; a machine whose
+// authority reads 7 writes 7 without them (decisions 14 and 15).
 func TestTheRowReportsTheAttestationBounds(t *testing.T) {
 	ctx := context.Background()
 	for _, authority := range []int{0, 7} {
@@ -223,7 +223,7 @@ func TestTheRowReportsTheAttestationBounds(t *testing.T) {
 			assert.Empty(t, a.fleetRowStatus(t).Problem)
 			continue
 		}
-		assert.Equal(t, float64(8), schema)
+		assert.Equal(t, float64(domain.FleetSchemaVersion), schema)
 		assert.Equal(t, map[string]any{"kept": float64(500), "kept_remote": nil}, backup["attestations"])
 		require.NotNil(t, a.fleetRowStatus(t).Row.Backup.Attestations, "the authority does not read the bounds back")
 	}

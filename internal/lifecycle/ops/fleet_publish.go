@@ -182,6 +182,16 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	if haveFacts && row.FactsDigest == "" {
 		haveFacts = false
 	}
+	// The row's set and the facts', only for an authority that states the
+	// schema whose readers take them (RFC 0078 decision 47), signed as the
+	// row is: at publish, over the bytes written.
+	var set, factsSet []byte
+	if inst.Sync.AuthorityFleetSchema() >= domain.FleetSetsSchema {
+		set = d.signatureSet(ctx, body, domain.PurposeFleet, domain.FleetFileName+ports.SignaturesExt)
+		if haveFacts {
+			factsSet = d.signatureSet(ctx, facts, domain.PurposeFacts, domain.FactsFileName+ports.SignaturesExt)
+		}
+	}
 
 	for _, target := range targets {
 		status := FleetPublishTarget{URL: target.String()}
@@ -199,7 +209,8 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 			// never a credential that cannot (RFC 0069 decision 21).
 			if verdict.unchecked != "" && !opts.Force {
 				status.Error = "the row already there could not be read, so it is not replaced: " + verdict.unchecked
-			} else if err := d.putFleetCommit(ctx, target, inst, key, body, sig, facts, factsSig, haveFacts); err != nil {
+			} else if err := d.putFleetCommit(ctx, target, inst, key,
+				signedObject{body, set, sig}, signedObject{facts, factsSet, factsSig}, haveFacts); err != nil {
 				status.Error = domain.AsError(err).Message
 			} else {
 				status.Published, status.Unchecked = true, verdict.unchecked
@@ -213,13 +224,13 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// never vouches for facts not beside it (RFC 0057 decision 28).
 		// A target that refuses the facts gets no new row either.
 		if haveFacts {
-			if err := d.putFacts(ctx, target, inst, facts, factsSig); err != nil {
+			if err := d.putFacts(ctx, target, inst, signedObject{facts, factsSet, factsSig}); err != nil {
 				status.FactsError = domain.AsError(err).Message
 				report.Targets = append(report.Targets, status)
 				continue
 			}
 		}
-		published, err := d.putFleetRow(ctx, target, key, body, sig)
+		published, err := d.putFleetRow(ctx, target, key, signedObject{body, set, sig})
 		status.Published = published
 		if err != nil {
 			status.Error = domain.AsError(err).Message
@@ -239,46 +250,64 @@ func (d *Deps) fleetTargets(ctx context.Context, opts TargetOptions) ([]ports.Ta
 	return d.targetsFor(ctx, opts)
 }
 
-// putFleetCommit writes the facts pair, the row and its signature to a git
+// signedObject is an object as a machine writes it: its bytes, then its
+// post-quantum set, then its minisign signature, each of the two only when
+// there is one (RFC 0078 decision 68's order).
+type signedObject struct {
+	body, set, sig []byte
+}
+
+// changes are the object's writes at key, in order.
+func (o signedObject) changes(key string) []ports.ObjectChange {
+	changes := []ports.ObjectChange{{Key: key, Data: o.body}}
+	if len(o.set) > 0 {
+		changes = append(changes, ports.ObjectChange{Key: key + ports.SignaturesExt, Data: o.set})
+	}
+	if len(o.sig) > 0 {
+		changes = append(changes, ports.ObjectChange{Key: key + fleetSigExt, Data: o.sig})
+	}
+	return changes
+}
+
+// putFleetCommit writes the facts, the row and their signatures to a git
 // repository as one commit (RFC 0069 decision 4), in the order an object
 // store is written.
 func (d *Deps) putFleetCommit(
 	ctx context.Context, target ports.TargetRef, inst domain.Installation, key string,
-	body, sig, facts, factsSig []byte, haveFacts bool,
+	row, facts signedObject, haveFacts bool,
 ) error {
 	var changes []ports.ObjectChange
 	if haveFacts {
-		doc, sigKey, err := domain.FactsKeys(inst.Product, inst.ID)
+		doc, _, err := domain.FactsKeys(inst.Product, inst.ID)
 		if err != nil {
 			return err
 		}
-		changes = append(changes, ports.ObjectChange{Key: doc, Data: facts}, ports.ObjectChange{Key: sigKey, Data: factsSig})
+		changes = append(changes, facts.changes(doc)...)
 	}
-	changes = append(changes, ports.ObjectChange{Key: key, Data: body})
-	if len(sig) > 0 {
-		changes = append(changes, ports.ObjectChange{Key: key + fleetSigExt, Data: sig})
-	}
+	changes = append(changes, row.changes(key)...)
 	return d.Objects.PutObjects(ctx, target, changes)
 }
 
-// putFacts writes the facts pair beside the row: the ciphertext, then its
-// signature.
-func (d *Deps) putFacts(ctx context.Context, target ports.TargetRef, inst domain.Installation, sealed, sig []byte) error {
-	doc, sigKey, err := domain.FactsKeys(inst.Product, inst.ID)
+// putFacts writes the facts beside the row: the ciphertext, then its
+// signatures.
+func (d *Deps) putFacts(ctx context.Context, target ports.TargetRef, inst domain.Installation, facts signedObject) error {
+	doc, _, err := domain.FactsKeys(inst.Product, inst.ID)
 	if err != nil {
 		return err
 	}
-	if err := d.Objects.PutObject(ctx, target, doc, sealed); err != nil {
-		return err
+	for _, c := range facts.changes(doc) {
+		if err := d.Objects.PutObject(ctx, target, c.Key, c.Data); err != nil {
+			return err
+		}
 	}
-	return d.Objects.PutObject(ctx, target, sigKey, sig)
+	return nil
 }
 
-// putFleetRow writes the row and then its signature, and reports the two
+// putFleetRow writes the row and then its signatures, and reports the two
 // outcomes separately.
 //
-// The signature goes second, on the same reasoning that puts a backup's
-// manifest last: a transfer interrupted between the two leaves a row somebody
+// The signatures go after the row, on the same reasoning that puts a backup's
+// manifest last: a transfer interrupted between them leaves a row somebody
 // can read and cannot check, which is honest, rather than a signature over
 // bytes that are not there, which is not.
 //
@@ -294,16 +323,12 @@ func (d *Deps) putFacts(ctx context.Context, target ports.TargetRef, inst domain
 // status is still non-zero. What changes is that the report describes the
 // target's actual state.
 func (d *Deps) putFleetRow(
-	ctx context.Context, target ports.TargetRef, key string, body, sig []byte,
+	ctx context.Context, target ports.TargetRef, key string, row signedObject,
 ) (published bool, err error) {
-	if err := d.Objects.PutObject(ctx, target, key, body); err != nil {
-		return false, err
-	}
-	if len(sig) == 0 {
-		return true, nil
-	}
-	if err := d.Objects.PutObject(ctx, target, key+fleetSigExt, sig); err != nil {
-		return true, err
+	for i, c := range row.changes(key) {
+		if err := d.Objects.PutObject(ctx, target, c.Key, c.Data); err != nil {
+			return i > 0, err
+		}
 	}
 	return true, nil
 }

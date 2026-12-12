@@ -31,7 +31,8 @@ func statedInstallation(schema int) domain.Installation {
 
 func TestARowIsWrittenInTheSchemaTheAuthorityReads(t *testing.T) {
 	newest := domain.NewFleetRow(domain.FleetRowInputs{Installation: statedInstallation(0)})
-	require.Equal(t, domain.FleetSchemaVersion, newest.Schema, "a document that states nothing is treated as today")
+	require.Equal(t, 8, newest.Schema,
+		"a document that states nothing is treated as today, short of schema 9 (RFC 0078 decision 47)")
 	require.NotNil(t, newest.Sync)
 	require.NotEmpty(t, newest.Sync.HintInterval)
 
@@ -42,7 +43,7 @@ func TestARowIsWrittenInTheSchemaTheAuthorityReads(t *testing.T) {
 
 	inst := statedInstallation(6)
 	inst.Sync.Authority = domain.AuthorityKeys{"RWQanother"}
-	assert.Equal(t, domain.FleetSchemaVersion, domain.NewFleetRow(domain.FleetRowInputs{Installation: inst}).Schema,
+	assert.Equal(t, 8, domain.NewFleetRow(domain.FleetRowInputs{Installation: inst}).Schema,
 		"a document another key signed says what this authority reads")
 
 	assert.Equal(t, domain.FleetSchemaVersion,
@@ -54,7 +55,7 @@ func TestARowThatNeedsANewerSchemaKeepsItAndSaysWhy(t *testing.T) {
 	inst := statedInstallation(6)
 	inst.Policy.FleetInterval = "5m"
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
-	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, 8, row.Schema, "kept at the newest an authority that states no 9 gets")
 	assert.Equal(t, "5m0s", row.FleetInterval)
 	assert.NotEmpty(t, row.Sync.HintInterval, "a row kept at its newest left out one of its fields")
 
@@ -83,7 +84,8 @@ func TestTheSchemaWrittenIsDescribed(t *testing.T) {
 	assert.Equal(t, domain.FleetRowSchema{Authority: 6, Written: 6}, statedInstallation(6).FleetRowSchema(""))
 	assert.Equal(t, "schema 6, which the authority reads", statedInstallation(6).FleetRowSchema("").Describe())
 	assert.Equal(t, "schema 7, which the authority reads", statedInstallation(7).FleetRowSchema("").Describe())
-	assert.Equal(t, "schema 8, which the authority reads", statedInstallation(9).FleetRowSchema("").Describe())
+	assert.Equal(t, "schema 8, which the authority reads", statedInstallation(8).FleetRowSchema("").Describe())
+	assert.Equal(t, "schema 9, which the authority reads", statedInstallation(9).FleetRowSchema("").Describe())
 	assert.Equal(t, "schema 8; no document says which schema the authority reads",
 		statedInstallation(0).FleetRowSchema("").Describe())
 }
@@ -96,7 +98,7 @@ func TestAnOlderSchemaLeavesTheRowItCameFromWhole(t *testing.T) {
 	require.Empty(t, needs)
 	assert.Equal(t, 6, older.Schema)
 	assert.Empty(t, older.Sync.HintInterval)
-	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, 8, row.Schema)
 	assert.NotEmpty(t, row.Sync.HintInterval, "writing an older schema reached into the row it came from")
 
 	same, needs := row.InSchema(0)
@@ -138,7 +140,7 @@ func TestALongAgeRecipientKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
 	x25519 := "age1" + strings.Repeat("q", 58)
 
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: hybrid})
-	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, 8, row.Schema)
 	assert.Equal(t, hybrid, row.AgeRecipient, "the row cut the key")
 	assert.Equal(t, domain.FleetRowSchema{Authority: 7, Written: 8, Needs: []domain.FleetSchemaNeed{
 		{Field: "age_recipient", Schema: 8},
@@ -152,4 +154,32 @@ func TestALongAgeRecipientKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
 	edge := strings.Repeat("q", domain.MaxAttestedText)
 	assert.Equal(t, 7, domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: edge}).Schema,
 		"a recipient schema 7 reads whole was held to 8")
+}
+
+// Schema 9 and its signing_keys are written only for an authority whose
+// applied document states 9 or more: one that states less, or nothing, may run
+// a manager that lists a row's set as a broken row (RFC 0078 decisions 47 and
+// 48).
+func TestSchema9IsWrittenOnlyForAnAuthorityThatReadsIt(t *testing.T) {
+	const minisign = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+	for stated, want := range map[int]int{0: 8, 6: 6, 8: 8, 9: 9, 10: 9} {
+		inst := statedInstallation(stated)
+		inst.Signing = domain.Signing{PublicKey: minisign, PQKey: testPQKey(1)}
+		row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+		assert.Equal(t, want, row.Schema, "stated %d", stated)
+		assert.Equal(t, minisign, row.SigningKey, "stated %d", stated)
+		if want == 9 {
+			assert.Equal(t, []string{minisign, testPQKey(1)}, row.SigningKeys)
+		} else {
+			assert.Empty(t, row.SigningKeys, "stated %d", stated)
+		}
+	}
+
+	// A row an authority reading 6 cannot take is kept at 8, never 9.
+	inst := statedInstallation(6)
+	inst.Policy.FleetInterval = "5m"
+	inst.Signing = domain.Signing{PublicKey: minisign, PQKey: testPQKey(1)}
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+	assert.Equal(t, 8, row.Schema)
+	assert.Empty(t, row.SigningKeys)
 }

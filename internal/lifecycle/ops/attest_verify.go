@@ -153,7 +153,7 @@ func AttestVerify(ctx context.Context, d *Deps, opts VerifyOptions) (VerifyRepor
 			// it as though it described this deployment is the
 			// confusion the predicate type exists to prevent.
 			item.Unreadable = fmt.Sprintf("predicate type %q is not %s, %s, %s, %s or %s",
-				stmt.PredicateType, domain.PredicateTypeV5, domain.PredicateType, domain.PredicateTypeV3,
+				stmt.PredicateType, domain.PredicateTypeV5, domain.PredicateTypeV4, domain.PredicateTypeV3,
 				domain.PredicateTypeV2, domain.PredicateTypeV1)
 			report.Statements = append(report.Statements, item)
 			continue
