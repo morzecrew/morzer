@@ -92,6 +92,11 @@ func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, prefix, file 
 	sig, err := os.ReadFile(file + minisigExt)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		if _, lerr := os.Lstat(file + minisigExt); lerr == nil {
+			// A link to nothing is a signature that did not go, as
+			// `attest verify` refuses it, not one that was never made.
+			return domain.Usage("the signature beside %s is a link to nothing", file)
+		}
 		// No signature is a state, not a failure: a machine with no key
 		// files unsigned statements, and refusing to push them would
 		// leave the machines with the least evidence keeping all of it.
