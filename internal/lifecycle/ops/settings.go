@@ -1518,7 +1518,7 @@ func (d *Deps) runningServices(
 	}
 	var out []string
 	for _, st := range states {
-		if isUp(st) && !slices.Contains(out, st.Name) {
+		if !st.OneOff && isUp(st) && !slices.Contains(out, st.Name) {
 			out = append(out, st.Name)
 		}
 	}

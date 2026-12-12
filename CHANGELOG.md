@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bundle file named like a run of another, `<file>-run-` and eight hex digits,
   is refused (#704).
 
+- `exec` no longer takes a task or migration run still going for its service
+  running, so it no longer sends a command to a stopped service's container.
+  A settings change and `status` no longer count such a run as the product
+  being up (#704).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

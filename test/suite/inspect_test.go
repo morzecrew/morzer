@@ -414,6 +414,26 @@ func TestExecRefusesAServiceThatIsNotRunning(t *testing.T) {
 	}
 }
 
+// A one-off run of a stopped service is listed under the service's name, and
+// is none of its instances: the command would go to the service's container,
+// so the refusal still names the service's own state (#704).
+func TestExecRefusesAStoppedServiceWhoseOneOffRunIsGoing(t *testing.T) {
+	h := newHarness(t)
+	h.running(t)
+	h.Runtime.Services["app"] = ports.ServiceState{
+		Name: "app", Container: "demo-app-1", State: "exited", ExitCode: 137,
+	}
+	h.Runtime.Services["app-run"] = ports.ServiceState{
+		Name: "app", Container: "demo-app-run-0a1b2c3d", State: "running", OneOff: true,
+	}
+
+	_, err := ops.ExecInService(context.Background(), h.Deps, ops.ExecOptions{
+		Service: "app", Argv: []string{"true"},
+	})
+	require.Error(t, err, "exec passed its pre-check on a one-off run's row")
+	assert.Contains(t, err.Error(), "service app is exited")
+}
+
 // TestExecRefusesAServiceThatStoppedAfterThePreCheck (#97).
 //
 // The pre-check and the exec are two calls, so the container can stop between

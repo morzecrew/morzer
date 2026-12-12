@@ -395,8 +395,10 @@ func (d *Deps) readRuntime(ctx context.Context, inst domain.Installation, rel do
 // whether a service is well.
 func isUp(s ports.ServiceState) bool { return s.State == "running" }
 
+// anyRunning reports whether a service is up. A one-off run still going is
+// not the product running (#704).
 func anyRunning(services []ports.ServiceState) bool {
-	return slices.ContainsFunc(services, isUp)
+	return slices.ContainsFunc(services, func(s ports.ServiceState) bool { return !s.OneOff && isUp(s) })
 }
 
 func (d *Deps) fillBackupStatus(ctx context.Context, out *Status, inst domain.Installation) {

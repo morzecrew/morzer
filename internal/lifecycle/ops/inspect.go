@@ -532,6 +532,9 @@ func confirmRunning(ctx context.Context, d *Deps, dep deployment, service string
 	}
 	names := make([]string, 0, len(states))
 	for _, s := range states {
+		if s.OneOff {
+			continue
+		}
 		if s.Name == service {
 			return requireRunning(states, service)
 		}
@@ -549,14 +552,17 @@ func confirmRunning(ctx context.Context, d *Deps, dep deployment, service string
 // requireRunning refuses a service none of whose instances the listing shows
 // running. A scaled service is listed once per instance, and Compose runs the
 // command in any one that is up.
+//
+// A one-off run listed under the service is none of its instances: the
+// command would go to the service's container, not the run's (#704).
 func requireRunning(states []ports.ServiceState, service string) error {
 	for _, s := range states {
-		if s.Name == service && s.State == ports.StateRunning {
+		if s.Name == service && !s.OneOff && s.State == ports.StateRunning {
 			return nil
 		}
 	}
 	for _, s := range states {
-		if s.Name != service {
+		if s.Name != service || s.OneOff {
 			continue
 		}
 		// The state, because "exited (137)" and "restarting" send an
