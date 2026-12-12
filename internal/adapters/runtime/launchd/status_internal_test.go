@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -61,11 +62,13 @@ func TestStatusReadsEachJob(t *testing.T) {
 	assert.Equal(t, "not loaded", at(1).Status, "a plist launchd does not hold is not an absent service")
 }
 
-// checker answers every check with ok, or, hanging, holds each until its
-// context ends and then fails it, as a probe the bound cuts short does.
+// checker answers every check with ok, but holds one it names in hang until
+// its context ends and then fails it, as a probe the bound cuts short.
 type checker struct {
-	ok, hang bool
-	asked    []ports.CheckSpec
+	ok    bool
+	hang  map[string]bool
+	mu    sync.Mutex
+	asked []ports.CheckSpec
 }
 
 func (c *checker) WaitReady(ctx context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
@@ -73,13 +76,15 @@ func (c *checker) WaitReady(ctx context.Context, specs []ports.CheckSpec) ([]por
 }
 
 func (c *checker) CheckOnce(ctx context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	c.mu.Lock()
 	c.asked = append(c.asked, specs...)
-	if c.hang {
-		<-ctx.Done()
-	}
+	c.mu.Unlock()
 	out := make([]ports.HealthResult, len(specs))
 	for i, s := range specs {
-		out[i] = ports.HealthResult{Name: s.Name(), OK: c.ok && !c.hang}
+		if c.hang[s.Name()] {
+			<-ctx.Done()
+		}
+		out[i] = ports.HealthResult{Name: s.Name(), OK: c.ok && !c.hang[s.Name()]}
 	}
 	return out, nil
 }
@@ -108,12 +113,12 @@ func TestStatusRunsARunningServicesChecks(t *testing.T) {
 	c.ok = false
 	assert.Equal(t, ports.HealthUnhealthy, health(ctx))
 
-	c.hang = true
+	c.hang = map[string]bool{"app.health[0]": true}
 	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer cancel()
 	assert.Equal(t, ports.HealthUnknown, health(short), "a probe cut short is not a failure")
 
-	c.hang, c.asked = false, nil
+	c.hang, c.asked = nil, nil
 	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
 	assert.Equal(t, ports.HealthUnknown, health(ctx))
 	assert.Empty(t, c.asked, "a service not running is not probed")
@@ -134,6 +139,25 @@ func TestStatusRunsNoOtherCheck(t *testing.T) {
 	assert.Equal(t, ports.HealthUnknown, states[0].Health)
 	require.Len(t, c.asked, 1)
 	assert.Equal(t, domain.HealthTCP, c.asked[0].Check.Type)
+}
+
+// One check the bound cuts short leaves another that failed before it
+// unhealthy: whether a failure may be the bound's is judged for each check.
+func TestStatusJudgesEachCheckCutShortOnItsOwn(t *testing.T) {
+	c := &checker{hang: map[string]bool{"slow": true}}
+	r := &Runtime{health: c}
+	states := []ports.ServiceState{
+		{Name: "app", State: ports.StateRunning, Health: ports.HealthUnknown},
+		{Name: "db", State: ports.StateRunning, Health: ports.HealthUnknown},
+	}
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	r.probe(short, map[string]nativeplan.Service{
+		"app": {Health: []domain.HealthCheck{{Name: "slow", Type: domain.HealthHTTP, URL: "http://127.0.0.1:1/"}}},
+		"db":  {Health: []domain.HealthCheck{{Name: "refused", Type: domain.HealthTCP, Address: "127.0.0.1:1"}}},
+	}, states)
+	assert.Equal(t, ports.HealthUnknown, states[0].Health)
+	assert.Equal(t, ports.HealthUnhealthy, states[1].Health, "a failure before the bound is the check's")
 }
 
 func TestExitStatusReadsACodeOrASignal(t *testing.T) {

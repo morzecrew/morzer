@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/adapters/launchctl"
@@ -72,8 +73,8 @@ const probeBound = 15 * time.Second
 // reads its health from them: healthy when every one passes, unhealthy when
 // one fails. A tcp or http check reads no working directory, so nothing is
 // written. Any other may, and for a release program that is a copy Status must
-// not write, so it is not run and its service stays unknown, as does one whose
-// probes the bound or the caller cut short: a failure then may be the bound's.
+// not write, so it is not run and its service stays unknown. So does a check
+// the bound or the caller cut short, since its failure may be the bound's.
 func (r *Runtime) probe(ctx context.Context, services map[string]nativeplan.Service, out []ports.ServiceState) {
 	if r.health == nil {
 		return
@@ -103,24 +104,28 @@ func (r *Runtime) probe(ctx context.Context, services map[string]nativeplan.Serv
 			specs, owner = append(specs, ports.CheckSpec{Check: c}), append(owner, i)
 		}
 	}
-	if len(specs) > 0 {
-		probeCtx, cancel := context.WithTimeout(ctx, probeBound)
-		defer cancel()
-		results, err := r.health.CheckOnce(probeCtx, specs)
-		if err != nil || len(results) != len(specs) {
-			return
-		}
-		cut := probeCtx.Err() != nil
-		for k, res := range results {
+	// Each check alone, all at once, so whether the bound had passed when a
+	// check failed is known for that check, not for the slowest beside it.
+	probeCtx, cancel := context.WithTimeout(ctx, probeBound)
+	defer cancel()
+	got := make([]ports.ServiceHealth, len(specs))
+	var wg sync.WaitGroup
+	for k, spec := range specs {
+		wg.Go(func() {
+			res, err := r.health.CheckOnce(probeCtx, []ports.CheckSpec{spec})
 			switch {
-			case res.OK:
-				worse(owner[k], ports.HealthHealthy)
-			case cut:
-				worse(owner[k], ports.HealthUnknown)
+			case err == nil && len(res) == 1 && res[0].OK:
+				got[k] = ports.HealthHealthy
+			case err != nil || len(res) != 1 || probeCtx.Err() != nil:
+				got[k] = ports.HealthUnknown
 			default:
-				worse(owner[k], ports.HealthUnhealthy)
+				got[k] = ports.HealthUnhealthy
 			}
-		}
+		})
+	}
+	wg.Wait()
+	for k, h := range got {
+		worse(owner[k], h)
 	}
 	for i, h := range found {
 		out[i].Health = h
