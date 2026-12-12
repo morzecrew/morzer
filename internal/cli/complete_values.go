@@ -215,6 +215,10 @@ func (a *App) completeConfigAssignments(cmd *cobra.Command, args []string, toCom
 func (a *App) completeOperations(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	return a.completeValues(func(ctx context.Context, d *ops.Deps) ([]cobra.Completion, error) {
 		recs, err := d.State.Operations(ctx, ports.Filter{IDPrefix: toComplete, Archived: toComplete != ""})
+		if err != nil && toComplete != "" {
+			// A month that cannot be read still leaves the journal's (#746).
+			recs, err = d.State.Operations(ctx, ports.Filter{IDPrefix: toComplete})
+		}
 		if err != nil {
 			return nil, err
 		}

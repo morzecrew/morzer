@@ -4,6 +4,7 @@ import (
 	"context"
 	crand "crypto/rand"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -98,4 +99,16 @@ func TestHistoryCompletesAnArchivedOperationByItsPrefix(t *testing.T) {
 	r.Run("__complete", "history", id[:7]).ExitCode(0).OutputContains(id + "\ttask succeeded")
 	r.Run("__complete", "history", id[:6]).ExitCode(0).NoOutputContains(id)
 	r.Run("__complete", "history", "").ExitCode(0).NoOutputContains(id)
+
+	// A month that cannot be read still completes from the journal (#746).
+	require.NoError(t, store(r).AppendOperation(context.Background(), domain.OperationRecord{
+		ID: id[:7] + "HOT", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded,
+		StartedAt: domain.NewTime(time.Now()), ManagerVersion: "0.26.0",
+	}))
+	segment := coldlog.Name(paths.JournalArchive(), at)
+	require.NoError(t, os.Remove(segment))
+	require.NoError(t, os.Mkdir(segment, 0o750))
+	r.Run("__complete", "history", id[:7]).ExitCode(0).OutputContains(id[:7] + "HOT\tbackup succeeded")
 }
+
+func store(r *clitest.Runner) *state.Store { return state.New(domain.PathsUnder(r.Root, "demo")) }
