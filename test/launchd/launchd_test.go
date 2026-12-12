@@ -281,6 +281,18 @@ func TestLaunchdRestartsACrashedServiceAlone(t *testing.T) {
 	assert.Equal(t, worker, l.pid(t, "worker"), "worker was restarted with app")
 }
 
+// Status runs a running service's tcp check against the port it listens on
+// and reads it healthy, and a stopped one's not at all (#737).
+func TestLaunchdStatusRunsAServicesChecks(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	assert.Equal(t, ports.HealthHealthy, l.state(t, "app").Health)
+	assert.Equal(t, ports.HealthHealthy, l.state(t, "worker").Health)
+
+	require.NoError(t, l.rt.Stop(context.Background(), l.cfg, []string{"worker"}, 30*time.Second))
+	assert.Equal(t, ports.HealthUnknown, l.state(t, "worker").Health)
+}
+
 // After Stop, a bootstrap of the plist, as at boot, does not start the
 // service, and Start does (decisions 20 and 28). Status says stopped, not
 // absent.
