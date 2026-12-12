@@ -405,6 +405,11 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 	if err := atomicfs.MkdirAll(d.Paths.StagingDir(), 0o750); err != nil {
 		return "", func() {}, err
 	}
+	// The cleanup below never runs for an update killed mid-fetch, and
+	// what it leaves is the bundle's size (#725).
+	for _, dir := range d.staleFetchStaging() {
+		_ = atomicfs.RemoveAll(dir)
+	}
 	staging, err := os.MkdirTemp(d.Paths.StagingDir(), "fetch-")
 	if err != nil {
 		return "", func() {}, domain.Internal(err, "cannot create a staging directory")
@@ -416,6 +421,25 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 		return "", func() {}, err
 	}
 	return staging, cleanup, nil
+}
+
+// fetchStagingMaxAge is how old a fetch's scratch directory is before another
+// fetch removes it (#725). A fetch runs before the deployment lock is taken,
+// and a dry run's without it, so a younger one may be another command's fetch
+// still in progress: the age is what tells a killed one apart.
+const fetchStagingMaxAge = 24 * time.Hour
+
+// staleFetchStaging lists the fetch directories older than fetchStagingMaxAge,
+// which only an update killed before its cleanup ran leaves behind.
+func (d *Deps) staleFetchStaging() []string {
+	dirs, _ := filepath.Glob(filepath.Join(d.Paths.StagingDir(), "fetch-*"))
+	var stale []string
+	for _, dir := range dirs {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && d.now().Sub(info.ModTime()) > fetchStagingMaxAge {
+			stale = append(stale, dir)
+		}
+	}
+	return stale
 }
 
 // isUnpackedBundle reports whether a location can be read as a release where it

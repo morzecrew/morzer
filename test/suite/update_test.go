@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1161,6 +1162,43 @@ func TestUpdateFromAnArchive(t *testing.T) {
 	entries, err := os.ReadDir(h.Paths.StagingDir())
 	require.NoError(t, err)
 	assert.Empty(t, entries, "the staging directory must be empty once the update finishes")
+}
+
+// An update killed while it held a fetched bundle left the bundle's size in
+// staging/fetch-*, and nothing removed it (#725). The next fetch removes one
+// older than a day; a younger one may be another command's fetch, which runs
+// before the deployment lock or, in a dry run, without it. Doctor names what
+// is left.
+func TestAFetchLeftByAKilledUpdateIsRemovedByTheNext(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	ctx := context.Background()
+
+	stale := filepath.Join(h.Paths.StagingDir(), "fetch-killed")
+	live := filepath.Join(h.Paths.StagingDir(), "fetch-running")
+	for _, dir := range []string{stale, live} {
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "bundle.tar"), make([]byte, 4096), 0o600))
+	}
+	for dir, age := range map[string]time.Duration{stale: 25 * time.Hour, live: time.Hour} {
+		at := h.Deps.Now().Add(-age)
+		require.NoError(t, os.Chtimes(dir, at, at))
+	}
+
+	check := doctorCheck(t, h, "storage.fetch-staging")
+	assert.Equal(t, events.CheckWarn, check.Status)
+	assert.Contains(t, check.Message, stale)
+	assert.NotContains(t, check.Message, live, "a fetch under a day old may still be running")
+
+	archive := filepath.Join(t.TempDir(), "demo-1.3.0.tar.zst")
+	writeTarZst(t, stageUpgradeSource(t, h), archive)
+	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: archive})
+	require.NoError(t, err)
+
+	assert.NoDirExists(t, stale)
+	assert.DirExists(t, live, "a fetch under a day old may still be running")
 }
 
 // TestUpdateFromAnArchivePinsTheSameDigest asserts the pinning story an

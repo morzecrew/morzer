@@ -18,6 +18,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/infra/tools"
 	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
@@ -250,6 +251,7 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkPQSigningIdentity(),
 		d.checkInstallationFileMatchesState(),
 		d.checkDiskSpace(),
+		d.checkFetchStaging(),
 		d.checkStagedInputs(),
 		d.checkSync(inst),
 		d.checkSyncHint(inst),
@@ -1570,6 +1572,32 @@ func (d *Deps) checkDiskSpace() preflight.Check {
 			default:
 				return preflight.OK("%s free on %s", domain.ByteSize(free), d.Paths.VarDir)
 			}
+		},
+	}
+}
+
+// checkFetchStaging names the bundles killed updates left in staging (#725),
+// which the next fetch removes. One under a day old is not named: it may be a
+// fetch still running, which takes no lock doctor could see.
+func (d *Deps) checkFetchStaging() preflight.Check {
+	return preflight.Check{
+		ID:          "storage.fetch-staging",
+		Category:    preflight.CategoryStorage,
+		Description: "no bundle left in staging by a killed update",
+		Fatal:       false,
+		Run: func(context.Context) events.CheckResult {
+			stale := d.staleFetchStaging()
+			if len(stale) == 0 {
+				return preflight.OK("nothing left in %s", d.Paths.StagingDir())
+			}
+			parts := make([]string, 0, len(stale))
+			for _, dir := range stale {
+				size, _ := atomicfs.DirSize(dir)
+				parts = append(parts, fmt.Sprintf("%s (%s)", dir, domain.ByteSize(size)))
+			}
+			return preflight.Warn(
+				"the next update that fetches a bundle removes them, or remove them by hand",
+				"a killed update left %s", strings.Join(parts, ", "))
 		},
 	}
 }

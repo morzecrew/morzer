@@ -134,6 +134,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registry answers: an update needs it only for an image it has to pull, and
   one that cannot pull stops, leaving the running release as it is (#711).
 
+- An update that fetches a bundle removes what an update killed mid-fetch left
+  in `manager/staging/fetch-*` more than a day ago, often the bundle's size.
+  `doctor`'s `storage.fetch-staging` names any left, with its size (#725).
+
 - A restore that writes volumes back refuses before it stops the product when
   the volume helper image is still missing after its pull, naming the command
   that pulls it. It used to stop the product, fail at its volumes and need
