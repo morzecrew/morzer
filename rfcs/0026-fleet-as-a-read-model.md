@@ -771,7 +771,9 @@ by a default could reach the wrong target. It deletes the keys
 `installation remove` deletes, in its order, from one list both use. It is not
 best effort: a target that refuses fails it, naming what stays. An
 installation of that id on this machine would put the row back at its next
-publish, and its own removal deletes it. `--stale-after` is `fleet ls`'s, 24
+publish, and its own removal deletes it. An installation record this machine
+cannot read is not taken for one, so only `--stale-after` guards that case.
+`--stale-after` is `fleet ls`'s, 24
 hours unless set, or the row's heartbeat when that is longer, and stops a
 machine that still publishes, or a mistyped id. A row it cannot read for any
 reason but its absence, as under a write-only credential, is refused, since it
@@ -784,7 +786,7 @@ at its next publish. On an object store, a machine silent past
 `--stale-after` that publishes between the read and the delete loses that row
 and its facts until its next publish; closing that needs a conditional delete,
 which `ports.ObjectStore` does not offer. On git the lease closes it
-(`internal/lifecycle/ops/fleet_forget.go:53`, `:68`, `:103`;
+(`internal/lifecycle/ops/fleet_forget.go:53`, `:68`, `:103`, `:127-133`;
 `internal/lifecycle/ops/remove.go:302`; `internal/domain/fleet.go:1130`).
 
 ### A20 — `fleet forget` keeps nothing and attests nothing
