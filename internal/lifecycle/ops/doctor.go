@@ -1746,7 +1746,7 @@ func (d *Deps) checkRegistryReachable(rel domain.Release) preflight.Check {
 					remedy = e.Hint
 				}
 				return preflight.Warn(
-					remedy+"; updates will fail until this check passes",
+					remedy+"; an update that cannot pull an image it needs stops, leaving the running release as it is",
 					"cannot reach the registry for %s: %s",
 					domain.ShortImageRef(refs[0]), e.Message)
 			}

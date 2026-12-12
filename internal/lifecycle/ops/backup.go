@@ -1105,7 +1105,7 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
 		stepCheckRestoreCompatibility(d, inst, rel, ref),
-		stepCheckStagingSpace(d, inst, ref, opts),
+		stepCheckStagingSpace(d, inst, rel, ref, opts),
 		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
@@ -1206,17 +1206,40 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 //
 // Restartable, as verifying the backup is: done once, a resume past the data
 // need not ask again.
-func stepCheckStagingSpace(d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+//
+// A restore that writes volumes first fetches a helper `docker image prune -a`
+// removed, as a backup does (#712): while the product still serves, before
+// the room it takes is counted, and only once, since a resume does not run a
+// finished Restartable step again. A pull that fails leaves the volume restore
+// to refuse as before.
+func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:          "check-space",
 		Description: "check there is room to stage the backup",
 		Restartable: true,
 		OnFailure:   engine.Abort,
-		Timeout:     time.Minute,
+		Timeout:     helperPullTimeout + time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			if d.restoresAVolume(ctx, ref, opts) {
+				if cfg, err := d.runtimeConfig(rel, inst, nil); err == nil {
+					d.pullVolumeHelper(ctx, st, cfg)
+				}
+			}
 			return checkStagingSpace(ctx, d, inst, ref, opts)
 		},
 	}
+}
+
+// restoresAVolume reports whether a restore writes a volume back, which it does
+// through the helper. One that writes none sends no machine to a registry. A
+// backup that cannot be read is taken to hold one; the restore refuses it
+// later anyway.
+func (d *Deps) restoresAVolume(ctx context.Context, ref ports.BackupRef, opts RestoreOptions) bool {
+	if len(opts.Components) > 0 && !slices.Contains(opts.Components, ports.ComponentVolumes) {
+		return false
+	}
+	manifest, err := d.Backup.Inspect(ctx, ref)
+	return err != nil || len(manifest.VolumeRecords()) > 0
 }
 
 // checkStagingSpace asks the engine whether each part a restore stages fits, on

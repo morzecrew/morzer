@@ -982,9 +982,10 @@ func stepPullImages(d *Deps, inst domain.Installation, rel domain.Release, opts 
 // that cannot fetch them in this long has no registry to fetch them from.
 var helperPullTimeout = 2 * time.Minute
 
-// pullVolumeHelper fetches the image backups read volumes through, while this
-// step has just shown the machine can reach a registry (#142), and before a
-// backup, the pre-update one included, captures volumes (#712).
+// pullVolumeHelper fetches the image backups read volumes through: in apply's
+// pull step, which has just shown the machine can reach a registry (#142), and
+// before a backup, the pre-update one included, captures volumes or a restore
+// writes them back, which have not shown it (#712).
 //
 // A capture itself refuses rather than pulls: a `docker run` pulling in the
 // middle of a backup at 3am on a flaky link fails with a registry error
@@ -1021,8 +1022,8 @@ func (d *Deps) pullVolumeHelper(ctx context.Context, st *engine.State, cfg ports
 	ctx, cancel := context.WithTimeout(ctx, helperPullTimeout)
 	defer cancel()
 	if err := d.Runtime.Pull(ctx, cfg, []string{ref}); err != nil {
-		st.Warn("cannot pull the volume helper image %s, so a backup cannot capture volumes "+
-			"until it is here: %s", domain.ShortImageRef(ref), domain.AsError(err).Message)
+		st.Warn("cannot pull the volume helper image %s, so volumes cannot be backed up or "+
+			"restored until it is here: %s", domain.ShortImageRef(ref), domain.AsError(err).Message)
 	}
 }
 

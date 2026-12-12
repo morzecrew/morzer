@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -116,11 +117,133 @@ type capturingBackup struct {
 
 func (b capturingBackup) Create(ctx context.Context, scope ports.Scope, labels map[string]string) (ports.BackupRef, error) {
 	if b.rt.HelperMissing {
-		return ports.BackupRef{}, domain.RuntimeError(domain.ErrToolMissing,
-			"the volume helper image %s is not on this machine", b.rt.HelperImage()).
-			WithHint("run `docker pull %s` while this machine has a network", b.rt.HelperImage())
+		return ports.BackupRef{}, helperRefusal(b.rt)
 	}
 	return b.Backup.Create(ctx, scope, labels)
+}
+
+// helperRefusal is the runtime's refusal to read or write a volume without
+// its helper image.
+func helperRefusal(rt *fakes.Runtime) error {
+	return domain.RuntimeError(domain.ErrToolMissing,
+		"the volume helper image %s is not on this machine", rt.HelperImage()).
+		WithHint("run `docker pull %s` while this machine has a network", rt.HelperImage())
+}
+
+// volumeBackup holds a volume, and refuses to write it back as the real
+// engine does when the runtime has no volume helper.
+type volumeBackup struct {
+	*fakes.Backup
+	rt *fakes.Runtime
+
+	// helperAtSpaceCheck records whether the helper was here when the
+	// restore asked whether its staging fits.
+	helperAtSpaceCheck *bool
+}
+
+func (b volumeBackup) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	if b.helperAtSpaceCheck != nil {
+		*b.helperAtSpaceCheck = !b.rt.HelperMissing
+	}
+	return b.Backup.CheckStagingSpace(ctx, ref, opts)
+}
+
+func (b volumeBackup) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	m, err := b.Backup.Inspect(ctx, ref)
+	m.Components = append(m.Components, ports.ComponentRecord{
+		Component: ports.ComponentVolumes, Path: "volumes/data.tar",
+		Volume: &ports.VolumeRecord{Volume: "data", Actual: "demo_data"},
+	})
+	return m, err
+}
+
+func (b volumeBackup) Restore(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	volumes := len(opts.Components) == 0 || slices.Contains(opts.Components, ports.ComponentVolumes)
+	if opts.Part == ports.RestoreVolumes && volumes && b.rt.HelperMissing {
+		return helperRefusal(b.rt)
+	}
+	return b.Backup.Restore(ctx, ref, opts)
+}
+
+// restoreWithoutTheHelper installs, applies and backs up with engine, then
+// removes the helper, as `docker image prune -a` does on a machine whose
+// helper no container runs.
+func restoreWithoutTheHelper(t *testing.T, h *harness, engine ports.BackupEngine) domain.Installation {
+	t.Helper()
+	inst := h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	h.Deps.Backup = engine
+	_, err := ops.Backup(context.Background(), h.Deps, ops.BackupOptions{})
+	require.NoError(t, err)
+	h.Runtime.HelperMissing = true
+	h.Runtime.PulledImages = nil
+	return inst
+}
+
+// A restore of a backup holding volumes, on a machine whose helper was
+// pruned, refused until something ran apply, as a backup did (#712). It pulls
+// the helper first: before the space check, so the image's room is counted,
+// and in a step a resume does not run again once it finished, so a resume
+// after the product stopped pulls nothing.
+func TestARestorePullsAMissingVolumeHelper(t *testing.T) {
+	h := newHarness(t)
+	var helperAtSpaceCheck bool
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime,
+		helperAtSpaceCheck: &helperAtSpaceCheck})
+
+	_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err, "the restore refused for want of a helper it could have pulled")
+	assert.False(t, h.Runtime.HelperMissing)
+	assert.True(t, helperAtSpaceCheck, "the helper was pulled after the restore counted its space")
+}
+
+// A pull that fails leaves the volume restore to refuse as before, naming the
+// missing helper.
+func TestARestoreThatCannotPullTheHelperStillNamesIt(t *testing.T) {
+	h := newHarness(t)
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime})
+	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: no network")
+
+	_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not on this machine")
+}
+
+// A restore that writes no volume, because the backup holds none or the
+// operator left them out, sends no machine to a registry for the helper.
+func TestARestoreThatWritesNoVolumePullsNoHelper(t *testing.T) {
+	cases := map[string]struct {
+		engine     func(*fakes.Runtime) ports.BackupEngine
+		components []ports.Component
+	}{
+		"a backup holding no volume": {
+			engine: func(*fakes.Runtime) ports.BackupEngine { return fakes.NewBackup() },
+		},
+		"volumes left out": {
+			engine: func(rt *fakes.Runtime) ports.BackupEngine {
+				return volumeBackup{Backup: fakes.NewBackup(), rt: rt}
+			},
+			components: []ports.Component{ports.ComponentDatabase},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			inst := restoreWithoutTheHelper(t, h, tc.engine(h.Runtime))
+
+			_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+				Components: tc.components,
+			})
+			require.NoError(t, err)
+			assert.NotContains(t, h.Runtime.PulledImages, h.Runtime.HelperImage())
+		})
+	}
 }
 
 // An update takes its backup before it pulls anything, so the pull step came
