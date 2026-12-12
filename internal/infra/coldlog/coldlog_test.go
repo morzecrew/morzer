@@ -133,28 +133,42 @@ func TestADamagedHeaderInTheMiddleKeepsWhatFollows(t *testing.T) {
 }
 
 // A length damaged longer, still within the segment, runs over the next
-// header: that entry is found again, and an append keeps it.
+// header: that entry is found again, and an append keeps it, wherever the
+// damaged length ends, up to just short of the end.
 func TestALengthDamagedLongerKeepsTheEntryItRunsOver(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
-	commit(t, path, "first")
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	commit(t, path, "damaged")
-	commit(t, path, "last")
+	for name, longer := range map[string]func(n, left uint64) uint64{
+		"by four":                        func(n, _ uint64) uint64 { return n + 4 },
+		"to four bytes before the end":   func(_, left uint64) uint64 { return left - 4 },
+		"to one byte before the end":     func(_, left uint64) uint64 { return left - 1 },
+		"to eight bytes before the end":  func(_, left uint64) uint64 { return left - 8 },
+		"to twelve bytes before the end": func(_, left uint64) uint64 { return left - 12 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
+			commit(t, path, "first")
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			commit(t, path, "damaged")
+			commit(t, path, "last")
+			whole, err := os.Stat(path)
+			require.NoError(t, err)
 
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
-	require.NoError(t, err)
-	var length [8]byte
-	_, err = f.ReadAt(length[:], info.Size()+8)
-	require.NoError(t, err)
-	binary.LittleEndian.PutUint64(length[:], binary.LittleEndian.Uint64(length[:])+4)
-	_, err = f.WriteAt(length[:], info.Size()+8)
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-	assert.Equal(t, []string{"first", "last"}, read(t, path))
+			f, err := os.OpenFile(path, os.O_RDWR, 0)
+			require.NoError(t, err)
+			var length [8]byte
+			_, err = f.ReadAt(length[:], info.Size()+8)
+			require.NoError(t, err)
+			left := uint64(whole.Size() - info.Size() - 16) //nolint:gosec // a few hundred bytes
+			binary.LittleEndian.PutUint64(length[:], longer(binary.LittleEndian.Uint64(length[:]), left))
+			_, err = f.WriteAt(length[:], info.Size()+8)
+			require.NoError(t, err)
+			require.NoError(t, f.Close())
+			assert.Equal(t, []string{"first", "last"}, read(t, path))
 
-	commit(t, path, "after")
-	assert.Equal(t, []string{"first", "last", "after"}, read(t, path))
+			commit(t, path, "after")
+			assert.Equal(t, []string{"first", "last", "after"}, read(t, path))
+		})
+	}
 }
 
 // A segment shorter than its reader was told, as an append cutting a torn
