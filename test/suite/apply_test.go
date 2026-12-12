@@ -477,6 +477,25 @@ func TestAFailedApplyThatStartedNothingRemovesItsSecrets(t *testing.T) {
 	}
 }
 
+// A one-off run a killed morzer left behind still reads the rendered secrets
+// through its mount, so a failed apply keeps them for it (#704).
+func TestAFailedApplyKeepsTheSecretsAOneOffRunReads(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Runtime.Services["app-run"] = ports.ServiceState{
+		Name: "app", Container: "demo-app-run-0a1b2c3d", State: "running", OneOff: true,
+	}
+	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: registry unreachable")
+
+	result, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+	require.ErrorContains(t, err, "injected: registry unreachable")
+	require.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+
+	assert.DirExists(t, h.Paths.SecretsRenderDir(),
+		"compensation removed the secrets a one-off run still reads")
+}
+
 // TestAFailedApplyOverRunningServicesKeepsTheirSecrets: this apply started
 // nothing, but the previous one did, and those containers read the same files.
 // A runtime that cannot say what is running may have them up too.
