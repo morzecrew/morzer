@@ -162,6 +162,65 @@ func TestFleetForgetRefusesAnInstallationOnThisMachine(t *testing.T) {
 	installation(t, r.h)
 }
 
+// An installation record this machine has and cannot read may be the
+// installation's: refused, naming it, unless --force. One that is not there
+// refuses nothing.
+func TestFleetForgetRefusesARecordItCannotRead(t *testing.T) {
+	for name, tc := range map[string]struct {
+		skipAsRoot bool // root reads it anyway
+		spoil      func(record string) error
+	}{
+		"a record that is not JSON": {spoil: func(record string) error {
+			return os.WriteFile(record, []byte("not json"), 0o600)
+		}},
+		"a record it cannot open": {skipAsRoot: true, spoil: func(record string) error {
+			return os.Chmod(record, 0)
+		}},
+		"a directory it cannot open": {skipAsRoot: true, spoil: func(record string) error {
+			return os.Chmod(filepath.Dir(record), 0)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.skipAsRoot && os.Geteuid() == 0 {
+				t.Skip("root reads a file whatever its mode")
+			}
+			r := newForgetRig(t)
+			r.h.Deps.StateFor = func(p domain.Paths) ports.StateStore { return state.New(p) }
+			r.at(48 * time.Hour)
+			record := r.h.Deps.Paths.For(r.inst.Product).InstallationState()
+			require.NoError(t, tc.spoil(record))
+			t.Cleanup(func() {
+				_ = os.Chmod(filepath.Dir(record), 0o755)
+				_ = os.Chmod(record, 0o600)
+			})
+
+			_, err := r.forget(t, goneID, nil)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "cannot tell whether "+r.inst.Product+" "+goneID+" is installed on this machine")
+			assert.Contains(t, domain.AsError(err).Hint, record)
+			assert.Len(t, left(t, r.gone), len(goneObjects), "a row was forgotten over a record it could not read")
+
+			_, err = r.forget(t, goneID, func(o *ops.FleetForgetOptions) { o.DryRun = true })
+			require.Error(t, err, "a dry run did not refuse it")
+
+			_, err = r.forget(t, goneID, func(o *ops.FleetForgetOptions) { o.Force = true })
+			require.NoError(t, err)
+			assert.Empty(t, left(t, r.gone))
+		})
+	}
+
+	t.Run("no record", func(t *testing.T) {
+		r := newForgetRig(t)
+		r.h.Deps.StateFor = func(p domain.Paths) ports.StateStore { return state.New(p) }
+		r.at(48 * time.Hour)
+		require.NoError(t, os.Remove(r.h.Deps.Paths.For(r.inst.Product).InstallationState()))
+
+		_, err := r.forget(t, goneID, nil)
+		require.NoError(t, err)
+		assert.Empty(t, left(t, r.gone))
+	})
+}
+
 // What a crash or a one-off publish leaves, the rest without a row or with
 // one that does not say when it was published, is forgotten.
 func TestFleetForgetForgetsWhatARowlessPublishLeft(t *testing.T) {

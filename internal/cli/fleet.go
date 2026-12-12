@@ -63,11 +63,12 @@ func newFleetForgetCommand(app *App) *cobra.Command {
 			"rebuilt machine gets a new id, so nothing replaces them. The row goes\n" +
 			"first, on its own, so a target that refuses keeps a whole row.\n\n" +
 			"It acts on no machine. It refuses, unless --force, an installation of\n" +
-			"that id on this machine, whose own removal deletes its row; a row\n" +
-			"published within --stale-after, whose machine may still publish; and a\n" +
-			"row it cannot read, since then it cannot tell. A row that is not there\n" +
-			"or does not say when it was published is forgotten: what a crash or a\n" +
-			"one-off publish leaves.",
+			"that id on this machine, whose own removal deletes its row; a record\n" +
+			"of the product's here that it cannot read, which may be that\n" +
+			"installation; a row published within --stale-after, whose machine may\n" +
+			"still publish; and a row it cannot read, since then it cannot tell. A\n" +
+			"row that is not there or does not say when it was published is\n" +
+			"forgotten: what a crash or a one-off publish leaves.",
 		Example: "  morzer fleet forget inst_01... --product demo --target s3://acme-fleet/demo\n" +
 			"  morzer fleet forget inst_01... --product demo --target git+ssh://git@host/acme/fleet.git --dry-run\n" +
 			"  morzer fleet forget inst_01... --product demo --target s3://acme-fleet/demo --json | jq -r '.data.keys[]'",

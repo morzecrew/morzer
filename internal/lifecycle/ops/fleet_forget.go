@@ -44,8 +44,9 @@ type FleetForgetReport struct {
 // removal does (RFC 0034 row 18; #726). It is the authority's way to remove a
 // gone machine's objects, and acts on no machine (RFC 0026 decision 2).
 //
-// Without Force it refuses an installation of that id on this machine, a row
-// published within StaleAfter, and a row it cannot read: each may be a
+// Without Force it refuses an installation of that id on this machine, a
+// record of the product's here that it cannot read, a row published within
+// StaleAfter, and a row it cannot read: each may be a
 // machine that still publishes, which would put its row back and lose its
 // facts until then. The row is read unverified: its time is reported, and
 // used only to refuse. Nothing is locked or attested, and nothing on this
@@ -65,9 +66,21 @@ func FleetForget(ctx context.Context, d *Deps, opts FleetForgetOptions) (FleetFo
 		return report, err
 	}
 	report.Keys = append([]string{row}, rest...)
-	if !opts.Force && d.installedHere(ctx, opts.Product, opts.InstallationID) {
-		return report, domain.Usage("%s %s is installed on this machine", opts.Product, opts.InstallationID).
-			WithHint("`morzer installation remove` deletes its row with it; --force forgets the row and leaves the installation, whose next publish writes it again")
+	if !opts.Force {
+		here, record, err := d.installedHere(ctx, opts.Product, opts.InstallationID)
+		switch {
+		case err != nil:
+			reason := domain.AsError(err).Message
+			if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+				reason += ": " + pe.Err.Error()
+			}
+			return report, domain.Usage("cannot tell whether %s %s is installed on this machine: %s",
+				opts.Product, opts.InstallationID, reason).
+				WithHint("this machine's record is %s; if that installation is gone, --force forgets the row", record)
+		case here:
+			return report, domain.Usage("%s %s is installed on this machine", opts.Product, opts.InstallationID).
+				WithHint("`morzer installation remove` deletes its row with it; --force forgets the row and leaves the installation, whose next publish writes it again")
+		}
 	}
 
 	// The target may be a git repository (RFC 0069 decision 1).
@@ -124,11 +137,20 @@ func FleetForget(ctx context.Context, d *Deps, opts FleetForgetOptions) (FleetFo
 }
 
 // installedHere is whether this machine holds product's installation with
-// id. One it cannot read is not taken for it.
-func (d *Deps) installedHere(ctx context.Context, product, id string) bool {
+// id, and the record it read. A record that is there and does not read is an
+// error, never absence: it may be that installation.
+func (d *Deps) installedHere(ctx context.Context, product, id string) (bool, string, error) {
 	if d.StateFor == nil {
-		return false
+		return false, "", nil
 	}
-	inst, err := d.forInstallation(product).State.LoadInstallation(ctx)
-	return err == nil && inst.ID == id
+	scoped := d.forInstallation(product)
+	record := scoped.Paths.InstallationState()
+	if there, err := scoped.State.InstallationExists(ctx); err != nil || !there {
+		return false, record, err
+	}
+	inst, err := scoped.State.LoadInstallation(ctx)
+	if err != nil {
+		return false, record, err
+	}
+	return inst.ID == id, record, nil
 }

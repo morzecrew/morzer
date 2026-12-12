@@ -86,8 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `fleet forget <installation-id>` deletes a gone machine's fleet row from a
   target, then its signatures, facts and identity object. Without `--force`
-  it refuses an installation on this machine, a row published within
-  `--stale-after` (default 24h) and a row it cannot read (#726).
+  it refuses an installation on this machine or a record of one it cannot
+  read, a row published within `--stale-after` (default 24h) and a row it
+  cannot read (#726).
 
 - A machine reads a desired-state document compressed with zstd before it was
   encrypted, held to 1 MiB once decompressed, and refuses one that does not
