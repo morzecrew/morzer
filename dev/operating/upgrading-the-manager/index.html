@@ -2688,6 +2688,15 @@ the units would go on running the old one. <code>doctor</code>'s remedy and
   writes the row in the schema the authority's documents say it reads, until
   the row needs a newer one. Update the authority's manager first all the
   same: see <a href="../managing-from-elsewhere/#updating-morzer-on-the-authority-and-the-machines">updating morzer on the authority and the machines</a>.</li>
+<li><strong>The operation journal stops growing without bound.</strong> From the first
+  operation the new manager runs, <code>operations.jsonl</code> keeps each operation's
+  last record and the newest finished facts runs
+  <a href="../../reference/parameters/"><code>retention.operations</code></a> allows, <code>1000</code> unless
+  set. On a machine that refreshes its facts often, that first operation
+  rewrites a file of tens or hundreds of megabytes once. <code>history</code> no longer
+  lists the facts runs dropped, and a flat copy on a target of one whose
+  statement the machine no longer holds is no longer removed. The file's
+  format is unchanged, so an older manager still reads it.</li>
 </ul>
 <h2 id="going-back">Going back<a class="headerlink" href="#going-back" title="Permanent link">&para;</a></h2>
 <p><code>self-update</code> refuses an older release. Going back means running the install

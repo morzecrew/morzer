@@ -2816,7 +2816,7 @@ and <code>fleet ls</code>. It needs no installation of its own.</p>
 </tr>
 <tr>
 <td>Older attestations</td>
-<td>in its listing of <code>attestations/</code>, reads only the names of statements it still holds or its journal names; deletes those past <code>retention.attestations_remote</code>; never writes one. On a prefix-only target, none of that</td>
+<td>in its listing of <code>attestations/</code>, reads only the names of statements it still holds or its journal names; deletes those past <code>retention.attestations_remote</code>; never writes one. A facts run the journal no longer keeps, past <code>retention.operations</code>, is named only while its statement is held, so a flat copy of one no longer held stays. On a prefix-only target, none of that</td>
 <td>never touches them</td>
 </tr>
 </tbody>

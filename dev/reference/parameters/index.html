@@ -3299,6 +3299,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td>How many of this installation's newest <a href="../attestations/#keeping-fewer-of-them">attestations</a> each backup target keeps; at least <code>1</code>. Absent removes none from any target, and no release sets it. The newest that succeeded stays, and so does everything newer.</td>
 </tr>
 <tr>
+<td><code>retention.operations</code></td>
+<td>How many finished facts runs the <a href="../../explanation/the-step-engine/">operation journal</a> keeps; at least <code>1</code>. Absent keeps <code>1000</code>, and no release sets it. Every other operation, and one unfinished or needing attention, is kept whatever it says, and <code>history</code> no longer shows the facts runs past it.</td>
+</tr>
+<tr>
 <td><code>secrets.allow_unencrypted_disk</code></td>
 <td>On a Mac, render secrets with FileVault off. Without it, every render and every <code>secret</code> change refuses there, exit 6. <code>true</code> is journalled, and <code>doctor</code> fails <code>secrets.disk-encryption</code> while FileVault is off either way. Linux renders to a tmpfs and does not read it.</td>
 </tr>

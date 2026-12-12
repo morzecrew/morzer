@@ -2834,6 +2834,10 @@ has the document's rules.</p>
 <td><code>config set retention.attestations=&lt;n&gt;</code> on this machine and <code>retention.attestations_remote=&lt;n&gt;</code> on each backup target; unset keeps them all. See <a href="../../reference/attestations/#keeping-fewer-of-them">Keeping fewer of them</a></td>
 </tr>
 <tr>
+<td>How many facts runs the journal keeps</td>
+<td><code>config set retention.operations=&lt;n&gt;</code>; unset keeps <code>1000</code>, and every other operation is kept</td>
+</tr>
+<tr>
 <td>The service topology</td>
 <td>The vendor's, in the release's Compose files</td>
 </tr>

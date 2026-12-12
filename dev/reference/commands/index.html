@@ -4534,7 +4534,9 @@ that user in root's place.</p>
 <code>update</code>, <code>rollback</code>, <code>backup</code>, <code>restore</code>, <code>task run</code> and the rest, with its
 status, when it started, what it did to the installed release and how long it
 took. A dry run is listed as one. It reads the operation journal and nothing
-else, so it answers when the Docker daemon is down, and it takes no lock.</p>
+else, so it answers when the Docker daemon is down, and it takes no lock. The
+journal keeps every operation but the finished facts runs past
+<a href="../parameters/"><code>retention.operations</code></a>, so the oldest of those are not listed.</p>
 <table>
 <thead>
 <tr>
