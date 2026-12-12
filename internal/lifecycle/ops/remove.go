@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -946,8 +948,26 @@ const compressedExt = ".zst"
 // archive's format, which `zstd -d` reads as it reads any zstd file, to path
 // with compressedExt, and removes path once that is flushed. One with no line
 // stays as it is.
+//
+// Under the lock every append takes: an `exec` takes no deployment lock, and
+// one that opened the journal before the rename appends to this file, so it is
+// read only once that append is done. One still waiting then finds the
+// journal gone from its name and opens what is there instead (#746).
 func compressJournal(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	for {
+		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return "", err
 	}
