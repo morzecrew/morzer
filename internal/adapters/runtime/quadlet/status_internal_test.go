@@ -131,6 +131,32 @@ func TestStatusReportsARunOfAProductOfOneShotsAlone(t *testing.T) {
 	assert.True(t, states[0].OneOff)
 }
 
+// A service's own container may be named like a run of another unit: it is that
+// service, listed once, and no run (#704).
+func TestStatusTakesNoServiceContainerForARun(t *testing.T) {
+	cfg := bundleOf(t, "demo", map[string]string{
+		"demo-web.container": web + "ContainerName=demo-job-run-deadbeef\n",
+		"demo-job.container": web + "[Service]\nType=oneshot\n",
+	})
+	b, err := checkBundle(cfg)
+	require.NoError(t, err)
+	host := &podmanHost{
+		active:     map[string]string{"demo-web.service": "active"},
+		containers: map[string]string{"demo-job-run-deadbeef": "running"},
+	}
+	r := &Runtime{runner: host, podman: "podman", systemctl: "systemctl", runtimeDir: t.TempDir()}
+	dir, err := r.unitDir("demo")
+	require.NoError(t, err)
+	require.NoError(t, install(dir, b, cfg.Env, installOptions{parameters: true, containers: true}))
+
+	states, err := r.Status(context.Background(), cfg)
+	require.NoError(t, err)
+
+	require.Len(t, states, 1, "%+v", states)
+	assert.Equal(t, "web", states[0].Name)
+	assert.False(t, states[0].OneOff)
+}
+
 // A file named as a run's copy of another unit is one a run could replace, and
 // one Status would take for that copy (#704).
 func TestAFileNamedAsARunOfAnotherIsRefused(t *testing.T) {

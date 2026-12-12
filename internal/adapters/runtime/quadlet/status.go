@@ -138,7 +138,8 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 
 	var runs []string
 	for name := range containers {
-		if _, run := b.runOf(name); run {
+		// A service's own ContainerName= may have a run's shape.
+		if _, run := b.runOf(name); run && !slices.Contains(names, name) {
 			runs = append(runs, name)
 		}
 	}
