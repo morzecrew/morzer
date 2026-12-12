@@ -200,18 +200,61 @@ func TestARestorePullsAMissingVolumeHelper(t *testing.T) {
 	assert.True(t, helperAtSpaceCheck, "the helper was pulled after the restore counted its space")
 }
 
-// A pull that fails leaves the volume restore to refuse as before, naming the
-// missing helper.
-func TestARestoreThatCannotPullTheHelperStillNamesIt(t *testing.T) {
+// A pull that fails leaves the restore to refuse, naming the missing helper and
+// the pull that fixes it, and before anything stops (#732). Refused at the
+// volume step instead, it had stopped the product and ended needing manual
+// intervention, with the pull hint replaced by that one.
+func TestARestoreThatCannotPullTheHelperRefusesBeforeStopping(t *testing.T) {
 	h := newHarness(t)
 	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime})
 	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: no network")
+	h.Runtime.Calls = nil
 
-	_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+	result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is not on this machine")
+	assert.Contains(t, domain.AsError(err).Hint, "pull")
+	assert.NotContains(t, h.Runtime.Calls, "Stop", "the product was stopped for a restore that could not write its volumes")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the product was stopped for a restore that could not write its volumes")
+	assert.NotEqual(t, domain.StatusManualIntervention, result.Record.Status)
+}
+
+// A resume does not run the finished check-space step again, so a helper
+// removed between an interrupted run and its resume went unasked until the
+// volume step, after the product stopped. The helper is asked again on every
+// resume, before the stop.
+func TestAResumedRestoreAsksForTheHelperAgainBeforeStopping(t *testing.T) {
+	h := newHarness(t)
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	h.Runtime.OnCall = func(method string) {
+		if method == "Down" {
+			cancel()
+		}
+	}
+	h.Runtime.Fail["Down"] = context.Canceled
+	result, err := ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	h.Runtime.OnCall = nil
+	delete(h.Runtime.Fail, "Down")
+
+	h.Runtime.HelperMissing = true
+	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: no network")
+	h.Runtime.Calls = nil
+	result, err = ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not on this machine")
+	assert.Contains(t, h.Runtime.Calls, "RequireHelper")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the resume stopped the product for volumes it could not write")
+	assert.NotEqual(t, domain.StatusManualIntervention, result.Record.Status)
 }
 
 // A restore that writes no volume, because the backup holds none or the

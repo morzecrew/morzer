@@ -18,6 +18,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/infra/tools"
 	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
@@ -250,6 +251,8 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 		d.checkPQSigningIdentity(),
 		d.checkInstallationFileMatchesState(),
 		d.checkDiskSpace(),
+		d.checkReleasesRetained(inst),
+		d.checkFetchStaging(),
 		d.checkStagedInputs(),
 		d.checkSync(inst),
 		d.checkSyncHint(inst),
@@ -1575,6 +1578,64 @@ func (d *Deps) checkDiskSpace() preflight.Check {
 			default:
 				return preflight.OK("%s free on %s", domain.ByteSize(free), d.Paths.VarDir)
 			}
+		},
+	}
+}
+
+// checkReleasesRetained says how many releases a prune would remove. Only
+// information: on a production machine nothing but `release prune` removes
+// them unless update.prune_releases is set (#718), and a small disk fills
+// with them, but keeping them is the operator's decision.
+func (d *Deps) checkReleasesRetained(inst domain.Installation) preflight.Check {
+	return preflight.Check{
+		ID:          "storage.releases-retained",
+		Category:    preflight.CategoryStorage,
+		Description: "releases past retention.releases",
+		Fatal:       false,
+		Run: func(ctx context.Context) events.CheckResult {
+			entries, err := InstalledReleases(ctx, d)
+			if err != nil {
+				return preflight.Warn("", "cannot list the release store: %s", domain.AsError(err).Message)
+			}
+			retain, err := d.retentionReleases(ctx)
+			if err != nil {
+				return preflight.Warn("", "cannot read retention.releases: %s", domain.AsError(err).Message)
+			}
+			n := len(releasesPastRetention(entries, retain))
+			if n == 0 {
+				return preflight.OK("no release past retention.releases=%d", retain)
+			}
+			message := fmt.Sprintf("%d release(s) past retention.releases=%d; run `morzer release prune` to remove them", n, retain)
+			if !inst.IsDev() && !inst.Update.PruneReleases {
+				message += ", or set update.prune_releases to have each update remove them"
+			}
+			return preflight.OK("%s", message)
+		},
+	}
+}
+
+// checkFetchStaging names the bundles killed updates left in staging (#725),
+// which the next fetch removes. One under a day old is not named: it may be a
+// fetch still running, which takes no lock doctor could see.
+func (d *Deps) checkFetchStaging() preflight.Check {
+	return preflight.Check{
+		ID:          "storage.fetch-staging",
+		Category:    preflight.CategoryStorage,
+		Description: "no bundle left in staging by a killed update",
+		Fatal:       false,
+		Run: func(context.Context) events.CheckResult {
+			stale := d.staleFetchStaging()
+			if len(stale) == 0 {
+				return preflight.OK("nothing left in %s", d.Paths.StagingDir())
+			}
+			parts := make([]string, 0, len(stale))
+			for _, dir := range stale {
+				size, _ := atomicfs.DirSize(dir)
+				parts = append(parts, fmt.Sprintf("%s (%s)", dir, domain.ByteSize(size)))
+			}
+			return preflight.Warn(
+				"the next update that fetches a bundle removes them, or remove them by hand",
+				"a killed update left %s", strings.Join(parts, ", "))
 		},
 	}
 }

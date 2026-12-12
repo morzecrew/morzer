@@ -837,6 +837,14 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 				return err
 			}
 		}
+		// The helper likewise, and on any resume that has yet to write a
+		// volume, stopped or not: the volume step refuses without it, and
+		// refused there it has passed the point of no return (#732).
+		if prior != nil && volumesNotBegun(*prior) && !opts.DryRun && d.restoresAVolume(ctx, ref, opts) {
+			if err := requireRestoreHelper(ctx, d); err != nil {
+				return err
+			}
+		}
 		// The steps again from the record as it stands under the lock: a
 		// `stop` that landed while this waited decides whether the
 		// restore brings the product back up.
@@ -1210,8 +1218,9 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 // A restore that writes volumes first fetches a helper `docker image prune -a`
 // removed, as a backup does (#712): while the product still serves, before
 // the room it takes is counted, and only once, since a resume does not run a
-// finished Restartable step again. A pull that fails leaves the volume restore
-// to refuse as before.
+// finished Restartable step again. A helper still missing after that refuses
+// the restore here, naming the pull that fixes it, rather than at the volume
+// step after the product stopped, which needs manual intervention (#732).
 func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:          "check-space",
@@ -1224,10 +1233,44 @@ func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release
 				if cfg, err := d.runtimeConfig(rel, inst, nil); err == nil {
 					d.pullVolumeHelper(ctx, st, cfg)
 				}
+				if err := requireRestoreHelper(ctx, d); err != nil {
+					return err
+				}
 			}
 			return checkStagingSpace(ctx, d, inst, ref, opts)
 		},
 	}
+}
+
+// helperRequirer is a runtime whose volume operations go through a helper
+// image, asked whether it is here as those operations ask.
+type helperRequirer interface {
+	RequireHelper(ctx context.Context, needs string) (string, error)
+}
+
+// restoreNeedsHelper is what a restore's refusal says the helper is for.
+const restoreNeedsHelper = "volumes are written back through a container, so a restore cannot write them without it"
+
+// requireRestoreHelper refuses a restore whose helper is not on the machine, as
+// the volume step would, but before that step stops anything or writes (#732).
+func requireRestoreHelper(ctx context.Context, d *Deps) error {
+	requirer, ok := d.Runtime.(helperRequirer)
+	if !ok {
+		return nil
+	}
+	_, err := requirer.RequireHelper(ctx, restoreNeedsHelper)
+	return err
+}
+
+// volumesNotBegun reports whether a restore's record has not yet started
+// writing volumes, so a resume of it runs the volume step from the start.
+func volumesNotBegun(rec domain.OperationRecord) bool {
+	for _, step := range rec.Steps {
+		if step.ID == "restore-volumes" {
+			return step.Status == domain.StepPending
+		}
+	}
+	return false
 }
 
 // restoresAVolume reports whether a restore writes a volume back, which it does
