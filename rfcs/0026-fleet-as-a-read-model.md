@@ -749,3 +749,60 @@ bundle's included, since one writer makes them all. The other files a manager
 keeps for itself, and `--json` output, keep their indentation
 (`internal/lifecycle/ops/fleet_publish.go:149`,
 `internal/lifecycle/ops/attest.go:106`, `internal/domain/signature.go:324`).
+
+### A19 — `fleet forget` removes a gone machine's objects from a target
+
+*(2026-12-13, from #748, for #726; see
+[logs/issue-726-parts-2-3.md](../logs/issue-726-parts-2-3.md), `fleet forget`,
+the unlisted entry at 2026-12-12T20:57:00Z; recorded as proposed on the
+author's ruling, 2026-12-13.)*
+
+**`fleet forget <installation-id> --product --target` deletes one
+installation's row, in a call of its own, then the rest RFC 0034 row 18 names.
+It refuses, unless `--force`, an installation of that id on this machine, a
+row published within `--stale-after`, and a row it cannot read. A target that
+refuses fails it.**
+
+A rebuilt machine gets a new id, and a crash or a one-off publish can leave a
+row behind; RFC 0034 row 18 leaves removing such objects to a separate command
+(#726). The command names the three things a key names, with `state facts`'
+credential and proxy flags, and both flags are required, since a forget aimed
+by a default could reach the wrong target. It deletes the keys
+`installation remove` deletes, in its order, from one list both use. It is not
+best effort: a target that refuses fails it, naming what stays. An
+installation of that id on this machine would put the row back at its next
+publish, and its own removal deletes it. `--stale-after` is `fleet ls`'s, 24
+hours unless set, or the row's heartbeat when that is longer, and stops a
+machine that still publishes, or a mistyped id. A row it cannot read for any
+reason but its absence, as under a write-only credential, is refused, since it
+cannot tell then whether a machine still publishes. The row is read
+unverified, and only to refuse: an absent row, or one whose `published_at`
+does not read, is what a crash or a stray publish leaves, and is forgotten.
+`--dry-run` deletes nothing and lists the keys. It acts on a target, never on
+a machine, so decision 2 holds: a live machine it was forced over republishes
+at its next publish. On an object store, a machine silent past
+`--stale-after` that publishes between the read and the delete loses that row
+and its facts until its next publish; closing that needs a conditional delete,
+which `ports.ObjectStore` does not offer. On git the lease closes it
+(`internal/lifecycle/ops/fleet_forget.go:53`, `:68`, `:103`;
+`internal/lifecycle/ops/remove.go:302`; `internal/domain/fleet.go:1130`).
+
+### A20 — `fleet forget` keeps nothing and attests nothing
+
+*(2026-12-13, from #748, for #726; see
+[logs/issue-726-parts-2-3.md](../logs/issue-726-parts-2-3.md), `fleet forget`,
+the unlisted entry at 2026-12-12T20:57:30Z; recorded as proposed on the
+author's ruling, 2026-12-13.)*
+
+**`fleet forget` takes no lock and files no statement: nothing on this machine
+changes, and the authority keeps no journal. `--json` reports the target, the
+installation, the row's `published_at` as read, and the keys.**
+
+A git target leases the tip each delete read, and on an object store a publish
+racing it comes from a machine silent past
+`--stale-after`. A statement attests an
+operation journalled on an installation, the authority may have none, and a
+journal of its own would be new state on a machine decision 8 keeps stateless.
+The target is the record: the objects are gone, or a git host keeps the
+deletion in its log. `--json` also names the product, and on a dry run lists
+the keys it would delete (`internal/lifecycle/ops/remove.go:235`).

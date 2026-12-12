@@ -22,8 +22,7 @@ only 0074's contract lane and authoring page, **0076–0078**, **0080**'s P2 and
 work anybody can pick up: each is ruled, though not scheduled for a release.
 0071 waits for a release ready to
 declare its mark, and the rest of 0074 waits on RFC 0079,
-Windows as a host, except its decision 84, which is open for the
-author to rule.
+Windows as a host.
 0027 and 0031 have each shipped
 a phase and gated the next one on a condition this project cannot manufacture —
 a user who is not the author asking, an operator asking to keep images. Those are not
