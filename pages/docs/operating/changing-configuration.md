@@ -163,6 +163,7 @@ has the document's rules.
 | How many releases and ordinary backups to keep | `config set retention.releases=<n> retention.backups=<n>`; unset follows the manifest's [`retention`](../reference/manifest.md#retention) |
 | How many attestations to keep | `config set retention.attestations=<n>` on this machine and `retention.attestations_remote=<n>` on each backup target; unset keeps them all. See [Keeping fewer of them](../reference/attestations.md#keeping-fewer-of-them) |
 | How many facts runs the journal keeps | `config set retention.operations=<n>`; unset keeps `1000`, and every other operation is kept |
+| How many months of the journal's archive to keep | `config set retention.operations_archive=<months>`; unset keeps all of it |
 | The service topology | The vendor's, in the release's Compose files |
 
 !!! danger "Parameters are not secrets"

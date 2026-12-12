@@ -164,9 +164,9 @@ import (
 // manager would drop the key on its next write and take a retired one for a
 // malformed minisign key, so it refuses the state instead. 31 also carries
 // the `repair` retirement reason, which a manager before it would refuse as
-// unknown, and `update.prune_releases` (#718) and `policy.retain_operations`
-// (#719), which an older manager's `config set` would drop; one release's
-// fields share its bump.
+// unknown, and `update.prune_releases` (#718), `policy.retain_operations`
+// (#719) and `policy.retain_operations_archive` (#720), which an older
+// manager's `config set` would drop; one release's fields share its bump.
 const InstallationSchemaVersion = 31
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -943,6 +943,11 @@ type Policy struct {
 	// operation is kept whatever it says (#719).
 	RetainOperations int `yaml:"retain_operations" json:"retain_operations,omitempty"`
 
+	// RetainOperationsArchive is how many months back from the current one
+	// the journal's archive keeps: a segment of an earlier month is removed.
+	// Zero keeps the whole archive (#720).
+	RetainOperationsArchive int `yaml:"retain_operations_archive" json:"retain_operations_archive,omitempty"`
+
 	// SkipBackupBeforeUpdate turns off the pre-update backup for every
 	// update on this installation.
 	//
@@ -1615,6 +1620,9 @@ func (i Installation) Validate() error {
 	}
 	if i.Policy.RetainOperations < 0 {
 		v.add("policy.retain_operations", "must not be negative")
+	}
+	if i.Policy.RetainOperationsArchive < 0 {
+		v.add("policy.retain_operations_archive", "must not be negative")
 	}
 	if d := i.Update.RandomizedDelay; d != nil {
 		if err := ValidateUpdateRandomizedDelay(*d); err != nil {

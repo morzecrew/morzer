@@ -65,6 +65,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remove` keeps the archive beside the removed journal, which an older
   manager's `remove` deletes (#720).
 
+- `history`'s argument completes an archived operation's id once the typed
+  prefix pins the month it was minted in to two at most, which `op_` and four
+  characters of the id always do (#720).
+
+- `installation remove` compresses the journal it keeps, to
+  `operations-removed-<operation-id>.jsonl.zst`, which `zstd -dc` reads back:
+  a bounded journal of about 1.8 MB is about 40 KB. An older manager's
+  `remove` deletes these (#720).
+
+- `config set retention.operations_archive=<months>` caps the journal's
+  archive: as an operation lets the deployment lock go, the files of months
+  more than that many before the current one are removed. Unset keeps all of
+  it (#720).
+
 - Only the attestations of the newest finished facts runs
   `retention.operations` keeps stay, and the newest that succeeded. The rest
   are removed after each facts run, here and from each backup target by name,

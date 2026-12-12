@@ -126,9 +126,13 @@ the journal as it was. Each file is JSON Lines compressed with zstd, which
 `zstd -dc` reads. A rewrite stopped between the two leaves a record in both,
 and it is read once. `history --limit 0` reads the archive and lists those
 operations without their steps, and `history <id>` reads the one file the ID's
-month names and shows the operation whole. Nothing else reads it: completion
-and the [support bundle](../reference/support-bundle.md) take the journal
-alone.
+month names and shows the operation whole. Completing `history`'s argument
+reads the files of the months the typed prefix of an ID can have been minted
+in, once `op_` and four characters pin them to two at most. The
+[support bundle](../reference/support-bundle.md) takes the journal alone. With
+[`retention.operations_archive`](../reference/parameters.md) set, the
+operation that holds the lock removes the files of months more than that many
+before the current one as it lets the lock go.
 
 ## Reuse rather than duplication
 

@@ -28,7 +28,7 @@ func newHistoryCommand(app *App) *cobra.Command {
 			"  morzer history op_01M6889EFABD5SS2M3M97KYTTF\n" +
 			"  morzer history --limit 0 --json | jq -r '.data.operations[] | select(.status != \"succeeded\") | .id'",
 		Args:              cobra.MaximumNArgs(1),
-		ValidArgsFunction: onlyFirst(app.completeValues(operations)),
+		ValidArgsFunction: onlyFirst(app.completeOperations),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				rec, err := ops.ShowOperation(cmd.Context(), app.Deps, args[0])

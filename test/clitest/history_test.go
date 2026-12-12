@@ -2,13 +2,18 @@ package clitest_test
 
 import (
 	"context"
+	crand "crypto/rand"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
 	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/test/clitest"
 )
@@ -75,3 +80,35 @@ func TestHistoryOnAnInstallationWithOnlyItsInit(t *testing.T) {
 
 	r.Run("history").ExitCode(0).OutputContains("1 operation(s)", "init", "succeeded")
 }
+
+// `history`'s argument completes an archived operation once what is typed pins
+// the month its id was minted in, and not before (#720).
+func TestHistoryCompletesAnArchivedOperationByItsPrefix(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	paths := domain.PathsUnder(r.Root, "demo")
+	at := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	id := "op_" + ulid.MustNew(ulid.Timestamp(at), crand.Reader).String()
+	line, err := json.Marshal(domain.OperationRecord{SchemaVersion: domain.OperationSchemaVersion, ID: id,
+		Type: domain.OpTypeTask, Status: domain.StatusSucceeded, StartedAt: domain.NewTime(at), ManagerVersion: "0.26.0"})
+	require.NoError(t, err)
+	entry, err := coldlog.NewEntry()
+	require.NoError(t, err)
+	require.NoError(t, entry.Add(line))
+	require.NoError(t, entry.Commit(coldlog.Name(paths.JournalArchive(), at), 0o640))
+
+	r.Run("__complete", "history", id[:7]).ExitCode(0).OutputContains(id + "\ttask succeeded")
+	r.Run("__complete", "history", id[:6]).ExitCode(0).NoOutputContains(id)
+	r.Run("__complete", "history", "").ExitCode(0).NoOutputContains(id)
+
+	// A month that cannot be read still completes from the journal (#746).
+	require.NoError(t, store(r).AppendOperation(context.Background(), domain.OperationRecord{
+		ID: id[:7] + "HOT", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded,
+		StartedAt: domain.NewTime(time.Now()), ManagerVersion: "0.26.0",
+	}))
+	segment := coldlog.Name(paths.JournalArchive(), at)
+	require.NoError(t, os.Remove(segment))
+	require.NoError(t, os.Mkdir(segment, 0o750))
+	r.Run("__complete", "history", id[:7]).ExitCode(0).OutputContains(id[:7] + "HOT\tbackup succeeded")
+}
+
+func store(r *clitest.Runner) *state.Store { return state.New(domain.PathsUnder(r.Root, "demo")) }

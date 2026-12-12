@@ -74,6 +74,13 @@ type Filter struct {
 	// ID selects a single operation.
 	ID string
 
+	// IDPrefix keeps the operations whose id starts with it, for shell
+	// completion. With Archived, the archive is read only for the months an
+	// id with that prefix can have been minted in, and not at all when the
+	// prefix pins more than two: a key press is no reason to read a year of
+	// facts runs (#720).
+	IDPrefix string
+
 	// Limit caps the number of records returned. Zero means no cap.
 	Limit int
 

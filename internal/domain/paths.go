@@ -304,7 +304,8 @@ func (p Paths) LockFile(name string) string {
 // RemovedJournalFile is where `installation remove` moves the journal once it
 // has finished, named after the removal, so a later `init` starts with an empty
 // one and the history stays on disk under a name that says what happened to it
-// (RFC 0034 decision 8).
+// (RFC 0034 decision 8). It is then compressed, to this name with ".zst", in
+// the archive's format (#720).
 func (p Paths) RemovedJournalFile(opID string) string {
 	return filepath.Join(p.ManagerDir(), "operations-removed-"+opID+".jsonl")
 }
