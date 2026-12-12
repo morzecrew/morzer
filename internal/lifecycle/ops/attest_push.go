@@ -94,6 +94,10 @@ func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, prefix, file 
 	set, err := os.ReadFile(file + ports.SignaturesExt)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		if _, lerr := os.Lstat(file + ports.SignaturesExt); lerr == nil {
+			// As `attest verify` refuses it: a set that did not go.
+			return domain.Usage("the signature set beside %s is a link to nothing", file)
+		}
 		// A machine that signs with minisign alone writes none.
 	case err != nil:
 		return domain.Internal(err, "cannot read the signature set beside %s", file)
@@ -381,8 +385,9 @@ func (d *Deps) attestationPushState(
 	for _, file := range local {
 		signed[file] = hasSignature(file)
 		// Only a set that is not there is none: one that cannot be
-		// looked at is sent, and the send says why it failed.
-		_, err := os.Stat(file + ports.SignaturesExt)
+		// looked at, a link to nothing included, is sent, and the send
+		// says why it failed.
+		_, err := os.Lstat(file + ports.SignaturesExt)
 		hasSet[file] = !errors.Is(err, fs.ErrNotExist)
 	}
 
