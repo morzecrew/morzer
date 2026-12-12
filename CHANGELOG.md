@@ -143,6 +143,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves no file deletes the ref, so a host protecting `refs/heads/fleet/**`
   must let the credential delete it (#726).
 
+- Under launchd, `status` runs a running service's `tcp` and `http` checks,
+  15 seconds at most in all, and shows `healthy` or `unhealthy` where it showed
+  `unknown`. An unhealthy service counts as down, as under Compose (#737).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one
