@@ -1194,3 +1194,39 @@ func TestRemovingAnInstallationRemovesItsRowAndFacts(t *testing.T) {
 		assert.NoFileExists(t, filepath.Join(dir, name), "the removal left %s on the target", name)
 	}
 }
+
+// refusingRow deletes as a store with batch deletes may: the keys of one call
+// in any order, here every key but a refused row.
+type refusingRow struct{ ports.ObjectStore }
+
+func (r refusingRow) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []string) (int, error) {
+	var refused error
+	for _, key := range keys {
+		if strings.HasSuffix(key, "/"+domain.FleetFileName) {
+			refused = assert.AnError
+			continue
+		}
+		if err := r.DeleteObject(ctx, ref, key); err != nil {
+			return 0, err
+		}
+	}
+	return 0, refused
+}
+
+// A target that refuses to delete the row keeps it whole, signatures and facts
+// with it (#726): keys of one delete go in no order, and a row whose
+// signature went first would read as a finding (RFC 0026 A11).
+func TestARowATargetWillNotDeleteKeepsItsSignatures(t *testing.T) {
+	f := newFactsRig(t)
+	f.publishRow(t)
+	f.h.Deps.Objects = refusingRow{f.h.Deps.Objects}
+
+	_, err := ops.Remove(context.Background(), f.h.Deps, ops.RemoveOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: f.inst.ID,
+	})
+	require.NoError(t, err)
+	dir := filepath.Join(f.offsite, "fleet", f.inst.Product, f.inst.ID)
+	for _, name := range []string{"status.json", "status.json.minisig", "facts.age", "facts.age.minisig"} {
+		assert.FileExists(t, filepath.Join(dir, name), "a row the target kept lost %s", name)
+	}
+}

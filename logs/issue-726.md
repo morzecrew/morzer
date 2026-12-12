@@ -52,3 +52,15 @@ evidence: test/suite/facts_test.go:1177 — TestRemovingAnInstallationRemovesIts
 action: decided
 proposal: ASSUMED — "Amends the row proposed above: a successful `installation remove` deletes the row, the facts, each with its `.sigs` and `.minisig`, and then the identity object, from the targets its publish uses, best effort."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-12T10:05:00Z
+attempt: 3
+claim: the removal sent every key in one DeleteObjects call, row first in the list, but the port says keys of one call go in no order, as S3's batch delete takes them: a target that refused the row while removing the rest left a row without its signatures, which reads as a finding (RFC 0026 A11). The row now goes alone, and its signatures, the facts with theirs and the identity object go in a second call only once it is gone. A row a target keeps stays whole
+evidence: test/suite/facts_test.go:1227 — TestARowATargetWillNotDeleteKeepsItsSignatures, red before: a target that refused the row lost its `.minisig` and the facts; internal/ports/target.go:155 — DeleteObjects' contract on order; internal/lifecycle/ops/remove.go:277 — forgetFleetRow
+action: decided
+proposal: ASSUMED — "Amends the rows proposed above: the removal deletes the row in a call of its own, and the rest only once that succeeded."
+```

@@ -281,14 +281,16 @@ func (d *Deps) forgetFleetRow(ctx context.Context, inst domain.Installation, tar
 	}
 	facts, _, _ := domain.FactsKeys(inst.Product, inst.ID)
 	identity, _ := domain.FleetIdentityKey(inst.Product, inst.ID)
-	var keys []string
-	for _, key := range []string{row, facts} {
-		keys = append(keys, key, key+ports.SignaturesExt, key+fleetSigExt)
-	}
-	// After the row that names it, and unsigned: its row's digest vouches for it.
-	keys = append(keys, identity)
+	// The rest once the row is gone, in a second call: keys of one call go in
+	// no order. The identity object is unsigned: its row's digest vouches for it.
+	rest := []string{row + ports.SignaturesExt, row + fleetSigExt,
+		facts, facts + ports.SignaturesExt, facts + fleetSigExt, identity}
 	for _, target := range targets {
-		if _, err := d.Objects.DeleteObjects(ctx, target, keys); err != nil {
+		_, err := d.Objects.DeleteObjects(ctx, target, []string{row})
+		if err == nil {
+			_, err = d.Objects.DeleteObjects(ctx, target, rest)
+		}
+		if err != nil {
 			d.warnf("this installation's fleet row and facts, if it published any, stay on %s: %s",
 				target, domain.AsError(err).Message)
 		}
