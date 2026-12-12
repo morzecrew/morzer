@@ -166,6 +166,12 @@ from before handing it to anything that decrypts. It is also checkable
 with `minisign -Vm <archive> -P <key>`, the same gesture this project
 already teaches for a release.
 
+A machine that holds an ML-DSA key also writes its post-quantum signature
+over the same bytes, as `<archive>.sigs`, before the `.minisig`. Send all
+three files: [`support inspect`](#reading-one-back) checks the set against the
+machine's ML-DSA key. `--json` names it in `signature_set_path`, beside
+`signature_path`; a machine signing with minisign alone leaves it out.
+
 What it proves is narrow, and the archive carries the sentence itself in
 `meta.json` so a reader handed the file with no documentation still gets
 it:

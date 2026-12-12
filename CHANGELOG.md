@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `init` mints an ML-DSA-65 signing key beside the machine's minisign key, at
   `/etc/<product>/signing/identity.mldsa65.key`, and records its public half
-  as `signing.pq_key`. Nothing signs with it yet.
+  as `signing.pq_key`.
 
 - `doctor`'s `secrets.signing-identity-pq` checks the ML-DSA key against
   installation state. It names `installation rotate-signing-key` to a machine
@@ -24,12 +24,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the release's Compose runtime runs. Such a release declares
   `min_manager_version: "0.26.0"` (#697).
 
+- A machine that holds an ML-DSA key signs each attestation with it beside
+  minisign, as `op_<id>.json.sigs`, written after the statement and before its
+  `.minisig`. `attest push` sends it, and both retention bounds remove it
+  before its statement. `attest verify` checks it.
+
+- `support bundle` writes the archive's `.sigs` beside its `.minisig` on such
+  a machine, and `--json` names it in `signature_set_path`. `support inspect`
+  checks it.
+
+- For an authority whose document states fleet schema 9, such a machine
+  writes its row in schema 9, with `signing_keys`, and a `.sigs` beside the
+  row and beside its facts. An authority that states less, or nothing, gets
+  schema 8 and no `.sigs`. `fleet ls` and `state facts` check them.
+
+- `schemas/morzer-attestation-v5.json` ships beside the earlier schemas.
+
 - `installation rotate-signing-key --abandon` ends a rotation that cannot
   finish, as when a key it staged is gone. Each new key that moved into place
   stays current; for a key that never moved, the old one is current again.
 
 ### Changed
 
+- Attestations are predicate v5, which adds `installation.signing_keys`, the
+  machine's key of each suite. `previous_keys` names retired keys of every
+  suite, where v4 named minisign's alone.
+  
 - `init --repair` keeps a signing key it replaces, of either suite, under
   `signing.previous_keys` with `reason: repair`: a minisign key whose file was
   lost, or a recorded key that the key file no longer holds. What it signed still
@@ -55,9 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the release's runtimes defines, as each runtime restarts only the
   services it defines, and still refuses a service no runtime defines (#697).
 
-- The prune `retention.attestations_remote` asks for no longer holds the
-  attestations lock while it removes statements from the targets, so other
-  operations do not wait for the removals (#701).
+- The prune `retention.attestations_remote` asks for holds the attestations
+  lock for one removal request at a time, not for all of them, so another
+  operation waits for one request at most (#701). A statement an operation
+  resumed files again meanwhile keeps both its keys on the target (#710).
 
 - The same prune asks an `s3://` target to remove up to 1,000 keys a request
   instead of one (#701).

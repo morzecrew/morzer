@@ -50,6 +50,7 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 	if key := d.fleetSigningKey(ctx, inst, planning); key != "" {
 		in.Installation.Signing.PublicKey = key
 	}
+	in.Installation.Signing.PQKey = d.pqKeyForDocument(ctx, inst, "publishing", planning)
 
 	current, currentErr := d.State.CurrentRelease(ctx)
 	if currentErr == nil && !current.IsZero() {

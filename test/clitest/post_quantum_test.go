@@ -297,24 +297,44 @@ func TestAttestVerifyJudgesASignatureSetThroughTheBinary(t *testing.T) {
 }
 
 // support inspect takes --key once per suite through the binary (RFC 0078
-// decision 26): the minisign key checks the signature, the ML-DSA key the set,
-// absent here.
+// decision 26): the minisign key checks the signature, the ML-DSA key the set
+// `support bundle` wrote beside the archive.
 func TestSupportInspectTakesAKeyPerSuiteThroughTheBinary(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	res := r.Run("--json", "support", "bundle", "--dir", t.TempDir()).ExitCode(0)
 	path, _ := res.Field("data.path").(string)
 	key, _ := res.Field("data.signing_key").(string)
-	if path == "" || key == "" {
-		t.Fatalf("no signed archive: %s", res.Stdout)
+	set, _ := res.Field("data.signature_set_path").(string)
+	if path == "" || key == "" || set != path+ports.SignaturesExt {
+		t.Fatalf("no archive signed with both keys: %s", res.Stdout)
 	}
-	_, pk := pqKeypair(t, 7)
 
-	res = r.Run("--json", "support", "inspect", path, "--key", key, "--key", pk).ExitCode(0)
+	res = r.Run("--json", "support", "inspect", path, "--key", key, "--key", recordedMLDSAKey(t, r)).ExitCode(0)
 	if source, _ := res.Field("data.signature.source").(string); source != "expected-key" {
 		t.Fatalf("checked against %q, not the keys named: %s", source, res.Stdout)
 	}
 	assertCoverage(t, res.Field("data.signatures"),
-		map[string]string{"minisign-ed25519": "verified", "mldsa65": "absent"}, nil)
+		map[string]string{"minisign-ed25519": "verified", "mldsa65": "verified"}, nil)
+}
+
+// recordedMLDSAKey is the ML-DSA key `init` recorded for r's machine.
+func recordedMLDSAKey(t *testing.T, r *clitest.Runner) string {
+	t.Helper()
+	raw, err := os.ReadFile(r.Path("var", "lib", "demo", "manager", "installation.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Installation struct {
+			Signing struct {
+				PQKey string `json:"pq_key"`
+			} `json:"signing"`
+		} `json:"installation"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || doc.Installation.Signing.PQKey == "" {
+		t.Fatalf("init recorded no ML-DSA key: %v: %s", err, raw)
+	}
+	return doc.Installation.Signing.PQKey
 }
 
 // config set refuses a required signature with no minisign key before the

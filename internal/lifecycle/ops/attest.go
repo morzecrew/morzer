@@ -91,6 +91,10 @@ func fileAttestation(
 	if key := d.signingKeyForDocument(ctx, in.Installation, "attesting"); key != "" {
 		in.Installation.Signing.PublicKey = key
 	}
+	// The ML-DSA key that signs, or none: `signing_keys` names the keys
+	// that sign, never one that does not.
+	pq := d.pqKeyForDocument(ctx, in.Installation, "attesting", false)
+	in.Installation.Signing.PQKey = pq
 
 	stmt := domain.Attest(rec, in)
 
@@ -135,8 +139,33 @@ func fileAttestation(
 	// produces exactly the record that most needs to survive its disk, and
 	// keeping it local because it lacked a signature would withhold
 	// evidence from the installations with the least of it.
+	signSetBeside(ctx, d, path, body, pq)
 	sign(ctx, d, rec, in, path, body)
 	return path, true
+}
+
+// signSetBeside writes the statement's signature set, before its `.minisig`,
+// so a statement whose minisign signature is there has its set already (RFC
+// 0078 decision 68's order). With no set to write, the one beside the
+// statement is removed: a resume files over the interrupted run's statement,
+// and a set left there would sign other bytes.
+func signSetBeside(ctx context.Context, d *Deps, path string, body []byte, pq string) {
+	setPath := path + ports.SignaturesExt
+	var set []byte
+	if pq != "" {
+		set = d.signatureSet(ctx, body, domain.PurposeAttestation, filepath.Base(setPath))
+	}
+	if set != nil {
+		err := atomicfs.WriteFile(setPath, set, 0o644)
+		if err == nil {
+			return
+		}
+		d.warnf("cannot write the attestation's signature set for %s: %s",
+			filepath.Base(path), domain.AsError(err).Message)
+	}
+	if err := os.Remove(setPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		d.warnf("cannot remove the earlier signature set beside %s: %v", path, err)
+	}
 }
 
 // signingKeyForDocument resolves the key that will actually sign, so a document
@@ -180,6 +209,60 @@ func (d *Deps) signingKeyForDocument(
 			"%s under the key that signs (%s)", verb, key.KeyID)
 	}
 	return key.Line
+}
+
+// pqKeyForDocument is signingKeyForDocument for the machine's ML-DSA key: the
+// key on disk, which signs the set and which a document names, warned of when
+// the record names another (RFC 0078 decision 58's record is what readers
+// trust). Empty when this machine signs with minisign alone, a state and not a
+// fault: `doctor` names the rotation that gives it a key. A plan reads it
+// silently, as fleetSigningKey reads the minisign key.
+func (d *Deps) pqKeyForDocument(ctx context.Context, inst domain.Installation, verb string, planning bool) string {
+	if d.SuiteSigner == nil {
+		return ""
+	}
+	keys, err := d.SuiteSigner.PublicKeys(ctx)
+	switch {
+	case errors.Is(err, domain.ErrNoSigningKey):
+		return ""
+	case err != nil:
+		if !planning {
+			d.warnf("cannot resolve this machine's ML-DSA key, so %s signs with minisign alone: %s",
+				verb, domain.AsError(err).Message)
+		}
+		return ""
+	case len(keys) == 0:
+		return ""
+	}
+	key := keys[0].String()
+	if !planning && inst.Signing.PQKey != "" && inst.Signing.PQKey != key {
+		d.warnf("the ML-DSA key on disk is not the one installation state records; "+
+			"%s under the key that signs (%s)", verb, keys[0].ID())
+	}
+	return key
+}
+
+// signatureSet signs body for purpose with the machine's ML-DSA key and
+// returns the `.sigs` file called name, or nil when it cannot: silently for a
+// machine with no ML-DSA key, which `doctor` names, and said otherwise. A
+// document goes out with minisign's signature alone rather than not at all, as
+// one goes out unsigned when minisign cannot sign it.
+func (d *Deps) signatureSet(ctx context.Context, body []byte, purpose domain.SignaturePurpose, name string) []byte {
+	if d.SuiteSigner == nil {
+		return nil
+	}
+	entries, err := d.SuiteSigner.SignSet(ctx, body, purpose)
+	if errors.Is(err, domain.ErrNoSigningKey) {
+		return nil
+	}
+	if err == nil {
+		var set []byte
+		if set, err = domain.FormatSignatureFile(name, purpose, entries); err == nil {
+			return set
+		}
+	}
+	d.warnf("%s goes without its post-quantum signature: %s", name, domain.AsError(err).Message)
+	return nil
 }
 
 // sign writes the detached signature beside a statement, or says why it could

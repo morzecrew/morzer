@@ -88,6 +88,10 @@ func supportDoc(d *ui.Doc, r ops.SupportReport) *ui.Doc {
 	case r.Signed && r.Preview:
 		d.Text(2, "an archive written now would be signed by this machine's key")
 		d.Verbatim(r.SigningKey)
+	case r.Signed && r.SignatureSetPath != "":
+		d.Text(2, "signed with both keys, the signatures beside it; send all three files")
+		d.Verbatim(r.SignaturePath)
+		d.Verbatim(r.SignatureSetPath)
 	case r.Signed:
 		d.Text(2, "signed, with the signature beside it")
 		d.Verbatim(r.SignaturePath)
