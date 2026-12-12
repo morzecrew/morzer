@@ -444,7 +444,9 @@ says so.
 
 The fleet row and facts go once the removal succeeds, from each target it
 publishes to. A target whose credential cannot delete keeps them, and the
-removal warns about it.
+removal warns about it. A row that `fleet publish --target` put on another
+target stays there, since the machine keeps no record of where a one-off
+publish went.
 
 The secret state and the machine key stay with the data because they are what
 unlocks it. Backups are encrypted to the machine key, and on an installation
