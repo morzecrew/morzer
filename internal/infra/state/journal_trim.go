@@ -177,7 +177,7 @@ func compacted(f *os.File, read journalRead, kept []bool) ([]byte, error) {
 	if i, ok := latest[read.trailingAt]; ok && read.trailingAt > 0 {
 		lines[i] = read.trailing
 	}
-	scanner := journalCache{}
+	scanner := journalCache{file: read.file}
 	scanner.scan(f, math.MaxInt64, func(line []byte, at lineAt) {
 		if i, ok := latest[at.n]; ok {
 			lines[i] = bytes.Clone(line)
@@ -195,6 +195,10 @@ func compacted(f *os.File, read journalRead, kept []bool) ([]byte, error) {
 			withSteps[i] = bytes.Clone(line)
 		}
 	})
+
+	if scanner.file == nil {
+		return nil, domain.Internal(nil, "cannot read the whole operation journal")
+	}
 
 	type place struct{ line, op int }
 	var places []place

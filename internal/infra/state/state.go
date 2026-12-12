@@ -1032,6 +1032,11 @@ func (c *journalCache) scan(f *os.File, n int64, fn func(line []byte, at lineAt)
 			// io.EOF, or a read failure: either way what was read is what
 			// there is, the same tolerance as for an unreadable line.
 			c.remember(f)
+			if !errors.Is(err, io.EOF) {
+				// Not the whole file, which a trim must not take it for
+				// (#719), nor a read to continue from.
+				c.file = nil
+			}
 			if tooLong {
 				return nil
 			}

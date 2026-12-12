@@ -184,6 +184,17 @@ func TestATrimSaysWhenItCannotReadTheJournal(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A read that fails part way is not the whole journal, so no trim replaces the
+// journal with what it read before the failure.
+func TestATrimRefusesAJournalItCouldNotReadToTheEnd(t *testing.T) {
+	// A directory opens and then fails every read, past the size it states.
+	f, err := os.Open(t.TempDir())
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	_, err = readLocked(f)
+	require.Error(t, err)
+}
+
 // A trim killed between writing its file and renaming it leaves the journal
 // as it was and a file beside it nothing reads, which the next trim removes.
 func TestATrimKilledBeforeItsRename(t *testing.T) {
