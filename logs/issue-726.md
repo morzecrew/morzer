@@ -40,3 +40,15 @@ evidence: test/suite/attest_verify_test.go:505 — TestSignedObjectsAreCompactJS
 action: decided
 proposal: ASSUMED — "Rows, statements and every `.sigs` file are written as compact JSON, one line and a newline. A signature covers the bytes written, and readers parse whatever layout they are given."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-12T05:30:00Z
+attempt: 2
+claim: merging main brought #734's readers for schema 10 rows, which read an identity object, `identity.json`, beside the row and name it by `identity_digest`. A removal that deleted the row and facts alone would leave it once a release writes it, so `installation remove` now deletes it too, after the row and facts, unsigned as the reader expects: the row's digest vouches for it. No manager writes one yet, so today the key is absent and the delete is a no-op
+evidence: test/suite/facts_test.go:1177 — TestRemovingAnInstallationRemovesItsRowAndFacts now plants an identity object, red before: the removal left identity.json on the target; internal/lifecycle/ops/remove.go:277 — forgetFleetRow
+action: decided
+proposal: ASSUMED — "Amends the row proposed above: a successful `installation remove` deletes the row, the facts, each with its `.sigs` and `.minisig`, and then the identity object, from the targets its publish uses, best effort."
+```

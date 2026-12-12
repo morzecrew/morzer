@@ -1182,6 +1182,9 @@ func TestRemovingAnInstallationRemovesItsRowAndFacts(t *testing.T) {
 	for _, name := range names {
 		require.FileExists(t, filepath.Join(dir, name))
 	}
+	// A schema 10 row's identity object, beside it (#734).
+	require.NoError(t, os.WriteFile(filepath.Join(dir, domain.IdentityFileName), []byte("{}\n"), 0o644))
+	names = append(names, domain.IdentityFileName)
 
 	_, err := ops.Remove(context.Background(), f.h.Deps, ops.RemoveOptions{
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: f.inst.ID,

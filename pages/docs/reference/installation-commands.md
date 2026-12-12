@@ -440,7 +440,7 @@ says so.
 | `/var/lib/<product>/data` and `backups` | **kept** | removed |
 | `/var/lib/<product>/attestations` | **kept** | only the removal's own |
 | the journal | **kept**, renamed | only the removal's own record, renamed |
-| its [fleet row](fleet.md#publishing) and facts on the targets it published them to | removed, best effort | removed, best effort |
+| its [fleet row](fleet.md#publishing), facts and [identity object](fleet.md#the-identity-object) on the targets it published them to | removed, best effort | removed, best effort |
 
 The fleet row and facts go once the removal succeeds, from each target it
 publishes to. A target whose credential cannot delete keeps them, and the
