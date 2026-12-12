@@ -248,3 +248,15 @@ evidence: `go test ./test/suite/ -run TestZZMeasurePQStatement -v` — a throwaw
 action: decided
 proposal: ASSUMED — "A facts run's statement that leaves the ring is not archived; the run's journal record is."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T14:46:35Z
+attempt: 2
+claim: the entry at 14:26:38 has a target owing more than ten thousand forget the oldest with a warning. As built it forgets them without one: a target owes that many only after weeks of failing, and each of those days warned already, naming the target and what lets its credential delete. A second warning about the same target would say nothing the first did not
+evidence: internal/lifecycle/ops/attest_facts.go:235-237 — owe drops the oldest past maxFactsDeletes, without a warning; internal/lifecycle/ops/attest_facts_internal_test.go:77 — TestWhatATargetOwesIsBounded
+action: decided
+proposal: ASSUMED — "The statements a ring removed are deleted from each target in the installation's prefix only, by their known keys, in the remote prune's order: once a target's list holds a tenth of retention.operations or its oldest is a day old, at most a thousand a pass. A target that fails keeps its list, warns, and is not asked again for a day; one owing more than ten thousand forgets the oldest, which stay there."
+```
