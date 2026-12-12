@@ -215,10 +215,13 @@ is recovered with.
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
 | `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git `sync.target` is configured, since no fleet timer runs then and the row is published only by hand, and while the timer runs on `fleet_interval`: see [publishing on a schedule](#publishing-on-a-schedule) |
 | `fleet_interval` | how often this row is published instead, as a duration such as `15m0s`, when the timer runs on an interval, a document's included; never beside `fleet_schedule` |
+| `identity_digest` | the sha256 of the [identity object](#the-identity-object) beside this row, which carries `signing_key`, `signing_keys` and `age_recipient` in its place. Schema 10 |
+| `heartbeat` | the longest the machine leaves an unchanged row on a target, as a duration such as `15m0s`; a reader calls the row stale only once it is older than this too. Schema 10 |
 | `published_at` | when this row was written |
 
 Rows are schema 9, which added `signing_keys`, written only for an authority
-that [states it](#the-authoritys-schema). Schema 8 added the `backup` block's
+that [states it](#the-authoritys-schema). This manager also reads schema 10,
+which adds `identity_digest` and `heartbeat`; a later release writes it. Schema 8 added the `backup` block's
 `attestations` and widened `age_recipient` from 300 bytes to 1,959, a hybrid
 key's length. Schema 7
 added `fleet_interval` and the `sync` block's `hint_interval` and `intervals`.
@@ -251,7 +254,8 @@ Schema 9 goes further: a machine writes it, and the `.sigs` beside its row and
 its facts, only for an authority whose document states 9 or later. One that
 states less, or nothing, may run a manager that lists a `.sigs` as a row of
 its own, broken, so it gets schema 8 and no set, whatever keys the machine
-holds. This manager states schema 9, the newest it reads. A machine writes no
+holds. This manager states schema 10, the newest it reads, and writes 9 at
+most. A machine writes no
 schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
@@ -263,6 +267,19 @@ out for a row from 0.22.0 or before, whose manager would refuse the whole
 document. So update the manager you publish and read the fleet with first, and
 let it publish to each machine once, before that machine's manager moves past
 it.
+
+
+### The identity object
+
+A schema 10 row carries its keys in an object of its own beside it,
+`identity.json`, and names it by `identity_digest`: `signing_key`,
+`signing_keys` and `age_recipient`, which change only when the machine's keys
+do. A reader fetches it with the row and fills the row's keys from it, and
+trusts it as far as it trusts the row, through that digest: a row whose
+identity is missing, not the one it names, or of a newer schema is a row
+carrying that problem, and `state publish` encrypts to no such row. Signatures
+beside it are not read. `fleet ls` and `state ls` leave it out of the rows, as
+they do `facts.age`.
 
 ### The backup block
 
