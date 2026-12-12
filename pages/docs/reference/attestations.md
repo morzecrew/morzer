@@ -482,11 +482,22 @@ because the target could not be reached, timed out or throttled the requests,
 stops the prune the same way, and the warning says the next operation starts
 again from the oldest rather than naming a policy.
 
-The first operation after the bound is set or lowered removes everything past
-it in one run, which on a long history takes a while; later operations remove
-a statement or two each. `doctor`'s `backup.attestations-retained` says how
-many statements each target holds, how many the next prune would remove, and,
-on a target not marked prefix-only, how many are still flat:
+The first operation after the bound is set or changed removes everything past
+it in one run, which on a long history takes a while. After that the prune
+reads a target only once a tenth of the bound's statements (at least one) have
+been filed since it last did, or a day later, and removes them together; the
+operations between read nothing, here or on the target. So a target may hold up
+to that tenth past the bound. On a target not marked prefix-only, a reading
+that finds none of this installation's statements flat reads only its prefix
+for the rest of the day; the first reading after that reads both layouts
+again. `/var/lib/<product>/manager/attestation-listings.json` records when each
+target was last read; deleting it is safe, and the next operation reads every
+target in full.
+
+`doctor`'s `backup.attestations-retained` says how many statements each target
+holds, how many are past the bound, and, on a target not marked prefix-only,
+how many are still flat. It warns once a target holds that tenth or more past
+the bound, which a prune that runs does not leave:
 
 ```console
 ! backup targets keep only the attestations retention.attestations_remote allows

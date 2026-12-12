@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -19,9 +20,10 @@ import (
 
 // pruneStatements removes the oldest statements past retention.attestations
 // on this machine (RFC 0049), and past retention.attestations_remote on each
-// backup target (RFC 0082), from one reading of the targets. It runs after a
-// statement is filed and pushed, and nothing it does fails the operation
-// (RFC 0049 decision 5, RFC 0025 decision 6).
+// backup target (RFC 0082), from one reading of the targets, taken only when a
+// prune could be due (#721). It runs after a statement is filed and pushed,
+// and nothing it does fails the operation (RFC 0049 decision 5, RFC 0025
+// decision 6).
 func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 	limit, bound := inst.Policy.RetainAttestations, inst.Policy.RetainAttestationsRemote
 	// Below zero only by a hand edit that validation refuses; a slice bound
@@ -36,8 +38,15 @@ func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 	// request takes it again, so another operation waits one request, not
 	// the whole prune (#701), and none removes a key of a statement a
 	// resumed operation has filed again since (#710).
+	var failed []string
 	for _, target := range state.Targets {
-		pruneTarget(ctx, d, target, state.prefix, bound, stamps)
+		if !pruneTarget(ctx, d, target, state.prefix, bound, stamps) {
+			failed = append(failed, target.URL)
+		}
+	}
+	// So the next operation starts again from the oldest there (decision 12).
+	if len(failed) > 0 {
+		d.listAgain(ctx, inst, failed)
 	}
 }
 
@@ -57,11 +66,36 @@ func pruneLocal(
 	}
 	defer release()
 
+	var listings attestationListings
+	if remote {
+		listings = d.readListings(inst, d.now())
+	}
+	// No prune due: count the statement just filed, and read nothing else,
+	// on a target or, with no local bound, here (#721).
+	idle := func() (AttestPushReport, map[string]os.FileInfo) {
+		if remote {
+			listings.filed(nil)
+			d.writeListings(listings)
+		}
+		return AttestPushReport{}, nil
+	}
+	if limit <= 0 && !listings.due(inst, false) {
+		return idle()
+	}
+
 	dir := d.Paths.AttestationsDir()
 	local, err := localStatements(dir)
 	if err != nil {
 		d.warnf("cannot prune the attestations in %s: %s", dir, domain.AsError(err).Message)
 		return AttestPushReport{}, nil
+	}
+	due := limit > 0 && len(local) > limit
+	if !due && !listings.due(inst, false) {
+		return idle()
+	}
+	read := stateRead{write: true}
+	if remote {
+		read.skip, read.prefixOnly = listings.plan(inst, due)
 	}
 	// Before the targets are read: an operation that gave up waiting for the
 	// lock may file a statement again while they are (#710).
@@ -71,12 +105,12 @@ func pruneLocal(
 			stamps[filepath.Base(file)] = info
 		}
 	}
-	due := limit > 0 && len(local) > limit
-	if !due && !remote {
-		return AttestPushReport{}, nil
+	read.ordered = oldestFirst(local, d.Paths.AttestationOrderFile(), true)
+	state, keep, err := d.statementsToKeep(ctx, inst, read)
+	if remote {
+		listings.filed(state.Targets)
+		d.writeListings(listings)
 	}
-	ordered := oldestFirst(local, d.Paths.AttestationOrderFile(), true)
-	state, keep, err := d.statementsToKeep(ctx, inst, ordered)
 	if err != nil {
 		d.warnf("cannot tell which attestations have left this machine, so none is removed: %s",
 			domain.AsError(err).Message)
@@ -85,6 +119,7 @@ func pruneLocal(
 	if !due {
 		return state, stamps
 	}
+	ordered := read.ordered
 
 	// Oldest first, and only a prefix: a statement removed from between two
 	// kept ones would read to `attest verify` as a release installed by
@@ -105,6 +140,168 @@ func pruneLocal(
 			"removed the %d oldest attestation(s) in %s: retention.attestations keeps %d", removed, dir, limit))
 	}
 	return state, stamps
+}
+
+// listingEvery is the longest the remote prune goes without listing a target,
+// however few statements were filed since (#721).
+const listingEvery = 24 * time.Hour
+
+// maxListingsFile bounds attestation-listings.json: an entry per target is
+// under 300 bytes.
+const maxListingsFile = 1 << 20
+
+// listingSlack is how many statements are filed between two of the remote
+// prune's listings of a target: a tenth of its window, at least one (#721).
+func listingSlack(bound int) int {
+	return max(bound/10, 1)
+}
+
+// attestationListings is manager/attestation-listings.json: per backup
+// target, by URL, what the remote prune's last listing of it found. The prune
+// lists a target once listingSlack statements were filed since, or a day
+// after, so it removes a tenth of the window at a time instead of one
+// statement an operation, and between listings reads nothing on this machine
+// or the target (#721). A target may hold the slack past the window meanwhile.
+type attestationListings struct {
+	// What the entries were recorded under: an import over another
+	// installation forgets them, and a new bound lists every target again.
+	Prefix  string                   `json:"prefix"`
+	Bound   int                      `json:"bound"`
+	Targets map[string]targetListing `json:"targets"`
+
+	now   time.Time
+	whole map[string]bool // targets this pass reads in both layouts
+}
+
+type targetListing struct {
+	// When the prune last read the target, and how many statements were
+	// filed since.
+	Listed time.Time `json:"listed,omitzero"`
+	Filed  int       `json:"filed,omitempty"`
+	// When a listing of both layouts last found none of this installation's
+	// statements directly below attestations/. For a day after, the prune
+	// lists only its prefix there; the next listing reads both again, so
+	// flat reading never ends (RFC 0082 decision 4).
+	Clean time.Time `json:"clean,omitzero"`
+}
+
+// readListings reads the record for inst's targets, as it stands or empty, for
+// a pass at now.
+func (d *Deps) readListings(inst domain.Installation, now time.Time) attestationListings {
+	var l attestationListings
+	body, err := readBoundedFile(d.Paths.AttestationListingsFile(), maxListingsFile)
+	if err != nil || json.Unmarshal(body, &l) != nil {
+		l = attestationListings{}
+	}
+	prefix, _ := domain.AttestationPrefix(inst.Product, inst.ID)
+	if l.Prefix != prefix {
+		l = attestationListings{Prefix: prefix}
+	}
+	bound := inst.Policy.RetainAttestationsRemote
+	kept := make(map[string]targetListing, len(inst.Backup.Targets))
+	for _, cfg := range inst.Backup.Targets {
+		t := l.Targets[cfg.URL]
+		if l.Bound != bound {
+			t.Listed = time.Time{}
+		}
+		kept[cfg.URL] = t
+	}
+	l.Bound, l.Targets, l.now = bound, kept, now
+	return l
+}
+
+// due reports whether this pass lists any of inst's targets: all of them when
+// a local prune is, as it keeps whatever one lacks. None when no target has an
+// entry, which is the remote bound unset.
+func (l *attestationListings) due(inst domain.Installation, local bool) bool {
+	for _, cfg := range inst.Backup.Targets {
+		if l.lists(cfg.URL, local) {
+			return true
+		}
+	}
+	return false
+}
+
+// lists reports whether this pass lists the target at url.
+func (l *attestationListings) lists(url string, local bool) bool {
+	t, ok := l.Targets[url]
+	return ok && (local || t.Filed+1 >= listingSlack(l.Bound) || !within(t.Listed, l.now))
+}
+
+// plan names the targets this pass leaves unread, and those it reads under
+// the installation's prefix alone.
+func (l *attestationListings) plan(inst domain.Installation, local bool) (skip, prefixOnly map[string]bool) {
+	l.whole = map[string]bool{}
+	skip, prefixOnly = map[string]bool{}, map[string]bool{}
+	for _, cfg := range inst.Backup.Targets {
+		t := l.Targets[cfg.URL]
+		if !l.lists(cfg.URL, local) {
+			skip[cfg.URL] = true
+			continue
+		}
+		switch {
+		case cfg.PrefixOnly:
+		case within(t.Clean, l.now):
+			prefixOnly[cfg.URL] = true
+		default:
+			l.whole[cfg.URL] = true
+		}
+	}
+	return skip, prefixOnly
+}
+
+// within reports whether at is under a day before now, and not after it: a
+// clock set back lists again.
+func within(at, now time.Time) bool {
+	return !at.IsZero() && !at.After(now) && now.Sub(at) < listingEvery
+}
+
+// filed counts the statement just filed for every target, and records what
+// this pass found on those it read.
+func (l *attestationListings) filed(read []AttestTargetStatus) {
+	for url, t := range l.Targets {
+		t.Filed++
+		l.Targets[url] = t
+	}
+	for _, status := range read {
+		t, ok := l.Targets[status.URL]
+		if !ok || status.Error != "" {
+			continue
+		}
+		t.Listed, t.Filed = l.now, 0
+		if l.whole[status.URL] {
+			t.Clean = time.Time{}
+			if status.flat == 0 {
+				t.Clean = l.now
+			}
+		}
+		l.Targets[status.URL] = t
+	}
+}
+
+// writeListings records l. Not written is not wrong: the next operation lists
+// every target.
+func (d *Deps) writeListings(l attestationListings) {
+	if body, err := json.Marshal(l); err == nil {
+		_ = atomicfs.WriteFile(d.Paths.AttestationListingsFile(), body, 0o640)
+	}
+}
+
+// listAgain has the next operation list the targets whose prune stopped
+// short, so it starts again from the oldest there (RFC 0082 decision 12).
+func (d *Deps) listAgain(ctx context.Context, inst domain.Installation, urls []string) {
+	release, err := d.lockAttestations(ctx, "")
+	if err != nil {
+		return
+	}
+	defer release()
+	l := d.readListings(inst, d.now())
+	for _, url := range urls {
+		t := l.Targets[url]
+		t.Listed = time.Time{}
+		l.Targets[url] = t
+	}
+	d.writeListings(l)
 }
 
 // chosenName is the statement a target's keys belong to.
@@ -139,15 +336,15 @@ const maxDeleteBatch = 1000
 // the attestations lock, after dropping every statement filed again since its
 // keys were chosen, whose keys the resume that filed it pushes after (#710).
 // The first request that fails ends this target's prune for the run with one
-// warning, and the next operation starts again from the oldest (decision 12).
-// A target whose listing failed has nothing to prune.
+// warning, and false, and the next operation starts again from the oldest
+// (decision 12). A target whose listing failed has nothing to prune.
 //
 // shortcut: a store with no batch delete holds the lock for up to 1,000 single
 // deletes a request; send it smaller requests if a slow SFTP or GCS target
 // makes other operations give up waiting for the lock.
 func pruneTarget(
 	ctx context.Context, d *Deps, t AttestTargetStatus, prefix string, bound int, stamps map[string]os.FileInfo,
-) {
+) bool {
 	dir := d.Paths.AttestationsDir()
 	removed := 0
 	var failed error
@@ -190,7 +387,7 @@ prune:
 			removed, t.URL, bound))
 	}
 	if failed == nil {
-		return
+		return true
 	}
 	// Only a refusal is the policy's: a store that could not be reached,
 	// timed out or throttled would refuse nothing the next time. A key is set
@@ -203,6 +400,7 @@ prune:
 	// and the oldest key may be one somebody planted.
 	d.warnf("cannot remove attestations past retention.attestations_remote from %s: %s; %s",
 		t.URL, domain.BoundedText(domain.AsError(failed).Message), next)
+	return false
 }
 
 // deleteHint says what lets a target's credential remove key, by the layout it
@@ -353,8 +551,9 @@ func writeOrderIndex(path string, index map[string]orderEntry) {
 // --against-live` compares the deployment with (decision 4). It returns the
 // reading of the targets it judged from, which the remote prune acts on.
 func (d *Deps) statementsToKeep(
-	ctx context.Context, inst domain.Installation, ordered []filedStatement,
+	ctx context.Context, inst domain.Installation, read stateRead,
 ) (AttestPushReport, map[string]bool, error) {
+	ordered := read.ordered
 	keep := map[string]bool{}
 	// The last that succeeded, in the order newestSucceeded uses.
 	for i := len(ordered) - 1; i >= 0; i-- {
@@ -371,7 +570,7 @@ func (d *Deps) statementsToKeep(
 		// and cannot tell what a target holds.
 		return AttestPushReport{}, nil, domain.Internal(nil, "this build cannot read the backup targets")
 	}
-	state, err := d.attestationPushState(ctx, inst, stateRead{ordered: ordered})
+	state, err := d.attestationPushState(ctx, inst, read)
 	if err != nil {
 		return AttestPushReport{}, nil, err
 	}

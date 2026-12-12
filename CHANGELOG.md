@@ -69,6 +69,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Installation state moves to schema 31 to record `signing.pq_key`, so a 0.25
   manager refuses a machine this release has run on.
 
+- With `retention.attestations_remote` set, the prune reads a target once a
+  tenth of the bound's statements were filed since it last did, or a day
+  later, not every operation: 9 ms an operation at 100,000 statements instead
+  of 895 ms. A target may hold that tenth past the bound (#721).
+
+- On a target not marked prefix-only, the prune reads only the installation's
+  prefix for the rest of the day once it found none of its statements flat
+  there (#721).
+
+- `backup.attestations-retained` warns once a target holds a tenth of the
+  bound or more past it, not one statement (#721).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one
