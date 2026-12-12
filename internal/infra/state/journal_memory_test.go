@@ -24,8 +24,9 @@ const journalReadChildEnv = "MORZER_TEST_JOURNAL_READ_ROOT"
 // Reading the journal costs memory for the operations it names, not for the
 // lines it holds.
 //
-// The journal is append-only and never compacted, and an operation writes about
-// a dozen lines, one at each change of status. Every command reads it, so a
+// Operations only append to the journal, which a trim compacts only past three
+// lines an operation (#719), and an operation writes about a dozen lines, one
+// at each change of status. Every command reads it, so a
 // read that held every line made each command on a machine cost more the
 // longer the machine had run: about 30 KiB per operation it had ever run, on
 // the 512 MB hosts most likely to be killed for it (#573).

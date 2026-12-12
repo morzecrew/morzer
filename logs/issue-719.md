@@ -101,3 +101,15 @@ claim: decision 2 counts and removes a flat key only when the journal or the loc
 evidence: rfcs/0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md:858 — decision 2; internal/lifecycle/ops/attest_push.go:684 — the journal's names
 action: decided
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T03:28:11Z
+attempt: 1
+claim: `clear-intervention` journals its resolution as a new record of the same operation and keeps the old one, its comment says, so the fact that intervention was needed is not lost. Compaction keeps only that operation's latest record, as the issue says of every operation. The fact survives in it: the resolution is `failed` with `intervention_cleared_at`, and no reader ever saw the earlier record, since every read takes the latest. Only the raw file loses the line, and whether that line said `requires-manual-intervention` or `running`
+evidence: internal/lifecycle/ops/status.go:519 — the resolution keeps the record and adds `intervention_cleared_at`; internal/infra/state/state.go — every read collapses to the latest record
+action: decided
+proposal: ASSUMED — "A cleared intervention is known by `intervention_cleared_at` on the operation's record; a trim drops the record the flag replaced."
+```

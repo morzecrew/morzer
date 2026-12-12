@@ -323,8 +323,7 @@ type Options struct {
 }
 
 // NewOperationID returns a ULID: lexicographically sortable and
-// timestamp-prefixed, which is what makes the append-only journal readable in
-// file order.
+// timestamp-prefixed, which is what makes the journal readable in file order.
 func NewOperationID(t time.Time) string {
 	return "op_" + ulid.MustNew(ulid.Timestamp(t), rand.Reader).String()
 }

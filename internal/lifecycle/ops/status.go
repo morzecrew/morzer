@@ -444,8 +444,9 @@ func (d *Deps) fillBackupStatus(ctx context.Context, out *Status, inst domain.In
 // It is deliberately explicit and deliberately manual: the flag exists to stop
 // automation proceeding over a state a human has not looked at, so nothing but
 // a human saying so may clear it. The resolution is journaled as a new record
-// rather than by editing the old one -- the journal is append-only, and
-// rewriting history would lose the fact that intervention was ever needed.
+// rather than by editing the old one, and it carries intervention_cleared_at:
+// a trim keeps only an operation's latest record (#719), so that flag is what
+// says intervention was ever needed.
 func ClearIntervention(ctx context.Context, d *Deps, opID string) (Result, error) {
 	// The whole acknowledgement runs under the deployment lock. Anything
 	// weaker is a snapshot: a probe can say the target's process is dead,

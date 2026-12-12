@@ -95,9 +95,9 @@ Before, so a crash mid-step leaves a record saying which step was in flight.
 After, so a completed step is known to be complete. That is what makes `--resume`
 possible: the journal says where to pick up, rather than the operation guessing.
 
-It is append-only and the ids are ULIDs — lexicographically sortable and
-timestamp-prefixed — so reading the file in order is reading the history in
-order.
+Operations only append to it, and the ids are ULIDs — lexicographically
+sortable and timestamp-prefixed — so reading the file in order is reading the
+history in order.
 
 Each line is the whole record, so an operation's last line is its state. A
 command that reads the journal keeps only that one per operation, so the memory
