@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -234,25 +235,34 @@ func TestAnAppendRacingATrimIsKept(t *testing.T) {
 		appendFactsRun(t, trimmer, fmt.Sprintf("op_%02d", i), 3)
 	}
 
-	// An `exec` appends after the trim has read the journal and before it
-	// renames its own into place.
+	// An `exec` opens the journal after the trim has read it and before it
+	// renames its own into place, so the file it opened is the one replaced.
 	appended := make(chan error, 1)
 	beforeTrimRename = func() {
+		opened := make(chan struct{})
+		journalOpened = sync.OnceFunc(func() { close(opened) }) // again when it reopens
 		go func() {
 			appended <- New(paths).AppendOperation(ctx, domain.OperationRecord{ID: "op_exec", Type: domain.OpTypeExec,
 				Status: domain.StatusSucceeded, StartedAt: domain.NewTime(time.Now()), ManagerVersion: "0.25.0"})
 		}()
 		select {
-		case err := <-appended: // it did not wait
-			appended <- err
-		case <-time.After(200 * time.Millisecond):
+		case <-opened:
+		case err := <-appended:
+			t.Errorf("the append did not open the journal before it finished: %v", err)
+		case <-time.After(10 * time.Second):
+			t.Error("the append never opened the journal")
 		}
 	}
-	t.Cleanup(func() { beforeTrimRename = func() {} })
+	t.Cleanup(func() { beforeTrimRename, journalOpened = func() {}, func() {} })
 
 	_, err := trimmer.trim(1000)
 	require.NoError(t, err)
-	require.NoError(t, <-appended)
+	select {
+	case err := <-appended:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the append is still waiting after the trim let the journal go")
+	}
 
 	recs, err := New(paths).Operations(ctx, ports.Filter{})
 	require.NoError(t, err)

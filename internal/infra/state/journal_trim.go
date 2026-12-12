@@ -325,6 +325,10 @@ func readsAsBefore(read journalRead, kept []bool, again journalRead) bool {
 // for a test to append there.
 var beforeTrimRename = func() {}
 
+// journalOpened runs between opening the journal and locking it, for a test
+// to know an append opened the file a trim is about to replace.
+var journalOpened = func() {}
+
 // trimPrefix names the files a trim writes beside the journal.
 func trimPrefix(path string) string { return "." + filepath.Base(path) + ".trim-" }
 
@@ -346,6 +350,7 @@ func lockJournal(path string, flag int) (*os.File, error) {
 		if err != nil {
 			return nil, err
 		}
+		journalOpened()
 		if err := flock(f); err != nil {
 			_ = f.Close()
 			return nil, err
