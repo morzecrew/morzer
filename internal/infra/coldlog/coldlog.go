@@ -209,42 +209,68 @@ func (e *Entry) Commit(path string, perm fs.FileMode) error {
 
 // wholeEntries walks the entries of f, size bytes long, from its start, calls
 // each with every whole one's frame, and returns where the last whole entry
-// ends. An entry whose header is not one, or whose frame runs past the end, is
-// not whole, and neither is anything after it.
+// ends. A header that is not one, or whose frame runs past the end, is damage:
+// the walk goes on from the next header after it, so damage in the middle
+// costs only its own entry, and what follows the last whole entry is a torn
+// append, which an append cuts.
 func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int64, error) {
 	var header [headerSize]byte
-	var at int64
+	var at, end int64
 	for at+headerSize <= size {
 		if _, err := f.ReadAt(header[:], at); err != nil {
 			return 0, err
 		}
-		if binary.LittleEndian.Uint32(header[0:]) != skippableMagic || binary.LittleEndian.Uint32(header[4:]) != 8 {
-			break
-		}
 		// Not negative, by the loop's condition.
 		left := size - at - headerSize
 		u := binary.LittleEndian.Uint64(header[8:])
-		if u > uint64(left) { //nolint:gosec // left is not negative
-			break
+		if !bytes.Equal(header[:len(marker)], marker) || u > uint64(left) { //nolint:gosec // left is not negative
+			next, err := nextHeader(f, at+1, size)
+			if err != nil || next < 0 {
+				return end, err
+			}
+			at = next
+			continue
 		}
 		n := int64(u) //nolint:gosec // at most left, an int64
 		if each != nil && !each(at+headerSize, n) {
-			return at, nil
+			return end, nil
 		}
 		at += headerSize + n
+		end = at
 	}
-	return at, nil
+	return end, nil
+}
+
+// marker is how every entry's header starts: the skippable frame's magic and
+// its size.
+var marker = binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, skippableMagic), 8)
+
+// nextHeader is where the first header at or after from starts, or -1.
+func nextHeader(f io.ReaderAt, from, size int64) (int64, error) {
+	buf := make([]byte, 64<<10)
+	for from+int64(len(marker)) <= size {
+		n, err := f.ReadAt(buf[:min(int64(len(buf)), size-from)], from)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return 0, err
+		}
+		if i := bytes.Index(buf[:n], marker); i >= 0 {
+			return from + int64(i), nil
+		}
+		// Overlapping, so a header across two reads is found.
+		from += int64(n - len(marker) + 1)
+	}
+	return -1, nil
 }
 
 // Each calls fn with every line of the segments at paths, in order, entry by
-// entry, until it returns false. With key, a line whose key was given before
-// is skipped, and so is a line it gives no key: segments appended to twice
-// with one record, by a writer that stopped between the append and what came
-// after, give it once. An entry that does not decode is skipped from where it
-// stops, and a segment that is not there holds nothing.
+// entry, until it returns false. An entry that does not decode is skipped from
+// where it stops, and a segment that is not there holds nothing. A record a
+// writer appended twice, having stopped between the append and what came
+// after, is given twice: the caller, which can tell a line it reads from one
+// it cannot, keeps the first it reads.
 //
 // The line given is valid only until fn returns.
-func Each(paths []string, key func(line []byte) (string, bool), fn func(line []byte) bool) error {
+func Each(paths []string, fn func(line []byte) bool) error {
 	dec, err := zstd.NewReader(nil,
 		zstd.WithDecoderConcurrency(1),
 		zstd.WithDecoderLowmem(true),
@@ -253,22 +279,8 @@ func Each(paths []string, key func(line []byte) (string, bool), fn func(line []b
 		return err
 	}
 	defer dec.Close()
-	var seen map[string]bool
-	if key != nil {
-		seen = map[string]bool{}
-	}
-	give := func(line []byte) bool {
-		if key != nil {
-			k, ok := key(line)
-			if !ok || seen[k] {
-				return true
-			}
-			seen[k] = true
-		}
-		return fn(line)
-	}
 	for _, path := range paths {
-		more, err := eachIn(path, dec, give)
+		more, err := eachIn(path, dec, fn)
 		if err != nil {
 			return err
 		}

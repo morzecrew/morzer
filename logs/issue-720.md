@@ -260,3 +260,15 @@ evidence: internal/lifecycle/ops/attest_facts.go:235-237 — owe drops the oldes
 action: decided
 proposal: ASSUMED — "The statements a ring removed are deleted from each target in the installation's prefix only, by their known keys, in the remote prune's order: once a target's list holds a tenth of retention.operations or its oldest is a day old, at most a thousand a pass. A target that fails keeps its list, warns, and is not asked again for a day; one owing more than ten thousand forgets the oldest, which stay there."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T15:26:26Z
+attempt: 2
+claim: the entry at 14:18:39 on the segment format has a damaged entry cost only its own records, and that held for a damaged frame but not for a damaged header: the walk stopped there, so the entries after it went unread, and the next append cut the segment back to the damage, deleting them. Review found it (#742). A header that is not one, or whose length runs past the end, now has the walk go on from the next header after it, found by its first eight bytes, the skippable frame's magic and size; what follows the last whole entry is a torn append, and only that is cut. Separately, the archive's reader kept the first copy of a record by its id before decoding it, so a copy that did not decode hid a later one that did; the store now keeps the first that decodes, and the package gives every line
+evidence: internal/infra/coldlog/coldlog.go:216-264 — wholeEntries and nextHeader; internal/infra/coldlog/coldlog_test.go:106 — TestADamagedHeaderInTheMiddleKeepsWhatFollows, which fails with the walk stopping at the damage
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. A reader decodes each entry on its own and passes over a damaged header to the next, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```

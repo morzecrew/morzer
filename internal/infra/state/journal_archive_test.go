@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	crand "crypto/rand"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/oklog/ulid/v2"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -83,6 +85,30 @@ func TestARecordInTheJournalAndItsArchiveIsReadOnce(t *testing.T) {
 	require.NoError(t, f.Close())
 
 	require.Equal(t, before, archivedReads(t, paths))
+}
+
+// A copy of a record that does not decode, though its id reads, does not hide
+// a later copy that does.
+func TestADamagedArchivedCopyDoesNotHideAWholeOne(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	require.NoError(t, os.MkdirAll(paths.ManagerDir(), 0o755))
+	whole := domain.OperationRecord{SchemaVersion: 1, ID: "op_archived", Type: domain.OpTypeTask, Status: domain.StatusSucceeded}
+	line, err := json.Marshal(whole)
+	require.NoError(t, err)
+	segment := coldlog.Name(paths.JournalArchive(), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
+	for _, l := range [][]byte{line[:len(line)/2], line} {
+		e, err := coldlog.NewEntry()
+		require.NoError(t, err)
+		require.NoError(t, e.Add(l))
+		require.NoError(t, e.Commit(segment, 0o640))
+	}
+
+	listed := archivedReads(t, paths)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "op_archived", listed[0].ID)
+	one, err := New(paths).Operations(context.Background(), ports.Filter{ID: "op_archived", Archived: true})
+	require.NoError(t, err)
+	assert.Len(t, one, 1)
 }
 
 // An archived operation goes to the segment of the month its id was minted

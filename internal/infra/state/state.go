@@ -765,15 +765,19 @@ func (s *Store) withArchived(records []domain.OperationRecord, last []int, id st
 		paths = slices.DeleteFunc(paths, func(p string) bool { return p != month })
 	}
 	var archived []domain.OperationRecord
-	err = coldlog.Each(paths, recordID, func(line []byte) bool {
-		at, _ := recordID(line)
-		if hot[at] || (id != "" && at != id) {
+	// Once each, by the first record that decodes: a trim stopped between
+	// its archive and its rename may append one twice.
+	seen := map[string]bool{}
+	err = coldlog.Each(paths, func(line []byte) bool {
+		at, ok := recordID(line)
+		if !ok || hot[at] || seen[at] || (id != "" && at != id) {
 			return true
 		}
 		rec, ok := decodeRecord(line)
 		if !ok || rec.ID != at {
 			return true
 		}
+		seen[at] = true
 		if id == "" {
 			rec.Steps = nil
 		}
