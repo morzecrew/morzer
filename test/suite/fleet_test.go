@@ -183,7 +183,7 @@ func TestAnUnreachableRuntimePublishesNoCountAtAll(t *testing.T) {
 	assert.Nil(t, row.Health.Running, "a count was published for a runtime that did not answer")
 	assert.Nil(t, row.Health.Services)
 	assert.NotEmpty(t, row.Health.Problem, "the row does not say why there is no count")
-	assert.Contains(t, string(body), `"running": null`)
+	assert.Contains(t, string(body), `"running":null`)
 }
 
 // A newer row is not replaced by an older one.
@@ -922,4 +922,12 @@ func TestAnUnreadableJournalIsNotZeroAttention(t *testing.T) {
 	assert.Zero(t, row.Health.Attention)
 	assert.Contains(t, row.Health.Problem, "journal",
 		"a journal that could not be read published as a confident attention count of zero")
+}
+
+// A fleet row is written as compact JSON (#726).
+func TestARowIsCompactJSON(t *testing.T) {
+	f := newFactsRig(t)
+	f.publishRow(t)
+	_, body := publishedRow(t, f.offsite, f.inst)
+	assert.Equal(t, 1, strings.Count(string(body), "\n"), "the row is indented")
 }

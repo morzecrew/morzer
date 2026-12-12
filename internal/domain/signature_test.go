@@ -353,3 +353,11 @@ func TestTheSigningRecordsSetKeys(t *testing.T) {
 	_, err = domain.Signing{PreviousKeys: []domain.RetiredKey{{Key: "mldsa65:AAAA"}}}.SetKeys()
 	assert.Error(t, err)
 }
+
+// A signature file is written as compact JSON, one line and a newline (#726).
+func TestASignatureFileIsCompact(t *testing.T) {
+	raw, err := domain.FormatSignatureFile("index.json.sigs", domain.PurposeChannelIndex,
+		[]domain.SignatureEntry{{Suite: domain.SuiteMLDSA65, KeyID: "0123456789abcdef", Bytes: keyBytes(3309, 1)}})
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(raw), "\n"), "the signature file is indented")
+}

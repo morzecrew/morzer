@@ -82,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   succeeds. A target whose credential cannot delete keeps them, with a
   warning (#726).
 
+- Fleet rows, attestation statements and every `.sigs` file are written as
+  compact JSON, about a tenth to a quarter smaller. Readers, 0.25's included,
+  verify and read them as before (#726).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one

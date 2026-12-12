@@ -98,7 +98,9 @@ func fileAttestation(
 
 	stmt := domain.Attest(rec, in)
 
-	body, err := json.MarshalIndent(stmt, "", "  ")
+	// Compact: a signature covers the bytes written, so nothing re-encodes
+	// them, and indentation was a quarter of each statement (#726).
+	body, err := json.Marshal(stmt)
 	if err != nil {
 		d.warnf("cannot serialise the attestation for %s: %s", rec.ID, err)
 		return "", false

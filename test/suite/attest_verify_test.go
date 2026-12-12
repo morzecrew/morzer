@@ -3,6 +3,8 @@ package suite
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -494,5 +496,30 @@ func TestASignatureThatCannotBeReadIsNeitherUnsignedNorReadWhole(t *testing.T) {
 			assert.Empty(t, got.Signature.Outcome)
 			assert.Equal(t, 1, report.Problems())
 		})
+	}
+}
+
+// A statement, its set and a fleet row are written as compact JSON, with no
+// indentation (#726): signatures cover the bytes written, so nothing re-encodes
+// them, and the readers parse them as they did indented ones.
+func TestSignedObjectsAreCompactJSON(t *testing.T) {
+	h := verifyHarness(t)
+	attested(t, h)
+	report, err := ops.AttestVerify(context.Background(), h.Deps, ops.VerifyOptions{})
+	require.NoError(t, err)
+	assert.Zero(t, report.Problems())
+
+	paths := statementsOnDisk(t, h)
+	require.NotEmpty(t, paths)
+	for _, p := range paths {
+		for _, file := range []string{p, p + ".sigs"} {
+			body, err := os.ReadFile(file)
+			if errors.Is(err, fs.ErrNotExist) && file != p {
+				continue
+			}
+			require.NoError(t, err)
+			assert.NotContains(t, string(body), "\n ", "%s is indented", filepath.Base(file))
+			assert.True(t, strings.HasSuffix(string(body), "}\n"), "%s does not end in one newline", filepath.Base(file))
+		}
 	}
 }

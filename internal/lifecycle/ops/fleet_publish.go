@@ -146,7 +146,7 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	}
 
 	row := d.fleetRow(ctx, inst, opts.DryRun)
-	body, err := json.MarshalIndent(row, "", "  ")
+	body, err := json.Marshal(row) // compact: signed as written (#726)
 	if err != nil {
 		return Result{}, domain.Internal(err, "cannot serialise the fleet row")
 	}
