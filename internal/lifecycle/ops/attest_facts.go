@@ -244,20 +244,30 @@ func (d *Deps) catchUpFactsStatements(ctx context.Context, f *factsStatements) e
 	}
 	at := map[string]int{}
 	caught := false
-	for i, rec := range slices.Backward(recs) { // oldest first
+	for i, rec := range recs { // newest first, so the oldest is at 1
 		name := rec.ID + ".json"
-		at[name] = i + 1
+		at[name] = len(recs) - i
 		if !rec.FinishedFactsRun() || listed[name] {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(d.Paths.AttestationsDir(), name)); err == nil {
 			f.Statements = append(f.Statements, name)
-			caught = true
+			listed[name], caught = true, true
 		}
 	}
-	if caught {
-		// Those the journal no longer holds, archived, are older still.
-		slices.SortStableFunc(f.Statements, func(a, b string) int { return cmp.Compare(at[a], at[b]) })
+	if !caught {
+		return nil
+	}
+	// Those the journal no longer holds, archived, are older still, at 0.
+	slices.SortStableFunc(f.Statements, func(a, b string) int { return cmp.Compare(at[a], at[b]) })
+	// The newest that succeeded may be one caught up, never an older one.
+	for _, rec := range recs {
+		if name := rec.ID + ".json"; rec.FinishedFactsRun() && rec.Status == domain.StatusSucceeded && listed[name] {
+			if at[name] > at[f.Succeeded] {
+				f.Succeeded = name
+			}
+			break
+		}
 	}
 	return nil
 }

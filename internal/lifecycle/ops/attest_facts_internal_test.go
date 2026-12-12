@@ -13,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/target"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -148,4 +149,32 @@ func TestAPassThatWentThroughForgetsEveryName(t *testing.T) {
 		assert.NotContains(t, key, owed[0], "a statement filed again was deleted from the target")
 	}
 	assert.NotEmpty(t, fake.Deletes())
+}
+
+// A record caught up from the journal keeps the journal's order, oldest first,
+// and the newest facts run that succeeded, a caught-up one included.
+func TestACaughtUpRecordKeepsTheJournalsOrderAndNewestSuccess(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths)}
+	require.NoError(t, os.MkdirAll(paths.AttestationsDir(), 0o755))
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for i, run := range []struct {
+		id     string
+		status domain.OperationStatus
+	}{{"op_a", domain.StatusSucceeded}, {"op_b", domain.StatusSucceeded}, {"op_c", domain.StatusFailed}, {"op_d", domain.StatusFailed}} {
+		require.NoError(t, d.State.AppendOperation(ctx, domain.OperationRecord{
+			SchemaVersion: 1, ID: run.id, Type: domain.OpTypeTask, Status: run.status,
+			StartedAt: domain.NewTime(start.Add(time.Duration(i) * time.Minute)),
+			Flags:     map[string]string{"facts": "true"},
+		}))
+		require.NoError(t, os.WriteFile(filepath.Join(paths.AttestationsDir(), run.id+".json"), []byte("{}"), 0o640))
+	}
+	// op_b's run could not write the record, so it names op_a's success.
+	f := factsStatements{Statements: []string{"op_archived.json", "op_a.json", "op_c.json"}, Succeeded: "op_a.json"}
+
+	require.NoError(t, d.catchUpFactsStatements(ctx, &f))
+	assert.Equal(t, []string{"op_archived.json", "op_a.json", "op_b.json", "op_c.json", "op_d.json"}, f.Statements)
+	assert.Equal(t, "op_b.json", f.Succeeded)
+	assert.Equal(t, []string{"op_archived.json", "op_a.json"}, f.past(2))
 }

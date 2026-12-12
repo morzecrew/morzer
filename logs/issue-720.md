@@ -284,3 +284,27 @@ evidence: internal/lifecycle/ops/attest_facts.go:111-140 — owed and written be
 action: decided
 proposal: ASSUMED — "The facts runs' record, with what each target is owed, is written before any statement is removed, and a run that cannot write it removes nothing. Each facts run adds to it the finished facts runs the journal holds and it lacks, whose statements are on this machine."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T16:31:27Z
+attempt: 3
+claim: the walk at 15:26:26 still trusted a length damaged longer that stayed within the segment: it ran over the next header, so the entry after it went unread and, the last, was overwritten by the next append. Review found it (#742). A whole entry now ends at a header or the end; one whose frame holds the start of a header is damage, and the walk goes on from that header. And a reader told a size its segment no longer has, an append having cut a torn tail meanwhile, looped on the short read: a read short of what was asked now ends the walk
+evidence: internal/infra/coldlog/coldlog.go:217-298 — wholeEntries, runsOver and nextHeader; internal/infra/coldlog/coldlog_test.go:137 and internal/infra/coldlog/coldlog_test.go:162 — each fails against the walk before it
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it, which ends at the next entry or the end. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T16:31:27Z
+attempt: 3
+claim: the catch-up at 15:26:43 sorted what it recovered newest first, numbering the journal's operations from the wrong end, so the bound then chose the newest statements to remove; and it left the newest success where the record had it, older than a success it recovered. Review found both (#742). The journal's oldest operation is now first and the archived ones before it, and the newest success the journal holds among the record's statements replaces an older one, never a newer
+evidence: internal/lifecycle/ops/attest_facts.go:236 — catchUpFactsStatements; internal/lifecycle/ops/attest_facts_internal_test.go:156 — TestACaughtUpRecordKeepsTheJournalsOrderAndNewestSuccess, which fails against the first catch-up on order, success and what the bound removes
+action: decided
+proposal: ASSUMED — "The facts runs' record, with what each target is owed, is written before any statement is removed, and a run that cannot write it removes nothing. Each facts run adds to it, in the journal's order, the finished facts runs the journal holds and it lacks whose statements are on this machine, and takes the newest that succeeded among them if it is newer."
+```

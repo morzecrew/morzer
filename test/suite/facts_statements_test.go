@@ -155,14 +155,14 @@ func TestAFactsRunTheRecordMissedIsCaughtUp(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(f.h.Paths.FactsStatementsFile(), stale, 0o640))
 
-	for range 4 {
+	for run := range 4 {
 		_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
 		require.NoError(t, err)
-	}
-	facts, _ := statementsByKind(t, f)
-	here := filedNames(t, f.h)
-	for i, name := range facts {
-		assert.Equal(t, i < 2, slices.Contains(here, name), "%s here", name)
+		facts, _ := statementsByKind(t, f)
+		here := filedNames(t, f.h)
+		for i, name := range facts {
+			assert.Equal(t, i < 2, slices.Contains(here, name), "run %d: %s here", run, name)
+		}
 	}
 }
 
