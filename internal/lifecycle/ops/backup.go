@@ -1105,8 +1105,8 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
 		stepCheckRestoreCompatibility(d, inst, rel, ref),
-		stepCheckStagingSpace(d, inst, ref, opts),
-		stepStopServices(d, inst, rel, ref, opts),
+		stepCheckStagingSpace(d, inst, rel, ref, opts),
+		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
 	}
@@ -1206,14 +1206,25 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 //
 // Restartable, as verifying the backup is: done once, a resume past the data
 // need not ask again.
-func stepCheckStagingSpace(d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+//
+// A restore that writes volumes first fetches a helper `docker image prune -a`
+// removed, as a backup does (#712): while the product still serves, before
+// the room it takes is counted, and only once, since a resume does not run a
+// finished Restartable step again. A pull that fails leaves the volume restore
+// to refuse as before.
+func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:          "check-space",
 		Description: "check there is room to stage the backup",
 		Restartable: true,
 		OnFailure:   engine.Abort,
-		Timeout:     time.Minute,
+		Timeout:     helperPullTimeout + time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			if d.restoresAVolume(ctx, ref, opts) {
+				if cfg, err := d.runtimeConfig(rel, inst, nil); err == nil {
+					d.pullVolumeHelper(ctx, st, cfg)
+				}
+			}
 			return checkStagingSpace(ctx, d, inst, ref, opts)
 		},
 	}
@@ -1244,11 +1255,7 @@ func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, r
 
 // stepStopServices takes the product down so nothing writes during the
 // restore.
-//
-// A restore that writes volumes fetches a helper `docker image prune -a`
-// removed first, while the product still serves, as a backup does (#712). A
-// pull that fails leaves the volume restore to refuse as before.
-func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release) engine.Step {
 	return engine.Step{
 		ID:          "stop-services",
 		Description: "stop services",
@@ -1261,9 +1268,6 @@ func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release, ref
 				return err
 			}
 			st.Set(engine.KeyRuntimeConfig, cfg)
-			if d.restoresAVolume(ctx, ref, opts) {
-				d.pullVolumeHelper(ctx, st, cfg)
-			}
 
 			// Volumes are emphatically not removed: the restore
 			// hook writes into them, and destroying them here would

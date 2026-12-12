@@ -135,6 +135,17 @@ func helperRefusal(rt *fakes.Runtime) error {
 type volumeBackup struct {
 	*fakes.Backup
 	rt *fakes.Runtime
+
+	// helperAtSpaceCheck records whether the helper was here when the
+	// restore asked whether its staging fits.
+	helperAtSpaceCheck *bool
+}
+
+func (b volumeBackup) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	if b.helperAtSpaceCheck != nil {
+		*b.helperAtSpaceCheck = !b.rt.HelperMissing
+	}
+	return b.Backup.CheckStagingSpace(ctx, ref, opts)
 }
 
 func (b volumeBackup) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
@@ -172,16 +183,21 @@ func restoreWithoutTheHelper(t *testing.T, h *harness, engine ports.BackupEngine
 
 // A restore of a backup holding volumes, on a machine whose helper was
 // pruned, refused until something ran apply, as a backup did (#712). It pulls
-// the helper first.
+// the helper first: before the space check, so the image's room is counted,
+// and in a step a resume does not run again once it finished, so a resume
+// after the product stopped pulls nothing.
 func TestARestorePullsAMissingVolumeHelper(t *testing.T) {
 	h := newHarness(t)
-	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime})
+	var helperAtSpaceCheck bool
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime,
+		helperAtSpaceCheck: &helperAtSpaceCheck})
 
 	_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
 	})
 	require.NoError(t, err, "the restore refused for want of a helper it could have pulled")
 	assert.False(t, h.Runtime.HelperMissing)
+	assert.True(t, helperAtSpaceCheck, "the helper was pulled after the restore counted its space")
 }
 
 // A pull that fails leaves the volume restore to refuse as before, naming the
