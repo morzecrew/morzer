@@ -164,8 +164,9 @@ import (
 // manager would drop the key on its next write and take a retired one for a
 // malformed minisign key, so it refuses the state instead. 31 also carries
 // the `repair` retirement reason, which a manager before it would refuse as
-// unknown, and `policy.retain_operations` (#719), which an older manager's
-// `config set` would drop; one release's fields share its bump.
+// unknown, and `update.prune_releases` (#718) and `policy.retain_operations`
+// (#719), which an older manager's `config set` would drop; one release's
+// fields share its bump.
 const InstallationSchemaVersion = 31
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
@@ -616,6 +617,13 @@ type UpdateConfig struct {
 	// because it asks GitHub, a party other than the vendor Check consents
 	// to. Absent means false, and an older manager reads past it.
 	ManagerCheck bool `yaml:"manager_check,omitempty" json:"manager_check,omitempty"`
+
+	// PruneReleases ends every update that succeeds with the release prune
+	// a sandbox runs, honouring retention.releases, and is the
+	// `update.prune_releases` setting (#718). Off by default: on a
+	// production machine retention is the operator's decision, and this is
+	// how one who made it has it applied unattended.
+	PruneReleases bool `yaml:"prune_releases,omitempty" json:"prune_releases,omitempty"`
 
 	// Channel is a mutable reference this deployment follows.
 	//

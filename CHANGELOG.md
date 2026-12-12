@@ -49,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a row is stale only once older than its heartbeat too. Machines still
   write schema 9; a later release writes 10.
 
+- `update.prune_releases`, off by default, ends every update that succeeds on
+  a production machine by pruning releases past `retention.releases` and their
+  images, as a dev-mode machine does. `doctor`'s `storage.releases-retained`
+  says how many releases are past the count (#718).
+
 - The operation journal stays bounded: it keeps each operation's last record
   and the newest finished facts runs `retention.operations` allows, `1000`
   unless set. Every other operation is kept, and so is any unfinished or
@@ -163,6 +168,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `doctor`'s `network.registry` no longer says updates will fail until the
   registry answers: an update needs it only for an image it has to pull, and
   one that cannot pull stops, leaving the running release as it is (#711).
+
+- An update that fetches a bundle removes what an update killed mid-fetch left
+  in `manager/staging/fetch-*`, once nothing in it has changed for a day,
+  often the bundle's size.
+  `doctor`'s `storage.fetch-staging` names any left, with its size (#725).
+
+- A restore that writes volumes back refuses before it stops the product when
+  the volume helper image is still missing after its pull, naming the command
+  that pulls it, and `--resume` asks again before it writes any. It used to
+  stop the product, fail at its volumes and need manual intervention (#732).
+
+- The settings reference no longer says an update prunes releases on every
+  machine: only on a dev-mode machine, or with `update.prune_releases` (#718).
 
 ## [0.25.0] - 2026-12-11
 

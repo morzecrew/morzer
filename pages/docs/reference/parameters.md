@@ -334,6 +334,7 @@ morzer config unset update.channel           # back to absent, which is always t
 | `manager.check` | Ask GitHub unprompted whether a newer manager is published, for `doctor`. Absent means off. See [upgrading the manager](../operating/upgrading-the-manager.md). |
 | `update.channel` | A mutable reference to follow. See [following a channel](../operating/updating.md#following-a-channel). |
 | `update.auto_apply` | Install what the channel offers, when the release declares a failure cannot end needing a database restore. |
+| `update.prune_releases` | End every update that succeeds by pruning releases past `retention.releases`, and their images, as a dev-mode machine does. The current, previous and staged releases are never pruned, and a prune that fails does not fail the update. Absent means off. |
 | `update.schedule` | When the update timer follows the channel — and installs, if `update.auto_apply` allows — as a systemd `OnCalendar` expression. This is the maintenance window. Absent takes daily at 03:30. See [unattended updates](../operating/unattended-updates.md#the-maintenance-window-is-an-oncalendar-expression). |
 | `update.randomized_delay` | How long each update tick may wait at random, as a duration in whole seconds such as `30m`; `0` for none. Absent takes 30 minutes, or none on a [dev-mode](../operating/unattended-updates.md#dev-mode-a-machine-that-is-a-sandbox-from-birth) machine. `morzer status` shows it with the schedule. |
 | `backup.schedule` | When scheduled backups run, as a systemd `OnCalendar` expression. Absent takes the nightly default. |
@@ -409,9 +410,12 @@ Refused, naming these forms: a repetition such as `*:0/5`, a range or list of
 times, seconds other than `00`, a year, a time zone, and a weekday beside a day
 of the month, which launchd would run on either.
 
-A retention count takes effect where retention already runs: releases after an
-update and at `morzer release prune`, backups after a backup. Setting one prunes
-nothing by itself.
+A retention count takes effect where retention already runs: backups after a
+backup, and releases at `morzer release prune`. An update prunes releases only
+on a [dev-mode](../operating/unattended-updates.md#dev-mode-a-machine-that-is-a-sandbox-from-birth)
+machine or with `update.prune_releases`; on any other machine old releases stay
+until `release prune` runs, and `doctor` says how many are past the count.
+Setting one prunes nothing by itself.
 
 `release.require_signature` applies from the next `release fetch` or `update`.
 The installed release keeps running and nothing already in the store is checked

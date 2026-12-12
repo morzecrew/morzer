@@ -84,6 +84,19 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Update.ManagerCheck = false },
 	},
+	"update.prune_releases": {
+		Description: "end every update that succeeds by pruning releases past retention.releases, as a sandbox does",
+		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Update.PruneReleases) },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			v, err := strconv.ParseBool(strings.TrimSpace(raw))
+			if err != nil {
+				return domain.Usage("%q is not a boolean (true or false)", raw)
+			}
+			i.Update.PruneReleases = v
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Update.PruneReleases = false },
+	},
 	"update.auto_apply": {
 		Description: "install what the channel offers, when the release declares it is recoverable",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Update.AutoApply) },

@@ -77,7 +77,7 @@ func (r *Runtime) IngestImages(ctx context.Context, layoutDir string, refs []str
 	// pulled for an ingest (RFC 0060 decision 4).
 	var helper string
 	if r.relayFor != "" {
-		if helper, err = r.requireHelper(ctx, relayNeedsHelper); err != nil {
+		if helper, err = r.RequireHelper(ctx, relayNeedsHelper); err != nil {
 			return err
 		}
 	}

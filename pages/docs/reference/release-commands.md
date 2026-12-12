@@ -1170,6 +1170,11 @@ Removes old releases beyond the retention policy. The running release and the
 one before it are never pruned, and neither is a release staged and not yet
 installed.
 
+On a production machine nothing else removes them, unless
+`update.prune_releases` is set: then every update that succeeds ends with this
+prune, as on a dev-mode machine. `doctor` says how many releases are past the
+count.
+
 | Flag | Meaning |
 | --- | --- |
 | `--keep` | Number of non-active releases to retain. `0` uses the manifest's policy. |
