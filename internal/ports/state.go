@@ -84,6 +84,13 @@ type Filter struct {
 	// operation began (#600), and for what reports the last operation:
 	// status, the metrics export and the fleet row (#604).
 	LastRun bool
+
+	// Archived reads the operations a trim moved to the journal's archive
+	// as well (#720), placed before every operation the journal holds. A
+	// listing gives each without its steps, which only one operation's
+	// view shows; with ID, that operation is given whole. Only when asked:
+	// the archive grows with every facts run.
+	Archived bool
 }
 
 // Locker provides the deployment lock. Two concurrent mutating operations on

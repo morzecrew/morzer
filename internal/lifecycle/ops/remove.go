@@ -17,6 +17,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -866,9 +867,10 @@ func (d *Deps) configurationKept(purge bool) func(string) bool {
 // managerKept is what forget-installation leaves in the manager's directory.
 //
 // The lock, which this operation holds. The journal, which the engine is
-// writing and finishRemoval renames, and the journals of earlier removals.
-// Under --purge all the journals go, and the engine's next append starts the
-// live one again holding only this removal's record.
+// writing and finishRemoval renames, its archive (#720), and the journals and
+// archives of earlier removals. Under --purge all the journals go, and the
+// engine's next append starts the live one again holding only this removal's
+// record.
 func (d *Deps) managerKept(purge bool) func(string) bool {
 	locks := filepath.Base(d.Paths.LockDir())
 	journal := filepath.Base(d.Paths.JournalFile())
@@ -881,7 +883,7 @@ func (d *Deps) managerKept(purge bool) func(string) bool {
 			return false
 		}
 		earlier, _ := filepath.Match(removed, name)
-		return name == journal || earlier
+		return name == journal || earlier || coldlog.IsSegment(name)
 	}
 }
 
@@ -921,6 +923,12 @@ func (d *Deps) finishRemoval(opID string) string {
 			d.Paths.JournalFile(), err)
 		return ""
 	}
+	// Its archive beside it, so an installation made here later does not
+	// read the removed one's operations as its own.
+	if _, err := coldlog.Move(d.Paths.JournalArchive(), d.Paths.RemovedJournalArchive(opID)); err != nil {
+		d.warnf("the journal's archive beside %s was not all renamed, so a later `init` will read what is left: %s",
+			archived, err)
+	}
 	return archived
 }
 
@@ -938,7 +946,14 @@ func (d *Deps) keptAfterRemoval(purge, dryRun bool, journal string) []string {
 			d.Paths.DataDir(), d.Paths.BackupsDir(), d.Paths.SecretsFile(), d.Paths.AgeDir())
 	}
 	if journal != "" {
-		candidates = append(candidates, journal)
+		// The journal's archive went beside it, under its name (#720).
+		segments, _ := coldlog.Segments(strings.TrimSuffix(journal, ".jsonl"))
+		candidates = append(append(candidates, journal), segments...)
+	}
+	if !dryRun {
+		// What a rename the removal warned about left under the live name.
+		live, _ := coldlog.Segments(d.Paths.JournalArchive())
+		candidates = append(candidates, live...)
 	}
 	kept := []string{}
 	for _, path := range candidates {

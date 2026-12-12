@@ -77,7 +77,7 @@ func TestATrimDropsOnlyTheOldestFinishedFactsRuns(t *testing.T) {
 			var factsBefore, factsAfter int
 			droppedSeen := false
 			for _, rec := range beforeLast { // newest last run first
-				if !finishedFactsRun(rec) {
+				if !rec.FinishedFactsRun() {
 					require.True(t, kept[rec.ID], "%s is not a finished facts run", rec.ID)
 					continue
 				}

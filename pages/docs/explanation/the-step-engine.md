@@ -118,6 +118,18 @@ those that need attention included, and what is kept reads as it did. The
 rewrite is read back before it replaces the file, and an `exec` appending
 meanwhile waits for it.
 
+The facts runs it drops are archived, not lost. Before it replaces the file,
+the rewrite appends their last records to
+`/var/lib/<product>/manager/operations-<YYYY-MM>.jsonl.zst`, one file for each
+month an operation ID was minted in, and syncs it; a rewrite that cannot leaves
+the journal as it was. Each file is JSON Lines compressed with zstd, which
+`zstd -dc` reads. A rewrite stopped between the two leaves a record in both,
+and it is read once. `history --limit 0` reads the archive and lists those
+operations without their steps, and `history <id>` reads the one file the ID's
+month names and shows the operation whole. Nothing else reads it: completion
+and the [support bundle](../reference/support-bundle.md) take the journal
+alone.
+
 ## Reuse rather than duplication
 
 `update` is four steps of its own followed by `apply`'s eleven:

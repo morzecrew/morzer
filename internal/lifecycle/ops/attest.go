@@ -56,7 +56,9 @@ func emitAttestation(ctx context.Context, d *Deps, rec domain.OperationRecord, i
 		pushStatement(ctx, d, in.Installation, path)
 	}) {
 		// After the push, so the statement just filed counts as having
-		// left the machine when it did (RFC 0049 decision 5).
+		// left the machine when it did (RFC 0049 decision 5). The facts
+		// runs' bound first, so the prune counts what it leaves (#721).
+		boundFactsStatements(ctx, d, in.Installation, rec)
 		pruneStatements(ctx, d, in.Installation)
 	}
 }

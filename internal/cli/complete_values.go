@@ -11,6 +11,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // valueLister names the values one kind of argument takes in an installation.
@@ -208,14 +209,15 @@ func (a *App) completeConfigAssignments(cmd *cobra.Command, args []string, toCom
 }
 
 // operations offers the journal's operations, newest first, each described by
-// what it was and how it ended.
+// what it was and how it ended. Not its archive's: a key press is no reason to
+// read a year of facts runs (#720).
 func operations(ctx context.Context, d *ops.Deps) ([]cobra.Completion, error) {
-	history, err := ops.ListHistory(ctx, d, 0)
+	recs, err := d.State.Operations(ctx, ports.Filter{})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]cobra.Completion, 0, len(history.Operations))
-	for _, rec := range history.Operations {
+	out := make([]cobra.Completion, 0, len(recs))
+	for _, rec := range recs {
 		out = append(out, cobra.CompletionWithDesc(rec.ID, string(rec.Type)+" "+string(rec.Status)))
 	}
 	return out, nil

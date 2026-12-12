@@ -328,59 +328,16 @@ func filedAgain(dir string, stamps map[string]os.FileInfo, keys []string) bool {
 // DeleteObjects takes 1,000 keys, and a request holds one key of each.
 const maxDeleteBatch = 1000
 
-// pruneTarget removes from one target the statements past its window, oldest
-// first and each statement's companions before it, and only keys its listing
-// held (RFC 0082 decisions 2, 10 and 11). The store removes the keys of one
-// request in no order, so a request holds one key of each statement in a
-// batch, in that statement's removal order (#701). Each request is sent under
-// the attestations lock, after dropping every statement filed again since its
-// keys were chosen, whose keys the resume that filed it pushes after (#710).
-// The first request that fails ends this target's prune for the run with one
-// warning, and false, and the next operation starts again from the oldest
-// (decision 12). A target whose listing failed has nothing to prune.
-//
-// shortcut: a store with no batch delete holds the lock for up to 1,000 single
-// deletes a request; send it smaller requests if a slow SFTP or GCS target
-// makes other operations give up waiting for the lock.
+// pruneTarget removes from one target the statements past its window,
+// oldest first and each statement's companions before it, and only keys its
+// listing held (RFC 0082 decisions 2, 10 and 11). The first request that
+// fails ends this target's prune for the run with one warning, and false, and
+// the next operation starts again from the oldest (decision 12). A target
+// whose listing failed has nothing to prune.
 func pruneTarget(
 	ctx context.Context, d *Deps, t AttestTargetStatus, prefix string, bound int, stamps map[string]os.FileInfo,
 ) bool {
-	dir := d.Paths.AttestationsDir()
-	removed := 0
-	var failed error
-	var key string
-prune:
-	for batch := range slices.Chunk(t.prune, maxDeleteBatch) {
-		batch = slices.Clone(batch)
-		longest := 0
-		for _, statement := range batch {
-			longest = max(longest, len(statement))
-		}
-		for i := range longest {
-			release, err := d.lockAttestations(ctx, "")
-			if err != nil {
-				failed = err
-				break prune
-			}
-			batch = slices.DeleteFunc(batch, func(keys []string) bool { return filedAgain(dir, stamps, keys) })
-			var keys []string
-			for _, statement := range batch {
-				if i < len(statement) {
-					keys = append(keys, statement[i])
-				}
-			}
-			n := 0
-			if len(keys) > 0 {
-				n, err = d.Objects.DeleteObjects(ctx, t.ref, keys)
-			}
-			release()
-			if err != nil {
-				failed, key = err, keys[min(n, len(keys)-1)]
-				break prune
-			}
-		}
-		removed += len(batch)
-	}
+	removed, key, failed := removeFromTarget(ctx, d, t.ref, t.prune, stamps)
 	if removed > 0 && d.Bus != nil {
 		d.Bus.Publish(events.Message(events.LevelInfo,
 			"removed the %d oldest attestation(s) from %s: retention.attestations_remote keeps %d",
@@ -394,7 +351,7 @@ prune:
 	// only when the store failed, not the local lock.
 	next := "the next operation starts again from the oldest"
 	if key != "" && errors.Is(failed, fs.ErrPermission) {
-		next = deleteHint(t.ref, prefix, key)
+		next = deleteHint(t.ref, prefix, key, "unset retention.attestations_remote")
 	}
 	// The store's words are bounded: one may quote the key it refused,
 	// and the oldest key may be one somebody planted.
@@ -403,18 +360,65 @@ prune:
 	return false
 }
 
+// removeFromTarget deletes statements from a target, each given by its keys in
+// removal order, and returns how many it removed whole, and, if one failed,
+// the key it was on, when the store failed, and the failure. The store removes the keys of
+// one request in no order, so a request holds one key of each statement in a
+// batch, in that statement's removal order (#701). Each request is sent under
+// the attestations lock, after dropping every statement filed again since its
+// keys were chosen, whose keys the resume that filed it pushes after (#710).
+//
+// shortcut: a store with no batch delete holds the lock for up to 1,000 single
+// deletes a request; send it smaller requests if a slow SFTP or GCS target
+// makes other operations give up waiting for the lock.
+func removeFromTarget(
+	ctx context.Context, d *Deps, ref ports.TargetRef, statements [][]string, stamps map[string]os.FileInfo,
+) (removed int, key string, failed error) {
+	dir := d.Paths.AttestationsDir()
+	for batch := range slices.Chunk(statements, maxDeleteBatch) {
+		batch = slices.Clone(batch)
+		longest := 0
+		for _, statement := range batch {
+			longest = max(longest, len(statement))
+		}
+		for i := range longest {
+			release, err := d.lockAttestations(ctx, "")
+			if err != nil {
+				return removed, "", err
+			}
+			batch = slices.DeleteFunc(batch, func(keys []string) bool { return filedAgain(dir, stamps, keys) })
+			var keys []string
+			for _, statement := range batch {
+				if i < len(statement) {
+					keys = append(keys, statement[i])
+				}
+			}
+			n := 0
+			if len(keys) > 0 {
+				n, err = d.Objects.DeleteObjects(ctx, ref, keys)
+			}
+			release()
+			if err != nil {
+				return removed, keys[min(n, len(keys)-1)], err
+			}
+		}
+		removed += len(batch)
+	}
+	return removed, "", nil
+}
+
 // deleteHint says what lets a target's credential remove key, by the layout it
-// is in, or how to stop asking (RFC 0082 decision 12, as built). On a target
-// not marked prefix-only an installation's flat statements are its oldest and
-// go first, so delete on the prefix alone does not cure a refusal there.
-func deleteHint(target ports.TargetRef, prefix, key string) string {
+// is in, or how to stop asking: stop, a setting to unset (RFC 0082 decision
+// 12, as built). On a target not marked prefix-only an installation's flat
+// statements are its oldest and go first, so delete on the prefix alone does
+// not cure a refusal there.
+func deleteHint(target ports.TargetRef, prefix, key, stop string) string {
 	if strings.HasPrefix(key, prefix+"/") {
-		return "let its credential delete under " + policyLine(target, prefix) +
-			", or unset retention.attestations_remote"
+		return "let its credential delete under " + policyLine(target, prefix) + ", or " + stop
 	}
 	return "let its credential delete directly below " + policyLine(target, domain.AttestationsPrefix) +
 		"/, or, once its old-layout backups have aged out, remove the target and add it again with " +
-		"--prefix-only; or unset retention.attestations_remote"
+		"--prefix-only; or " + stop
 }
 
 // filedStatement is a statement on disk, read if it could be. Of what it

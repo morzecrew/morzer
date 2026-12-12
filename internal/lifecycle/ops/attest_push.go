@@ -696,9 +696,10 @@ func removalOrder(name string, keys []string) []string {
 
 // journalOperations is every operation the journal holds, by id, read whole: a
 // Limit would make the oldest statements on a target look like somebody else's
-// (RFC 0082 decisions 3 and 25).
+// (RFC 0082 decisions 3 and 25). Its archive too, where a trim moved the
+// facts runs it dropped (#720).
 func (d *Deps) journalOperations(ctx context.Context) (map[string]domain.AttestedOperation, error) {
-	recs, err := d.State.Operations(ctx, ports.Filter{})
+	recs, err := d.State.Operations(ctx, ports.Filter{Archived: true})
 	if err != nil {
 		return nil, err
 	}
