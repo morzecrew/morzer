@@ -237,10 +237,18 @@ type built struct {
 }
 
 // buildCommit makes one parentless commit of files and the pack that carries
-// every object it names. Author and committer are morzer, with the
-// installation the ref belongs to in place of an address, and nothing else
-// rides in the commit (decision 15).
-func buildCommit(files map[string][]byte, installation string, when time.Time) (built, error) {
+// every object it names but the blobs of held, the files of the tip the push
+// leases. Author and committer are morzer, with the installation the ref
+// belongs to in place of an address, and nothing else rides in the commit
+// (decision 15).
+func buildCommit(files, held map[string][]byte, installation string, when time.Time) (built, error) {
+	// The repository holds these, reachable from the ref the push leases,
+	// so the pack leaves them out: a publish whose facts did not change
+	// sends the row alone (#726). A push the lease refuses lands nothing.
+	have := make(map[plumbing.Hash]bool, len(held))
+	for _, data := range held {
+		have[plumbing.ComputeHash(plumbing.BlobObject, data)] = true
+	}
 	store := memory.NewStorage()
 	var hashes []plumbing.Hash
 	put := func(write func(plumbing.EncodedObject) error) (plumbing.Hash, error) {
@@ -252,7 +260,7 @@ func buildCommit(files map[string][]byte, installation string, when time.Time) (
 		// Once each: two files with the same bytes are one blob, sent
 		// once. git itself accepts a pack listing it twice; a pack that
 		// does not is the one every host accepts.
-		if err == nil && !slices.Contains(hashes, h) {
+		if err == nil && !have[h] && !slices.Contains(hashes, h) {
 			hashes = append(hashes, h)
 		}
 		return h, err

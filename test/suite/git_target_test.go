@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -56,6 +57,7 @@ type gitRequest struct {
 	method, path string
 	lsRefs       bool // a protocol v2 ls-refs command
 	wants        bool // a fetch naming objects
+	size         int  // the bytes it sent
 }
 
 func newGitServer(t *testing.T) *gitServer {
@@ -81,6 +83,7 @@ func newGitServer(t *testing.T) *gitServer {
 			method: r.Method, path: r.URL.Path,
 			lsRefs: bytes.Contains(body, []byte("command=ls-refs")),
 			wants:  bytes.Contains(body, []byte("want ")),
+			size:   len(body),
 		})
 		v0, fail, token := g.v0Only, g.failAll, g.token
 		fail = fail || (g.v2Only && r.Header.Get("Git-Protocol") == "")
@@ -670,6 +673,95 @@ func TestAGitWriteHoldsWhatAReaderCanFetch(t *testing.T) {
 	require.Error(t, err, "a ref no reader could fetch was written")
 	assert.ErrorIs(t, err, ports.ErrObjectTooLarge)
 	assert.Equal(t, before, gitRun(t, g.dir, "rev-parse", gitStateRef))
+}
+
+// pushed is the bytes the requests sent to git-receive-pack: the commands and
+// the pack.
+func pushed(requests []gitRequest) int {
+	n := 0
+	for _, r := range requests {
+		if r.method == http.MethodPost && strings.HasSuffix(r.path, "/git-receive-pack") {
+			n += r.size
+		}
+	}
+	return n
+}
+
+// A write leaves out of its pack every blob the tip it leases holds (#726): a
+// publish whose facts did not change pushes the row, not the facts again, and
+// a reader still finds every file.
+func TestAGitWriteSendsOnlyWhatItsTipLacks(t *testing.T) {
+	g := newGitServer(t)
+	ctx := context.Background()
+	const factsKey = "fleet/demo/inst_01GITTARGET/facts.age"
+	facts := make([]byte, 64<<10)
+	_, err := rand.Read(facts)
+	require.NoError(t, err)
+	publish := func(row string) {
+		t.Helper()
+		// A new command each time, which reads the ref before it writes.
+		require.NoError(t, g.adapter().PutObjects(ctx, g.ref(), []ports.ObjectChange{
+			{Key: factsKey, Data: facts},
+			{Key: gitFleetKey, Data: []byte(row)},
+		}))
+	}
+	publish(`{"published_at":"2026-12-12T10:00:00Z"}`)
+	first := pushed(g.reset())
+	require.Greater(t, first, len(facts), "the first publish did not send the facts")
+
+	publish(`{"published_at":"2026-12-12T11:00:00Z"}`)
+	assert.Less(t, pushed(g.reset()), len(facts)/16, "a publish sent the facts its tip already holds")
+	assert.Equal(t, "1", gitRun(t, g.dir, "rev-list", "--count", gitFleetRef), "the ref keeps history")
+	gitRun(t, g.dir, "fsck", "--strict", "--no-dangling")
+
+	fresh := g.adapter()
+	got, err := fresh.GetObject(ctx, g.ref(), factsKey)
+	require.NoError(t, err)
+	assert.Equal(t, facts, got)
+	row, err := fresh.GetObject(ctx, g.ref(), gitFleetKey)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"published_at":"2026-12-12T11:00:00Z"}`, string(row))
+}
+
+// A write that deletes the last file under a ref deletes the ref, leased on
+// the tip it read like any write, so a forgotten installation leaves nothing
+// a listing reads (#726).
+func TestAGitWriteThatLeavesNoFileDeletesTheRef(t *testing.T) {
+	g := newGitServer(t)
+	ctx := context.Background()
+	const factsKey = "fleet/demo/inst_01GITTARGET/facts.age"
+	require.NoError(t, g.adapter().PutObjects(ctx, g.ref(), []ports.ObjectChange{
+		{Key: factsKey, Data: []byte("sealed")},
+		{Key: gitFleetKey, Data: []byte(`{"schema":6}`)},
+	}))
+
+	a := g.adapter()
+	_, err := a.DeleteObjects(ctx, g.ref(), []string{gitFleetKey})
+	require.NoError(t, err)
+	assert.Equal(t, factsKey, gitRun(t, g.dir, "ls-tree", "-r", "--name-only", gitFleetRef))
+
+	// Another writer moves the ref: the deletion leases the tip a read,
+	// and is refused.
+	b := g.adapter()
+	_, err = b.ObjectKeys(ctx, g.ref(), "fleet/demo/inst_01GITTARGET")
+	require.NoError(t, err)
+	require.NoError(t, a.PutObject(ctx, g.ref(), gitFleetKey+".minisig", []byte("signature")))
+	_, err = b.DeleteObjects(ctx, g.ref(), []string{factsKey})
+	require.Error(t, err, "a deletion over a ref that moved since it was read was accepted")
+	assert.Contains(t, err.Error(), "moved")
+
+	_, err = a.DeleteObjects(ctx, g.ref(), []string{factsKey, gitFleetKey + ".minisig"})
+	require.NoError(t, err)
+	assert.Empty(t, gitRun(t, g.dir, "for-each-ref", "refs/heads/fleet"), "the emptied ref is still there")
+	keys, err := g.adapter().ObjectKeys(ctx, g.ref(), "fleet")
+	require.NoError(t, err)
+	assert.Empty(t, keys)
+
+	// Deleting again is no error, and a write makes the ref again.
+	_, err = a.DeleteObjects(ctx, g.ref(), []string{factsKey})
+	require.NoError(t, err)
+	require.NoError(t, a.PutObject(ctx, g.ref(), gitFleetKey, []byte(`{"schema":7}`)))
+	assert.Equal(t, gitFleetKey, gitRun(t, g.dir, "ls-tree", "-r", "--name-only", gitFleetRef))
 }
 
 // A redirect off the repository's HTTPS host is refused, so the login it

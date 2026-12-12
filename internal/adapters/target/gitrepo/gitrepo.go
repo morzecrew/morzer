@@ -295,8 +295,9 @@ func (t *Target) DeleteObjects(ctx context.Context, ref ports.TargetRef, keys []
 
 // PutObjects applies every change to the ref's files as this command read
 // them, and replaces the ref with one parentless commit of the result, pushed
-// with a lease on the tip that read saw (decisions 3, 4, 13, 21). Every key
-// must be under one ref. A ref that cannot be read fails the write: this
+// with a lease on the tip that read saw (decisions 3, 4, 13, 21); a result
+// with no files deletes the ref, on the same lease. The pack leaves out the
+// blobs that tip holds. Every key must be under one ref. A ref that cannot be read fails the write: this
 // credential reads, so a failed read is never taken for a first publish.
 func (t *Target) PutObjects(ctx context.Context, ref ports.TargetRef, changes []ports.ObjectChange) error {
 	if len(changes) == 0 {
@@ -347,7 +348,7 @@ func (t *Target) PutObjects(ctx context.Context, ref ports.TargetRef, changes []
 		return domain.ValidationError(ports.ErrObjectTooLarge, "%s on %s %s", name, ref, err)
 	}
 	installation := strings.Split(strings.TrimPrefix(name.String(), "refs/heads/"), "/")[2]
-	tip, err := t.push(ctx, ref, name, s.tip, files, installation)
+	tip, err := t.push(ctx, ref, name, s.tip, files, s.files, installation)
 	if err != nil {
 		// What the ref holds now is not known; the next read asks again.
 		t.forget(ref, name)
