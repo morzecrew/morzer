@@ -198,11 +198,15 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 
 		// Resolved before the first step, because their credentials are
 		// read from the secret state remove-configuration deletes (§5.4).
-		var targets []ports.TargetRef
+		var targets, fleet []ports.TargetRef
 		if exists && !opts.DryRun {
 			var err error
 			if targets, err = d.attestationTargets(ctx, inst); err != nil {
 				d.warnf("cannot resolve where attestations are pushed: %s",
+					domain.AsError(err).Message)
+			}
+			if fleet, err = d.fleetTargets(ctx, TargetOptions{}); err != nil {
+				d.warnf("cannot resolve where this installation's fleet row is published: %s",
 					domain.AsError(err).Message)
 			}
 		}
@@ -238,6 +242,7 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 		// the record it resumed, under that record's id.
 		if stepsErr == nil {
 			report.Journal = d.finishRemoval(result.Record.ID)
+			d.forgetFleetRow(ctx, inst, fleet)
 		}
 		return stepsErr
 	})
@@ -259,6 +264,31 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 	}
 	out.Summary = removeSummary(d.Paths.Product, opts)
 	return out, nil
+}
+
+// forgetFleetRow removes the installation's fleet row and facts, each with its
+// signatures, from where it publishes them, once it is removed (#726): a
+// rebuilt machine gets a new id, so nothing would replace them, and every
+// `fleet ls` would read them again. The row goes first: a row whose signature
+// was removed reads as a finding (RFC 0026 A11), a signature without its row
+// as nothing. Best effort, as a credential may not delete: a target that
+// refuses keeps them, and says so.
+func (d *Deps) forgetFleetRow(ctx context.Context, inst domain.Installation, targets []ports.TargetRef) {
+	row, err := domain.FleetKey(inst.Product, inst.ID)
+	if err != nil || d.Objects == nil {
+		return
+	}
+	facts, _, _ := domain.FactsKeys(inst.Product, inst.ID)
+	var keys []string
+	for _, key := range []string{row, facts} {
+		keys = append(keys, key, key+ports.SignaturesExt, key+fleetSigExt)
+	}
+	for _, target := range targets {
+		if _, err := d.Objects.DeleteObjects(ctx, target, keys); err != nil {
+			d.warnf("this installation's fleet row and facts, if it published any, stay on %s: %s",
+				target, domain.AsError(err).Message)
+		}
+	}
 }
 
 func removeFlags(opts RemoveOptions, inst domain.Installation) map[string]string {

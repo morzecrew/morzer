@@ -440,6 +440,11 @@ says so.
 | `/var/lib/<product>/data` and `backups` | **kept** | removed |
 | `/var/lib/<product>/attestations` | **kept** | only the removal's own |
 | the journal | **kept**, renamed | only the removal's own record, renamed |
+| its [fleet row](fleet.md#publishing) and facts on the targets it published them to | removed, best effort | removed, best effort |
+
+The fleet row and facts go once the removal succeeds, from each target it
+publishes to. A target whose credential cannot delete keeps them, and the
+removal warns about it.
 
 The secret state and the machine key stay with the data because they are what
 unlocks it. Backups are encrypted to the machine key, and on an installation

@@ -1169,3 +1169,25 @@ func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
 	at = at.Add(time.Minute)
 	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "new facts were not sent")
 }
+
+// Removing an installation removes its fleet row and facts, with their
+// signatures, from the targets it published them to (#726): a rebuilt machine
+// gets a new id, so nothing would replace them, and every `fleet ls` would read
+// them again.
+func TestRemovingAnInstallationRemovesItsRowAndFacts(t *testing.T) {
+	f := newFactsRig(t)
+	f.publishRow(t)
+	dir := filepath.Join(f.offsite, "fleet", f.inst.Product, f.inst.ID)
+	names := []string{"status.json", "status.json.minisig", "facts.age", "facts.age.minisig"}
+	for _, name := range names {
+		require.FileExists(t, filepath.Join(dir, name))
+	}
+
+	_, err := ops.Remove(context.Background(), f.h.Deps, ops.RemoveOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: f.inst.ID,
+	})
+	require.NoError(t, err)
+	for _, name := range names {
+		assert.NoFileExists(t, filepath.Join(dir, name), "the removal left %s on the target", name)
+	}
+}

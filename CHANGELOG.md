@@ -77,6 +77,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once a week, not on every read, once a listing finds none of this
   installation's backups an older manager left there (#721).
 
+- `installation remove` deletes the installation's fleet row and facts, with
+  their signatures, from the targets it published them to, once the removal
+  succeeds. A target whose credential cannot delete keeps them, with a
+  warning (#726).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one

@@ -70,13 +70,14 @@ and `fleet ls`. It needs no installation of its own.
 | Its backups | writes, lists, reads, deletes | never touches them |
 | Older backups at the root | lists the root and reads every `backup.json` there, then fetches and deletes only the backups whose manifest names its installation id and product; never writes. On a [prefix-only](#what-prefix-only-changes) target, none of that | never touches them |
 | Desired state | lists and reads its own prefix | writes, lists, reads, deletes |
-| Fleet row | writes its own, after reading it back to check the order, best effort | lists `fleet/`, reads every row |
-| Facts | writes its own | reads one installation's, with `state facts` |
+| Fleet row | writes its own, after reading it back to check the order, best effort; deletes its own when the installation is removed, best effort | lists `fleet/`, reads every row |
+| Facts | writes its own; deletes its own when the installation is removed, best effort | reads one installation's, with `state facts` |
 | Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes); deletes its own past `retention.attestations_remote` | never touches them |
 | Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds or its journal names; deletes those past `retention.attestations_remote`; never writes one. On a prefix-only target, none of that | never touches them |
 
-No command deletes a fleet row or facts from a target, and only the prune
-`retention.attestations_remote` asks for deletes an attestation. None reads an
+Only `installation remove` deletes a fleet row or facts from a target, the
+installation's own, and only the prune `retention.attestations_remote` asks
+for deletes an attestation. None reads an
 attestation back from one either: `attest verify` reads this
 machine's directory, as [what this does not do yet](attestations.md#what-this-does-not-do-yet)
 says.
@@ -85,7 +86,8 @@ says.
 
 Below, `<own>` is `backups/<product>/<installation-id>/`, and *the root* is the
 target's root, where older backups are. A prefix-only target is never listed
-at the root, by any command.
+at the root, by any command. On a machine with an installation, a root whose
+last listing found none of its backups there is not listed again for a week.
 
 ### On a machine with an installation
 
@@ -105,6 +107,7 @@ product.
 | The statement each operation files | nothing | nothing | `attestations/<product>/<installation-id>/<operation-id>.json`, then its `.sigs` when the machine holds an ML-DSA key, then its `.minisig` | nothing |
 | `attest push`; `doctor`'s `backup.attestations-pushed` and `backup.attestations-retained`; the prunes `retention.attestations` and `retention.attestations_remote` ask for, once there is something to remove | `attestations/`, or `attestations/<product>/<installation-id>` on a prefix-only target | nothing | `attest push`: the statements the target lacks and should hold, under the installation's prefix | the prune `retention.attestations_remote` asks for: this installation's statements past it, in both layouts, each signature first |
 | `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` | `facts.age` and its `.minisig` when it has facts the row there does not already name, or on the first publish of the hour, then `status.json` and its `.minisig`, each with its `.sigs` between them for an authority that states schema 9 | nothing |
+| `installation remove`, once it succeeds | nothing | nothing | nothing | its own `status.json`, then `facts.age`, each with its `.sigs` and `.minisig`, best effort |
 | `sync now` and its timer | `state/<product>/<installation-id>/`, on `sync.target` | the newest complete pair, signature first | nothing | nothing |
 
 ### On a machine with no installation
