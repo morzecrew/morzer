@@ -699,3 +699,53 @@ read the fleet, and cannot write outside its prefix. It also fails, as it
 should, when the policy is widened to `s3:*` or to the whole bucket.
 `TestAWriteOnlyPrefixScopedCredential` is the measurement, against whichever
 server `dockerlab.ImageRustFS` pins.
+
+### A17 — A publish reuses the release's digest while its files are unchanged
+
+*(2026-12-12, from #738, for #724; see
+[logs/issue-724.md](../logs/issue-724.md), the unlisted entry at
+2026-12-12T03:55:00Z; recorded as proposed on the author's ruling,
+2026-12-12.)*
+
+**A fleet publish, its row and the facts task it runs, reuses the installed
+release's digest while one fingerprint of its files' paths, sizes,
+modification times and modes is unchanged, kept in a derived
+`manager/release-digest.json`. Every other reader of the installed release
+hashes it in full, `doctor`, `update`, `rollback` and `release verify` among
+them.**
+
+Every publish hashed the whole release for the row's drift and the facts
+task's release, each minute where the fleet interval is a minute (#724). The
+fingerprint is one sha256 over every file's path, size, modification time in
+nanoseconds and full mode, in `DigestTree`'s order and over its file set,
+kept with the tree's digest and the release's root: one record, so a new root
+after an update is one full hash. It is taken before the hash, so a file
+changed during it is hashed again next time. Measured with a warm page cache,
+12 files of 16 MiB and 60 of 4 KiB: `DigestTree` took 110.7 ms a call, the
+fingerprint 0.095 ms. The author accepted the risk #724 states: an in-place
+edit that keeps a file's size and modification time goes unseen by a publish
+until the next `doctor` or update
+(`internal/infra/atomicfs/copy.go:409`,
+`internal/lifecycle/ops/release_digest.go:23`).
+
+### A18 — Signed objects are written as compact JSON
+
+*(2026-12-12, from #738, for #726; see
+[logs/issue-726.md](../logs/issue-726.md), part 4, the unlisted entry at
+2026-12-12T03:35:00Z; recorded as proposed on the author's ruling,
+2026-12-12.)*
+
+**Rows, statements and every `.sigs` file are written as compact JSON, one
+line and a newline. A signature covers the bytes written, and readers parse
+whatever layout they are given.**
+
+Each was written with two-space indentation, about 9 % of a row and 23 % of a
+statement (#726). §3.6 has a signature cover the bytes as written, never a
+canonical form, so nothing re-encodes them, and every reader parses them:
+`ParseSignatureFile` decodes with a `json.Decoder`, rows and statements are
+read with `json.Unmarshal`, and no reader compares their bytes with a
+re-encoding. Every `.sigs` file takes it, the release's and the support
+bundle's included, since one writer makes them all. The other files a manager
+keeps for itself, and `--json` output, keep their indentation
+(`internal/lifecycle/ops/fleet_publish.go:149`,
+`internal/lifecycle/ops/attest.go:106`, `internal/domain/signature.go:324`).

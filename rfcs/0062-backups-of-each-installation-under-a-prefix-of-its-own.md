@@ -4,7 +4,9 @@
   bucket check was fixed for a credential limited to the prefix (decision 33,
   from [logs/rfc-0062-s3-probe.md](../logs/rfc-0062-s3-probe.md)). Decisions
   34–35 record what P3 found, from
-  [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md). ~~🚧 In progress —~~ P1 built
+  [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md). Decision 37 records what
+  #738 changed for #721, from [logs/issue-721.md](../logs/issue-721.md),
+  accepted by the author in #740. ~~🚧 In progress —~~ P1 built
   2026-11-28 in #453, and P2 the same day in #455. Decisions 18–24 record what
   P1 added, from [logs/rfc-0062-p1.md](../logs/rfc-0062-p1.md), and 25–32 what
   P2 added, from [logs/rfc-0062-p2.md](../logs/rfc-0062-p2.md). ~~📝 Draft —~~
@@ -420,6 +422,7 @@ recommended.
 | 34 | `ASSUMED` | *(2026-11-29, from the plan of P3)* **Refines decision 9.** #437's docs are a reference page of their own, [`objects-on-a-target.md`](../pages/docs/reference/objects-on-a-target.md), linked from the backup targets, fleet, desired state and attestations references. See [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md) (decision 9, attempt 1, 2026-11-29T15:58:15Z). |
 | 35 | `ASSUMED` | *(2026-11-29, from the build of P3)* **Refines decision 3.** A credential limited to the installation's prefix covers its backups. The machine's credential also needs its `fleet/<product>/<id>/` prefix, and `PutObject` on `attestations/`, which every installation shares and which cannot be narrowed to one. See [logs/rfc-0062-p3.md](../logs/rfc-0062-p3.md) (decision 3, attempt 1, 2026-11-29T15:58:15Z). *(Its attestations clause is refined by decision 36.)* |
 | 36 | `ASSUMED` | **Refines decisions 3 and 35.** From [RFC 0082](0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets.md)'s P1, a machine's statements go under `attestations/<product>/<installation-id>/`, so its credential needs `List` and `PutObject` on that prefix alone, and `DeleteObject` there once `retention.attestations_remote` is set (RFC 0082 decisions 1 and 19). A prefix-only target is read only under the installation's prefixes, for attestations as for backups, and the shared `attestations/` is not listed there (RFC 0082 decision 4). Added 2026-12-05. |
+| 37 | `ASSUMED` | *(2026-12-12, from #738, for #721; accepted 2026-12-12)* **Refines decision 2.** On a machine with an installation, a read skips the target's root for seven days after a listing of it found none of the installation's backups there, recorded in a derived `manager/backup-roots.json` under the installation whose listing found it clean, and lists it again after them. Only that installation's reads skip it, and `doctor`'s daily target check is the weekly re-check. A root that holds one of its backups is listed by every read. The root listing is recursive (decision 22), so on a target not marked prefix-only it walked every object every installation wrote, attestations included, at each backup's retention, `backup list --remote` and `doctor`'s daily check, for backups only managers before 0.20.0 wrote there (#721). A record that cannot be read or written leaves the root listed, and a read that finds the installations a target holds lists it as before. The record was first kept per target alone, which skipped a root found clean of one installation's backups for another's: an import's, or the one `--installation` names (`internal/lifecycle/ops/target_layout.go:97`, `:153-166`). See [logs/issue-721.md](../logs/issue-721.md) (decision 2, attempt 1, 2026-12-12T03:05:00Z, and the unlisted entry, attempt 2, 2026-12-12T04:40:00Z, which refines its proposal). |
 
 ## 12. Phasing
 

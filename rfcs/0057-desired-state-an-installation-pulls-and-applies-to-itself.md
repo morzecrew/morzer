@@ -5,7 +5,9 @@
   facts`; §6's remaining tests in #341. Ruled by the author 2026-11-10, as recommended: decisions 11–15,
   where the draft meets ruled decisions of RFC 0025, RFC 0026 and RFC 0027,
   and, once execution began, decisions 18–22, the draft's own questions, which
-  rows 33–37 answer. Rows 29–58 were added by execution.
+  rows 33–37 answer. Rows 29–58 were added by execution. Row 59 records
+  what #738 changed for #721, from [logs/issue-721.md](../logs/issue-721.md),
+  accepted by the author in #740.
 - **Scope:** How one party (an *authority*) can change the parameters, secrets
   and selected settings of many installations without any of them accepting
   an inbound connection, running an agent, or trusting anything but a key
@@ -867,6 +869,7 @@ exact refusal wording and the jitter's distribution.
 | 56 | `ASSUMED` | A facts run that finds the deployment lock held gives way and records nothing, and the next operation runs the task again. Waiting would queue a timer's tick behind another operation, which an unattended tick never does. Added by execution 2026-11-11 — see logs/desired-state-sync.md (unlisted, 2026-11-11T10:13:45Z). |
 | 57 | `ASSUMED` | Row 53, departed: the cases §6 left for the acceptance rig, which need two products, a rebuilt machine or facts, run as suite tests, the two-product case against a real object store. None depends on what the runtime does, and the suite can land one tick inside another operation. The acceptance rig keeps its one-installation scenario. Added by execution 2026-11-11 — see logs/desired-state-rig.md (decision 53, 2026-11-11T13:16:45Z). |
 | 58 | `ASSUMED` | A rebuilt machine signs with a new key (RFC 0028 §5.3), so `state publish` refuses its row until the roster names that key, which arrives out of band (decision 13). The next publish then encrypts to the recipient the new row names. Added by execution 2026-11-11 — see logs/desired-state-rig.md (unlisted, 2026-11-11T13:27:12Z). |
+| 59 | `ASSUMED` | Decision 31, departed: an object-store publish skips the facts pair when the row already on the target, read and accepted for ordering, names the same digest under the same row schema and was published in the same UTC hour, so the first publish of each hour sends it. A forced publish, an unchecked read and a git target always send it. At a one-minute fleet interval decision 31 sent 4.4 MB and 2,880 PUTs a day per target, for bytes that change only when a facts run does (#721). #721's rule, to skip when the row there names the same digest and is under an hour old, would never send them again once it held, since each skipping publish leaves a row a minute old; with the hour, facts deleted by hand stay missing at most until the next one. A row names facts only once they were written whole beside it (decision 28's order). A publish whose read of the row failed, as a write-only credential's does, and one whose schema differs send them as before, and a git target writes them in every commit, since each commit is parentless (`internal/lifecycle/ops/fleet_publish.go:226`, `:356`). Added by execution 2026-12-12 in #738, accepted 2026-12-12 — see logs/issue-721.md (decision 31, 2026-12-12T02:46:24Z). |
 
 ## 12. Phasing
 

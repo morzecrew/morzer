@@ -8,6 +8,9 @@
   *(2026-11-04: `--backup` reopened by the author and built in #267, decision
   11; the entries its build and review wrote in
   [logs/remove-backup.md](../logs/remove-backup.md) are decisions 12–16.)*
+  *(2026-12-12: decision 18 records what #738 changed for #726, from
+  [logs/issue-726.md](../logs/issue-726.md), accepted by the author in
+  #740.)*
 - **Scope:** A verb that takes an installation off a machine:
   `morzer installation remove`. Covers what it removes, what it keeps by default
   and what `--purge` adds, how it is confirmed, its step order, how it ends with a
@@ -303,6 +306,7 @@ differently on any of them.
 | 15 | `ASSUMED` | *(2026-11-04, from the review; accepted 2026-11-04)* When the record a removal resumes shows its backup steps finished, those steps report already satisfied rather than run, and neither the release nor a backup engine is required. See [logs/remove-backup.md](../logs/remove-backup.md) (unlisted, attempt 1, 20:36, the resume). |
 | 16 | `ASSUMED` | *(2026-11-04, from the review; accepted 2026-11-04)* A removal with `--backup` records a digest of its backup targets in its journal record, and a resume past the backup is refused when the targets configured now differ. A fresh removal then takes a new backup to them. See [logs/remove-backup.md](../logs/remove-backup.md) (unlisted, attempt 2, 21:00). |
 | 17 | `ASSUMED` | *(2026-11-07, ruled by the author in #299)* **Refines decision 10.** When the release can be read but its files cannot take the project down, as when a file no longer interpolates and failed `apply` the same way, the project is taken down by name from an empty directory, as for a release that cannot be read, under the release's runtime options, which name its project, and the removal warns why. A configuration the manager refuses, such as a runtime it does not drive, stays refused: by name it would take down another adapter's project. A broken release must not be what keeps an operator from removing it. |
+| 18 | `ASSUMED` | *(2026-12-12, from #738, for #726; accepted 2026-12-12)* **Refines decision 2, and reopens §4's non-goal and §8's exclusion, for the installation's fleet row and facts.** A removal that succeeds deletes the installation's fleet row, then the row's `.sigs` and `.minisig`, the facts with theirs, and the identity object, from the targets its publish uses: the git sync target alone, or the backup targets, resolved before the first step as the attestation targets are (decision 7). The row goes in a delete call of its own, and the rest only once it is gone. Best effort: a target that refuses, as a write-only credential may, keeps them, and the removal warns, saying there may have been none. A plan deletes nothing, nor does a removal that fails. A rebuilt machine gets a new id, so its old row and facts stayed on every target for good, read again by every `fleet ls` and manager poll (#726). A store's batch delete takes keys in no order, and a row whose signature was removed reads as a finding (RFC 0026 A11), so one call for every key could leave a row a target refused to delete without its signatures; a row a target keeps stays whole. The identity object is the one RFC 0078 decision 100 reads; no manager writes it yet. The authority's way to remove a gone machine's objects is a separate command (`internal/lifecycle/ops/remove.go:245`, `:277-291`). See [logs/issue-726.md](../logs/issue-726.md) (unlisted, attempt 1, 2026-12-12T03:20:00Z, amended by the unlisted entries at 05:30:00Z, attempt 2, and 10:05:00Z, attempt 3). |
 
 ## 12. Phasing
 
