@@ -416,3 +416,18 @@ func TestDisplayKeyAbbreviatesOnlyWhatNobodyReadsWhole(t *testing.T) {
 	shown := domain.DisplayKey(hybrid)
 	assert.Equal(t, "age1pq1qqqqq…suffix", shown)
 }
+
+// A heartbeat that is not a duration stays one when the row is bounded for
+// display, so removing a control character cannot make it one.
+func TestBoundingCannotMakeAHeartbeatOfText(t *testing.T) {
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	row := domain.FleetRow{PublishedAt: domain.NewTime(now.Add(-30 * time.Hour))}
+
+	row.Heartbeat = "48\x1bh"
+	assert.True(t, row.Bounded().Stale(now, 24*time.Hour), "an escape removed made a heartbeat")
+	assert.Empty(t, row.Bounded().Heartbeat)
+
+	row.Heartbeat = "48h"
+	assert.False(t, row.Bounded().Stale(now, 24*time.Hour))
+	assert.Equal(t, "48h0m0s", row.Bounded().Heartbeat)
+}

@@ -1060,7 +1060,13 @@ func (r FleetRow) Bounded() FleetRow {
 	r.FactsDigest = boundedText(r.FactsDigest)
 	r.FactsProblem = boundedText(r.FactsProblem)
 	r.IdentityDigest = boundedText(r.IdentityDigest)
-	r.Heartbeat = boundedText(r.Heartbeat)
+	// Read before it is bounded, so removing a control character cannot turn
+	// text that is no duration into one; kept as the duration it read as.
+	beat := r.heartbeat()
+	r.Heartbeat = ""
+	if beat > 0 {
+		r.Heartbeat = beat.String()
+	}
 	r.FleetSchedule = boundedText(r.FleetSchedule)
 	r.FleetInterval = boundedText(r.FleetInterval)
 	r.Sync = r.Sync.bounded()
