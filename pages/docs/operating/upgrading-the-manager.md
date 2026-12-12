@@ -158,7 +158,10 @@ the units would go on running the old one. `doctor`'s remedy and
   --limit 0` and `history <id>` read. The journal's format is unchanged, so an
   older manager still reads it, but not its archive: going back, its
   `history` does not list the archived runs, and its `installation remove`
-  deletes the archive instead of keeping it beside the removed journal.
+  deletes the archive instead of keeping it beside the removed journal. It
+  also deletes the compressed journals earlier removals left,
+  `operations-removed-<operation-id>.jsonl.zst`; copy them elsewhere first to
+  keep them.
 - **A facts run's attestations are bounded too, by default.** From the first
   facts run the new manager runs, only the statements of the newest finished
   facts runs `retention.operations` allows stay, on this machine and on each

@@ -91,3 +91,24 @@ evidence: internal/infra/state/state.go:817-844 — mintedMonths and maxPrefixMo
 action: decided
 proposal: ASSUMED — "`history`'s argument completes from the journal, and from the archive's segments of the months an id with the typed prefix can have been minted in once there are at most two, which \"op_\" and four characters of the id always pin. A shorter prefix completes from the journal alone."
 ```
+
+## The journal a removal keeps
+
+```divergence
+decision: RFC 0034 D-8
+grade: ASSUMED
+kind: departed
+class: spec-gap
+at: 2026-12-12T20:32:47Z
+attempt: 1
+claim: decision 8 renames the journal to `operations-removed-<operation-id>.jsonl` and stops there; #720 asks for it compressed on rename, so after the rename it is written whole, every line as it was, as one entry of the archive's format to `operations-removed-<operation-id>.jsonl.zst`, which `zstd -dc` reads back, and the plain file removed once that is flushed; one that cannot be compressed, or holds no line, stays plain with a warning; a bounded journal of 1.79 MB (4,856 lines, synthetic) is 40 KB; decision 8's reason, that a later `init` inherits nothing, holds
+evidence: internal/lifecycle/ops/remove.go:933-975 — finishRemoval and compressJournal; internal/lifecycle/ops/remove_journal_internal_test.go:17 — TestARemovedJournalIsCompressedWhole
+action: departed
+proposal: ASSUMED — "Refines RFC 0034 decision 8: the renamed journal is then compressed whole, one entry of the journal archive's format, to `operations-removed-<operation-id>.jsonl.zst`, and the plain file removed once that is flushed. One that cannot be compressed stays plain, with a warning. A removal keeps earlier removals' journals in either form."
+```
+
+Whole and in the removal's file, not by month into the archive's segments
+beside it: no reader reads a removed installation's history but a person with
+`zstd -dc`, and a journal's lines are its records as the engine wrote them,
+several to an operation, which segments read one to an operation would not
+give back as they were.

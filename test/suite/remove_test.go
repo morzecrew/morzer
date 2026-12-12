@@ -67,17 +67,26 @@ func removeIt(t *testing.T, h *harness, opts ops.RemoveOptions) (ops.Result, ops
 // journalIDs reads the operation ids a journal file holds, in order.
 func journalIDs(t *testing.T, path string) []string {
 	t.Helper()
+	var ids []string
+	add := func(line []byte) bool {
+		var rec domain.OperationRecord
+		require.NoError(t, json.Unmarshal(line, &rec))
+		ids = append(ids, rec.ID)
+		return true
+	}
+	// Compressed once removed (#720), plain where that stopped.
+	if strings.HasSuffix(path, ".zst") {
+		require.FileExists(t, path)
+		require.NoError(t, coldlog.Each([]string{path}, add))
+		return ids
+	}
 	f, err := os.Open(path)
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
-
-	var ids []string
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 1<<20), 1<<20)
 	for scanner.Scan() {
-		var rec domain.OperationRecord
-		require.NoError(t, json.Unmarshal(scanner.Bytes(), &rec))
-		ids = append(ids, rec.ID)
+		add(scanner.Bytes())
 	}
 	require.NoError(t, scanner.Err())
 	return ids
@@ -118,9 +127,12 @@ func TestARemovalKeepsTheDataAndWhatUnlocksIt(t *testing.T) {
 	assert.Contains(t, report.Kept, h.Paths.DataDir())
 	assert.Contains(t, report.Kept, h.Paths.AgeDir())
 
-	// The record: the journal under the removal's name, and a signed
-	// statement of the removal itself, made with the key that is now gone.
-	assert.Equal(t, h.Paths.RemovedJournalFile(res.Record.ID), report.Journal)
+	// The record: the journal under the removal's name, compressed, and a
+	// signed statement of the removal itself, made with the key that is now
+	// gone.
+	assert.Equal(t, h.Paths.RemovedJournalFile(res.Record.ID)+".zst", report.Journal)
+	assert.NoFileExists(t, h.Paths.RemovedJournalFile(res.Record.ID))
+	assert.Contains(t, report.Kept, report.Journal)
 	assert.Contains(t, journalIDs(t, report.Journal), res.Record.ID)
 	statement := filepath.Join(h.Paths.AttestationsDir(), res.Record.ID+".json")
 	assert.FileExists(t, statement)
@@ -392,7 +404,7 @@ func TestAFailedRemovalIsFinishedByResumingIt(t *testing.T) {
 	assert.Empty(t, h.Supervisor.Installed)
 	// The journal is named after the record the resume continued, which is
 	// the id its statement and every line in it carry.
-	assert.Equal(t, h.Paths.RemovedJournalFile(res.Record.ID), report.Journal)
+	assert.Equal(t, h.Paths.RemovedJournalFile(res.Record.ID)+".zst", report.Journal)
 	assert.FileExists(t, filepath.Join(h.Paths.AttestationsDir(), res.Record.ID+".json"))
 }
 

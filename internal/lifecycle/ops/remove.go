@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -882,7 +883,7 @@ func (d *Deps) managerKept(purge bool) func(string) bool {
 		if purge {
 			return false
 		}
-		earlier, _ := filepath.Match(removed, name)
+		earlier, _ := filepath.Match(removed, strings.TrimSuffix(name, compressedExt))
 		return name == journal || earlier || coldlog.IsSegment(name)
 	}
 }
@@ -929,7 +930,48 @@ func (d *Deps) finishRemoval(opID string) string {
 		d.warnf("the journal's archive beside %s was not all renamed, so a later `init` will read what is left: %s",
 			archived, err)
 	}
-	return archived
+	// Cold from here, as its archive is (#720).
+	compressed, err := compressJournal(archived)
+	if err != nil {
+		d.warnf("the journal at %s was not compressed, so it stays as it is: %s", archived, err)
+		return archived
+	}
+	return compressed
+}
+
+// compressedExt is what compressJournal adds to a journal's name.
+const compressedExt = ".zst"
+
+// compressJournal writes the journal at path whole, as one entry of the
+// archive's format, which `zstd -d` reads as it reads any zstd file, to path
+// with compressedExt, and removes path once that is flushed. One with no line
+// stays as it is.
+func compressJournal(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	entry, err := coldlog.NewEntry()
+	if err != nil {
+		return "", err
+	}
+	for line := range bytes.Lines(data) {
+		if err := entry.Add(bytes.TrimSuffix(line, []byte("\n"))); err != nil {
+			return "", err
+		}
+	}
+	if entry.Lines() == 0 {
+		return path, nil
+	}
+	out := path + compressedExt
+	if err := entry.Commit(out, 0o640); err != nil {
+		return "", err
+	}
+	if err := os.Remove(path); err != nil {
+		return "", err
+	}
+	atomicfs.SyncDir(filepath.Dir(path))
+	return out, nil
 }
 
 // keptAfterRemoval lists the paths a removal leaves, or would leave, that are
@@ -946,9 +988,11 @@ func (d *Deps) keptAfterRemoval(purge, dryRun bool, journal string) []string {
 			d.Paths.DataDir(), d.Paths.BackupsDir(), d.Paths.SecretsFile(), d.Paths.AgeDir())
 	}
 	if journal != "" {
-		// The journal's archive went beside it, under its name (#720).
-		segments, _ := coldlog.Segments(strings.TrimSuffix(journal, ".jsonl"))
-		candidates = append(append(candidates, journal), segments...)
+		// Plain, compressed, or both where the compression stopped, and the
+		// journal's archive beside it, under its name (#720).
+		plain := strings.TrimSuffix(journal, compressedExt)
+		segments, _ := coldlog.Segments(strings.TrimSuffix(plain, ".jsonl"))
+		candidates = append(append(candidates, plain, plain+compressedExt), segments...)
 	}
 	if !dryRun {
 		// What a rename the removal warned about left under the live name.
