@@ -122,6 +122,7 @@ here. The reference column points at the section that documents it; the
 | `morzer fleet` | See several machines without running a control plane | [fleet](fleet.md#the-fleet-view) |
 | `morzer fleet publish` | Write this installation's row to the targets it already uses | [fleet](fleet.md#the-fleet-view) |
 | `morzer fleet ls` (also `list`) | Read every installation's row off a target | [fleet](fleet.md#the-fleet-view) |
+| `morzer fleet forget` | Delete a gone machine's row, facts and signatures from a target | [fleet](fleet.md#the-fleet-view) |
 | `morzer state` | Publish desired state for installations that follow an authority | [desired-state](desired-state.md#desired-state) |
 | `morzer state key` | Make the authority's signing keys | [desired-state](desired-state.md#desired-state) |
 | `morzer state key generate` | Write new authority signing keys; show the minisign public key | [desired-state](desired-state.md#state-key-generate) |

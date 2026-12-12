@@ -71,13 +71,13 @@ and `fleet ls`. It needs no installation of its own.
 | Its backups | writes, lists, reads, deletes | never touches them |
 | Older backups at the root | lists the root and reads every `backup.json` there, then fetches and deletes only the backups whose manifest names its installation id and product; never writes. On a [prefix-only](#what-prefix-only-changes) target, none of that | never touches them |
 | Desired state | lists and reads its own prefix | writes, lists, reads, deletes |
-| Fleet row | writes its own, after reading it back to check the order, best effort; deletes its own when the installation is removed, best effort | lists `fleet/`, reads every row |
-| Facts | writes its own; deletes its own when the installation is removed, best effort | reads one installation's, with `state facts` |
+| Fleet row | writes its own, after reading it back to check the order, best effort; deletes its own when the installation is removed, best effort | lists `fleet/`, reads every row; reads and deletes one gone installation's, with `fleet forget` |
+| Facts | writes its own; deletes its own when the installation is removed, best effort | reads one installation's, with `state facts`; deletes one gone installation's, with `fleet forget` |
 | Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes); deletes its own past `retention.attestations_remote`, and its facts runs' past `retention.operations` under that prefix by name, without listing | never touches them |
 | Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds or its journal or the journal's archive names; deletes those past `retention.attestations_remote`; never writes one. On a prefix-only target, none of that | never touches them |
 
 Only `installation remove` deletes a fleet row or facts from a target, the
-installation's own, and only the prunes `retention.attestations_remote` and
+installation's own, and `fleet forget` one gone installation's; only the prunes `retention.attestations_remote` and
 `retention.operations` ask for delete an attestation. None reads an
 attestation back from one either: `attest verify` reads this
 machine's directory, as [what this does not do yet](attestations.md#what-this-does-not-do-yet)
@@ -143,6 +143,7 @@ backup it chooses it reads only `backup.json` and the `export` component.
 | `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a schema 10 row names | nothing | nothing |
 | `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row, its `.minisig` and its `.sigs`; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
 | `state facts` | `fleet/<product>/<installation-id>/` | the row, its `.minisig` and its `.sigs`, then `facts.age.minisig`, `facts.age` and `facts.age.sigs`, up to three times while they disagree | nothing | nothing |
+| `fleet forget` | nothing | `status.json`, to tell whether its machine still publishes | nothing | `status.json`, then its `.sigs` and `.minisig`, `facts.age` with its `.sigs` and `.minisig`, and `identity.json` |
 
 ## What prefix-only changes
 
@@ -333,4 +334,6 @@ policy refuses, and the error names both flags.
 
 It reaches no backup and no attestation. Only `state publish` writes and
 deletes, so `fleet ls`, `state ls` and `state facts` need `List` and `Read`
-alone. None of the authority's commands makes the bucket check.
+alone. `fleet forget` reads a row and deletes under `fleet/`, which this
+policy does not grant: run it with a credential that may, such as one with
+`s3:GetObject` and `s3:DeleteObject` on `arn:aws:s3:::acme-fleet/fleet/*`. None of the authority's commands makes the bucket check.
