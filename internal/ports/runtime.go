@@ -122,7 +122,9 @@ type Runtime interface {
 	// runtime that framed its lines some other way would produce a
 	// structured stream whose every record was attributed to nothing, so
 	// the framing is part of this contract and the runtime contract suite
-	// asserts it.
+	// asserts it. Docker Compose sometimes writes NUL bytes right after the
+	// `| ` (#743); the manager drops them there, and the suite reads a line
+	// the same way.
 	Logs(ctx context.Context, cfg RuntimeConfig, opts LogOptions) (io.ReadCloser, error)
 
 	// Stats reports resource use per container, sampled once.

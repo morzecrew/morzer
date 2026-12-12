@@ -204,6 +204,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The settings reference no longer says an update prunes releases on every
   machine: only on a dev-mode machine, or with `update.prune_releases` (#718).
 
+- A `logs --json` record, and a support bundle's log line, keeps its time when
+  Docker Compose writes NUL bytes before it. The record used to have no `ts`,
+  and its text started with the NULs and the time (#743).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
