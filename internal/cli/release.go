@@ -792,7 +792,8 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		if named != "" {
 			label = named + ": "
 		}
-		type layering struct{ profiles, files []string }
+		// The selections that layer the same files, which are read once.
+		type layering struct{ with, files []string }
 		sets := make([][]layering, len(platforms))
 		for i, p := range platforms {
 			selections, total, all := decl.Selections(string(p), selectionsRead)
@@ -806,8 +807,11 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				if err != nil {
 					return nil, err
 				}
-				if !slices.ContainsFunc(sets[i], func(l layering) bool { return slices.Equal(l.files, files) }) {
-					sets[i] = append(sets[i], layering{selection, files})
+				with := selectionName(selection)
+				if at := slices.IndexFunc(sets[i], func(l layering) bool { return slices.Equal(l.files, files) }); at >= 0 {
+					sets[i][at].with = append(sets[i][at].with, with)
+				} else {
+					sets[i] = append(sets[i], layering{[]string{with}, files})
 				}
 			}
 		}
@@ -828,16 +832,17 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		partial := false
 		for i, layered := range sets {
 			for _, l := range layered {
-				with := selectionName(l.profiles)
-				if !slices.Contains(readFor, with) {
-					readFor = append(readFor, with)
+				for _, with := range l.with {
+					if !slices.Contains(readFor, with) {
+						readFor = append(readFor, with)
+					}
 				}
 				read, err := reader.ReadBundle(rel.Name(), rel.Root, l.files)
 				if err != nil {
 					// With more than one runtime, which one's files these are.
 					whose := named
 					if profiled {
-						whose = strings.TrimSpace(whose + " " + with)
+						whose = strings.TrimSpace(whose + " " + l.with[0])
 					}
 					if e := domain.AsError(err); whose != "" {
 						labelled := *e
@@ -868,8 +873,10 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					if platforms != nil && !slices.Contains(foundOn[msg], string(platforms[i])) {
 						foundOn[msg] = append(foundOn[msg], string(platforms[i]))
 					}
-					if !slices.Contains(foundIn[msg], with) {
-						foundIn[msg] = append(foundIn[msg], with)
+					for _, with := range l.with {
+						if !slices.Contains(foundIn[msg], with) {
+							foundIn[msg] = append(foundIn[msg], with)
+						}
 					}
 				}
 			}

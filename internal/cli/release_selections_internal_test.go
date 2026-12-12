@@ -173,3 +173,25 @@ func TestVerifyLayersANarrowedProfileOnlyWhereItRuns(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "linux with profile tun: DEMO_IMAGE_VPN is interpolated")
 }
+
+// Selections whose files are the same are read once, and a problem found in
+// those files names each of them.
+func TestVerifyNamesEverySelectionThatSharesTheFiles(t *testing.T) {
+	root := bundleAt(t, map[string]string{
+		"bin/a": "a", "bin/b": "b",
+		"services.yaml": twoServices + "    environment: {X: \"${DEMO_PARAM_NOPE}\"}\n",
+		"x.yaml":        "services:\n  b:\n    args: [--tun]\n",
+		"y.yaml":        "services:\n  b:\n    environment: {X: fixed}\n",
+	})
+	rel := nativeRelease(root, domain.RuntimeDecl{
+		Files: files("services.yaml"),
+		Profiles: map[string][]domain.RuntimeFile{
+			// On darwin, x layers nothing, so it reads what no profile does.
+			"x": {{File: "x.yaml", Platforms: []domain.Platform{domain.PlatformLinux}}},
+			"y": files("y.yaml"),
+		},
+	})
+	_, err := checkRuntimeFiles(rel, domain.SecretSchema{}, []ports.Runtime{launchd.New()}, io.Discard)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "with no profile and 1 other selection: DEMO_PARAM_NOPE is interpolated")
+}
