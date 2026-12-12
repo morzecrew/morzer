@@ -1,13 +1,19 @@
 package ops
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/target"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 func factsTargets(urls ...string) domain.Installation {
@@ -115,4 +121,31 @@ func TestTheNewestSucceededFactsStatementStays(t *testing.T) {
 		many.add(factsRun(fmt.Sprintf("op_%04d", i), domain.StatusFailed))
 	}
 	assert.Equal(t, names(0, maxFactsRemovals), many.past(1))
+}
+
+// A name filed here again since it was removed is left on the target, and a
+// pass that went through forgets every name it was given, that one included.
+func TestAPassThatWentThroughForgetsEveryName(t *testing.T) {
+	fake := fakes.NewBackupTarget()
+	registry, err := target.NewRegistry(fake)
+	require.NoError(t, err)
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo"), Targets: registry, Objects: registry}
+	require.NoError(t, os.MkdirAll(d.Paths.AttestationsDir(), 0o755))
+	require.NoError(t, os.MkdirAll(d.Paths.ManagerDir(), 0o755))
+	const url, prefix = "memory:///offsite", "attestations/demo/inst_1"
+	owed := names(0, 3)
+	d.writeFactsStatements(factsStatements{Prefix: prefix, Targets: map[string]*factsDeletes{
+		url: {Names: owed, Since: time.Now()},
+	}})
+	require.NoError(t, os.WriteFile(filepath.Join(d.Paths.AttestationsDir(), owed[0]), []byte("{}"), 0o640))
+
+	d.deleteFactsStatements(context.Background(), domain.BackupTargetConfig{URL: url}, prefix, owed, 1000)
+
+	f, ok := d.readFactsStatements(prefix)
+	require.True(t, ok)
+	assert.Empty(t, f.Targets, "a name the pass deleted is still owed")
+	for _, key := range fake.Deletes() {
+		assert.NotContains(t, key, owed[0], "a statement filed again was deleted from the target")
+	}
+	assert.NotEmpty(t, fake.Deletes())
 }

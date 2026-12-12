@@ -59,6 +59,7 @@ const maxFactsStatementsFile = 16 << 20
 // maxFactsRemovals is how many statements one pass removes here, and sends to
 // a target: a machine upgraded with a year of them sheds it over a day of
 // facts runs instead of in one, under the lock others wait 30 seconds for.
+// No more than one request batch, which deleteFactsStatements relies on.
 const maxFactsRemovals = maxDeleteBatch
 
 // maxFactsDeletes is the most a target is kept owing. Past it the oldest are
@@ -85,13 +86,15 @@ func boundFactsStatements(ctx context.Context, d *Deps, inst domain.Installation
 		return
 	}
 	f, ok := d.readFactsStatements(prefix)
-	if ok {
-		f.add(rec)
-	} else if f, err = d.deriveFactsStatements(ctx, prefix); err != nil {
-		release()
-		d.warnf("cannot read which attestations are facts runs', so none is removed: %s", domain.AsError(err).Message)
-		return
+	if !ok {
+		if f, err = d.deriveFactsStatements(ctx, prefix); err != nil {
+			release()
+			d.warnf("cannot read which attestations are facts runs', so none is removed: %s", domain.AsError(err).Message)
+			return
+		}
 	}
+	// Derived or not: the journal may not say yet that rec finished.
+	f.add(rec)
 
 	keep := inst.RetentionOperations()
 	dir := d.Paths.AttestationsDir()
@@ -101,14 +104,16 @@ func boundFactsStatements(ctx context.Context, d *Deps, inst domain.Installation
 		inst.Backup.Targets = nil
 	}
 	var gone []string
+	removed := map[string]bool{}
 	for _, name := range f.past(keep) {
 		if err := removeStatement(filepath.Join(dir, name)); err != nil {
 			d.warnf("cannot remove %s: %v", filepath.Join(dir, name), err)
 			break
 		}
 		gone = append(gone, name)
+		removed[name] = true
 	}
-	f.Statements = slices.DeleteFunc(f.Statements, func(name string) bool { return slices.Contains(gone, name) })
+	f.Statements = slices.DeleteFunc(f.Statements, func(name string) bool { return removed[name] })
 	now := d.now()
 	f.owe(inst, gone, now)
 	due := f.due(inst, keep, now)
@@ -135,17 +140,24 @@ func (d *Deps) deleteFactsStatements(ctx context.Context, cfg domain.BackupTarge
 		key := objectKeyFor(prefix, name)
 		statements[i] = removalOrder(name, []string{key, key + minisigExt, key + ports.SignaturesExt})
 	}
-	removed, key, failed := 0, "", error(nil)
+	key, failed := "", error(nil)
 	ref, err := d.resolveTarget(ctx, cfg)
 	if err != nil {
 		failed = err
 	} else {
-		removed, key, failed = removeFromTarget(ctx, d, ref, statements, nil)
+		// No stamps: a name filed here again since is left on the
+		// target, and forgotten with the rest.
+		_, key, failed = removeFromTarget(ctx, d, ref, statements, nil)
 	}
-	if removed > 0 && d.Bus != nil {
+	// One request batch at most, so it went through whole or not at all.
+	var done []string
+	if failed == nil {
+		done = names
+	}
+	if len(done) > 0 && d.Bus != nil {
 		d.Bus.Publish(events.Message(events.LevelInfo,
 			"removed the %d oldest facts run attestation(s) from %s: retention.operations keeps %d",
-			removed, cfg.URL, keep))
+			len(done), cfg.URL, keep))
 	}
 	if failed != nil {
 		next := "the facts runs try again in a day"
@@ -165,7 +177,7 @@ func (d *Deps) deleteFactsStatements(ctx context.Context, cfg domain.BackupTarge
 	if !ok {
 		return
 	}
-	f.sent(cfg.URL, names[:removed], failed != nil, d.now())
+	f.sent(cfg.URL, done, failed != nil, d.now())
 	d.writeFactsStatements(f)
 }
 
@@ -187,8 +199,12 @@ func (d *Deps) deriveFactsStatements(ctx context.Context, prefix string) (factsS
 	}
 	f := factsStatements{Prefix: prefix}
 	for _, rec := range slices.Backward(recs) { // newest first, so oldest first
-		if rec.FinishedFactsRun() && here[rec.ID+".json"] {
-			f.add(rec)
+		if name := rec.ID + ".json"; rec.FinishedFactsRun() && here[name] {
+			// Once each: the store reads an operation once.
+			f.Statements = append(f.Statements, name)
+			if rec.Status == domain.StatusSucceeded {
+				f.Succeeded = name
+			}
 		}
 	}
 	return f, nil
