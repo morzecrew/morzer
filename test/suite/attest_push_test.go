@@ -425,3 +425,45 @@ func TestDoctorSaysTheRecordStaysOnAMachineWithNoTarget(t *testing.T) {
 	}
 	require.True(t, found, "doctor says nothing about a record that can never leave the machine")
 }
+
+// A signature beside a statement that cannot be looked at, a link to itself or
+// to nothing, is not taken for no signature: the statement counts as missing
+// from a target that lacks one, so `attest push` tries it and says why it failed
+// rather than calling it already there, and `attest log` does not call it
+// unsigned -- as `attest verify` refuses the same link.
+func TestASignatureThatCannotBeStattedIsNotTakenForNone(t *testing.T) {
+	links := map[string]func(file string) string{
+		"to_itself":  func(file string) string { return filepath.Base(file) + ".minisig" },
+		"to_nothing": func(string) string { return "gone.minisig" },
+	}
+	for name, link := range links {
+		t.Run(name, func(t *testing.T) {
+			h := verifyHarness(t)
+			_, offsite := h.withAttestationTarget(t)
+			applyOnce(t, h)
+
+			remote := statementsDir(offsite)
+			for _, name := range pushedStatements(t, offsite) {
+				if filepath.Ext(name) == ".minisig" {
+					require.NoError(t, os.Remove(filepath.Join(remote, name)))
+				}
+			}
+			file := statementsOnDisk(t, h)[0]
+			require.NoError(t, os.Remove(file+".minisig"))
+			require.NoError(t, os.Symlink(link(file), file+".minisig"))
+
+			result, err := ops.AttestPush(context.Background(), h.Deps, ops.Options{})
+			require.NoError(t, err)
+			assert.NotContains(t, result.Summary, "already on", "a statement whose signature could not be checked was called pushed")
+			report, ok := result.Data.(ops.AttestPushReport)
+			require.True(t, ok)
+			require.Len(t, report.Targets, 1)
+			assert.Contains(t, report.Targets[0].Error, "signature beside", "the target's failure does not say why")
+
+			entries, err := ops.AttestLog(context.Background(), h.Deps, ops.VerifyOptions{})
+			require.NoError(t, err)
+			require.NotEmpty(t, entries)
+			assert.True(t, entries[0].Signed, "a signature that could not be looked at was listed as unsigned")
+		})
+	}
+}
