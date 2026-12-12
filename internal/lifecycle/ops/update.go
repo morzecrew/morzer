@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -405,6 +406,11 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 	if err := atomicfs.MkdirAll(d.Paths.StagingDir(), 0o750); err != nil {
 		return "", func() {}, err
 	}
+	// The cleanup below never runs for an update killed mid-fetch, and
+	// what it leaves is the bundle's size (#725).
+	for _, dir := range d.staleFetchStaging() {
+		_ = atomicfs.RemoveAll(dir)
+	}
 	staging, err := os.MkdirTemp(d.Paths.StagingDir(), "fetch-")
 	if err != nil {
 		return "", func() {}, domain.Internal(err, "cannot create a staging directory")
@@ -416,6 +422,47 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 		return "", func() {}, err
 	}
 	return staging, cleanup, nil
+}
+
+// fetchStagingMaxAge is how old a fetch's scratch directory is before another
+// fetch removes it (#725). A fetch runs before the deployment lock is taken,
+// and a dry run's without it, so a younger one may be another command's fetch
+// still in progress: the age is what tells a killed one apart.
+const fetchStagingMaxAge = 24 * time.Hour
+
+// staleFetchStaging lists the fetch directories nothing under which changed for
+// fetchStagingMaxAge, which only an update killed before its cleanup ran leaves
+// behind.
+func (d *Deps) staleFetchStaging() []string {
+	cutoff := d.now().Add(-fetchStagingMaxAge)
+	dirs, _ := filepath.Glob(filepath.Join(d.Paths.StagingDir(), "fetch-*"))
+	var stale []string
+	for _, dir := range dirs {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && !touchedSince(dir, cutoff) {
+			stale = append(stale, dir)
+		}
+	}
+	return stale
+}
+
+// touchedSince reports whether anything under dir, dir included, changed after
+// cutoff. A download still writing its file is a live fetch however long ago
+// it began, and a file growing leaves its directory's time where it was. What
+// cannot be read counts as changed: kept, never removed on a guess.
+func touchedSince(dir string, cutoff time.Time) bool {
+	touched := false
+	_ = filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, err error) error {
+		var info fs.FileInfo
+		if err == nil {
+			info, err = entry.Info()
+		}
+		if err != nil || info.ModTime().After(cutoff) {
+			touched = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return touched
 }
 
 // isUnpackedBundle reports whether a location can be read as a release where it
@@ -859,8 +906,9 @@ func updateSteps(
 	// own, and removing a release behind their back is removing something
 	// `rollback --to` might have wanted. A dev loop builds a release per
 	// commit, each with its own images/ layout, and nothing else in the
-	// system ever reclaims them.
-	if inst.IsDev() {
+	// system ever reclaims them. An operator who has made the decision says
+	// so with `update.prune_releases` (#718), and gets the same step.
+	if inst.IsDev() || inst.Update.PruneReleases {
 		steps = append(steps, stepPruneReleases(d))
 	}
 	return steps
@@ -1504,6 +1552,17 @@ func stepPruneReleases(d *Deps) engine.Step {
 		// name deletes its layers, which for a large one takes minutes.
 		Timeout: 30 * time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			// As recorded now, not as the update read it before the lock:
+			// a `config unset update.prune_releases` that landed while it
+			// fetched keeps every release (#718).
+			now, err := d.State.LoadInstallation(ctx)
+			if err != nil {
+				return err
+			}
+			if !now.IsDev() && !now.Update.PruneReleases {
+				st.Detail("update.prune_releases is off")
+				return nil
+			}
 			res, err := PruneReleases(ctx, d, 0, false)
 			if err != nil {
 				return err

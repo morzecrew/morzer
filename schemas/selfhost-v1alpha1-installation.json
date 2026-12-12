@@ -270,6 +270,9 @@
         "manager_check": {
           "type": "boolean"
         },
+        "prune_releases": {
+          "type": "boolean"
+        },
         "randomized_delay": {
           "description": "A duration, e.g. 30s or 10m.",
           "examples": [
