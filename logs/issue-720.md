@@ -332,3 +332,15 @@ evidence: internal/lifecycle/ops/attest_facts.go:238 — catchUpFactsStatements;
 action: decided
 proposal: ASSUMED — "The facts runs' record, with what each target is owed, is written before any statement is removed, and a run that cannot write it removes nothing. Each facts run adds to it, in the journal's order, the finished facts runs the journal holds and it lacks whose statements are on this machine, reading the archive too when the newest it lists has left the journal, and takes the newest that succeeded among them if it is newer."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T17:41:02Z
+attempt: 5
+claim: the search at 17:09:56 took a header's first eight bytes inside a frame as a header, but a line may hold those bytes, and the encoder stores a short line as it is, so a whole entry with such a line before a torn tail was passed over and the next append cut it. Review found it (#742). A header found inside a frame now counts only when its length fits what is left of the file; one that does not is passed over and the search goes on. The row's wording at 16:31:27 stands
+evidence: internal/infra/coldlog/coldlog.go:258 — runsOver, and at :282 the length check; internal/infra/coldlog/coldlog_test.go:176 — TestALineLikeAHeaderIsNotOne, which fails against the search at 17:09:56
+action: decided
+proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it, which ends at the next entry or the end. A reader decodes each entry on its own and passes over damage to the next header, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
+```

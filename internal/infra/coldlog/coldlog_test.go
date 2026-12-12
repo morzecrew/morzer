@@ -171,6 +171,23 @@ func TestALengthDamagedLongerKeepsTheEntryItRunsOver(t *testing.T) {
 	}
 }
 
+// A line that holds a header's first bytes, stored as it is, is not a header
+// inside the frame: the entry before a torn tail is whole, and kept.
+func TestALineLikeAHeaderIsNotOne(t *testing.T) {
+	like := string(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 0x184D2A50), 8))
+	path := filepath.Join(t.TempDir(), "operations-2026-12.jsonl.zst")
+	commit(t, path, like)
+	torn, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	require.NoError(t, err)
+	_, err = torn.Write([]byte{0})
+	require.NoError(t, err)
+	require.NoError(t, torn.Close())
+	assert.Equal(t, []string{like}, read(t, path))
+
+	commit(t, path, "after")
+	assert.Equal(t, []string{like, "after"}, read(t, path))
+}
+
 // A segment shorter than its reader was told, as an append cutting a torn
 // tail meanwhile leaves it, ends the walk rather than looping on it.
 func TestASegmentShorterThanToldEndsTheWalk(t *testing.T) {

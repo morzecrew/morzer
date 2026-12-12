@@ -252,7 +252,9 @@ func wholeEntries(f io.ReaderAt, size int64, each func(off, n int64) bool) (int6
 }
 
 // runsOver is where a header starts inside the frame from start to stop, or
-// -1: none, or stop is the end or at a header.
+// -1: none, or stop is the end or at a header. A header's first bytes inside
+// a frame are one only with a length that fits the file: a line may hold
+// them, stored as it is.
 func runsOver(f io.ReaderAt, start, stop, size int64) (int64, error) {
 	if stop == size {
 		return -1, nil
@@ -266,7 +268,23 @@ func runsOver(f io.ReaderAt, start, stop, size int64) (int64, error) {
 			return -1, nil
 		}
 	}
-	return nextHeader(f, start, min(stop+int64(len(marker))-1, size))
+	limit := min(stop+int64(len(marker))-1, size)
+	for {
+		at, err := nextHeader(f, start, limit)
+		if err != nil || at < 0 {
+			return -1, err
+		}
+		var header [headerSize]byte
+		if at+headerSize <= size {
+			if _, err := f.ReadAt(header[:], at); err != nil {
+				return -1, eof(err)
+			}
+			if binary.LittleEndian.Uint64(header[8:]) <= uint64(size-at-headerSize) { //nolint:gosec // at+headerSize is within size
+				return at, nil
+			}
+		}
+		start = at + 1
+	}
 }
 
 // eof is err, unless it is the end of the file, which a reader of a segment
