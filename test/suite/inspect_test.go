@@ -203,6 +203,32 @@ func TestLogsAttributesEachLineToItsService(t *testing.T) {
 	assert.Equal(t, "demo-app-1 exited with code 0", lines[2].Text)
 }
 
+func TestARecordDropsTheNULBytesComposeSometimesPutsBeforeItsInstant(t *testing.T) {
+	h := newHarness(t)
+	h.running(t)
+	// As CI's real Compose wrote it (#743), and a NUL inside the text,
+	// which is the container's own and stays.
+	h.Runtime.LogOutput = "" +
+		"demo-app-1  | \x00\x002026-12-12T15:47:34.493735008Z started on :8080\n" +
+		"demo-db-1  | 2026-12-12T15:47:35Z a\x00b\n"
+
+	stream, err := ops.StreamLogs(context.Background(), h.Deps, ops.LogsOptions{Structured: true})
+	require.NoError(t, err)
+	defer func() { _ = stream.Close() }()
+
+	var lines []ports.LogLine
+	require.NoError(t, stream.Lines(func(l ports.LogLine) error {
+		lines = append(lines, l)
+		return nil
+	}))
+	require.Len(t, lines, 2)
+
+	assert.True(t, lines[0].At.Equal(time.Date(2026, 12, 12, 15, 47, 34, 493735008, time.UTC)),
+		"the instant after the NUL bytes was not read, so the record has no `ts`")
+	assert.Equal(t, "started on :8080", lines[0].Text)
+	assert.Equal(t, "a\x00b", lines[1].Text, "a NUL the container wrote inside its text was dropped")
+}
+
 func TestStructuredLogsAskTheRuntimeForTimestamps(t *testing.T) {
 	h := newHarness(t)
 	h.running(t)

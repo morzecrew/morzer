@@ -390,6 +390,15 @@ func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory, declined []Decl
 				continue
 			}
 
+			// Read as the manager reads it: Compose sometimes puts NUL
+			// bytes before the instant (#743), and the parser drops
+			// them. Each such line is reported whole for an upstream
+			// report; any other malformed instant still fails below.
+			if trimmed := strings.TrimLeft(rest, "\x00"); trimmed != rest {
+				reportLeadingNULs(t, line)
+				rest = trimmed
+			}
+
 			// The instant, because it was asked for. Without it a
 			// `--json` record's `ts` would have to be the moment the
 			// manager happened to read the line, which is a
@@ -901,4 +910,25 @@ func RunOptionSuite(t *testing.T, newRuntime RuntimeFactory) {
 		assert.Equal(t, defaults, resolver.ResolveOptions(cfg),
 			"writing out a default must resolve identically to omitting it")
 	})
+}
+
+// reportLeadingNULs records a log line that came with NUL bytes before its
+// instant (#743). Also in the job summary when CI provides one: `go test` shows
+// nothing from a passing package without -v, and the whole line is what a
+// report to Docker needs.
+func reportLeadingNULs(t *testing.T, line string) {
+	t.Helper()
+	t.Logf("#743: NUL bytes before the instant: %q", line)
+
+	path := os.Getenv("GITHUB_STEP_SUMMARY")
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Logf("#743: cannot write the job summary: %v", err)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	_, _ = fmt.Fprintf(f, "- #743, %s: NUL bytes before the instant: `%q`\n", t.Name(), line)
 }
