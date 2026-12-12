@@ -74,11 +74,13 @@ func TestSupportBundleEncryptsToTheDeclaredRecipient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var archives, signatures []string
+	var archives, signatures, sets []string
 	for _, e := range written {
 		switch {
 		case strings.HasSuffix(e.Name(), ".minisig"):
 			signatures = append(signatures, e.Name())
+		case strings.HasSuffix(e.Name(), ".sigs"):
+			sets = append(sets, e.Name())
 		default:
 			archives = append(archives, e.Name())
 		}
@@ -91,6 +93,9 @@ func TestSupportBundleEncryptsToTheDeclaredRecipient(t *testing.T) {
 	}
 	if len(signatures) != 1 || signatures[0] != archives[0]+".minisig" {
 		t.Errorf("the signature does not sit beside the archive: %v", signatures)
+	}
+	if len(sets) != 1 || sets[0] != archives[0]+".sigs" {
+		t.Errorf("the ML-DSA signature does not sit beside the archive: %v", sets)
 	}
 
 	// Reported the same way through the machine-readable contract, which is

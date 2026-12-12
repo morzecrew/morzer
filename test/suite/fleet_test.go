@@ -29,6 +29,11 @@ import (
 // wrote them.
 
 // fleetHarness is a machine that can sign and can reach a target.
+// unstatedFleetSchema is the schema a machine writes for an authority that
+// states none: the newest short of the one that carries sets (RFC 0078
+// decision 47).
+const unstatedFleetSchema = domain.FleetSetsSchema - 1
+
 func fleetHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -85,7 +90,7 @@ func TestPublishingWritesTheRowAndItsSignature(t *testing.T) {
 	require.True(t, report.Signed, "the row was published unsigned by a machine with a key")
 
 	row, _ := publishedRow(t, offsite, inst)
-	assert.Equal(t, domain.FleetSchemaVersion, row.Schema)
+	assert.Equal(t, unstatedFleetSchema, row.Schema)
 	assert.Equal(t, "demo", row.Product)
 	assert.Equal(t, inst.ID, row.InstallationID)
 	assert.Equal(t, "1.2.0", row.Version)
@@ -259,7 +264,7 @@ func TestADryRunPublishesNothingAndPrintsTheRow(t *testing.T) {
 
 	report, ok := result.Data.(ops.FleetPublishReport)
 	require.True(t, ok)
-	assert.Equal(t, domain.FleetSchemaVersion, report.Row.Schema,
+	assert.Equal(t, unstatedFleetSchema, report.Row.Schema,
 		"--dry-run described the row instead of producing it")
 	assert.NoDirExists(t, filepath.Join(offsite, "fleet"))
 }

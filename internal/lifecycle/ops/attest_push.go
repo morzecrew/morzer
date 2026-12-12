@@ -76,10 +76,12 @@ func pushStatementTo(ctx context.Context, d *Deps, inst domain.Installation, tar
 // installation's prefix and only there (RFC 0082 decision 1): a second, flat
 // copy would double the objects on the target.
 //
-// The signature goes second, on the same reasoning that puts a backup's
-// manifest last: a transfer interrupted between the two leaves a statement
+// The signature goes last, on the same reasoning that puts a backup's
+// manifest last: a transfer interrupted between them leaves a statement
 // somebody can read and cannot check, which is honest, rather than a signature
-// over bytes that are not there, which is not.
+// over bytes that are not there, which is not. The post-quantum set goes
+// between them, so a statement with its `.minisig` there has its set too (RFC
+// 0078 decision 68's order).
 func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, prefix, file string) error {
 	body, err := os.ReadFile(file)
 	if err != nil {
@@ -87,6 +89,18 @@ func pushOne(ctx context.Context, d *Deps, target ports.TargetRef, prefix, file 
 	}
 	if err := d.Objects.PutObject(ctx, target, objectKeyFor(prefix, file), body); err != nil {
 		return err
+	}
+
+	set, err := os.ReadFile(file + ports.SignaturesExt)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		// A machine that signs with minisign alone writes none.
+	case err != nil:
+		return domain.Internal(err, "cannot read the signature set beside %s", file)
+	default:
+		if err := d.Objects.PutObject(ctx, target, objectKeyFor(prefix, file)+ports.SignaturesExt, set); err != nil {
+			return err
+		}
 	}
 
 	sig, err := os.ReadFile(file + minisigExt)
@@ -358,8 +372,13 @@ func (d *Deps) attestationPushState(
 	// the target listed after that would count it while the one before did
 	// not, from a single command.
 	signed := make(map[string]bool, len(local))
+	hasSet := make(map[string]bool, len(local))
 	for _, file := range local {
 		signed[file] = hasSignature(file)
+		// Only a set that is not there is none: one that cannot be
+		// looked at is sent, and the send says why it failed.
+		_, err := os.Stat(file + ports.SignaturesExt)
+		hasSet[file] = !errors.Is(err, fs.ErrNotExist)
 	}
 
 	// Each at most once a reading, and only when a name needs it: the
@@ -434,7 +453,11 @@ func (d *Deps) attestationPushState(
 			// only by the name of a statement this machine holds,
 			// decision 3's local half, which proves it this
 			// installation's; on a prefix-only target none is listed.
-			whole := func(key string) bool { return there[key] && (!signed[file] || there[key+minisigExt]) }
+			// The set likewise, when this machine holds one.
+			whole := func(key string) bool {
+				return there[key] && (!signed[file] || there[key+minisigExt]) &&
+					(!hasSet[file] || there[key+ports.SignaturesExt])
+			}
 			if !whole(objectKeyFor(prefix, file)) && !whole(objectKeyFor(domain.AttestationsPrefix, file)) {
 				status.missing[filepath.Base(file)] = true
 			}

@@ -14,6 +14,7 @@ import (
 
 	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
 	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
+	mldsaverify "github.com/morzecrew/morzer/internal/adapters/verify/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/release"
@@ -40,13 +41,13 @@ func verifyHarnessFor(t *testing.T, product string) *harness {
 	return verifying(newHarnessFor(t, product))
 }
 
-// verifying gives h a real signer and checker, and a runtime reporting the
-// images its release pins.
+// verifying gives h a real signer and checker, the checker of both suites as
+// the binary wires it, and a runtime reporting the images its release pins.
 func verifying(h *harness) *harness {
 	h.t.Helper()
 	h.Deps.Signer = signer.New(h.Paths.SigningKeyFile(), h.Paths.Product)
 	h.Deps.SuiteSigner = signmldsa.New(h.Paths.SigningKeyPQFile(), domain.SuiteMLDSA65)
-	h.Deps.Checker = signer.NewChecker()
+	h.Deps.Checker = mldsaverify.NewChecker(signer.NewChecker())
 
 	// What the services run, as the real adapter would report after an
 	// apply: the references the manifest pins. Without this the fake

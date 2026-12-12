@@ -13,8 +13,11 @@ signed record of what it did:
 ```text
 /var/lib/<product>/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
 /var/lib/<product>/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
+/var/lib/<product>/attestations/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.sigs
 ```
 
+The `.sigs` is there only on a machine that holds an ML-DSA key: its
+post-quantum signature over the same bytes, [read by `attest verify`](#reading-them-back).
 The name is the operation id, so a statement lines up with the journal entry
 for the same run, and the ids sort in the order the operations happened.
 
@@ -127,22 +130,23 @@ A JSON Schema ships with every release, generated from the Go types that produce
 the document rather than written alongside them:
 
 ```text
-schemas/morzer-attestation-v4.json
+schemas/morzer-attestation-v5.json
 ```
 
-The predicate type is `https://morzecrew.github.io/morzer/attestation/v4`. v4
-adds `desired_state` and nothing else, v3 added `inputs`, and v2 added
+The predicate type is `https://morzecrew.github.io/morzer/attestation/v5`. v5
+adds `installation.signing_keys`, the machine's key of each suite, its minisign
+key first as the bare line `signing_key` carries and any other typed as
+`<suite>:<base64>`; `previous_keys` names retired keys of every suite the same
+way. v4 added `desired_state`, v3 added `inputs`, and v2 added
 `signature_verified_when_staged`. Statements written before them say
-`…/attestation/v3`, `…/attestation/v2` or `…/attestation/v1`, validate against
+`…/attestation/v4`, `…/attestation/v3`, `…/attestation/v2` or
+`…/attestation/v1`, validate against `schemas/morzer-attestation-v4.json`,
 `schemas/morzer-attestation-v3.json`, `schemas/morzer-attestation-v2.json` or
 `schemas/morzer-attestation-v1.json`, which stay published unchanged, and are
 still read by `attest verify`.
 
-`attest verify` also reads `…/attestation/v5`, which statements carry once the
-machine signs with a post-quantum key beside its minisign one: v4 plus
-`signing_keys`, the machine's key of each suite. The manager that writes v5
-publishes its schema. Like `signing_key`, those keys are what the statement
-says, never what it is checked against.
+Like `signing_key`, the keys in `signing_keys` are what the statement says,
+never what it is checked against.
 
 It pins `_type` and `predicateType` to single values, so a document from another
 contract does not validate against it — notably a **SLSA provenance** document,
@@ -297,7 +301,12 @@ keeps its backups on:
 ```text
 <target>/attestations/<product>/<installation-id>/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json
 <target>/attestations/<product>/<installation-id>/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.minisig
+<target>/attestations/<product>/<installation-id>/op_01K2Z9X7QK8V3H4M5N6P7R8S9T.json.sigs
 ```
+
+The statement goes first, then its `.sigs`, then its `.minisig`. A statement the
+target holds without a signature file this machine has for it is sent again,
+and retention removes both signature files before the statement.
 
 They are not backups and never appear as one: `backup list` reports a directory
 only when it holds a `backup.json`, so nothing here can be restored from or

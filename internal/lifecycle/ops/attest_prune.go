@@ -336,11 +336,12 @@ func (d *Deps) statementsToKeep(
 	return state, keep, nil
 }
 
-// removeStatement removes the signature, then the statement, so an interrupted
-// prune leaves an unsigned statement rather than a signature for nothing
-// (decision 8).
+// removeStatement removes the signature, then the post-quantum set, then the
+// statement, so an interrupted prune leaves an unsigned statement rather than a
+// signature for nothing (decision 8), in the reverse of the order it was filed
+// in.
 func removeStatement(file string) error {
-	for _, path := range []string{file + minisigExt, file} {
+	for _, path := range []string{file + minisigExt, file + ports.SignaturesExt, file} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

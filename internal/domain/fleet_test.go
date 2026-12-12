@@ -302,11 +302,10 @@ func TestARowWithNoPublishTimeIsRefused(t *testing.T) {
 	require.Error(t, row.Validate())
 }
 
-// Schema 9 is read a release before a machine writes it (RFC 0076 decision 2):
-// `signing_keys`, display only, keeps each key that parses, the first of its
-// suite, and drops the rest, which bounds each at its suite's length.
-func TestARowOfSchema9IsReadBeforeItIsWritten(t *testing.T) {
-	assert.Equal(t, 8, domain.FleetSchemaVersion, "a machine writes schema 9 once it signs with both keys")
+// Schema 9's `signing_keys`, display only, keeps each key that parses, the
+// first of its suite, and drops the rest, which bounds each at its suite's
+// length.
+func TestARowOfSchema9BoundsItsSigningKeys(t *testing.T) {
 	pq := "mldsa65:" + base64.StdEncoding.EncodeToString(make([]byte, domain.MLDSA65PublicKeySize))
 	other := "mldsa65:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, domain.MLDSA65PublicKeySize))
 	row := domain.FleetRow{
