@@ -3,6 +3,7 @@ package suite
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,4 +49,27 @@ func journalCounts(t *testing.T, h *harness) (facts, applies int) {
 		}
 	}
 	return facts, applies
+}
+
+// An operation refused before it runs still trims the journal as it lets the
+// lock go.
+func TestARefusedOperationStillTrimsTheJournal(t *testing.T) {
+	ctx := context.Background()
+	h := newHarnessAt(t, "demo", userLayout)
+	h.install()
+	h.setHookEnv()
+	require.NoError(t, setSettings(t, h, map[string]string{"retention.operations": "1"}))
+	for _, id := range []string{"op_facts_1", "op_facts_2", "op_facts_3"} {
+		require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+			ID: id, Type: domain.OpTypeTask, Status: domain.StatusSucceeded, StartedAt: domain.NewTime(time.Now()),
+			Flags: map[string]string{"facts": "true"},
+		}))
+	}
+
+	h.Runtime.Fail["ProbeEngineScope"] = domain.Preflight(nil, "the Docker daemon is the system's")
+	_, err := ops.Apply(ctx, h.Deps, ops.Options{})
+	require.ErrorIs(t, err, domain.ErrPreflight)
+
+	facts, _ := journalCounts(t, h)
+	assert.Equal(t, 1, facts)
 }

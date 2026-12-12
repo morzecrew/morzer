@@ -914,6 +914,9 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 	// First, whatever follows: taking the lock over replaced the only
 	// record of what its dead holder was running.
 	d.interruptAbandonedTask(ctx, d.State, abandoned)
+	// Last before the lock goes, whatever the operation did, refused
+	// included (#719).
+	defer d.trimJournal(ctx)
 
 	// A user installation's command on a daemon not the user's own would
 	// change the system's installation of the same product (RFC 0023 row
@@ -927,9 +930,7 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 		}
 	}
 
-	runErr := fn(ctx)
-	d.trimJournal(ctx)
-	return runErr
+	return fn(ctx)
 }
 
 // NotifyDeadline bounds the whole fan-out, not one request.
