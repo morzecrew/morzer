@@ -311,6 +311,11 @@ func parseLogLine(raw string, services map[string]string) ports.LogLine {
 		return ports.LogLine{Text: raw}
 	}
 
+	// Compose sometimes puts NUL bytes before the instant (#743). Dropped
+	// there and only there, so the instant still parses and no record's
+	// text starts with them; a NUL inside the text is the container's own.
+	text = strings.TrimLeft(text, "\x00")
+
 	out := ports.LogLine{Container: strings.TrimSpace(prefix), Text: text}
 	out.Service = services[out.Container]
 
