@@ -59,3 +59,18 @@ claim: the new refusal reads this machine's installation record and writes nothi
 evidence: internal/lifecycle/ops/fleet_forget.go:142-156 — installedHere reads the record through a scoped state store; internal/lifecycle/ops/list.go:303-320 — forInstallation, a copy with no engine, lock or backup
 action: decided
 ```
+
+## Review, 2026-12-12
+
+```divergence
+decision: A19
+grade: ASSUMED
+class: spec-gap
+kind: departed
+at: 2026-12-12T23:52:06Z
+attempt: 2
+claim: the entry above told absence from "cannot tell" by `InstallationExists`, which follows links, so a record that is a symbolic link to nothing, or one under a state directory that is (as when `/var/lib/<product>` is moved to a volume that is not mounted), read as absent and the row was forgotten. Such a link is now an unreadable record: refused unless `--force`. A link that resolves, with no record behind it, is absence as before
+evidence: internal/lifecycle/ops/fleet_forget.go:141-161 — installedHere, a link to nothing above the record now an error; internal/lifecycle/ops/fleet_forget.go:163-177 — linkToNothing, from the record up to the state directory; internal/infra/atomicfs/atomicfs.go:500-513 — Exists, os.Stat follows links
+action: departed
+proposal: ASSUMED — the row the entry above proposes reads "an installation record of that product on this machine that is there and cannot be read, or that a symbolic link to nothing stands for, since it may be that installation".
+```

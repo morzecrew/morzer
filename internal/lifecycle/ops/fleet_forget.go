@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -146,6 +148,9 @@ func (d *Deps) installedHere(ctx context.Context, product, id string) (bool, str
 	scoped := d.forInstallation(product)
 	record := scoped.Paths.InstallationState()
 	if there, err := scoped.State.InstallationExists(ctx); err != nil || !there {
+		if err == nil {
+			err = linkToNothing(record, scoped.Paths.VarDir)
+		}
 		return false, record, err
 	}
 	inst, err := scoped.State.LoadInstallation(ctx)
@@ -153,4 +158,20 @@ func (d *Deps) installedHere(ctx context.Context, product, id string) (bool, str
 		return false, record, err
 	}
 	return inst.ID == id, record, nil
+}
+
+// linkToNothing is an error when path, or a directory above it up to root, is
+// a symbolic link to nothing: a record on a volume that is not mounted reads
+// as absent, and may be a live installation's.
+func linkToNothing(path, root string) error {
+	for p := path; ; p = filepath.Dir(p) {
+		if info, err := os.Lstat(p); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			if _, err := os.Stat(p); errors.Is(err, fs.ErrNotExist) {
+				return domain.InstallationError(domain.ErrInstallation, "%s is a link to nothing", p)
+			}
+		}
+		if p == root || p == filepath.Dir(p) {
+			return nil
+		}
+	}
 }

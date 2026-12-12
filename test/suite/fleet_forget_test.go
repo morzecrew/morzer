@@ -179,6 +179,20 @@ func TestFleetForgetRefusesARecordItCannotRead(t *testing.T) {
 		"a directory it cannot open": {skipAsRoot: true, spoil: func(record string) error {
 			return os.Chmod(filepath.Dir(record), 0)
 		}},
+		"a record that links to nothing": {spoil: func(record string) error {
+			if err := os.Remove(record); err != nil {
+				return err
+			}
+			return os.Symlink(record+".unmounted", record)
+		}},
+		// A state directory moved to a volume that is not mounted.
+		"a state directory that links to nothing": {spoil: func(record string) error {
+			state := filepath.Dir(filepath.Dir(record))
+			if err := os.Rename(state, state+".away"); err != nil {
+				return err
+			}
+			return os.Symlink(state+".unmounted", state)
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if tc.skipAsRoot && os.Geteuid() == 0 {
@@ -209,16 +223,24 @@ func TestFleetForgetRefusesARecordItCannotRead(t *testing.T) {
 		})
 	}
 
-	t.Run("no record", func(t *testing.T) {
-		r := newForgetRig(t)
-		r.h.Deps.StateFor = func(p domain.Paths) ports.StateStore { return state.New(p) }
-		r.at(48 * time.Hour)
-		require.NoError(t, os.Remove(r.h.Deps.Paths.For(r.inst.Product).InstallationState()))
+	for name, moved := range map[string]bool{"no record": false, "no record, its state directory moved behind a link": true} {
+		t.Run(name, func(t *testing.T) {
+			r := newForgetRig(t)
+			r.h.Deps.StateFor = func(p domain.Paths) ports.StateStore { return state.New(p) }
+			r.at(48 * time.Hour)
+			record := r.h.Deps.Paths.For(r.inst.Product).InstallationState()
+			require.NoError(t, os.Remove(record))
+			if moved {
+				state := filepath.Dir(filepath.Dir(record))
+				require.NoError(t, os.Rename(state, state+".moved"))
+				require.NoError(t, os.Symlink(state+".moved", state))
+			}
 
-		_, err := r.forget(t, goneID, nil)
-		require.NoError(t, err)
-		assert.Empty(t, left(t, r.gone))
-	})
+			_, err := r.forget(t, goneID, nil)
+			require.NoError(t, err)
+			assert.Empty(t, left(t, r.gone))
+		})
+	}
 }
 
 // What a crash or a one-off publish leaves, the rest without a row or with
