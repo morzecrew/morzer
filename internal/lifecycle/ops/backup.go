@@ -1106,7 +1106,7 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 		stepVerifyBackupBeforeRestore(d, ref),
 		stepCheckRestoreCompatibility(d, inst, rel, ref),
 		stepCheckStagingSpace(d, inst, ref, opts),
-		stepStopServices(d, inst, rel),
+		stepStopServices(d, inst, rel, ref, opts),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
 	}
@@ -1219,6 +1219,18 @@ func stepCheckStagingSpace(d *Deps, inst domain.Installation, ref ports.BackupRe
 	}
 }
 
+// restoresAVolume reports whether a restore writes a volume back, which it does
+// through the helper. One that writes none sends no machine to a registry. A
+// backup that cannot be read is taken to hold one; the restore refuses it
+// later anyway.
+func (d *Deps) restoresAVolume(ctx context.Context, ref ports.BackupRef, opts RestoreOptions) bool {
+	if len(opts.Components) > 0 && !slices.Contains(opts.Components, ports.ComponentVolumes) {
+		return false
+	}
+	manifest, err := d.Backup.Inspect(ctx, ref)
+	return err != nil || len(manifest.VolumeRecords()) > 0
+}
+
 // checkStagingSpace asks the engine whether each part a restore stages fits, on
 // its own, since each part's staging is removed before the next begins.
 func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) error {
@@ -1232,7 +1244,11 @@ func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, r
 
 // stepStopServices takes the product down so nothing writes during the
 // restore.
-func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release) engine.Step {
+//
+// A restore that writes volumes fetches a helper `docker image prune -a`
+// removed first, while the product still serves, as a backup does (#712). A
+// pull that fails leaves the volume restore to refuse as before.
+func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:          "stop-services",
 		Description: "stop services",
@@ -1245,6 +1261,9 @@ func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release) eng
 				return err
 			}
 			st.Set(engine.KeyRuntimeConfig, cfg)
+			if d.restoresAVolume(ctx, ref, opts) {
+				d.pullVolumeHelper(ctx, st, cfg)
+			}
 
 			// Volumes are emphatically not removed: the restore
 			// hook writes into them, and destroying them here would

@@ -86,6 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docker image prune -a` removed no longer fails every scheduled backup
   until something runs `apply` (#712).
 
+- A restore that writes volumes back pulls the volume helper image first when
+  it is missing, before it stops the product, as a backup does (#712).
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
