@@ -35,12 +35,22 @@ import (
 // So the gap is reported instead: by a warning at the time, by `doctor` until
 // it is closed, and by `morzer attest push` which closes it.
 
-// pushStatementTo copies one statement, and its signature, to every target,
-// resolved by the caller. The caller holds the attestations lock (#727).
+// pushStatement copies one statement, and its signature, to every target. The
+// caller holds the attestations lock (#727).
 //
 // Called from the emission path, where nothing may fail: the caller has already
 // written the record locally and returning an error here would turn a
 // bookkeeping problem into a failed operation.
+func pushStatement(ctx context.Context, d *Deps, inst domain.Installation, file string) {
+	targets, err := d.attestationTargets(ctx, inst)
+	if err != nil {
+		d.warnf("cannot resolve where attestations are pushed: %s", domain.AsError(err).Message)
+		return
+	}
+	pushStatementTo(ctx, d, inst, targets, file)
+}
+
+// pushStatementTo is pushStatement with the targets already resolved.
 func pushStatementTo(ctx context.Context, d *Deps, inst domain.Installation, targets []ports.TargetRef, file string) {
 	if len(targets) == 0 {
 		return

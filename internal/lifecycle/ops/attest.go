@@ -48,18 +48,12 @@ import (
 // above. The one thing it must never do is claim to have written a statement it
 // did not.
 func emitAttestation(ctx context.Context, d *Deps, rec domain.OperationRecord, in domain.AttestationInputs) {
-	// Resolved before the lock is taken, so no other writer waits on a
-	// credential being read.
-	targets, err := d.attestationTargets(ctx, in.Installation)
-	if err != nil {
-		d.warnf("cannot resolve where attestations are pushed: %s", domain.AsError(err).Message)
-	}
 	// Off the machine last, after whatever was going to be written
 	// locally is written: a push before that would copy bytes this
 	// machine does not have, and a record that dies with the disk is
 	// the gap RFC 0025 §1 is about.
 	if fileAttestation(ctx, d, rec, in, func(path string) {
-		pushStatementTo(ctx, d, in.Installation, targets, path)
+		pushStatement(ctx, d, in.Installation, path)
 	}) {
 		// After the push, so the statement just filed counts as having
 		// left the machine when it did (RFC 0049 decision 5).
