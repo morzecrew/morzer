@@ -512,6 +512,22 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Policy.RetainOperations = 0 },
 	},
+	// How many months of the journal's archive stay (#720). The
+	// installation's only, as retention.operations is.
+	"retention.operations_archive": {
+		Description: "how many months back from the current one the operation journal's archive keeps; " +
+			"at least 1, and unset keeps all of it",
+		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainOperationsArchive) },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			n, err := retentionCount(raw)
+			if err != nil {
+				return domain.AsError(err).WithHint("`config unset` keeps the whole archive")
+			}
+			i.Policy.RetainOperationsArchive = n
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Policy.RetainOperationsArchive = 0 },
+	},
 	"update.channel": {
 		Description: "a mutable reference to follow, e.g. oci://registry.example/demo/bundle:stable",
 		Read:        func(i domain.Installation) string { return i.Update.Channel },

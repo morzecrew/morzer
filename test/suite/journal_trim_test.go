@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -118,4 +119,65 @@ func TestARefusedOperationStillTrimsTheJournal(t *testing.T) {
 
 	facts, _ := journalCounts(t, h)
 	assert.Equal(t, 1, facts)
+}
+
+// retention.operations_archive removes the archive's months more than that
+// many before the current one, as an operation lets the lock go, and touches
+// no removed installation's archive beside it (#720). Unset keeps them all;
+// zero is refused.
+func TestTheArchiveKeepsTheMonthsRetentionAllows(t *testing.T) {
+	ctx := context.Background()
+	h := newHarnessAt(t, "demo", userLayout)
+	h.install()
+	h.setHookEnv()
+	h.Deps.Now = func() time.Time { return time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC) }
+	month := func(m time.Month) time.Time { return time.Date(2026, m, 1, 0, 0, 0, 0, time.UTC) }
+	removed := coldlog.Name(h.Paths.RemovedJournalArchive("op_earlier"), month(time.August))
+	for _, path := range []string{
+		coldlog.Name(h.Paths.JournalArchive(), month(time.August)),
+		coldlog.Name(h.Paths.JournalArchive(), month(time.September)),
+		coldlog.Name(h.Paths.JournalArchive(), month(time.October)),
+		coldlog.Name(h.Paths.JournalArchive(), month(time.December)),
+		removed,
+	} {
+		entry, err := coldlog.NewEntry()
+		require.NoError(t, err)
+		require.NoError(t, entry.Add([]byte(`{"schema_version":1,"id":"op_archived"}`)))
+		require.NoError(t, entry.Commit(path, 0o640))
+	}
+	refused := func() {
+		t.Helper()
+		h.Runtime.Fail["ProbeEngineScope"] = domain.Preflight(nil, "the Docker daemon is the system's")
+		_, err := ops.Apply(ctx, h.Deps, ops.Options{})
+		require.ErrorIs(t, err, domain.ErrPreflight)
+		delete(h.Runtime.Fail, "ProbeEngineScope")
+	}
+	segments := func() []time.Month {
+		t.Helper()
+		paths, err := coldlog.Segments(h.Paths.JournalArchive())
+		require.NoError(t, err)
+		var months []time.Month
+		for _, p := range paths {
+			m, _ := coldlog.Month(p)
+			months = append(months, m.Month())
+		}
+		return months
+	}
+
+	refused()
+	assert.Len(t, segments(), 4, "unset keeps the whole archive")
+
+	for _, bad := range []string{"0", "-1", "a year"} {
+		_, err := setSetting(t, h, false, map[string]string{"retention.operations_archive": bad})
+		require.Error(t, err, bad)
+	}
+	require.NoError(t, setSettings(t, h, map[string]string{"retention.operations_archive": "2"}))
+	assert.Equal(t, 2, installation(t, h).Policy.RetainOperationsArchive)
+	refused()
+	assert.Equal(t, []time.Month{time.October, time.December}, segments())
+	assert.FileExists(t, removed)
+
+	_, err := ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Unset: []string{"retention.operations_archive"}})
+	require.NoError(t, err)
+	assert.Zero(t, installation(t, h).Policy.RetainOperationsArchive)
 }

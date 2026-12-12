@@ -112,3 +112,39 @@ beside it: no reader reads a removed installation's history but a person with
 `zstd -dc`, and a journal's lines are its records as the engine wrote them,
 several to an operation, which segments read one to an operation would not
 give back as they were.
+
+## The archive's cap
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T20:36:07Z
+attempt: 1
+claim: #720 asks for `retention.operations_archive` in months, unset keeping everything, and does not say what a month counts from; segments are named by the month an id was minted in, so the cap counts the same way: a segment whose month is more than N before the current UTC month is removed as an operation lets the deployment lock go, after the trim, so N whole months stay beside the current one; at least 1 when set, as every retention count; `policy.retain_operations_archive` joins #718's and #719's fields in schema 31, which no release has shipped, so the version does not move
+evidence: internal/lifecycle/ops/journal_trim.go:38-62 — the prune after the trim and pruneArchive; internal/lifecycle/ops/settings.go:517-530 — the setting; test/suite/journal_trim_test.go:128 — TestTheArchiveKeepsTheMonthsRetentionAllows, red with the prune off
+action: decided
+proposal: ASSUMED — "`retention.operations_archive=<months>`, at least 1, removes the journal archive's segments of months more than that many before the current UTC month, by the month each id was minted in, as an operation lets the deployment lock go. Unset keeps the whole archive. Not a desired-state setting."
+```
+
+```divergence
+decision: RFC 0057 D-5
+grade: LOCKED
+kind: resolved
+at: 2026-12-12T20:36:07Z
+attempt: 1
+claim: close-out: `retention.operations_archive` is a policy setting, which decision 5 forbids a desired-state document to manage; it is settable by `config set` on the installation only, as `retention.operations` is, and is not added to the manageable names
+evidence: internal/domain/sync.go:650 — ManageableSettings, unchanged; internal/lifecycle/ops/settings.go:517 — the setting, under policy
+action: decided
+```
+
+```divergence
+decision: RFC 0082 D-2
+grade: LOCKED
+kind: resolved
+at: 2026-12-12T20:36:07Z
+attempt: 1
+claim: close-out: decision 2 counts a flat key as this installation's when its name is an operation id its journal holds, which #742 read as the journal and its archive; a cap that removes the archive's oldest months only narrows that set, so a flat statement of a pruned operation is no longer counted or removed, never one more
+evidence: internal/lifecycle/ops/attest_push.go:701-711 — journalOperations, unchanged, reads what the archive still holds
+action: decided
+```

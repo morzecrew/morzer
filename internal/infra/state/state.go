@@ -475,7 +475,9 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// 30 -> 31 added `signing.pq_key` (RFC 0078 P3). Nothing
 			// to convert: absent is a machine with no ML-DSA key, which
 			// gets one by rotating (decision 45). It also added
-			// `policy.retain_operations` (#719), absent keeping 1000.
+			// `policy.retain_operations` (#719), absent keeping 1000,
+			// and `policy.retain_operations_archive` (#720), absent
+			// keeping the whole archive.
 			i.SchemaVersion = 31
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
