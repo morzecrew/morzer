@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signatures once an hour, not on every publish: new facts, `--force` or a row
   it could not read still send them at once (#721).
 
+- Backup retention, `backup list --remote` and `doctor` list a target's root
+  once a week, not on every read, once a listing finds none of this
+  installation's backups an older manager left there (#721).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one

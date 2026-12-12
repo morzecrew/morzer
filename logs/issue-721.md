@@ -26,3 +26,17 @@ evidence: test/suite/facts_test.go:1126 — TestUnchangedFactsAreSentOncePerHour
 action: departed
 proposal: ASSUMED — "Refines decision 31: an object-store publish skips the facts pair when the row already on the target, read and accepted for ordering, names the same digest under the same row schema and was published in the same UTC hour, so the first publish of each hour sends it. A forced publish, an unchecked read and a git target always send it."
 ```
+
+## Part 4, the root listed once a week
+
+```divergence
+decision: 2
+grade: ASSUMED
+class: discovery
+at: 2026-12-12T03:05:00Z
+attempt: 1
+claim: decision 2 has every reader list the installation's prefix and the target's root, for backups managers before 0.20.0 wrote there. The root listing is recursive (decision 22), so on a target not marked prefix-only it walks every object every installation wrote, attestations included, at each backup's retention, `backup list --remote` and doctor's daily target check. Once a listing of the root finds none of this installation's backups there, readers skip the root for seven days, recorded per target in a derived `manager/backup-roots.json`, and then list it again; doctor runs daily, so it re-checks weekly as the issue asks, and so does any other reader first past the week. A root that holds one of the installation's backups is never recorded clean, and a record that cannot be read or written leaves the root listed as before. Only a read for this machine's own installation skips it: one that finds the installations a target holds lists the root as before. The `backup target add` probe reads the same way, so a target already found clean is not listed at the root by it either. Keyed by the target's canonical URL hashed, as RFC 0061's push record is
+evidence: test/suite/backup_prefix_only_test.go:252 — TestARootWithNoOlderBackupsIsListedOnceAWeek, red on main: the second read listed the root again; internal/lifecycle/ops/target_layout.go:97 — the skip; internal/lifecycle/ops/target_layout.go:158 — rootClean; internal/lifecycle/ops/target_layout.go:122 — the record
+action: departed
+proposal: ASSUMED — "Refines decision 2: on a machine with an installation, a read skips the target's root for seven days after a listing of it found none of the installation's backups there, recorded in a derived `manager/backup-roots.json`, and lists it again after them; doctor's daily target check is the weekly re-check. A root that holds one is listed by every read."
+```
