@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -150,6 +151,18 @@ func TestATrimWaitsForItsTrigger(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, recs, 10)
 
+	// A count past what eleven tenths of it can hold keeps them all.
+	dropped, err = s.TrimJournal(ctx, math.MaxInt/11+1)
+	require.NoError(t, err)
+	require.Zero(t, dropped)
+	held, err = os.Stat(paths.JournalFile())
+	require.NoError(t, err)
+	_, err = s.TrimJournal(ctx, math.MaxInt/11+1)
+	require.NoError(t, err)
+	now, err = os.Stat(paths.JournalFile())
+	require.NoError(t, err)
+	require.True(t, os.SameFile(held, now), "a journal short of its trigger was rewritten")
+
 	// Four lines for one operation: compacted, nothing dropped.
 	paths = domain.PathsUnder(t.TempDir(), "demo")
 	s = New(paths)
@@ -158,6 +171,17 @@ func TestATrimWaitsForItsTrigger(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, dropped)
 	require.Equal(t, 1, bytes.Count(readFile(t, paths.JournalFile()), []byte("\n")))
+}
+
+// A journal that cannot be read is an error, so the operation warns, and not a
+// journal short of its trigger.
+func TestATrimSaysWhenItCannotReadTheJournal(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	require.NoError(t, os.MkdirAll(filepath.Dir(paths.JournalFile()), 0o750))
+	// A link to itself, which no one opens, root included.
+	require.NoError(t, os.Symlink(paths.JournalFile(), paths.JournalFile()))
+	_, err := New(paths).TrimJournal(context.Background(), 10)
+	require.Error(t, err)
 }
 
 // A trim killed between writing its file and renaming it leaves the journal

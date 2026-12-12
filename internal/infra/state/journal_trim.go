@@ -36,8 +36,9 @@ import (
 // discarded and the journal left as it was.
 func (s *Store) TrimJournal(ctx context.Context, keepFacts int) (int, error) {
 	keepFacts = max(keepFacts, 1)
-	if !s.trimDue(keepFacts) {
-		return 0, nil
+	due, err := s.trimDue(keepFacts)
+	if err != nil || !due {
+		return 0, err
 	}
 	return s.trim(keepFacts)
 }
@@ -72,10 +73,10 @@ func (s *Store) trim(keepFacts int) (int, error) {
 
 // trimDue is TrimJournal's trigger, from what the store has read already, so
 // an operation that leaves the journal short of it pays for no second read.
-func (s *Store) trimDue(keepFacts int) bool {
+func (s *Store) trimDue(keepFacts int) (bool, error) {
 	records, _, err := s.readJournal()
 	if err != nil {
-		return false
+		return false, err
 	}
 	s.mu.Lock()
 	lines := s.journal.lines
@@ -86,7 +87,8 @@ func (s *Store) trimDue(keepFacts int) bool {
 			facts++
 		}
 	}
-	return lines > 3*len(records) || facts*10 > keepFacts*11
+	// facts > 1.1 × keepFacts, without a product that overflows.
+	return lines > 3*len(records) || facts-keepFacts > keepFacts/10, nil
 }
 
 // finishedFactsRun is a record TrimJournal may drop: a facts run that finished
