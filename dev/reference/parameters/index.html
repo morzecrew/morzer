@@ -3231,6 +3231,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td>Install what the channel offers, when the release declares a failure cannot end needing a database restore.</td>
 </tr>
 <tr>
+<td><code>update.prune_releases</code></td>
+<td>End every update that succeeds by pruning releases past <code>retention.releases</code>, and their images, as a dev-mode machine does. The current, previous and staged releases are never pruned, and a prune that fails does not fail the update. Absent means off.</td>
+</tr>
+<tr>
 <td><code>update.schedule</code></td>
 <td>When the update timer follows the channel — and installs, if <code>update.auto_apply</code> allows — as a systemd <code>OnCalendar</code> expression. This is the maintenance window. Absent takes daily at 03:30. See <a href="../../operating/unattended-updates/#the-maintenance-window-is-an-oncalendar-expression">unattended updates</a>.</td>
 </tr>
@@ -3429,9 +3433,12 @@ fixed times, so <code>config set</code> takes the expressions that say one exact
 <p>Refused, naming these forms: a repetition such as <code>*:0/5</code>, a range or list of
 times, seconds other than <code>00</code>, a year, a time zone, and a weekday beside a day
 of the month, which launchd would run on either.</p>
-<p>A retention count takes effect where retention already runs: releases after an
-update and at <code>morzer release prune</code>, backups after a backup. Setting one prunes
-nothing by itself.</p>
+<p>A retention count takes effect where retention already runs: backups after a
+backup, and releases at <code>morzer release prune</code>. An update prunes releases only
+on a <a href="../../operating/unattended-updates/#dev-mode-a-machine-that-is-a-sandbox-from-birth">dev-mode</a>
+machine or with <code>update.prune_releases</code>; on any other machine old releases stay
+until <code>release prune</code> runs, and <code>doctor</code> says how many are past the count.
+Setting one prunes nothing by itself.</p>
 <p><code>release.require_signature</code> applies from the next <code>release fetch</code> or <code>update</code>.
 The installed release keeps running and nothing already in the store is checked
 again, but an <code>update --to</code> a stored release whose signature does not verify is

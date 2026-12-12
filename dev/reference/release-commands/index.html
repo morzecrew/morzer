@@ -4833,6 +4833,10 @@ converge on bytes nobody verified.</p>
 <p>Removes old releases beyond the retention policy. The running release and the
 one before it are never pruned, and neither is a release staged and not yet
 installed.</p>
+<p>On a production machine nothing else removes them, unless
+<code>update.prune_releases</code> is set: then every update that succeeds ends with this
+prune, as on a dev-mode machine. <code>doctor</code> says how many releases are past the
+count.</p>
 <table>
 <thead>
 <tr>
