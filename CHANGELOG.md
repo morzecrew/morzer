@@ -66,7 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manager's `remove` deletes (#720).
 
 - `history`'s argument completes an archived operation's id once the typed
-  prefix pins its month: `op_` and four characters of the id (#720).
+  prefix pins the month it was minted in to two at most, which `op_` and four
+  characters of the id always do (#720).
 
 - `installation remove` compresses the journal it keeps, to
   `operations-removed-<operation-id>.jsonl.zst`, which `zstd -dc` reads back:

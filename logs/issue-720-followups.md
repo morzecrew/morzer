@@ -148,3 +148,20 @@ claim: close-out: decision 2 counts a flat key as this installation's when its n
 evidence: internal/lifecycle/ops/attest_push.go:701-711 — journalOperations, unchanged, reads what the archive still holds
 action: decided
 ```
+
+## Review round 1 (#746)
+
+Three fixes, none of which changes a decision above; the evidence there points
+at the code as first written.
+
+- The removed journal is compressed under the lock every append takes, held
+  from the read until the plain file is removed, so an `exec` that opened the
+  journal before the rename is not lost with the plain file:
+  `internal/lifecycle/ops/remove.go:947-956`, red first in
+  `internal/lifecycle/ops/remove_journal_internal_test.go:61`.
+- The cap counts each segment's age in months instead of taking the count from
+  the current month, which a count past any calendar wrapped:
+  `internal/lifecycle/ops/journal_trim.go:45-50`, red first in
+  `internal/lifecycle/ops/journal_trim_internal_test.go:19`.
+- Completion falls back to the journal alone when a month cannot be read:
+  `internal/cli/complete_values.go:217-222`.

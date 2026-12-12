@@ -193,9 +193,18 @@ func TestAPrefixReadsTheArchiveOnlyOnceItPinsItsMonth(t *testing.T) {
 
 func TestMintedMonths(t *testing.T) {
 	id := "op_" + ulid.MustNew(ulid.Timestamp(time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC)), crand.Reader).String()
-	for _, prefix := range []string{"", "op_", id[:6], "op_8", "op_0U", "inst_01K"} {
-		_, ok := mintedMonths(prefix)
-		assert.False(t, ok, "%q", prefix)
+	for _, tc := range []struct{ name, prefix string }{
+		{"empty", ""},
+		{"no time", "op_"},
+		{"a year open", id[:6]},
+		{"past the largest time", "op_8"},
+		{"not Crockford", "op_0U"},
+		{"not an operation", "inst_01K"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ok := mintedMonths(tc.prefix)
+			assert.False(t, ok, "%q", tc.prefix)
+		})
 	}
 	months, ok := mintedMonths(id[:7])
 	require.True(t, ok)
