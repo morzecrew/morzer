@@ -145,8 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A restore that writes volumes back refuses before it stops the product when
   the volume helper image is still missing after its pull, naming the command
-  that pulls it. It used to stop the product, fail at its volumes and need
-  manual intervention (#732).
+  that pulls it, and `--resume` asks again before it writes any. It used to
+  stop the product, fail at its volumes and need manual intervention (#732).
 
 - The settings reference no longer says an update prunes releases on every
   machine: only on a dev-mode machine, or with `update.prune_releases` (#718).

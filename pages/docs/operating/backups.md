@@ -269,7 +269,9 @@ way, before it stops the product. That pull gives up after two minutes. If it
 fails, for example because your registry mirror does not carry busybox, `apply`
 and `update` warn and carry on, and a backup or a restore refuses with the
 command to pull it: a backup rather than failing with a registry error halfway
-through, a restore before it stops the product.
+through, a restore before it stops the product. `restore --resume` asks again
+before it writes any volume, so a helper removed while a restore waited to be
+resumed is refused the same way.
 
 On a machine that pulls nothing, `morzer doctor` reports the helper when it is
 absent, with the command to pull it — ask **before** you disconnect the

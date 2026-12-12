@@ -649,6 +649,9 @@ func (r *Runtime) helperPresent() error {
 
 // RequireHelper refuses as the adapters do when the helper is missing.
 func (r *Runtime) RequireHelper(context.Context, string) (string, error) {
+	if err := r.record("RequireHelper"); err != nil {
+		return "", err
+	}
 	if err := r.helperPresent(); err != nil {
 		return "", err
 	}

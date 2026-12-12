@@ -45,3 +45,15 @@ evidence: internal/adapters/runtime/compose/volumes.go:847 — an unpinned overr
 action: decided
 proposal: ASSUMED — "A restore that writes volumes asks, after its pull and before it stops anything, whether the helper image is on the machine as the volume operations ask, and refuses with the adapter's pull hint when it is not, or when its override is not pinned by digest."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T03:35:00Z
+attempt: 2
+claim: the entry above asked only in the check-space step, and a resume does not run that step again once it finished. A helper removed between an interrupted restore and its resume went unasked until restore-volumes, past the point of no return. A resume now asks again, under the lock, whenever its record has not begun restore-volumes, whether or not the services already stopped: refused there, the record stays resumable and the pull is the fix. The refusal's hint no longer says it refuses before anything stops, which a resume after the stop cannot say
+evidence: internal/lifecycle/ops/backup.go:843 — the resume asks; `go test ./test/suite -run TestAResumedRestoreAsksForTheHelperAgainBeforeStopping` — failed before it: the resume went Down and the record needed manual intervention
+action: decided
+proposal: ASSUMED — "A restore that writes volumes asks, after its pull and before it stops anything, whether the helper image is on the machine as the volume operations ask, and a resume of one that has not begun writing volumes asks again before it runs a step; either refuses with the adapter's pull hint when it is not, or when its override is not pinned by digest."
+```
