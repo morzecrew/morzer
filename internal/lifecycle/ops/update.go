@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -429,17 +430,39 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 // still in progress: the age is what tells a killed one apart.
 const fetchStagingMaxAge = 24 * time.Hour
 
-// staleFetchStaging lists the fetch directories older than fetchStagingMaxAge,
-// which only an update killed before its cleanup ran leaves behind.
+// staleFetchStaging lists the fetch directories nothing under which changed for
+// fetchStagingMaxAge, which only an update killed before its cleanup ran leaves
+// behind.
 func (d *Deps) staleFetchStaging() []string {
+	cutoff := d.now().Add(-fetchStagingMaxAge)
 	dirs, _ := filepath.Glob(filepath.Join(d.Paths.StagingDir(), "fetch-*"))
 	var stale []string
 	for _, dir := range dirs {
-		if info, err := os.Lstat(dir); err == nil && info.IsDir() && d.now().Sub(info.ModTime()) > fetchStagingMaxAge {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && !touchedSince(dir, cutoff) {
 			stale = append(stale, dir)
 		}
 	}
 	return stale
+}
+
+// touchedSince reports whether anything under dir, dir included, changed after
+// cutoff. A download still writing its file is a live fetch however long ago
+// it began, and a file growing leaves its directory's time where it was. What
+// cannot be read counts as changed: kept, never removed on a guess.
+func touchedSince(dir string, cutoff time.Time) bool {
+	touched := false
+	_ = filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, err error) error {
+		var info fs.FileInfo
+		if err == nil {
+			info, err = entry.Info()
+		}
+		if err != nil || info.ModTime().After(cutoff) {
+			touched = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return touched
 }
 
 // isUnpackedBundle reports whether a location can be read as a release where it

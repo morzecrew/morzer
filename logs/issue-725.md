@@ -32,3 +32,15 @@ evidence: internal/lifecycle/ops/update.go:147 — the fetch, before the lock at
 action: decided
 proposal: ASSUMED — "A fetch removes the `manager/staging/fetch-*` directories older than a day before it creates its own, without the deployment lock, which a fetch runs ahead of; `doctor` warns of the same ones with their size. A younger one may be another command's fetch."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T03:35:00Z
+attempt: 2
+claim: the entry above was wrong about what a day old means. A directory's own time moves when an entry is added to it, not when a file in it grows, so a download that began over a day ago and is still writing looked a day old and would have been removed under its fetch. The age is now the newest time of anything under the directory, and what cannot be read counts as changed, so it is kept
+evidence: internal/lifecycle/ops/update.go:452 — touchedSince; `go test ./test/suite -run TestAFetchLeftByAKilledUpdateIsRemovedByTheNext` — failed before it on a fetch-downloading directory a day old with a file a minute old
+action: decided
+proposal: ASSUMED — "A fetch removes the `manager/staging/fetch-*` directories nothing under which changed for a day before it creates its own, without the deployment lock, which a fetch runs ahead of; `doctor` warns of the same ones with their size. One that changed within the day may be another command's fetch."
+```

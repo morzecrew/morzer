@@ -1178,19 +1178,27 @@ func TestAFetchLeftByAKilledUpdateIsRemovedByTheNext(t *testing.T) {
 
 	stale := filepath.Join(h.Paths.StagingDir(), "fetch-killed")
 	live := filepath.Join(h.Paths.StagingDir(), "fetch-running")
-	for _, dir := range []string{stale, live} {
+	// Begun over a day ago, and its download still writing: a file growing
+	// in a directory leaves the directory's own time where it was.
+	downloading := filepath.Join(h.Paths.StagingDir(), "fetch-downloading")
+	for dir, age := range map[string]struct{ dir, file time.Duration }{
+		stale:       {25 * time.Hour, 25 * time.Hour},
+		live:        {time.Hour, time.Hour},
+		downloading: {25 * time.Hour, time.Minute},
+	} {
 		require.NoError(t, os.MkdirAll(dir, 0o750))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "bundle.tar"), make([]byte, 4096), 0o600))
-	}
-	for dir, age := range map[string]time.Duration{stale: 25 * time.Hour, live: time.Hour} {
-		at := h.Deps.Now().Add(-age)
-		require.NoError(t, os.Chtimes(dir, at, at))
+		file := filepath.Join(dir, "bundle.tar")
+		require.NoError(t, os.WriteFile(file, make([]byte, 4096), 0o600))
+		fileAt, dirAt := h.Deps.Now().Add(-age.file), h.Deps.Now().Add(-age.dir)
+		require.NoError(t, os.Chtimes(file, fileAt, fileAt))
+		require.NoError(t, os.Chtimes(dir, dirAt, dirAt))
 	}
 
 	check := doctorCheck(t, h, "storage.fetch-staging")
 	assert.Equal(t, events.CheckWarn, check.Status)
 	assert.Contains(t, check.Message, stale)
 	assert.NotContains(t, check.Message, live, "a fetch under a day old may still be running")
+	assert.NotContains(t, check.Message, downloading, "a fetch still writing is running however long ago it began")
 
 	archive := filepath.Join(t.TempDir(), "demo-1.3.0.tar.zst")
 	writeTarZst(t, stageUpgradeSource(t, h), archive)
@@ -1199,6 +1207,7 @@ func TestAFetchLeftByAKilledUpdateIsRemovedByTheNext(t *testing.T) {
 
 	assert.NoDirExists(t, stale)
 	assert.DirExists(t, live, "a fetch under a day old may still be running")
+	assert.DirExists(t, downloading, "a fetch still writing is running however long ago it began")
 }
 
 // TestUpdateFromAnArchivePinsTheSameDigest asserts the pinning story an
