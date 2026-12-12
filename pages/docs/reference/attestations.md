@@ -435,9 +435,14 @@ pushes its statement, the rest are removed from every target the machine could
 list, oldest first, each signature before its statement; the operation says how
 many it removed from each target it removed any from. An `s3://` target is
 asked to remove up to 1,000 keys a request; a `file://` or `ssh://` target, one
-key at a time. Each request takes the attestations lock on its own, so
-another operation waits for one request at most, and a statement filed again
-meanwhile, as a resumed operation does, keeps both its keys. `config unset retention.attestations_remote` removes
+key at a time. Each request takes the attestations lock on its own, and a
+statement filed again meanwhile, as a resumed operation does, keeps both its
+keys. An operation pushes its statement while it holds the same lock, so
+another operation waits for one request, or one statement's push to every
+target, at most. One that waited 30 seconds
+for it in vain writes its statement anyway, waits once more and pushes it
+then, or leaves it on this machine for `morzer attest push`, with a warning
+that says so. `config unset retention.attestations_remote` removes
 nothing from any target again. There is no default, and the release cannot set
 one.
 
@@ -478,11 +483,25 @@ because the target could not be reached, timed out or throttled the requests,
 stops the prune the same way, and the warning says the next operation starts
 again from the oldest rather than naming a policy.
 
-The first operation after the bound is set or lowered removes everything past
-it in one run, which on a long history takes a while; later operations remove
-a statement or two each. `doctor`'s `backup.attestations-retained` says how
-many statements each target holds, how many the next prune would remove, and,
-on a target not marked prefix-only, how many are still flat:
+The first operation after the bound is set or changed removes everything past
+it in one run, which on a long history takes a while. After that the prune
+reads a target only once a tenth of the bound's statements (at least one) have
+been filed since it last did, or a day later, and removes them together; the
+operations between read nothing on the target, and, with
+`retention.attestations` unset, no statement here. An operation with
+statements to remove from this machine still reads every target, and prunes
+each one it reads. So a target may hold up
+to that tenth past the bound. On a target not marked prefix-only, a reading
+that finds none of this installation's statements flat reads only its prefix
+for the rest of the day; the first reading after that reads both layouts
+again. `/var/lib/<product>/manager/attestation-listings.json` records when each
+target was last read; deleting it is safe, and the next operation reads every
+target in full.
+
+`doctor`'s `backup.attestations-retained` says how many statements each target
+holds, how many are past the bound, and, on a target not marked prefix-only,
+how many are still flat. It warns once a target holds that tenth or more past
+the bound, which a prune that runs does not leave:
 
 ```console
 ! backup targets keep only the attestations retention.attestations_remote allows

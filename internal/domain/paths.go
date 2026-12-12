@@ -239,6 +239,15 @@ func (p Paths) AttestationOrderFile() string {
 	return filepath.Join(p.ManagerDir(), "attestation-order.json")
 }
 
+// AttestationListingsFile records when the remote prune last listed each
+// backup target, how many statements were filed since, and whether the
+// target held any of this installation's statements in the flat layout, so it
+// lists a target only when a prune there could be due (#721). Derived:
+// deleting it costs one listing of every target in full.
+func (p Paths) AttestationListingsFile() string {
+	return filepath.Join(p.ManagerDir(), "attestation-listings.json")
+}
+
 // ChannelIndexesFile records, per channel, the signed index this installation
 // accepted from it and what the last poll found (RFC 0037 §5.2). Like the
 // marks it is not derived, since forgetting a sequence admits a replay, so an

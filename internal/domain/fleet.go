@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"maps"
 	"slices"
@@ -57,8 +59,11 @@ const (
 	// FleetReadSchema is the newest fleet row schema this manager reads,
 	// and states in the documents it publishes (#551). It runs a release
 	// ahead of FleetSchemaVersion when a schema's writer waits for its
-	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25.
-	FleetReadSchema = 9
+	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25. 10 adds
+	// `identity_digest`, the row's keys moved into an identity object
+	// beside it (#722), and `heartbeat` (#723), which a release after this
+	// one writes.
+	FleetReadSchema = 10
 
 	// FleetSetsSchema is the schema an authority's applied document must
 	// state before a machine writes a row of it, or a set beside its row or
@@ -142,6 +147,13 @@ type FleetRow struct {
 	// schema 8 reader shows. Display only, like SigningKey. Schema 9.
 	SigningKeys []string `json:"signing_keys,omitempty"`
 
+	// IdentityDigest is the sha256 of the identity object beside this row,
+	// which carries SigningKey, SigningKeys and AgeRecipient in its place,
+	// so a row that is re-sent unchanged does not re-send its keys (#722).
+	// A reader fills those fields from the object, and reads the row only
+	// with it. Schema 10.
+	IdentityDigest string `json:"identity_digest,omitempty"`
+
 	// AgeRecipient is this machine's age public key, which an authority
 	// encrypts its desired-state documents to (RFC 0057 §5.4). Schema 2.
 	// Trusted only as far as the row is: through the roster's key for
@@ -173,6 +185,12 @@ type FleetRow struct {
 	// place of FleetSchedule: never both (RFC 0070 decision 21). The one in
 	// force, a document's included. Schema 7.
 	FleetInterval string `json:"fleet_interval,omitempty"`
+
+	// Heartbeat is the longest the machine leaves this row unchanged on a
+	// target, as a Go duration: it re-sends a row nothing in which changed
+	// only once the heartbeat has passed (#723). A reader calls the row
+	// stale only once it is older than this too. Schema 10.
+	Heartbeat string `json:"heartbeat,omitempty"`
 
 	// PublishedAt is when this row was written, and it is what stops an
 	// older row from silently becoming current.
@@ -868,6 +886,50 @@ func ParseFleetKey(key string) (product, installationID string, err error) {
 	return parts[1], parts[2], nil
 }
 
+// IdentityFileName is the identity object's name, beside the fleet row.
+const IdentityFileName = "identity.json"
+
+// FleetIdentity is the identity object beside a schema 10 row: the keys a row
+// carried inline before, which change only when the machine's keys do, so a
+// row re-sent unchanged no longer re-sends them (#722). Trusted as far as the
+// row that names it by digest is, and no further.
+type FleetIdentity struct {
+	// Schema is the fleet row schema of the row that names this object.
+	Schema       int      `json:"schema"`
+	SigningKey   string   `json:"signing_key,omitempty"`
+	SigningKeys  []string `json:"signing_keys,omitempty"`
+	AgeRecipient string   `json:"age_recipient,omitempty"`
+}
+
+// FleetIdentityKey is where the identity object beside an installation's row
+// is.
+func FleetIdentityKey(product, installationID string) (string, error) {
+	row, err := FleetKey(product, installationID)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(row, FleetFileName) + IdentityFileName, nil
+}
+
+// IsIdentityKey reports whether key is the identity object beside an
+// installation's fleet row, or a signature of it.
+func IsIdentityKey(key string) bool {
+	key = strings.TrimSuffix(strings.TrimSuffix(key, ".minisig"), ".sigs")
+	dir, ok := strings.CutSuffix(key, IdentityFileName)
+	if !ok {
+		return false
+	}
+	_, _, err := ParseFleetKey(dir + FleetFileName)
+	return err == nil
+}
+
+// IdentityDigest is the digest a row names its identity object by: of the
+// object's bytes as published.
+func IdentityDigest(body []byte) string {
+	sum := sha256.Sum256(body)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 // maxFleetIDLen bounds an installation id used as a path component.
 //
 // Ids this manager writes are 31 characters ("inst_" and a ULID), or 29 ("op_"
@@ -997,6 +1059,14 @@ func (r FleetRow) Bounded() FleetRow {
 	r.AgeRecipient = boundedTextN(r.AgeRecipient, MaxAgeRecipient)
 	r.FactsDigest = boundedText(r.FactsDigest)
 	r.FactsProblem = boundedText(r.FactsProblem)
+	r.IdentityDigest = boundedText(r.IdentityDigest)
+	// Read before it is bounded, so removing a control character cannot turn
+	// text that is no duration into one; kept as the duration it read as.
+	beat := r.heartbeat()
+	r.Heartbeat = ""
+	if beat > 0 {
+		r.Heartbeat = beat.String()
+	}
 	r.FleetSchedule = boundedText(r.FleetSchedule)
 	r.FleetInterval = boundedText(r.FleetInterval)
 	r.Sync = r.Sync.bounded()
@@ -1053,6 +1123,20 @@ func (r FleetRow) Age(now time.Time) time.Duration {
 // A row exactly at the threshold is not yet stale: a publisher on an hourly
 // timer read against a one-hour threshold would otherwise alternate between
 // stale and fresh depending on scheduler jitter.
+//
+// A row that states a heartbeat is stale only once it is older than the
+// heartbeat too: its machine re-sends a row nothing in which changed only that
+// often (#723).
 func (r FleetRow) Stale(now time.Time, after time.Duration) bool {
-	return after > 0 && r.Age(now) > after
+	return after > 0 && r.Age(now) > max(after, r.heartbeat())
+}
+
+// heartbeat is the row's Heartbeat, zero when it is not a duration of at least
+// MinFleetInterval.
+func (r FleetRow) heartbeat() time.Duration {
+	d, err := time.ParseDuration(r.Heartbeat)
+	if err != nil || d < MinFleetInterval {
+		return 0
+	}
+	return d
 }

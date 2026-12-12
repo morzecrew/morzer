@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finish, as when a key it staged is gone. Each new key that moved into place
   stays current; for a key that never moved, the old one is current again.
 
+- `fleet ls` and the `state` commands read fleet rows of schema 10, which keep
+  their keys in an `identity.json` beside the row and may state a `heartbeat`;
+  such a row is stale only once older than its heartbeat too. Machines still
+  write schema 9; a later release writes 10.
+
 - The operation journal stays bounded: it keeps each operation's last record
   and the newest finished facts runs `retention.operations` allows, `1000`
   unless set. Every other operation is kept, and so is any unfinished or
@@ -74,6 +79,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Installation state moves to schema 31 to record `signing.pq_key`, so a 0.25
   manager refuses a machine this release has run on.
 
+- With `retention.attestations_remote` set, the prune reads a target once a
+  tenth of the bound's statements were filed since it last did, or a day
+  later, not every operation: 9 ms an operation at 100,000 statements instead
+  of 895 ms. A target may hold that tenth past the bound (#721).
+
+- On a target not marked prefix-only, the prune reads only the installation's
+  prefix for the rest of the day once it found none of its statements flat
+  there (#721).
+
+- `backup.attestations-retained` warns once a target holds a tenth of the
+  bound or more past it, not one statement (#721).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one
@@ -87,6 +104,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The same prune asks an `s3://` target to remove up to 1,000 keys a request
   instead of one (#701).
+
+- A statement an operation files again is no longer left on a target as its
+  signature alone when another operation's remote prune runs meanwhile: the
+  push now holds the attestations lock (#727).
+
+- An operation that waited 30 seconds for the attestations lock in vain
+  pushes its statement only once it holds the lock, or leaves it for
+  `morzer attest push` with a warning (#727).
 
 - A delete the target did not refuse, because it could not be reached, timed
   out or throttled the prune, no longer tells you to change the credential's
