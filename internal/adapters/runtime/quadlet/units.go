@@ -220,6 +220,15 @@ func readFiles(product string, paths []string, read func(string) ([]byte, error)
 		generated[u.unitName()] = name
 		b.units = append(b.units, u)
 	}
+	// A run's copy of a unit is `<file>-run-<id>.container` (oneshot.go): a
+	// file named so is one a run of the other could replace, and Status
+	// would take it for that run's copy (#704).
+	for _, u := range b.containers() {
+		if service, ok := b.runOf(strings.TrimSuffix(u.name, ".container")); ok {
+			return b, refusal(u.name, "is named as a one-off run of the service %s names its copy "+
+				"of that unit, so a run could replace it", service)
+		}
+	}
 	return b, nil
 }
 
@@ -260,6 +269,21 @@ func (b bundle) started() []string {
 	sort.Strings(out)
 	return out
 }
+
+// runOf reports the service a one-off run of name belongs to. RunOneShot names
+// its copy of the unit, and the copy's container, after the unit's file, then
+// "-run-" and randomID's eight hex digits (oneshot.go).
+func (b bundle) runOf(name string) (string, bool) {
+	for _, u := range b.containers() {
+		id, ok := strings.CutPrefix(name, strings.TrimSuffix(u.name, ".container")+"-run-")
+		if ok && runIDPattern.MatchString(id) {
+			return u.service, true
+		}
+	}
+	return "", false
+}
+
+var runIDPattern = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
 // file finds a bundle file by name.
 func (b bundle) file(name string) (unitFile, bool) {

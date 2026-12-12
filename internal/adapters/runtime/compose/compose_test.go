@@ -484,6 +484,9 @@ func TestStatusLeavesOutOneOffRunsThatHoldNothing(t *testing.T) {
 	if want := []string{"demo-web-1", "demo-task-run-c"}; !slices.Equal(got, want) {
 		t.Errorf("containers = %v, want %v", got, want)
 	}
+	if len(states) == 2 && (states[0].OneOff || !states[1].OneOff) {
+		t.Errorf("only the run is marked one-off: %+v", states)
+	}
 }
 
 func TestStatusOnAProjectThatWasNeverStarted(t *testing.T) {

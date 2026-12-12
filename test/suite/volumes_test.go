@@ -537,6 +537,51 @@ func TestAnExitedServiceIsNotStartedByABackup(t *testing.T) {
 		"a backup started a product the operator had taken down")
 }
 
+// oneOffRun is a task run of app still going, as a runtime reports one a
+// killed morzer left behind: under its service's name.
+var oneOffRun = ports.ServiceState{
+	Name: "app", Container: "demo-app-run-0a1b2c3d", State: "running", OneOff: true,
+}
+
+// Neither Stop nor Start reaches a one-off run, so a capture cannot quiesce
+// the volume it holds. It refuses rather than copy the volume under the run,
+// and does not start the service the operator had stopped (#704).
+func TestAColdCaptureWaitsForAOneOffRunOnItsVolume(t *testing.T) {
+	f := newVolumeFixture(t, domain.BackupSpec{}, true)
+	ctx := context.Background()
+
+	for name := range f.runtime.Services {
+		f.runtime.Services[name] = ports.ServiceState{Name: name, State: "exited"}
+	}
+	f.runtime.Services["app-run"] = oneOffRun
+
+	_, err := f.engine.Create(ctx, ports.Scope{}, nil)
+
+	require.Error(t, err, "a cold copy was taken while a one-off run held the volume")
+	assert.Contains(t, err.Error(), "a one-off run of app, demo-app-run-0a1b2c3d, is running")
+	assert.NotContains(t, f.runtime.Calls, "Start:app",
+		"a backup started a product the operator had taken down")
+}
+
+// The same run keeps a restore off the volume, and the refusal says it is a
+// run, since stopping app would not stop it (#704).
+func TestRestoringAVolumeIsRefusedWhileAOneOffRunHoldsIt(t *testing.T) {
+	f := newVolumeFixture(t, domain.BackupSpec{}, true)
+	ctx := context.Background()
+
+	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
+	require.NoError(t, err)
+	require.NoError(t, f.runtime.Stop(ctx, ports.RuntimeConfig{}, nil, 0))
+	f.runtime.Services["app-run"] = oneOffRun
+
+	err = f.engine.Restore(ctx, ref, ports.RestoreOptions{
+		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+	})
+
+	require.Error(t, err, "a restore wrote into a volume a one-off run held open")
+	assert.Contains(t, err.Error(), "a one-off run of app, demo-app-run-0a1b2c3d, is running")
+}
+
 func TestAVolumeIsRestoredOnceItsServicesAreStopped(t *testing.T) {
 	f := newVolumeFixture(t, domain.BackupSpec{}, true)
 	ctx := context.Background()

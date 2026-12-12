@@ -107,6 +107,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docker image prune -a` removed no longer fails every scheduled backup
   until something runs `apply` (#712).
 
+- Under Quadlet, a task or migration run still going after the morzer that
+  started it was killed now keeps a `restore` off the volumes it holds, as
+  under Compose. The unit copy such a run leaves behind no longer counts as a
+  service, so it no longer fails the next start check (#704).
+
+- A cold backup no longer copies a volume that a task or migration run still
+  holds, under either runtime. It refuses and names the run, and no longer
+  starts again a service you had stopped because the run was going. A Quadlet
+  bundle file named like a run of another, `<file>-run-` and eight hex digits,
+  is refused (#704).
+
+- `exec` no longer takes a task or migration run still going for its service
+  running, so it no longer sends a command to a stopped service's container.
+  A settings change no longer restarts a service because its run is going,
+  and `doctor` no longer judges a service's health by its run (#704).
 - `attest push` no longer calls a statement already on a target that lacks its
   signature when the signature beside it cannot be looked at, a link to nothing
   included. It tries to send it, and the target's error says why it failed.

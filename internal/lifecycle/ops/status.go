@@ -395,6 +395,8 @@ func (d *Deps) readRuntime(ctx context.Context, inst domain.Installation, rel do
 // whether a service is well.
 func isUp(s ports.ServiceState) bool { return s.State == "running" }
 
+// anyRunning reports whether a container is up. A one-off run still going
+// counts: it reads the rendered secrets, and may hold a port (#704).
 func anyRunning(services []ports.ServiceState) bool {
 	return slices.ContainsFunc(services, isUp)
 }

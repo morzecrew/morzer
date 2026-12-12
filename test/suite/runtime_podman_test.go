@@ -359,6 +359,57 @@ func TestQuadletRunOneShotKeepsItsStreamsApart(t *testing.T) {
 	}
 }
 
+// TestQuadletStatusReportsARunStillRunning. A one-off run still going may hold
+// a volume a restore would write, so Status reports it under its service, as
+// Compose reports its own; once it has ended it is gone from the list (#704).
+func TestQuadletStatusReportsARunStillRunning(t *testing.T) {
+	requirePodman(t)
+	rt, cfg := mainProject(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		// Ends on the stop's SIGTERM: a PID 1 that ignores it, as a bare
+		// sleep does, outlives the stop's minute by systemd's 90 seconds.
+		_, err := rt.RunOneShot(ctx, cfg, "migrate", ports.RunOptions{
+			Argv: []string{"sh", "-c", "trap 'exit 0' TERM; sleep 120 & wait"}, Remove: true,
+		})
+		done <- err
+	}()
+	run := func() (ports.ServiceState, bool) {
+		states, err := rt.Status(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range states {
+			if strings.HasPrefix(s.Container, cfg.Product+"-migrate-run-") {
+				return s, true
+			}
+		}
+		return ports.ServiceState{}, false
+	}
+	deadline := time.Now().Add(time.Minute)
+	for {
+		if s, ok := run(); ok && s.State == ports.StateRunning {
+			if s.Name != "migrate" {
+				t.Errorf("the run is reported as %q, want its service, migrate", s.Name)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			<-done
+			t.Fatal("Status never reported the run while it ran")
+		}
+		time.Sleep(time.Second)
+	}
+	cancel()
+	<-done
+	if s, ok := run(); ok {
+		t.Errorf("Status still reports the run after it ended: %+v", s)
+	}
+}
+
 // loop is a service that stays up until it is stopped.
 const loop = `Exec=sh -c "while true; do sleep 1; done"`
 

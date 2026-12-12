@@ -2168,6 +2168,8 @@ func (d *Deps) checkServices(inst domain.Installation, rel domain.Release) prefl
 					"check that the Docker daemon is running: `docker info`",
 					"%s", domain.AsError(err).Message)
 			}
+			// A one-off run is none of its service's instances (#704).
+			services = slices.DeleteFunc(services, func(s ports.ServiceState) bool { return s.OneOff })
 			// Information whatever its age (RFC 0040 decisions 7 and
 			// 10): the services are down because an operator said so.
 			// The daemon is still asked above, since `start` needs it.

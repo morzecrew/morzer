@@ -244,21 +244,22 @@ type inspected struct {
 // inspect reads containers by name. A name with no container is left out
 // rather than failing the read: a stopped Quadlet unit has none.
 func (r *Runtime) inspect(ctx context.Context, names []string) (map[string]inspected, error) {
-	out := map[string]inspected{}
 	if len(names) == 0 {
-		return out, nil
+		return map[string]inspected{}, nil
 	}
+	return r.inspectWhere(ctx, func(n string) bool { return slices.Contains(names, n) })
+}
+
+// inspectWhere reads the containers whose names want picks.
+func (r *Runtime) inspectWhere(ctx context.Context, want func(name string) bool) (map[string]inspected, error) {
+	out := map[string]inspected{}
 	res, err := r.podmanRun(ctx, time.Minute, "ps", "--all", "--format", "{{.Names}}")
 	if err != nil {
 		return nil, wrapExit(err, "cannot list this user's containers", "check that Podman runs for this user")
 	}
-	exists := map[string]bool{}
-	for _, line := range strings.Split(res.Stdout, "\n") {
-		exists[strings.TrimSpace(line)] = true
-	}
 	var present []string
-	for _, n := range names {
-		if exists[n] {
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		if n := strings.TrimSpace(line); n != "" && want(n) {
 			present = append(present, n)
 		}
 	}

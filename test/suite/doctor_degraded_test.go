@@ -197,6 +197,26 @@ func TestDoctorFailsOnAServiceRunningUnhealthy(t *testing.T) {
 	assert.Equal(t, events.CheckFail, report.Worst)
 }
 
+// A one-off run listed under a service is none of its instances: its state
+// says nothing of the service's health, nor is it one more service (#704).
+func TestDoctorJudgesServicesWithoutTheirOneOffRuns(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.Runtime.Services = map[string]ports.ServiceState{
+		"app":     {Name: "app", State: "running", Health: ports.HealthHealthy},
+		"app-run": {Name: "app", Container: "demo-app-run-0a1b2c3d", State: "paused", OneOff: true},
+		"db-run":  {Name: "db", Container: "demo-db-run-0a1b2c3d", State: "running", Health: ports.HealthUnhealthy, OneOff: true},
+		"db":      {Name: "db", State: "running", Health: ports.HealthHealthy},
+	}
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+
+	found := findResult(t, report, "runtime.services")
+	assert.Equal(t, "ok", found.Status, found.Message)
+	assert.Equal(t, "2 service(s) running", found.Message)
+}
+
 // TestDoctorProbesHealthBesideAnUnhealthyService: a container that is running
 // is probed whatever Docker says of it, and "no services are running" was
 // untrue of one that is.
