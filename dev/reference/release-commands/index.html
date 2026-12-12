@@ -3566,8 +3566,7 @@ for that bundle. The variables checked include those of a service another
 says <code>format: raw</code>.</p>
 <p>A release with <a href="../manifest/#files-for-some-platforms">files for some platforms</a>
 has its files read once for each platform it runs on that the runtime runs on,
-each profile's files joined, so <code>quadlet</code> is not read for <code>darwin</code> in a release
-that also runs on <code>linux</code>. A runtime that runs on none of them, such as
+so <code>quadlet</code> is not read for <code>darwin</code> in a release that also runs on <code>linux</code>. A runtime that runs on none of them, such as
 <code>quadlet</code> in a release made for <code>darwin</code> alone, is refused when the release
 declares <code>compatibility.min_manager_version</code> of <code>0.24.0</code> or later; declaring
 less, it is read for each, as it was before a file could name its platforms.
@@ -3582,6 +3581,18 @@ platform has the same files, they are read once, and a problem names no
 platform. A secret's service is the exception: it is looked for in every
 platform's files at once, since <code>secret set</code> on a platform without that service
 restarts the services it has.</p>
+<p>A runtime with profiles has its files read once for each selection an
+installation can make. That is the base files alone, or with one profile
+outside <a href="../manifest/#combinable-profiles"><code>combinable</code></a>, and each of those with
+each set of the combinable ones, layered as a deployment layers them. A profile
+<a href="../manifest/#platforms">narrowed to some platforms</a> is read
+only on those. Two profiles that never deploy together are never read together,
+so a <code>depends_on</code> cycle they would make together is not refused. A defect that
+only one selection has is refused, with the selection named, such as <code>with
+profile embedded: …</code>. A selection whose files are the same as another's is read
+once. Past 256 selections for one runtime on one platform, verify reads each
+profile outside <code>combinable</code> with every combinable one, and warns that the
+smaller selections went unread.</p>
 <p>A runtime file reading <code>${&lt;PRODUCT&gt;_PLATFORM}</code> or
 <code>${&lt;PRODUCT&gt;_ARCHITECTURE}</code> needs <code>compatibility.min_manager_version</code> of at
 least <code>0.24.0</code>, since an older manager sets neither. <code>verify</code>, <code>build</code>, <code>pack</code>,
