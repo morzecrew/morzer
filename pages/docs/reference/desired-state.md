@@ -68,7 +68,11 @@ state/<product>/<installation-id>/<serial>.age.minisig
 
 - **`<serial>.age`** is the document encrypted with [age](https://age-encryption.org)
   to the machine's recipient, the `age_recipient` its
-  [fleet row](fleet.md#what-the-row-carries) carries.
+  [fleet row](fleet.md#what-the-row-carries) carries. A machine on 0.26 or
+  later also reads a document compressed with zstd before it was encrypted,
+  held to the same 1 MiB once decompressed, and refuses one that does not
+  decompress as invalid. `state publish` does not compress yet: it will, a
+  release later, only for machines whose row shows a manager that reads it.
 - **`<serial>.age.minisig`** is a minisign signature over the ciphertext, whose
   trusted comment names the document in the clear:
 
@@ -157,7 +161,10 @@ Every write replaces its ref with one commit that has no parent, holding the
 files an object store would hold. Neither ref keeps history, so no document
 outlives the three a bucket keeps. Each push names the commit it read, and the
 host refuses it if the ref moved since: two writers never overwrite each other
-blind. A host may still keep a replaced commit, fetchable by its id, until it
+blind. A push carries only the files that commit does not already hold, so a
+publish whose facts did not change sends the row and its signatures alone. A
+write that leaves no file, as `installation remove` and `fleet forget` do,
+deletes the ref, on the same terms. A host may still keep a replaced commit, fetchable by its id, until it
 collects it; what it keeps is ciphertext and signed rows. Commits are by
 `morzer`, with the installation id in place of an address, and carry nothing
 the files do not. Nothing in a commit is trusted: documents, rows and facts
@@ -202,7 +209,8 @@ row or an absent one. Close what matters to you:
 - On GitHub, a ruleset that lets only the authority's credential push
   `refs/heads/state/**` keeps machines off the documents. Let both
   `refs/heads/state/**` and `refs/heads/fleet/**` be replaced, since every
-  write replaces its ref.
+  write replaces its ref, and deleted, since removing an installation deletes
+  its fleet ref.
 - Where the list of installations is itself sensitive, give each installation
   a repository of its own, which the authority's credential reaches.
 

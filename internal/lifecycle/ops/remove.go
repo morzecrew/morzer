@@ -276,16 +276,10 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 // as nothing. Best effort, as a credential may not delete: a target that
 // refuses keeps them, and says so.
 func (d *Deps) forgetFleetRow(ctx context.Context, inst domain.Installation, targets []ports.TargetRef) {
-	row, err := domain.FleetKey(inst.Product, inst.ID)
+	row, rest, err := fleetObjectKeys(inst.Product, inst.ID)
 	if err != nil || d.Objects == nil {
 		return
 	}
-	facts, _, _ := domain.FactsKeys(inst.Product, inst.ID)
-	identity, _ := domain.FleetIdentityKey(inst.Product, inst.ID)
-	// The rest once the row is gone, in a second call: keys of one call go in
-	// no order. The identity object is unsigned: its row's digest vouches for it.
-	rest := []string{row + ports.SignaturesExt, row + fleetSigExt,
-		facts, facts + ports.SignaturesExt, facts + fleetSigExt, identity}
 	for _, target := range targets {
 		_, err := d.Objects.DeleteObjects(ctx, target, []string{row})
 		if err == nil {
@@ -296,6 +290,21 @@ func (d *Deps) forgetFleetRow(ctx context.Context, inst domain.Installation, tar
 				target, domain.AsError(err).Message)
 		}
 	}
+}
+
+// fleetObjectKeys are an installation's objects on a target: its fleet row,
+// and the rest, which go once the row is gone, in a second call, since keys of
+// one call go in no order (RFC 0034 row 18). The identity object is unsigned:
+// its row's digest vouches for it.
+func fleetObjectKeys(product, id string) (row string, rest []string, err error) {
+	row, err = domain.FleetKey(product, id)
+	if err != nil {
+		return "", nil, err
+	}
+	facts, _, _ := domain.FactsKeys(product, id)
+	identity, _ := domain.FleetIdentityKey(product, id)
+	return row, []string{row + ports.SignaturesExt, row + fleetSigExt,
+		facts, facts + ports.SignaturesExt, facts + fleetSigExt, identity}, nil
 }
 
 func removeFlags(opts RemoveOptions, inst domain.Installation) map[string]string {

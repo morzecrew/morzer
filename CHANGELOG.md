@@ -70,6 +70,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are removed after each facts run, here and from each backup target by name,
   without listing it; a target that refuses warns once a day (#721).
 
+- `fleet forget <installation-id>` deletes a gone machine's fleet row from a
+  target, then its signatures, facts and identity object. Without `--force`
+  it refuses an installation on this machine, a row published within
+  `--stale-after` (default 24h) and a row it cannot read (#726).
+
+- A machine reads a desired-state document compressed with zstd before it was
+  encrypted, held to 1 MiB once decompressed, and refuses one that does not
+  decompress. `state publish` does not compress yet (#726).
+
 ### Changed
 
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
@@ -128,6 +137,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time or mode changed, about 0.1 ms instead of 110 ms for 192 MiB of bundled
   images, and reads whether to refresh facts from the manifest alone.
   `doctor`, `update`, `rollback` and `release verify` still hash it all (#724).
+
+- A git write pushes only the files its ref does not hold yet: unchanged
+  facts are not sent again, about a third less per publish. A write that
+  leaves no file deletes the ref, so a host protecting `refs/heads/fleet/**`
+  must let the credential delete it (#726).
 
 - Under launchd, `status` runs a running service's `tcp` and `http` checks,
   15 seconds at most in all, and shows `healthy` or `unhealthy` where it showed

@@ -371,18 +371,16 @@ func (t *Target) fetchRefs(ctx context.Context, ref ports.TargetRef, names []plu
 
 // push replaces name with one parentless commit of files, leasing old: the
 // repository refuses the update if name is no longer at old, or, when old is
-// zero, if it exists (decisions 13, 21).
+// zero, if it exists (decisions 13, 21). held is the files at old, which the
+// pack leaves out. With no files, it deletes name, on the same lease, and
+// returns the zero hash.
 func (t *Target) push(
 	ctx context.Context, ref ports.TargetRef, name plumbing.ReferenceName, old plumbing.Hash,
-	files map[string][]byte, installation string,
+	files, held map[string][]byte, installation string,
 ) (plumbing.Hash, error) {
 	ctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
 	r, err := t.remoteFor(ref)
-	if err != nil {
-		return plumbing.ZeroHash, err
-	}
-	built, err := buildCommit(files, installation, time.Now())
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
@@ -413,8 +411,19 @@ func (t *Target) push(
 	}
 
 	req := packp.NewReferenceUpdateRequestFromCapabilities(caps)
-	req.Commands = []*packp.Command{{Name: name, Old: old, New: built.commit}}
-	req.Packfile = io.NopCloser(bytes.NewReader(built.pack))
+	var built built
+	if len(files) == 0 {
+		// Nothing left under the ref, so nothing for a listing to fetch:
+		// the ref goes, and with it the last commit (#726). A deletion
+		// carries no pack.
+		req.Commands = []*packp.Command{{Name: name, Old: old, New: plumbing.ZeroHash}}
+	} else {
+		if built, err = buildCommit(files, held, installation, time.Now()); err != nil {
+			return plumbing.ZeroHash, err
+		}
+		req.Commands = []*packp.Command{{Name: name, Old: old, New: built.commit}}
+		req.Packfile = io.NopCloser(bytes.NewReader(built.pack))
+	}
 	status, err := sess.ReceivePack(ctx, req)
 	if err != nil {
 		return plumbing.ZeroHash, unreachable(ref, err, "cannot push %s to %s", name, ref)
@@ -425,7 +434,7 @@ func (t *Target) push(
 	if err := status.Error(); err != nil {
 		return plumbing.ZeroHash, domain.BackupError(nil, "%s refused the update of %s: %s",
 			ref, name, ref.Redact(err.Error())).
-			WithHint("a host that protects %s must let this credential replace it", name)
+			WithHint("a host that protects %s must let this credential replace and delete it", name)
 	}
 	return built.commit, nil
 }

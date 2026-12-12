@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -324,6 +325,30 @@ func TestASyncSummaryDropsTerminalControlsFromTheDocumentsNames(t *testing.T) {
 	}
 }
 
+// zstdOf is doc compressed as a writer of compressed documents would: one zstd
+// frame of the plaintext, encrypted after.
+func zstdOf(t *testing.T, doc string) string {
+	t.Helper()
+	enc, err := zstd.NewWriter(nil)
+	require.NoError(t, err)
+	defer func() { _ = enc.Close() }()
+	return string(enc.EncodeAll([]byte(doc), nil))
+}
+
+// A document compressed with zstd before it was encrypted applies as it would
+// uncompressed (#726). This manager reads them a release before any authority
+// writes them (RFC 0076 decision 2).
+func TestACompressedDocumentApplies(t *testing.T) {
+	r := newSyncRig(t)
+	doc := r.envelope(100) + "parameters:\n  log_level: debug\n"
+	r.put(t, 100, r.seal(t, zstdOf(t, doc), r.recipient), r.authority,
+		domain.DesiredStateComment(r.inst.Product, r.inst.ID, 100))
+
+	report := r.syncOK(t)
+	assert.Equal(t, domain.SyncOK, report.Result, report.Summary())
+	assert.Equal(t, "debug", installation(t, r.h).Parameters["log_level"])
+}
+
 // An older document the authority signed is a replay once a newer one applied.
 func TestAnOlderDocumentIsAReplay(t *testing.T) {
 	r := newSyncRig(t)
@@ -363,6 +388,20 @@ func TestADocumentThatCannotBeUsedIsRefusedWithItsClass(t *testing.T) {
 			doc: func(r *syncRig) []byte {
 				env := strings.Replace(r.envelope(40), r.inst.ID, "inst_01OTHERINSTALLATION", 1)
 				return r.seal(t, env+"parameters:\n  log_level: debug\n", r.recipient)
+			},
+			result: domain.SyncInvalid, step: "parse", class: "invalid",
+		},
+		"compressed past 1 MiB": {
+			doc: func(r *syncRig) []byte {
+				pad := strings.Repeat("# padding\n", ops.ChangeDocumentLimit/10)
+				return r.seal(t, zstdOf(t, r.envelope(40)+"parameters:\n  log_level: debug\n"+pad), r.recipient)
+			},
+			result: domain.SyncInvalid, step: "parse", class: "invalid",
+		},
+		"compressed and does not decompress": {
+			doc: func(r *syncRig) []byte {
+				whole := zstdOf(t, r.envelope(40)+"parameters:\n  log_level: debug\n")
+				return r.seal(t, whole[:len(whole)-4], r.recipient)
 			},
 			result: domain.SyncInvalid, step: "parse", class: "invalid",
 		},

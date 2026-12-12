@@ -21,6 +21,8 @@ already uses; `morzer fleet ls` lists them.
 
 Nothing polls a managed machine. Nothing listens on one. And there is no command
 here that acts on one — see [what this will never do](#what-this-will-never-do).
+`fleet forget` deletes a gone machine's objects from a target, and acts on no
+machine either.
 
 ## Publishing
 
@@ -555,6 +557,49 @@ set: see [setting the intervals](desired-state.md#setting-the-intervals).
 A tick that failed is not retried. A row that did not leave is a gap in a view
 whose subject is fine, and the next tick carries the current truth rather than
 an hour-old one.
+
+## Forgetting a machine that is gone
+
+```sh
+morzer fleet forget inst_01K2Z9QW8ERT6YH3VXNBM5CDFG --product demo --target s3://bucket/prefix
+```
+
+`installation remove` deletes its own row and facts as it goes. A machine that
+was lost, or rebuilt under a new id, leaves its row, its facts, every
+signature beside them and its identity object on the target, and every
+`fleet ls` and manager poll reads them again. `fleet forget` deletes them: the
+row first, in a call of its own, then the rest, so a target that refuses the
+row keeps it whole. On a git target the installation's ref goes with its last
+file.
+
+It refuses, unless `--force`:
+
+- an installation of that id on this machine, whose own
+  [removal](installation-commands.md) deletes its row, and whose next publish
+  would write it again;
+- a row published within `--stale-after`, or within its heartbeat if that is
+  longer, since its machine may still publish;
+- a row it cannot read, as with a write-only credential, since it cannot tell
+  then.
+
+The row is read unverified: its `published_at` is reported, and used only to
+refuse. A row that is not there, or
+that does not say when it was published, is what a crash or a one-off publish
+leaves, and is forgotten. A target that refuses a delete fails the command,
+which says what stays; run it again once the target lets it delete.
+
+| Flag | What it does |
+| --- | --- |
+| `--product` | the installation's product; required |
+| `--target` | the target the row is on, a git repository among them; required |
+| `--stale-after` | forget a row only once it is this old, or its heartbeat if longer (default 24h) |
+| `--credentials-file` | a YAML credential document for the target, which must read and delete |
+| `--proxy`, `--proxy-credentials-file` | as for [`fleet ls`](#reading) |
+
+`--dry-run` deletes nothing and lists the keys. `--json` reports the target,
+the installation, the row's `published_at` as it read, and the keys. Nothing is
+locked, attested or kept on the machine that runs it: the authority needs no
+installation, and the target is the record.
 
 ## What this will never do
 

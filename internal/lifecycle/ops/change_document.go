@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math"
@@ -12,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -105,11 +107,47 @@ type DesiredIntervals struct {
 	FleetInterval time.Duration
 }
 
+// zstdMagic opens every zstd frame. No YAML document starts with it: 0xb5
+// starts no character in UTF-8.
+var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// decompressedDocument is a decrypted document as it reads: a zstd frame's
+// content, and anything else as it is (#726). The content is held to
+// ChangeDocumentLimit, whatever the frame says it holds, as are the window it
+// asks for and every byte it inflates to. A document that opens with the
+// magic and does not decompress is refused, never read as it stands (RFC 0076
+// decision 3).
+func decompressedDocument(data []byte) ([]byte, error) {
+	if !bytes.HasPrefix(data, zstdMagic) {
+		return data, nil
+	}
+	dec, err := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(ChangeDocumentLimit))
+	if err != nil {
+		return nil, domain.Internal(err, "cannot start a zstd decoder")
+	}
+	defer dec.Close()
+	out, err := dec.DecodeAll(data, nil)
+	switch {
+	case errors.Is(err, zstd.ErrDecoderSizeExceeded):
+		return nil, domain.Usage("the change document is larger than 1 MiB once decompressed")
+	case errors.Is(err, zstd.ErrWindowSizeExceeded):
+		return nil, domain.Usage("the document is compressed with a window past 1 MiB")
+	case err != nil:
+		return nil, domain.Usage("the document is compressed and does not decompress: %v", err)
+	}
+	return out, nil
+}
+
 // ParseDesiredState reads a decrypted desired-state document: the envelope,
 // and the change, which is a change document's body and is read by the same
-// rules. Every envelope field but fleet_schema is required.
+// rules. Every envelope field but fleet_schema is required. A document
+// compressed before it was encrypted is read once decompressed.
 func ParseDesiredState(data []byte) (DesiredStateEnvelope, ConfigChange, error) {
 	var env DesiredStateEnvelope
+	data, err := decompressedDocument(data)
+	if err != nil {
+		return env, ConfigChange{}, err
+	}
 	change, seen, err := parseChangeDocument(data, &env, true)
 	if err != nil {
 		return env, change, err

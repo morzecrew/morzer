@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -13,7 +14,9 @@ import (
 
 // `morzer fleet` — RFC 0026, whole.
 //
-// Two verbs and, by decision 2, never a third that acts. There is no `fleet
+// Three verbs and, by decision 2, none that acts on a machine. `forget`
+// deletes one gone machine's objects from a target, and refuses a row that is
+// still published (#726). There is no `fleet
 // update`, no `fleet exec` and no fan-out, and the fact that updating ten
 // machines therefore means ten `morzer update`s over ssh is load-bearing rather
 // than an omission: it keeps the destructive path per-machine, per-decision and
@@ -37,7 +40,75 @@ func newFleetCommand(app *App) *cobra.Command {
 	cmd.AddCommand(
 		installationScope(newFleetPublishCommand(app)),
 		machineScope(newFleetListCommand(app)),
+		machineScope(newFleetForgetCommand(app)),
 	)
+	return cmd
+}
+
+func newFleetForgetCommand(app *App) *cobra.Command {
+	var (
+		targetURL       string
+		credentialsFile string
+		proxy           proxyFlags
+		product         string
+		staleAfter      time.Duration
+	)
+
+	cmd := &cobra.Command{
+		Use:   "forget <installation-id>",
+		Short: "Delete a gone machine's row, facts and signatures from a target",
+		Long: "Deletes one installation's fleet row from a target, then the row's\n" +
+			"signatures, its facts with theirs, and its identity object: what a\n" +
+			"machine that is gone left there, and every `fleet ls` reads again. A\n" +
+			"rebuilt machine gets a new id, so nothing replaces them. The row goes\n" +
+			"first, on its own, so a target that refuses keeps a whole row.\n\n" +
+			"It acts on no machine. It refuses, unless --force, an installation of\n" +
+			"that id on this machine, whose own removal deletes its row; a row\n" +
+			"published within --stale-after, whose machine may still publish; and a\n" +
+			"row it cannot read, since then it cannot tell. A row that is not there\n" +
+			"or does not say when it was published is forgotten: what a crash or a\n" +
+			"one-off publish leaves.",
+		Example: "  morzer fleet forget inst_01... --product demo --target s3://acme-fleet/demo\n" +
+			"  morzer fleet forget inst_01... --product demo --target git+ssh://git@host/acme/fleet.git --dry-run\n" +
+			"  morzer fleet forget inst_01... --product demo --target s3://acme-fleet/demo --json | jq -r '.data.keys[]'",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			creds, err := readCredentialsFile(credentialsFile)
+			if err != nil {
+				return err
+			}
+			target, err := proxy.options(ops.TargetOptions{
+				Options: app.operationOptions(), URL: targetURL, Credentials: creds,
+			})
+			if err != nil {
+				return err
+			}
+			report, err := ops.FleetForget(cmd.Context(), app.Deps, ops.FleetForgetOptions{
+				TargetOptions: target, Product: product, InstallationID: args[0], StaleAfter: staleAfter,
+			})
+			if err != nil {
+				return err
+			}
+			verb := "forgot"
+			if report.DryRun {
+				verb = "would forget"
+			}
+			app.finish(ops.Result{
+				Summary: fmt.Sprintf("%s %s %s on %s: %d objects", verb, report.Product, report.InstallationID,
+					report.Target, len(report.Keys)),
+				Data: report,
+			})
+			return nil
+		},
+	}
+
+	f := cmd.Flags()
+	f.StringVar(&targetURL, "target", "", "target the installation published its fleet row to, a git repository among them")
+	f.StringVar(&credentialsFile, "credentials-file", "", "YAML file holding the target's credentials")
+	proxy.bind(f, "reach --target")
+	f.StringVar(&product, "product", "", "the installation's product")
+	f.DurationVar(&staleAfter, "stale-after", 0,
+		"forget a row only once it is this old, or its heartbeat if longer (default 24h)")
 	return cmd
 }
 
