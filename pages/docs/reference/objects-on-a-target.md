@@ -73,12 +73,12 @@ and `fleet ls`. It needs no installation of its own.
 | Desired state | lists and reads its own prefix | writes, lists, reads, deletes |
 | Fleet row | writes its own, after reading it back to check the order, best effort; deletes its own when the installation is removed, best effort | lists `fleet/`, reads every row |
 | Facts | writes its own; deletes its own when the installation is removed, best effort | reads one installation's, with `state facts` |
-| Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes); deletes its own past `retention.attestations_remote` | never touches them |
-| Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds or its journal names; deletes those past `retention.attestations_remote`; never writes one. A facts run the journal no longer keeps, past `retention.operations`, is named only while its statement is held, so a flat copy of one no longer held stays. On a prefix-only target, none of that | never touches them |
+| Attestations | writes its own under `attestations/<product>/<installation-id>/`; lists that prefix, or `attestations/` on a target not marked [prefix-only](#what-prefix-only-changes); deletes its own past `retention.attestations_remote`, and its facts runs' past `retention.operations` under that prefix by name, without listing | never touches them |
+| Older attestations | in its listing of `attestations/`, reads only the names of statements it still holds or its journal or the journal's archive names; deletes those past `retention.attestations_remote`; never writes one. On a prefix-only target, none of that | never touches them |
 
 Only `installation remove` deletes a fleet row or facts from a target, the
-installation's own, and only the prune `retention.attestations_remote` asks
-for deletes an attestation. None reads an
+installation's own, and only the prunes `retention.attestations_remote` and
+`retention.operations` ask for delete an attestation. None reads an
 attestation back from one either: `attest verify` reads this
 machine's directory, as [what this does not do yet](attestations.md#what-this-does-not-do-yet)
 says.

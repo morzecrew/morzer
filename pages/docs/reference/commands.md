@@ -649,10 +649,13 @@ that user in root's place.
 Lists the operations the installation ran, newest first: every `apply`,
 `update`, `rollback`, `backup`, `restore`, `task run` and the rest, with its
 status, when it started, what it did to the installed release and how long it
-took. A dry run is listed as one. It reads the operation journal and nothing
-else, so it answers when the Docker daemon is down, and it takes no lock. The
-journal keeps every operation but the finished facts runs past
-[`retention.operations`](parameters.md), so the oldest of those are not listed.
+took. A dry run is listed as one. It reads the operation journal and its
+archive and nothing else, so it answers when the Docker daemon is down, and it
+takes no lock. The journal keeps every operation but the finished facts runs
+past [`retention.operations`](parameters.md), which it moves to its
+[archive](../explanation/the-step-engine.md): a listing cut at `--limit` reads
+the journal alone, and `--limit 0` lists the archived runs too, without their
+steps.
 
 | Flag | Meaning |
 | --- | --- |
@@ -660,16 +663,19 @@ journal keeps every operation but the finished facts runs past
 
 `morzer history <operation-id>` shows one operation: its steps with their
 status and duration, the flags it ran with, and its error with the hint. The id
-is the one `status` names as the last operation, and Tab completes it.
+is the one `status` names as the last operation, and Tab completes the ones in
+the journal. An archived operation is shown whole too, read from the one
+archive file its ID's month names.
 
 `--json` carries the journal's own records, as `operations` with `total`, the
-number of operations in the journal, or as the one record when an id is given:
+number of operations in the journal, and in its archive under `--limit 0`, or
+as the one record when an id is given:
 
 ```bash
 morzer history --limit 0 --json | jq -r '.data.operations[] | select(.status != "succeeded") | .id'
 ```
 
-An id the journal does not hold exits [2](exit-codes.md).
+An id neither the journal nor its archive holds exits [2](exit-codes.md).
 
 ## logs
 

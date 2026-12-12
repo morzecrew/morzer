@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +19,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/target/localdir"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/coldlog"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -150,6 +153,34 @@ func TestPurgeLeavesOnlyTheRemovalsRecord(t *testing.T) {
 		names = append(names, e.Name())
 	}
 	assert.ElementsMatch(t, []string{"attestations", "manager"}, names)
+}
+
+// The journal's archive goes where the journal goes (#720): beside it under the
+// removal's name by default, so an installation made here later does not read
+// it as its own, and away under --purge.
+func TestTheJournalsArchiveGoesWithTheJournal(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		t.Run(fmt.Sprint("purge=", purge), func(t *testing.T) {
+			h, inst := removable(t)
+			month := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+			segment := coldlog.Name(h.Paths.JournalArchive(), month)
+			entry, err := coldlog.NewEntry()
+			require.NoError(t, err)
+			require.NoError(t, entry.Add([]byte(`{"schema_version":1,"id":"op_archived"}`)))
+			require.NoError(t, entry.Commit(segment, 0o640))
+
+			res, report := removeIt(t, h, ops.RemoveOptions{Purge: purge, ConfirmedInstallationID: inst.ID})
+
+			assert.NoFileExists(t, segment)
+			moved := coldlog.Name(h.Paths.RemovedJournalArchive(res.Record.ID), month)
+			if purge {
+				assert.NoFileExists(t, moved)
+			} else {
+				assert.FileExists(t, moved)
+				assert.Contains(t, report.Kept, moved, "the report does not say the archive is left")
+			}
+		})
+	}
 }
 
 func TestARemovalIsConfirmedBeforeAnythingIsJournaled(t *testing.T) {

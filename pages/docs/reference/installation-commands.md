@@ -474,10 +474,13 @@ statement that cannot be signed is filed unsigned with a warning, as any
 operation's is, and the key is removed all the same.
 
 The journal is then renamed to
-`/var/lib/<product>/manager/operations-removed-<operation-id>.jsonl`. A later
+`/var/lib/<product>/manager/operations-removed-<operation-id>.jsonl`, and its
+archive, each `operations-<YYYY-MM>.jsonl.zst`, to
+`operations-removed-<operation-id>-<YYYY-MM>.jsonl.zst` beside it. A later
 `init` starts with an empty journal and inherits no unfinished operation from an
 installation that no longer exists. With `--purge`, the renamed journal holds
-only the removal's record, and `attestations/` holds only its statement.
+only the removal's record, the archive is gone, and `attestations/` holds only
+its statement.
 
 #### When it fails, or there is no installation record
 
