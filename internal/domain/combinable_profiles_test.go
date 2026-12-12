@@ -190,3 +190,44 @@ func TestJoinAnd(t *testing.T) {
 	assert.Equal(t, "a and b", JoinAnd([]string{"a", "b"}))
 	assert.Equal(t, "a, b and c", JoinAnd([]string{"a", "b", "c"}))
 }
+
+// Selections is every selection a deployment can make, in FilesFor's order;
+// a narrowed profile is in none where it does not run; past the limit, each
+// alternative with every combinable profile (RFC 0074 decision 84).
+func TestSelectionsAreEveryOneADeploymentCanMake(t *testing.T) {
+	d := overlays()
+	all, total, exact := d.Selections("linux", 256)
+	assert.True(t, exact)
+	assert.Equal(t, 12, total, "(2 alternatives + none) · 2^2 sets of combinable ones")
+	assert.Equal(t, [][]string{
+		nil, {"xdns"}, {"xhttp-reality"}, {"xdns", "xhttp-reality"},
+		{"embedded"}, {"embedded", "xdns"}, {"embedded", "xhttp-reality"}, {"embedded", "xdns", "xhttp-reality"},
+		{"external-db"}, {"external-db", "xdns"}, {"external-db", "xhttp-reality"},
+		{"external-db", "xdns", "xhttp-reality"},
+	}, all)
+	for _, s := range all {
+		_, err := d.Selection(s, "linux")
+		require.NoError(t, err, "%v is a selection Selection accepts", s)
+	}
+
+	d.Platforms = map[string][]Platform{"xdns": {PlatformLinux}, "embedded": {PlatformLinux}}
+	mac, total, _ := d.Selections("darwin", 256)
+	assert.Equal(t, 4, total, "neither narrowed profile runs on darwin")
+	assert.Equal(t, [][]string{nil, {"xhttp-reality"}, {"external-db"}, {"external-db", "xhttp-reality"}}, mac)
+
+	d.Platforms = nil
+	capped, total, exact := d.Selections("linux", 5)
+	assert.False(t, exact)
+	assert.Equal(t, 12, total)
+	assert.Equal(t, [][]string{
+		{"embedded", "xdns", "xhttp-reality"}, {"external-db", "xdns", "xhttp-reality"},
+	}, capped)
+
+	d.Profiles = map[string][]RuntimeFile{"xdns": d.Profiles["xdns"], "xhttp-reality": d.Profiles["xhttp-reality"]}
+	capped, _, _ = d.Selections("linux", 3)
+	assert.Equal(t, [][]string{{"xdns", "xhttp-reality"}}, capped, "with no alternative, the combinable ones alone")
+
+	none, total, _ := RuntimeDecl{Files: []RuntimeFile{{File: "compose.yaml"}}}.Selections("linux", 256)
+	assert.Equal(t, [][]string{nil}, none, "a runtime with no profiles has the base alone")
+	assert.Equal(t, 1, total)
+}

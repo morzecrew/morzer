@@ -148,8 +148,7 @@ says `format: raw`.
 
 A release with [files for some platforms](manifest.md#files-for-some-platforms)
 has its files read once for each platform it runs on that the runtime runs on,
-each profile's files joined, so `quadlet` is not read for `darwin` in a release
-that also runs on `linux`. A runtime that runs on none of them, such as
+so `quadlet` is not read for `darwin` in a release that also runs on `linux`. A runtime that runs on none of them, such as
 `quadlet` in a release made for `darwin` alone, is refused when the release
 declares `compatibility.min_manager_version` of `0.24.0` or later; declaring
 less, it is read for each, as it was before a file could name its platforms.
@@ -164,6 +163,19 @@ platform has the same files, they are read once, and a problem names no
 platform. A secret's service is the exception: it is looked for in every
 platform's files at once, since `secret set` on a platform without that service
 restarts the services it has.
+
+A runtime with profiles has its files read once for each selection an
+installation can make. That is the base files alone, or with one profile
+outside [`combinable`](manifest.md#combinable-profiles), and each of those with
+each set of the combinable ones, layered as a deployment layers them. A profile
+[narrowed to some platforms](manifest.md#platforms) is read
+only on those. Two profiles that never deploy together are never read together,
+so a `depends_on` cycle they would make together is not refused. A defect that
+only one selection has is refused, with the selection named, such as `with
+profile embedded: …`. A selection whose files are the same as another's is read
+once. Past 256 selections for one runtime on one platform, verify reads each
+profile outside `combinable` with every combinable one, and warns that the
+smaller selections went unread.
 
 A runtime file reading `${<PRODUCT>_PLATFORM}` or
 `${<PRODUCT>_ARCHITECTURE}` needs `compatibility.min_manager_version` of at
