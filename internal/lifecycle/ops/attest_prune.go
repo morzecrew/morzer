@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,25 +30,30 @@ func pruneStatements(ctx context.Context, d *Deps, inst domain.Installation) {
 	if limit <= 0 && !remote {
 		return
 	}
-	state := pruneLocal(ctx, d, inst, limit, remote)
+	state, stamps := pruneLocal(ctx, d, inst, limit, remote)
 	// Past the lock: the keys were chosen under it, and are older than the
-	// window, which a statement filed since only moves newer. Removing them
-	// waits for no other operation, and no other waits for them (#701).
+	// window, which a statement filed since only moves newer. Each delete
+	// request takes it again, so another operation waits one request, not
+	// the whole prune (#701), and none removes a key of a statement a
+	// resumed operation has filed again since (#710).
 	for _, target := range state.Targets {
-		pruneTarget(ctx, d, target, state.prefix, bound)
+		pruneTarget(ctx, d, target, state.prefix, bound, stamps)
 	}
 }
 
 // pruneLocal reads the targets and removes this machine's statements past
 // limit, under the attestations lock, and returns the reading the remote
-// prune acts on: none when it could not be taken.
-func pruneLocal(ctx context.Context, d *Deps, inst domain.Installation, limit int, remote bool) AttestPushReport {
+// prune acts on, none when it could not be taken, with this machine's
+// statements as they stood when it was taken.
+func pruneLocal(
+	ctx context.Context, d *Deps, inst domain.Installation, limit int, remote bool,
+) (AttestPushReport, map[string]os.FileInfo) {
 	// The lock a statement is written and signed under, so no statement this
 	// reads is still waiting for its signature.
 	release, err := d.lockAttestations(ctx, "")
 	if err != nil {
 		d.warnf("cannot take the attestation lock, so no attestation is removed: %s", domain.AsError(err).Message)
-		return AttestPushReport{}
+		return AttestPushReport{}, nil
 	}
 	defer release()
 
@@ -55,21 +61,29 @@ func pruneLocal(ctx context.Context, d *Deps, inst domain.Installation, limit in
 	local, err := localStatements(dir)
 	if err != nil {
 		d.warnf("cannot prune the attestations in %s: %s", dir, domain.AsError(err).Message)
-		return AttestPushReport{}
+		return AttestPushReport{}, nil
+	}
+	// Before the targets are read: an operation that gave up waiting for the
+	// lock may file a statement again while they are (#710).
+	stamps := map[string]os.FileInfo{}
+	for _, file := range local {
+		if info, err := os.Stat(file); err == nil {
+			stamps[filepath.Base(file)] = info
+		}
 	}
 	due := limit > 0 && len(local) > limit
 	if !due && !remote {
-		return AttestPushReport{}
+		return AttestPushReport{}, nil
 	}
 	ordered := oldestFirst(local, d.Paths.AttestationOrderFile(), true)
 	state, keep, err := d.statementsToKeep(ctx, inst, ordered)
 	if err != nil {
 		d.warnf("cannot tell which attestations have left this machine, so none is removed: %s",
 			domain.AsError(err).Message)
-		return AttestPushReport{}
+		return AttestPushReport{}, nil
 	}
 	if !due {
-		return state
+		return state, stamps
 	}
 
 	// Oldest first, and only a prefix: a statement removed from between two
@@ -90,7 +104,27 @@ func pruneLocal(ctx context.Context, d *Deps, inst domain.Installation, limit in
 		d.Bus.Publish(events.Message(events.LevelInfo,
 			"removed the %d oldest attestation(s) in %s: retention.attestations keeps %d", removed, dir, limit))
 	}
-	return state
+	return state, stamps
+}
+
+// chosenName is the statement a target's keys belong to.
+func chosenName(keys []string) string {
+	name, _ := statementName(path.Base(keys[0]))
+	return name
+}
+
+// filedAgain reports whether a file at a chosen statement's name is not the
+// one stamped before its keys were chosen: only a resumed operation files a
+// statement again under its first name, and pushes it after. One removed
+// since, as the local prune does, was not filed again.
+func filedAgain(dir string, stamps map[string]os.FileInfo, keys []string) bool {
+	name := chosenName(keys)
+	now, err := os.Stat(filepath.Join(dir, name))
+	if err != nil {
+		return false
+	}
+	was := stamps[name]
+	return was == nil || !os.SameFile(was, now) || !was.ModTime().Equal(now.ModTime()) || was.Size() != now.Size()
 }
 
 // maxDeleteBatch is how many statements one delete request covers: S3's
@@ -101,27 +135,48 @@ const maxDeleteBatch = 1000
 // first and each statement's companions before it, and only keys its listing
 // held (RFC 0082 decisions 2, 10 and 11). The store removes the keys of one
 // request in no order, so a request holds one key of each statement in a
-// batch, in that statement's removal order (#701). The first request that
-// fails ends this target's prune for the run with one warning, and the next
-// operation starts again from the oldest (decision 12). A target whose listing
-// failed has nothing to prune.
-func pruneTarget(ctx context.Context, d *Deps, t AttestTargetStatus, prefix string, bound int) {
+// batch, in that statement's removal order (#701). Each request is sent under
+// the attestations lock, after dropping every statement filed again since its
+// keys were chosen, whose keys the resume that filed it pushes after (#710).
+// The first request that fails ends this target's prune for the run with one
+// warning, and the next operation starts again from the oldest (decision 12).
+// A target whose listing failed has nothing to prune.
+//
+// shortcut: a store with no batch delete holds the lock for up to 1,000 single
+// deletes a request; send it smaller requests if a slow SFTP or GCS target
+// makes other operations give up waiting for the lock.
+func pruneTarget(
+	ctx context.Context, d *Deps, t AttestTargetStatus, prefix string, bound int, stamps map[string]os.FileInfo,
+) {
+	dir := d.Paths.AttestationsDir()
 	removed := 0
 	var failed error
 	var key string
 prune:
 	for batch := range slices.Chunk(t.prune, maxDeleteBatch) {
-		for i := 0; ; i++ {
+		batch = slices.Clone(batch)
+		longest := 0
+		for _, statement := range batch {
+			longest = max(longest, len(statement))
+		}
+		for i := range longest {
+			release, err := d.lockAttestations(ctx, "")
+			if err != nil {
+				failed = err
+				break prune
+			}
+			batch = slices.DeleteFunc(batch, func(keys []string) bool { return filedAgain(dir, stamps, keys) })
 			var keys []string
 			for _, statement := range batch {
 				if i < len(statement) {
 					keys = append(keys, statement[i])
 				}
 			}
-			if len(keys) == 0 {
-				break
+			n := 0
+			if len(keys) > 0 {
+				n, err = d.Objects.DeleteObjects(ctx, t.ref, keys)
 			}
-			n, err := d.Objects.DeleteObjects(ctx, t.ref, keys)
+			release()
 			if err != nil {
 				failed, key = err, keys[min(n, len(keys)-1)]
 				break prune
@@ -138,9 +193,10 @@ prune:
 		return
 	}
 	// Only a refusal is the policy's: a store that could not be reached,
-	// timed out or throttled would refuse nothing the next time.
+	// timed out or throttled would refuse nothing the next time. A key is set
+	// only when the store failed, not the local lock.
 	next := "the next operation starts again from the oldest"
-	if errors.Is(failed, fs.ErrPermission) {
+	if key != "" && errors.Is(failed, fs.ErrPermission) {
 		next = deleteHint(t.ref, prefix, key)
 	}
 	// The store's words are bounded: one may quote the key it refused,
