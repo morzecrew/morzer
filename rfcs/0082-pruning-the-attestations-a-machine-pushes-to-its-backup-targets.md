@@ -15,6 +15,9 @@
   and decisions 47 to 52 what #736 changed for #719, from
   [logs/issue-719.md](../logs/issue-719.md), all accepted by the author
   in #740.
+  Decisions 53 to 57 record what #742 changed for #720 and #721's second
+  part, from [logs/issue-720.md](../logs/issue-720.md), accepted by the
+  author in #745.
   Decision 18 stays `OPEN` for spike S1, which gates nothing: the build
   lists `attestations/` recursively, as the row leans, and S1's outcome is a
   follow-up if it says so.

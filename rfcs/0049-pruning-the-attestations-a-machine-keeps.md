@@ -6,6 +6,8 @@
   [logs/attestation-retention.md](../logs/attestation-retention.md) are decisions 9–12.
   Decision 14 records what #739 changed for #727, from
   [logs/issue-727.md](../logs/issue-727.md), accepted by the author in #740.
+  Decisions 15 to 19 record what #742 changed for #721's second part, from
+  [logs/issue-720.md](../logs/issue-720.md), accepted by the author in #745.
 - **Scope:** A retention setting for the signed statements under
   `<VarDir>/attestations/`, which nothing prunes today. It covers what the
   limit counts, when the prune runs, which statements it never removes, and
