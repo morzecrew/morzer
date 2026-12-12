@@ -764,6 +764,19 @@ func TestAGitWriteThatLeavesNoFileDeletesTheRef(t *testing.T) {
 	assert.Equal(t, gitFleetKey, gitRun(t, g.dir, "ls-tree", "-r", "--name-only", gitFleetRef))
 }
 
+// A ref an older manager emptied, a commit of an empty tree, is deleted by
+// the next write that leaves it no file, though that write changes nothing
+// in it.
+func TestAGitRefLeftEmptyIsDeletedByTheNextDelete(t *testing.T) {
+	g := newGitServer(t)
+	g.commitBlobs(t, gitFleetRef, map[string][]byte{})
+	require.NotEmpty(t, gitRun(t, g.dir, "for-each-ref", gitFleetRef))
+
+	_, err := g.adapter().DeleteObjects(context.Background(), g.ref(), []string{gitFleetKey})
+	require.NoError(t, err)
+	assert.Empty(t, gitRun(t, g.dir, "for-each-ref", gitFleetRef), "the empty ref is still there")
+}
+
 // A redirect off the repository's HTTPS host is refused, so the login it
 // carries never leaves over plaintext or to another host.
 func TestAGitRedirectOffItsHostIsRefused(t *testing.T) {

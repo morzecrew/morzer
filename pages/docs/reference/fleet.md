@@ -582,7 +582,8 @@ It refuses, unless `--force`:
 - a row it cannot read, as with a write-only credential, since it cannot tell
   then.
 
-The row is read unverified, and only to refuse. A row that is not there, or
+The row is read unverified: its `published_at` is reported, and used only to
+refuse. A row that is not there, or
 that does not say when it was published, is what a crash or a one-off publish
 leaves, and is forgotten. A target that refuses a delete fails the command,
 which says what stays; run it again once the target lets it delete.

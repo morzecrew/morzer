@@ -47,8 +47,9 @@ type FleetForgetReport struct {
 // Without Force it refuses an installation of that id on this machine, a row
 // published within StaleAfter, and a row it cannot read: each may be a
 // machine that still publishes, which would put its row back and lose its
-// facts until then. The row is read unverified, and only to refuse. Nothing
-// is locked or attested, and nothing on this machine changes.
+// facts until then. The row is read unverified: its time is reported, and
+// used only to refuse. Nothing is locked or attested, and nothing on this
+// machine changes.
 func FleetForget(ctx context.Context, d *Deps, opts FleetForgetOptions) (FleetForgetReport, error) {
 	report := FleetForgetReport{Product: opts.Product, InstallationID: opts.InstallationID, DryRun: opts.DryRun}
 	switch {

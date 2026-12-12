@@ -338,7 +338,9 @@ func (t *Target) PutObjects(ctx context.Context, ref ports.TargetRef, changes []
 		}
 		files[key] = slices.Clone(c.Data)
 	}
-	if mapsEqual(files, s.files) {
+	// Unchanged is done, but for a ref already holding no file, as an
+	// older manager's removal left one: that ref is deleted.
+	if mapsEqual(files, s.files) && (len(files) > 0 || s.tip.IsZero()) {
 		return nil
 	}
 	// A ref a reader could not fetch back would stop every later read and

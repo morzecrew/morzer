@@ -203,3 +203,27 @@ action: decided
 ```
 
 **Drift count: 0.**
+
+## Review of #748
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: discovery
+at: 2026-12-12T21:39:30Z
+attempt: 2
+claim: a ref an older manager's removal had emptied, a commit of an empty tree, was never deleted: a delete of absent keys left its files as they were, and an unchanged write does nothing. An unchanged write over a ref that holds no file now deletes it, on the same lease
+evidence: test/suite/git_target_test.go:770 — TestAGitRefLeftEmptyIsDeletedByTheNextDelete, red before: the empty ref stayed; internal/adapters/target/gitrepo/gitrepo.go:343 — unchanged is done unless the ref holds no file
+action: decided
+proposal: ASSUMED — "Amends the row above: a write that leaves no file under a ref deletes the ref, one that already held none included."
+```
+
+**Drift count: 0.**
+
+**Deliberately not applied:** closing the window between `fleet forget`'s read
+of the row and its delete on an object store. A machine silent past
+`--stale-after` that publishes inside that window loses the row and facts it
+just wrote; its next publish writes the row again, and an object store gets
+unchanged facts again within the hour (#721). Closing it needs a conditional
+delete, which `ports.ObjectStore` does not offer. On git the lease closes it:
+a delete over a ref that moved is refused.
