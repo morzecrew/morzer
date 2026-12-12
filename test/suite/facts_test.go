@@ -16,6 +16,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
+	"github.com/morzecrew/morzer/internal/adapters/verify/mldsa"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
@@ -1125,11 +1126,16 @@ func (p putCounting) GetObject(ctx context.Context, ref ports.TargetRef, key str
 // the row failed and one with new facts each send them.
 func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
 	f := newFactsRig(t)
+	// Schema 9, so the facts carry their set too.
+	f.h.Deps.Checker = mldsa.NewChecker(signer.NewChecker())
+	f.roster = pqRoster(f.inst, withPQKey(t, f.h))
+	authorityStates(t, f.h, f.key, domain.FleetSetsSchema)
 	at := time.Date(2026, 12, 12, 10, 5, 0, 0, time.UTC)
 	f.h.Deps.Now = func() time.Time { return at }
 	puts := 0
 	objects := f.h.Deps.Objects
-	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"facts.age", "facts.age.minisig"}, puts: &puts}
+	factsFiles := []string{"facts.age", "facts.age" + ports.SignaturesExt, "facts.age.minisig"}
+	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: factsFiles, puts: &puts}
 	t.Cleanup(func() { f.h.Deps.Objects = objects })
 	publish := func(opts ops.FleetPublishOptions) int {
 		t.Helper()
@@ -1143,7 +1149,7 @@ func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
 		return puts
 	}
 
-	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "the first publish did not send the facts and their signature")
+	assert.Equal(t, len(factsFiles), publish(ops.FleetPublishOptions{}), "the first publish did not send the facts and their signatures")
 	at = at.Add(time.Minute)
 	assert.Zero(t, publish(ops.FleetPublishOptions{}), "facts the row on the target names were sent again")
 	report, err := f.facts(t)
@@ -1151,15 +1157,15 @@ func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
 	assert.Equal(t, relayFacts, report.Facts, "the facts beside a row that did not resend them are not its")
 
 	at = at.Add(time.Minute)
-	assert.Equal(t, 2, publish(ops.FleetPublishOptions{Force: true}), "a forced publish did not send the facts")
+	assert.Equal(t, len(factsFiles), publish(ops.FleetPublishOptions{Force: true}), "a forced publish did not send the facts")
 
 	at = at.Add(time.Minute)
-	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"facts.age", "facts.age.minisig"}, puts: &puts, noReads: true}
-	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "a publish that could not read the row did not send the facts")
-	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"facts.age", "facts.age.minisig"}, puts: &puts}
+	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: factsFiles, puts: &puts, noReads: true}
+	assert.Equal(t, len(factsFiles), publish(ops.FleetPublishOptions{}), "a publish that could not read the row did not send the facts")
+	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: factsFiles, puts: &puts}
 
 	at = time.Date(2026, 12, 12, 11, 0, 0, 0, time.UTC)
-	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "the first publish of the next hour did not send the facts")
+	assert.Equal(t, len(factsFiles), publish(ops.FleetPublishOptions{}), "the first publish of the next hour did not send the facts")
 	at = at.Add(time.Minute)
 	assert.Zero(t, publish(ops.FleetPublishOptions{}))
 
@@ -1167,7 +1173,7 @@ func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
 	_, err = ops.Apply(context.Background(), f.h.Deps, ops.Options{})
 	require.NoError(t, err)
 	at = at.Add(time.Minute)
-	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "new facts were not sent")
+	assert.Equal(t, len(factsFiles), publish(ops.FleetPublishOptions{}), "new facts were not sent")
 }
 
 // Removing an installation removes its fleet row and facts, with their
@@ -1176,9 +1182,11 @@ func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
 // them again.
 func TestRemovingAnInstallationRemovesItsRowAndFacts(t *testing.T) {
 	f := newFactsRig(t)
+	withPQKey(t, f.h)
+	authorityStates(t, f.h, f.key, domain.FleetSetsSchema)
 	f.publishRow(t)
 	dir := filepath.Join(f.offsite, "fleet", f.inst.Product, f.inst.ID)
-	names := []string{"status.json", "status.json.minisig", "facts.age", "facts.age.minisig"}
+	names := []string{"status.json", "status.json.sigs", "status.json.minisig", "facts.age", "facts.age.sigs", "facts.age.minisig"}
 	for _, name := range names {
 		require.FileExists(t, filepath.Join(dir, name))
 	}
