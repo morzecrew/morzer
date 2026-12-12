@@ -636,7 +636,9 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // more than one each problem names its runtime. A platform whose files differ
 // from another's is read apart, and each problem names the platforms it was
 // found on (RFC 0080 decision 18), except a secret's service, which any
-// platform's files may define. Only the two variable families
+// platform's files may define. So is each selection of profiles a deployment
+// can make, and a problem some lack names those it was found in (RFC 0074
+// decision 84). Only the two variable families
 // the manifest names are judged: any other name in the product's namespace
 // falls back to its default everywhere, which may be what was meant.
 //
@@ -761,9 +763,10 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			}
 		}
 
-		// The files each platform the runtime runs on layers, every profile
-		// joined, and read once when no platform's differ (RFC 0080 decision
-		// 18; logs/rfc-0080.md).
+		// The files each platform the runtime runs on layers for each
+		// selection of profiles a deployment there can make, each set read
+		// once, and once for every platform when no platform's differ (RFC
+		// 0080 decision 18; RFC 0074 decision 84, logs/rfc-0074-decision-84.md).
 		platforms := ops.RuntimeRunsOn(runtime.Name(), runtimes, rel.Manifest.RuntimePlatforms(runtime.Name()))
 		if namer, says := runtime.(ports.PlatformNamer); len(platforms) == 0 && says && decl.RunsOn != nil {
 			// Narrowed by its runs_on to platforms its adapter does not
@@ -785,78 +788,110 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			}
 			platforms = rel.Manifest.Requirements.RunsOn()
 		}
-		sets := make([][]string, len(platforms))
-		for i, p := range platforms {
-			for _, f := range decl.Files {
-				if f.On(string(p)) {
-					sets[i] = append(sets[i], f.File)
-				}
-			}
-			for _, profile := range slices.Sorted(maps.Keys(decl.Profiles)) {
-				for _, f := range decl.Profiles[profile] {
-					if f.On(string(p)) && !slices.Contains(sets[i], f.File) {
-						sets[i] = append(sets[i], f.File)
-					}
-				}
-			}
-		}
-		runsOn := platforms
-		perPlatform := slices.ContainsFunc(sets, func(set []string) bool { return !slices.Equal(set, sets[0]) })
-		if !perPlatform {
-			sets, platforms = sets[:1], nil
-		}
-
-		var messages []string
-		foundOn := map[string][]string{}
-		partial := false
-		for i, files := range sets {
-			read, err := reader.ReadBundle(rel.Name(), rel.Root, files)
-			if err != nil {
-				// With more than one runtime, which one's files these are.
-				if e := domain.AsError(err); named != "" {
-					labelled := *e
-					labelled.Message = named + ": " + e.Message
-					return nil, &labelled
-				}
-				return nil, err
-			}
-			on := runsOn
-			if platforms != nil {
-				on = platforms[i : i+1]
-			}
-			for _, image := range read.Payloads {
-				for _, p := range on {
-					if !slices.Contains(needs[image], p) {
-						needs[image] = append(needs[image], p)
-					}
-				}
-			}
-			partial = partial || read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)
-			servicesPartial = servicesPartial || read.ServicesPartial
-			services = append(services, read.Services...)
-			for _, msg := range judge(runtime.Name(), read) {
-				if _, seen := foundOn[msg]; !seen {
-					messages = append(messages, msg)
-				}
-				if platforms != nil {
-					foundOn[msg] = append(foundOn[msg], string(platforms[i]))
-				} else {
-					foundOn[msg] = nil
-				}
-			}
-		}
-		for _, msg := range messages {
-			label := strings.TrimSpace(named + " " + strings.Join(foundOn[msg], ", "))
-			if label != "" {
-				label += ": "
-			}
-			problems = append(problems, label+msg)
-		}
-
 		label := ""
 		if named != "" {
 			label = named + ": "
 		}
+		type layering struct{ profiles, files []string }
+		sets := make([][]layering, len(platforms))
+		for i, p := range platforms {
+			selections, total, all := decl.Selections(string(p), selectionsRead)
+			if !all {
+				fmt.Fprintf(warn, "warning: %sthe profiles make %d selections of profiles on %s, more than the %d "+
+					"verify reads, so it read each profile outside combinable with every combinable one, "+
+					"and no smaller selection\n", label, total, p, selectionsRead)
+			}
+			for _, selection := range selections {
+				files, err := decl.FilesFor(selection, string(p))
+				if err != nil {
+					return nil, err
+				}
+				if !slices.ContainsFunc(sets[i], func(l layering) bool { return slices.Equal(l.files, files) }) {
+					sets[i] = append(sets[i], layering{selection, files})
+				}
+			}
+		}
+		runsOn := platforms
+		perPlatform := slices.ContainsFunc(sets, func(set []layering) bool {
+			return !slices.EqualFunc(set, sets[0], func(a, b layering) bool { return slices.Equal(a.files, b.files) })
+		})
+		if !perPlatform {
+			sets, platforms = sets[:1], nil
+		}
+
+		// With profiles, a problem some selection lacks names the selections
+		// it was found in, and a file that cannot be read the one it was read
+		// for.
+		profiled := len(decl.Profiles) > 0
+		var messages, readFor []string
+		foundOn, foundIn := map[string][]string{}, map[string][]string{}
+		partial := false
+		for i, layered := range sets {
+			for _, l := range layered {
+				with := selectionName(l.profiles)
+				if !slices.Contains(readFor, with) {
+					readFor = append(readFor, with)
+				}
+				read, err := reader.ReadBundle(rel.Name(), rel.Root, l.files)
+				if err != nil {
+					// With more than one runtime, which one's files these are.
+					whose := named
+					if profiled {
+						whose = strings.TrimSpace(whose + " " + with)
+					}
+					if e := domain.AsError(err); whose != "" {
+						labelled := *e
+						labelled.Message = whose + ": " + e.Message
+						return nil, &labelled
+					}
+					return nil, err
+				}
+				on := runsOn
+				if platforms != nil {
+					on = platforms[i : i+1]
+				}
+				for _, image := range read.Payloads {
+					for _, p := range on {
+						if !slices.Contains(needs[image], p) {
+							needs[image] = append(needs[image], p)
+						}
+					}
+				}
+				partial = partial || read.ServicesPartial || len(read.ExtendsUnread) > 0 || envFileUnread(read, prefix)
+				servicesPartial = servicesPartial || read.ServicesPartial
+				services = append(services, read.Services...)
+				for _, msg := range judge(runtime.Name(), read) {
+					if _, seen := foundOn[msg]; !seen {
+						messages = append(messages, msg)
+						foundOn[msg] = nil
+					}
+					if platforms != nil && !slices.Contains(foundOn[msg], string(platforms[i])) {
+						foundOn[msg] = append(foundOn[msg], string(platforms[i]))
+					}
+					if !slices.Contains(foundIn[msg], with) {
+						foundIn[msg] = append(foundIn[msg], with)
+					}
+				}
+			}
+		}
+		for _, msg := range messages {
+			where := strings.TrimSpace(named + " " + strings.Join(foundOn[msg], ", "))
+			if in := foundIn[msg]; profiled && len(in) < len(readFor) {
+				where = strings.TrimSpace(where + " " + in[0])
+				switch len(in) {
+				case 1:
+				case 2:
+					where += " and 1 other selection"
+				default:
+					where += fmt.Sprintf(" and %d other selections", len(in)-1)
+				}
+			}
+			if where != "" {
+				where += ": "
+			}
+			problems = append(problems, where+msg)
+		}
+
 		if belowFloor && partial {
 			fmt.Fprintf(warn, "warning: %sthe runtime files include, extend or read env files verify cannot follow, "+
 				"which were not checked for %sPLATFORM or %sARCHITECTURE; a manager before %s sets "+
@@ -893,6 +928,23 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				"each platform the release declares runs one of its runtimes")
 	}
 	return needs, nil
+}
+
+// selectionsRead is the most selections of one runtime's profiles on one
+// platform verify reads each of; past it, it reads each alternative with
+// every combinable profile (RFC 0074 decision 84).
+const selectionsRead = 256
+
+// selectionName names a selection of profiles in a problem found in it.
+func selectionName(profiles []string) string {
+	switch len(profiles) {
+	case 0:
+		return "with no profile"
+	case 1:
+		return "with profile " + profiles[0]
+	default:
+		return "with profiles " + domain.JoinAnd(profiles)
+	}
 }
 
 // envFileUnread reports whether a service reads an env file the reader could

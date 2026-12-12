@@ -52,12 +52,14 @@ func TestVerifyJudgesTheFilesOfEachPlatform(t *testing.T) {
 		OutputContains("- DEMO_PARAM_TUN is interpolated", "- DEMO_PARAM_BOTH is interpolated")
 
 	// A profile's file restricted to a platform is left out of the others'
-	// sets as a runtime's is, and every profile is joined within each.
+	// sets as a runtime's is, and each selection is read within each, so a
+	// problem only the profile's selections have names them (RFC 0074
+	// decision 84).
 	editBundle(t, r, "manifest.yaml", "      - compose/compose.linux.yaml\n", "")
 	editBundle(t, r, "manifest.yaml", "embedded: [compose/compose.embedded.yaml]",
 		"embedded: [compose/compose.embedded.yaml, {file: compose/compose.linux.yaml, platforms: [linux]}]")
 	r.Run("release", "verify", r.Bundle).Failed().
-		OutputContains("- linux: DEMO_PARAM_TUN is interpolated").
+		OutputContains("- linux with profile embedded: DEMO_PARAM_TUN is interpolated").
 		NoOutputContains("darwin: DEMO_PARAM_TUN")
 }
 

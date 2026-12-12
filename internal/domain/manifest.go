@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net"
 	"net/url"
 	"path"
@@ -611,6 +612,57 @@ func (d RuntimeDecl) ProfileRunsOn(name, platform string) (bool, []Platform) {
 		return true, nil
 	}
 	return false, slices.Clone(only)
+}
+
+// Selections is every selection of profiles Selection accepts on platform,
+// each in the order FilesFor layers it: none or one profile outside
+// `combinable`, with each set of the combinable ones. A profile not made for
+// platform is in none. Past limit selections it is instead each profile
+// outside `combinable` with every combinable one, or the combinable ones alone
+// when none is outside, and all is false (RFC 0074 decision 84).
+func (d RuntimeDecl) Selections(platform string, limit int) (out [][]string, total int, all bool) {
+	var outside, combinable []string
+	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
+		if runs, _ := d.ProfileRunsOn(name, platform); runs && !slices.Contains(d.Combinable, name) {
+			outside = append(outside, name)
+		}
+	}
+	for _, name := range d.Combinable {
+		if runs, _ := d.ProfileRunsOn(name, platform); runs {
+			combinable = append(combinable, name)
+		}
+	}
+	total = len(outside) + 1
+	for range combinable {
+		if total > math.MaxInt/2 {
+			break // a count no release reaches, kept from overflowing
+		}
+		total *= 2
+	}
+	if total > limit {
+		if len(outside) == 0 {
+			return [][]string{combinable}, total, false
+		}
+		for _, name := range outside {
+			out = append(out, append([]string{name}, combinable...))
+		}
+		return out, total, false
+	}
+	for _, first := range append([]string{""}, outside...) {
+		for set := range 1 << len(combinable) {
+			var s []string
+			if first != "" {
+				s = append(s, first)
+			}
+			for i, name := range combinable {
+				if set&(1<<i) != 0 {
+					s = append(s, name)
+				}
+			}
+			out = append(out, s)
+		}
+	}
+	return out, total, true
 }
 
 // CheckProfileSelection refuses what no release accepts: an empty entry, as in

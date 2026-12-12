@@ -131,6 +131,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `release verify` reads each selection of profiles an installation can make,
+  not every profile at once, so two that never deploy together no longer
+  refuse a release, and a defect only one selection has is refused.
+
 - `release verify` accepts a secret whose `services` names a service only one
   of the release's runtimes defines, as each runtime restarts only the
   services it defines, and still refuses a service no runtime defines (#697).
