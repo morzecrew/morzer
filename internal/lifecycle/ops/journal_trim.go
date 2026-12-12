@@ -44,15 +44,18 @@ func (d *Deps) trimJournal(ctx context.Context) {
 
 // pruneArchive removes base's segments of months more than months before the
 // one now falls in, in UTC, so at least that many whole months stay (#720).
+// Each segment's age is counted in months rather than months taken from now,
+// which a count past any calendar would wrap into a date after every
+// segment (#746).
 func pruneArchive(base string, now time.Time, months int) error {
 	now = now.UTC()
-	oldest := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -months, 0)
 	segments, err := coldlog.Segments(base)
 	if err != nil {
 		return err
 	}
 	for _, path := range segments {
-		if month, ok := coldlog.Month(path); ok && month.Before(oldest) {
+		month, ok := coldlog.Month(path)
+		if ok && (now.Year()-month.Year())*12+int(now.Month())-int(month.Month()) > months {
 			if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
