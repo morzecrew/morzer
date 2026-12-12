@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
-
 	"strings"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -223,7 +223,7 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// The facts before the row that names their digest, so a row
 		// never vouches for facts not beside it (RFC 0057 decision 28).
 		// A target that refuses the facts gets no new row either.
-		if haveFacts {
+		if haveFacts && !factsAlreadyThere(verdict.prior, row) {
 			if err := d.putFacts(ctx, target, inst, signedObject{facts, factsSet, factsSig}); err != nil {
 				status.FactsError = domain.AsError(err).Message
 				report.Targets = append(report.Targets, status)
@@ -340,6 +340,23 @@ type orderingVerdict struct {
 
 	// unchecked is why no comparison was possible, when none was.
 	unchecked string
+
+	// prior is the row already at the key, when one was read and this one
+	// may replace it.
+	prior *domain.FleetRow
+}
+
+// factsAlreadyThere reports whether the row already on a target names the same
+// facts as this one, written by the same schema in the same UTC hour, so the
+// facts beside it need not be sent again (#721). The first publish of each hour
+// sends them regardless, which bounds how long facts deleted by hand stay
+// missing; a row this publish could not read, or one --force skipped, never
+// counts. A row names facts only once they were written whole beside it, by
+// this publish or by the first of its hour.
+func factsAlreadyThere(prior *domain.FleetRow, row domain.FleetRow) bool {
+	return prior != nil && prior.FactsDigest != "" && prior.FactsDigest == row.FactsDigest &&
+		prior.Schema == row.Schema &&
+		prior.PublishedAt.UTC().Truncate(time.Hour).Equal(row.PublishedAt.UTC().Truncate(time.Hour))
 }
 
 // fleetOrdering reads the row already at the key and decides whether to replace
@@ -400,7 +417,7 @@ func (d *Deps) fleetOrdering(
 			prior.PublishedAt.Time.UTC().Format("2006-01-02T15:04:05Z"),
 			row.PublishedAt.Time.UTC().Format("2006-01-02T15:04:05Z"))}
 	}
-	return orderingVerdict{}
+	return orderingVerdict{prior: &prior}
 }
 
 // signFleetRow signs the bytes as published, or returns nothing.

@@ -206,8 +206,11 @@ func TestStateFactsRefusesFactsTheRowDoesNotVouchFor(t *testing.T) {
 	assert.Empty(t, report.Facts)
 
 	// The row's own facts, signed with a key that is not the machine's:
-	// the digest checks out, and the signature does not.
-	f.publishRow(t)
+	// the digest checks out, and the signature does not. Forced, as the
+	// row already there names these facts, and within its hour a publish
+	// does not send them again (#721).
+	_, err = ops.FleetPublish(context.Background(), f.h.Deps, ops.FleetPublishOptions{Force: true})
+	require.NoError(t, err)
 	genuine, err := os.ReadFile(docPath)
 	require.NoError(t, err)
 	sig, err = other.Sign(context.Background(), genuine, domain.FactsComment(f.inst.Product, f.inst.ID))
@@ -1090,4 +1093,79 @@ func TestFleetListDoesNotReadAMachinesFactsAsARow(t *testing.T) {
 	for _, row := range report.Rows {
 		assert.Empty(t, row.Problem, "%s was reported as a problem", row.Key)
 	}
+}
+
+// putCounting counts the objects put whose key ends in one of the suffixes,
+// and can refuse every read, as a write-only credential does.
+type putCounting struct {
+	ports.ObjectStore
+	suffixes []string
+	puts     *int
+	noReads  bool
+}
+
+func (p putCounting) PutObject(ctx context.Context, ref ports.TargetRef, key string, data []byte) error {
+	for _, s := range p.suffixes {
+		if strings.HasSuffix(key, s) {
+			*p.puts++
+		}
+	}
+	return p.ObjectStore.PutObject(ctx, ref, key, data)
+}
+
+func (p putCounting) GetObject(ctx context.Context, ref ports.TargetRef, key string) ([]byte, error) {
+	if p.noReads {
+		return nil, assert.AnError
+	}
+	return p.ObjectStore.GetObject(ctx, ref, key)
+}
+
+// Facts the row on the target already names are not sent again within the same
+// hour (#721): the next publish of the hour, a forced one, one whose read of
+// the row failed and one with new facts each send them.
+func TestUnchangedFactsAreSentOncePerHour(t *testing.T) {
+	f := newFactsRig(t)
+	at := time.Date(2026, 12, 12, 10, 5, 0, 0, time.UTC)
+	f.h.Deps.Now = func() time.Time { return at }
+	puts := 0
+	objects := f.h.Deps.Objects
+	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"facts.age", "facts.age.minisig"}, puts: &puts}
+	t.Cleanup(func() { f.h.Deps.Objects = objects })
+	publish := func(opts ops.FleetPublishOptions) int {
+		t.Helper()
+		puts = 0
+		result, err := ops.FleetPublish(context.Background(), f.h.Deps, opts)
+		require.NoError(t, err)
+		report, ok := result.Data.(ops.FleetPublishReport)
+		require.True(t, ok)
+		require.Len(t, report.Targets, 1)
+		require.True(t, report.Targets[0].Published, "the row was not published")
+		return puts
+	}
+
+	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "the first publish did not send the facts and their signature")
+	at = at.Add(time.Minute)
+	assert.Zero(t, publish(ops.FleetPublishOptions{}), "facts the row on the target names were sent again")
+	report, err := f.facts(t)
+	require.NoError(t, err)
+	assert.Equal(t, relayFacts, report.Facts, "the facts beside a row that did not resend them are not its")
+
+	at = at.Add(time.Minute)
+	assert.Equal(t, 2, publish(ops.FleetPublishOptions{Force: true}), "a forced publish did not send the facts")
+
+	at = at.Add(time.Minute)
+	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"facts.age", "facts.age.minisig"}, puts: &puts, noReads: true}
+	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "a publish that could not read the row did not send the facts")
+	f.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"facts.age", "facts.age.minisig"}, puts: &puts}
+
+	at = time.Date(2026, 12, 12, 11, 0, 0, 0, time.UTC)
+	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "the first publish of the next hour did not send the facts")
+	at = at.Add(time.Minute)
+	assert.Zero(t, publish(ops.FleetPublishOptions{}))
+
+	f.h.Runtime.OneShotResults["app"] = ports.ExitResult{Stdout: "public_key=NEWER\n"}
+	_, err = ops.Apply(context.Background(), f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	at = at.Add(time.Minute)
+	assert.Equal(t, 2, publish(ops.FleetPublishOptions{}), "new facts were not sent")
 }

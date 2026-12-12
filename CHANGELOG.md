@@ -69,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Installation state moves to schema 31 to record `signing.pq_key`, so a 0.25
   manager refuses a machine this release has run on.
 
+- `fleet publish` to an object store sends unchanged facts and their
+  signatures once an hour, not on every publish: new facts, `--force` or a row
+  it could not read still send them at once (#721).
+
 ### Fixed
 
 - `release verify` accepts a secret whose `services` names a service only one
