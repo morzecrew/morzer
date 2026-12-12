@@ -195,3 +195,44 @@ func TestVerifyNamesEverySelectionThatSharesTheFiles(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "with no profile and 1 other selection: DEMO_PARAM_NOPE is interpolated")
 }
+
+// Two platforms whose files are the same, but layered by different
+// selections, are read apart, so a problem names both selections.
+func TestVerifyKeepsEachPlatformsSelectionsWhenTheirFilesAgree(t *testing.T) {
+	root := bundleAt(t, map[string]string{
+		"compose.yaml": "services:\n  app:\n    image: app\n",
+		"overlay.yaml": "services:\n  vpn:\n    image: ${DEMO_PARAM_NOPE}\n",
+	})
+	rel := domain.Release{Root: root, Manifest: domain.Manifest{
+		Metadata:      domain.Metadata{Name: "demo"},
+		Compatibility: domain.Compatibility{MinManagerVersion: domain.MustParseVersion("0.26.0")},
+		Requirements:  domain.Requirements{Platforms: []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}},
+		Runtimes: domain.Runtimes{"compose": {
+			Files:    files("compose.yaml"),
+			Profiles: map[string][]domain.RuntimeFile{"x": files("overlay.yaml"), "y": files("overlay.yaml")},
+			Platforms: map[string][]domain.Platform{
+				"x": {domain.PlatformLinux}, "y": {domain.PlatformDarwin},
+			},
+		}},
+	}}
+	_, err := checkRuntimeFiles(rel, domain.SecretSchema{}, []ports.Runtime{compose.New(nil)}, io.Discard)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "linux, darwin with profile x and 1 other selection: DEMO_PARAM_NOPE")
+}
+
+// A file that cannot be read for selections sharing it names them all.
+func TestVerifyNamesEverySelectionAReaderRefuses(t *testing.T) {
+	root := bundleAt(t, map[string]string{
+		"bin/a": "a", "bin/b": "b",
+		"services.yaml": twoServices,
+		"overlay.yaml":  "services:\n  a:\n    depends_on: [ghost]\n",
+	})
+	rel := nativeRelease(root, domain.RuntimeDecl{
+		Files:    files("services.yaml"),
+		Profiles: map[string][]domain.RuntimeFile{"x": files("overlay.yaml"), "y": files("overlay.yaml")},
+	})
+	_, err := checkRuntimeFiles(rel, domain.SecretSchema{}, []ports.Runtime{launchd.New()}, io.Discard)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "with profile x and 1 other selection: ")
+	assert.Contains(t, err.Error(), `depends_on names "ghost", which no file defines`)
+}

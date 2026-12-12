@@ -816,8 +816,12 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			}
 		}
 		runsOn := platforms
+		// Platforms read alike only when the same selections layer the same
+		// files, so a problem still names each selection it was found in.
 		perPlatform := slices.ContainsFunc(sets, func(set []layering) bool {
-			return !slices.EqualFunc(set, sets[0], func(a, b layering) bool { return slices.Equal(a.files, b.files) })
+			return !slices.EqualFunc(set, sets[0], func(a, b layering) bool {
+				return slices.Equal(a.files, b.files) && slices.Equal(a.with, b.with)
+			})
 		})
 		if !perPlatform {
 			sets, platforms = sets[:1], nil
@@ -842,7 +846,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 					// With more than one runtime, which one's files these are.
 					whose := named
 					if profiled {
-						whose = strings.TrimSpace(whose + " " + l.with[0])
+						whose = strings.TrimSpace(whose + " " + selectionsNamed(l.with))
 					}
 					if e := domain.AsError(err); whose != "" {
 						labelled := *e
@@ -884,14 +888,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		for _, msg := range messages {
 			where := strings.TrimSpace(named + " " + strings.Join(foundOn[msg], ", "))
 			if in := foundIn[msg]; profiled && len(in) < len(readFor) {
-				where = strings.TrimSpace(where + " " + in[0])
-				switch len(in) {
-				case 1:
-				case 2:
-					where += " and 1 other selection"
-				default:
-					where += fmt.Sprintf(" and %d other selections", len(in)-1)
-				}
+				where = strings.TrimSpace(where + " " + selectionsNamed(in))
 			}
 			if where != "" {
 				where += ": "
@@ -951,6 +948,19 @@ func selectionName(profiles []string) string {
 		return "with profile " + profiles[0]
 	default:
 		return "with profiles " + domain.JoinAnd(profiles)
+	}
+}
+
+// selectionsNamed names the first of the selections a problem was found in,
+// and counts the others.
+func selectionsNamed(with []string) string {
+	switch len(with) {
+	case 1:
+		return with[0]
+	case 2:
+		return with[0] + " and 1 other selection"
+	default:
+		return fmt.Sprintf("%s and %d other selections", with[0], len(with)-1)
 	}
 }
 
