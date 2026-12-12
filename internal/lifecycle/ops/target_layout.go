@@ -94,7 +94,7 @@ func (d *Deps) readBackups(
 	}
 	// A root found to hold none of the owner's backups is not listed again
 	// for a week: only managers before 0.20.0 wrote there (#721).
-	readRoot := !prefixOnly && !(owner.complete() && d.rootClean(root))
+	readRoot := !prefixOnly && (!owner.complete() || !d.rootClean(root))
 	if readRoot {
 		places = append(places, root)
 	}
