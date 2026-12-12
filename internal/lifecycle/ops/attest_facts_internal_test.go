@@ -134,9 +134,9 @@ func TestAPassThatWentThroughForgetsEveryName(t *testing.T) {
 	require.NoError(t, os.MkdirAll(d.Paths.ManagerDir(), 0o755))
 	const url, prefix = "memory:///offsite", "attestations/demo/inst_1"
 	owed := names(0, 3)
-	d.writeFactsStatements(factsStatements{Prefix: prefix, Targets: map[string]*factsDeletes{
+	require.NoError(t, d.writeFactsStatements(factsStatements{Prefix: prefix, Targets: map[string]*factsDeletes{
 		url: {Names: owed, Since: time.Now()},
-	}})
+	}}))
 	require.NoError(t, os.WriteFile(filepath.Join(d.Paths.AttestationsDir(), owed[0]), []byte("{}"), 0o640))
 
 	d.deleteFactsStatements(context.Background(), domain.BackupTargetConfig{URL: url}, prefix, owed, 1000)

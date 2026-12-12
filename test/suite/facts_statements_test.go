@@ -105,6 +105,67 @@ func TestATargetRefusingTheFactsRunsDeletesWarnsOnceADay(t *testing.T) {
 	assert.Equal(t, facts[:1], intersect(facts, pushedStatements(t, f.offsite)), "the other target kept more")
 }
 
+// A record that cannot be written removes nothing, so no delete a target is
+// owed is lost; once it can be, the statements past the bound go (#721).
+func TestARecordNotWrittenRemovesNoFactsRunsStatement(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	f.h.Deps.Now = steppingClock()
+	for range 3 {
+		_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+		require.NoError(t, err)
+	}
+	before, _ := statementsByKind(t, f)
+	require.Greater(t, len(before), 2)
+	ring := f.h.Paths.FactsStatementsFile()
+	require.NoError(t, os.Remove(ring))
+	require.NoError(t, os.Mkdir(ring, 0o755))
+
+	warned := messages(f.h, events.LevelWarn)
+	require.NoError(t, setSettings(t, f.h, map[string]string{"retention.operations": "1"}))
+	assert.NotEmpty(t, containing(*warned, "cannot record the facts runs' attestations"), "%q", *warned)
+	facts, _ := statementsByKind(t, f)
+	here := filedNames(t, f.h)
+	for _, name := range facts {
+		assert.Contains(t, here, name, "removed without a record")
+	}
+
+	require.NoError(t, os.Remove(ring))
+	_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	facts, _ = statementsByKind(t, f)
+	here = filedNames(t, f.h)
+	for i, name := range facts {
+		assert.Equal(t, i < 1, slices.Contains(here, name), "%s here", name)
+	}
+}
+
+// A run whose record was not written, so an older one stands, is caught up
+// from the journal, and its statement goes in its turn (#721).
+func TestAFactsRunTheRecordMissedIsCaughtUp(t *testing.T) {
+	ctx := context.Background()
+	f := newFactsRig(t)
+	f.h.Deps.Now = steppingClock()
+	require.NoError(t, setSettings(t, f.h, map[string]string{"retention.operations": "2"}))
+	_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	stale, err := os.ReadFile(f.h.Paths.FactsStatementsFile())
+	require.NoError(t, err)
+	_, err = ops.Apply(ctx, f.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(f.h.Paths.FactsStatementsFile(), stale, 0o640))
+
+	for range 4 {
+		_, err := ops.Apply(ctx, f.h.Deps, ops.Options{})
+		require.NoError(t, err)
+	}
+	facts, _ := statementsByKind(t, f)
+	here := filedNames(t, f.h)
+	for i, name := range facts {
+		assert.Equal(t, i < 2, slices.Contains(here, name), "%s here", name)
+	}
+}
+
 func intersect(a, b []string) []string {
 	var out []string
 	for _, s := range a {

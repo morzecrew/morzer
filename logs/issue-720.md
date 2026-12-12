@@ -272,3 +272,15 @@ evidence: internal/infra/coldlog/coldlog.go:216-264 — wholeEntries and nextHea
 action: decided
 proposal: ASSUMED — "A segment is a run of entries, each a zstd skippable frame holding the length of the zstd frame that follows it. A reader decodes each entry on its own and passes over a damaged header to the next, so damage costs only its own entry; an append cuts only a torn tail, after the last whole entry."
 ```
+
+```divergence
+decision: unlisted
+grade: UNLISTED
+class: spec-gap
+at: 2026-12-12T15:26:43Z
+attempt: 2
+claim: the ring as first built removed statements here and then wrote the record, ignoring a write that failed. Review found two losses (#742): a record not written after a removal lost what the targets were owed, and an older record left standing lacked the run that failed to write it, whose statement was then never removed. The record is now written, with the names owed to each target, before anything is removed; a record that cannot be written removes nothing, with a warning. A record written and not followed through keeps the names, and the next run removes them again, a statement already gone included, each owed once. And each facts run catches the record up from the journal: a finished facts run the journal holds and the record lacks, whose statement is here, is added where the journal places it
+evidence: internal/lifecycle/ops/attest_facts.go:111-140 — owed and written before the removal; internal/lifecycle/ops/attest_facts.go:236 — catchUpFactsStatements; test/suite/facts_statements_test.go:110 and test/suite/facts_statements_test.go:145 — each fails against the first build
+action: decided
+proposal: ASSUMED — "The facts runs' record, with what each target is owed, is written before any statement is removed, and a run that cannot write it removes nothing. Each facts run adds to it the finished facts runs the journal holds and it lacks, whose statements are on this machine."
+```

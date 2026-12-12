@@ -1,10 +1,12 @@
 package ops
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -86,12 +88,15 @@ func boundFactsStatements(ctx context.Context, d *Deps, inst domain.Installation
 		return
 	}
 	f, ok := d.readFactsStatements(prefix)
-	if !ok {
-		if f, err = d.deriveFactsStatements(ctx, prefix); err != nil {
-			release()
-			d.warnf("cannot read which attestations are facts runs', so none is removed: %s", domain.AsError(err).Message)
-			return
-		}
+	if ok {
+		err = d.catchUpFactsStatements(ctx, &f)
+	} else {
+		f, err = d.deriveFactsStatements(ctx, prefix)
+	}
+	if err != nil {
+		release()
+		d.warnf("cannot read which attestations are facts runs', so none is removed: %s", domain.AsError(err).Message)
+		return
 	}
 	// Derived or not: the journal may not say yet that rec finished.
 	f.add(rec)
@@ -103,9 +108,23 @@ func boundFactsStatements(ctx context.Context, d *Deps, inst domain.Installation
 		// target holds anything to delete.
 		inst.Backup.Targets = nil
 	}
+	// Owed to the targets before they are removed here, so a record not
+	// written loses no delete: it removes nothing. One written and not
+	// followed through keeps them in the list, and the next run removes
+	// them, a statement already gone included.
+	victims := f.past(keep)
+	now := d.now()
+	f.owe(inst, victims, now)
+	due := f.due(inst, keep, now)
+	if err := d.writeFactsStatements(f); err != nil {
+		release()
+		d.warnf("cannot record the facts runs' attestations in %s, so none is removed: %v",
+			d.Paths.FactsStatementsFile(), err)
+		return
+	}
 	var gone []string
 	removed := map[string]bool{}
-	for _, name := range f.past(keep) {
+	for _, name := range victims {
 		if err := removeStatement(filepath.Join(dir, name)); err != nil {
 			d.warnf("cannot remove %s: %v", filepath.Join(dir, name), err)
 			break
@@ -113,11 +132,10 @@ func boundFactsStatements(ctx context.Context, d *Deps, inst domain.Installation
 		gone = append(gone, name)
 		removed[name] = true
 	}
-	f.Statements = slices.DeleteFunc(f.Statements, func(name string) bool { return removed[name] })
-	now := d.now()
-	f.owe(inst, gone, now)
-	due := f.due(inst, keep, now)
-	d.writeFactsStatements(f)
+	if len(gone) > 0 {
+		f.Statements = slices.DeleteFunc(f.Statements, func(name string) bool { return removed[name] })
+		_ = d.writeFactsStatements(f)
+	}
 	release()
 
 	if len(gone) > 0 && d.Bus != nil {
@@ -178,7 +196,9 @@ func (d *Deps) deleteFactsStatements(ctx context.Context, cfg domain.BackupTarge
 		return
 	}
 	f.sent(cfg.URL, done, failed != nil, d.now())
-	d.writeFactsStatements(f)
+	// Not written, what went through is sent again, and absent is not an
+	// error on a target.
+	_ = d.writeFactsStatements(f)
 }
 
 // deriveFactsStatements is the record derived again, from the journal and its
@@ -210,6 +230,38 @@ func (d *Deps) deriveFactsStatements(ctx context.Context, prefix string) (factsS
 	return f, nil
 }
 
+// catchUpFactsStatements adds to f the statements of the finished facts runs the journal
+// holds and f lacks, which this machine holds, as a run whose record was not
+// written leaves them, each where the journal places it.
+func (d *Deps) catchUpFactsStatements(ctx context.Context, f *factsStatements) error {
+	recs, err := d.State.Operations(ctx, ports.Filter{Type: domain.OpTypeTask})
+	if err != nil {
+		return err
+	}
+	listed := make(map[string]bool, len(f.Statements))
+	for _, name := range f.Statements {
+		listed[name] = true
+	}
+	at := map[string]int{}
+	caught := false
+	for i, rec := range slices.Backward(recs) { // oldest first
+		name := rec.ID + ".json"
+		at[name] = i + 1
+		if !rec.FinishedFactsRun() || listed[name] {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(d.Paths.AttestationsDir(), name)); err == nil {
+			f.Statements = append(f.Statements, name)
+			caught = true
+		}
+	}
+	if caught {
+		// Those the journal no longer holds, archived, are older still.
+		slices.SortStableFunc(f.Statements, func(a, b string) int { return cmp.Compare(at[a], at[b]) })
+	}
+	return nil
+}
+
 // add records the statement rec, a finished facts run, filed, once.
 func (f *factsStatements) add(rec domain.OperationRecord) {
 	name := rec.ID + ".json"
@@ -233,8 +285,9 @@ func (f *factsStatements) past(keep int) []string {
 	return out
 }
 
-// owe adds names, removed here, to what each of inst's targets has to delete,
-// forgets the targets inst no longer has, and the oldest past maxFactsDeletes.
+// owe adds names, to be removed here, to what each of inst's targets has to
+// delete, once each, forgets the targets inst no longer has, and the oldest
+// past maxFactsDeletes.
 func (f *factsStatements) owe(inst domain.Installation, names []string, now time.Time) {
 	targets := make(map[string]*factsDeletes, len(inst.Backup.Targets))
 	for _, cfg := range inst.Backup.Targets {
@@ -242,11 +295,17 @@ func (f *factsStatements) owe(inst domain.Installation, names []string, now time
 		if t == nil {
 			t = &factsDeletes{}
 		}
-		if len(names) > 0 {
-			if len(t.Names) == 0 {
-				t.Since = now
+		owed := make(map[string]bool, len(t.Names))
+		for _, name := range t.Names {
+			owed[name] = true
+		}
+		for _, name := range names {
+			if !owed[name] {
+				if len(t.Names) == 0 {
+					t.Since = now
+				}
+				t.Names = append(t.Names, name)
 			}
-			t.Names = append(t.Names, names...)
 		}
 		if over := len(t.Names) - maxFactsDeletes; over > 0 {
 			t.Names = slices.Delete(t.Names, 0, over)
@@ -310,10 +369,11 @@ func (d *Deps) readFactsStatements(prefix string) (factsStatements, bool) {
 	return f, true
 }
 
-// writeFactsStatements records f. Not written is not wrong: the next facts
-// run derives it again.
-func (d *Deps) writeFactsStatements(f factsStatements) {
-	if body, err := json.Marshal(f); err == nil {
-		_ = atomicfs.WriteFile(d.Paths.FactsStatementsFile(), body, 0o640)
+// writeFactsStatements records f.
+func (d *Deps) writeFactsStatements(f factsStatements) error {
+	body, err := json.Marshal(f)
+	if err != nil {
+		return err
 	}
+	return atomicfs.WriteFile(d.Paths.FactsStatementsFile(), body, 0o640)
 }
