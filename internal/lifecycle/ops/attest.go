@@ -48,27 +48,36 @@ import (
 // above. The one thing it must never do is claim to have written a statement it
 // did not.
 func emitAttestation(ctx context.Context, d *Deps, rec domain.OperationRecord, in domain.AttestationInputs) {
-	if path, ok := fileAttestation(ctx, d, rec, in); ok {
-		// Off the machine last, after whatever was going to be written
-		// locally is written: a push before that would copy bytes this
-		// machine does not have, and a record that dies with the disk is
-		// the gap RFC 0025 §1 is about.
-		pushStatement(ctx, d, in.Installation, path)
+	// Resolved before the lock is taken, so no other writer waits on a
+	// credential being read.
+	targets, err := d.attestationTargets(ctx, in.Installation)
+	if err != nil {
+		d.warnf("cannot resolve where attestations are pushed: %s", domain.AsError(err).Message)
+	}
+	// Off the machine last, after whatever was going to be written
+	// locally is written: a push before that would copy bytes this
+	// machine does not have, and a record that dies with the disk is
+	// the gap RFC 0025 §1 is about.
+	if fileAttestation(ctx, d, rec, in, func(path string) {
+		pushStatementTo(ctx, d, in.Installation, targets, path)
+	}) {
 		// After the push, so the statement just filed counts as having
 		// left the machine when it did (RFC 0049 decision 5).
 		pruneStatements(ctx, d, in.Installation)
 	}
 }
 
-// fileAttestation writes and signs the statement on this machine, and reports
-// where, or false when there is nothing on disk to push.
+// fileAttestation writes and signs the statement on this machine, then hands
+// push where it is, all under the attestations lock, and reports whether it
+// did: false when there is nothing on disk, or when the lock could not be had
+// to push it under.
 //
-// Apart from the push because `installation remove` resolves its targets before
-// it deletes the secret state their credentials are read from, and pushes with
-// those (RFC 0034 §5.4).
+// The push is the caller's because `installation remove` resolves its targets
+// before it deletes the secret state their credentials are read from, and
+// pushes with those (RFC 0034 §5.4).
 func fileAttestation(
-	ctx context.Context, d *Deps, rec domain.OperationRecord, in domain.AttestationInputs,
-) (string, bool) {
+	ctx context.Context, d *Deps, rec domain.OperationRecord, in domain.AttestationInputs, push func(path string),
+) bool {
 	// A record with no id is an operation that never ran: the deployment
 	// lock was held by somebody else, or the unfinished-operation gate
 	// refused it before the engine started. There is nothing to attest.
@@ -81,7 +90,7 @@ func fileAttestation(
 	// one; `attest verify` then read it back as a statement, because it is
 	// one. A guard must not journal its own refusals.
 	if rec.ID == "" {
-		return "", false
+		return false
 	}
 
 	// No early return on a missing bus. Writing the record is the job;
@@ -101,14 +110,14 @@ func fileAttestation(
 	body, err := json.MarshalIndent(stmt, "", "  ")
 	if err != nil {
 		d.warnf("cannot serialise the attestation for %s: %s", rec.ID, err)
-		return "", false
+		return false
 	}
 	body = append(body, '\n')
 
 	dir := d.Paths.AttestationsDir()
 	if err := atomicfs.MkdirAll(dir, 0o755); err != nil {
 		d.warnf("cannot create %s: %s", dir, domain.AsError(err).Message)
-		return "", false
+		return false
 	}
 
 	path := filepath.Join(dir, rec.ID+".json")
@@ -117,17 +126,46 @@ func fileAttestation(
 	// `attest push` sees the statement without the signature it will have
 	// (RFC 0049). Unheld, the statement is written anyway: the record
 	// matters more than the race.
-	if release, err := d.lockAttestations(ctx, rec.ID); err != nil {
+	//
+	// And held through the push, so a remote prune reads the target and
+	// sends each delete request wholly before or after it: one that took
+	// the lock between the filing and the push could remove the keys
+	// pushed, leaving a signature without its statement (#727).
+	release, err := d.lockAttestations(ctx, rec.ID)
+	if err != nil {
 		d.warnf("writing the attestation for %s without its lock: %s", rec.ID, domain.AsError(err).Message)
-	} else {
-		defer release()
+		if !writeStatement(ctx, d, rec, in, path, body, pq) {
+			return false
+		}
+		// Never pushed without the lock. Filed again under it, so a
+		// prune that stamped the file written above drops the statement,
+		// and pushed then; or left on this machine.
+		if release, err = d.lockAttestations(ctx, rec.ID); err != nil {
+			d.warnf("the attestation for %s is on this machine and was not pushed, as the attestation "+
+				"lock is still held: %s. Run `morzer attest push` once it is free",
+				rec.ID, domain.AsError(err).Message)
+			return false
+		}
 	}
+	defer release()
+	if !writeStatement(ctx, d, rec, in, path, body, pq) {
+		return false
+	}
+	push(path)
+	return true
+}
 
+// writeStatement writes the statement and its signatures beside it, and
+// reports whether the statement is on disk.
+func writeStatement(
+	ctx context.Context, d *Deps, rec domain.OperationRecord, in domain.AttestationInputs,
+	path string, body []byte, pq string,
+) bool {
 	// 0644: an audit record with no secret in it by construction, and one
 	// an auditor cannot read is one they will not read.
 	if err := atomicfs.WriteFile(path, body, 0o644); err != nil {
 		d.warnf("cannot write the attestation to %s: %s", path, domain.AsError(err).Message)
-		return "", false
+		return false
 	}
 
 	// Signed if this machine can, and pushed either way.
@@ -141,7 +179,7 @@ func fileAttestation(
 	// evidence from the installations with the least of it.
 	signSetBeside(ctx, d, path, body, pq)
 	sign(ctx, d, rec, in, path, body)
-	return path, true
+	return true
 }
 
 // signSetBeside writes the statement's signature set, before its `.minisig`,
@@ -314,7 +352,8 @@ func sign(
 // another operation's statement to be written, signed and pushed. A push of a
 // long backlog to a slow target can hold it longer; then the statement is
 // written without it, which that push cannot see, since it chose what to send
-// before it took the lock. A variable for tests.
+// before it took the lock, and is pushed only once it is filed again under it
+// (#727). A variable for tests.
 var attestationLockWait = 30 * time.Second
 
 // lockAttestations takes the lock every writer of the attestation directory

@@ -83,6 +83,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same prune asks an `s3://` target to remove up to 1,000 keys a request
   instead of one (#701).
 
+- A statement an operation files again is no longer left on a target as its
+  signature alone when another operation's remote prune runs meanwhile: the
+  push now holds the attestations lock (#727).
+
+- An operation that waited 30 seconds for the attestations lock in vain
+  pushes its statement only once it holds the lock, or leaves it for
+  `morzer attest push` with a warning (#727).
+
 - A delete the target did not refuse, because it could not be reached, timed
   out or throttled the prune, no longer tells you to change the credential's
   policy; the warning says the next operation starts again from the oldest
