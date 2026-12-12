@@ -392,7 +392,10 @@ services:
   refused. `restart` is `on-failure`, the default, `always` or `no`.
 - **`health` is a list of `http` or `tcp` checks** in the shape of
   [`health.checks`](#health), a `tcp` check's `address` written `host:port`.
-  A `command` check is refused.
+  A `command` check is refused. `status` runs a running service's checks once,
+  15 seconds at most for all of them together, and shows it `healthy` or
+  `unhealthy`. A check cut short, or a service that is not running, shows
+  `unknown`.
 - **`oneshot: true` is a task**, which `apply` never starts and an operation
   or a task runs. It takes no `health` or `depends_on`, and its `restart` is
   `no`, written or left out.
