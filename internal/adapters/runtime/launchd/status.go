@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/adapters/launchctl"
@@ -22,23 +24,21 @@ var _ ports.DefinitionDrifter = (*Runtime)(nil)
 // Status reports each installed service from `launchctl print`, in the order
 // they start (§5.5). A plist launchd has not loaded reads as stopped, so a
 // stopped service is never taken for an absent one. Each service is its own
-// instance, named as the service, and a declared check is reported unknown
-// rather than run (logs/rfc-0074.md, what Status reports).
+// instance, named as the service (logs/rfc-0074.md, what Status reports), and
+// a running one's checks are run once (logs/issue-737.md).
 func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceState, error) {
 	jobs, err := r.manager(cfg).jobs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	checks := map[string]bool{}
+	var services map[string]nativeplan.Service
 	if p, err := r.plan(cfg); err == nil {
-		for name, s := range p.Services {
-			checks[name] = len(s.Health) > 0
-		}
+		services = p.Services
 	}
 	out := make([]ports.ServiceState, 0, len(jobs))
 	for _, j := range startOrder(jobs) {
 		st := ports.ServiceState{Name: j.Service, Container: j.Service, Health: ports.HealthNone}
-		if checks[j.Service] {
+		if len(services[j.Service].Health) > 0 {
 			st.Health = ports.HealthUnknown
 		}
 		last := j.props["last exit code"]
@@ -61,7 +61,75 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 		}
 		out = append(out, st)
 	}
+	r.probe(ctx, services, out)
 	return out, nil
+}
+
+// probeBound is how long Status waits on the checks it runs, together: the
+// bound a status read's probes have (RFC 0073 §5.4).
+const probeBound = 15 * time.Second
+
+// probe runs once, together, the checks of each running service in out, and
+// reads its health from them: healthy when every one passes, unhealthy when
+// one fails. A tcp or http check reads no working directory, so nothing is
+// written. Any other may, and for a release program that is a copy Status must
+// not write, so it is not run and its service stays unknown. So does a check
+// the bound or the caller cut short, since its failure may be the bound's.
+func (r *Runtime) probe(ctx context.Context, services map[string]nativeplan.Service, out []ports.ServiceState) {
+	if r.health == nil {
+		return
+	}
+	// The worst a service's checks found: healthy, then unknown, then unhealthy.
+	rank := map[ports.ServiceHealth]int{ports.HealthHealthy: 0, ports.HealthUnknown: 1, ports.HealthUnhealthy: 2}
+	found := map[int]ports.ServiceHealth{}
+	worse := func(i int, h ports.ServiceHealth) {
+		if was, ok := found[i]; !ok || rank[h] > rank[was] {
+			found[i] = h
+		}
+	}
+	var specs []ports.CheckSpec
+	var owner []int
+	for i, st := range out {
+		if st.State != ports.StateRunning {
+			continue
+		}
+		for n, c := range services[st.Name].Health {
+			if c.Type != domain.HealthTCP && c.Type != domain.HealthHTTP {
+				worse(i, ports.HealthUnknown)
+				continue
+			}
+			if c.Name == "" {
+				c.Name = fmt.Sprintf("%s.health[%d]", st.Name, n)
+			}
+			specs, owner = append(specs, ports.CheckSpec{Check: c}), append(owner, i)
+		}
+	}
+	// Each check alone, all at once, so whether the bound had passed when a
+	// check failed is known for that check, not for the slowest beside it.
+	probeCtx, cancel := context.WithTimeout(ctx, probeBound)
+	defer cancel()
+	got := make([]ports.ServiceHealth, len(specs))
+	var wg sync.WaitGroup
+	for k, spec := range specs {
+		wg.Go(func() {
+			res, err := r.health.CheckOnce(probeCtx, []ports.CheckSpec{spec})
+			switch {
+			case err == nil && len(res) == 1 && res[0].OK:
+				got[k] = ports.HealthHealthy
+			case err != nil || len(res) != 1 || probeCtx.Err() != nil:
+				got[k] = ports.HealthUnknown
+			default:
+				got[k] = ports.HealthUnhealthy
+			}
+		})
+	}
+	wg.Wait()
+	for k, h := range got {
+		worse(owner[k], h)
+	}
+	for i, h := range found {
+		out[i].Health = h
+	}
 }
 
 // startOrder is jobs with each after what it records depending on.
