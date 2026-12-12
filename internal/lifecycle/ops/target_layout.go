@@ -179,7 +179,7 @@ func (d *Deps) noteRoot(ctx context.Context, root ports.TargetRef, clean bool) {
 		err = atomicfs.WriteFile(d.Paths.BackupRootsFile(), append(data, '\n'), 0o640)
 	}
 	if err != nil {
-		logging.FromContext(ctx).Debug("cannot record a listed root", "target", root.String(), "error", err)
+		logging.FromContext(ctx).Debug("cannot record a listed root", "error", err)
 	}
 }
 
