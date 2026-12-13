@@ -210,7 +210,7 @@ chosen with `←` `→` or `1` to `4`, are the four ways to start:
 | New | `init`, with the release, product, profile, runtime, domains and recovery key you give |
 | Rebuild from an export | `installation import --identity=<file> -- <export>` |
 | Rebuild from a backup | `installation import --from-backup --identity=<file>`, with a backup id, `--target` and `--credentials-file` if you give them |
-| Join a fleet | `init`, with the fleet repository and the authority's recipient. The authority's signing keys are not set here: type `morzer config set sync.authority` once the installation exists |
+| Join a fleet | `init`, with the fleet repository and the authority's recipient. The authority's signing keys are not set here: type `morzer config set sync.authority=<its public keys>` once the installation exists, as [Managing from elsewhere](managing-from-elsewhere.md) shows |
 
 `Enter` starts the tab's questions, one at a time, with the steps named above
 them. Beside them the command grows as you answer: the same line `morzer

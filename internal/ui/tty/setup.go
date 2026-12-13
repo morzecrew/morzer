@@ -311,8 +311,8 @@ func (m *consoleModel) buildForm(s *setupState) *huh.Form {
 		if s.kind == SetupJoin {
 			pages = append(pages, page(
 				input("sync-target", "Fleet repository", "The repository the fleet's rows are published to. "+
-					"Which authority's keys the machine trusts is not set here (decision 3): "+
-					"morzer config set sync.authority, typed, once it exists.", &f.syncTarget, required("the repository")),
+					"The authority's signing keys are not set here: type "+
+					"morzer config set sync.authority=<its public keys> once it exists.", &f.syncTarget, required("the repository")),
 				input("sync-recipient", "Sync recipient", "Empty for none.", &f.syncRecipient, nil),
 			))
 		}
