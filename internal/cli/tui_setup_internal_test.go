@@ -186,3 +186,19 @@ func TestASetupIsVoidedByAMachineThatChanged(t *testing.T) {
 	_, err = c.handOverSetup(ctx, "/opt/morzer", tampered)
 	assert.ErrorContains(t, err, "is not a setup the console offers")
 }
+
+// The runtime step offers the runtimes the release runs on this machine's
+// platform (RFC 0084 runs_on), and every one it declares where none does,
+// for init's review to say why.
+func TestSetupOffersTheRuntimesTheReleaseRunsHere(t *testing.T) {
+	m := domain.Manifest{Runtimes: domain.Runtimes{
+		"compose": {RunsOn: []domain.Platform{domain.PlatformDarwin}},
+		"quadlet": {RunsOn: []domain.Platform{domain.PlatformLinux}},
+		"launchd": {},
+	}}
+	assert.Equal(t, []string{"launchd", "quadlet"}, runtimesHere(m, "linux"))
+	assert.Equal(t, []string{"compose", "launchd"}, runtimesHere(m, "darwin"))
+
+	only := domain.Manifest{Runtimes: domain.Runtimes{"compose": {RunsOn: []domain.Platform{domain.PlatformDarwin}}}}
+	assert.Equal(t, []string{"compose"}, runtimesHere(only, "linux"))
+}

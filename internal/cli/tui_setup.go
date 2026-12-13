@@ -46,7 +46,7 @@ func (c *consoleScopes) setup() tty.ConsoleSetup {
 			}
 			return tty.SetupRelease{
 				Profiles: manifest.ProfileNamesOn(goruntime.GOOS),
-				Runtimes: manifest.DeclaredRuntimes().Names(),
+				Runtimes: runtimesHere(manifest, goruntime.GOOS),
 			}, nil
 		},
 		Runtimes: func(ctx context.Context) ([]ops.RuntimeFound, error) {
@@ -224,4 +224,16 @@ func productOf(args []string) string {
 		}
 	}
 	return ""
+}
+
+// runtimesHere are the runtimes a release runs on platform, as its runs_on
+// says; where it runs none of them there, every one it declares, so the
+// review shows init's refusal rather than a list of runtimes it never named.
+func runtimesHere(m domain.Manifest, platform string) []string {
+	names := m.DeclaredRuntimes().Names()
+	here := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return m.RuntimeRefusal(n, platform) != nil })
+	if len(here) == 0 {
+		return names
+	}
+	return here
 }
