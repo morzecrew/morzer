@@ -279,6 +279,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after the start at boot, and, while the engine is Docker Desktop, that
   nothing converges until a login.
 
+- `init --repair` and `installation import` remove each boot step's unit and
+  environment file that the release and profiles they leave in force no
+  longer declare. Such a step used to stay and run at every boot, and the
+  repair `doctor`'s `system.boot-steps` names for it did not clear it.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

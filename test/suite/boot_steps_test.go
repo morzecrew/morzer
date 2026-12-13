@@ -170,6 +170,47 @@ func TestAProfileChangeAddsOneStepAndRemovesAnother(t *testing.T) {
 	assert.Contains(t, removedNames(h), "demo.boot-killswitch.service")
 }
 
+// A repair that changes the selection rewrites the step units as `config set`
+// does: the step the new selection does not declare goes, unit and environment
+// file, rather than running at every boot with nothing reconciling it
+// (decision 16).
+func TestARepairThatChangesTheProfilesRemovesTheStepItNoLongerDeclares(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	require.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"demo.boot-modules.service"}, stepUnits(h))
+	assert.NoFileExists(t, h.Paths.BootEnvFile("killswitch"))
+	assert.FileExists(t, h.Paths.BootEnvFile("modules"))
+}
+
+// A repair that cannot read the applied release removes no step unit: the
+// damaged release keeps the units it had, and the repair fails (decision 51).
+func TestARepairThatCannotReadTheReleaseKeepsItsStepUnits(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	require.NoError(t, os.Remove(filepath.Join(h.Release.Root, "manifest.yaml")))
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `at step "install-units"`)
+	assert.Contains(t, err.Error(), "no manifest at")
+	assert.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+}
+
 func removedNames(h *harness) []string {
 	var out []string
 	for _, r := range h.Supervisor.Removed {

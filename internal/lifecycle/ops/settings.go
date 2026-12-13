@@ -1841,7 +1841,8 @@ func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 	// `config set` and was then undone with no message. A unit this call
 	// creates is still enabled, because a timer nobody has seen yet is not
 	// a decision anybody has made.
-	units, envFiles, err := d.installUnits(ctx, inst, ports.EnableNew)
+	// It removes the step units the applied state no longer declares too.
+	units, err := d.installUnits(ctx, inst, ports.EnableNew)
 	if err != nil {
 		return err
 	}
@@ -1857,22 +1858,9 @@ func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 		}
 	}
 	if len(stale) > 0 {
-		if err := d.Supervisor.RemoveUnits(ctx, stale); err != nil {
-			return err
-		}
+		return d.Supervisor.RemoveUnits(ctx, stale)
 	}
-
-	// The step units by their prefix, which only this installation's steps
-	// carry (RFC 0075 decision 5): whatever the applied release and profiles
-	// no longer declare goes, and its environment file after it (§5.8).
-	present, err := d.stepUnitsPresent(ctx)
-	if err != nil {
-		return err
-	}
-	if err := d.removeStepUnits(ctx, slices.DeleteFunc(present, func(name string) bool { return wanted[name] })); err != nil {
-		return err
-	}
-	return d.pruneBootFiles(envFiles)
+	return nil
 }
 
 func (s setting) stored(inst domain.Installation) string {

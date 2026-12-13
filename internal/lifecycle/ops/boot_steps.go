@@ -86,19 +86,39 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 // installUnits renders the installation's units, its steps' among them, writes
 // each step's environment file, and installs the units. The files go first, so
 // a unit never names one that is not there.
-func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, map[string][]byte, error) {
+//
+// Then the step units by their prefix, which only this installation's steps
+// carry (decision 5): whatever the applied release and profiles no longer
+// declare goes, and its environment file after it (§5.8). Here, so `init
+// --repair` and `installation import`, which can change both, rewrite the set
+// as the reconciliation does (decision 16). Only once the units are computed,
+// so a release that cannot be read fails before a unit goes (decision 51).
+func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, error) {
 	params, envFiles, err := d.bootUnitParams(ctx, inst)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	units, err := d.Supervisor.Units(params)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := d.writeBootFiles(inst, envFiles); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return units, envFiles, d.Supervisor.InstallUnits(ctx, units, scope)
+	if err := d.Supervisor.InstallUnits(ctx, units, scope); err != nil {
+		return nil, err
+	}
+	present, err := d.stepUnitsPresent(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stale := slices.DeleteFunc(present, func(name string) bool {
+		return slices.ContainsFunc(units, func(u ports.Unit) bool { return u.Name == name })
+	})
+	if err := d.removeStepUnits(ctx, stale); err != nil {
+		return nil, err
+	}
+	return units, d.pruneBootFiles(envFiles)
 }
 
 // writeBootFiles writes each step's environment file, 0600 and replaced by

@@ -1992,7 +1992,7 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 			// The scope is the caller's: see initSteps and
 			// importSteps for why they differ. The release's boot
 			// steps are among the units (RFC 0075 §5.5).
-			units, _, err := d.installUnits(ctx, inst, scope)
+			units, err := d.installUnits(ctx, inst, scope)
 			if err != nil {
 				return err
 			}
