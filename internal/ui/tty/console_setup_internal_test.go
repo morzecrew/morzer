@@ -2,6 +2,7 @@ package tty
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -409,4 +410,18 @@ func TestSetupSaysItsChecksAreReadAgain(t *testing.T) {
 	screen := shown(m)
 	assert.Contains(t, screen, "tools.docker")
 	assert.Contains(t, screen, "reading again")
+}
+
+// The secrets to set, read again and failing: kept, and said to be not
+// current; never read: said so.
+func TestThePreviewSaysTheSecretsToSetAreNotCurrent(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
+	answer(m, panelUnset, nil, errors.New("state is locked"))
+	assert.Contains(t, previewText(m), "cannot read which secrets are set: state is locked")
+	answer(m, panelUnset, []string{"TOKEN"}, nil)
+	assert.NotContains(t, previewText(m), "not current")
+	answer(m, panelUnset, nil, errors.New("state is locked"))
+	assert.Contains(t, previewText(m), "not current · not set yet: TOKEN")
 }
