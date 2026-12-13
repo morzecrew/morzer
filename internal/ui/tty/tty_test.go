@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -117,7 +117,7 @@ func run(stream []events.Event) (*tty.Model, string) {
 	for _, e := range stream {
 		model, _ = model.Update(tty.EventMsg(e))
 	}
-	return m, model.View()
+	return m, model.View().Content
 }
 
 func TestTheStepListShowsEveryOutcome(t *testing.T) {
@@ -244,7 +244,7 @@ func TestLongLinesAreTruncatedNotWrapped(t *testing.T) {
 		model, _ = model.Update(tty.EventMsg(e))
 	}
 
-	for _, line := range strings.Split(model.View(), "\n") {
+	for _, line := range strings.Split(model.View().Content, "\n") {
 		if len(line) > 60 {
 			t.Errorf("a %d-cell line escaped a 60-column terminal: %q", len(line), line)
 		}
@@ -291,18 +291,18 @@ func TestCtrlCRequestsCancellationThroughTheCallback(t *testing.T) {
 		model, _ = model.Update(tty.EventMsg(e))
 	}
 
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd != nil {
 		t.Error("ctrl-c produced a command; cancellation goes through the callback, not the runtime")
 	}
 	if cancelled != 1 {
 		t.Fatalf("the first ctrl-c invoked OnCancel %d times, want exactly once", cancelled)
 	}
-	if !strings.Contains(model.View(), "cancelling") {
-		t.Errorf("ctrl-c is not reflected in the view:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "cancelling") {
+		t.Errorf("ctrl-c is not reflected in the view:\n%s", model.View().Content)
 	}
-	if !strings.Contains(model.View(), "force quit") {
-		t.Errorf("the footer must offer the second-ctrl-c escape hatch:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "force quit") {
+		t.Errorf("the footer must offer the second-ctrl-c escape hatch:\n%s", model.View().Content)
 	}
 }
 
@@ -312,9 +312,9 @@ func TestCtrlCWithoutACallbackOnlyDraws(t *testing.T) {
 	for _, e := range successfulUpdate()[:4] { // mid-operation
 		model, _ = model.Update(tty.EventMsg(e))
 	}
-	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
-	if !strings.Contains(model.View(), "cancelling") {
-		t.Errorf("ctrl-c is not reflected in the view:\n%s", model.View())
+	model, _ = model.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	if !strings.Contains(model.View().Content, "cancelling") {
+		t.Errorf("ctrl-c is not reflected in the view:\n%s", model.View().Content)
 	}
 }
 
@@ -339,12 +339,12 @@ func TestRichNeverShowsWhatPlainDoesNot(t *testing.T) {
 
 			var model tea.Model = tty.New(theme.New(false, false), nil)
 			for _, e := range stream {
-				before, printed := model.View(), buf.Len()
+				before, printed := model.View().Content, buf.Len()
 
 				p.Handle(e)
 				model, _ = model.Update(tty.EventMsg(e))
 
-				changed := model.View() != before
+				changed := model.View().Content != before
 				said := buf.Len() > printed
 				if changed && !said {
 					t.Errorf("%s changed the live view but printed nothing "+
@@ -360,14 +360,14 @@ func TestRichNeverShowsWhatPlainDoesNot(t *testing.T) {
 			// steps up front, plain names each as it starts -- but
 			// not in *whether*.
 			plainText := buf.String()
-			for _, word := range strings.Fields(stripANSI(model.View())) {
+			for _, word := range strings.Fields(stripANSI(model.View().Content)) {
 				if isPresentation(word) {
 					continue
 				}
 				if !strings.Contains(plainText, word) {
 					t.Errorf("the live view says %q and the plain output never does:"+
 						"\n--- rich ---\n%s\n--- plain ---\n%s",
-						word, model.View(), plainText)
+						word, model.View().Content, plainText)
 				}
 			}
 		})

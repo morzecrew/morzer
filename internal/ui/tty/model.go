@@ -23,9 +23,10 @@ package tty
 import (
 	"time"
 
-	"github.com/charmbracelet/bubbles/progress"
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -118,9 +119,15 @@ func New(t *theme.Theme, onCancel func()) *Model {
 		active:   -1,
 		output:   newRing(outputTail),
 		spinner:  sp,
-		progress: progress.New(progress.WithDefaultGradient(), progress.WithoutPercentage()),
-		width:    80,
-		height:   24,
+		// v1's defaults, spelled out: Bubbles v2 changed the bar's glyph
+		// and its colours.
+		progress: progress.New(
+			progress.WithColors(lipgloss.Color("#5A56E0"), lipgloss.Color("#EE6FF8")),
+			progress.WithFillCharacters(progress.DefaultFullCharFullBlock, progress.DefaultEmptyCharBlock),
+			progress.WithoutPercentage(),
+		),
+		width:  80,
+		height: 24,
 	}
 }
 
@@ -157,7 +164,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = max(msg.Width, minWidth), msg.Height
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		// Raw mode turned ISIG off, so this keystroke is the only form
 		// a ^C takes here -- the kernel never generates the SIGINT the
 		// root context's handler listens for. The first one requests
@@ -165,7 +172,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// second is the escape hatch the default signal disposition
 		// would have been, immediate and skipping cleanup, for the
 		// operator watching a teardown that will not die.
-		if msg.Type == tea.KeyCtrlC {
+		if msg.String() == "ctrl+c" {
 			if m.cancelling {
 				// Force quit -- but through tea.Quit, not os.Exit:
 				// the process must die only after Run returns,

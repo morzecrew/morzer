@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -86,7 +86,7 @@ func (a *App) interactive() bool {
 // the form's point of view: prompt on a line, read a line.
 func (a *App) form(fields ...huh.Field) *huh.Form {
 	return huh.NewForm(huh.NewGroup(fields...)).
-		WithTheme(huh.ThemeBase()).
+		WithTheme(huh.ThemeFunc(huh.ThemeBase)).
 		WithInput(a.Stream.In).
 		WithOutput(a.Stream.Err).
 		WithAccessible(a.accessibleForms())

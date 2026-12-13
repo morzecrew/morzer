@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -123,7 +123,6 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	program := tea.NewProgram(model,
 		tea.WithOutput(opts.Output),
 		tea.WithInput(opts.Input),
-		tea.WithAltScreen(),
 		tea.WithContext(run),
 	)
 	if _, err := program.Run(); err != nil && ctx.Err() == nil {
@@ -378,7 +377,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m, m.key(msg.String())
 
 	case offerMsg, reviewMsg, handOverMsg, handedBackMsg:
@@ -568,7 +567,14 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	return nil
 }
 
-func (m *consoleModel) View() string {
+// View is the console's frame, drawn on the alternate screen.
+func (m *consoleModel) View() tea.View {
+	v := tea.NewView(m.content())
+	v.AltScreen = true
+	return v
+}
+
+func (m *consoleModel) content() string {
 	t := m.theme
 	if m.width == 0 {
 		return "\n  " + t.Dim("reading the machine…") + "\n"

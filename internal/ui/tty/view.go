@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
@@ -15,7 +17,9 @@ import (
 // of subprocess output; pending steps are dimmed. The shape is a list that only
 // ever grows downward, which is what keeps it readable in scrollback after the
 // operation is over.
-func (m *Model) View() string {
+func (m *Model) View() tea.View { return tea.NewView(m.content()) }
+
+func (m *Model) content() string {
 	if m.opID == "" {
 		return "" // nothing has happened yet
 	}

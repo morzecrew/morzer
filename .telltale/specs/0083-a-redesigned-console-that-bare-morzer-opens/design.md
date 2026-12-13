@@ -1,6 +1,6 @@
 # RFC 0083 — A redesigned console that bare morzer opens
 
-- **Status:** 📝 Draft — proposed by the author 2026-12-06. The direction
+- **Status:** 🚧 In progress — proposed by the author 2026-12-06. The direction
   (a command console in the manner of k9s, laid out and coloured like
   gh-dash) and the four screens sketched for it were agreed by the author
   the same day. The `OPEN` rows carry leans for the author to rule. The

@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -80,13 +80,13 @@ func answer(m *consoleModel, kind panelKind, v any, err error) {
 	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: v, err: err, at: consoleClock})
 }
 
-func shown(m *consoleModel) string { return ansi.Strip(m.View()) }
+func shown(m *consoleModel) string { return ansi.Strip(m.View().Content) }
 
 // assertFits is the layout's own contract: every row exactly as wide as the
 // terminal, so a long name or a wide rune never wraps and scrolls the screen.
 func assertFits(t *testing.T, m *consoleModel) {
 	t.Helper()
-	lines := strings.Split(m.View(), "\n")
+	lines := strings.Split(m.View().Content, "\n")
 	assert.Len(t, lines, m.height)
 	for i, line := range lines {
 		assert.LessOrEqual(t, ui.Width(line), m.width, "row %d: %q", i, ansi.Strip(line))
@@ -376,7 +376,7 @@ func TestTheKeysMoveFocusAndPanelsAndTheLayoutFitsTheTerminal(t *testing.T) {
 	a := newTestConsole(t, 100, 20, theme.New(false, false))
 	listed(a, []ops.InstallationEntry{{Product: "demo"}, {Product: "wiki", Problem: "x"}}, nil)
 	answer(a, panelOverview, nil, errors.New("状態を読めません: "+strings.Repeat("長い", 60)))
-	assert.NotContains(t, a.View(), "✗")
+	assert.NotContains(t, a.View().Content, "✗")
 	assertFits(t, a)
 }
 
@@ -395,7 +395,7 @@ func TestAReportCannotDriveTheTerminal(t *testing.T) {
 	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{
 		{ID: "op_\x1b[2J\x1b]0;owned\x07x", Type: domain.OpTypeApply},
 	}}, nil)
-	v := m.View()
+	v := m.View().Content
 	assert.NotContains(t, v, "\x1b[2J")
 	assert.NotContains(t, v, "\x1b]0;")
 	assert.Contains(t, ansi.Strip(v), "op_x")
@@ -426,7 +426,7 @@ func TestTheConsoleRunsAsAProgram(t *testing.T) {
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		return strings.Contains(string(b), "inst_demo")
 	}, teatest.WithDuration(5*time.Second))
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
 
@@ -632,8 +632,9 @@ func TestEveryP2PanelShowsWhatItsCommandShows(t *testing.T) {
 	s = shown(m)
 	assert.Contains(t, s, "app-1  | started")
 	assert.Contains(t, s, "batch-1  | done")
-	assert.NotContains(t, m.View(), "\x1b]0;")
-	assert.NotContains(t, m.View(), "\x1b[2J")
+	assert.NotContains(t, m.View().Content, "\x1b]0;")
+	assert.NotContains(t, m.View().Content, "\x1b[2J")
+	assert.True(t, m.View().AltScreen, "the console draws on the alternate screen")
 	assertFits(t, m)
 
 	answer(m, panelLogs, "", nil)
@@ -791,7 +792,7 @@ func TestTheTabShownIsMarkedWithoutColour(t *testing.T) {
 	m := newTestConsole(t, 120, 30, theme.New(false, false))
 	listed(m, entries("demo"), nil)
 	m.key("7")
-	s := m.View()
+	s := m.View().Content
 	assert.Contains(t, s, "[7 Doctor]")
 	assert.NotContains(t, s, "[1 Overview]")
 }

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -120,6 +120,10 @@ func show(opts Options, q *queue, handOver func(error)) {
 			New(opts.Theme, opts.OnCancel),
 			tea.WithOutput(opts.Output),
 			tea.WithInput(opts.Input),
+			// The model's own 80x24. A terminal's real size replaces it; a
+			// writer that is not one has none, and Bubble Tea v2 draws
+			// nothing at 0x0.
+			tea.WithWindowSize(80, 24),
 		)
 		d := make(chan struct{})
 		program, done = p, d
@@ -227,7 +231,9 @@ func show(opts Options, q *queue, handOver func(error)) {
 			active = nil
 		}
 	}
-	program.Quit()
+	// Send, not Quit: Bubble Tea v2's Quit does nothing to a program that
+	// has not started yet, and an operation can end before its view does.
+	program.Send(tea.Quit())
 	<-done
 	// Whether or not the view failed: plain output was muted when these
 	// were published, so nothing else has shown them.
