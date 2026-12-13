@@ -421,3 +421,26 @@ func TestAStaleRunningOperationSaysSoOnANarrowStrip(t *testing.T) {
 	assert.Contains(t, lines[len(lines)-2], "not current")
 }
 
+// A command whose description is longer than the palette has room for keeps
+// its line and what it says of it whole; the description is cut, marked,
+// and read whole in the review.
+func TestALongDescriptionIsCutAndTheCommandKept(t *testing.T) {
+	var names []string
+	for i := range 40 {
+		names = append(names, fmt.Sprintf("svc%09d", i+1))
+	}
+	every := ConsoleAction{Label: "restart every service", Args: []string{"restart"}, CopyOnly: true,
+		Line: "morzer --product=demo restart", Does: "re-creates " + strings.Join(names, ", ") + ": every one is down while it is re-created"}
+	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup, every}})
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
+	press(m, "a")
+	press(m, "down")
+	view := shown(m)
+	assert.Contains(t, view, "restart every service", "the selected row")
+	assert.Contains(t, view, "$ morzer --product=demo restart", "the command, whole")
+	assert.Contains(t, view, "enter or tab copies it", "what it says of the command")
+	assert.Contains(t, view, "svc000000001")
+	assert.NotContains(t, view, "every one is down", "the description is cut")
+	assert.Contains(t, view, "…")
+	assertFits(t, m)
+}

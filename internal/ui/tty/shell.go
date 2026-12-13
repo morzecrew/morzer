@@ -194,7 +194,7 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 	}
 	var head, tail []string
 	if a.stage == actMenu {
-		head, lines, tail = m.paletteLines(inner)
+		head, lines, tail = m.paletteLines(inner, m.height-4)
 	} else {
 		title = "Review: " + clean(a.product)
 		lines = m.reviewLines(inner)
