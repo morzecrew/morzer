@@ -269,6 +269,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   component and the value. An uncompressed one used to be left out of the
   restore, or read as plaintext.
 
+- An `installation import --force` that fails leaves the installation it
+  would have replaced as it found it: its record, state, channel marks and
+  indexes, push record, secret state and the recipients' roles. It used to
+  delete the record and the secret state, leaving no installation.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
