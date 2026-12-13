@@ -1002,7 +1002,7 @@ waits for its P1.
   acceptance follows P3:** dotdash#456 on an Apple-silicon Mac (§6), and a
   release with that record is the first to claim it.
 - **P4 — Windows as a host** (#534): RFC 0079 (decision 2). It starts once
-  that RFC, a 📝 Draft, is accepted and its spikes have run. It waits for
+  that RFC's spikes (its §10) have run; the RFC is accepted. It waits for
   nothing in P1–P3, and nothing in P1–P3 waits for it.
 - **P5 — the SCM adapter and runner** (#535). It waits for P4, P1 and P2,
   builds decisions 10, 11, 21, 22 and 29, and corrects the shared layer where SCM
