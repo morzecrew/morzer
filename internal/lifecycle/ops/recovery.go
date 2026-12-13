@@ -906,11 +906,11 @@ func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
 	}
 }
 
-// replacedFiles is what an import step found at the paths it is about to write
-// or remove: each file's bytes and mode, or nil where there was none. Under
-// --force those files are the live installation's, so the step's undo puts
-// them back rather than removing them (#759). Held in the operation's state,
-// which nothing writes anywhere, so no copy of them lands on disk.
+// replacedFiles is what a step found at the paths it is about to write or
+// remove: each file's bytes and mode, or nil where there was none. Under
+// `import --force` those files are the live installation's, so the step's undo
+// puts them back rather than removing them (#759). Held in the operation's
+// state, which nothing writes anywhere, so no copy of them lands on disk.
 type replacedFiles map[string]*replacedFile
 
 type replacedFile struct {

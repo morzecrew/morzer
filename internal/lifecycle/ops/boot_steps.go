@@ -238,6 +238,53 @@ func (d *Deps) pruneBootFiles(wanted map[string][]byte) error {
 	return nil
 }
 
+// keepBootFiles is every file in the boot directory as install-units found it,
+// for an install that fails to put back.
+func (d *Deps) keepBootFiles() (replacedFiles, error) {
+	paths, err := d.bootFiles()
+	if err != nil {
+		return nil, err
+	}
+	return keepReplaced(paths...)
+}
+
+// restoreBootFiles puts the boot directory back as kept: each file kept
+// written back, and one written since removed. Nothing when nothing was kept.
+func (d *Deps) restoreBootFiles(kept replacedFiles) error {
+	if kept == nil {
+		return nil
+	}
+	paths, err := d.bootFiles()
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		if _, ok := kept[path]; !ok {
+			kept[path] = nil
+		}
+	}
+	return kept.restore()
+}
+
+// bootFiles lists the files in the boot directory, and none while there is no
+// directory.
+func (d *Deps) bootFiles() ([]string, error) {
+	entries, err := os.ReadDir(d.Paths.BootDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, domain.Internal(err, "cannot list %s", d.Paths.BootDir())
+	}
+	var paths []string
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			paths = append(paths, filepath.Join(d.Paths.BootDir(), e.Name()))
+		}
+	}
+	return paths, nil
+}
+
 // removeAllStepUnits takes every step unit and the boot directory with the
 // installation: `installation remove`, and a failed init's compensation.
 func (d *Deps) removeAllStepUnits(ctx context.Context) error {

@@ -170,6 +170,32 @@ func TestAProfileChangeAddsOneStepAndRemovesAnother(t *testing.T) {
 	assert.Contains(t, removedNames(h), "demo.boot-killswitch.service")
 }
 
+// A failed install puts back the boot files it rewrote, as the supervisor put
+// back the units: the steps it found installed read at the next boot what they
+// read before, and a file that was not there is not left behind. The step
+// rewrites them for `init --repair` and for `installation import --force` over
+// a live installation alike (#759).
+func TestAFailedInstallPutsBackTheBootFilesItRewrote(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	found := []byte("DEMO_PARAM_LOG_LEVEL=\"as found\"\n")
+	require.NoError(t, os.WriteFile(h.Paths.BootEnvFile("killswitch"), found, 0o600))
+	require.NoError(t, os.Remove(h.Paths.BootEnvFile("modules")))
+
+	h.Supervisor.Fail["InstallUnits"] = errors.New("the units cannot be written")
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+	})
+	require.ErrorContains(t, err, `at step "install-units"`)
+
+	env, err := os.ReadFile(h.Paths.BootEnvFile("killswitch"))
+	require.NoError(t, err)
+	assert.Equal(t, string(found), string(env))
+	assert.NoFileExists(t, h.Paths.BootEnvFile("modules"))
+}
+
 func removedNames(h *harness) []string {
 	var out []string
 	for _, r := range h.Supervisor.Removed {
