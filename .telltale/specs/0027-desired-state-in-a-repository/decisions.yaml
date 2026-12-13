@@ -65,6 +65,6 @@ decisions:
     Row 10 deferred this and gave a reason that was wrong: `tools/docscheck` needs no map-literal AST reader, because it already imports `internal/domain` (`tools/docscheck/support.go:22`) and can call `DescribedInstallationFields` directly. `checkDescribeExclusions` reads the exclusion set from there, maps it through `Installation`'s serialisation tags to the names the file uses, and compares it with the table in both directions -- a field excluded and undocumented, and a documented field nothing excludes, are separate messages. A renamed heading is a third: a parser that cannot find its table and reports nothing is indistinguishable from one that found a correct table, and renaming a heading is an ordinary editorial act. Verified as a detection branch rather than by a green run -- three sabotages against the real page, each producing its own message, and five tests whose fixtures are built from the code so they do not become a fourth hand-maintained copy of the list. Row 10 stays in this table, unedited, so a reader can see what was believed when it was accepted. Added by execution 2026-08-21 -- see .telltale/logs/wave-36.md (0027 D-10, 2026-08-21T09:43:46Z).
 declined:
 - from: p0#1
-  at: "2026-12-13T01:29:28Z"
+  at: "2026-12-13T02:08:40Z"
   why: |-
-    The row stands: installation describe now strips a URL password from each notify target (describe.go copyNotify), so the document holds no secret value.
+    The row stands: installation describe now strips the password from a notify target URL's userinfo (describe.go copyNotify). A url is for an endpoint that carries no credential; one whose path is the credential belongs in url_secret, which the document names as a secret (installation.go NotifyTargetConfig).
