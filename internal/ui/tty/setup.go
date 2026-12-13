@@ -577,11 +577,19 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
 	rows := slices.DeleteFunc(m.allRows(int(viewInstallations)), func(r row) bool { return s.before[r.product] })
-	if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(s.fields.product) }); i > 0 {
-		rows[0] = rows[i]
+	if s.kind == SetupNew || s.kind == SetupJoin {
+		if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(s.fields.product) }); i > 0 {
+			rows[0] = rows[i]
+		}
+	} else if len(rows) > 1 {
+		// An import's answers do not name what it makes: of several
+		// new, none is guessed at.
+		rows = nil
 	}
 	for _, r := range rows {
 		cmds = append(cmds, m.selectProduct(r.product))
+		// Shown, whatever the list was filtered to.
+		delete(m.nav.filter, int(viewInstallations))
 		m.setView(viewInstallations)
 		l := m.nav.list(int(viewInstallations))
 		l.key, l.follow = r.key, true

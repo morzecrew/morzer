@@ -200,10 +200,33 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	send(m, enter)
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, []string{"installation", "import", "--identity=/root/recovery.key", "--", "/srv/wiki.export"}, f.reviewed[0].Args)
+	// Filtered to what was there: what the setup made is shown anyway.
+	m.nav.filter[int(viewInstallations)] = "wiki"
 	press(m, "y")
 	m.Update(handedBackMsg{label: "rebuild"})
 	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog"), at: consoleClock})
 	assert.Equal(t, "blog", m.selected)
+	assert.Empty(t, m.nav.filter[int(viewInstallations)])
+	require.NotNil(t, m.acting, "with its commands")
+}
+
+// An import's answers do not name what it makes: with two new, made
+// meanwhile, the console does not guess, and the selection stays.
+func TestAnImportThatMadeOneOfTwoNewInstallationsGuessesNeither(t *testing.T) {
+	f := &fakeAct{review: ConsoleReview{Passed: true}}
+	m := setupConsole(t, f, &fakeSetup{}, nil, "wiki")
+	land(m, m.openSetup())
+	send(m, tea.KeyPressMsg{Code: '2', Text: "2"})
+	send(m, enter)
+	typed(m, "/srv/zeta.export")
+	send(m, enter)
+	typed(m, "/root/recovery.key")
+	send(m, enter)
+	require.Len(t, f.reviewed, 1)
+	press(m, "y")
+	m.Update(handedBackMsg{label: "rebuild"})
+	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("alpha", "wiki", "zeta"), at: consoleClock})
+	assert.Equal(t, "wiki", m.selected)
 }
 
 // A review closed, or a command that failed, goes back to the form with its
