@@ -2363,6 +2363,19 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 	if mac {
 		description, inspect = "launchd jobs are installed and enabled", "`launchctl print system/<job>`"
 	}
+	// What a Mac's jobs do without, stated on every run whatever else the
+	// check finds (decision 1): launchd has no RandomizedDelaySec, no time
+	// limit and no order between jobs, and Docker Desktop starts at a login.
+	macDoesWithout := func(ctx context.Context) string {
+		said := "each schedule runs at the time it names, with no spread; " +
+			"a job has no time limit and no order after the start at boot"
+		if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
+			if cli, err := d.EngineCLI(ctx); err == nil && cli.DesktopVersion != "" {
+				said += "; nothing converges until a login, since Docker Desktop starts at one"
+			}
+		}
+		return said
+	}
 	return preflight.Check{
 		ID:          "system.units",
 		Category:    preflight.CategorySystem,
@@ -2373,7 +2386,8 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				// Only root reads and loads a Mac's system jobs, so
 				// not being able to ask is not the same as having none.
 				if mac {
-					return preflight.Warn("run `sudo morzer doctor`", "launchd's jobs can be read only as root")
+					return preflight.Warn("run `sudo morzer doctor`",
+						"launchd's jobs can be read only as root; %s", macDoesWithout(ctx))
 				}
 				return preflight.OK("systemd is not in use on this host")
 			}
@@ -2589,20 +2603,14 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 						remedy = "run `morzer stop` again, which rewrites them and keeps the product down"
 					}
 				}
-				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
-			}
-			// launchd has no RandomizedDelaySec, no time limit and no
-			// order between jobs, and Docker Desktop starts at a login:
-			// decision 1 has each of what a Mac does without stated.
-			if mac {
-				said := "all jobs installed and enabled; each schedule runs at the time it names, with no spread; " +
-					"a job has no time limit and no order after the start at boot"
-				if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
-					if cli, err := d.EngineCLI(ctx); err == nil && cli.DesktopVersion != "" {
-						said += "; nothing converges until a login, since Docker Desktop starts at one"
-					}
+				said := strings.Join(problems, "; ")
+				if mac {
+					said += "; " + macDoesWithout(ctx)
 				}
-				return preflight.OK("%s", said)
+				return preflight.Warn(remedy, "%s", said)
+			}
+			if mac {
+				return preflight.OK("all jobs installed and enabled; %s", macDoesWithout(ctx))
 			}
 			return preflight.OK("all units loaded")
 		},

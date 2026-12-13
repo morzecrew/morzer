@@ -3,6 +3,7 @@ package suite
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -127,6 +128,11 @@ func TestAnExitTwelveAtBootHoldsEveryLaterStartUntilAnOperatorApplies(t *testing
 	assert.NotContains(t, res.Summary, "held", "an exit 12 on Linux held a start at boot")
 }
 
+// macGuarantees is what a Mac's launchd jobs do without, which system.units
+// states on every run (RFC 0055 decision 1).
+const macGuarantees = "each schedule runs at the time it names, with no spread; " +
+	"a job has no time limit and no order after the start at boot"
+
 // A Mac's doctor reads its jobs as root, and says what root alone can read
 // rather than calling the jobs missing.
 func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
@@ -136,7 +142,7 @@ func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
 
 	mac := doctorCheck(t, h, "system.units")
 	assert.Equal(t, events.CheckWarn, mac.Status)
-	assert.Equal(t, "launchd's jobs can be read only as root", mac.Message)
+	assert.Equal(t, "launchd's jobs can be read only as root; "+macGuarantees, mac.Message)
 	assert.Equal(t, "run `sudo morzer doctor`", mac.Remedy)
 
 	h.Deps.Platform = "linux"
@@ -151,8 +157,7 @@ func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
 	h.Deps.Platform = "darwin"
 	mac = doctorCheck(t, h, "system.units")
 	assert.Equal(t, events.CheckOK, mac.Status, mac.Message)
-	assert.Equal(t, "all jobs installed and enabled; each schedule runs at the time it names, with no spread; "+
-		"a job has no time limit and no order after the start at boot", mac.Message)
+	assert.Equal(t, "all jobs installed and enabled; "+macGuarantees, mac.Message)
 	h.Deps.Platform = "linux"
 	assert.Equal(t, "all units loaded", doctorCheck(t, h, "system.units").Message)
 }
@@ -185,6 +190,16 @@ func TestAMacsDoctorStatesWhatAMacDoesWithout(t *testing.T) {
 	h.Deps.Platform = "linux"
 	assert.Equal(t, "linux", doctorCheck(t, h, "system.platform").Message)
 	assert.Equal(t, "all units loaded", doctorCheck(t, h, "system.units").Message)
+
+	// And when a job is wrong, after what is wrong with it: a warning is
+	// a run too.
+	h.Deps.Platform = "darwin"
+	delete(h.Supervisor.Installed, "demo-backup.timer")
+	jobs = doctorCheck(t, h, "system.units")
+	assert.Equal(t, events.CheckWarn, jobs.Status, jobs.Message)
+	assert.Contains(t, jobs.Message, "demo-backup.timer")
+	assert.True(t, strings.HasSuffix(jobs.Message,
+		"; "+macGuarantees+"; nothing converges until a login, since Docker Desktop starts at one"), jobs.Message)
 }
 
 // operatorMeanwhile is a notifier that, once the start at boot has finished

@@ -278,7 +278,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Platforms page says it does. `system.platform` says no container can route
   the Mac's traffic. `system.units` says a job has no time limit and no order
   after the start at boot, and, while the engine is Docker Desktop, that
-  nothing converges until a login.
+  nothing converges until a login. It says these and that no schedule is
+  spread on every run, also when a job is wrong or `doctor` runs without
+  root, where it used to say only what was wrong.
 
 - `init --repair` and `installation import` remove each boot step's unit and
   environment file that the release and profiles they leave in force no
