@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -38,22 +38,43 @@ type HandOverCommand interface {
 	SetStderr(io.Writer)
 }
 
-// ConsoleAction is one allowlisted command for one installation.
+// ConsoleAction is one command for one installation: an allowlisted one,
+// or one offered only as its command line, to copy (decision 8).
 type ConsoleAction struct {
 	Label string   // what the operator chooses: "update to 1.3.0"
 	Args  []string // the command's arguments, after the console's scope
 	Line  string   // the whole command line, as it is shown
+	Does  string   // what it does: "stops and starts worker only"
+	// Service is the one service a restart re-creates, "" for any other.
+	Service string
+	// CopyOnly is a command the allowlist does not name: it is never
+	// reviewed or run from the console, only copied.
+	CopyOnly bool
+	// Sudo is a command that needs root the console does not have: its
+	// line and its argv start with sudo, which asks on the normal screen
+	// after the hand-over (decision 12).
+	Sudo bool
 }
 
 // ConsoleReview is an action with its dry run.
 type ConsoleReview struct {
 	Action ConsoleAction
-	Plan   string // what the dry run printed
+	// Plan is what the dry run printed, as the command typed prints it.
+	Plan string
+	// Steps are its plan's steps, in the order the command will run them,
+	// where it printed a plan the console can read.
+	Steps []ReviewStep
 	// Passed is a dry run that exited 0. Only then is there anything to
 	// run: a refusal in the plan is the command's gate, shown as it is.
 	Passed bool
 	// Identity is the installation as it was read for the review.
 	Identity string
+}
+
+// ReviewStep is one step of a dry run's plan.
+type ReviewStep struct {
+	ID, Description string
+	WillRun         bool
 }
 
 // consoleReview bounds a dry run, which may plan an update.
@@ -81,6 +102,16 @@ type acting struct {
 	scroll  int
 	review  ConsoleReview
 	stop    context.CancelFunc
+	// typed is the palette's filter, note what it last did: a copy.
+	typed, note string
+	// want is the command a key asked for (R): its review opens as
+	// soon as the commands are read, if exactly one is offered; otherwise
+	// the palette opens filtered by wantFilter.
+	want       func(ConsoleAction) bool
+	wantFilter string
+	// onActions puts the cursor on the first command once they are read,
+	// for a; Enter waits for them.
+	onActions bool
 }
 
 type offerMsg struct {
@@ -123,8 +154,13 @@ func HandOverOutcome(what string, err error) (string, bool) {
 	}
 }
 
+// openAct opens the palette and reads the commands for the selection. With
+// the console observing only, or nothing selected, the palette holds the views
+// and the reads alone.
 func (m *consoleModel) openAct() tea.Cmd {
 	if m.act.Offer == nil || m.selected == "" || !m.selectionShown() {
+		m.closeAct()
+		m.acting = &acting{product: m.selected, read: true, stop: func() {}}
 		return nil
 	}
 	m.closeAct()
@@ -148,7 +184,7 @@ func (m *consoleModel) closeAct() {
 
 func (m *consoleModel) startReview(i int) tea.Cmd {
 	a := m.acting
-	if a.stage != actMenu || i < 0 || i >= len(a.actions) {
+	if a.stage != actMenu || i < 0 || i >= len(a.actions) || a.actions[i].CopyOnly {
 		return nil
 	}
 	a.stop()
@@ -179,8 +215,32 @@ func (m *consoleModel) confirm() tea.Cmd {
 	}
 }
 
+// reviewOf is R: the review of the one command offered that want names, or
+// the palette filtered to them where there are several, or none.
+func (m *consoleModel) reviewOf(filter string, want func(ConsoleAction) bool) tea.Cmd {
+	if m.act.Offer == nil || m.selected == "" || !m.selectionShown() {
+		return nil
+	}
+	cmd := m.openAct()
+	m.acting.want, m.acting.wantFilter = want, filter
+	return cmd
+}
+
+// restartService is R: the review of restarting the service under the cursor
+// (decision 18). Every other restart is the palette's.
+func (m *consoleModel) restartService() tea.Cmd {
+	svc := m.cursorServiceName()
+	if svc == "" {
+		return nil
+	}
+	return m.reviewOf("restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
+}
+
 func (m *consoleModel) actKey(k string) tea.Cmd {
 	a := m.acting
+	if a.stage == actMenu {
+		return m.paletteKey(k)
+	}
 	switch k {
 	case "q", "ctrl+c":
 		return tea.Quit
@@ -192,23 +252,20 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 		if k == "up" || k == "k" {
 			step = -1
 		}
-		if a.stage == actMenu {
-			a.cursor = max(0, min(len(a.actions)-1, a.cursor+step))
-		} else {
-			a.scroll = max(0, min(strings.Count(a.review.Plan, "\n"), a.scroll+step))
-		}
+		a.scroll = max(0, a.scroll+step)
 		return nil
-	case "enter":
-		return m.startReview(a.cursor)
-	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-		return m.startReview(int(k[0] - '1'))
 	case "y":
+		// y alone: an Enter meant for the palette must never run a command.
 		return m.confirm()
+	case "c", "tab":
+		return m.copyLine(a.review.Action.Line)
 	case "a":
 		// Only where the lines name it, after a review that failed: anywhere
-		// else a stray a would throw away the review or the menu.
+		// else a stray a would throw away the review.
 		if a.stage == actReview && a.err != nil {
-			return m.openAct()
+			cmd := m.openAct()
+			m.acting.onActions = true
+			return cmd
 		}
 	}
 	return nil
@@ -222,6 +279,22 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		a.actions, a.err, a.read = msg.actions, msg.err, true
+		if a.want != nil {
+			var found []int
+			for i, action := range a.actions {
+				if !action.CopyOnly && a.want(action) {
+					found = append(found, i)
+				}
+			}
+			if len(found) == 1 {
+				return m.startReview(found[0])
+			}
+			a.typed = a.wantFilter
+		}
+		if a.onActions {
+			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind >= paletteRun })
+			a.cursor = max(0, a.cursor)
+		}
 	case reviewMsg:
 		if a == nil || msg.gen != a.gen {
 			return nil
@@ -262,57 +335,4 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.readInventory(), m.readVisible(true))
 	}
 	return nil
-}
-
-func (m *consoleModel) actLines() []string {
-	t, a := m.theme, m.acting
-	lines := []string{t.Bold("ACT ON " + clean(a.product)), ""}
-	switch a.stage {
-	case actMenu:
-		switch {
-		case !a.read:
-			return append(lines, t.Dim("reading what may be done…"))
-		case a.err != nil:
-			return append(lines, t.Fail(t.Symbols.Fail+" cannot list the actions: "+clean(a.err.Error())))
-		case len(a.actions) == 0:
-			return append(lines, t.Dim("nothing the console delegates applies to this installation"))
-		}
-		for i, action := range a.actions {
-			cursor := "  "
-			if i == a.cursor {
-				cursor = t.Active(t.Symbols.Active) + " "
-			}
-			key := " "
-			if i < 9 {
-				key = fmt.Sprint(i + 1)
-			}
-			lines = append(lines, fmt.Sprintf("%s%s  %-24s %s", cursor, key, clean(action.Label), t.Dim(clean(action.Line))))
-		}
-		return append(lines, "", t.Dim("Enter or a number reviews it with the command's own dry run · Esc closes"))
-	case actReviewing:
-		return append(lines, t.Dim("running `"+clean(a.review.Action.Line)+" --dry-run`…"))
-	}
-
-	lines = append(lines, t.Highlight(clean(a.review.Action.Line)), "")
-	var foot []string
-	switch {
-	case a.stage == actChecking:
-		foot = []string{t.Dim("checking the installation is still the one reviewed…")}
-	case a.err != nil:
-		foot = []string{t.Warn(clean(a.err.Error())), t.Dim("a reviews again · Esc closes")}
-	case a.review.Passed:
-		foot = []string{
-			t.OK("y runs it, with the terminal") + t.Dim(" · Esc cancels"),
-			t.Dim("The command checks everything again in its own run, and its exit is its own."),
-		}
-	default:
-		foot = []string{t.Warn("the dry run did not pass, so there is nothing to run") + t.Dim(" · Esc closes")}
-	}
-	plan := strings.Split(strings.TrimRight(a.review.Plan, "\n"), "\n")
-	room := max(1, m.height-2-len(lines)-len(foot)-1)
-	first := min(a.scroll, max(0, len(plan)-1))
-	for _, l := range plan[first:min(len(plan), first+room)] {
-		lines = append(lines, "  "+clean(l))
-	}
-	return append(append(lines, ""), foot...)
 }

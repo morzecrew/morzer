@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,8 +15,13 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui/plain"
 	"github.com/morzecrew/morzer/internal/ui/tty"
 )
 
@@ -46,25 +52,28 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			return actions, err
 		},
 		Review: func(ctx context.Context, product string, action tty.ConsoleAction) (tty.ConsoleReview, error) {
-			status, err := c.offered(ctx, product, scope(product), action)
+			status, offered, err := c.offered(ctx, product, scope(product), action)
 			if err != nil {
 				return tty.ConsoleReview{}, err
 			}
-			plan, passed, err := dryRun(ctx, exe, scope(product), action.Args)
+			// As the console's user, even where the hand-over needs root:
+			// the dry run has no terminal for sudo to ask on.
+			review, err := dryRun(ctx, exe, scope(product), offered.Args)
 			if err != nil {
 				return tty.ConsoleReview{}, err
 			}
-			return tty.ConsoleReview{Action: action, Plan: plan, Passed: passed, Identity: identityOf(status)}, nil
+			review.Action, review.Identity = offered, identityOf(status)
+			return review, nil
 		},
 		HandOver: func(ctx context.Context, product string, review tty.ConsoleReview) (tty.HandOverCommand, error) {
-			status, err := c.offered(ctx, product, scope(product), review.Action)
+			status, offered, err := c.offered(ctx, product, scope(product), review.Action)
 			if err != nil {
 				return nil, err
 			}
-			if what := changed(review.Identity, identityOf(status)); what != "" {
-				return nil, fmt.Errorf("not run: %s since the review", what)
+			if err := voided(review, status, offered); err != nil {
+				return nil, err
 			}
-			return &handOver{cmd: delegated(exe, scope(product), review.Action.Args), line: review.Action.Line}, nil
+			return &handOver{cmd: delegated(exe, scope(product), offered.Args, offered.Sudo), line: offered.Line}, nil
 		},
 	}
 }
@@ -102,26 +111,50 @@ func (c *consoleScopes) offer(ctx context.Context, product string, scope []strin
 	// A runtime that cannot list its services offers no restart; the rest
 	// do not need it.
 	services, _ := ops.ListServices(ctx, s.deps)
-	return status, actionsFor(status, services, releases, scope), nil
+	actions := append(actionsFor(status, services, releases, scope), copyOnly(status, services, scope)...)
+	if needsSudo(s.deps.Paths) {
+		for i := range actions {
+			actions[i].Sudo, actions[i].Line = true, "sudo "+actions[i].Line
+		}
+	}
+	return status, actions, nil
+}
+
+// effectiveUID and writable are the console's user and what it may write,
+// seams for the tests.
+var (
+	effectiveUID = os.Geteuid
+	writable     = func(dir string) bool { return unix.Access(dir, unix.W_OK) == nil }
+)
+
+// needsSudo says a command on an installation in these paths needs root the
+// console does not have (decision 12): one in the system tree, which on a Mac
+// is every one, whose state the console's user cannot write. A tree under a
+// --root the user owns needs none. The console never elevates itself.
+func needsSudo(paths domain.Paths) bool {
+	return effectiveUID() != 0 && !paths.UserLayout() && !writable(paths.VarDir)
 }
 
 // offered is offer for one action: it is run only if the allowlist, read
-// again, still names it.
-func (c *consoleScopes) offered(ctx context.Context, product string, scope []string, action tty.ConsoleAction) (ops.Status, error) {
+// again, still names it, and it runs as that reading has it.
+func (c *consoleScopes) offered(ctx context.Context, product string, scope []string, action tty.ConsoleAction) (ops.Status, tty.ConsoleAction, error) {
 	status, actions, err := c.offer(ctx, product, scope)
 	if err != nil {
-		return ops.Status{}, err
+		return ops.Status{}, tty.ConsoleAction{}, err
 	}
-	return status, offeredAction(actions, product, action)
+	offered, err := offeredAction(actions, product, action)
+	return status, offered, err
 }
 
-// offeredAction refuses an action the allowlist does not name.
-func offeredAction(actions []tty.ConsoleAction, product string, action tty.ConsoleAction) error {
-	if !slices.ContainsFunc(actions, func(a tty.ConsoleAction) bool { return slices.Equal(a.Args, action.Args) }) {
-		return fmt.Errorf("not run: `%s` is not an action the console offers for %s now",
+// offeredAction refuses an action the allowlist does not name, and one
+// offered only to copy.
+func offeredAction(actions []tty.ConsoleAction, product string, action tty.ConsoleAction) (tty.ConsoleAction, error) {
+	i := slices.IndexFunc(actions, func(a tty.ConsoleAction) bool { return !a.CopyOnly && slices.Equal(a.Args, action.Args) })
+	if i < 0 {
+		return tty.ConsoleAction{}, fmt.Errorf("not run: `%s` is not an action the console offers for %s now",
 			strings.Join(action.Args, " "), product)
 	}
-	return nil
+	return actions[i], nil
 }
 
 // actionsFor is the allowlist applied to one installation. A target is in
@@ -135,6 +168,7 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		out = append(out, tty.ConsoleAction{Label: label, Args: args, Line: commandLine(scope, args)})
 	}
 	add("backup", "backup")
+	out[0].Does = "takes a backup of the installation"
 
 	var names []string
 	for _, s := range services {
@@ -145,6 +179,12 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 	slices.Sort(names)
 	for _, name := range names {
 		add("restart "+name, "restart", "--", name)
+		out[len(out)-1].Service = name
+		if others := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == name }); len(others) > 0 {
+			out[len(out)-1].Does = "re-creates " + name + " only; " + strings.Join(others, ", ") + " keep serving"
+		} else {
+			out[len(out)-1].Does = "re-creates " + name
+		}
 	}
 
 	current := status.CurrentRelease.Version
@@ -155,9 +195,48 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		case r.Current:
 		case current.LessThan(r.Version):
 			add("update to "+v, "update", "--to="+v)
+			out[len(out)-1].Does = "updates from " + current.String() + " to " + v + ", as its review plans it"
 		case r.Version.LessThan(current):
 			add("rollback to "+v, "rollback", "--to="+v)
+			out[len(out)-1].Does = "rolls back from " + current.String() + " to " + v + ", as its review plans it"
 		}
+	}
+	return out
+}
+
+// copyOnly are the commands the palette offers only as their line, to copy:
+// row 11 keeps them off the allowlist. Restoring the newest backup, every
+// service re-created, a stop and a start.
+func copyOnly(status ops.Status, services []ports.ServiceState, scope []string) []tty.ConsoleAction {
+	if status.CurrentRelease == nil {
+		return nil
+	}
+	var out []tty.ConsoleAction
+	add := func(label, does string, args ...string) {
+		out = append(out, tty.ConsoleAction{Label: label, Args: args, Line: commandLine(scope, args), Does: does, CopyOnly: true})
+	}
+	// Without --force and --confirm: the installation id is the operator's
+	// to type (RFC 0073 decision 43), and restore asks for both.
+	if b := status.LastBackup; b != nil {
+		add("restore the newest backup", "restores "+b.ID+"; what was written since is gone. "+
+			"It runs once you add --force --confirm and the installation id",
+			"restore", "--backup="+b.ID)
+	}
+	var names []string
+	for _, s := range services {
+		if s.Name != "" && !s.OneOff && !slices.Contains(names, s.Name) {
+			names = append(names, s.Name)
+		}
+	}
+	slices.Sort(names)
+	if len(names) > 1 {
+		add("restart every service", "re-creates "+strings.Join(names, ", ")+": every one is down while it is re-created",
+			append([]string{"restart", "--"}, names...)...)
+	}
+	if status.Stopped == nil {
+		add("stop", "stops every service, until start", "stop")
+	} else {
+		add("start", "starts the services stop stopped", "start")
 	}
 	return out
 }
@@ -193,6 +272,19 @@ func identityOf(s ops.Status) string {
 
 var identityFields = []string{"the installation", "its current release", "its staged release", "its lock", "whether it is stopped"}
 
+// voided says why a review no longer stands at the hand-over: the
+// installation changed (RFC 0073 decision 44), or the line that would run is
+// not the one reviewed, as when whether it needs sudo changed.
+func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleAction) error {
+	if what := changed(review.Identity, identityOf(status)); what != "" {
+		return fmt.Errorf("not run: %s since the review", what)
+	}
+	if offered.Line != review.Action.Line {
+		return fmt.Errorf("not run: the command is now `%s`, not the one reviewed", offered.Line)
+	}
+	return nil
+}
+
 // changed names the first part of an identity that differs, or nothing.
 func changed(was, now string) string {
 	a, b := strings.Split(was, "\x00"), strings.Split(now, "\x00")
@@ -206,31 +298,78 @@ func changed(was, now string) string {
 
 // delegated is the command, by the running executable's own path, with no
 // shell between. It gets no context: the command owns its cancellation.
-func delegated(exe string, scope, args []string) *exec.Cmd {
-	return exec.Command(exe, append(slices.Clip(scope), args...)...) //nolint:gosec // an allowlisted argv for this executable
+func delegated(exe string, scope, args []string, sudo bool) *exec.Cmd {
+	argv := append(slices.Clip(scope), args...)
+	if sudo {
+		return exec.Command("sudo", append([]string{exe}, argv...)...) //nolint:gosec // an allowlisted argv for this executable, under sudo (decision 12)
+	}
+	return exec.Command(exe, argv...) //nolint:gosec // an allowlisted argv for this executable
 }
 
 // dryRun is the review: the command's own --dry-run, with nothing on its
 // standard input, so a prompt fails rather than waits. A dry run that runs
 // and refuses is a review that did not pass; only one that could not run is
 // an error.
-func dryRun(ctx context.Context, exe string, scope, args []string) (string, bool, error) {
-	cmd := exec.CommandContext(ctx, exe, append(append(slices.Clip(scope), "--dry-run"), args...)...) //nolint:gosec // as delegated
-	out := &capped{limit: consolePlanLimit}
-	cmd.Stdout, cmd.Stderr = out, out
+//
+// It runs with --json --verbose, whose envelope carries the events the
+// command printed and the plan's step ids. The review shows those events as
+// the command prints them off a terminal, through the same presenter, then
+// its refusal as printError writes it, then what it wrote to standard error,
+// so it reads as the dry run typed (RFC 0073 decision 41); the step ids are
+// what the console times and places. Output that is not an envelope is shown
+// as it was printed.
+func dryRun(ctx context.Context, exe string, scope, args []string) (tty.ConsoleReview, error) {
+	argv := append(append(slices.Clip(scope), "--dry-run", "--json", "--verbose"), args...)
+	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // as delegated
+	out, errs := &capped{limit: consolePlanLimit}, &capped{limit: consolePlanLimit}
+	cmd.Stdout, cmd.Stderr = out, errs
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
-	case err == nil:
-		return out.String(), true, nil
-	case errors.As(err, &exit) && ctx.Err() == nil:
-		return out.String(), false, nil
+	case err == nil, errors.As(err, &exit) && ctx.Err() == nil:
+		review, ok := reviewOf(out.buf.Bytes())
+		if !ok {
+			review.Plan = out.String()
+		}
+		review.Plan += errs.String()
+		review.Passed = err == nil
+		return review, nil
 	case ctx.Err() != nil:
-		return "", false, fmt.Errorf("the dry run did not finish: %w", ctx.Err())
+		return tty.ConsoleReview{}, fmt.Errorf("the dry run did not finish: %w", ctx.Err())
 	default:
-		return "", false, fmt.Errorf("the dry run did not start: %w", err)
+		return tty.ConsoleReview{}, fmt.Errorf("the dry run did not start: %w", err)
 	}
+}
+
+// reviewOf reads a dry run's envelope: what it printed, and its plan's
+// steps. ok is false for output that is not one.
+func reviewOf(stdout []byte) (review tty.ConsoleReview, ok bool) {
+	var env struct {
+		OK     *bool          `json:"ok"`
+		Error  *domain.Error  `json:"error"`
+		Events []events.Event `json:"events"`
+	}
+	if json.Unmarshal(stdout, &env) != nil || env.OK == nil {
+		return tty.ConsoleReview{}, false
+	}
+	var printed strings.Builder
+	p := plain.New(&printed, false)
+	for _, e := range env.Events {
+		p.Handle(e)
+		if e.Kind != events.KindPlan {
+			continue
+		}
+		review.Steps = make([]tty.ReviewStep, 0, len(e.Plan))
+		for _, s := range e.Plan {
+			review.Steps = append(review.Steps, tty.ReviewStep{ID: s.ID, Description: s.Description, WillRun: s.WillRun})
+		}
+	}
+	if env.Error != nil {
+		writeError(&printed, env.Error)
+	}
+	review.Plan = printed.String()
+	return review, true
 }
 
 // capped keeps the first limit bytes written to it and says so if it cut.

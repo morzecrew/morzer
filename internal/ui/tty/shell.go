@@ -71,7 +71,7 @@ func (m *consoleModel) layout() layout {
 		top = 3
 	}
 	l := layout{top: top}
-	bodyH := max(0, m.height-top-1)
+	bodyH := max(0, m.height-top-m.bottom())
 	full := rect{0, top, m.width, bodyH}
 	switch {
 	case !m.wide() && m.nav.opened:
@@ -148,24 +148,75 @@ func (m *consoleModel) content() string {
 	if s := m.failure(); s != "" {
 		screen = append(screen, s)
 	}
-	bodyH := m.height - lay.top - 1
+	bodyH := m.height - lay.top - m.bottom()
 	var body []string
 	switch {
-	case m.acting != nil:
-		body = m.fit(m.actLines(), m.width, bodyH)
 	case m.empty():
 		body = m.fit(m.emptyLines(), m.width, bodyH)
 	default:
 		body = m.drawBody(lay, bodyH)
 	}
-	screen = append(append(screen, body...), m.statusBar())
+	screen = append(screen, body...)
+	if s := m.stripLine(); s != "" {
+		screen = append(screen, s)
+	}
+	screen = append(screen, m.statusBar())
 	for i, line := range screen {
 		screen[i] = m.fit([]string{line}, m.width, 1)[0]
 	}
-	if m.nav.help {
+	switch {
+	case m.acting != nil:
+		screen = m.actOverlay(screen)
+	case m.nav.help:
 		screen = m.overlay(screen, m.helpBox())
 	}
 	return strings.Join(screen, "\n")
+}
+
+// bottom is how many rows the status bar and the strip take.
+func (m *consoleModel) bottom() int {
+	if m.stripLine() != "" {
+		return 2
+	}
+	return 1
+}
+
+// actOverlay draws the palette or the review over the dimmed console.
+func (m *consoleModel) actOverlay(screen []string) []string {
+	a := m.acting
+	w := min(m.width-4, 100)
+	inner := w - 2
+	var lines []string
+	dot := " " + m.g().dot + " "
+	title, footer := "Commands", "type to filter"+dot+"enter"+dot+"tab copies"+dot+"esc closes"
+	if a.product != "" {
+		title += " for " + clean(a.product)
+	}
+	if a.stage == actMenu {
+		lines = m.paletteLines(inner)
+	} else {
+		title = "Review: " + clean(a.product)
+		lines = m.reviewLines(inner)
+		footer = "c copies" + dot + "esc cancels"
+		if a.stage == actReview && a.review.Passed && a.err == nil {
+			footer = "y runs it, with the terminal" + dot + footer
+		}
+	}
+	h := min(m.height-2, len(lines)+2)
+	rows := max(1, h-2)
+	if a.stage != actMenu {
+		// The review scrolls, never past its end.
+		a.scroll = max(0, min(a.scroll, len(lines)-rows))
+		lines = lines[a.scroll:]
+		if len(lines) > rows {
+			footer = "j/k scroll " + m.g().dot + " " + footer
+		}
+	} else if len(lines) > rows {
+		// The filter line stays; the rows around the cursor show.
+		first := max(0, min(a.cursor+1-(rows-4), len(lines)-rows))
+		lines = append(lines[:1:1], lines[1+first:]...)
+	}
+	return m.overlayBox(screen, rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, m.box(rect{0, 0, w, h}, title, true, lines, footer))
 }
 
 func (m *consoleModel) drawBody(lay layout, bodyH int) []string {
@@ -326,6 +377,12 @@ func (m *consoleModel) secondRow() string {
 		left = p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input)
 	case n.input == inputSearch:
 		left = p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input) + p.Secondary("  enter finds, esc cancels")
+	case n.input == inputJump:
+		left = p.Accent(": ") + p.Text(clean(n.typed)) + p.Accent(g.input)
+		if n.jumpMiss != "" {
+			left += p.Warn("  " + clean(n.jumpMiss))
+		}
+		left += p.Secondary("  " + strings.Join(jumpAliases[:], " ") + " doc cfg " + g.dot + " tab completes")
 	case len(n.crumbs) > 0 || n.opened:
 		parts := []string{viewNames[n.view]}
 		if len(n.crumbs) > 0 {
@@ -436,9 +493,18 @@ func (m *consoleModel) lastRead() time.Time {
 // keys are matched against, so they cannot drift (§5.4).
 func (m *consoleModel) hints() string {
 	p, km := m.palette, m.keys()
-	if m.acting != nil {
-		// An open action takes only its own keys, which it names itself.
-		return p.Secondary(" j/k move " + m.g().dot + " esc close")
+	if a := m.acting; a != nil {
+		// An open palette or review takes only its own keys.
+		dot := " " + m.g().dot + " "
+		if a.stage == actMenu {
+			// j and k are letters of the filter here: only the arrows move.
+			arrows := "↑↓"
+			if !p.Unicode {
+				arrows = "up/down"
+			}
+			return p.Secondary(" " + arrows + " move" + dot + "esc close")
+		}
+		return p.Secondary(" j/k scroll" + dot + "esc close")
 	}
 	shown := []struct{ keys, what string }{}
 	bind := func(b binding, what string) { shown = append(shown, struct{ keys, what string }{b.hint(), what}) }
@@ -458,8 +524,9 @@ func (m *consoleModel) hints() string {
 		bind(km.focus, "next pane")
 		bind(km.filter, "filter")
 	}
-	if km.act.Enabled() && m.selected != "" {
-		bind(km.act, "act")
+	if !m.empty() {
+		bind(km.jump, "go to")
+		bind(km.palette, "actions")
 	}
 	bind(km.help, "all keys")
 	var b strings.Builder

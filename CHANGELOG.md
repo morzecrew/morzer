@@ -106,6 +106,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `l` opens the logs, `d` runs `doctor`, `/` filters, `s` sorts, the mouse
   picks and scrolls, and `?` lists every key.
 
+- The console's commands are in a `Ctrl+P` palette, beside the views and the
+  reads it runs on request; `a` opens it on the commands, `:` jumps to a view
+  or an installation by name, and `R` reviews a restart of the service under
+  the cursor. Each command shows what it runs and, where the journal says, what
+  it costs, and `Tab` copies it. Restoring the newest backup, restarting every
+  service, `stop` and `start` are offered only to copy, the restore without
+  `--force` or `--confirm`.
+
+- The console's review shows the dry run as it prints typed, with each step's
+  time from the last run, when the services will be down, and what keeps the
+  run safe. Where the installation's state needs root the console does not
+  have, the command it hands over starts with `sudo`. A line above the keys
+  names the operation running on the machine, on every view.
+
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
   machine's key of each suite. `previous_keys` names retired keys of every
   suite, where v4 named minisign's alone.

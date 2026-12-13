@@ -33,8 +33,8 @@ On a machine with no installation yet, the console says so and names
 ## What it does not do
 
 It changes nothing itself: its reads take no lock and write nothing. The one
-way it changes an installation is by running a command for you, with `a`
-([below](#running-a-command-from-it)), and the command takes the deployment
+way it changes an installation is by running a command for you, from
+`Ctrl+P` ([below](#running-a-command-from-it)), and the command takes the deployment
 lock and is journaled as it is when typed. Leave the console open while an
 update runs in another terminal; it shows the lock holder and the operation as
 they happen.
@@ -77,7 +77,11 @@ services is read for the selected installation only, so other rows show `—`
 in its place. `s` sorts the list by what needs you first, by name or by the
 newest operation. Opened with `--config`, the list holds that installation
 alone. Below it, the operations pane is the machine's journal, with what is
-running now and its steps at the top.
+running now and its steps at the top. Whatever view is shown, a line above the
+keys names each operation running on the machine, the step it is on and how
+long it has run, or the lock on the selected installation when one is held
+with nothing running. It says a step, never a percentage: no step records how
+far along it is.
 
 On the right, the preview is the selected installation, in tabs that `[` and
 `]` move between:
@@ -134,29 +138,59 @@ answers now: an old row is marked stale, not offline.
 
 ## Running a command from it
 
-`a` lists what the console can run for the installation shown: a backup, a
-restart of one of its services, an update to a newer release it already holds,
-and a rollback to an older one it kept. Restore, removal, secrets, self-update
-and sync are not on the list; type those.
+`Ctrl+P` opens the palette: the views, the reads the console runs when you ask
+(`doctor`, the logs, the fleet), and the commands for the installation shown.
+Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
+shows the command as it runs, starting with the console's own `--root` and
+`--config` or `--product`, what it costs where the journal says (a restart's
+downtime from its last run, a restore's data age from the newest backup), and
+its key if it has one. The row under the cursor is spelled out below the list:
+the whole command, and what it does. `Tab` copies the command, through the
+terminal's clipboard where it allows that.
 
-Choosing one runs the command's own `--dry-run` and shows its plan. If the dry
-run refuses, there is nothing to run. Otherwise `y` hands the terminal to the
-command as you would type it: the same `morzer`, with the console's `--root`
-and `--config` or `--product`, and no `--yes`, `--force`, `--skip-backup` or
-`--wait`. It takes the lock, journals, prompts and refuses as it does typed, and
-`Ctrl+C` reaches it, not the console. When it ends, its output stays on the
-normal screen until you press `Enter`; the console then comes back, says how the
-command ended, and reads what it shows again. The console's own exit is about the
-console, never the command's.
+The console runs a backup, a restart of one service, an update to a newer
+release the installation already holds, and a rollback to an older one it kept.
+`a` opens the palette on those. `R` reviews the restart of the service under the
+cursor in the services view; the preview and the help show it with that
+service's downtime in its last restart (`restart web · ~8 s down`). Nothing
+that stops more than one service has a key. The palette also lists restoring
+the newest backup, restarting every service, `stop` and `start`, but only as
+their command, to copy and type: the console does not run them, and the restore
+it offers needs `--force --confirm` and the installation id added by you.
+Removal, secrets, self-update and sync are not in it; type those.
+
+Choosing one runs the command's own `--dry-run` and shows over the console what
+it prints, as you would see it typed, with how long each step took in the last
+run of the same command beside the line that numbers it. Where every step can
+be placed, a bar below it shows when the services are serving, down and being
+checked. Then the console says what it can read for itself: the backup the plan
+takes first, the release an update can roll back to, and who holds the lock.
+The dry run runs as you, without `sudo`. If it refuses, its reason is shown and
+there is nothing to run. Otherwise `y`, and only `y`, hands the terminal
+to the command as you would type it: the same `morzer`, with the console's
+`--root` and `--config` or `--product`, and no `--yes`, `--force`,
+`--skip-backup` or `--wait`. Where the installation is in the system tree,
+the console is not root and cannot write its state, the command starts with
+`sudo`, shown in the review, and `sudo` asks for your password on the normal
+screen. `c` copies the command instead. The command takes the lock, journals,
+prompts and refuses as it does typed, and `Ctrl+C` reaches it, not the console.
+When it ends, its output stays on the normal screen until you press `Enter`;
+the console then comes back, says how the command ended, and reads what it
+shows again. The console's own exit is about the console, never the command's.
 
 Just before the hand-over the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
 staged release, the lock taken or released, or stopped or started) nothing
-runs, the console says what changed, and `a` reviews it again. `a` does the
-same after a review that could not be made: the installation could not be read
-again, the action is no longer offered, or the dry run did not start or finish.
-Anywhere else in an open action it does nothing, so a stray key never throws a
-review away.
+runs, the console says what changed, and `a` opens the palette to review it
+again. `a` does the same after a review that could not be made: the
+installation could not be read again, the command is no longer offered, or the
+dry run did not start or finish. Anywhere else in a review it does nothing, so
+a stray key never throws a review away.
+
+`:` jumps to a view by name or by alias (`:inst`, `:svc`, `:rel`, `:bak`,
+`:ops`, `:fleet`), to the Doctor and Config tabs with `:doc` and `:cfg`, or to
+an installation by its name. `Tab` completes the name. A name typed whole wins;
+otherwise what you typed must begin only one of them.
 
 ## Keys
 
@@ -171,12 +205,15 @@ review away.
 | `J` `K` | Scroll the preview while the list keeps the focus |
 | `[` `]`, `←` `→` | The preview's tabs |
 | `/` | Filter the focused list, or search the preview; `n` `N` go to the next and previous match |
+| `:` | Go to a view or an installation by name |
+| `Ctrl+P` | The palette: every view, read and command, each with what it runs |
 | `s` | Sort by what needs you, by name or by age |
 | `1`–`6` | The six views |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
 | `l` | Logs |
 | `d` | Run `doctor` |
-| `a` | Choose a command to run for the installation shown, review its dry run, and run it with `y` |
+| `a` | The palette, on the commands for the installation shown |
+| `R` | Review a restart of the service under the cursor, in the services view |
 | `?` | Every key, with `/` to find one by what it does, and what each symbol means |
 | `q`, `Ctrl+C` | Quit |
 

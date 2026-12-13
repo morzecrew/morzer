@@ -73,23 +73,29 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 		review:  ConsoleReview{Plan: "would run 3 steps\n  create-backup", Passed: true, Identity: "id"},
 	}
 	m := actingConsole(t, f)
-	assert.Contains(t, shown(m), "a act")
+	assert.Contains(t, shown(m), "ctrl+p actions")
 
 	press(m, "a")
 	view := shown(m)
-	assert.Contains(t, view, "ACT ON demo")
-	assert.Contains(t, view, "1  backup")
-	assert.Contains(t, view, "2  update to 1.3.0")
-	assert.Contains(t, view, "morzer update --to=1.3.0")
-	assert.Nil(t, press(m, "y"), "nothing is handed over from the menu")
-	assert.Empty(t, f.handed)
-
-	press(m, "2")
+	assert.Contains(t, view, "Commands for demo")
+	assert.Contains(t, view, "backup")
+	assert.Contains(t, view, "update to 1.3.0")
+	assert.Contains(t, view, "$ morzer --product=demo backup", "the row under the cursor is spelled out")
+	press(m, "y")
+	assert.Empty(t, f.handed, "y is a letter of the palette's filter, never a hand-over")
+	press(m, "backspace")
+	for _, r := range "upd" {
+		press(m, string(r))
+	}
+	assert.NotContains(t, shown(m), "$ morzer --product=demo backup", "the filter keeps the rows it matches")
+	press(m, "enter")
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, []string{"update", "--to=1.3.0"}, f.reviewed[0].Args)
 	view = shown(m)
 	assert.Contains(t, view, "create-backup")
 	assert.Contains(t, view, "y runs it, with the terminal")
+	assert.Nil(t, press(m, "enter"), "an Enter meant for the palette runs nothing")
+	assert.Empty(t, f.handed)
 
 	next := press(m, "y")
 	require.Len(t, f.handed, 1)
@@ -104,7 +110,7 @@ func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}, review: ConsoleReview{Plan: "error: the lock is held", Passed: false}}
 	m := actingConsole(t, f)
 	press(m, "a")
-	press(m, "1")
+	press(m, "enter")
 	assert.Contains(t, shown(m), "the dry run did not pass, so there is nothing to run")
 	assert.Nil(t, press(m, "y"))
 	assert.Empty(t, f.handed)
@@ -113,14 +119,14 @@ func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
 	press(m, "esc")
 	assert.Nil(t, m.acting)
 	press(m, "a")
-	press(m, "1")
+	press(m, "enter")
 	assert.Nil(t, press(m, "y"))
 	assert.Contains(t, shown(m), "not run: its lock changed since the review")
 	assert.Nil(t, press(m, "y"), "a voided review is not confirmed twice")
 	assert.Len(t, f.handed, 1)
 
 	press(m, "a")
-	assert.Contains(t, shown(m), "1  backup", "a reviews again from the menu")
+	assert.Contains(t, shown(m), "Commands for demo", "a reviews again from the palette")
 }
 
 // A review that could not be made is not one that passed.
@@ -132,13 +138,13 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 		return f.review, errors.New("the dry run did not start: no such file")
 	}
 	press(m, "a")
-	press(m, "1")
+	press(m, "enter")
 	assert.Contains(t, shown(m), "the dry run did not start")
 	assert.Nil(t, press(m, "y"))
 	assert.Empty(t, f.handed)
 
 	press(m, "a")
-	assert.Contains(t, shown(m), "1  backup", "a reviews again from the menu")
+	assert.Contains(t, shown(m), "Commands for demo", "a reviews again from the palette")
 }
 
 // While an action is open the footer names only the keys that act there: the
@@ -156,8 +162,9 @@ func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 }
 
 // While an action is open, a acts only where its lines name it: after a review
-// that failed, it reviews again. Anywhere else it does nothing, so a stray key
-// cannot throw away a review, a dry run still out, or the menu.
+// that failed, it reviews again. In the palette it is typed into the filter;
+// anywhere else it does nothing, so a stray key cannot throw away a review or
+// a dry run still out.
 func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 	passed := ConsoleReview{Plan: "would run 3 steps", Passed: true, Identity: "id"}
 	for _, tc := range []struct {
@@ -169,10 +176,10 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 	}{
 		{stage: "the menu"},
 		{stage: "a menu that could not be read", offerErr: errors.New("no state")},
-		{stage: "a review in progress", review: passed, pending: "1"},
-		{stage: "a passed review", review: passed, landed: []string{"1"}},
-		{stage: "a refused review", review: ConsoleReview{Plan: "error: the lock is held"}, landed: []string{"1"}},
-		{stage: "a check before the hand-over", review: passed, landed: []string{"1"}, pending: "y"},
+		{stage: "a review in progress", review: passed, pending: "enter"},
+		{stage: "a passed review", review: passed, landed: []string{"enter"}},
+		{stage: "a refused review", review: ConsoleReview{Plan: "error: the lock is held"}, landed: []string{"enter"}},
+		{stage: "a check before the hand-over", review: passed, landed: []string{"enter"}, pending: "y"},
 	} {
 		t.Run(tc.stage, func(t *testing.T) {
 			f := &fakeAct{actions: []ConsoleAction{backup}, offerErr: tc.offerErr, review: tc.review}
@@ -187,9 +194,13 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 			}
 			view := shown(m)
 			assert.Nil(t, m.key("a"), "a starts nothing: no offer, no dry run")
-			assert.Equal(t, view, shown(m))
+			if m.acting.stage == actMenu {
+				assert.Equal(t, "a", m.acting.typed, "the palette takes it as a letter")
+			} else {
+				assert.Equal(t, view, shown(m))
+			}
 			switch tc.pending {
-			case "1":
+			case "enter":
 				m.Update(out())
 				assert.Contains(t, shown(m), "y runs it", "the dry run still out is shown when it lands")
 			case "y":
@@ -297,7 +308,9 @@ func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
 func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
 	m := newTestConsole(t, 120, 40, nil)
 	listed(m, entries("demo"), nil)
-	assert.NotContains(t, shown(m), "a act")
+	m.nav.help = true
+	assert.NotContains(t, shown(m), "the commands for the selection", "the help offers no command")
+	m.nav.help = false
 	assert.Nil(t, m.key("a"))
 	assert.Nil(t, m.acting)
 }

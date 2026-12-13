@@ -1,0 +1,238 @@
+package tty
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+var (
+	restartWeb = ConsoleAction{Label: "restart web", Args: []string{"restart", "--", "web"},
+		Line: "morzer --product=demo restart -- web", Service: "web", Does: "re-creates web only; api keeps serving"}
+	stopAll = ConsoleAction{Label: "stop", Args: []string{"stop"}, Line: "morzer --product=demo stop", CopyOnly: true}
+)
+
+// T5: a command off the allowlist is offered only as its line. Enter and tab
+// copy it; nothing reviews or runs it.
+func TestACopyOnlyRowIsCopiedNeverRun(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup, stopAll}}
+	m := actingConsole(t, f)
+	press(m, "a")
+	for _, r := range "stop" {
+		press(m, string(r))
+	}
+	view := shown(m)
+	assert.Contains(t, view, "copy "+m.g().dot+" morzer --product=demo stop")
+	assert.Contains(t, view, "not run from the console")
+
+	for _, k := range []string{"enter", "tab"} {
+		cmd := press(m, k)
+		require.NotNil(t, cmd, k)
+		assert.Equal(t, tea.SetClipboard("morzer --product=demo stop")(), cmd(), "%s copies the line", k)
+	}
+	assert.Empty(t, f.reviewed, "a copy-only row is never reviewed")
+	assert.Contains(t, shown(m), "copied: morzer --product=demo stop")
+	assert.Nil(t, m.startReview(1), "nor started by its index")
+}
+
+// Without a controller, ctrl+p still holds the views; a opens nothing.
+func TestThePaletteHoldsTheViewsWhenTheConsoleOnlyObserves(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	assert.Nil(t, m.key("a"))
+	assert.Nil(t, m.acting)
+	m.key("ctrl+p")
+	require.NotNil(t, m.acting)
+	for _, r := range "backups" {
+		m.key(string(r))
+	}
+	assert.Contains(t, shown(m), "go to backups")
+	m.key("enter")
+	assert.Nil(t, m.acting)
+	assert.Equal(t, viewBackups, m.nav.view)
+}
+
+// The : bar goes to a view or a tab by alias or name; tab completes, and a
+// name that is no view is said, with the bar kept open to mend it.
+func TestTheColonBarJumpsByName(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.key(":")
+	for _, r := range "svc" {
+		m.key(string(r))
+	}
+	m.key("enter")
+	assert.Equal(t, viewServices, m.nav.view)
+	assert.Equal(t, inputNone, m.nav.input)
+
+	m.key(":")
+	m.key("f")
+	m.key("l")
+	m.key("tab")
+	assert.Equal(t, "fleet", m.nav.typed)
+	m.key("enter")
+	assert.Equal(t, viewFleet, m.nav.view)
+
+	m.key(":")
+	m.key("c")
+	m.key("f")
+	m.key("g")
+	m.key("enter")
+	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Equal(t, tabConfig, m.nav.tab)
+
+	m.key(":")
+	m.key("x")
+	m.key("enter")
+	assert.Equal(t, inputJump, m.nav.input)
+	assert.Contains(t, shown(m), "nothing is called that")
+	m.key("esc")
+	assert.Equal(t, inputNone, m.nav.input)
+
+	// An installation by name, and a prefix that names two things says so.
+	listed(m, entries("demo", "docs"), nil)
+	m.jumpTo(viewFleet)
+	m.key(":")
+	for _, r := range "docs" {
+		m.key(string(r))
+	}
+	m.key("enter")
+	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Equal(t, "docs", m.selected)
+	row, ok := m.currentRow(int(viewInstallations))
+	require.True(t, ok)
+	assert.Equal(t, "docs", row.product, "the cursor is on it")
+
+	m.key(":")
+	m.key("d")
+	m.key("o")
+	m.key("enter")
+	assert.Contains(t, shown(m), "that begins doctor, installation docs")
+	m.key("c")
+	m.key("enter")
+	assert.Equal(t, inputNone, m.nav.input, "doc is Doctor's alias exactly, whatever docs begins with")
+	assert.Equal(t, tabDoctor, m.nav.tab)
+}
+
+func servicesConsole(t *testing.T, f *fakeAct) *consoleModel {
+	t.Helper()
+	m := actingConsole(t, f)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
+		Services: []ports.ServiceState{{Name: "web", State: "running"}, {Name: "api", State: "running"}}}, nil)
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
+			StartedAt: at(time.Hour), FinishedAt: domain.Time{Time: at(time.Hour).Add(12 * time.Second)}},
+	}}}, nil)
+	m.jumpTo(viewServices)
+	return m
+}
+
+// Decision 18: R restarts the service under the cursor, through its review,
+// and says what it costs from the journal's last restart of it.
+func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup, restartWeb}, review: ConsoleReview{Passed: true, Steps: []ReviewStep{
+		{ID: "preflight", Description: "check the installation", WillRun: true},
+		{ID: "recreate-services", Description: "re-create web", WillRun: true},
+	}}}
+	m := servicesConsole(t, f)
+	l := m.nav.list(int(viewServices))
+	for i, r := range m.listRows(int(viewServices)) {
+		if strings.Contains(r.key, "web") {
+			l.cursor, l.key = i, r.key
+		}
+	}
+	require.Equal(t, "web", m.cursorServiceName())
+	assert.Contains(t, previewText(m), "R restart web · ~12 s down, reviewed first")
+	m.nav.help = true
+	assert.Contains(t, shown(m), "restart web · ~12 s down")
+	m.nav.help = false
+
+	if next := press(m, "R"); next != nil {
+		m.Update(next())
+	}
+	require.Len(t, f.reviewed, 1, "R goes straight to the review")
+	assert.Equal(t, restartWeb.Args, f.reviewed[0].Args)
+	view := shown(m)
+	assert.Contains(t, view, "re-creates web only; api keeps serving")
+	assert.Contains(t, view, "y runs it, with the terminal")
+}
+
+// The review draws the command's own plan, numbered, with each step's time
+// from the journal, and the run's phases where every step can be placed.
+func TestTheReviewDrawsThePlanAndWhenItHurts(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{restartWeb}, review: ConsoleReview{Passed: true,
+		Plan: "  + [1/3] check the installation\n  = [2/3] pull images  (already present)\n  + [3/3] re-create web\n\nthis is a plan; nothing was changed\n",
+		Steps: []ReviewStep{
+			{ID: "preflight", Description: "check the installation", WillRun: true},
+			{ID: "pull-images", Description: "pull images"},
+			{ID: "recreate-services", Description: "re-create web", WillRun: true},
+		}}}
+	m := servicesConsole(t, f)
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
+			StartedAt: at(time.Hour), FinishedAt: domain.Time{Time: at(time.Hour).Add(14 * time.Second)}, Steps: []domain.StepRecord{
+				{ID: "preflight", Status: domain.StepSucceeded, DurationMS: 2000},
+				{ID: "recreate-services", Status: domain.StepSucceeded, DurationMS: 9000},
+			}},
+	}}}, nil)
+	press(m, "a")
+	press(m, "enter")
+	view := shown(m)
+	assert.Regexp(t, `\+ \[1/3\] check the installation +~2 s`, view, "the plan as printed, timed from the journal")
+	assert.Contains(t, view, "= [2/3] pull images  (already present)")
+	assert.Regexp(t, `\+ \[3/3\] re-create web +~9 s`, view)
+	assert.Contains(t, view, "this is a plan; nothing was changed")
+	m.closeAct()
+	m.nav.help = true
+	assert.Contains(t, shown(m), "restart web · ~9 s down", "the downtime is the step that re-created it")
+	assert.Contains(t, view, "When it hurts")
+	assert.Contains(t, view, "0:00")
+	assert.Contains(t, view, "0:02")
+	assert.Contains(t, view, "serving ~2 s")
+	assert.Contains(t, view, "down ~9 s")
+}
+
+// p3#4: a step the bar cannot place leaves no bar rather than a guess.
+func TestThePhasesAreDrawnOnlyWhereEveryStepIsPlaced(t *testing.T) {
+	steps := func(ids ...string) []ReviewStep {
+		var out []ReviewStep
+		for _, id := range ids {
+			out = append(out, ReviewStep{ID: id, WillRun: true})
+		}
+		return out
+	}
+	place, ok := phases(steps("preflight", "pre-update-backup", "start-services", "health-checks", "smoke-test"))
+	assert.True(t, ok)
+	assert.Equal(t, []int{phaseServing, phaseServing, phaseDown, phaseChecks, phaseChecks}, place)
+
+	_, ok = phases(steps("create-backup", "verify-backup"))
+	assert.False(t, ok, "nothing goes down: no bar")
+	_, ok = phases(steps("preflight", "start-services", "something-new"))
+	assert.False(t, ok, "a step after the downtime the bar cannot name")
+	_, ok = phases(steps("start-services", "health-checks", "migrate"))
+	assert.False(t, ok, "down again after the checks")
+}
+
+// §5.5's strip: a running operation is said on every view, by its step.
+func TestARunningOperationIsSaidOnEveryView(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"demo": {Product: "demo", Running: &domain.OperationRecord{
+		ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusRunning, StartedAt: at(time.Minute),
+		Steps: []domain.StepRecord{{ID: "preflight", Status: domain.StepSucceeded}, {ID: "pull-images", Status: domain.StepRunning}},
+	}}}, nil)
+	for v := range viewCount {
+		m.jumpTo(v)
+		lines := strings.Split(shown(m), "\n")
+		require.Len(t, lines, 30, viewNames[v])
+		assert.Contains(t, lines[len(lines)-2], "update demo · pull-images · 1:00", viewNames[v])
+	}
+}
