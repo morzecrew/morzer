@@ -83,7 +83,7 @@ code change.
 
 Work that has not shipped is designed in [`.telltale/specs/`](.telltale/specs/) before it is built,
 one numbered document per piece with its decisions recorded and its exclusions
-reasoned. [`.telltale/specs/INDEX.md`](.telltale/specs/INDEX.md) is the table of contents.
+reasoned. `telltale list` prints them all with their status.
 
 ## Contributing
 
