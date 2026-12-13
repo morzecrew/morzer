@@ -7,3 +7,21 @@ entries:
 - n: 1
   at: "2026-12-13T01:00:55Z"
   audit: "3 LOCKED rows: 3 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T02:52:54Z"
+  attempt: 1
+  claim: |-
+    No row says what a failed installation import --force leaves before the identity move, and its compensation deleted the record and the secret state, which were the live installation's by then (#759)
+  evidence: internal/lifecycle/ops/recovery.go:909-1085
+  action: decided
+  proposal: |-
+    ASSUMED: A failed import puts back every file its steps replaced before the identity move: write-installation the installation file, its state, the channel marks and indexes and the push record; restore-secret-state the secret state and the recipients' roles beside it; install-units the boot directory's files. Each step reads them, bytes and mode, into the operation's state before it writes, never to disk, and its undo writes them back and removes a file that was not there. The machine identity and the signing keys are kept, never written over, and not undone, as decision 17 and init have it. Past the move nothing before it is undone (decision 22).
+  options:
+  - |-
+    set the files aside on disk, 0600, restored by rename: survives a crash, but leaves copies of the secret state to clean up and to confuse a rerun; engine state is never persisted, so memory loses nothing a compensation could use
+  - |-
+    one keep step before write-installation that restores everything last: leaves the steps' own undo removing live files, then writes them back after
+  lean: "each step keeps what it replaces in the operation's state"
