@@ -260,3 +260,20 @@ func TestTheBarFitsALongPhaseBesideShortOnes(t *testing.T) {
 		}
 	}
 }
+
+// An update's review names the release it keeps to return to, and does not
+// promise a rollback a migration may refuse.
+func TestAnUpdatesReviewDoesNotPromiseTheRollback(t *testing.T) {
+	update := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}, Line: "morzer --product=demo update --to=1.3.0"}
+	f := &fakeAct{actions: []ConsoleAction{update}, review: ConsoleReview{Passed: true}}
+	m := actingConsole(t, f)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	v, err := domain.ParseVersion("1.2.0")
+	require.NoError(t, err)
+	answer(m, panelStatus, ops.Status{Product: "demo", CurrentRelease: &domain.ReleaseRecord{Version: v}}, nil)
+	press(m, "a")
+	press(m, "enter")
+	view := shown(m)
+	assert.Contains(t, view, "it keeps 1.2.0 to roll back to, if the migrations can be undone")
+	assert.NotContains(t, view, "it can roll back to")
+}

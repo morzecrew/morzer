@@ -252,7 +252,10 @@ func (m *consoleModel) reviewSafety(r ConsoleReview) []string {
 	}
 	st, ok := m.status()
 	if ok && st.CurrentRelease != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
-		safe = append(safe, p.OK(sym.OK)+" "+p.Text("it can roll back to "+st.CurrentRelease.Version.String()))
+		// Kept to return to, not a promise: rollback refuses past a
+		// migration the new release says cannot be undone.
+		safe = append(safe, p.OK(sym.OK)+" "+p.Text("it keeps "+st.CurrentRelease.Version.String()+
+			" to roll back to, if the migrations can be undone"))
 	}
 	if ok {
 		if l := st.LockHeldBy; l != nil {
