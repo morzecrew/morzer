@@ -265,6 +265,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and names each key, since the launchd runtime takes none. They used to be
   accepted and ignored.
 
+- `task run --verbose` shows the last 10 lines of a failed task's stderr on
+  Quadlet and launchd, which print nothing as it arrives. It used to show
+  none of it.
+
+- A task that runs out of time shows the last 10 lines of its stderr, and
+  `--output` and `--json` give what it printed until then. All of it used to
+  be lost.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

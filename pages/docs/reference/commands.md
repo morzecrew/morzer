@@ -883,13 +883,17 @@ kept line by line and printed ending in a newline. As with `exec`, the first
 it says so; with `--json`, `truncated` is true and both streams are in the
 envelope whatever the flags. From Compose 2.36 on, Compose's own progress for
 the services the task starts first is not part of it. The live view tails it
-while it runs, and `--verbose` prints it as it arrives. Without either flag, a
-task that fails shows the last 10 lines of its stderr, and one that succeeds
-shows nothing of its own. The invocation exits with the
+while it runs, and `--verbose` prints it as it arrives. Quadlet and launchd
+read it back only once the task ends, so under them `--verbose` prints none of
+it. Without `--output`, a task that fails shows the last 10 lines of its
+stderr unless `--verbose` printed them, and one that succeeds shows nothing of
+its own. A task that runs out of time fails the same way, with what it printed
+until then. The invocation exits with the
 task's own exit code. A non-zero exit fails the operation: it is `failed`, with
 nothing rolled back and nothing flagged, since the task's effects are the
 vendor's. Its error names the exit code and quotes none of the output, which the
-journal does not keep.
+journal does not keep. A task that runs out of time has no exit code, and the
+invocation exits with the manager's own for the timeout.
 
 A task killed mid-run, by the kernel's out-of-memory killer or by systemd once a
 stop has timed out, leaves its record `running`, and that record holds back

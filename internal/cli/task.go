@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/spf13/cobra"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
@@ -94,12 +96,21 @@ func newTaskRunCommand(app *App) *cobra.Command {
 			}
 			opts := ops.TaskOptions{Options: app.operationOptions(), Name: args[0], Args: args[1:], Inputs: given}
 			var run ops.TaskRun
+			// Whether --verbose had any output to print. From the
+			// runner's goroutines, as the lines arrive.
+			var streamed atomic.Bool
+			unsubscribe := app.bus.SubscribeFunc(func(e events.Event) {
+				if e.Kind == events.KindStepOutput {
+					streamed.Store(true)
+				}
+			})
 			err = app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				res, err := ops.RunTask(ctx, app.Deps, opts)
 				run, _ = res.Data.(ops.TaskRun)
 				return res, err
 			})
-			return app.finishTask(run, err, output)
+			unsubscribe()
+			return app.finishTask(run, err, output, streamed.Load())
 		},
 	}
 	cmd.Flags().BoolVar(&output, "output", false,
@@ -139,10 +150,12 @@ const taskFailureTailLines = 10
 //
 // After the operation and never during it: the live view owns the terminal
 // while one runs, and plain mode's stderr is the step narration. Unasked, only
-// a failure's last stderr lines, and not under --verbose, which printed them as
-// they arrived (RFC 0035 decision 21). With --json the output is already in
-// the envelope.
-func (a *App) finishTask(run ops.TaskRun, err error, output bool) error {
+// a failure's last stderr lines, a run that timed out included, and not when
+// --verbose printed them as they arrived (RFC 0035 decision 21). streamed says
+// the runtime sent any output to be printed: Quadlet and launchd read it back
+// after the run, so --verbose has nothing of theirs to print. With --json the
+// output is already in the envelope.
+func (a *App) finishTask(run ops.TaskRun, err error, output, streamed bool) error {
 	failed := err != nil && run.ExitCode != 0
 	switch {
 	case a.json != nil:
@@ -152,7 +165,7 @@ func (a *App) finishTask(run ops.TaskRun, err error, output bool) error {
 		if run.Truncated {
 			a.warnOutputCut("the task's", "")
 		}
-	case failed && !a.Flags.verbose:
+	case err != nil && (!a.Flags.verbose || !streamed):
 		fmt.Fprint(a.Stream.Err, endLine(lastLinesOf(run.Stderr, taskFailureTailLines)))
 		if run.Truncated {
 			a.warnOutputCut("the task's", "")

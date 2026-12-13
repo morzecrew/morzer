@@ -189,6 +189,36 @@ func TestAFailedTaskFailsTheOperationAndKeepsItsOutputOutOfTheJournal(t *testing
 		result.Data, "a failed task's output and exit code were lost")
 }
 
+// timesOut is a runtime whose one-shot runs out of time after it printed: the
+// runtime returns what it captured with the error, as the adapters do.
+type timesOut struct {
+	*fakes.Runtime
+	printed ports.ExitResult
+}
+
+func (r timesOut) RunOneShot(context.Context, ports.RuntimeConfig, string, ports.RunOptions) (ports.ExitResult, error) {
+	return r.printed, domain.RuntimeError(context.DeadlineExceeded, "docker compose run timed out after 2m0s")
+}
+
+// A task that runs out of time keeps what it printed until then, for the
+// failure's tail, --output and --json, as one that exits does (RFC 0035
+// decision 21). It has no exit code of its own: the runtime's, a signal's, is
+// not the task's.
+func TestATaskThatTimesOutKeepsWhatItPrinted(t *testing.T) {
+	h := taskHarness(t, "", reindexTask)
+	h.Deps.Runtime = timesOut{Runtime: h.Runtime, printed: ports.ExitResult{
+		ExitCode: -1, Stdout: "indexed 12 of 40", Stderr: "waiting for the index lock", Truncated: true,
+	}}
+
+	result, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timed out")
+	assert.Equal(t, ops.TaskRun{
+		Task: "reindex", Service: "app",
+		Stdout: "indexed 12 of 40", Stderr: "waiting for the index lock", Truncated: true,
+	}, result.Data, "what the task printed before it ran out of time was lost")
+}
+
 // "Nothing to do" is the migration ABI's, and nothing reads it from a task.
 func TestExitTwoFailsATask(t *testing.T) {
 	h := taskHarness(t, "", reindexTask)
