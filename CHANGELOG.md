@@ -256,6 +256,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Docker Compose writes NUL bytes before it. The record used to have no `ts`,
   and its text started with the NULs and the time (#743).
 
+- `installation describe` no longer writes the password of a notify target
+  whose `url` carries one. The document keeps the URL and its username.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/json"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -186,6 +187,39 @@ func TestTheDocumentCannotCarryASecretValue(t *testing.T) {
 	}
 	if len(doc.Secrets) != 1 || doc.Secrets[0] != "db_password" {
 		t.Errorf("secrets are not names: %v", doc.Secrets)
+	}
+}
+
+// TestTheDocumentCarriesNoURLPassword.
+//
+// The type graph has no place for a secret value, but a notify target's URL is
+// a string, and a target written by hand before `notify target add` refused
+// one may carry a password in it. Copied as written, that password lands in a
+// file made to be committed.
+func TestTheDocumentCarriesNoURLPassword(t *testing.T) {
+	withPassword := (&url.URL{
+		Scheme: "https",
+		User:   url.UserPassword("hook", "hunter2"),
+		Host:   "hooks.example",
+		Path:   "/notify",
+	}).String()
+	inst := domain.Installation{
+		ID: "inst-7",
+		Notify: domain.NotifyConfig{Targets: []domain.NotifyTargetConfig{
+			{URL: withPassword},
+		}},
+	}
+
+	doc := inst.Describe(domain.DescribedRelease{}, nil)
+
+	if got := doc.Notify.Targets[0].URL; strings.Contains(got, "hunter2") {
+		t.Errorf("the document carries a notify URL's password: %s", got)
+	}
+	if got := doc.Notify.Targets[0].URL; got != "https://hook@hooks.example/notify" {
+		t.Errorf("the notify URL lost more than its password: %s", got)
+	}
+	if inst.Notify.Targets[0].URL != withPassword {
+		t.Error("describing the installation changed its notify URL")
 	}
 }
 
