@@ -4456,6 +4456,10 @@ more than one suite. sops writes such a file without complaint, and it then
 opens through its X25519 keys alone, so the hybrid keys beside them protect
 nothing. The remedy is to keep keys of one suite, with
 <a href="../secret-commands/#secret-recipients-remove"><code>secret recipients remove</code></a>.</p>
+<p>Configured <code>hybrid</code>, <code>crypto.secrets</code> requires its evidence. It fails while
+any recipient is not <code>age-mlkem768x25519</code>, or while <code>secrets.sops-hybrid</code>
+failed. It warns while the recipients cannot be read, or while nothing probed
+sops in the run. It is ok only for hybrid recipients and a probe that passed.</p>
 <h3 id="on-a-mac">On a Mac<a class="headerlink" href="#on-a-mac" title="Permanent link">&para;</a></h3>
 <p>A Mac adds these checks, for what is weaker there (see
 <a href="../../explanation/platforms/">Platforms</a>):</p>
