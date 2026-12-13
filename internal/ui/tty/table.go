@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -329,6 +330,10 @@ func (m *consoleModel) listHead(p paneKind) []string {
 	return head
 }
 
+// unreadShown is how many installations a machine read missed are named
+// with their errors above a list before the rest share one line.
+const unreadShown = 3
+
 // failures is what a machine read could not read, by installation.
 func (p perInstallation[T]) failures() map[string]error { return p.errs }
 
@@ -350,8 +355,19 @@ func (m *consoleModel) unread(p paneKind) []string {
 		return nil
 	}
 	errs := read.failures()
+	products := slices.Sorted(maps.Keys(errs))
 	var lines []string
-	for _, product := range slices.Sorted(maps.Keys(errs)) {
+	for i, product := range products {
+		if i == unreadShown && len(products) > unreadShown+1 {
+			// Bounded, so the table keeps its room; each name is still
+			// said, and the installations list says each one's state.
+			rest := make([]string, 0, len(products)-i)
+			for _, p := range products[i:] {
+				rest = append(rest, clean(p))
+			}
+			lines = append(lines, m.palette.Warn(fmt.Sprintf("%s could not read %d more: %s", m.palette.Symbols.Warn, len(rest), strings.Join(rest, ", "))))
+			break
+		}
 		lines = append(lines, m.palette.Warn(m.palette.Symbols.Warn+" could not read "+clean(product)+": "+clean(oneLine(errs[product].Error()))))
 	}
 	return lines

@@ -75,6 +75,9 @@ type crumb struct {
 	service string
 	logs    bool
 	item    string
+	// opsFilter is the Operations filter a drill-in from the journal set
+	// aside, given back on Esc.
+	opsFilter *string
 }
 
 type inputKind int
@@ -481,7 +484,9 @@ func keepOnScreen(offset, i, rows int) int {
 
 func (m *consoleModel) scrollPreview(step int) {
 	last := max(0, len(m.previewLines(m.previewWidth()))-m.paneRows(panePreview))
-	m.nav.preview = max(0, min(last, m.nav.preview+step))
+	// From where it is drawn: a search hit near the end is past the last
+	// offset, which the drawing clamps to.
+	m.nav.preview = max(0, min(last, min(last, m.nav.preview)+step))
 }
 
 // enter drills one level (decision 6): an installation opens its services, a
@@ -500,10 +505,8 @@ func (m *consoleModel) enter() tea.Cmd {
 		if focus == paneOps {
 			// The operation, in the Operations view, as Enter shows it on
 			// a wide terminal; Esc comes back to the journal pane.
-			m.setView(viewOperations)
+			m.drillToOperation(row.key)
 			n.opened = true
-			l := n.list(int(viewOperations))
-			l.key, l.follow = row.key, true
 			return m.readVisible(false)
 		}
 		return nil
@@ -518,10 +521,8 @@ func (m *consoleModel) enter() tea.Cmd {
 			return nil
 		}
 		m.push(row.label)
-		m.setView(viewOperations)
+		m.drillToOperation(row.key)
 		n.opened = false
-		l := n.list(int(viewOperations))
-		l.key, l.follow = row.key, true
 		return m.readVisible(false)
 	case n.view == viewInstallations:
 		row, ok := m.currentRow(int(viewInstallations))
@@ -551,6 +552,20 @@ func (m *consoleModel) openServiceLog() tea.Cmd {
 	return m.showLogs(row.label, row.label)
 }
 
+// drillToOperation opens the Operations view on the operation key. A filter
+// there that would hide it is set aside until Esc, so the operation shown is
+// the one chosen.
+func (m *consoleModel) drillToOperation(key string) {
+	n := &m.nav
+	if f, ok := n.filter[int(viewOperations)]; ok && len(n.crumbs) > 0 {
+		n.crumbs[len(n.crumbs)-1].opsFilter = &f
+		delete(n.filter, int(viewOperations))
+	}
+	m.setView(viewOperations)
+	l := n.list(int(viewOperations))
+	l.key, l.follow = key, true
+}
+
 // push remembers where the operator is before drilling into item.
 func (m *consoleModel) push(item string) {
 	n := &m.nav
@@ -567,6 +582,9 @@ func (m *consoleModel) back() {
 		n.crumbs = n.crumbs[:len(n.crumbs)-1]
 		n.view, n.focus, n.opened, n.service, n.logs = c.view, c.focus, c.opened, c.service, c.logs
 		n.preview = 0
+		if c.opsFilter != nil {
+			n.filter[int(viewOperations)] = *c.opsFilter
+		}
 	case n.opened:
 		n.opened = false
 	case n.focus != paneTable:
@@ -649,7 +667,9 @@ func (m *consoleModel) request(kind panelKind) tea.Cmd {
 		if o.value == nil || errors.Is(o.err, errReadsOut) {
 			o.err = nil
 		}
-	case !o.pending:
+	case !o.pending && o.err == nil:
+		// A read that failed stays what the pane says: the refusal is
+		// not news about the report.
 		o.err = errReadsOut
 	}
 	return cmd

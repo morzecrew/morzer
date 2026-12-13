@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -420,3 +421,152 @@ func rowText(m *consoleModel, product string) string {
 	}
 	return ""
 }
+
+// A raw ST is the terminator only as a whole character: a byte inside
+// another is part of the payload.
+func TestCleanEndsAStringOnlyAtAWholeST(t *testing.T) {
+	assert.Equal(t, "ab", clean("a\x9d0;Ühidden\x07b"))
+	assert.Equal(t, "ab", clean("a\x9d0;x\u009cb"))
+	assert.Equal(t, "ab", clean("a\x9d0;x\x9cb"))
+}
+
+// A log asked for while another service's is out is read when that one
+// lands.
+func TestALogAskedForWhileAnotherIsOutIsRead(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "api", Container: "demo-api-1", State: "running"}, {Name: "web", Container: "demo-web-1", State: "running"}}}, nil)
+	m.key("2")
+	m.key("l")
+	require.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
+	m.key("esc")
+	m.key("down")
+	m.key("l")
+	require.Equal(t, "web", m.nav.service)
+	k := panelKey{"demo", panelLogs}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "api", text: "api-1 | up"}, at: consoleClock})
+	assert.True(t, m.peek(k).pending, "web's log is read once api's lands")
+}
+
+// A machine read that kept an installation's last good value says in its
+// footer that not all of it is current.
+func TestAFooterSaysAMachineReadIsNotAllCurrent(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.key("5")
+	hist := map[string]ops.History{
+		"alpha": {Operations: []domain.OperationRecord{{ID: "op_a", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}},
+		"beta":  {Operations: []domain.OperationRecord{{ID: "op_b", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}},
+	}
+	machine(m, panelAllHistory, hist, nil)
+	machine(m, panelAllHistory, map[string]ops.History{"alpha": hist["alpha"]}, map[string]error{"beta": errors.New("journal unreadable")})
+	assert.Contains(t, shown(m), "1 not current")
+}
+
+// A journal drill-in opens the operation chosen, whatever the Operations
+// filter, and Esc gives the filter back.
+func TestAJournalDrillInOpensItsOperationWhateverTheFilter(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_update", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)},
+		{ID: "op_backup", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Minute)}}}}, nil)
+	m.nav.filter[int(viewOperations)] = "update"
+	m.key("tab")
+	require.Equal(t, paneOps, m.focused())
+	for range 3 {
+		if row, _ := m.currentRow(opsList); strings.Contains(row.key, "op_backup") {
+			break
+		}
+		m.key("down")
+	}
+	row, _ := m.currentRow(opsList)
+	require.Contains(t, row.key, "op_backup")
+	m.key("enter")
+	assert.Contains(t, previewText(m), "op_backup")
+	m.key("esc")
+	assert.Equal(t, "update", m.nav.filter[int(viewOperations)])
+}
+
+// r with every slot out keeps a failed read's not current mark.
+func TestARefusedRetryKeepsTheNotCurrentMark(t *testing.T) {
+	m := newTestConsole(t, 140, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.nav.tab = tabDoctor
+	m.key("r")
+	answer(m, panelDoctor, ops.DoctorReport{NotRun: []string{"manager.version"}}, nil)
+	m.key("r")
+	answer(m, panelDoctor, nil, errors.New("doctor timed out"))
+	for i := range consoleMaxRead {
+		m.slots[1000+i] = true
+	}
+	m.key("r")
+	for i := range consoleMaxRead {
+		delete(m.slots, 1000+i)
+	}
+	m.key("r")
+	require.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+	assert.Contains(t, shown(m), "not current", "the refusal took the failed read's place")
+}
+
+// K moves the preview from where it is drawn, after a search hit near its end.
+func TestKMovesThePreviewFromWhereItIsDrawn(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
+	m.key("2")
+	m.showLogs("", "logs")
+	var b strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&b, "app-1 | line %d\n", i)
+	}
+	answer(m, panelLogs, logTail{text: b.String() + "app-1 | needle"}, nil)
+	m.nav.search = "needle"
+	m.jumpMatch(0)
+	last := len(m.previewLines(m.previewWidth())) - m.paneRows(panePreview)
+	require.Greater(t, m.nav.preview, last, "the hit is past the last offset")
+	m.key("K")
+	assert.Equal(t, last-1, m.nav.preview)
+}
+
+// Many installations a machine read missed leave the table its room.
+func TestManyUnreadInstallationsLeaveTheTableItsRoom(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, manyEntries(25), nil)
+	m.key("3")
+	errs := map[string]error{}
+	for _, e := range manyEntries(24) {
+		errs[e.Product] = errors.New("journal unreadable")
+	}
+	m.Update(panelMsg{key: panelKey{"", panelAllReleases}, value: perInstallation[[]ops.ReleaseEntry]{
+		values: map[string][]ops.ReleaseEntry{"p25": {{Current: true}}}, errs: errs}, at: consoleClock})
+	assert.LessOrEqual(t, len(m.unread(paneTable)), unreadShownBound)
+	assert.Contains(t, shown(m), "p25", "the row read is drawn")
+	assert.Contains(t, shown(m), "could not read 21 more")
+}
+
+// An installation the inventory could not read is named above a machine
+// list, never left out of it in silence.
+func TestAnInstallationTheInventoryCouldNotReadIsNamed(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	es := entries("alpha", "beta")
+	es[1].Problem = "state.json is not valid JSON"
+	listed(m, es, nil)
+	m.key("3")
+	m.observation(panelKey{"", panelAllReleases}).pending = false
+	clear(m.slots) // the reads the view started, which never land here
+	cmd := m.readMachine(panelAllReleases)
+	require.NotNil(t, cmd)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	msg, ok := batch[0]().(panelMsg)
+	require.True(t, ok)
+	m.Update(msg)
+	assert.Contains(t, shown(m), "could not read beta: state.json is not valid JSON")
+	assert.NotContains(t, shown(m), "no release on any installation")
+}
+
+// unreadShownBound is the most lines the unread installations take: those
+// named with their errors and the line naming the rest.
+const unreadShownBound = unreadShown + 1

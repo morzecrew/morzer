@@ -2,8 +2,10 @@ package tty
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -391,8 +393,14 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 		return nil
 	}
 	products := make([]string, 0, len(m.entries))
+	unreadable := map[string]error{}
 	for _, e := range m.entries {
-		if !e.Skipped && e.Problem == "" {
+		switch {
+		case e.Problem != "":
+			unreadable[e.Product] = errors.New(e.Problem)
+		case e.Skipped:
+			unreadable[e.Product] = errors.New("skipped: not read as an installation")
+		default:
 			products = append(products, e.Product)
 		}
 	}
@@ -404,11 +412,11 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 		var v any
 		switch kind {
 		case panelSummaries:
-			v = readEach(c, products, reads.Summary)
+			v = readEach(c, products, unreadable, reads.Summary)
 		case panelAllReleases:
-			v = readEach(c, products, reads.Releases)
+			v = readEach(c, products, unreadable, reads.Releases)
 		case panelAllHistory:
-			v = readEach(c, products, reads.History)
+			v = readEach(c, products, unreadable, reads.History)
 		}
 		// Out of time, the installations read are kept, and readEach
 		// gives each it did not reach the deadline as its error.
@@ -416,8 +424,10 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 	})
 }
 
-func readEach[T any](ctx context.Context, products []string, read func(context.Context, string) (T, error)) perInstallation[T] {
-	out := perInstallation[T]{values: map[string]T{}, errs: map[string]error{}}
+// readEach reads each product, and names the installations the inventory
+// could not read with why.
+func readEach[T any](ctx context.Context, products []string, unreadable map[string]error, read func(context.Context, string) (T, error)) perInstallation[T] {
+	out := perInstallation[T]{values: map[string]T{}, errs: maps.Clone(unreadable)}
 	for _, p := range products {
 		if read == nil {
 			break
@@ -577,6 +587,11 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
+		if tail, ok := msg.value.(logTail); ok && m.nav.logs && tail.service != m.nav.service && msg.key.product == m.selected {
+			// Another service's log was asked for while this one was
+			// out, and is read now that its slot is free.
+			return m, m.request(panelLogs)
+		}
 		return m, nil
 	}
 	return m, nil

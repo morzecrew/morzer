@@ -66,18 +66,20 @@ func c1Len(s string, r rune) int {
 		}
 		return len(s)
 	case 0x90, 0x98, 0x9d, 0x9e, 0x9f:
-		for j := 0; j < len(s); j++ {
+		// Rune by rune, so a byte inside another character is never
+		// read as the terminator.
+		for j := 0; j < len(s); {
+			r, size := utf8.DecodeRuneInString(s[j:])
 			switch {
 			case s[j] == 0x07:
 				return j + 1
-			case s[j] == 0x9c && (j == 0 || s[j-1] != 0xc2):
-				// ST in its raw eight-bit spelling.
-				return j + 1
-			case strings.HasPrefix(s[j:], "\u009c"):
-				return j + len("\u009c")
+			case r == 0x9c, r == utf8.RuneError && size == 1 && s[j] == 0x9c:
+				// ST, in UTF-8 or in its raw eight-bit spelling.
+				return j + size
 			case s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\':
 				return j + 2
 			}
+			j += size
 		}
 		return len(s)
 	}

@@ -543,6 +543,10 @@ func (m *consoleModel) freshness(o *observation, keys string) string {
 		s = "as of " + o.ok.Format("15:04:05") + " " + g.dot + " not current"
 	default:
 		s = "read " + ago(m.now().Sub(o.ok))
+		if read, ok := o.value.(interface{ failures() map[string]error }); ok && len(read.failures()) > 0 {
+			// The rest are kept from before, or missing: named above.
+			s += fmt.Sprintf(" %s %d not current", g.dot, len(read.failures()))
+		}
 	}
 	if keys != "" {
 		s += " " + g.dot + " " + keys
