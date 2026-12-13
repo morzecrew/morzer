@@ -181,7 +181,14 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		add("restart "+name, "restart", "--", name)
 		out[len(out)-1].Service = name
 		if others := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == name }); len(others) > 0 {
-			out[len(out)-1].Does = "re-creates " + name + " only; " + strings.Join(others, ", ") + " keep serving"
+			// Not a promise: a network the restart must re-create takes
+			// every service on it along (compose networks.go, widen).
+			verb := " keep serving"
+			if len(others) == 1 {
+				verb = " keeps serving"
+			}
+			out[len(out)-1].Does = "re-creates " + name + "; " + strings.Join(others, ", ") + verb +
+				", unless one shares a network the restart must re-create"
 		} else {
 			out[len(out)-1].Does = "re-creates " + name
 		}
