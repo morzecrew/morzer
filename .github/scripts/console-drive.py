@@ -8,7 +8,8 @@ Used by acceptance.sh to delegate actions through the console (RFC 0073 T15).
 Each STEP is one of:
     wait=TEXT    wait until TEXT is drawn after the last key
     key=K        press K; \\r is Enter
-    pick=LABEL   press the number the action menu shows beside LABEL
+    pick=TEXT    type TEXT into the palette's filter, a key at a time; the
+                 Enter that follows takes the first row it keeps
 
 The console is started as the session leader of a fresh terminal, so the
 terminal is its controlling terminal. On a step that times out, everything the
@@ -110,8 +111,8 @@ for step in steps:
     elif kind == "key":
         press(arg)
     elif kind == "pick":
-        number = wait_for(r"(\d)  " + re.escape(arg) + r" ").group(1)
-        press(number)
+        for key in arg:
+            press(key)
     else:
         fail(f"unknown step {step!r}")
 

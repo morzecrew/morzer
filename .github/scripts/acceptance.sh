@@ -1633,7 +1633,9 @@ info "init, apply, backup, restore, update and rollback are all journaled"
 # The console runs what it delegates as the command typed (RFC 0073 T15)
 #
 # Each action the console delegates is typed first, then chosen in the console
-# at a terminal, reviewed, confirmed and run. The journal must record the
+# at a terminal, reviewed, confirmed and run. The palette is filtered by the
+# command's own words, once it has read what may be done ("$ morzer" is the
+# chosen command's line), so the first row it keeps is that command. The journal must record the
 # delegated four as it recorded the typed four: the same operations, versions,
 # flags, steps and outcomes. 1.3.1 is 1.3.0 under another version, so the update
 # to it and the rollback from it move no schema.
@@ -1662,7 +1664,8 @@ ended() {
 }
 delegate() {
 	python3 "${ROOT_DIR}/.github/scripts/console-drive.py" \
-		"wait=a act" key=a "pick=$1" "wait=y runs it, with the terminal" key=y \
+		"wait=ctrl+p actions" key=a "wait=$ morzer" "pick=--product=demo $1" 'key=\r' \
+		"wait=y runs it, with the terminal" key=y \
 		"wait=Press Enter to return to the console." 'key=\r' "wait=finished" key=q \
 		-- "${MORZER}" --root "${ROOT}" --product demo tui >/dev/null ||
 		fail "the console did not delegate: $1"
@@ -1676,10 +1679,10 @@ typed_from=$(journaled)
 typed=$(ended "${typed_from}")
 
 delegated_from=$(journaled)
-delegate "update to 1.3.1"
-delegate "rollback to 1.3.0"
+delegate "update --to=1.3.1"
+delegate "rollback --to=1.3.0"
 delegate "backup"
-delegate "restart app"
+delegate "restart -- app"
 delegated=$(ended "${delegated_from}")
 
 [ "$(printf '%s\n' "${typed}" | jq -r .type | tr '\n' ' ')" = "update rollback backup restart " ] ||
