@@ -555,6 +555,15 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			rows := m.allRows(int(viewInstallations))
 			cmds = append(cmds, m.selectProduct(rows[0].product))
 		}
+		if l := m.nav.list(int(viewInstallations)); l.key == "" {
+			// A list not yet moved starts on the installation previewed,
+			// opened with --product or --config as it may be on any row.
+			for _, r := range m.allRows(int(viewInstallations)) {
+				if r.product == m.selected {
+					l.key, l.follow = r.key, true
+				}
+			}
+		}
 		// What the rows show is read for the installations listed now.
 		cmds = append(cmds, m.readMachine(panelSummaries))
 		return m, tea.Batch(cmds...)

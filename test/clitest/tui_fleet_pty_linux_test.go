@@ -40,7 +40,8 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 
 	// Wide enough for every column of the table, the verdict's included.
 	console := openConsoleSized(t, nil, 220, r.Root, "--product", "sandbox", "--expect="+roster)
-	console.waitFor(t, "Fleet")
+	// The list drawn first: a key before it has no row to move.
+	console.waitFor(t, "Fleet", "2 of 2")
 	console.press(t, "k")
 	console.waitForNew(t, id)
 	console.press(t, "6")

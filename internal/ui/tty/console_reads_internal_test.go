@@ -570,3 +570,16 @@ func TestAnInstallationTheInventoryCouldNotReadIsNamed(t *testing.T) {
 // unreadShownBound is the most lines the unread installations take: those
 // named with their errors and the line naming the rest.
 const unreadShownBound = unreadShown + 1
+
+// Opened on an installation that is not the first, the list's cursor starts
+// on it, so the row drawn as selected is the one previewed.
+func TestTheListStartsOnTheInstallationOpened(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	m.selected, m.chosen = "sandbox", true
+	listed(m, entries("demo", "sandbox"), nil)
+	row, ok := m.currentRow(int(viewInstallations))
+	require.True(t, ok)
+	assert.Equal(t, "sandbox", row.product, "the cursor is on the installation previewed")
+	m.key("k")
+	assert.Equal(t, "demo", m.selected, "k moves up from it")
+}
