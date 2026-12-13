@@ -148,6 +148,11 @@ type App struct {
 	// refusal was written to stop, arriving by the other road.
 	machineInventory error
 
+	// consoleStarted says the console's command got past its setup, so an
+	// error from here on is the console's own, not a reason for bare
+	// `morzer` to fall back to help.
+	consoleStarted bool
+
 	// cancelOperation cancels the context every command runs under. It is
 	// what the live view's Ctrl-C invokes: raw mode suppresses the SIGINT
 	// main's handler listens for, so the keystroke has to reach the same
@@ -255,12 +260,21 @@ func ExecuteWith(ctx context.Context, build BuildInfo, args []string, streams ui
 	// place that sees the group with its arguments parsed; it cannot return
 	// an error, so it leaves one here.
 	var groupErr error
+	// Bare `morzer` at a terminal opens the console (RFC 0083 §5.1), decided
+	// here, where the root's flags are parsed and its setup has not run: a
+	// run that falls back to help runs nothing new, so a bad persistent
+	// flag value still prints help and exits 0.
+	var bare bool
 	help := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		typed := cmd.Flags().Args()
 		asked, _ := cmd.Flags().GetBool("help")
 		if cmd.Runnable() || !cmd.HasSubCommands() || asked {
 			help(cmd, args)
+			return
+		}
+		if len(typed) == 0 && cmd == root && cmd.Flags().Parsed() && app.consoleApplies() {
+			bare = true
 			return
 		}
 		if len(typed) == 0 {
@@ -308,6 +322,17 @@ func ExecuteWith(ctx context.Context, build BuildInfo, args []string, streams ui
 	err := classifyCLIError(root.ExecuteContext(ctx))
 	if err == nil {
 		err = groupErr
+	}
+	if err == nil && bare {
+		// As `morzer tui`: its setup, its scope, its refusals. A setup that
+		// fails before the console starts falls back to today's help: bare
+		// `morzer` did not ask for the console (RFC 0083 T1).
+		root.SetArgs(append([]string{"tui"}, args...))
+		err = classifyCLIError(root.ExecuteContext(ctx))
+		if err != nil && !app.consoleStarted {
+			help(root, args)
+			err = nil
+		}
 	}
 
 	// A source that downloaded something holds a temporary copy of it. The

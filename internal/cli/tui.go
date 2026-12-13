@@ -41,6 +41,7 @@ func newTUICommand(app *App) *cobra.Command {
 			"  morzer tui --expect ./roster.yaml",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			app.consoleStarted = true
 			roster, err := readRosterFile(rosterFile)
 			if err != nil {
 				return err
