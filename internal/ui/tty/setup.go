@@ -149,12 +149,15 @@ type setupState struct {
 	release    SetupRelease
 	releaseFor string
 	runtimes   []ops.RuntimeFound
-	checks     []events.CheckResult
-	checksErr  error
-	checkedFor string
-	checking   bool
-	action     ConsoleAction
-	actionErr  error
+	// autoRuntime is the runtime the step chose, not the operator: chosen
+	// again as the reads land.
+	autoRuntime string
+	checks      []events.CheckResult
+	checksErr   error
+	checkedFor  string
+	checking    bool
+	action      ConsoleAction
+	actionErr   error
 
 	// handed is a command of setup's given the terminal; before, the
 	// installations listed then. waiting, it finished, and the console
@@ -395,7 +398,8 @@ func (m *consoleModel) setRuntimeOptions(s *setupState) {
 	if len(opts) == 0 {
 		return
 	}
-	if !slices.ContainsFunc(opts, func(o huh.Option[string]) bool { return o.Value == s.fields.runtime }) {
+	kept := slices.ContainsFunc(opts, func(o huh.Option[string]) bool { return o.Value == s.fields.runtime })
+	if !kept || s.fields.runtime == s.autoRuntime {
 		s.fields.runtime = opts[0].Value
 		for _, o := range opts {
 			if slices.ContainsFunc(s.runtimes, func(r ops.RuntimeFound) bool { return r.Name == o.Value && r.Found }) {
@@ -403,6 +407,7 @@ func (m *consoleModel) setRuntimeOptions(s *setupState) {
 				break
 			}
 		}
+		s.autoRuntime = s.fields.runtime
 	}
 	s.runtimeSel.Options(opts...)
 }
@@ -475,7 +480,17 @@ func (m *consoleModel) setupChanged() tea.Cmd {
 	}
 	moved := focus != s.focus || s.form.State == huh.StateCompleted
 	s.focus = focus
-	if !moved || (s.kind != SetupNew && s.kind != SetupJoin) {
+	if !moved {
+		return nil
+	}
+	return m.setupReads(answers)
+}
+
+// setupReads reads the release and runs the checks again for answers that
+// changed what they read.
+func (m *consoleModel) setupReads(answers SetupAnswers) tea.Cmd {
+	s := m.settingUp
+	if s.kind != SetupNew && s.kind != SetupJoin {
 		return nil
 	}
 	var cmds []tea.Cmd
@@ -515,6 +530,7 @@ func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 		if s.runtimeSel != nil {
 			m.setRuntimeOptions(s)
 			s.fit()
+			return m.setupAnswered()
 		}
 	case setupReleaseMsg:
 		if s == nil || msg.gen != s.gen || msg.release != s.releaseFor {
@@ -522,9 +538,16 @@ func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 		}
 		s.release = msg.read
 		if s.profiles != nil {
-			s.profiles.Options(m.profileOptions(s)...)
+			opts := m.profileOptions(s)
+			if !slices.ContainsFunc(opts, func(o huh.Option[string]) bool { return o.Value == s.fields.profile }) {
+				// Not this release's: none, before the options change, or
+				// the select keeps an index past their end.
+				s.fields.profile = ""
+			}
+			s.profiles.Options(opts...)
 			m.setRuntimeOptions(s)
 			s.fit()
+			return m.setupAnswered()
 		}
 	case setupChecksMsg:
 		if s == nil || msg.gen != s.gen || msg.key != s.checkedFor {
@@ -533,6 +556,15 @@ func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 		s.checks, s.checksErr, s.checking = msg.results, msg.err, false
 	}
 	return nil
+}
+
+// setupAnswered is a read that changed an answer the step chose: the command
+// built again, and what it reads read again.
+func (m *consoleModel) setupAnswered() tea.Cmd {
+	s := m.settingUp
+	answers := s.fields.answers(s.kind)
+	s.action, s.actionErr = m.setup.Action(answers)
+	return m.setupReads(answers)
 }
 
 // reviewSetup is the form done: its command's review, as the palette's

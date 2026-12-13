@@ -412,6 +412,59 @@ func TestSetupSaysItsChecksAreReadAgain(t *testing.T) {
 	assert.Contains(t, screen, "reading again")
 }
 
+// Read again when the status bar says r: on the setup screen too.
+func TestSetupReadsTheInstallationsAgainOnR(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	require.NotNil(t, m.settingUp)
+	before := m.inventory.slot
+	assert.NotNil(t, m.key("r"))
+	assert.NotEqual(t, before, m.inventory.slot, "a read of the installations started")
+}
+
+// A runtime the step chose before the machine was read is chosen again once
+// it is, a found one first, and the checks run for it; one the operator
+// chose is kept.
+func TestSetupChoosesItsRuntimeAgainAsTheReadsLand(t *testing.T) {
+	s := &fakeSetup{release: SetupRelease{Runtimes: []string{"quadlet", "docker"}}}
+	m := setupConsole(t, &fakeAct{}, s, nil)
+	send(m, enter)
+	typed(m, "./bundle")
+	send(m, enter)
+	st := m.settingUp
+	require.NotNil(t, st)
+	require.Equal(t, "quadlet", st.fields.runtime, "nothing is known found: the release's first")
+
+	send(m, setupRuntimesMsg{gen: st.gen, runtimes: []ops.RuntimeFound{
+		{Name: "quadlet", Problem: "podman is not installed"}, {Name: "docker", Found: true},
+	}})
+	assert.Equal(t, "docker", st.fields.runtime, "the one found here, once it is known")
+	assert.Equal(t, "./bundle\x00docker", st.checkedFor, "the checks run for the runtime chosen")
+	require.NotEmpty(t, s.checked)
+	assert.Equal(t, "docker", s.checked[len(s.checked)-1].Init.Runtime)
+
+	st.fields.runtime = "quadlet" // the operator's
+	send(m, setupRuntimesMsg{gen: st.gen, runtimes: []ops.RuntimeFound{
+		{Name: "quadlet", Problem: "podman is not installed"}, {Name: "docker", Found: true},
+	}})
+	assert.Equal(t, "quadlet", st.fields.runtime, "a choice of the operator's is kept")
+}
+
+// A profile the next release read does not have is none, and so selected.
+func TestSetupDropsAProfileTheReleaseNoLongerHas(t *testing.T) {
+	s := &fakeSetup{release: SetupRelease{Profiles: []string{"a", "b", "c"}, Runtimes: []string{"docker"}}}
+	m := setupConsole(t, &fakeAct{}, s, nil)
+	send(m, enter)
+	typed(m, "./bundle")
+	send(m, enter)
+	st := m.settingUp
+	require.NotNil(t, st.profiles)
+	st.fields.profile = "c"
+	st.profiles.Options(m.profileOptions(st)...) // the cursor on c, the last
+	send(m, setupReleaseMsg{gen: st.gen, release: st.releaseFor, read: SetupRelease{Profiles: []string{"x"}, Runtimes: []string{"docker"}}})
+	assert.Empty(t, st.fields.profile)
+	assert.Empty(t, st.profiles.GetValue())
+}
+
 // The secrets to set, read again and failing: kept, and said to be not
 // current; never read: said so.
 func TestThePreviewSaysTheSecretsToSetAreNotCurrent(t *testing.T) {
