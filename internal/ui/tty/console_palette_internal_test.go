@@ -6,12 +6,14 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
 )
 
 var (
@@ -234,5 +236,27 @@ func TestARunningOperationIsSaidOnEveryView(t *testing.T) {
 		lines := strings.Split(shown(m), "\n")
 		require.Len(t, lines, 30, viewNames[v])
 		assert.Contains(t, lines[len(lines)-2], "update demo · pull-images · 1:00", viewNames[v])
+	}
+}
+
+// A phase far longer than the others leaves each of them room, and the bar
+// its width: a last phase given what the first left drew a negative width.
+func TestTheBarFitsALongPhaseBesideShortOnes(t *testing.T) {
+	m := newTestConsole(t, 80, 24, nil)
+	steps := []ReviewStep{
+		{ID: "preflight", WillRun: true},
+		{ID: "recreate-services", WillRun: true},
+		{ID: "health-checks", WillRun: true},
+	}
+	took := []time.Duration{50 * time.Second, time.Second, time.Second}
+	for _, width := range []int{74, 40, 26} {
+		var lines []string
+		require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, width) }, "width %d", width)
+		require.Len(t, lines, 5)
+		bar := ansi.Strip(lines[2])
+		assert.Equal(t, max(3*8, width-2), ui.Width(bar), "width %d", width)
+		for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
+			assert.NotEmpty(t, run)
+		}
 	}
 }

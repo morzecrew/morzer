@@ -199,13 +199,17 @@ func (m *consoleModel) phaseBar(steps []ReviewStep, took []time.Duration, known 
 	}
 	barW := max(len(shown)*8, width-2)
 	widths := make([]int, len(shown))
+	// Each phase has room first, and the rest goes by time: what one long
+	// phase takes cannot leave the last a negative width.
+	const least = 4
+	rest := barW - least*len(shown)
 	used := 0
 	for i, ph := range shown {
 		switch {
 		case i == len(shown)-1:
 			widths[i] = barW - used
 		case allTimed:
-			widths[i] = max(4, int(int64(barW)*int64(total[ph])/int64(sum)))
+			widths[i] = least + int(int64(rest)*int64(total[ph])/int64(sum))
 		default:
 			// Without every time, the phases are drawn alike: a width
 			// would be a guess.
