@@ -63,21 +63,26 @@ func TestRunOneShotRefusesWhatLaunchdCannotStart(t *testing.T) {
 }
 
 // A run that outlasts its timeout is booted out; a cancelled one says so.
+// Either keeps what it printed until then, for the caller to show as a
+// failure's (RFC 0035 decision 21).
 func TestRunOneShotIsBoundedAndCancellable(t *testing.T) {
 	h := newHost(t)
-	h.f.task = fakeTask{hangs: true}
-	_, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{Timeout: 20 * time.Millisecond})
+	h.f.task = fakeTask{hangs: true, stdout: "indexed 12 of 40\n", stderr: "waiting for the index lock\n"}
+	res, err := h.r.RunOneShot(ctx, h.cfg, "app", ports.RunOptions{Timeout: 20 * time.Millisecond})
 	require.ErrorContains(t, err, "the one-shot app did not finish within 20ms")
 	assert.Contains(t, h.f.took(), "bootout system/dev.morzer.demo.app.run")
+	assert.Equal(t, "indexed 12 of 40", res.Stdout)
+	assert.Equal(t, "waiting for the index lock", res.Stderr)
 
 	// Cancelled once a poll has seen the run going, not on a timer, which a
 	// slow runner can let fire before the run is kickstarted.
 	cancelled, cancel := context.WithCancel(ctx)
 	defer cancel()
 	h.f.task.awaited = cancel
-	_, err = h.r.RunOneShot(cancelled, h.cfg, "app", ports.RunOptions{})
+	res, err = h.r.RunOneShot(cancelled, h.cfg, "app", ports.RunOptions{})
 	require.ErrorIs(t, err, domain.ErrInterrupted)
 	assert.Contains(t, h.f.took(), "bootout system/dev.morzer.demo.app.run", "a cancelled run is unloaded")
+	assert.Equal(t, "waiting for the index lock", res.Stderr)
 }
 
 // What the port refuses: a service the release does not define, and input

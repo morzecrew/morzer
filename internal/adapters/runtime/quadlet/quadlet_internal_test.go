@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -562,6 +563,46 @@ func TestRunOneShotHandsItsCopyTheEnvFile(t *testing.T) {
 	require.NoError(t, err)
 	container, _, _ := strings.Cut(runner.dropIn, "[Service]")
 	assert.Contains(t, container, "\nEnvironmentFile=/run/demo/env/web.env\n", "the copy ran without the env file")
+}
+
+// cancelledRun is a runner whose one-shot prints, and is then cancelled while
+// `systemctl start` waits on it, as a task's deadline cancels it.
+type cancelledRun struct {
+	dir    string
+	cancel context.CancelFunc
+}
+
+func (c *cancelledRun) Run(ctx context.Context, cmd exec.Command) (exec.Result, error) {
+	if !slices.Contains(cmd.Argv, "start") {
+		return exec.Result{}, nil
+	}
+	units, _ := filepath.Glob(filepath.Join(c.dir, "containers", "systemd", "morzer", "*", "*-run-*.container"))
+	if len(units) == 1 {
+		log := strings.TrimSuffix(units[0], ".container") + ".log"
+		_ = os.WriteFile(log, []byte("2026-12-13T10:00:00.000000000Z stdout F indexed 12 of 40\n"+
+			"2026-12-13T10:00:01.000000000Z stderr F waiting for the index lock\n"), 0o600)
+	}
+	c.cancel()
+	return exec.Result{}, ctx.Err()
+}
+func (c *cancelledRun) Look(name string) (string, error) { return name, nil }
+
+// A one-shot cancelled part way, by its deadline say, keeps what it printed
+// until then: the caller shows it as a failure's (RFC 0035 decision 21).
+func TestACancelledOneShotKeepsWhatItPrinted(t *testing.T) {
+	runtimeDir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := &Runtime{
+		runner: &cancelledRun{dir: runtimeDir, cancel: cancel}, podman: "podman", systemctl: "systemctl",
+		generator: "generator", runtimeDir: runtimeDir, runID: func() string { return "1" },
+	}
+	cfg := bundleOf(t, "demo", map[string]string{"demo-web.container": web})
+
+	res, err := r.RunOneShot(ctx, cfg, "web", ports.RunOptions{Argv: []string{"true"}})
+	require.ErrorIs(t, err, domain.ErrInterrupted)
+	assert.Contains(t, res.Stdout, "indexed 12 of 40")
+	assert.Contains(t, res.Stderr, "waiting for the index lock")
 }
 
 // Environment= is split as Quadlet splits it, pinned by its generator's
