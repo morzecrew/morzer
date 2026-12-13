@@ -129,8 +129,8 @@ func (m *consoleModel) helpGroups() []helpGroup {
 	km := m.keys()
 	return []helpGroup{
 		{"Move", []binding{km.move, km.page, km.half, km.ends, km.focus, km.open, km.back, km.scroll, km.tabs}},
-		{"Find", []binding{km.filter, km.next, km.sort, km.views, km.help, km.quit}},
-		{"Act on the selection", []binding{km.refresh, km.logs, km.doctor, km.act}},
+		{"Find", []binding{km.filter, km.next, km.jump, km.sort, km.palette, km.views, km.help, km.quit}},
+		{"Act on the selection", []binding{km.refresh, km.restart, km.logs, km.doctor, km.act}},
 	}
 }
 
@@ -197,7 +197,6 @@ func (m *consoleModel) helpBox() rect {
 
 // overlay draws the help over the console, dimmed beneath it.
 func (m *consoleModel) overlay(screen []string, r rect) []string {
-	p := m.palette
 	lines := m.helpLines()
 	// The search line stays; the rest scrolls, never past its end.
 	rows := max(1, r.h-3)
@@ -206,7 +205,12 @@ func (m *consoleModel) overlay(screen []string, r rect) []string {
 	if len(lines)-1 > rows {
 		footer = "j/k scroll " + m.g().dot + " " + footer
 	}
-	box := m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), footer)
+	return m.overlayBox(screen, r, m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), footer))
+}
+
+// overlayBox draws box over the console at r, the console dimmed beneath it.
+func (m *consoleModel) overlayBox(screen []string, r rect, box []string) []string {
+	p := m.palette
 	out := make([]string, len(screen))
 	for i, line := range screen {
 		plain := ansi.Strip(line)

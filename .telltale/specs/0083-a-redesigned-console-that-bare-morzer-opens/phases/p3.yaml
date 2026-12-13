@@ -1,0 +1,267 @@
+# telltale: the log of phase 3 of spec 0083: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 83
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-13T18:52:56Z"
+  plan: |-
+    P3: the palette, the : bar, the review overlay and the strip (§5.5); exit gate T5, T6, T9a.
+
+    Files:
+    - internal/ui/tty/palette.go (new): ctrl+p overlay. Rows: the views (navigation), the reads run on request (doctor, logs, fleet), the allowlisted actions from Offer, and copy-only commands. Each row: label, exact argv starting with the console's scope, cost where readable, bound key. Filter as typed; the row under the cursor spelled out below (what it runs, what it does). tab copies by OSC 52 (tea.SetClipboard). Rows 8, 18; LOCKED 2.
+    - internal/ui/tty/jump.go (new): the : bar, aliases inst svc rel bak ops fleet doc cfg, tab completion. Row 8.
+    - internal/ui/tty/console_act.go: the a menu gives way to the palette (a stays, opening it on the actions); the review is redrawn as §5.5's overlay over the dimmed console: the plan numbered with each step's duration from the journal's last run of the same step id, the phase bar where the steps can be placed, what it costs, what keeps you safe (pre-update backup step, the release it can roll back to, the lock), warnings the console reads (a failed or restarting service), the command line, Run / Copy / Cancel. Run unreachable until the review returned and passed; a void as today (T6). Rows 2, 8; RFC 0073 13, 14, 41-45.
+    - internal/ui/tty/strip.go (new): the running-operation strip above the status bar on every view: type, installation, current step, elapsed, from the machine journal read and the lock; a step, never a percentage (no step records progress). Row 9.
+    - internal/ui/tty/focus.go, help.go, shell.go: ctrl+p, :, R bound; R only where one service is selected, shown with its downtime from the journal's last restart of it (`R restart worker · ~8 s down`). Row 18.
+    - internal/cli/tui_act.go: Review reads the dry run with --json for its plan steps beside the text; Offer also returns the copy-only commands, marked not runnable, and offered/HandOver refuse them; sudo per row 12 on the hand-over line and argv. Rows 2, 8, 12.
+    - internal/ui/tty/*_test.go, test/clitest tui pty tests: T5, T6; T9a backup hand-over under a pty returns to the console (Docker lane as today).
+    - pages/docs/operating/the-console.md, pages/docs/reference/commands.md, CHANGELOG.md.
+
+    Decisions the spec does not settle:
+    1. Row 18 has restoring and restarting every service run from the palette through the review; row 11 says the allowlist gains only init and installation import. Lean: restore and restart-all are in the palette as copy-only (rows 8 and 11 hold); row 18's clause departs. Load-bearing.
+    2. Root's dry run: the review runs --dry-run with nothing on stdin, so sudo cannot prompt there. Lean: the dry run runs as the console's user; only the hand-over carries sudo, and a dry run refused for want of root is a review that did not pass, shown as it is. Load-bearing.
+    3. The phase bar needs each step's effect on serving; the plan event carries an id, not that. Lean: the console places the steps it can name by id (start-services and migrate are down; health-checks and smoke-test are checks; earlier steps serve), and draws no bar when a plan has a step it cannot place. No change to the plan event's JSON.
+    4. Copy-only commands offered: restore of the newest backup, restart of every service, stop, start. Lean: those four; anything else stays the CLI's.
+    5. Costs shown: a restart's downtime from the journal's last run of that restart; a restore's data age from the newest backup's age. Nothing else guessed.
+- n: 2
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T19:04:41Z"
+  attempt: 1
+  claim: |-
+    restoring and restarting every service cannot run from the palette through the review: row 11 keeps restore and every command off the allowlist, offered as a command to copy
+  evidence: |-
+    .telltale/specs/0083-a-redesigned-console-that-bare-morzer-opens/decisions.yaml:136
+  action: departed
+  proposal: |-
+    ASSUMED: Restarting every service and restoring have no key; they are in the ctrl+p palette as commands to copy, as row 11 offers every command off the allowlist. R restarts the one selected service, through the review.
+  options:
+  - |-
+    allowlist restore and restart-all: runs a restore from the console, against row 11's only
+  - "copy-only: the operator pastes them, and rows 8 and 11 hold as written"
+  lean: copy-only
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:04:41Z"
+  attempt: 1
+  claim: |-
+    the review's dry run has no terminal to prompt on, so a sudo there cannot ask for a password
+  evidence: internal/cli/tui_act.go:213-234
+  action: decided
+  proposal: |-
+    ASSUMED: The review's --dry-run runs as the console's user, without sudo. Only the hand-over's argv and its line start with sudo (row 12), and a dry run refused for want of root is a review that did not pass, shown as it is.
+  options:
+  - |-
+    sudo -n on the dry run: passes only where sudo needs no password, and fails silently into a refusal otherwise
+  - |-
+    dry run as the console's user: the review may refuse where root is needed, and says why
+  lean: "dry run as the console's user"
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:04:41Z"
+  attempt: 1
+  claim: |-
+    the phase bar needs each step's effect on serving, and a plan step carries only its id, description, will-run, reason and diff
+  evidence: internal/events/event.go:178-192
+  action: decided
+  proposal: |-
+    ASSUMED: The review's phase bar places the steps it can name by id: start-services and migrate are down, health-checks and smoke-test are checks, steps before the first down step serve. A plan with a step it cannot place, or with no down step, draws no bar; the numbered plan stands alone. The plan event's JSON is unchanged.
+  options:
+  - |-
+    add an effect field to the plan event: exact, but a change to the dry run's public JSON
+  - |-
+    place by step id in the console: no schema change, and an unknown step draws no bar rather than a guess
+  lean: place by step id in the console
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:04:41Z"
+  attempt: 1
+  claim: |-
+    the spec has commands off the allowlist offered as commands to copy, and names no list of which the palette carries
+  evidence: |-
+    .telltale/specs/0083-a-redesigned-console-that-bare-morzer-opens/decisions.yaml:50
+  action: decided
+  proposal: |-
+    ASSUMED: The palette offers as commands to copy, never run: restore of the newest backup, restart of every service, stop and start. Every other command stays the CLI's, unlisted in the palette.
+  options:
+  - |-
+    every command row 11 names (secret set, update <bundle>, restore, start, stop, apply, config set): most need arguments the console cannot pick
+  - |-
+    the four that take none the console cannot read: restore newest, restart all, stop, start
+  lean: the four
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:04:41Z"
+  attempt: 1
+  claim: |-
+    §5.5 shows a cost per action and per step and names no source beyond the journal and the plan
+  evidence: internal/domain/operation.go:258-268
+  action: decided
+  proposal: |-
+    ASSUMED: A cost is shown only where the journal holds it: a restart's downtime is its last run's duration, a step's the last succeeded run of the same step id in the same operation type, and a restore's data age is the newest backup's age. Nothing else is estimated.
+  options:
+  - "estimate from image sizes and disk: guesses the spec forbids"
+  - "journal only: some rows carry no cost"
+  lean: journal only
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-13T19:10:28Z"
+  attempt: 1
+  claim: |-
+    the review needs each step's id to show its cost and phase, and the text dry run prints only descriptions; the envelope of --json --verbose carries the plan event with ids
+  evidence: internal/events/event.go:286-291
+  action: decided
+  proposal: |-
+    ASSUMED: The review runs the command's dry run once, with --json --verbose, and draws its plan event's steps numbered as the command will run them, with the envelope's summary or refusal and its hint. Output that is not an envelope is shown as it was printed.
+  options:
+  - "two dry runs, text and JSON: the operator waits twice"
+  - |-
+    one --json --verbose dry run: the console draws the plan from the command's own event
+  lean: one --json --verbose dry run
+- n: 8
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T19:21:09Z"
+  attempt: 1
+  claim: |-
+    row 12 adds sudo when a command needs root but does not say how the console knows; a system-layout tree under a --root the user owns needs none
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: A command needs root when the console is not root, the installation is in the system layout, and the console's user cannot write its var directory (access(2) W_OK on Paths.VarDir). Only then do the hand-over's line and argv start with sudo.
+  options:
+  - |-
+    system layout alone: adds sudo under a --root the user owns, where it is not needed and sudo may not exist
+  - |-
+    write access to the var directory: the journal and state a command writes live there
+  lean: write access to the var directory
+- n: 9
+  at: "2026-12-13T19:24:01Z"
+  note: |-
+    Deliberately not applied: §5.4's c (copy the command) outside the palette and the review, where no single command is selected to copy; tab in the palette and c in the review copy. §5.5's per-step 'down'/'up' markers: each step shows its time, and the phase bar says which phase it falls in. The operations pane keeps its running head; the strip adds the running operation to every other view rather than moving it.
+- n: 10
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T19:39:08Z"
+  attempt: 1
+  claim: |-
+    the review stays the command's own --dry-run, shown as it prints typed: the --json --verbose envelope's events go through the plain presenter the command uses off a terminal, a refusal through printError's writer, then its standard error; no write path
+  evidence: |-
+    `go test ./internal/cli -run TestTheReviewReadsTheDryRunsEnvelope -count=1` ok github.com/morzecrew/morzer/internal/cli
+  action: decided
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-13T19:39:08Z"
+  attempt: 1
+  claim: |-
+    p3#7 drew only the plan event's steps and the error, dropping each step's config diff, warnings and checks the dry run prints, which RFC 0073 decision 41 has shown as printed
+  evidence: internal/ui/plain/plain.go:181-201
+  action: decided
+  proposal: |-
+    ASSUMED: The review runs the command's --dry-run --json --verbose and shows its events as the plain presenter prints them, its refusal as printError writes it, then its standard error, so it reads as the dry run typed. The plan event's step ids are what the console times and places; the time the journal gives a step is drawn beside the line that numbers it. Output that is not an envelope is shown as printed. Supersedes p3#7.
+  options:
+  - |-
+    text dry run only: as printed, but no step ids, so no times and no phase bar
+  - |-
+    two dry runs, text and --json: twice the time, and two plans that may differ
+  - |-
+    one --json run replayed through the plain presenter: as printed, with the ids
+  lean: |-
+    one --json run replayed through the plain presenter: as printed, with the ids
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:39:08Z"
+  attempt: 1
+  claim: |-
+    a copy-only restore line with --force --confirm=<id> filled in would let a paste skip the confirmation restore has the operator type
+  evidence: internal/cli/commands.go:1352-1356
+  action: decided
+  proposal: |-
+    ASSUMED: The copy-only restore line is restore --backup=<newest id> with the console's scope and no --force or --confirm; the row says they and the installation id are the operator's to add. No line the console offers carries --yes, --force, --confirm, --skip-backup or --wait.
+  options:
+  - "prefill --force --confirm=<id>: one paste restores"
+  - "leave them out: restore refuses until the operator types them"
+  lean: "leave them out: restore refuses until the operator types them"
+- n: 13
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:39:08Z"
+  attempt: 1
+  claim: |-
+    the phase bar must place every step id the update, rollback and restart plans name; p3#4 named only some
+  evidence: internal/ui/tty/review.go:56-87
+  action: decided
+  proposal: |-
+    ASSUMED: The phase bar places steps by id: migrate, start-services and recreate-services are down; health-checks, smoke-test, record-state, record-parameters, retire-parameters and prune-releases are checks after it; a step before the first down step serves. A plan with no down step, a down step after the checks, or an unknown step after the downtime has no bar. Extends p3#4.
+  options:
+  - |-
+    a field on the plan event saying a step's effect on serving: a change to the event's JSON
+  - "placement by id in the console: no bar for a step it cannot name"
+  lean: "placement by id in the console: no bar for a step it cannot name"
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:39:08Z"
+  attempt: 1
+  claim: |-
+    §5.4 has : go to a view or an installation and §5.5 a view by name or alias; neither says what a prefix naming two things does
+  evidence: internal/ui/tty/jump.go:36-95
+  action: decided
+  proposal: |-
+    ASSUMED: The : bar takes a view's alias or name, doc or doctor, cfg or config, or an installation's name. A name typed whole wins; otherwise the text must begin names of one place only, or the bar stays open and names the places it begins. Tab completes to the first name it begins, aliases first.
+  options:
+  - "first prefix match: :d runs doctor where a docs installation exists"
+  - exact first, then a unique prefix
+  lean: exact first, then a unique prefix
+- n: 15
+  at: "2026-12-13T19:39:09Z"
+  note: |-
+    Review findings followed as written: row 18 over §5.4's b and u. An update stops every service and a backup may stop its writers, and row 18 gives no key to an action that stops more than one service, so neither is bound; the palette runs them. Only y runs a review, as RFC 0073 §5.8 has it: an Enter meant for the palette never hands over. HandOver voids a review whose line, sudo included, is not the one reviewed (decision 12, RFC 0073 44). A restart's downtime is its recreate-services step where the journal has it, else the whole restart.
+- n: 16
+  at: "2026-12-13T19:39:09Z"
+  note: |-
+    Not changed here: the strip draws Summary.Running, the journal's running record, as the installations table does since P2; a record left running by a process that died shows as running until the journal is recovered, on every view alike. Row 38's 'as of' footer for a partial machine read is P2's code, in #771. The P2 commits in this phase's diff are #771's, fast-forwarded in; the P3 PR is stacked on spec-0083-p2.
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T19:39:14Z"
+  attempt: 1
+  claim: |-
+    §5.5's costs (disk needed against free, what happens to data), the signature and its key's approval, and release-notes warnings are not things the console can read without the command
+  evidence: internal/ui/tty/review.go:240-273
+  action: decided
+  proposal: |-
+    ASSUMED: The review's own lines say only what the console reads for itself: the plan's backup-first step, the release an update can roll back to, the lock, and failed services. Disk, data, the signature and the release notes are the dry run's to print, and show in its printed output when it prints them.
+  options:
+  - |-
+    the console reads the bundle, the disk and the notes itself: a second reader of what the command checks
+  - |-
+    the dry run's own output: shown when the command prints it, never guessed
+  lean: |-
+    the dry run's own output: shown when the command prints it, never guessed
+- n: 18
+  at: "2026-12-13T19:40:15Z"
+  review: |-
+    24 findings: 11 fixed, 7 logged (p3#13, p3#16, p3#17), 6 already logged (p3#2, p3#3, p3#5, p3#8, p3#9)

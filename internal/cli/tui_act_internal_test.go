@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,8 +50,10 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 		{"update to 1.3.0", "update", "--to=1.3.0"},
 		{"rollback to 1.1.0", "rollback", "--to=1.1.0"},
 	}, labels)
-	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- "a b; rm -rf $HOME"`, got[2].Line,
+	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- 'a b; rm -rf $HOME'`, got[2].Line,
 		"shown as a shell would need it, though no shell runs it")
+	assert.Equal(t, "re-creates web; -x, a b; rm -rf $HOME keep serving, unless one shares a network the restart must re-create",
+		got[3].Does, "what keeps serving is not promised: a shared network the restart re-creates takes its services along")
 
 	assert.Empty(t, actionsFor(ops.Status{}, services, releases, scope), "nothing installed, nothing to do")
 }
@@ -58,16 +61,74 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 // The command is the running executable, by its path, with the scope and the
 // action's arguments as its argv: no shell is between.
 func TestTheDelegatedCommandIsThisExecutableWithNoShell(t *testing.T) {
-	cmd := delegated("/opt/morzer/bin/morzer", []string{"--product=demo"}, []string{"restart", "--", "a b;c"})
+	cmd := delegated("/opt/morzer/bin/morzer", []string{"--product=demo"}, []string{"restart", "--", "a b;c"}, false)
 	assert.Equal(t, "/opt/morzer/bin/morzer", cmd.Path)
 	assert.Equal(t, []string{"/opt/morzer/bin/morzer", "--product=demo", "restart", "--", "a b;c"}, cmd.Args)
+
+	// Decision 12: root the console does not have is asked for by sudo,
+	// on the normal screen, never by the console.
+	cmd = delegated("/opt/morzer/bin/morzer", []string{"--product=demo"}, []string{"backup"}, true)
+	assert.Equal(t, []string{"sudo", "/opt/morzer/bin/morzer", "--product=demo", "backup"}, cmd.Args)
+}
+
+// Decision 12: sudo is added only where the console is not root and the
+// installation is in the system tree.
+func TestSudoIsAddedOnlyForTheSystemTreeWithoutRoot(t *testing.T) {
+	uid, w := effectiveUID, writable
+	t.Cleanup(func() { effectiveUID, writable = uid, w })
+	system := domain.PathsUnder("/", "demo")
+	user := domain.UserPaths("/home/op/.local/share", "/run/user/1000", "demo")
+	for _, tc := range []struct {
+		name     string
+		uid      int
+		paths    domain.Paths
+		writable bool
+		want     bool
+	}{
+		{"root on the system tree", 0, system, false, false},
+		{"a user on the system tree", 1000, system, false, true},
+		{"a user on a --root they own", 1000, system, true, false},
+		{"a user in their own tree", 1000, user, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			effectiveUID = func() int { return tc.uid }
+			writable = func(string) bool { return tc.writable }
+			assert.Equal(t, tc.want, needsSudo(tc.paths))
+		})
+	}
+}
+
+// T5: a command off the allowlist is offered only to copy: never reviewed,
+// never run.
+func TestACommandOffTheAllowlistIsOnlyCopied(t *testing.T) {
+	status := ops.Status{
+		InstallationID: "inst_1",
+		CurrentRelease: &domain.ReleaseRecord{Version: version(t, "1.2.0"), Digest: "sha256:aa"},
+		LastBackup:     &ops.BackupSummary{ID: "20261030T065625Z"},
+	}
+	services := []ports.ServiceState{{Name: "web"}, {Name: "api"}, {Name: "migrate", OneOff: true}}
+	scope := []string{"--product=demo"}
+	copies := copyOnly(status, services, scope)
+	var lines []string
+	for _, a := range copies {
+		assert.True(t, a.CopyOnly, a.Label)
+		lines = append(lines, a.Line)
+		_, err := offeredAction(append(actionsFor(status, services, nil, scope), copies...), "demo", a)
+		assert.ErrorContains(t, err, "is not an action the console offers", "%s runs from the console", a.Label)
+	}
+	assert.Equal(t, []string{
+		"morzer --product=demo restore --backup=20261030T065625Z",
+		"morzer --product=demo restart -- api web",
+		"morzer --product=demo stop",
+	}, lines)
 }
 
 // T12: an action the allowlist does not name now is refused, whatever the
 // console was told.
 func TestAnActionTheAllowlistDoesNotNameIsRefused(t *testing.T) {
 	offered := []tty.ConsoleAction{{Args: []string{"backup"}}}
-	assert.NoError(t, offeredAction(offered, "demo", tty.ConsoleAction{Args: []string{"backup"}}))
+	_, err := offeredAction(offered, "demo", tty.ConsoleAction{Args: []string{"backup"}})
+	assert.NoError(t, err)
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -78,7 +139,7 @@ func TestAnActionTheAllowlistDoesNotNameIsRefused(t *testing.T) {
 		{"no command", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := offeredAction(offered, "demo", tty.ConsoleAction{Args: tc.args})
+			_, err := offeredAction(offered, "demo", tty.ConsoleAction{Args: tc.args})
 			assert.ErrorContains(t, err, "is not an action the console offers for demo now")
 		})
 	}
@@ -115,19 +176,30 @@ func TestAReviewIsVoidedByAChangeToItsInstallation(t *testing.T) {
 	assert.Equal(t, "whether it is stopped changed", changed(was, identityOf(stopped)))
 }
 
+// Decision 12: the line run is the line reviewed. One that gained or lost
+// sudo since voids the review.
+func TestAReviewIsVoidedByALineThatChanged(t *testing.T) {
+	status := ops.Status{InstallationID: "inst_1"}
+	review := tty.ConsoleReview{Identity: identityOf(status), Action: tty.ConsoleAction{Args: []string{"backup"}, Line: "morzer backup"}}
+	assert.NoError(t, voided(review, status, review.Action))
+	sudo := review.Action
+	sudo.Sudo, sudo.Line = true, "sudo morzer backup"
+	assert.EqualError(t, voided(review, status, sudo), "not run: the command is now `sudo morzer backup`, not the one reviewed")
+}
+
 // The review is the command's own run with --dry-run after the scope: what it
 // prints is the plan, a non-zero exit a refusal, and one that cannot start an
 // error. A shell stands in for the executable, taking the scope as its script.
 func TestTheReviewIsTheCommandsOwnDryRun(t *testing.T) {
-	plan, passed, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `echo "planned $0"`}, nil)
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `echo "planned $0 $1 $2"`}, nil)
 	require.NoError(t, err)
-	assert.True(t, passed)
-	assert.Equal(t, "planned --dry-run\n", plan)
+	assert.True(t, review.Passed)
+	assert.Equal(t, "planned --dry-run --json --verbose\n", review.Plan, "output that is no envelope is shown as printed")
 
-	plan, passed, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "echo refused >&2; exit 4"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "echo refused >&2; exit 4"}, nil)
 	require.NoError(t, err, "a refusal is a review, not an error")
-	assert.False(t, passed)
-	assert.Equal(t, "refused\n", plan)
+	assert.False(t, review.Passed)
+	assert.Equal(t, "refused\n", review.Plan)
 
 	// Not the console's terminal, which holds the operator's keys: a prompt
 	// finds nothing to read and does not wait.
@@ -138,17 +210,86 @@ func TestTheReviewIsTheCommandsOwnDryRun(t *testing.T) {
 	stdin := os.Stdin
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = stdin; _ = r.Close() })
-	plan, _, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "read line && echo answered || echo nothing to read"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "read line && echo answered || echo nothing to read"}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, "nothing to read\n", plan)
+	assert.Equal(t, "nothing to read\n", review.Plan)
 
-	_, _, err = dryRun(t.Context(), "/nonexistent/morzer", nil, nil)
+	_, err = dryRun(t.Context(), "/nonexistent/morzer", nil, nil)
 	assert.ErrorContains(t, err, "the dry run did not start")
 
-	plan, _, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "head -c 70000 /dev/zero | tr '\\0' x"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "head -c 70000 /dev/zero | tr '\\0' x"}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, consolePlanLimit, strings.Count(plan, "x"))
-	assert.True(t, strings.HasSuffix(plan, "(cut at 64 KiB)"))
+	assert.Equal(t, consolePlanLimit, strings.Count(review.Plan, "x"))
+	assert.True(t, strings.HasSuffix(review.Plan, "x\n… (cut at 64 KiB)\n"), "the note on a line of its own")
+}
+
+// The review reads as the dry run typed: its events as the command prints
+// them off a terminal, its refusal as printError writes it, then its standard
+// error. The plan's step ids come with it, for the console to time. The
+// envelope is written with printf: a Mac's sh echo turns its \n into a newline.
+func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
+	planned := `{"ok": true, "events": [
+		{"kind": "message", "level": "warn", "message": "the release notes name a breaking change"},
+		{"kind": "message", "level": "debug", "message": "read the manifest"},
+		{"kind": "plan", "plan": [
+		{"id": "pre-update-backup", "description": "back up first", "will_run": true},
+		{"id": "render-configuration", "description": "render", "will_run": true, "diff": "-a=1\n+a=2"},
+		{"id": "pull-images", "description": "pull", "will_run": false, "reason": "already present"}]}]}`
+	// --verbose streams each event to standard error as JSONL, beside its
+	// log line: the envelope carries them, and they are not shown twice.
+	streamed := `level=INFO msg=check kind=check check_id=tools.docker check_status=ok` + "\n" +
+		`{"kind":"check","level":"info","check":{"id":"tools.docker","status":"ok"}}`
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; " +
+		"printf '%s\\n' '" + streamed + "' >&2; echo 'noticed' >&2"}, nil)
+	require.NoError(t, err)
+	assert.True(t, review.Passed)
+	assert.Equal(t, "warning: the release notes name a breaking change\n"+
+		"  + [1/3] back up first\n"+
+		"  + [2/3] render\n"+
+		"      -a=1\n"+
+		"      +a=2\n"+
+		"  = [3/3] pull  (already present)\n"+
+		"\n"+
+		"this is a plan; nothing was changed\n"+
+		"noticed\n", review.Plan)
+	assert.Equal(t, []tty.ReviewStep{
+		{ID: "pre-update-backup", Description: "back up first", WillRun: true},
+		{ID: "render-configuration", Description: "render", WillRun: true},
+		{ID: "pull-images", Description: "pull"},
+	}, review.Steps)
+
+	refused := `{"ok": false, "error": {"code": "LOCK_HELD", "message": "the deployment lock is held", "hint": "wait for update op_1"}}`
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + refused + "'; exit 1"}, nil)
+	require.NoError(t, err)
+	assert.False(t, review.Passed)
+	assert.Equal(t, "\nerror: the deployment lock is held\nhint:  wait for update op_1\n", review.Plan)
+}
+
+// An envelope longer than the console shows is read whole: its steps come
+// with it and its text is cut where it is drawn. One longer than it reads is
+// not a review that passes.
+func TestALongDryRunIsReadWholeOrNotPassed(t *testing.T) {
+	diff := strings.Repeat(`+line of a long configuration diff\n`, 4000) // ~140 KiB
+	long := `{"ok": true, "events": [{"kind": "plan", "plan": [` +
+		`{"id": "render-configuration", "description": "render", "will_run": true, "diff": "` + diff + `"}]}]}`
+	path := filepath.Join(t.TempDir(), "envelope.json")
+	require.NoError(t, os.WriteFile(path, []byte(long+"\n"), 0o600))
+
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", path}, nil)
+	require.NoError(t, err)
+	assert.True(t, review.Passed)
+	assert.Equal(t, []tty.ReviewStep{{ID: "render-configuration", Description: "render", WillRun: true}}, review.Steps,
+		"the steps of an envelope longer than the console shows")
+	assert.NotContains(t, review.Plan, `"ok"`, "the envelope is read, not shown")
+	assert.LessOrEqual(t, len(review.Plan), consolePlanLimit+200)
+	assert.Contains(t, review.Plan, "cut at 64 KiB")
+
+	huge := filepath.Join(t.TempDir(), "huge.json")
+	require.NoError(t, os.WriteFile(huge, []byte(strings.Repeat(" ", consoleEnvelopeLimit)+long), 0o600))
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", huge}, nil)
+	require.NoError(t, err)
+	assert.False(t, review.Passed, "a dry run the console could not read whole does not pass")
+	assert.Contains(t, review.Plan, "run it typed")
 }
 
 // The command names the installation as the console was opened on it.

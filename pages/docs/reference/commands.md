@@ -512,11 +512,14 @@ targets as `fleet ls` with no target does, and verifies rows against the
 roster `--expect` names, its one flag; `--product` or `--config` selects the
 installation shown first. See [The console](../operating/the-console.md).
 
-Its reads take no lock and write nothing. `a` runs a backup, a restart, an
-update to a release the installation holds or a rollback to one it kept, after
-showing the command's own `--dry-run`: the command as typed, with the console's
-`--root` and `--config` or `--product` and no override flag. The console's exit
-is its own, not the command's. It needs an interactive terminal:
+Its reads take no lock and write nothing. From its `Ctrl+P` palette it runs a
+backup, a restart of one service, an update to a release the installation holds
+or a rollback to one it kept, after showing the plan of the command's own
+`--dry-run --json --verbose`: the command as typed, with the console's `--root`
+and `--config` or `--product` and no override flag, and `sudo` in front where
+the installation's state needs root the console does not have. Any other
+command it offers only to copy, without `--force` or `--confirm`. The console's exit is its own, not the
+command's. It needs an interactive terminal:
 under `--json`, `--plain`, `CI` or `TERM=dumb` it exits 2 and names the commands
 that print the same reports.
 

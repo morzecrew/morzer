@@ -562,18 +562,22 @@ func classifyCLIError(err error) error {
 // Message says what happened, hint says what to do about it. Both are printed;
 // an error without its remedy is a support ticket.
 func (a *App) printError(err error) {
-	e := domain.AsError(err)
+	writeError(a.Stream.Err, domain.AsError(err))
+}
 
-	fmt.Fprintf(a.Stream.Err, "\nerror: %s\n", e.Message)
+// writeError is printError to w: the console's review prints a dry run's
+// refusal with it, as the command typed would.
+func writeError(w io.Writer, e *domain.Error) {
+	fmt.Fprintf(w, "\nerror: %s\n", e.Message)
 	if e.Hint != "" {
-		fmt.Fprintf(a.Stream.Err, "hint:  %s\n", e.Hint)
+		fmt.Fprintf(w, "hint:  %s\n", e.Hint)
 	}
 	if e.OpID != "" {
-		fmt.Fprintf(a.Stream.Err, "       operation %s", e.OpID)
+		fmt.Fprintf(w, "       operation %s", e.OpID)
 		if e.StepID != "" {
-			fmt.Fprintf(a.Stream.Err, ", step %s", e.StepID)
+			fmt.Fprintf(w, ", step %s", e.StepID)
 		}
-		_, _ = fmt.Fprintln(a.Stream.Err)
+		_, _ = fmt.Fprintln(w)
 	}
 }
 

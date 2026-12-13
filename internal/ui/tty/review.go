@@ -1,0 +1,286 @@
+package tty
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ui"
+)
+
+// The review (§5.5, RFC 0073 §5.8): the command's own dry run, drawn over the
+// dimmed console beside what the console can read for itself. Only a dry run
+// that passed offers Run, and the command checks everything again in its own
+// run.
+
+// lastRestart is how long service was down in its last restart, from the
+// journal: the step that re-created it, or the whole restart where the
+// record has no such step.
+func (m *consoleModel) lastRestart(service string) (time.Duration, bool) {
+	for _, rec := range m.selectedHistory() {
+		if rec.Type != domain.OpTypeRestart || rec.Status != domain.StatusSucceeded || rec.DryRun ||
+			rec.Flags["services"] != service || rec.FinishedAt.IsZero() {
+			continue
+		}
+		for _, s := range rec.Steps {
+			if s.ID == "recreate-services" && s.Status == domain.StepSucceeded {
+				return time.Duration(s.DurationMS) * time.Millisecond, true
+			}
+		}
+		return rec.FinishedAt.Sub(rec.StartedAt.Time), true
+	}
+	return 0, false
+}
+
+// stepTook is how long step id took in the last run of the same operation type
+// that ran it to success, from the journal.
+func (m *consoleModel) stepTook(opType domain.OperationType, id string) (time.Duration, bool) {
+	for _, rec := range m.selectedHistory() {
+		if rec.Type != opType || rec.DryRun {
+			continue
+		}
+		for _, s := range rec.Steps {
+			if s.ID == id && s.Status == domain.StepSucceeded {
+				return time.Duration(s.DurationMS) * time.Millisecond, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// The phases of a run, as the review's bar draws them.
+const (
+	phaseServing = iota
+	phaseDown
+	phaseChecks
+	phaseCount
+)
+
+var phaseNames = [phaseCount]string{"serving", "down", "checks"}
+
+// downSteps are the steps during which the services are down; checkSteps those
+// that run after them. A step before the first down step serves.
+var (
+	downSteps  = map[string]bool{"migrate": true, "start-services": true, "recreate-services": true}
+	afterSteps = map[string]bool{
+		"health-checks": true, "smoke-test": true, "record-state": true, "record-parameters": true,
+		"retire-parameters": true, "prune-releases": true,
+	}
+)
+
+// phases places each step that will run in its phase, or says it cannot: a
+// plan with no down step, or a step after one that it cannot name, has no bar
+// rather than a guess (p3#4).
+func phases(steps []ReviewStep) ([]int, bool) {
+	out := make([]int, len(steps))
+	phase, down := phaseServing, false
+	for i, s := range steps {
+		switch {
+		case downSteps[s.ID]:
+			if phase == phaseChecks {
+				return nil, false
+			}
+			phase, down = phaseDown, true
+		case phase == phaseServing:
+		case afterSteps[s.ID]:
+			phase = phaseChecks
+		default:
+			return nil, false
+		}
+		out[i] = phase
+	}
+	return out, down
+}
+
+// opTypeOf is the operation an action's command journals.
+func opTypeOf(args []string) domain.OperationType {
+	if len(args) == 0 {
+		return ""
+	}
+	return domain.OperationType(args[0])
+}
+
+// reviewLines are the review's lines, for a box width wide.
+func (m *consoleModel) reviewLines(width int) []string {
+	p, g, a := m.palette, m.g(), m.acting
+	r := a.review
+	var lines []string
+	for _, l := range ui.Wrap("$ "+clean(r.Action.Line), width) {
+		lines = append(lines, p.Bold(l))
+	}
+	if r.Action.Does != "" {
+		for _, l := range ui.Wrap(clean(r.Action.Does), width) {
+			lines = append(lines, p.Secondary(l))
+		}
+	}
+	if a.stage == actReviewing {
+		return append(lines, "", p.Secondary("running its dry run"+g.more))
+	}
+	opType := opTypeOf(r.Action.Args)
+	took := make([]time.Duration, len(r.Steps))
+	known := make([]bool, len(r.Steps))
+	for i, s := range r.Steps {
+		took[i], known[i] = m.stepTook(opType, s.ID)
+	}
+	// What the dry run printed, as it printed it (RFC 0073 decision 41),
+	// with the time the journal gives a step beside the line that numbers it.
+	lines = append(lines, "", p.Bold("The plan"))
+	for _, l := range strings.Split(strings.TrimRight(clean(r.Plan), "\n"), "\n") {
+		cost := ""
+		for i, s := range r.Steps {
+			if s.WillRun && known[i] && strings.Contains(l, fmt.Sprintf("[%d/%d] ", i+1, len(r.Steps))) {
+				cost = p.Secondary(about(took[i]))
+			}
+		}
+		if cost == "" {
+			for _, w := range ui.Wrap(l, width) {
+				lines = append(lines, p.Text(w))
+			}
+			continue
+		}
+		// Wrapped whole, as an untimed line is, its time beside the first.
+		for i, w := range ui.Wrap(l, width-ui.Width(cost)-1) {
+			text := p.Text(w)
+			if i == 0 {
+				text += strings.Repeat(" ", max(1, width-ui.Width(text)-ui.Width(cost))) + cost
+			}
+			lines = append(lines, text)
+		}
+	}
+	lines = append(lines, m.phaseBar(r.Steps, took, known, width)...)
+	lines = append(lines, m.reviewSafety(r)...)
+	lines = append(lines, "")
+	switch {
+	case a.stage == actChecking:
+		lines = append(lines, p.Secondary("checking the installation is still the one reviewed"+g.more))
+	case a.err != nil:
+		lines = append(lines, p.Warn(p.Symbols.Warn+" "+clean(oneLine(a.err.Error()))))
+	case r.Passed:
+		lines = append(lines, p.Secondary("The command checks everything again in its own run; a review is not authorization."))
+	default:
+		lines = append(lines, p.Warn(p.Symbols.Warn+" the dry run did not pass, so there is nothing to run"))
+	}
+	if a.note != "" {
+		lines = append(lines, p.OK(p.Symbols.OK+" "+clean(a.note)))
+	}
+	return lines
+}
+
+// phaseBar is §5.5's "when it hurts": the run as a bar of three phases, each
+// with when it starts where every step in it has a time the journal holds.
+func (m *consoleModel) phaseBar(steps []ReviewStep, took []time.Duration, known []bool, width int) []string {
+	place, ok := phases(steps)
+	if !ok {
+		return nil
+	}
+	p, g := m.palette, m.g()
+	var total [phaseCount]time.Duration
+	timed := [phaseCount]bool{true, true, true}
+	present := [phaseCount]bool{}
+	for i, s := range steps {
+		if !s.WillRun {
+			continue
+		}
+		present[place[i]] = true
+		if known[i] {
+			total[place[i]] += took[i]
+		} else {
+			timed[place[i]] = false
+		}
+	}
+	var shown []int
+	for ph := range phaseCount {
+		if present[ph] {
+			shown = append(shown, ph)
+		}
+	}
+	if len(shown) == 0 {
+		return nil
+	}
+	allTimed, sum := true, time.Duration(0)
+	for _, ph := range shown {
+		allTimed = allTimed && timed[ph] && total[ph] > 0
+		sum += total[ph]
+	}
+	barW := max(len(shown)*8, width-2)
+	widths := make([]int, len(shown))
+	// Each phase has room first, and the rest goes by time: what one long
+	// phase takes cannot leave the last a negative width.
+	const least = 4
+	rest := barW - least*len(shown)
+	used := 0
+	for i, ph := range shown {
+		switch {
+		case i == len(shown)-1:
+			widths[i] = barW - used
+		case allTimed:
+			widths[i] = least + int(int64(rest)*int64(total[ph])/int64(sum))
+		default:
+			// Without every time, the phases are drawn alike: a width
+			// would be a guess.
+			widths[i] = barW / len(shown)
+		}
+		used += widths[i]
+	}
+	style := [phaseCount]func(string) string{p.OK, p.Fail, p.Accent}
+	var bar, times, legend strings.Builder
+	at, startKnown := time.Duration(0), true
+	for i, ph := range shown {
+		bar.WriteString(style[ph](strings.Repeat(g.h, widths[i])))
+		label := ""
+		if startKnown {
+			label = clock(at, false)
+		}
+		times.WriteString(label + strings.Repeat(" ", max(1, widths[i]-ui.Width(label))))
+		name := phaseNames[ph]
+		if timed[ph] && total[ph] > 0 {
+			name += " " + about(total[ph])
+		}
+		legend.WriteString(style[ph](g.h+g.h) + " " + p.Secondary(name) + "   ")
+		at += total[ph]
+		startKnown = startKnown && timed[ph]
+	}
+	return []string{"", p.Bold("When it hurts"), bar.String(), p.Secondary(strings.TrimRight(times.String(), " ")), strings.TrimRight(legend.String(), " ")}
+}
+
+// reviewSafety is what keeps the operator safe and what to watch, as far as
+// the console can read it: the backup the plan takes first, the release a
+// rollback returns to, the lock, and services not well now.
+func (m *consoleModel) reviewSafety(r ConsoleReview) []string {
+	p, sym := m.palette, m.palette.Symbols
+	var safe, warn []string
+	for _, s := range r.Steps {
+		if s.WillRun && (s.ID == "pre-update-backup" || s.ID == "restore-point") {
+			safe = append(safe, p.OK(sym.OK)+" "+p.Text("a backup is taken first: "+clean(s.Description)))
+			break
+		}
+	}
+	st, ok := m.status()
+	if ok && st.CurrentRelease != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
+		// Kept to return to, not a promise: rollback refuses past a
+		// migration the new release says cannot be undone.
+		safe = append(safe, p.OK(sym.OK)+" "+p.Text("it keeps "+st.CurrentRelease.Version.String()+
+			" to roll back to, if the migrations can be undone"))
+	}
+	if ok {
+		if l := st.LockHeldBy; l != nil {
+			warn = append(warn, p.Warn(sym.Warn)+" "+p.Text(fmt.Sprintf("the lock is held by %s %s, pid %d", l.Type, clean(l.OperationID), l.PID)))
+		} else {
+			safe = append(safe, p.OK(sym.OK)+" "+p.Text("the lock is free; the command takes it"))
+		}
+		for _, svc := range st.Services {
+			if c := ui.ServiceCondition(svc, st.Stopped != nil); c == ui.ConditionFailed {
+				warn = append(warn, p.Warn(sym.Warn)+" "+p.Text(clean(svc.Name)+" is "+clean(ui.ServiceStateText(svc))+" now"))
+			}
+		}
+	}
+	var out []string
+	if len(safe) > 0 {
+		out = append(append(out, "", p.Bold("What keeps you safe")), safe...)
+	}
+	if len(warn) > 0 {
+		out = append(append(out, ""), warn...)
+	}
+	return out
+}

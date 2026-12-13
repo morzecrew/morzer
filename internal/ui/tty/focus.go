@@ -87,6 +87,7 @@ const (
 	inputFilter
 	inputSearch
 	inputHelp
+	inputJump
 )
 
 type sortKind int
@@ -125,6 +126,8 @@ type navigation struct {
 	helpAt int
 	input  inputKind
 	typed  string
+	// jumpMiss is why the : bar's text went nowhere, said until it changes.
+	jumpMiss string
 	// filter is each list's, by list.
 	filter map[int]string
 	search string
@@ -153,7 +156,7 @@ func (n *navigation) list(id int) *listState {
 type keyMap struct {
 	move, page, half, ends, focus, open, back, scroll, tabs binding
 	filter, next, sort, views, help, quit                   binding
-	refresh, logs, doctor, act                              binding
+	refresh, logs, doctor, act, palette, jump, restart      binding
 
 	// One direction each: what a key is matched against. Each pair above,
 	// which the help and the hints name, is the union of two of these.
@@ -228,9 +231,20 @@ func (m *consoleModel) keys() keyMap {
 	km.refresh = help(newBinding("r"), "r", "read everything again now", "")
 	km.logs = help(newBinding("l"), "l", "logs", "")
 	km.doctor = help(newBinding("d"), "d", "run doctor", "")
-	km.act = help(newBinding("a"), "a", "update, roll back, back up or restart, reviewed first", "")
+	km.act = help(newBinding("a"), "a", "the commands for the selection, as ctrl+p", "")
+	km.palette = help(newBinding("ctrl+p"), "ctrl+p", "every command, view and read, each with what it runs", "ctrl+p")
+	km.jump = help(newBinding(":"), ":", "jump to a view by name: :inst :svc :rel :bak :ops :fleet :doc :cfg", "")
+	what := "restart the service under the cursor in Services"
+	if svc := m.cursorServiceName(); svc != "" {
+		what = "restart " + svc
+		if d, ok := m.lastRestart(svc); ok {
+			what += " " + m.g().dot + " " + about(d) + " down"
+		}
+	}
+	km.restart = help(newBinding("R"), "R", what, "")
 	if m.act.Offer == nil {
 		km.act.SetEnabled(false)
+		km.restart.SetEnabled(false)
 	}
 	return km
 }
@@ -275,7 +289,20 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case matches(k, km.help):
 		m.nav.help, m.nav.typed, m.nav.helpAt = true, "", 0
 	case matches(k, km.act):
+		if m.selected == "" || !m.selectionShown() {
+			// Nothing shown to act on.
+			return nil
+		}
+		cmd := m.openAct()
+		m.acting.onActions = true
+		return cmd
+	case matches(k, km.palette):
 		return m.openAct()
+	case matches(k, km.jump):
+		m.nav.input, m.nav.typed, m.nav.jumpMiss = inputJump, "", ""
+	case matches(k, km.restart):
+		return m.restartService()
+
 	case matches(k, km.views):
 		m.nav.crumbs, m.nav.opened, m.nav.logs, m.nav.service = nil, false, false, ""
 		m.setView(viewKind(k[0] - '1'))
@@ -354,11 +381,27 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 		n.input, n.typed = inputNone, ""
 		return nil
 	case "enter":
+		if n.input == inputJump {
+			// Read before jump clears the bar's text.
+			typed := n.typed
+			n.input, n.typed = inputNone, ""
+			cmd, miss := m.jump(typed)
+			if miss != "" {
+				// Kept open, so the name can be mended.
+				n.input, n.typed, n.jumpMiss = inputJump, typed, miss
+			}
+			return cmd
+		}
 		if n.input == inputSearch {
 			n.search = n.typed
 			m.jumpMatch(0)
 		}
 		n.input = inputNone
+		return nil
+	case "tab":
+		if c := m.complete(n.typed); n.input == inputJump && c != n.typed {
+			n.typed, n.jumpMiss = c, ""
+		}
 		return nil
 	case "backspace":
 		if r := []rune(n.typed); len(r) > 0 {
@@ -372,6 +415,7 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 			n.typed += k
 		}
 	}
+	n.jumpMiss = ""
 	if n.input == inputFilter {
 		n.filter[m.focusedList()] = n.typed
 		l := n.list(m.focusedList())

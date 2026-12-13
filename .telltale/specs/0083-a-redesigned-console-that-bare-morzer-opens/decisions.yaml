@@ -265,3 +265,62 @@ decisions:
   text: |-
     On a 16-colour terminal each role takes an ANSI slot, text is left at the terminal's default, and no ground is painted.
   from: p2#24
+- id: 44
+  grade: ASSUMED
+  text: |-
+    Restarting every service and restoring have no key; they are in the ctrl+p palette as commands to copy, as row 11 offers every command off the allowlist. R restarts the one selected service, through the review.
+  from: p3#2
+- id: 45
+  grade: ASSUMED
+  text: |-
+    The review's --dry-run runs as the console's user, without sudo. Only the hand-over's argv and its line start with sudo (row 12), and a dry run refused for want of root is a review that did not pass, shown as it is.
+  from: p3#3
+- id: 46
+  grade: ASSUMED
+  text: |-
+    The palette offers as commands to copy, never run: restore of the newest backup, restart of every service, stop and start. Every other command stays the CLI's, unlisted in the palette.
+  from: p3#5
+- id: 47
+  grade: ASSUMED
+  text: |-
+    A cost is shown only where the journal holds it: a restart's downtime is the recreate-services step of the last succeeded restart of that service (Flags services), or that whole restart where its record has no such step; a step's time is the last succeeded run of the same step id in the same operation type; a restore's data age is the newest backup's age. Nothing else is estimated.
+  from: p3#6
+- id: 48
+  grade: ASSUMED
+  text: |-
+    A command needs root when the console is not root, the installation is in the system layout, and the console's user cannot write its var directory (access(2) W_OK on Paths.VarDir). Only then do the hand-over's line and argv start with sudo.
+  from: p3#8
+- id: 49
+  grade: ASSUMED
+  text: |-
+    The review runs the command's --dry-run --json --verbose and shows its events as the plain presenter prints them, its refusal as printError writes it, then its standard error, so it reads as the dry run typed. The plan event's step ids are what the console times and places; the time the journal gives a step is drawn beside the line that numbers it. Output that is not an envelope is shown as printed. Supersedes p3#7.
+  from: p3#11
+- id: 50
+  grade: ASSUMED
+  text: |-
+    The copy-only restore line is restore --backup=<newest id> with the console's scope and no --force or --confirm; the row says they and the installation id are the operator's to add. No line the console offers carries --yes, --force, --confirm, --skip-backup or --wait.
+  from: p3#12
+- id: 51
+  grade: ASSUMED
+  text: |-
+    The phase bar places steps by id: migrate, start-services and recreate-services are down; health-checks, smoke-test, record-state, record-parameters, retire-parameters and prune-releases are checks after it; a step before the first down step serves. A plan with no down step, a down step after the checks, or an unknown step after the downtime has no bar. Extends p3#4.
+  from: p3#13
+- id: 52
+  grade: ASSUMED
+  text: |-
+    The : bar takes a view's alias or name, doc or doctor, cfg or config, or an installation's name. A name typed whole wins; otherwise the text must begin names of one place only, or the bar stays open and names the places it begins. Tab completes to the first name it begins, aliases first.
+  from: p3#14
+- id: 53
+  grade: ASSUMED
+  text: |-
+    The review's own lines say only what the console reads for itself: the plan's backup-first step, the release an update can roll back to, the lock, and failed services. Disk, data, the signature and the release notes are the dry run's to print, and show in its printed output when it prints them.
+  from: p3#17
+declined:
+- from: p3#4
+  at: "2026-12-13T19:54:54Z"
+  why: |-
+    Superseded within the phase by p3#13, which places every step id the update, rollback and restart plans name; recorded from p3#13.
+- from: p3#7
+  at: "2026-12-13T19:54:55Z"
+  why: |-
+    Superseded within the phase by p3#11: the review shows the dry run as the command prints it typed, which p3#7's drawing of the steps alone did not; recorded from p3#11.

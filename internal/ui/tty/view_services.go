@@ -83,7 +83,12 @@ func (m *consoleModel) serviceLines(width int) []string {
 		}
 	}
 	if !m.nav.logs {
-		return append(lines, "", p.Secondary("enter or l reads its log"))
+		lines = append(lines, "", p.Secondary("enter or l reads its log"))
+		if km := m.keys(); km.restart.Enabled() && m.cursorServiceName() != "" {
+			// Decision 18: the key that acts, with what it costs.
+			lines = append(lines, p.Accent("R")+p.Secondary(" "+km.restart.Help().Desc+", reviewed first"))
+		}
+		return lines
 	}
 	title := "Log " + clean(m.nav.service)
 	if m.nav.service == "" {
