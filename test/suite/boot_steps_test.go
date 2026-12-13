@@ -250,6 +250,26 @@ func TestAStepListingThatFailsAfterTheInstallWarns(t *testing.T) {
 	assert.Contains(t, bootWarnings(h), "the unit directory is unreadable")
 }
 
+// A step unit systemd still holds as failed once its file is gone is found by
+// no later listing, which reads the files, so the warning carries the way out
+// the supervisor names.
+func TestAStepUnitLeftFailedIsWarnedWithItsRemedy(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["RemoveUnits"] = domain.Internal(nil,
+		"removed demo.boot-killswitch.service, which systemd still holds as failed").
+		WithHint("`systemctl reset-failed demo.boot-killswitch.service` unloads it")
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, bootWarnings(h), "`systemctl reset-failed demo.boot-killswitch.service` unloads it")
+}
+
 func removedNames(h *harness) []string {
 	var out []string
 	for _, r := range h.Supervisor.Removed {

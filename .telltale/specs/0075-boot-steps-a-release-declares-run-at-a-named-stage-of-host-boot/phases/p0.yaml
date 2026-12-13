@@ -54,3 +54,7 @@ entries:
   at: "2026-12-13T03:44:07Z"
   note: |-
     install-units (internal/lifecycle/ops/init.go stepInstallUnits) now has 2 minutes for the install plus stepRemovalBudget for the step units it removes after it: waitWhileActivating's 2 x MaxBootTimeout, then half of MaxBootStageTotal per stage for the stops, since WorstCase counts the start as much as the stop. 11 minutes at today's limits; it was 2 for both.
+- n: 6
+  at: "2026-12-13T04:26:05Z"
+  note: |-
+    p0#4's warning on a step unit not removed after the install carries the remedy the error names: a unit systemd still holds as failed once its file is gone is found by no later listing, which reads the files, so 'systemctl reset-failed <unit>' in the warning is the only way out the operator is told (internal/lifecycle/ops/boot_steps.go pruneStepUnits).
