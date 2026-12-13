@@ -3,7 +3,10 @@
 - **Status:** 📝 Draft — proposed by the author 2026-12-06. The direction
   (a command console in the manner of k9s, laid out and coloured like
   gh-dash) and the four screens sketched for it were agreed by the author
-  the same day. The `OPEN` rows carry leans for the author to rule.
+  the same day. The `OPEN` rows carry leans for the author to rule. The
+  screens were then drawn cell by cell and approved by the author on
+  2026-12-13: §5.3 to §5.7 carry them, and decisions 18 to 21 record the
+  four choices the drawing made that this document had not.
 - **Scope:** Makes the operator console morzer's front door. Bare `morzer`
   opens it on an interactive terminal, and does exactly what it does today
   everywhere else. The console is ported to Bubble Tea v2 and rebuilt from
@@ -240,22 +243,47 @@ step.
 
 ### 5.3 The shell
 
-The layout of the agreed sketch:
+The approved layout, on a terminal 154 columns wide. The narrow layout is
+at the end of this section.
 
 ```text
-┌ morzer │ Installations 4 │ Services 14 │ Releases │ Backups │ Operations 1 │ Fleet 6 ── host · os · engine · version ┐
-│ / filter                                                                          sort: attention · 4 of 4 │
-├──────────────────────────────── table ────────────────┬────────────── preview ───────────────────────────────┤
-│ ◐ analytics  2.0.1 ↑2.1.0  4/5  03:00 · 1.8 GB  …     │ analytics  prod · /srv/analytics                     │
-│ ● notes      1.4.2         5/5  …                     │ Overview  Services  Releases  Backups  History  Config│
-│ ...                                                   │ ✗ worker keeps restarting …   l logs  r restart      │
-├──────────────────────────── operations ───────────────┤ services, release, backup, boot steps, sync, doctor  │
-│ ● backup analytics  step 2 of 4  1:12                 │ log tail of the service needing attention            │
-├───────────────────────────────────────────────────────┴──────────────────────────────────────────────────────┤
-│ j/k move  enter open  esc back  / filter  : go to  ctrl+p actions  ? help              read 12s ago · r refresh│
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+▬ ▬ morzer │ Installations 6 ✗1   Services 14 ✗1   Releases ↑2   Backups !1   Operations ⠹1   Fleet 6         prod-eu-1 · debian 13 · docker 28.1 · 0.25.0
+/ filter installations                                                                                                             sort attention · 6 of 6
+╭─ Installations ──────────────────────────────────────────────────────────────────────────╮╭─ analytics  prod · /srv/analytics · compose ───────────────╮
+│    NAME       PROFILE  RELEASE          HEALTH   BACKUP          NEEDS                   ││ Overview  Services ✗  Releases ↑  Backups  History  Config │
+│ ✗  analytics  prod     2.0.1 → 2.1.0    ●●●●✗    9 h · 1.8 GB    worker restarting       ││                                                            │
+│ !  wiki       prod     3.2.0            ●●●      26 h · 2.2 GB   backup failed, retrying ││ ✗ worker keeps restarting                      since 11:42 │
+│ ↑  notes      staging  1.4.2 → 1.5.0    ●●●●●    10 h · 640 MB   update ready            ││ 7 restarts in 10 min · killed at its 512 MiB limit         │
+│ ✓  git        prod     16.4.1           ●●●●     11 h · 12.3 GB                          ││ l logs   R restart   u update, 2.1.0 doubles the limit     │
+│ ✓  mail       prod     4.1.0            ●●●●●●   11 h · 3.1 GB                           ││                                                            │
+│ ·  metrics    dev      0.9.2            ○○       —               stopped by you, 3 d     ││ Release  2.1.0 ready                              u review │
+╰────────────────────────────────────────────────────────────── 1 needs you · enter opens ─╯│ installed  2.0.1 · 12 days · can roll back to 1.9.4        │
+╭─ Operations ─────────────────────────────────────────────────────────────────────────────╮│ available  2.1.0 · signed ✓ by key …a91f · 18 MB           │
+│ ⠹ backup wiki        upload to offsite · step 3 of 4                timer   1:12         ││                                                            │
+│   ✓ snapshot ─ ✓ compress ─ ▸ upload ─ · verify                                          ││ Services  ●●●●✗ 4 of 5                                     │
+│ today                                                                                    ││ ✓ web  ✓ api  ✓ db  ✓ cache  ✗ worker ▁▂▃▅▇ 7 restarts     │
+│ ✗ backup wiki        failed at upload: offsite said 403             timer  03:00         ││                                                            │
+│ ✓ backup analytics   1.8 GB in 2:41                                 timer  03:00         ││ Backup ✓  9 h ago · 1.8 GB · offsite · next 03:00          │
+│ ✓ sync               fleet eu · 6 machines agree                    timer  00:00         ││ Host checks !  ✓ 23 pass · ! /srv is 81% full              │
+│                                                                                          ││                                                            │
+│                                                                                          ││ Log worker                                           l all │
+│                                                                                          ││ 11:52:30 WARN  rss 498 MiB of 512 MiB                      │
+│                                                                                          ││ 11:52:31 ERROR killed: memory limit reached                │
+╰───────────────────────────────────────────────────────────────── journal · :ops for all ─╯╰───────────────────────────────── read 4s ago · J/K scroll ─╯
+↑↓ move  enter open  tab next pane  / filter  : go to  ctrl+p actions  ? all keys                                                ● read 12s ago  r refresh
 ```
 
+- **The header** is two rows, with no box around them.
+  - Row one is the brand, `▬ ▬ morzer` (decision 21), then the view
+    tabs, then on the right the host strip: host, OS, engine, morzer's
+    version.
+  - A tab carries a count where a count is cheap, and a badge with the
+    symbol and number of what needs a look in it: `✗1` failed, `!1`
+    warned, `↑2` updates ready, `⠹1` running.
+  - Row two is the filter on the left, and the sort and count on the
+    right. After Enter it carries the breadcrumb instead
+    (`Installations › analytics › worker   esc back`), and a search in a
+    pane shows its place there (`/memory  match 3 of 9 · n/N`).
 - **Views** are tabs: Installations, Services, Releases, Backups,
   Operations (the journal) and Fleet, with counts where a count is cheap.
   - Views over state (installations, releases, backups, operations) may
@@ -271,11 +299,46 @@ The layout of the agreed sketch:
   - Reports arrive already redacted, as today, so decision 3 holds.
 - **Freshness.** Every view and preview shows when it was read and keeps
   its error and its last success apart, as RFC 0073 decision 7 requires.
+  - The status bar ends with the read and its key:
+    `● read 12s ago  r refresh`. Each pane's bottom border says when its
+    own content was read (`read 4s ago · J/K scroll`).
+  - **A read that fails** keeps what was read last on screen and marks it
+    in three places: a strip under the header names the error and the
+    time of the last good read, with `r retry` and `enter why`; each
+    pane's footer becomes `as of 11:42:10 · not current`; and the status
+    bar becomes `✗ read failed 8s ago · last good 11:42:10  r retry`.
+    Nothing is blanked, and nothing read before the failure is drawn as
+    current.
+
+    ```text
+    ✗ can't read docker on prod-eu-1  permission denied on /var/run/docker.sock             showing what was read at 11:42:10, 3 min ago   r retry   enter why
+    …
+    ↑↓ move  enter open  tab next pane  / filter  : go to  ctrl+p actions  ? all keys                       ✗ read failed 8s ago · last good 11:42:10  r retry
+    ```
 - **Attention** sorts first: a hold, a failed or restarting service, a
   failed last operation, an update ready, a doctor failure. The preview
-  leads with what needs attention and the keys that act on it.
-- **Narrow terminals** (under about 110 columns) show one pane at a time:
-  Enter opens the preview, and Esc comes back, as today.
+  leads with what needs attention and the keys that act on it
+  (`l logs   R restart   u update, 2.1.0 doubles the limit`).
+- **The installations table** has these columns: the row's worst symbol;
+  name; profile; release, with `→ 2.1.0` when an update is ready; health
+  as one pip per service (`●` up, `✗` failed, `○` not running); the last
+  backup as age and size; and NEEDS, one phrase in the colour of the
+  row's symbol. The selected row is drawn on the selected role with an
+  accent bar on its left edge.
+- **The operations pane** sits under the table on the Installations view.
+  It opens with §5.5's strip, the running operation and its steps
+  (`✓ snapshot ─ ✓ compress ─ ▸ upload ─ · verify`), then lists the
+  journal by day. Each entry says who started it, `timer` or `you`.
+- **Narrow terminals** (under about 110 columns) show one pane at a time.
+  - The list keeps the table and the operations pane, and `tab` still
+    moves between them.
+  - Enter opens the preview at full width. Row two then carries the
+    breadcrumb, `Installations › analytics   esc back`, and Esc comes
+    back, as today.
+  - The tabs keep their badges and drop their counts
+    (`Installations ✗1  Services ✗1  Releases ↑2  Backups !1  Ops ⠹1  Fleet`).
+    The host strip moves to the terminal's window title.
+  - The status bar keeps only the keys that still apply.
 
 ### 5.4 One focus model
 
@@ -297,6 +360,24 @@ The layout of the agreed sketch:
 - **Discoverability.** `?` lists every binding. The status bar shows the
   bindings for the pane with focus, built from the same `key.Binding`
   values, so the hints cannot drift from the keys.
+- **The `?` overlay** sits over the dimmed console. It has a field to
+  find a key by name or by what it does, and three groups of keys:
+  - **Move:** `↑ ↓ j k` one line; `PgDn PgUp` a page; `ctrl+d ctrl+u`
+    half a page; `g G` top and bottom; `tab shift+tab` next and previous
+    pane; `enter` open; `esc` back along the breadcrumb; `J K` scroll the
+    preview.
+  - **Find:** `/` filter this list; `n N` next and previous match; `:` go
+    to a view or an installation; `s` sort by attention, name or age;
+    `ctrl+p` actions; `1` to `6` the six tabs; `?` this list; `q` quit.
+  - **Act on the selection:** `r` read everything again now (decision
+    18); `R` restart the selected service, shown with its downtime
+    (`restart worker · ~8 s down`); `u` review the update; `l` logs;
+    `b` back up now; `d` run doctor; `c` copy the command. Every action
+    is reviewed first.
+
+  Below the keys it lists every symbol beside its ASCII form (§5.7), and
+  then the mouse: a click picks a pane and a row, the wheel scrolls what
+  is under it, and shift+drag selects text.
 - **Mouse capture** breaks the terminal's own text selection. Most
   terminals select with shift held while the mouse is captured, and the
   help screen says so. Whether the mouse is on by default is decision 13.
@@ -308,20 +389,50 @@ The layout of the agreed sketch:
   - a label;
   - the exact argv it runs, starting with the console's own scope as
     RFC 0073 decision 43 requires;
-  - the key bound to it, if any.
+  - what it costs, where the console can read it (`~8 s down`,
+    `data back 9 h`);
+  - the key bound to it, if any. `R` restarts the selected service;
+    restarting every service and restoring have no key (decision 18).
 
   It lists navigation, the reads the console runs on request (doctor,
   logs), and the allowlisted commands. `tab` copies the command, by
   OSC 52 where the terminal supports it. Nothing outside the allowlist
   runs from the palette: an action that is not allowlisted is offered
-  only as "copy the command".
+  only as "copy the command". The row under the cursor is spelled out
+  below the list: what it runs (`$ sudo morzer --config
+  /etc/morzer/analytics.yaml restart worker`) and what it does (`stops and
+  starts worker only; web, api, db and cache keep serving`).
 - **`:`** jumps to a view by name or alias (`:inst`, `:svc`, `:rel`,
   `:bak`, `:ops`, `:fleet`, `:doc`, `:cfg`), with tab completion.
 - **The review and the hand-over are RFC 0073 §5.8's, unchanged**
   (decisions 13, 14 and 41–45).
   - **Overlay:** the command's own `--dry-run` output is shown in an
     overlay over the dimmed console, beside what the console can read
-    for itself: downtime, the lock, the rollback path.
+    for itself: downtime, the lock, the rollback path. As drawn for
+    `update analytics 2.0.1 → 2.1.0`:
+    - **The plan**, numbered as the command will run it, each step with
+      its cost where one is known (`~2:40`, `down`, `up`).
+    - **When it hurts:** the run as a bar of cells in three phases, with
+      the time each starts and a legend:
+
+      ```text
+      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      0:00                                     4:15   5:25
+      ━━ serving while it backs up and pulls   ━━ down 40 s   ━━ checks
+      ```
+
+    - **What it costs:** downtime per service, the disk it needs against
+      what is free, and what happens to data (`3 migrations, forward
+      only`).
+    - **What keeps you safe:** the backup it takes first, the release it
+      can roll back to, the signature and when its key was approved, and
+      the lock.
+    - Warnings the console can read (`! worker is restarting now`) and
+      the line of the release notes that bears on them.
+
+    A duration is one the console can read: the journal's last run of
+    the same step, or a size from the plan. A step with none shows none,
+    and the bar draws that phase without a time rather than a guess.
   - **The command line:** the overlay shows the command it will run, with
     "Run", "Copy" and "Cancel".
   - **Revalidation:** the command checks everything again when it runs;
@@ -343,7 +454,9 @@ The layout of the agreed sketch:
 ### 5.6 First run and setup
 
 - **When it shows.** On a machine with no installation, the console
-  opens the setup screen. It is also reachable from the palette as "Set
+  opens the setup screen. Its header is the brand and
+  `no installation on this machine yet`, with the host strip
+  (`new-host · ubuntu 24.04 · podman 5.4 · 0.25.0`) on the right. It is also reachable from the palette as "Set
   up another installation".
 - **Tabs.** It offers:
   - New, from a release: `init`;
@@ -367,7 +480,14 @@ The layout of the agreed sketch:
   scope (RFC 0073 §5.1) and offers no setup.
 - **The form.**
   - It is the init wizard's questions, moved into the console as
-    embedded huh v2 forms, step by step with a step rail.
+    embedded huh v2 forms, step by step with a step rail: Release,
+    Product, Profile, Runtime, Domain, Recovery key, Review, each showing
+    its answer once given.
+  - The runtime step lists each runtime the release supports with
+    whether its engine is here: `✓ podman 5.4 found, rootful`,
+    `✗ docker not found`, `macOS only · not this machine`.
+  - Answers are kept in memory while the console runs, so leaving the
+    screen and coming back loses nothing. They are never written.
   - It fills the same `ops.InitOptions`, so the wizard stays "a
     front-end over the flags, never a second path".
   - Beside the form, the command line grows as it is answered. It is
@@ -419,23 +539,55 @@ The layout of the agreed sketch:
 
 ### 5.7 The look
 
-- **Palette.** The theme's roles get new values, modelled on gh-dash's
-  default theme, with grey text lightened so that body text meets 4.5:1
-  on the dark ground:
+- **Palette.** The theme's roles take these values. Dark is modelled on
+  gh-dash's default theme, with grey text lightened so that body text
+  meets 4.5:1 on the dark ground. Light keeps each hue and darkens it
+  until it meets 4.5:1 on the light ground (decision 19).
 
   ```text
-  ground   #171728    text      #E2E1ED    secondary  #8A8FC9
-  border   #383B5B    selected  #39386B    accent     #A6A3FF
-  ok       #3DF294    warn      #F2C94C    fail       #F23D5C
+  role       dark      light
+  ground     #171728   #F7F7FB
+  text       #E2E1ED   #1E1D33     13.6:1  15.4:1
+  secondary  #8A8FC9   #54588F      5.8:1   6.2:1
+  faint      #5D6190   #767AA3      3.0:1   3.9:1
+  border     #383B5B   #CFD0E3
+  rule       #2A2C48   #E1E2EE
+  selected   #39386B   #E3E2F8
+  accent     #A6A3FF   #5B57D6      7.8:1   5.2:1
+  ok         #3DF294   #0A7A45     12.0:1   5.1:1
+  warn       #F2C94C   #8A5D00     11.1:1   5.4:1
+  fail       #F23D5C   #C01D39      4.7:1   5.7:1
   ```
 
+  Faint is the one role under 4.5:1, so it never carries text a reader
+  needs: it is for empty pips, a stopped row's blank backup, a step not
+  yet reached. Rule is the line between rows and between a pane's
+  sections; border is a pane's edge.
 - **Light terminals.** A light variant is chosen from Bubble Tea v2's
   background-colour report.
+- **The brand.** The header opens with `▬ ▬ morzer`: two U+25AC, the
+  letter M in Morse, then the name. Mark and name are both the accent,
+  the name in bold (decision 21).
+- **Symbols.** Every state has a symbol as well as a colour, and an ASCII
+  form for terminals without Unicode:
+
+  ```text
+  ✓  +   healthy, done            ▸  >   current step
+  ✗  x   failed                   ·  .   pending, stopped
+  !  !   needs a look             »  -   skipped
+  ↑  ^   update ready (new)       ↺  <   rolled back
+  ⠹  |   running (the spinner)    ●  o   up: a service, a fresh read
+                                  ○  .   not running
+  ```
+
+  `↑` is the one new symbol (decision 20). Running is the theme's
+  spinner, whose ASCII frames are `| / - \`.
 - **Fallbacks.** The symbols that accompany every colour, the ASCII
   fallback and `NO_COLOR` all stay. Roles are still the only way a view
   picks a colour, so depguard keeps Lip Gloss out of `internal/ui`
   outside `theme` and `tty`.
-- **Borders** are rounded, panel titles sit in the borders, and the tab
+- **Borders** are rounded. A pane's title sits in its top border, and its
+  footer (when it was read, and its keys) in its bottom border. The tab
   and table styling follows gh-dash. No other configuration is added.
 
 ### 5.8 Where the code lives
@@ -530,6 +682,12 @@ Each phase's gate, headless with teatest v2 unless marked:
   decision 17 has `init` ask the trust question, it is asked there.
 - **T10 The port.** P1's gate is today's console, watch and wizard tests
   passing on v2.
+- **T11 The look** (P2). Every role that carries text meets 4.5:1 on its
+  ground in both variants, and faint carries none (§5.7). Under the ASCII
+  theme a rendered screen holds no rune above U+007F, and the header
+  reads `morzer` alone. Under `NO_COLOR` it holds no colour sequence, and
+  the header reads `▬ ▬ morzer`. With a read that fails, every pane that
+  shows data read before it says `as of`.
 
 ## 7. Docs
 
@@ -559,6 +717,9 @@ Each phase's gate, headless with teatest v2 unless marked:
 - **The Windows console** (RFC 0079). The design assumes a VT terminal,
   as today.
 - **Skins and theme configuration.**
+- **The brand outside the console.** `morzer version` and the top of
+  `--help` may carry the same `▬ ▬ morzer` line. That is a change to the
+  CLI's own output, left to its own change.
 
 ## 9. Risks
 
@@ -604,7 +765,7 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 | Phase | Deliverable | Exit gate |
 | --- | --- | --- |
 | P1 | The port to v2 (§5.2). No visible change. | T10; `just ci`. |
-| P2 | The shell, focus model, native views and the look (§5.3, §5.4, §5.7). Bare `morzer` opens the console, and on a machine with no installation it shows a screen naming `morzer init` until P4 replaces it (§5.1). | T1, T2a, T3, T4, T8; decisions 12 and 13 ruled. |
+| P2 | The shell, focus model, native views and the look (§5.3, §5.4, §5.7). Bare `morzer` opens the console, and on a machine with no installation it shows a screen naming `morzer init` until P4 replaces it (§5.1). | T1, T2a, T3, T4, T8, T11; decisions 12 and 13 ruled. |
 | P3 | The palette, the `:` bar, the confirm overlay and the strip (§5.5). | T5, T6, T9a. |
 | P4 | The setup screen (§5.6), the runtime in the shared renderer, and the allowlist's additions. | T2b, T7, T8, T9b; decisions 11 and 17 ruled. |
 

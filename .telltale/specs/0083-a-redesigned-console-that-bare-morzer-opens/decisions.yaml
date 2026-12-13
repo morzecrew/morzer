@@ -72,3 +72,28 @@ decisions:
   grade: OPEN
   text: |-
     **How the trust decision for a shipped key stays in `init` after the hand-over.** Today `init` asks it only through the wizard, which a full argv skips, and the wizard binds the answer to the bundle with `ApprovedKey`. Lean: P4 makes `init` ask the trust question itself whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer as the wizard does; the console hands over without `--signing-key`, and the question is asked in `init`'s own process. The alternative: the review shows the key from `init --dry-run`, and the run carries it as `--signing-key`. That binds the run to the reviewed key, but the act of trusting it moves into the console's review, against decision 3.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    **`r` reads everything again now; `R` restarts the selected service.** `r` keeps the meaning it has today (refresh, or run an on-request panel), and is `r retry` after a read that fails. `R` is bound only where one service is selected, and the help and the palette show it with that service's downtime (`R  restart worker · ~8 s down`). Restarting every service, restoring, and any other action that stops more than one service has no key: it runs only from the ctrl+p palette, through the review. §5.3's first sketch bound `r` to both refresh and restart; this row settles it.
+  paths:
+  - "internal/ui/tty/**"
+- id: 19
+  grade: ASSUMED
+  text: |-
+    **The light variant's values: ground `#F7F7FB`, text `#1E1D33`, secondary `#54588F`, faint `#767AA3`, border `#CFD0E3`, rule `#E1E2EE`, selected `#E3E2F8`, accent `#5B57D6`, ok `#0A7A45`, warn `#8A5D00`, fail `#C01D39`.** Each keeps its dark role's hue, darkened until it meets 4.5:1 on the light ground. Faint is the one role under 4.5:1 in either variant (3.0:1 dark, 3.9:1 light), and carries no text a reader needs. The dark values gain two roles decision 10's table did not name: faint `#5D6190` and rule `#2A2C48`. Refines decision 10, which named a light variant without values.
+  paths:
+  - "internal/ui/theme/**"
+- id: 20
+  grade: ASSUMED
+  text: |-
+    **The theme gains an "update ready" role: `↑`, ASCII `^`, in the accent.** It marks a release that can be updated to, in the table's symbol column, the Releases tab badge (`↑2`) and the preview. Like `·` and `»`, `↑` is ambiguous width in East Asian locales, and is measured as one cell as they are. Running is drawn with the theme's existing spinner, `ASCIISpinner` (`| / - \`) under ASCII, not with a new symbol.
+  paths:
+  - "internal/ui/theme/**"
+- id: 21
+  grade: ASSUMED
+  text: |-
+    **The header opens with the brand, `▬ ▬ morzer`, drawn through a theme role.** The mark is two U+25AC BLACK RECTANGLE, the letter M in Morse, each one cell in every locale (neutral width). Mark and name are the accent, the name bold. Under `NO_COLOR` the line is unchanged in the text colour. Under the ASCII theme the header reads `morzer` alone: `- -` would read as a flag. The brand is one line, never a block of several rows.
+  paths:
+  - "internal/ui/theme/**"
+  - "internal/ui/tty/**"

@@ -103,9 +103,16 @@ decisions:
 - id: 16
   grade: LOCKED
   text: |-
-    The installation records the options it was created with, and a release that changes them is refused
+    The installation records the options it was created with, and a release that changes them is refused. A runtime that takes no options never had any to keep: a one-time migration under the lock clears the options recorded for it, with a warning naming them
   why: |-
     These name durable things: measured, `--project-name alpha` resolves a volume called `alpha_data` and `beta` resolves `beta_data`. A changed project is not a reconfiguration, it is a deployment pointed at storage nothing has written to, with the operator's data still on the disk and nothing referring to it — and no other check would notice, since the backup that follows captures the new empty volumes and `doctor` reports them covered. Every option is treated as durable because only the adapter knows which are. Consequence: installation schema 9 → 10, a refusal on a path that has never had one, and an installation created before the field adopts what it is running on its next converge rather than being refused for a baseline nobody wrote. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-28.md (D-019).
+  history:
+  - at: "2026-12-13T12:46:03Z"
+    field: text
+    was: |-
+      The installation records the options it was created with, and a release that changes them is refused
+    why: |-
+      launchd and Quadlet validate the applied release at every apply, update, rollback and restart, and refuse options they do not read. An installation made at 0.25.0 or before recorded such options at init, so every release it could reach was refused either by Validate or by this row. Clearing them once, with a warning, keeps the refusal for options a runtime reads (decision 15 unchanged) and needs no adapter to learn the baseline. Option a of p0#4, chosen by the owner 2026-12-13.
 - id: 17
   grade: LOCKED
   text: |-
