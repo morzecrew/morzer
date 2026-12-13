@@ -426,6 +426,9 @@ func (m *consoleModel) setupKey(k string) tea.Cmd {
 		s.kind = SetupKind(k[0] - '1')
 	case "enter":
 		return m.startForm()
+	case "r":
+		// As the status bar offers: the installations, read again.
+		return m.readInventory()
 	}
 	return nil
 }
