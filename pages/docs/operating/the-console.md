@@ -1,27 +1,34 @@
 ---
 title: The console
 icon: lucide/monitor
-summary: morzer tui — every installation on the machine, and the selected one's status, releases, backups, history, services, logs, doctor, configuration, sync and fleet rows, on one screen; and an update, rollback, backup or restart run as typed
+summary: morzer, or morzer tui — every installation on the machine, its services, releases, backups, operations and fleet rows, on one screen; and an update, rollback, backup or restart run as typed
 ---
 
 # Watching a machine from one screen
 
-`morzer tui` opens a console that lists the installations on this machine and
-shows the one selected: its status, the releases it holds, its local backups,
-its history, its services, its configuration and its sync, and, when you ask,
-its logs, `doctor` and the fleet's rows on its targets. It is the same reports the commands print, drawn side by
-side and read again on their own. From it you can also run a backup, a restart,
-an update or a rollback, which it hands to the command itself.
+`morzer` on its own, typed at a terminal, opens a console that lists the
+installations on this machine and shows the one selected: its status, its
+services, the releases it holds, its local backups, its history, its
+configuration and its sync, and, when you ask, its logs, `doctor` and the
+fleet's rows on its targets. It is the same reports the commands print, drawn
+side by side and read again on their own. From it you can also run a backup, a
+restart, an update or a rollback, which it hands to the command itself.
 
 ```sh
-morzer tui
-morzer --product wiki tui   # start on wiki
-morzer tui --expect ./roster.yaml   # verify the fleet panel's rows
+morzer
+morzer --product wiki       # start on wiki
+morzer tui --expect ./roster.yaml   # verify the fleet view's rows
 ```
 
-It needs an interactive terminal. Under `--json`, `--plain`, `CI` or
-`TERM=dumb` it is refused, and the commands in the table below are the text it
-would have shown. `NO_COLOR` turns colour off and nothing else.
+`morzer tui` opens the same console. The two differ only where the console
+cannot be drawn: under `--json`, `--plain`, `CI` or `TERM=dumb`, or with input
+or output that is not a terminal, `morzer` prints its help as it always has,
+and `morzer tui` is refused, with the commands in the tables below as the text
+it would have shown. `morzer --help` is help everywhere. `NO_COLOR` turns
+colour off and nothing else.
+
+On a machine with no installation yet, the console says so and names
+`morzer init`.
 
 ## What it does not do
 
@@ -32,13 +39,13 @@ lock and is journaled as it is when typed. Leave the console open while an
 update runs in another terminal; it shows the lock holder and the operation as
 they happen.
 
-No secret is shown, in any panel. The logs are scrubbed of the installation's
+No secret is shown, anywhere in it. The logs are scrubbed of the installation's
 secret values as `morzer logs` scrubs them, and when those values cannot be
-read the panel shows no log at all and says so; `morzer logs` shows it with a
+read the console shows no log at all and says so; `morzer logs` shows it with a
 warning.
 
 Nothing it reads reaches off the machine through the release source or the
-manager feed, and only the fleet panel, when you press `r` on it, reads a backup
+manager feed, and only the fleet view, when you press `r` on it, reads a backup
 target or the git sync repository. Its `doctor` therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
@@ -47,41 +54,63 @@ directory. `morzer doctor` runs all of them.
 
 ## Reading the screen
 
-The list on the left is every installation the machine holds, read from their
-state files alone, so it answers while Docker is down. An installation whose
-state will not load is marked `✗ unreadable`; a directory that could not be
-opened is marked `? skipped`. Opened with `--config`, the list holds that
-installation alone.
+The header names the views, with a count on those that have one, and the
+machine: its host name, its system and this `morzer`'s version. The digits
+`1` to `6` choose a view:
 
-The panel on the right is the selected installation:
+| Key | View | Lists | The same as |
+| --- | --- | --- | --- |
+| `1` | Installations | every installation on the machine, and the selected one's preview | `morzer ls` |
+| `2` | Services | the selected installation's services | `morzer ps` |
+| `3` | Releases | every release each installation holds: current, staged or kept | `morzer release list` |
+| `4` | Backups | the selected installation's local backups | `morzer backup list` |
+| `5` | Operations | the journal of every installation, newest first | `morzer history` |
+| `6` | Fleet | the rows on the selected installation's targets, when you press `r` | `morzer fleet ls`, with `tui`'s `--expect` |
 
-| Key | Panel | The same as |
-| --- | --- | --- |
-| `1` | Overview | `morzer status` |
-| `2` | Releases | `morzer release list` |
-| `3` | Backups | `morzer backup list` |
-| `4` | History | `morzer history` |
-| `5` | Services | `morzer ps` |
-| `6` | Logs | `morzer logs --tail 100`, when you press `r` |
-| `7` | Doctor | `morzer doctor`, less what reaches off the machine, when you press `r` |
-| `8` | Config | `morzer config diff`, `config list` and `config settings` |
-| `9` | Sync | `morzer sync status` |
-| `0` | Fleet | `morzer fleet ls`, with `tui`'s `--expect`, when you press `r` |
+The installations list is read from the installations' state files alone, so
+it answers while Docker is down. Each row has a symbol, and its last column
+says in a few words what needs you, if anything: a held operation, a failed
+service or operation, a problem, a running operation or an update ready. An
+installation whose state will not load says `unreadable` there, and a
+directory that could not be opened says `skipped`. The health of the
+services is read for the selected installation only, so other rows show `—`
+in its place. `s` sorts the list by what needs you first, by name or by the
+newest operation. Opened with `--config`, the list holds that installation
+alone. Below it, the operations pane is the machine's journal, with what is
+running now and its steps at the top.
 
-Every panel says when it was read. The status is read every two seconds; the
-list and the other panels every ten, and only the one on screen. The logs,
-`doctor` and the fleet are read only when you press `r` with their panel on
-screen: opening the panel, the clock and choosing another installation never
-run them, and the panel keeps the time of the run you asked for. `doctor` is
-given seven minutes, since a release's own checks may take five, the fleet two,
-and the other reads ten seconds. A read that
-fails leaves the previous one on screen, marked `stale` with the error, so a
-daemon that stops answering never looks like a deployment that is fine. A panel
-that has never been read says `reading…`, never an empty table.
+On the right, the preview is the selected installation, in tabs that `[` and
+`]` move between:
 
-## The fleet panel
+| Tab | The same as |
+| --- | --- |
+| Overview | `morzer status` |
+| Services | `morzer ps` |
+| Releases | `morzer release list` |
+| Backups | `morzer backup list` |
+| History | `morzer history` |
+| Config | `morzer config diff`, `config list` and `config settings` |
+| Doctor | `morzer doctor`, less what reaches off the machine, when you press `d` |
+| Sync | `morzer sync status` |
 
-The fleet panel is [`morzer fleet ls`](../reference/fleet.md#reading) with no
+`l` opens the selected installation's logs, or, in the services view, those of
+the service under the cursor: `morzer logs --tail 100`, read when you press
+it.
+
+Every pane says when it was read. The status is read every two seconds; the
+lists and the other tabs every ten, and only those on screen. The logs,
+`doctor` and the fleet are read only when you ask: `l`, `d`, or `r` with the
+fleet on screen. Opening them, the clock and choosing another installation
+never run them, and each keeps the time of the run you asked for. `doctor` is
+given seven minutes, since a release's own checks may take five, the fleet
+two, and the other reads ten seconds. A read that fails leaves the previous
+one on screen, with the error and when it was read, so a daemon that stops
+answering never looks like a deployment that is fine. A list that has never
+been read says `reading…`, never that it is empty.
+
+## The fleet view
+
+The fleet view is [`morzer fleet ls`](../reference/fleet.md#reading) with no
 target: the rows on the selected installation's own backup targets, each read
 with the credentials stored for it, or, when it has a git
 [`sync.target`](../reference/desired-state.md#in-a-git-repository), which takes
@@ -94,7 +123,7 @@ would give it to `fleet ls`:
 morzer tui --expect ./roster.yaml
 ```
 
-Without a roster the panel says on every read that it can authenticate no row
+Without a roster the view says on every read that it can authenticate no row
 and cannot show an installation that never published. With one, a row that is
 unsigned, signed by another key, unreadable or older than a day says so, and an
 installation the roster names that published nothing is a row saying it is
@@ -115,7 +144,7 @@ and `--config` or `--product`, and no `--yes`, `--force`, `--skip-backup` or
 `--wait`. It takes the lock, journals, prompts and refuses as it does typed, and
 `Ctrl+C` reaches it, not the console. When it ends, its output stays on the
 normal screen until you press `Enter`; the console then comes back, says how the
-command ended, and reads its panels again. The console's own exit is about the
+command ended, and reads what it shows again. The console's own exit is about the
 console, never the command's.
 
 Just before the hand-over the console reads the installation again. If it is
@@ -131,16 +160,33 @@ review away.
 
 | Key | Does |
 | --- | --- |
-| `↑` `↓`, `j` `k` | Move in the list, or scroll the panel |
-| `Tab` | Move focus between the list and the panel; the focused one's heading is marked `▸` |
-| `Enter` | Show the installation under the cursor |
-| `1`–`9`, `0` | Overview, releases, backups, history, services, logs, doctor, configuration, sync, fleet |
-| `r` | Read what is on screen again; on the logs, doctor and fleet panels, the one key that reads them |
+| `↑` `↓`, `j` `k` | Move one line in the focused pane |
+| `PgDn` `PgUp`, `Ctrl+D` `Ctrl+U` | Move a page, or half of one |
+| `g` `G` | Go to the top or the bottom |
+| `Tab`, `Shift+Tab` | Move focus to the next or previous pane; the focused one's border is drawn brighter and its title marked `▸` |
+| `Enter` | Open what is under the cursor: an installation's services, a service's logs, an operation in the operations view |
+| `Esc` | Go back along the breadcrumb on the second row |
+| `J` `K` | Scroll the preview while the list keeps the focus |
+| `[` `]`, `←` `→` | The preview's tabs |
+| `/` | Filter the focused list, or search the preview; `n` `N` go to the next and previous match |
+| `s` | Sort by what needs you, by name or by age |
+| `1`–`6` | The six views |
+| `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
+| `l` | Logs |
+| `d` | Run `doctor` |
 | `a` | Choose a command to run for the installation shown, review its dry run, and run it with `y` |
-| `?` | Help |
-| `Esc` | Close the help, or go back on a narrow terminal |
+| `?` | Every key, with `/` to find one by what it does, and what each symbol means |
 | `q`, `Ctrl+C` | Quit |
 
-From 100 columns the list and the panel sit side by side; below that the console
-shows one at a time, and `Enter` and `Esc` move between them. It needs at least
-60 by 16.
+A click picks a pane and a row, or a view or a tab by its name; the wheel
+scrolls what is under it. The mouse is the console's while it runs, so select
+text with `Shift` held, as in other full-screen programs.
+
+From 110 columns the list and the preview sit side by side; below that the
+console shows one pane at a time, `Enter` opens the preview and `Esc` comes
+back. It needs at least 60 by 16.
+
+The console draws on the terminal's own background. To try it on its own
+dark or light ground instead, set `MORZER_CONSOLE_GROUND=paint`. This is an
+experiment, to see how the palette reads in different terminals, and may
+change or go away.

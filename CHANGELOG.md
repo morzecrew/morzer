@@ -96,6 +96,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `morzer` with no command opens the console at an interactive terminal, as
+  `morzer tui` does. Anywhere else it prints its help and exits 0, and under
+  `--json` it gives the usage error and exits 2, as before. Operators may
+  notice: `morzer --help` is now the way to see the help at a terminal.
+
+- The console shows six views, chosen with `1` to `6`, beside tabs previewing
+  the selected installation. Its keys change: `[` and `]` move between tabs,
+  `l` opens the logs, `d` runs `doctor`, `/` filters, `s` sorts, the mouse
+  picks and scrolls, and `?` lists every key.
+
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
   machine's key of each suite. `previous_keys` names retired keys of every
   suite, where v4 named minisign's alone.
