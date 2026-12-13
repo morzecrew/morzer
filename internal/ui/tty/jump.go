@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
 // The : bar (§5.4, §5.5): a view, the Doctor or Config tab, or an
@@ -127,7 +128,9 @@ func (m *consoleModel) stripLine() string {
 	p, g := m.palette, m.g()
 	var parts []string
 	running := map[string]bool{}
-	for product, s := range m.summaries().values {
+	read := m.peek(panelKey{"", panelSummaries})
+	all, _ := read.value.(perInstallation[ops.Summary])
+	for product, s := range all.values {
 		rec := s.Running
 		if rec == nil {
 			continue
@@ -139,8 +142,14 @@ func (m *consoleModel) stripLine() string {
 				step = " " + g.dot + " " + clean(st.ID)
 			}
 		}
-		parts = append(parts, m.symbol(levelRunning)+" "+p.Text(string(rec.Type)+" "+clean(product))+
-			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()), false)))
+		line := m.symbol(levelRunning) + " " + p.Text(string(rec.Type)+" "+clean(product)) +
+			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()), false))
+		if read.err != nil || all.errs[product] != nil {
+			// Kept from a read before the last, which failed: it may
+			// have ended since.
+			line += p.Warn(" " + g.dot + " not current")
+		}
+		parts = append(parts, line)
 	}
 	if st, ok := m.status(); ok && st.LockHeldBy != nil && !running[m.selected] {
 		l := st.LockHeldBy

@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -326,4 +327,24 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 	narrow.key("enter")
 	assert.Equal(t, tabConfig, narrow.nav.tab)
 	assert.True(t, narrow.nav.opened, "one pane at a time: the preview is the one shown")
+}
+
+// The strip keeps an operation it last read as running beside a read that
+// failed, and says it is not current: the operation may have ended.
+func TestTheStripSaysARunningOperationItCouldNotReadAgainIsNotCurrent(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	running := ops.Summary{Product: "demo", Running: &domain.OperationRecord{ID: "op_u", Type: domain.OpTypeUpdate,
+		Status: domain.StatusRunning, StartedAt: at(0)}}
+	machine(m, panelSummaries, map[string]ops.Summary{"demo": running}, nil)
+	require.Contains(t, m.stripLine(), "update demo")
+	assert.NotContains(t, m.stripLine(), "not current")
+
+	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{"demo": errors.New("state is locked")})
+	assert.Contains(t, m.stripLine(), "update demo", "kept, as a panel keeps its last good value")
+	assert.Contains(t, m.stripLine(), "not current")
+
+	k := panelKey{"", panelSummaries}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, err: errors.New("cannot list"), at: consoleClock})
+	assert.Contains(t, m.stripLine(), "not current", "a read of no installation at all is not current either")
 }
