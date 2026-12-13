@@ -79,9 +79,9 @@ Three co-equal signals: defect risk 7.24/10 avg, hotspot health 5.18/10 (stable)
 
 Critical files:
 - `internal/infra/lock/lock_test.go` — change entropy — impact −2.6
-- `rfcs/0008-test-coverage-program.md` — change entropy — impact −2.3
+- `.telltale/specs/0008-test-coverage-program/design.md` — change entropy — impact −2.3
 - `internal/cli/prompt_test.go` — churn risk — impact −2.0
 - `schemas/selfhost-v1alpha1-manifest.json` — untested hotspot — impact −2.0
-- `rfcs/INDEX.md` — untested hotspot — impact −2.0
+- `.telltale/specs/INDEX.md` — untested hotspot — impact −2.0
 
 <!-- REPOWISE:END -->

@@ -580,7 +580,7 @@ func collectYAMLFields(t reflect.Type, origin string, out map[string]string) {
 // hooksPage and variablesPage are where the hook ABI and the Compose
 // interpolation ABI are documented, each in full: a name found on some other
 // page is not where an author of a hook or a Compose file looks
-// (logs/rfc-0080.md, the docs-check that §6 asks for).
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, the docs-check that §6 asks for).
 const (
 	hooksPage     = "reference/hooks.md"
 	variablesPage = "reference/variables.md"

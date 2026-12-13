@@ -18,7 +18,7 @@ import (
 // services need it: list EtcDir, VarDir, OptDir and RunDir, and write DataDir
 // (RFC 0055 §5.3 and decision 16). It runs only where the engine reads the
 // host as one user, as on a Mac. A probe that cannot run warns, since `up`
-// then refuses the same bind in the engine's words (logs/macos-host.md).
+// then refuses the same bind in the engine's words (.telltale/logs/macos-host.md).
 //
 // give hands DataDir to the engine's user first, as every start does, so
 // apply's preflight probes it as services will find it. doctor gives

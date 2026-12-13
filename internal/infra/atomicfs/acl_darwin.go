@@ -16,7 +16,7 @@ const aclReply = 16 << 10
 // aclOf says which entry of p's own ACL, a link's included, lets someone other
 // than root replace it, or "" when none does. x/sys wraps setattrlist and not
 // getattrlist, so this calls libSystem as x/sys does, through a trampoline
-// (logs/macos-host.md).
+// (.telltale/logs/macos-host.md).
 func aclOf(p string, dir bool) (string, error) {
 	path, err := unix.BytePtrFromString(p)
 	if err != nil {

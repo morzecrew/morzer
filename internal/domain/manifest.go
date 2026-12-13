@@ -493,7 +493,7 @@ type RuntimeDecl struct {
 	// Requirements holds the tools this runtime's installations need beside
 	// the release-wide ones, such as the docker and compose a Compose
 	// runtime was tested with, which launchd beside it never runs
-	// (logs/issue-697.md).
+	// (.telltale/logs/issue-697.md).
 	Requirements *RuntimeRequirements `yaml:"requirements,omitempty" json:"requirements,omitempty"`
 
 	// Options are settings this runtime understands and the manager does
@@ -966,7 +966,7 @@ var KnownPlatforms = []Platform{PlatformLinux, PlatformDarwin}
 // StampLinesEnv is the variable that, set to 1, puts its time on every line the
 // manager writes. A launchd job's plist sets it: launchd writes the output to
 // the job's log as it comes, and nothing times a line there, as journald does
-// on Linux (logs/macos-host.md). A log record carries the time in its own
+// on Linux (.telltale/logs/macos-host.md). A log record carries the time in its own
 // field, so a JSON record stays one parseable line; every other line starts
 // with it.
 const StampLinesEnv = "MORZER_STAMP_LINES"
@@ -974,7 +974,7 @@ const StampLinesEnv = "MORZER_STAMP_LINES"
 // PlatformsMinManagerVersion is the manager release that reads
 // `requirements.platforms` and `runtimes.<name>.platforms`, which an older one
 // refuses as unknown fields. RFC 0055 decision 15 named 0.16.0, the next minor
-// then; 0.16 and 0.17 shipped first (logs/macos-host.md).
+// then; 0.16 and 0.17 shipped first (.telltale/logs/macos-host.md).
 const PlatformsMinManagerVersion = "0.18.0"
 
 // DerivedValuesMinManagerVersion is the manager release whose configuration
@@ -1002,7 +1002,7 @@ const PlatformFilesMinManagerVersion = "0.24.0"
 // 0074 decision 7). A native adapter reports it through what it reads of a
 // bundle, since this package names no runtime. A release declaring it is
 // refused a runtime that runs on none of its platforms, where one declaring
-// less is judged as before (logs/rfc-0074.md, a runtime the release cannot
+// less is judged as before (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a runtime the release cannot
 // run).
 const NativeRuntimesMinManagerVersion = "0.24.0"
 
@@ -1019,7 +1019,7 @@ const RuntimeDataMinManagerVersion = "0.25.0"
 
 // RuntimeToolsMinManagerVersion is the manager release that reads
 // `runtimes.<name>.requirements`, which an older one refuses as an unknown
-// field (logs/issue-697.md).
+// field (.telltale/logs/issue-697.md).
 const RuntimeToolsMinManagerVersion = "0.26.0"
 
 // RuntimeRequirements is what one runtime's installations need.
@@ -1556,7 +1556,7 @@ func (s BootStepSpec) UndoLine() string {
 
 // WorstCase is how long the step can hold its stage: its timeout for the start
 // and again for the SIGTERM a hung start ignores, and as much again for an
-// undo and the undo's SIGTERM (logs/rfc-0075.md, 18:35:30Z).
+// undo and the undo's SIGTERM (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md, 18:35:30Z).
 func (s BootStepSpec) WorstCase() time.Duration {
 	if len(s.Undo) > 0 {
 		return 4 * s.EffectiveTimeout()
@@ -1714,7 +1714,7 @@ func (m Manifest) KeepsNoData(runtime string) bool {
 }
 
 // ToolsFor is the tools an installation on runtime needs: the release's
-// requirements.tools, with the runtime's own over them (logs/issue-697.md).
+// requirements.tools, with the runtime's own over them (.telltale/logs/issue-697.md).
 // A new map, so a caller cannot change the release through it.
 func (m Manifest) ToolsFor(runtime string) map[string]Constraint {
 	tools := maps.Clone(m.Requirements.Tools)
@@ -3064,7 +3064,7 @@ func (v *validationErrors) checkRelPath(field, p string) {
 
 // checkPlatforms checks one platforms list. Written empty, it would name a
 // release or profile that runs nowhere, or read as absent and mean Linux
-// alone, so it is refused (logs/macos-host.md).
+// alone, so it is refused (.telltale/logs/macos-host.md).
 func (v *validationErrors) checkPlatforms(field string, platforms []Platform) {
 	if len(platforms) == 0 {
 		v.add(field, "must list at least one platform")

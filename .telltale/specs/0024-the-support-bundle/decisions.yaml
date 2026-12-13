@@ -1,0 +1,78 @@
+# telltale: the graded decision rows of spec 0024. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 24
+decisions:
+- id: 1
+  grade: LOCKED
+  text: A verb, not a flag
+  why: |-
+    §3.1. Four new semantics on a diagnostic command make `doctor`'s contract a sentence with an exception in it.
+- id: 2
+  grade: LOCKED
+  text: |-
+    Allowlist inclusion, enumerated as an ABI, shrinking only on a version bump
+  why: |-
+    §3.2. 0015's rule one level up: a component added later is not exported until someone classifies it.
+- id: 3
+  grade: LOCKED
+  text: |-
+    Encrypted to vendor recipients only when declared; plaintext and loud when not
+  why: |-
+    §3.4. Refusing to produce a plaintext archive would break the forum case, which is the case §2 rests on.
+- id: "3a"
+  grade: LOCKED
+  text: |-
+    A *malformed* `support.recipients` is a refusal, never a fall back to plaintext
+  why: |-
+    "Declared but unparseable" is not "absent". Falling back would produce a plaintext archive for the operator who most clearly asked for an encrypted one, and it would do it quietly — an intent-guard where an outcome-guard is needed. `--preview` prints the recipient fingerprints so the target is verifiable before the archive exists.
+- id: 4
+  grade: LOCKED
+  text: What the signature is, and what it proves
+  why: |-
+    The bound is [0028](../0028-the-machines-signing-identity/design.md) §5.5 verbatim: *a process holding this installation's signing key produced these bytes*. Not that the archive came from that machine — a copied key signs from anywhere — not that the operator did not edit it first, and not who the operator is. An overstated signature is worse than none, the same failure 0013 exists to fix in a different costume. The signer is 0028's per-installation minisign key; P4 lands after 0028 P1.
+- id: 5
+  grade: LOCKED
+  text: "No `--raw` escape hatch"
+  why: |-
+    A flag that disables redaction will be the flag every support article tells operators to pass, and then redaction is a feature nobody uses. An operator who genuinely needs unredacted logs already has `morzer logs --no-redact` (0021) and is making that choice one file at a time.
+- id: 6
+  grade: LOCKED
+  text: The manager never transmits
+  why: "§3.6."
+- id: 7
+  grade: LOCKED
+  text: "`support redact --check <file>` ships alongside"
+  why: |-
+    So an operator can run the same redactor over a paste they were going to send anyway. Cheap, and the feature most likely to actually prevent a leak.
+- id: 8
+  grade: LOCKED
+  text: Which redactor the bundle uses
+  why: |-
+    One — see §11.2. `logging.Redactor` has two entry points and there is no second implementation to reconcile.
+- id: 9
+  grade: LOCKED
+  text: The signature covers the file that leaves the machine
+  why: |-
+    §12 A14. Ciphertext for an encrypted archive, the tar for a plaintext one. Signing the plaintext would make authenticity checkable only by a party holding a recipient key, which inverts the order every other artifact here is checked in: `minisign -Vm SHA256SUMS` runs before the archive is unpacked.
+- id: 10
+  grade: LOCKED
+  text: "Detached, beside the archive, `<archive>.minisig`"
+  why: |-
+    It cannot live inside a file it covers. Same shape as an attestation's signature and as a release's `SHA256SUMS.minisig`, so `minisign -Vm <archive> -P <key>` is the same gesture an operator already knows.
+- id: 11
+  grade: LOCKED
+  text: "`inspect` never verifies against the key the archive names"
+  why: |-
+    §12 A15. `meta.json`'s `signing_key` is a claim to be resolved out of band, never the key to check against — RFC 0026 §3.6's finding in miniature. Verification uses the installation's recorded keys, `--key`, or (A17) the key on this machine's own disk when state records none. With none of the three, `inspect` prints the claim and says the signature was not checked. The test each anchor passes is the same: it was not supplied by whoever produced the archive.
+- id: 12
+  grade: LOCKED
+  text: An archive that cannot be signed is still written
+  why: |-
+    The attestation rule (RFC 0025) for the same reason: withholding evidence from the installation that has the least of it is the wrong failure. The command says the archive is unsigned, and `--preview` says so before anything exists.
+- id: 13
+  grade: LOCKED
+  text: "`--preview` resolves the key without minting one"
+  why: |-
+    §12 A16. `PublicKey`, not `EnsureKey`, exactly as `fleet publish --dry-run` does. A preview that mints is a documented no-op writing cryptographic material, invisibly.

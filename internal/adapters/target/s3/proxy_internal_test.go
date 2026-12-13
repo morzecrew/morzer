@@ -231,7 +231,7 @@ func TestAPlaintextEndpointIsRefusedBehindAProxy(t *testing.T) {
 }
 
 // The TLS dial through a proxy speaks what the direct transport does: HTTP/1.1,
-// even against a store that offers HTTP/2 (logs/rfc-0066-p1.md).
+// even against a store that offers HTTP/2 (.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml).
 func TestTheProxiedDialSpeaksHTTP11AsTheDirectOneDoes(t *testing.T) {
 	s := startStore(t, true, nil)
 	p := proxylab.Start(t, proxylab.SOCKS5, "", "", resolveStore())

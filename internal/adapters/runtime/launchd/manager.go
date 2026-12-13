@@ -38,10 +38,10 @@ type record struct {
 	Kickstart bool `json:"kickstart,omitempty"`
 	// Loaded is the digest of the plist last bootstrapped. Missing, it is
 	// empty, which restarts the service: a crash between a bootstrap and
-	// this record costs one restart (logs/rfc-0074.md, U3).
+	// this record costs one restart (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, U3).
 	Loaded string `json:"loaded,omitempty"`
 	// Program is the file the plist runs, which collection keeps while the
-	// service is installed (logs/rfc-0074.md, row 41's departure).
+	// service is installed (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, row 41's departure).
 	Program string `json:"program,omitempty"`
 	// User and Group own the service's log, which a load creates again
 	// when it is gone.
@@ -201,7 +201,7 @@ func (m *manager) jobs(ctx context.Context) ([]job, error) {
 // Write replaces a service's plist, in the directory its kind says, and its
 // record. A running service keeps the plist it was loaded from, and one moved
 // between the two directories keeps running: launchd addresses a loaded job
-// by its label (logs/rfc-0074.md, decision 28's entries).
+// by its label (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 28's entries).
 func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 	log := m.logPath(def.Service)
 	data, err := render(m.label(def.Service), log, log, def)
@@ -301,7 +301,7 @@ func (m *manager) load(ctx context.Context, service string) error {
 
 // unload boots the service out, if launchd has it, and waits until launchd
 // no longer does: bootout returns at once, and a bootstrap while the process
-// is still exiting fails (logs/rfc-0074.md, the third spike).
+// is still exiting fails (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the third spike).
 func (m *manager) unload(ctx context.Context, service string, r record) error {
 	return m.bootout(ctx, m.label(service), "service "+strconv.Quote(service), r.StopTimeout)
 }

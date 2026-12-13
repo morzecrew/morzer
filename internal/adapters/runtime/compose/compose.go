@@ -192,7 +192,7 @@ func (r *Runtime) Platforms() []domain.Platform {
 
 // EnvFileLine writes VAR="value" with a backslash, a quote and a dollar
 // escaped. Unquoted, Compose interpolates `$` in an env file's value, and a
-// single-quoted value cannot hold a `'` (logs/rfc-0064-p1.md, step 0).
+// single-quoted value cannot hold a `'` (.telltale/specs/0064-a-secret-delivered-as-an-environment-variable/phases/p1.yaml, step 0).
 func (r *Runtime) EnvFileLine(variable, value string) string {
 	return variable + `="` + envFileEscaper.Replace(value) + `"`
 }
@@ -203,7 +203,7 @@ var _ ports.EngineUnitNamer = (*Runtime)(nil)
 
 // EngineUnit is the Docker daemon's systemd unit, which the manager's units
 // require. In a user's own manager it names rootless Docker's unit, which has
-// the same name (logs/quadlet-adapter.md, U3).
+// the same name (.telltale/logs/quadlet-adapter.md, U3).
 func (r *Runtime) EngineUnit() string { return "docker.service" }
 
 // OptionProject is the manifest option naming this deployment's Compose

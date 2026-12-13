@@ -30,7 +30,7 @@ const (
 	relayCheckLimit = time.Minute
 
 	// relayCheckTries is how often the check asks a running relay: one that
-	// has started may not be listening yet (logs/mac-bundle-relay.md).
+	// has started may not be listening yet (.telltale/logs/mac-bundle-relay.md).
 	relayCheckTries = 3
 )
 

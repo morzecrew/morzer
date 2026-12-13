@@ -889,7 +889,7 @@ func (d *Deps) resolveTargetsFor(ctx context.Context, opts TargetOptions) ([]por
 		return nil, domain.Internal(nil, "no backup target registry was wired")
 	}
 	// A configured target carries its own setting, so the flag has nothing
-	// to apply to without one named (logs/rfc-0062-p2.md).
+	// to apply to without one named (.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml).
 	// Credentials from a file apply to the target named; without one, every
 	// configured target is read with its own stored credentials, and a file
 	// that went unused would leave an operator believing it was.

@@ -614,7 +614,7 @@ func TestVerifyOrdersInheritedEnvFilesAsComposeDoes(t *testing.T) {
 // TestVerifyChecksEveryRuntimeTheReleaseDeclares: an installation may be
 // created on any runtime its release declares, so each one's files are read,
 // and a problem names the runtime whose files have it
-// (logs/quadlet-adapter.md, "The wiring"). On every host: reading a runtime's
+// (.telltale/logs/quadlet-adapter.md, "The wiring"). On every host: reading a runtime's
 // files runs none of it, so a Mac checks a Quadlet bundle as Linux does.
 func TestVerifyChecksEveryRuntimeTheReleaseDeclares(t *testing.T) {
 	r := clitest.New(t)

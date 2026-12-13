@@ -175,7 +175,7 @@ func TestStepsAreChosenBySelectionAndPlatformInListOrder(t *testing.T) {
 }
 
 // A step with an undo counts four times: its start, the SIGTERM a hung start
-// ignores, its undo, and the undo's (logs/rfc-0075.md, 18:35:30Z).
+// ignores, its undo, and the undo's (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md, 18:35:30Z).
 func TestAStepWithAnUndoCountsFourTimesAgainstItsStage(t *testing.T) {
 	undone := BootStepSpec{Name: "a", Stage: BootBeforeNetwork, Command: []string{"hooks/x"},
 		Undo: []string{"hooks/x", "--undo"}, Timeout: Duration(time.Minute)}

@@ -26,7 +26,7 @@ type RuntimeFile struct {
 // A mapping that leaves `platforms` out decodes it as a list written empty,
 // which validation refuses: the plain path is the spelling for every platform,
 // and a second one would be a mapping a manager before the floor cannot decode
-// with nothing to say why (logs/rfc-0080.md, a mapping with no platforms).
+// with nothing to say why (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, a mapping with no platforms).
 func (f *RuntimeFile) UnmarshalYAML(unmarshal func(any) error) error {
 	var file string
 	if err := unmarshal(&file); err == nil {
@@ -53,7 +53,7 @@ func (f *RuntimeFile) UnmarshalYAML(unmarshal func(any) error) error {
 // MarshalJSON writes a plain path as the string it was, and only an entry
 // restricted to platforms as an object. `release show --json` is read by other
 // people's scripts, and a release using none of this publishes what it always
-// did (logs/rfc-0080.md, the JSON shape of a files entry).
+// did (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, the JSON shape of a files entry).
 func (f RuntimeFile) MarshalJSON() ([]byte, error) {
 	if f.Platforms == nil {
 		return json.Marshal(f.File)

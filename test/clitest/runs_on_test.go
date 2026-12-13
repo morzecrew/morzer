@@ -51,7 +51,7 @@ func TestVerifyRefusesWhereRunsOnLeavesNothingToRun(t *testing.T) {
 }
 
 // The release-wide refusals apply from the floor that counts runtimes by
-// platform; a release declaring less is judged as before (logs/rfc-0084.md).
+// platform; a release declaring less is judged as before (.telltale/specs/0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime/logs/rfc-0084.md).
 func TestVerifyJudgesAReleaseBelowTheRunsOnFloorAsBefore(t *testing.T) {
 	r, _ := withLaunchd(t, nativeIndex("darwin/arm64"))
 	editBundle(t, r, "manifest.yaml", "  compose:\n    files: [compose/compose.yaml]\n", "")

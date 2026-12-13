@@ -1,0 +1,97 @@
+# telltale: the graded decision rows of spec 0035. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 35
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Tasks are a new top-level `tasks:` map, name → `service`, `command`, `description`, `args`, `modes`, `timeout`, and not a name under `operations` (§5.1, alternatives).
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A manifest declaring tasks declares `min_manager_version` ≥ 0.8.0 (`TasksMinManagerVersion`), refused otherwise, as RFC 0018 decision 1 asks of a field an older manager cannot decode.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A task is a one-shot container of a release service only. No hook tasks and no `kind` field; one added later defaults to the service kind (§8).
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Operator arguments pass through after `--` only when the task says `args: true`, and are refused by name otherwise. No typed parameters.
+- id: 5
+  grade: ASSUMED
+  text: "No TTY and no stdin, as `exec`. Interactive tasks are out of scope."
+- id: 6
+  grade: ASSUMED
+  text: |-
+    A task runs whether or not the deployment's services are up; the one-shot starts its dependencies, as a migration does. It needs a current release.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    `modes` lists `dev` and `production`; absent allows every mode. A machine whose mode is not listed is refused before the lock, and `--force` does not override it.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A task is an operation, `task`, under the deployment lock and the unfinished-operation gate, through the step engine with `apply`'s render steps; journalled, attested and notified like a converge. Not resumable: `--resume` is refused.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    A failed task fails the operation and is not compensated or flagged for intervention. Its effects are the vendor's, the manager cannot undo them, and flagging every failed report for a human would train operators to clear the flag.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Exit 2 means nothing special for a task; any non-zero exit fails it. "Nothing to do" is the migration ABI's, and a task has no caller that reads it.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(Superseded by decision 21.)* The output is shown when the operation ends, stdout to stdout and stderr to stderr, as `exec`'s; live only in the live view's tail and under `--verbose`. See .telltale/specs/0035-tasks-an-operator-runs-on-demand/logs/rfc-0035-tasks-on-demand.md (decision 11, attempt 1).
+- id: 12
+  grade: ASSUMED
+  text: |-
+    The process exits with the task's own exit code, as `exec`; `--json` carries the runtime error in the envelope. See .telltale/specs/0035-tasks-an-operator-runs-on-demand/logs/rfc-0035-tasks-on-demand.md (decision 12, attempt 1).
+- id: 13
+  grade: ASSUMED
+  text: |-
+    The journal keeps the task, its service and the operator's arguments scrubbed of known secret values, or `args_omitted` when they could not be loaded; never the output (`exec`'s rule).
+- id: 14
+  grade: ASSUMED
+  text: |-
+    The container gets `ports.ServiceEnvVars` with `OPERATION_TYPE=task` and a new `PHASE` value, `task`.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *Superseded by 19.* The task's service is checked against the services the runtime configuration defines, at run time before the container starts, and not at `release verify`. See .telltale/specs/0035-tasks-an-operator-runs-on-demand/logs/rfc-0035-tasks-on-demand.md (decision 15, attempt 1).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    The default timeout is `DefaultOperationTimeout`, 10 minutes, as every operation's, filled in by `ApplyDefaults` beside theirs. See .telltale/specs/0035-tasks-an-operator-runs-on-demand/logs/rfc-0035-tasks-on-demand.md (decision 16, attempt 1).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    No backup is taken before a task. A vendor whose task needs one says so in its description, and `morzer backup` is one command.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(Superseded by decision 22.)* No shell completion of task names. No command completes a dynamic argument today, and the first one is its own change.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-10-28, from the build)* The task's service is checked at run time against the services `validate-runtime` gets from the runtime, and one that list leaves out is asked about by name through the optional `ServiceImager` before it is refused, because `compose config` omits a service behind an inactive profile that `compose run` starts when named. A runtime without the capability gets no check. Not at `release verify`. See .telltale/specs/0035-tasks-an-operator-runs-on-demand/logs/rfc-0035-tasks-on-demand.md (decision 15, attempt 2).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-10-28, from the self-audit)* A failed task's error names the task, its service and its exit code, and quotes none of its output. The error is journalled, so a quote would put the output in the journal decision 13 keeps it out of, and the operator already has the whole of it on their streams and in the `--json` envelope. See .telltale/specs/0035-tasks-an-operator-runs-on-demand/logs/rfc-0035-tasks-on-demand.md (unlisted, attempt 1, 19:55).
+- id: 21
+  grade: LOCKED
+  text: |-
+    *(2026-10-30)* **Supersedes decision 11.** `task run` prints neither of the task's streams unless asked. `--output` prints them when the task finishes, stdout to stdout and stderr to stderr, with the cut warning; `--verbose` prints them as they arrive and does not repeat them at the end unless `--output` asks for them too, since only `--output` puts the task's stdout on stdout. A task that fails shows the last 10 lines of its stderr, unless `--verbose` already printed them, and decision 20 still keeps them out of the error; its reason that the operator has the whole output on their streams now holds under `--output` or `--verbose`. `--json` carries both streams whatever the flags, and the exit code is still the task's (decision 12). Printed unasked, an image's entrypoint chatter and a task's progress read as the manager leaking a container's streams after the operation's own result. Ruled by the author 2026-10-30. See #204 and [.telltale/logs/task-output-on-request.md](../../logs/task-output-on-request.md).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from #226; accepted 2026-10-31)* **Supersedes decision 18.** Tab after `task run` offers the current release's tasks, each with its description, from the installation the command line names, and nothing when that installation cannot be read. Completion of a dynamic argument arrived as its own change, #220 and #226, as decision 18 said it would.
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from #264; accepted 2026-11-04)* **Refines decision 6.** After a one-shot run with `Remove`, the run's own on-demand dependencies are removed by name once they exit 0. Those are the service's `depends_on` closure, as `compose config <service>` resolves it, less the services the configuration starts. A dependency that failed stays for `docker compose logs`, any other service's container is left alone, and a removal that fails is logged and does not change the run's result. See [.telltale/logs/task-cleanup.md](../../logs/task-cleanup.md) (unlisted, attempt 2, 16:38, which narrowed attempt 1's).

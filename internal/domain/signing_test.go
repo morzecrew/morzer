@@ -297,7 +297,7 @@ func TestAV5StatementNamesTheKeysOfEverySuite(t *testing.T) {
 
 // A key `init --repair` replaces is kept as retired, so what it signed still
 // verifies as this installation's predecessor (the author's ruling of
-// 2026-12-11; logs/repair-retires-key.md). Both suites, minisign's first.
+// 2026-12-11; .telltale/logs/repair-retires-key.md). Both suites, minisign's first.
 func TestARepairRetiresTheKeysItReplaces(t *testing.T) {
 	before := domain.Signing{
 		PublicKey:    "RWQlost",

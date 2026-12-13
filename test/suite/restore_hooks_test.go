@@ -139,7 +139,7 @@ func TestBackupAndRestoreHooksAreToldTheComposeProject(t *testing.T) {
 
 // The backup engine builds its hooks' environment itself, so it is told the
 // host with each call and reads the runtime from its installation
-// (logs/rfc-0080.md, where the backup engine gets the platform).
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, where the backup engine gets the platform).
 func TestABackupAndARestoreHookAreToldTheHost(t *testing.T) {
 	const host = `printf '%s/%s/%s' "${DEMO_PLATFORM:-unset}" "${DEMO_ARCHITECTURE:-unset}" "${DEMO_RUNTIME:-unset}"`
 	h, inst := hookedHarness(t, func(t *testing.T, dir string) {

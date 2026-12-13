@@ -1302,7 +1302,7 @@ func TestUnitsManagerPathsRefusesAnAnswerCutShort(t *testing.T) {
 // 26): written where it reads them, driven with `--user`, wanted by the target
 // a user manager starts, and ordered only against units it has. Each service
 // carries the data home that resolves the installation it was written for
-// (logs/quadlet-adapter.md, U3 and U6).
+// (.telltale/logs/quadlet-adapter.md, U3 and U6).
 func TestAUserScopeDrivesTheUsersOwnManager(t *testing.T) {
 	dir := t.TempDir()
 	runner := fakes.NewScripted()
@@ -1510,7 +1510,7 @@ func TestUnitPathsReachSystemdAsOneWordEach(t *testing.T) {
 
 // A calendar timer's delay is a stable offset per machine, never more than a
 // third of its schedule's period: a random one longer than the period slips
-// runs and drops most of them (logs/timer-delay.md, step 0). The update timer
+// runs and drops most of them (.telltale/logs/timer-delay.md, step 0). The update timer
 // keeps RFC 0016's 1800 seconds whatever its schedule.
 func TestACalendarTimersDelayFitsItsSchedule(t *testing.T) {
 	five := 5 * time.Minute

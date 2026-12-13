@@ -1,0 +1,86 @@
+# telltale: the graded decision rows of spec 0071. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 71
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **Stop-first stays the default.** Only a service a release marks is started first, and a manager that predates this ignores the mark and replaces in place. Changing the default would change every release's update behaviour at once, including the ones whose services can't run twice.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **Where the mark lives.** (a) Compose's own `deploy.update_config.order: start-first`, read from the merged configuration: no manifest schema change, no `min_manager_version` floor, ignored by Compose outside Swarm (§3, measured), and set or cleared by an override or profile like any other property. (b) A manifest field, such as `runtime.start_first: [app]`: one place for every runtime, but strict decoding (`manifest.go:53`) makes it fatal to older managers, so every release using it needs a floor, and it names services from outside the files that define them. **Lean: (a).** Was `OPEN`; ruled by the author 2026-12-03: (a), the lean.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **Eligibility is §5.2's table, on the merged configuration**, evaluated in `validate-runtime`. Read-write mounts are refused outright rather than allowed where backups say `hot`, because `hot` claims a live copy is consistent, not that two writers are safe.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **What an ineligible marked service does.** (a) `release verify` refuses what the release's own base files make ineligible. At apply time, what the operator's profiles or parameters make ineligible is replaced in place, and the plan and step line say why. (b) Refuse the operation. **Lean: (a).** A refusal at apply time blocks an update over a property the operator may not control. Replacing in place is today's behaviour, so the fallback is the safe one. Was `OPEN`; ruled by the author 2026-12-03: (a), the lean.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **The swap is scale-to-two without recreating, wait, stop and remove the old one** (§5.3), by container ID throughout. Measured on Compose 5.5.1 (§3).
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **The new copy is waited on alone, by ID**, not with Compose's `--wait`, which also waits on the old copy (§3). An old copy already unhealthy would fail a swap that replaces it, as #351 failed a re-create that didn't touch the unhealthy service.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **Swaps before the project `up`, or after.** (a) Swaps first, in dependency order, then the `up`, which finds them converged. (b) The `up` first, over the unmarked services by name, then the swaps. In (b), an `up` that starts a dependant recreates a changed marked dependency in place unless `--no-deps`, which would drop the dependency handling the `up` exists for. **Lean: (a).** Was `OPEN`; ruled by the author 2026-12-03: (a), the lean.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **A marked service is replaced in place when the same operation recreates a service it depends on or a network it is on** (§5.4), read from the `--dry-run` `recreating` runs. Its dependency's restart, or the network's, is an outage for it anyway.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **It applies wherever `start-services` replaces containers**: `apply`, `update` and `rollback`. Not `restart`, which means restart. Not the update's compensation, which puts back a known state in place. Not a migration's one-shot.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    **A new copy that fails before the check that precedes the stop is removed, and the old one is never touched** (§5.5). The compensation's `up` then finds that service's old copy at the old hash and doesn't restart it. A new copy that fails after that check is caught by the `health-checks` step, and the service may have no healthy copy until then; the old copy is stopped or gone by that point, so the compensation's `up` recreates the service in place at the old configuration. A service swapped earlier in the same step is recreated in place, as the compensation recreates every replaced service today.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **A failure to stop or remove the old copy fails the step.** A failed stop leaves both copies running; a failed removal leaves the old copy stopped and the new one serving. The compensation's `up` at scale one removes the surplus; which copy it keeps is §10's question, a spike before this is built.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Quadlet.** (a) Replaces in place, with one line saying so per operation. (b) Refuses a release with a marked service under Quadlet. (c) Implements a second unit per marked service. **Lean: (a).** (b) blocks a release that works today over a speed-up, and (c) is a design of its own. Was `OPEN`; ruled by the author 2026-12-03: (a), the lean.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    **No drain setting.** The service's `stop_grace_period` is the drain, as it is for every stop today.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    **No schema gate.** Migrations already run before any container is replaced, while the old release serves (`apply.go:282-283`). The overlap adds seconds of the same condition, not a new one.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    **The plan names each marked service's replacement and the reason for a fallback**, with `replacement` in its JSON (§5.7). The step carries one line per swap. Nothing new in the journal or the fleet row.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **No manifest `api_version` change and no `min_manager_version` floor**, which follows from decision 2 (a). Under (b) a floor is needed.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    **The swaps share one 10-minute wait deadline**, the budget `up --wait` has today, and each new copy waits for what is left of it. Separate 10-minute waits per swap would overrun the step with two marked services. **`start-services`' timeout goes from 20 to 30 minutes** (`apply.go:1177`, `:1191`), so the swaps' waits, their stops and the project `up`'s own 10 minutes keep the 10 minutes of slack the `up` alone has today. The timeout is set when the step is built, before the merged configuration says what is marked, so it rises for every operation; one with nothing marked only takes longer to time out on a hang outside the `up`'s wait. Stop grace periods long enough to use up the slack fail the step, as a hung `up` does today.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    **When to build it.** (a) Now. (b) When a release is ready to declare it, so the acceptance test is written against a real shape rather than a fixture. No release in hand would use it (§2). **Lean: (b)**, the way 0027 gates its P2. If the author has such a release, (a). Was `OPEN`; ruled by the author 2026-12-03: (b), the lean.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    **A service found with more than one container before its swap isn't swapped.** An earlier swap was interrupted; the project `up` reconciles it in place and, at the new configuration, keeps the new copy (§3, measured). An in-place fallback is today's behaviour and needs no way to tell the copies apart.
+- id: 20
+  grade: ASSUMED
+  text: |-
+    **Under `--force-recreate` a marked service is replaced in place**, and the plan says so. The project `up` recreates every service it is given under that flag, so a swapped copy would be recreated again in place. Keeping swapped services out of a forced `up` would mean naming the rest with `--no-deps`, which drops the dependency handling the `up` exists for (decision 7). An operator who forces recreation has asked for every container to be replaced.

@@ -298,7 +298,7 @@ type remoteChoice struct {
 
 // pickBackup chooses the backup id names, or the newest, among backups listed
 // across targets (RFC 0062 decision 5, as departed from in
-// logs/rfc-0062-p1.md).
+// .telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml).
 //
 // When the candidates belong to several installations, it refuses and names
 // them, newest backup first: with no id, which installation's newest is a

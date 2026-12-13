@@ -242,7 +242,7 @@ func (r runtimeNamingTools) RequiredTools() []string { return r.tools }
 // With several runtimes wired, the next installation may use any of them, so a
 // host missing one runtime's tools is not unfit: each runtime's tools are
 // warnings, and what fails is no runtime having all of its own
-// (logs/quadlet-adapter.md, "The wiring").
+// (.telltale/logs/quadlet-adapter.md, "The wiring").
 func TestDoctorWithSeveralRuntimesNeedsOneOfThemReady(t *testing.T) {
 	h := newHarness(t)
 	ready := runtimeNamingTools{h.Runtime, "first", nil}

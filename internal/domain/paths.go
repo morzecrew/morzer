@@ -96,14 +96,14 @@ func UserPaths(dataHome, runtimeDir, product string) Paths {
 
 // UserLayout reports whether p is a user installation's layout: one whose
 // render directory is not where PathsUnder puts it. Derived, as Root is, so it
-// cannot disagree with the directories (logs/quadlet-adapter.md, U2).
+// cannot disagree with the directories (.telltale/logs/quadlet-adapter.md, U2).
 func (p Paths) UserLayout() bool {
 	return p.Product != "" && p.RunDir != filepath.Join(p.Root(), runRoot, p.Product)
 }
 
 // For is the same layout for another product: the same root, and a render
 // directory beside this one. PathsUnder(p.Root(), product) would put a user
-// layout's render directory in its tree, on disk (logs/quadlet-adapter.md, U8).
+// layout's render directory in its tree, on disk (.telltale/logs/quadlet-adapter.md, U8).
 func (p Paths) For(product string) Paths {
 	q := PathsUnder(p.Root(), product)
 	q.RunDir = filepath.Join(filepath.Dir(p.RunDir), product)

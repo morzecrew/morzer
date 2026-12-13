@@ -282,7 +282,7 @@ func mustReadAgain(cfg domain.SyncConfig, now domain.Time) bool {
 
 // recordReached keeps LastReached fresh across ticks that read nothing, at
 // most once a minute, so doctor hears the target answer without a state write
-// on every ten-second tick (logs/rfc-0069-git-target.md).
+// on every ten-second tick (.telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md).
 func (d *Deps) recordReached(ctx context.Context, inst domain.Installation, opts SyncOptions, now domain.Time) {
 	if !inst.Sync.LastReached.IsZero() && now.Sub(inst.Sync.LastReached.Time) < domain.MinSyncInterval {
 		return
@@ -617,7 +617,7 @@ func (d *Deps) fetchDesiredState(
 // signature by each pinned key that verifies over the ciphertext, or the
 // document is refused as a bad signature, as one whose minisign signature
 // fails is: pinning the key is what raises the authority purpose (§5.4;
-// logs/rfc-0078.md, PR 6).
+// .telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/logs/rfc-0078.md, PR 6).
 func (d *Deps) judgeAuthoritySet(
 	ctx context.Context, target ports.TargetRef, docKey string, serial int64, body []byte, keys domain.AuthorityKeys,
 ) domain.SyncOutcome {

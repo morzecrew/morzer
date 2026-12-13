@@ -1,10 +1,10 @@
 # Spike S1: boot steps on real systemd hosts
 
-This answers spike S1 in [RFC 0075](../../rfcs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot.md)
+This answers spike S1 in [RFC 0075](../../.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/design.md)
 §10 and §12, raised in #545. The deliverable is two things:
 
 - the findings below;
-- the log [`logs/rfc-0075-s1.md`](../../logs/rfc-0075-s1.md), which holds one
+- the log [`.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075-s1.md`](../../.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075-s1.md), which holds one
   entry per decision row the findings bear on, each with a proposal.
 
 This directory is what produced them. It is kept so the numbers can be re-run
@@ -371,7 +371,7 @@ link.
 
 ## What each result means for the RFC
 
-The [log](../../logs/rfc-0075-s1.md) carries one entry per row, each with
+The [log](../../.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075-s1.md) carries one entry per row, each with
 evidence and a proposal. In short:
 
 | Row | Grade at `06d5d432` | What S1 found |

@@ -59,7 +59,7 @@ func TestTheProductionLayoutRoundTripsToo(t *testing.T) {
 // TestEachLayoutKnowsItsKindAndItsSiblings holds the two derived answers to the
 // constructors, as Root is held above. A user layout read as a --root one would
 // render its secrets in the tree, on disk, and a sibling built from Root alone
-// did exactly that (logs/quadlet-adapter.md, U2 and U8).
+// did exactly that (.telltale/logs/quadlet-adapter.md, U2 and U8).
 func TestEachLayoutKnowsItsKindAndItsSiblings(t *testing.T) {
 	layouts := []struct {
 		name string

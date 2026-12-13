@@ -14,7 +14,7 @@ var _ ports.PayloadCollector = (*Runtime)(nil)
 
 // CollectPayloads removes each payload no kept release's manifest names
 // (decision 35), and each program copy no installed service runs: a copy a
-// kept release names is made again at the next Up that runs it (logs/rfc-0074.md,
+// kept release names is made again at the next Up that runs it (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md,
 // row 41's departure). A job launchd holds from a definition other than the
 // one written, as a restart whose bootout failed leaves it, withholds the
 // whole collection: it may run a payload or a copy its record no longer

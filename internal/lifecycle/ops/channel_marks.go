@@ -122,7 +122,7 @@ func (d *Deps) lowerFollowedMarkOrWarn(ctx context.Context, v domain.Version) {
 // `update --allow-older` or a `rollback`. Otherwise the follower would refuse
 // every later release below the old mark, which leaves a machine whose vendor
 // withdrew a release unable to follow its channel. Other channels' marks are
-// left alone. See logs/version-floor.md.
+// left alone. See .telltale/logs/version-floor.md.
 func (d *Deps) lowerFollowedMark(inst domain.Installation, v domain.Version) error {
 	if inst.Update.Channel == "" {
 		return nil

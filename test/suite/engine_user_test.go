@@ -92,7 +92,7 @@ func TestARuntimeWithNoEngineGivesTheEngineUserNothing(t *testing.T) {
 // Under launchd each service opens its secret file on the host as its own
 // user, so the secrets directory lets every user through to a file that stays
 // 0400 and its owner's: the render's own check passes, and doctor finds the
-// layout as it should be (logs/rfc-0074.md, decision 15 attempt 2).
+// layout as it should be (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15 attempt 2).
 func TestARuntimeWhoseServicesReadOnTheHostLetsThemThroughTheSecretsDirectory(t *testing.T) {
 	h := newHarness(t)
 	h.install()
@@ -215,7 +215,7 @@ func TestAnUnknownEngineUserRefusesBeforeAnythingStarts(t *testing.T) {
 
 // A boot clears RunDir, and a render recreates it, and what is under it, with
 // their own modes rather than the secrets directory's 0700
-// (logs/macos-host.md).
+// (.telltale/logs/macos-host.md).
 func TestARenderRecreatesRunDirWithItsOwnMode(t *testing.T) {
 	h := newHarness(t)
 	h.install()

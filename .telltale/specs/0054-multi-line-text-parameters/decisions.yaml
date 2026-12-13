@@ -1,0 +1,74 @@
+# telltale: the graded decision rows of spec 0054. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 54
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    `text` is a new type in the closed parameter set (RFC 0007 decision 2), and not a secret (RFC 0007 decision 3, unchanged). The value is a string in `Installation.Parameters`, so neither the installation schema nor the hook ABI changes. Rejected: a flag on `string`, and narrowing `string` (§5.7). Reversing this after release breaks every bundle that declares the type.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    `Parse` for `text` turns CRLF into LF, removes trailing newlines and trims nothing else. Leading whitespace is kept, unlike every other type, because a YAML fragment's indentation is its meaning. Removing trailing newlines is what makes an unchanged save a no-op whatever the editor adds.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    `Parse` for `text` refuses invalid UTF-8 and NUL. Invalid bytes would be replaced on the state's JSON save, so the value would change silently. A NUL would make every Compose call and hook fail with `exec: environment variable contains NUL`. Both measured (§3).
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The size limit. Recommended: 64 KiB per value, measured after normalisation, with no limit on the total (§9). Measured on Linux 6.6: a 128 KiB environment string fails `exec`, and every value is in the environment of every Compose call and hook. 64 KiB leaves room under that limit. Larger content is a file the bundle ships, or a secret. Was `OPEN`; ruled by the author 2026-11-09: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    How Compose and hooks get a text value. Recommended: `<PRODUCT>_PARAM_<NAME>`, as for every type. The manager passes the process environment and no env file (`compose.go:110`), and Compose 5.5.1 interpolates the value intact (§3). A product that needs a file gets one from a `configuration:` template, the mechanism that already renders files. Rejected: a `_FILE` path variable, which is a second delivery path (§5.7). Was `OPEN`; ruled by the author 2026-11-09: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Templates get `.Parameters.<name>` whole and a new `lines` function, which returns an empty list for an empty value. sprig's `splitList` is not added: its empty-value case yields one empty element.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    `config edit <name>` takes one `text` parameter and needs a terminal. It opens the effective value alone, plus a final newline, in a temporary directory that is removed afterwards. It follows RFC 0003 decision 20: an unchanged or emptied file changes nothing. The hint for an emptied file names `config set <name>=` only for a parameter with a default, since one with no default refuses an empty value as missing. A saved change is the `config set` operation. Other types are refused with a hint naming `config set`.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `config edit` holds no lock while the editor is open, and does not check whether the value changed meanwhile: last write wins, as with `config set` and `secret edit`. Holding the deployment lock for an editor session would block timers and every other operation for as long as the editor stays open.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    `--set-file name=path` on `config set` and `init`, repeatable, with `-` for standard input once. It takes any parameter type, and refuses a dotted setting. Whatever the type, it refuses a file holding a NUL byte or invalid UTF-8 before the type's `Parse` runs, because `string` accepts both and decision 3's reasons apply to every value. One flag name on both commands, as in Helm's `--set-file`. Rejected: `name=@path`, because it changes the meaning of an existing value that starts with `@`. `init`'s equivalent command prints the flag, not the value.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    `config list` shows the first line and `(N lines)`. `config get`, `--json` and `describe` show the whole value. `describe` must, because it is the installation document (RFC 0027). This departs from #315, which proposed a summary in `describe` and `status`; `status` shows no parameters today and is unchanged. `config list`, `config get` and `config edit` show a default as `Parse` normalises it, for every type, as delivery already does. Today `ConfigList` echoes it (`config.go:57`).
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Whether old and new values need a diff view. Recommended: no. The journal and the attestation hold parameter names, never values, for every type (`config.go:140`, `attestation.go:220`), so there is nothing there to diff. The `config set` and `config edit` summary gives line counts before and after (§5.5). Was `OPEN`; ruled by the author 2026-11-09: as recommended. A diff view can be added later (§8).
+- id: 12
+  grade: ASSUMED
+  text: |-
+    A manifest declaring `text` needs `compatibility.min_manager_version` of at least `TextParametersMinManagerVersion`, validated as `CombinableProfilesMinManagerVersion` is. This assumes the next release, 0.15.0, ships it.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    The render check gives a text parameter without a default a two-line synthetic value.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    `release diff` describes a text default by its line count and the first 12 hex digits of its SHA-256. `changes` compares descriptions, so a change on any line is still listed, and the row stays one line.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    `string` is not narrowed. It accepts embedded newlines today (`parameter.go:128`, `:157`), and narrowing it would fail every recorded value that has one at the next `apply`. The docs steer multi-line values to `text`.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    Only a refused `text` value names its reason in the message, `parameter "<name>": <reason>`, with the refusal's own hint, as §5.1 writes it. The other types keep `parameter "<name>"` with the type's description as the hint: their refusals quote the value, and an error's message reaches fleet rows. Added by execution 2026-11-09 — see .telltale/logs/text-parameters.md (unlisted, 2026-11-09T14:48:51Z, and its correction, 2026-11-09T15:12:41Z).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    Decision 2, refined: `Parse` for `text` turns CRLF into LF, then any remaining CR into LF, before removing trailing newlines, so a lone CR is a line ending too. Added by execution 2026-11-09 — see .telltale/logs/text-parameters.md (decision 2, 2026-11-09T15:34:33Z).

@@ -1,0 +1,50 @@
+# telltale: the graded decision rows of spec 0059. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 59
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    An entry is `[address:]port[/protocol]`, Compose's short-syntax spelling without the container side. The address is an IP literal, IPv6 in brackets. The protocol is `tcp` or `udp`, `tcp` when absent. Ranges, `sctp`, host names, zones and unbracketed IPv6 are validation errors.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    An empty address and no address both mean every address. So `"{{ .Parameters.listen }}:443"` with `listen` empty is `"443"`, as the Compose file's `${LISTEN}:443:443` is every address (#368).
+- id: 3
+  grade: ASSUMED
+  text: |-
+    `network.ports` binds the entry's protocol on the entry's address, in that address's family alone (`tcp6` on `[::]`), and closes at once. `EADDRINUSE` is "already in use". `EADDRNOTAVAIL` is "not an address of this machine". Any other error is reported as itself. All three are fatal, as the check is today.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    `machine.ports` keys claims by protocol and port. Two claims collide when either is every address, they are the same address, or one is `0.0.0.0` beside IPv4 or `::` beside IPv6. This implements RFC 0020 decision 5e.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Which fields see `.Profiles` and `has`. **Recommended:** both fields RFC 0007 decision 5 lets interpolate, `requirements.ports` and `health.checks[].url`, with one context, so a profile that moves a port moves its health URL with it. This supersedes RFC 0007 decision 6 in part: the context is `.Parameters` and `.Profiles`, and still no paths, secrets or installation. Alternative: `requirements.ports` alone. That is a smaller change, but `.Profiles` would then work in one manifest field and fail in the other, as an unknown field at resolution time. Was `OPEN`; ruled by the author 2026-11-16: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    `.Profiles` is the installation's effective selection in layering order, never nil, as configuration templates see it. Each caller passes the installation it checks. With none, as in `release verify`, it is empty.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A templated entry that renders empty after trimming requires nothing. A literal empty entry is still a validation error.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `PortsMinManagerVersion` is required when a port entry uses an address or a protocol literally, when either templated field refers to `.Profiles` or `has`, or when a templated port entry has `:`, `/` or `[` outside its actions. An entry whose text outside its actions is digits needs no floor, a lone `{{ .Parameters.<name> }}` or `8{{ .Parameters.suffix }}`, since it resolves today as it will then. The floor names the version at `release verify`. Older managers refuse every new form where they resolve it anyway.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    The floor's value. **Recommended:** 0.18.0 if this ships before 0.18.0 is cut, the minor that already carries `PlatformsMinManagerVersion`, and the next minor otherwise. Was `OPEN`; ruled by the author 2026-11-16: as recommended.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The probe is a socket bind, never Docker. If §10's measurement shows that the two disagree for UDP/53, the probe is changed to agree with Docker, and the change is recorded here.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Every UDP bind the probe makes sets `SO_REUSEADDR` first, as Docker 28's own bind does. §13 measured the plain bind refused beside systemd-resolved's stub on `127.0.0.53` and `127.0.0.54`, where Docker publishes `53:53/udp`, and the bind with `SO_REUSEADDR` agreeing with Docker in every case measured. Like Docker, the probe then passes a UDP port that another socket holds and allows to be shared. TCP binds are unchanged, since both refuse 53/tcp there. Refused: a plain bind retried with `SO_REUSEADDR` that warns on success, which would warn on every Ubuntu machine with the stub on. Ruled by the author 2026-11-17 on the measurement; see .telltale/logs/ports-by-address.md (decision 10, 2026-11-17T19:04:29Z).

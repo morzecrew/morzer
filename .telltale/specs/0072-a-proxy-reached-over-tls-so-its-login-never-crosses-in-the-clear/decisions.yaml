@@ -1,0 +1,70 @@
+# telltale: the graded decision rows of spec 0072. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 72
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **`https://` is a proxy scheme**, added to `ProxySchemes` and read by `ParseProxy` with every other rule kept: a host, an explicit port, no login, path, query or fragment. Every path that takes a proxy then accepts it (§3): backup targets, `sync.proxy`, the authority commands' `--proxy`, and so the s3 and git targets and the DNS hint read.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **The dial is TCP, TLS to the proxy, CONNECT inside it, then TLS to the target** (§5.2), in `dialThrough`, with `attempt` unchanged. proxydial does the proxy's TLS itself. Go's own `https://` proxy support (§3, S1) handles one proxy chosen before the dial, and calls `DialTLSContext` with the proxy's address (S2), so it can't sit under a list tried in order.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **Certificate pinning.** (a) None in the first build: the proxy is verified against the roots the target is (decision 7), so a proxy with an ACME certificate needs nothing. (b) A `proxy_ca` secret beside `proxy_credentials`, trusting a private CA: a second per-proxy list, and a secret for something that isn't secret. (c) A SHA-256 fingerprint in the URL's fragment: not secret, so it can live in plain state with the route, and `ParseProxy` refusing fragments today makes it additive. Recommended: (a), with (c) as the shape of any follow-up. #512's own proxy will have a public certificate. Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **A TLS failure with the proxy is the proxy failing**, and the next proxy is tried. (a) Yes: the handshake comes before the CONNECT, so no login or request has left the machine, which is RFC 0066 decision 14's condition for moving on. (b) Stop at the first TLS failure, treating it as a possible attack. That fails the operation when the next proxy could have carried it, and RFC 0066 already moves on from a proxy whose handshake fails. Recommended: (a). Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **The minimum TLS version with the proxy.** (a) TLS 1.2, as every TLS configuration in the tree sets it (`s3/proxy.go:64`, `gitrepo/remote.go:109`, `dnshint.go:167`). (b) TLS 1.3, since the proxy is the operator's own. That would refuse a proxy behind an older terminator with nothing gained against a passive reader. Recommended: (a). Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **SOCKS stays cleartext.** (a) Yes: `socks5://` and `socks5h://` dial as today, and an operator who needs the login hidden uses `https://`. (b) SOCKS5 over TLS, which has no standard client and no common server. Recommended: (a). Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **The proxy is verified against `base.RootCAs`**, the roots the target is verified against. In production these are the system's roots: nil for the git target, which has no way to change them (RFC 0069 decision 10), and for the hint read; minio's copy of the system pool for the s3 target, which honours `SSL_CERT_FILE` as Go's own roots do on Linux. Tests that inject roots for the target trust their proxy through the same pool, so no new option and no new seam.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **No ALPN is offered to the proxy.** CONNECT is HTTP/1.1 (RFC 9110 §9.3.6), and the proxy's TLS configuration is built fresh rather than cloned from `base`, which carries the target's `ServerName` and ALPN.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **The proxy's host name is verified**: `ServerName` is the URL's host, and an IP literal is checked against the certificate's IP addresses. There is no switch to skip verification. A proxy that can't be verified is no better than `http://` and claims more.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    **No schema or contract change.** Proxy URLs are strings in the installation, the fleet row keeps a proxy's position only (RFC 0066 decision 17), and the journal is untouched. An older manager refuses an installation holding an `https://` proxy (§9), which only a downgrade meets.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **The environment's proxy is unchanged.** A target without proxies of its own may follow `HTTPS_PROXY`, where Go already speaks `https://` (§3, S1).
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **A failed TLS handshake with the proxy reads `TLS with the proxy: …`** in `Failed`'s list, so it can't be mistaken for a TLS failure with the target through a working proxy, which keeps today's bare error.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    **Phasing.** One PR: the scheme, the dial, proxylab's `HTTPS` kind, the tests of §6, and the docs of §7 with a changelog entry.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    **A login sent to a cleartext proxy.** (a) No warning: the docs say what `https://` protects and what `http://` written for a TLS proxy leaks (§3, S4). (b) `doctor` warns about a login on an `http://` or SOCKS proxy that isn't on loopback. That would warn forever on a private network where cleartext is the operator's informed choice, and a warning that never clears is one operators learn to ignore. Recommended: (a). Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    **`dialThrough` dials SOCKS5 only for `socks5` and `socks5h`.** `http` and `https` both send a CONNECT, `https` after TLS to the proxy. Every scheme but `http` went to SOCKS5 before, so an `https` route would have been dialled as SOCKS and never worked; §5.2's sketch adds the `https` case without saying the SOCKS branch must stop matching it. Added by execution, see .telltale/specs/0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear/logs/rfc-0072-https-proxy.md (unlisted, 2026-12-03T18:24:00Z, the SOCKS branch); accepted by the author 2026-12-04.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **proxylab's `HTTPS` kind takes its certificate from an unstarted httptest server's TLS configuration**, since httptest exports none a raw listener can use. A test that trusts any httptest server then trusts the proxy, and the proxy's URL under a name the certificate lacks (`localhost`) is the unverifiable proxy. Added by execution, see .telltale/specs/0072-a-proxy-reached-over-tls-so-its-login-never-crosses-in-the-clear/logs/rfc-0072-https-proxy.md (unlisted, 2026-12-03T18:24:30Z, proxylab's certificate); accepted by the author 2026-12-04.

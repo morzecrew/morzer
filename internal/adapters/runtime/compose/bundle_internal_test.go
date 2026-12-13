@@ -117,7 +117,7 @@ func TestReadBundleReportsEachServicesEnvironment(t *testing.T) {
 
 // TestTheEnvFileLineReachesComposeAsWritten. Unquoted, Compose interpolates
 // `$` in an env file's value; escaped and double-quoted, every byte arrives
-// (logs/rfc-0064-p1.md, step 0).
+// (.telltale/specs/0064-a-secret-delivered-as-an-environment-variable/phases/p1.yaml, step 0).
 func TestTheEnvFileLineReachesComposeAsWritten(t *testing.T) {
 	assert.Equal(t, `PW="a\$HOME'b\"c\\d"`, (&Runtime{}).EnvFileLine("PW", `a$HOME'b"c\d`))
 }
@@ -247,7 +247,7 @@ func TestAStaticEnvFileIsReadAsComposeReadsIt(t *testing.T) {
 // TestReadBundleCollectsWhatAnExtendedServiceReads: Compose merges the
 // extended service into the one extending it, so what it interpolates reaches
 // the deployment, and the floor and the image and parameter check judge it.
-// The other services of a file only extended reach nothing (logs/rfc-0080.md,
+// The other services of a file only extended reach nothing (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md,
 // what the reader collects from an extended service).
 func TestReadBundleCollectsWhatAnExtendedServiceReads(t *testing.T) {
 	root := t.TempDir()
@@ -266,7 +266,7 @@ func TestReadBundleCollectsWhatAnExtendedServiceReads(t *testing.T) {
 
 // TestReadBundleCollectsWhatAStaticEnvFileReads: Compose interpolates an env
 // file's values unless its entry says `format: raw`, so `X=${DEMO_PLATFORM}`
-// there reads the variable as a Compose file would (logs/rfc-0080.md,
+// there reads the variable as a Compose file would (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md,
 // variables read inside an env file).
 func TestReadBundleCollectsWhatAStaticEnvFileReads(t *testing.T) {
 	root := t.TempDir()

@@ -1,0 +1,78 @@
+# telltale: the graded decision rows of spec 0063. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 63
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **The key's name.** `backup.data: none`, a string field, because `backup:` is already a block and `none` reads as `compatibility.database: none` does. #445 suggested `backup: {none: true}` or `stateless: true`. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **What it does.** The backup is still taken, holding the configuration and the export, and is accepted with no product data. #445 suggested skipping it, which would lose the export a recovery imports. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **What it cannot be declared beside.** A `backup` or `restore` operation, `backup.volumes`, `backup.off_machine: expected`, a `migrate` operation, or the database schema keys. `release verify` refuses each. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **Named volumes at runtime.** They are captured as usual, and `doctor`'s `backup.volume-coverage` warns that the release says it keeps no data. The declaration cannot hide data. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **The floor.** A release declaring the key needs manager 0.20.0, enforced by the manifest's rules as `off_machine`'s is. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **Refines decisions 3 and 4.** `release verify` refuses a named volume the bundle's files define beside the key: a key under a Compose file's top-level `volumes:`, read without Docker as `ReadBundle` reads the files, or a Quadlet `.volume` unit or `Volume=` with a name for its source. Decision 4 covers what the files cannot show, such as a remote `include`. Decision 4 was ruled on the premise that Compose volumes need Docker to find, which holds only for their resolved names: the files alone define them (`compose/bundle.go:25-34`).
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The installed release's declaration decides, since its data is what is on the machine. An update to a release with the key is backed up under the one it replaces.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The backup's manifest gains no field. A backup with no product data is recognised by its components: no `database`, `files` or `volumes` record.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Refines decision 4.** With no named volume, `backup.volume-coverage` passes, saying the release keeps no data, and reports no bind mount or anonymous volume.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    `restore` of a backup with no product data restores nothing, says so, and exits 0, before stopping any service. The refusal it gives today names a missing restore operation, which is not the cause.
+- id: 11
+  grade: ASSUMED
+  text: "**Phasing.** One PR, with its docs and changelog entry."
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Refines decision 2.** The export is in the backup only when the installation has a recovery recipient, as for any backup (`backup.go:543-549`). Without one the backup holds the configuration alone and is still accepted; `doctor`'s `secrets.recovery-recipient` check is what reports the gap, as it does for every release.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P1)* **Refines decision 10.** `ops.Restore` reads the backup's manifest with `Backup.Inspect` once the backup is resolved and before the operation is journalled, so nothing stops and `--dry-run` says the same. See [.telltale/specs/0063-a-release-that-keeps-no-data/phases/p1.yaml](phases/p1.yaml) (decision 10, attempt 1, 2026-11-29T20:14:52Z).
+  from: p1#2
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P1)* **Refines decision 2.** `morzer backup --component database` on a release declaring `backup.data: none` is accepted with nothing captured, as the whole backup is. See [.telltale/specs/0063-a-release-that-keeps-no-data/phases/p1.yaml](phases/p1.yaml) (decision 2, attempt 1, 2026-11-29T20:14:52Z).
+  from: p1#3
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P1)* **Refines decision 6.** Every key under a Compose file's top-level `volumes:`, `external: true` included, is a named volume the files define. See [.telltale/specs/0063-a-release-that-keeps-no-data/phases/p1.yaml](phases/p1.yaml) (decision 6, attempt 1, 2026-11-29T20:14:52Z).
+  from: p1#4
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the review of #463)* **Refines decision 6.** A Quadlet `Volume=` source is a path when it starts with `/` or with a systemd specifier that expands to an absolute path (`%t %h %S %C %L %E %T %V %d %y %Y %f`). Any other `%` source is a named volume, reported to `release verify` and refused by the Quadlet adapter for every release, as a `$` source that is not a path already is: a volume the files do not name can be neither captured nor removed. See [.telltale/specs/0063-a-release-that-keeps-no-data/phases/p1.yaml](phases/p1.yaml) (decision 6, attempt 2, 2026-11-29T22:05:19Z).
+  from: p1#6
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the review of #463)* A release declaring `backup.data: none` keeps no database. The unattended gate and the update preview read its compatibility as `compatibility.database: none`, through `Manifest.EffectiveCompatibility`; the rollback assessment and the schema checks read no database kind. See [.telltale/specs/0063-a-release-that-keeps-no-data/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 2, 2026-11-29T22:05:19Z, drift).
+  from: p1#7

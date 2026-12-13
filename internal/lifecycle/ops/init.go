@@ -48,7 +48,7 @@ type InitOptions struct {
 
 	// Runtime names the runtime to install with, one the release declares.
 	// Required when it declares several, and checked when it declares one
-	// (logs/quadlet-adapter.md, "The wiring": decision 12 expired).
+	// (.telltale/logs/quadlet-adapter.md, "The wiring": decision 12 expired).
 	Runtime string
 
 	Domains []string
@@ -1710,7 +1710,7 @@ func (d *Deps) initToolChecks(ctx context.Context, opts InitOptions) []preflight
 // Only a missing one: correcting an existing one's mode is a repair's own
 // step, and a refused repair leaves what it found. A check that refuses leaves
 // the two, and a retry reuses them. A plan does not call it, and its docker
-// checks warn instead (logs/fix-init-macos.md).
+// checks warn instead (.telltale/logs/fix-init-macos.md).
 func (d *Deps) createEngineDirs() error {
 	if d.EngineCLI == nil {
 		return nil

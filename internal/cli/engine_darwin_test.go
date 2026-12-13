@@ -13,7 +13,7 @@ import (
 // On a Mac a docker command runs only once a CLI is settled, which it cannot be
 // before `init` creates the manager directory; and until then a registry is
 // reached with no config at all, never root's own (RFC 0055 decision 22,
-// logs/macos-host.md).
+// .telltale/logs/macos-host.md).
 func TestOnAMacNoEngineCommandRunsUnsettled(t *testing.T) {
 	t.Setenv("DOCKER_CONFIG", "")
 	t.Setenv("PATH", os.Getenv("PATH"))

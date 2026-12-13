@@ -91,7 +91,7 @@ func TestDoctorFailsUnitsThatRunABinaryAnotherUserCanReplace(t *testing.T) {
 
 // A user installation's units run as its user (RFC 0023 row 26), so the binary
 // they run may be the user's own, and still nobody else's. The write refuses
-// what doctor fails (logs/quadlet-adapter.md, U9).
+// what doctor fails (.telltale/logs/quadlet-adapter.md, U9).
 func TestAUserInstallationsUnitsMayRunTheUsersOwnBinary(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root manages the system layout")

@@ -85,7 +85,7 @@ func TestInitRefusesAReleaseNotMadeForThisPlatform(t *testing.T) {
 
 	// The plan refuses before it starts. The operation refuses at its stage
 	// step, once it has the release, and undoes the copy, as it does a `--set`
-	// the release does not declare (logs/macos-host.md).
+	// the release does not declare (.telltale/logs/macos-host.md).
 	for dryRun, exit := range map[bool]int{true: domain.ExitIncompatible, false: domain.ExitCompensated} {
 		refused, src := fresh(false)
 		_, err := ops.Init(ctx, refused.Deps, initOpts(src, dryRun))
@@ -223,7 +223,7 @@ func TestAProfileThisPlatformDoesNotRunCanBeReplaced(t *testing.T) {
 
 // A machine whose state names a release not made for it, as one restored
 // from a Linux backup does, is refused by preflight and named by doctor
-// (logs/macos-host.md).
+// (.telltale/logs/macos-host.md).
 func TestApplyRefusesAnInstalledReleaseNotMadeForThisPlatform(t *testing.T) {
 	h := onDarwin(t)
 

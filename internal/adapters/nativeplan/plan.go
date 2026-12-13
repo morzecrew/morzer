@@ -35,7 +35,7 @@ import (
 type Rules struct {
 	// RequireUser refuses a service that names no user: under launchd a
 	// service runs as the user it declares, never as root by default (RFC
-	// 0074 §4; logs/rfc-0074.md, the defaults).
+	// 0074 §4; .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the defaults).
 	RequireUser bool
 
 	// EnvSecrets says the adapter can deliver an `env` secret (RFC 0064).
@@ -119,7 +119,7 @@ type entry struct {
 
 // overlay applies a later file's declaration, as a Compose override merges:
 // `environment` by key, `depends_on` united, and every other field it sets
-// replacing the earlier one (logs/rfc-0074.md, the overlay).
+// replacing the earlier one (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the overlay).
 func (e *entry) overlay(later *entry) {
 	if later.Program != nil {
 		e.Program = later.Program
@@ -192,7 +192,7 @@ func (e *entry) service(name string) Service {
 		s.Restart = "no"
 	default:
 		// The kill switch in §5.2's example declares none, and launchd
-		// keeps it alive (logs/rfc-0074.md, the defaults).
+		// keeps it alive (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the defaults).
 		s.Restart = "on-failure"
 	}
 	return s
@@ -280,7 +280,7 @@ func Parse(files []File, rules Rules) (Plan, error) {
 var (
 	// serviceName is a runtime's name rule: no dot, so decision 17's
 	// `dev.morzer.<installation>.<service>` splits at its dots, and one path
-	// segment for a definition's file (logs/rfc-0074.md, service names).
+	// segment for a definition's file (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, service names).
 	serviceName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	envName     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
@@ -291,7 +291,7 @@ func (p Plan) check(s Service) []string {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 	// Every field but `environment` and `args` is literal, judged before any
-	// value exists (logs/rfc-0074.md, which values are interpolated).
+	// value exists (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, which values are interpolated).
 	literal := func(field, value string) bool {
 		if strings.Contains(value, "$") {
 			add("%s is not interpolated, so it may not hold a $", field)
@@ -324,7 +324,7 @@ func (p Plan) check(s Service) []string {
 		}
 	}
 	// The default is the program's own root; one written is the host's,
-	// since the release root moves with every release (logs/rfc-0074.md, a
+	// since the release root moves with every release (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a
 	// release program and the release root).
 	if s.WorkingDir != "" && literal("working_dir", s.WorkingDir) && (!path.IsAbs(s.WorkingDir) ||
 		path.Clean(s.WorkingDir) != s.WorkingDir || strings.ContainsRune(s.WorkingDir, 0)) {
@@ -365,7 +365,7 @@ func (p Plan) check(s Service) []string {
 			}
 		case domain.HealthCommand:
 			// Its environment is the hook ABI's, which needs the
-			// operation (logs/rfc-0074.md, per-service command checks).
+			// operation (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, per-service command checks).
 			add("%s is a command check, which a service file does not take; use http or tcp, or "+
 				"declare it in the manifest's health.checks", field)
 		case "":
@@ -386,7 +386,7 @@ func (p Plan) check(s Service) []string {
 		}
 	}
 	// `Up` never starts a one-shot task, so nothing would act on these
-	// (logs/rfc-0074.md, one-shot rules).
+	// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, one-shot rules).
 	if s.OneShot {
 		if s.Restart != "no" {
 			add("a one-shot task is never restarted, so restart must be no or left out")
@@ -473,7 +473,7 @@ type Located struct {
 
 // Locate finds a program on the host. The adapter answers it from the payload
 // store for an image, and for a release file from the copy it keeps keyed by
-// the file's digest, never from the release root (logs/rfc-0074.md, a release
+// the file's digest, never from the release root (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a release
 // program and the release root).
 type Locate func(Program) (Located, error)
 
@@ -584,7 +584,7 @@ func (p Plan) resolve(s Service, env map[string]string, locate Locate, atBoot bo
 // `$NAME` and `${NAME}` the variable's value, `${NAME:-d}` d when it is unset
 // or empty, and `${NAME-d}` d when it is unset. An unset variable with no
 // default is refused rather than read as empty, and so is any other form
-// (logs/rfc-0074.md, which values are interpolated).
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, which values are interpolated).
 func expand(s string, lookup func(string) (string, bool)) (string, error) {
 	var b strings.Builder
 	for i := 0; i < len(s); {

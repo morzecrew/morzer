@@ -213,7 +213,7 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // envQuoted escapes the four characters systemd unescapes inside a
 // double-quoted value of an environment file. A newline needs nothing: inside
-// the quotes it is part of the value (logs/rfc-0075-s1.md, D-8).
+// the quotes it is part of the value (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075-s1.md, D-8).
 var envQuoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`")
 
 // BootEnvFile is vars as a boot step's environment file (RFC 0075 decision 8):

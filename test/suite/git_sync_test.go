@@ -415,7 +415,7 @@ func TestGitTargetSettings(t *testing.T) {
 
 // A tick that reads nothing tells doctor the host answered, at most once a
 // minute, and doctor's window never drops under three minutes, so a 10s git
-// interval is not warned of between those writes (logs/rfc-0069-git-target.md).
+// interval is not warned of between those writes (.telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md).
 func TestASkippedGitTickKeepsTheAuthorityHeardFrom(t *testing.T) {
 	r, _ := newGitSyncRig(t)
 	r.publish(t, 100, "parameters:\n  log_level: debug\n")

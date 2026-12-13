@@ -271,7 +271,7 @@ func marshal(t *testing.T, v any) map[string]any {
 }
 
 // TestPushedKeepsTheKeysRFC0039Publishes. New rather than converted, so the
-// literal is the RFC's list (§5.4) plus `dry_run` (logs/release-push.md, U6),
+// literal is the RFC's list (§5.4) plus `dry_run` (.telltale/logs/release-push.md, U6),
 // and a channel that moved carries no `error` key at all.
 func TestPushedKeepsTheKeysRFC0039Publishes(t *testing.T) {
 	version, err := domain.ParseVersion("1.3.0")

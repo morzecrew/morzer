@@ -16,7 +16,7 @@ import (
 
 // Which runtime an installation is fixed to, at the moment it is fixed.
 // RFC 0023 decisions 3 and 5, and G5, which retired decision 12
-// (logs/quadlet-adapter.md, "The wiring").
+// (.telltale/logs/quadlet-adapter.md, "The wiring").
 
 func releaseDeclaring(runtimes domain.Runtimes) domain.Release {
 	return domain.Release{

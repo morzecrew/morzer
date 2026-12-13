@@ -64,7 +64,7 @@ func WithUnitDir(dir string) Option {
 // WithUserScope writes units into unitDir for the user's own manager and
 // drives them with `systemctl --user` (RFC 0023 row 26). Every service unit
 // carries env, one KEY=VALUE each, so the manager it runs resolves the same
-// installation the one that wrote it did (logs/quadlet-adapter.md, U6).
+// installation the one that wrote it did (.telltale/logs/quadlet-adapter.md, U6).
 func WithUserScope(unitDir string, env ...string) Option {
 	return func(s *Supervisor) { s.unitDir, s.user, s.env = unitDir, true, env }
 }
@@ -955,7 +955,7 @@ WantedBy=timers.target
 // the last, as the sync timer runs (RFC 0070 decision 4). OnBootSec publishes
 // after a boot, as Persistent does for the calendar timer; a timer rewritten
 // from the calendar fires at the daemon-reload that installs it, since its
-// OnBootSec has passed (logs/rfc-0070-intervals.md, U3).
+// OnBootSec has passed (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U3).
 const fleetIntervalTimerTemplate = `[Unit]
 Description={{.Description}}
 
@@ -1313,7 +1313,7 @@ func buildUnits(p UnitParams, scope unitData) ([]ports.Unit, error) {
 // A user unit names no network-online.target, which only the system manager
 // has, and keeps the runtime's engine unit. For Compose that is docker.service,
 // which in the user's manager is rootless Docker's own unit
-// (logs/quadlet-adapter.md, U3).
+// (.telltale/logs/quadlet-adapter.md, U3).
 type unitData struct {
 	UnitParams
 	User bool
@@ -1357,7 +1357,7 @@ func unitCommand(s string) string {
 // unitArg is s as an argument after the command, where systemd also expands
 // variables, so a `$` is doubled. An empty argument is quoted, or systemd
 // would drop it, and a lone `;` escaped, or systemd would end the command
-// there and read what follows as another (logs/rfc-0075.md, review of #568).
+// there and read what follows as another (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md, review of #568).
 func unitArg(s string) string {
 	switch s {
 	case "":
@@ -1595,7 +1595,7 @@ func (s *Supervisor) BootStepUnit(_ context.Context, name string) ([]byte, error
 // mode, which Fedora's service.d drop-in sets and which outranks this file;
 // under terminate and kill it is FinalKillSignal, SIGKILL by default. So no
 // failure mode is written, and the step ends with SIGKILL either way
-// (logs/rfc-0075.md).
+// (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md).
 const bootStepTemplate = `[Unit]
 Description={{.Product}} boot step {{.Step.Name}} (managed by morzer)
 {{if .BeforeNetwork}}DefaultDependencies=no

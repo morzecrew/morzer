@@ -260,7 +260,7 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 		}
 		// A document's intervals change what is in force without changing
 		// a value, and run the operation all the same, with the record
-		// step alone (logs/rfc-0070-intervals.md, U1). A timer they move
+		// step alone (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U1). A timer they move
 		// marks the units pending until they are rewritten (U2).
 		intervals := intervalChanges(inst, planned.after)
 		if timersChanged(inst, planned.after) {

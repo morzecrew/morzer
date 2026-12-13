@@ -24,8 +24,8 @@ var _ ports.DefinitionDrifter = (*Runtime)(nil)
 // Status reports each installed service from `launchctl print`, in the order
 // they start (§5.5). A plist launchd has not loaded reads as stopped, so a
 // stopped service is never taken for an absent one. Each service is its own
-// instance, named as the service (logs/rfc-0074.md, what Status reports), and
-// a running one's checks are run once (logs/issue-737.md).
+// instance, named as the service (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, what Status reports), and
+// a running one's checks are run once (.telltale/logs/issue-737.md).
 func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceState, error) {
 	jobs, err := r.manager(cfg).jobs(ctx)
 	if err != nil {

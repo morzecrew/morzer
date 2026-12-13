@@ -73,9 +73,9 @@ signed attestations, fleet views and support bundles. An acceptance run
 installs, updates and rolls back a real deployment against real Docker on every
 code change.
 
-Work that has not shipped is designed in [`rfcs/`](rfcs/) before it is built,
+Work that has not shipped is designed in [`.telltale/specs/`](.telltale/specs/) before it is built,
 one numbered document per piece with its decisions recorded and its exclusions
-reasoned. [`rfcs/INDEX.md`](rfcs/INDEX.md) is the table of contents.
+reasoned. [`.telltale/specs/INDEX.md`](.telltale/specs/INDEX.md) is the table of contents.
 
 ## Contributing
 

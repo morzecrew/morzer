@@ -377,7 +377,7 @@ func MkdirExact(path string, mode fs.FileMode) error {
 
 // MkdirExactNoFollow is MkdirExact for a directory whose own entry sits where
 // someone other than root may be able to write: on a Mac, RunDir is in
-// /private/var/run, which its group can write (logs/macos-host.md). It creates
+// /private/var/run, which its group can write (.telltale/logs/macos-host.md). It creates
 // path if it is missing and sets the mode through a descriptor opened without
 // following a link, so a link put in its place is refused rather than having
 // root change the mode of whatever it names. A link swapped in for a directory
@@ -428,7 +428,7 @@ func mkdirExactNoFollow(path string, mode fs.FileMode, owner int) error {
 
 // mkdirAllIn makes each missing directory of rel inside root at mode, which
 // the umask does not narrow: a service may pass through one to reach a secret
-// file under it (logs/rfc-0074.md, decision 15). One already there is left as
+// file under it (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15). One already there is left as
 // it is.
 func mkdirAllIn(root *os.Root, rel string, mode fs.FileMode) error {
 	parts := strings.Split(filepath.Clean(rel), string(filepath.Separator))

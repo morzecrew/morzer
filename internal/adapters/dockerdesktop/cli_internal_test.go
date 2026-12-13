@@ -199,7 +199,7 @@ func TestAHookWaitsWhileAPluginTheCLIWouldFindCouldBeReplaced(t *testing.T) {
 
 // Under a runtime with no engine a hook settles no CLI, and still waits while a
 // docker CLI on root's PATH would run a plugin someone other than root could
-// replace; with none there, nothing could (logs/rfc-0074.md, decision 15
+// replace; with none there, nothing could (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15
 // attempt 3).
 func TestAHookWithNoEngineChecksThePluginsOfADockerOnRootsPath(t *testing.T) {
 	r := newRig(t)
@@ -367,7 +367,7 @@ func TestTheCLIOnPATHRunsOnlyIfOnlyRootCanReplaceIt(t *testing.T) {
 }
 
 // The manager's config carries root's registry credentials, and a credential
-// helper only when nobody but root can replace it (logs/macos-host.md). Nothing
+// helper only when nobody but root can replace it (.telltale/logs/macos-host.md). Nothing
 // else of root's config comes along.
 func TestTheManagersConfigCarriesOnlyCheckedHelpers(t *testing.T) {
 	r := newRig(t)

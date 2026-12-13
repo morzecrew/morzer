@@ -20,7 +20,7 @@ type InstallationEntry struct {
 
 	// Layout is "user" for the installations of the user running the
 	// command, in their own tree, and "system" otherwise (RFC 0023 row 31;
-	// logs/quadlet-adapter.md, U4). One listing reads one layout.
+	// .telltale/logs/quadlet-adapter.md, U4). One listing reads one layout.
 	Layout        string         `json:"layout,omitempty"`
 	SchemaVersion int            `json:"schema_version,omitempty"`
 	Mode          domain.Mode    `json:"mode,omitempty"`

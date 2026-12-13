@@ -1,0 +1,108 @@
+# telltale: the graded decision rows of spec 0031. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 31
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    Images are removed only as part of pruning a release, never by a separate sweep of the store
+  why: |-
+    The manager knows why it put an image there only through a release; a sweep would judge images it did not place. Ruled by the author 2026-10-16.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    Candidates are `RuntimeImageRefs` of the releases this prune removes — pulled refs and bundled aliases — and nothing named only in Compose files
+  why: |-
+    It is exactly what the manager made the store hold for that release (image.go:320). An undeclared image was never pulled under the manager's identity.
+- id: 3
+  grade: LOCKED
+  text: |-
+    Excluded: every `RuntimeImageRefs` of every release directory remaining in every installation `DiscoverProducts` finds, whatever its role
+  why: |-
+    Any directory present is a `rollback --to` / `update --to` target, and a removed name is a refused offline rollback there (0011 decision 20). Reversing it deletes another installation's ability to roll back. Ruled by the author 2026-10-16.
+- id: 4
+  grade: LOCKED
+  text: |-
+    The daemon's unforced in-use refusal is a guard for containers, not for references; the design may not rely on it in place of decision 3
+  why: |-
+    Measured (§2.1): removing one of several names succeeds while a container uses the image. Ruled by the author 2026-10-16.
+- id: 5
+  grade: LOCKED
+  text: |-
+    An `Undecidable` directory, or any release manifest on the machine that does not load, withholds all image removal for that prune; directories are still pruned and the report names the cause
+  why: |-
+    An unreadable manifest names images nobody can enumerate; guessing deletes another installation's images. Consequence accepted: one broken directory disables removal machine-wide until it is removed. Ruled by the author 2026-10-16.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Removal is a new optional, type-asserted runtime capability `ImageRemover`; never forced
+  why: |-
+    0023 decision 7 lets the port grow methods; optional means a runtime without a store declines rather than stubs, and Podman can implement it, which is 0023 §6's real test.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Order: compute the set from the manifests, remove directories, then images
+  why: |-
+    Interrupted, the reverse leaves a release whose images are gone; this order leaves only leaked images, which is today's state.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A failed image removal never fails the prune: kept, with the runtime's reason, exit 0
+  why: |-
+    Reclamation is not the operation; a prune that failed over disk it could not reclaim would be retried into the same refusal.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    On by default on both pruning paths — `release prune` and dev mode's `prune-releases` — with no opt-out in P2; production still never prunes automatically
+  why: |-
+    Pruning already says the release is unwanted, and the manager cannot install a pruned release's images without its directory. An opt-out is added when an operator asks for one, not before. Ruled by the author 2026-10-16.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    `release prune` reports images removed and kept, `--dry-run` lists them, and the JSON gains `dry_run`
+  why: |-
+    The JSON cannot tell a plan from an act today (release.go:428). Additive keys only, so existing readers keep working.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    `release prune` takes its own installation's deployment lock; nothing coordinates with another installation's fetch
+  why: |-
+    Every other writer of an installation's releases holds that lock, and today prune takes none (§2). Dev mode's `prune-releases` runs inside `update`, which already holds it (update.go:120, :833), so the CLI takes it around `PruneReleases` (release.go:423) rather than the function taking it, which would contend with the lock its caller holds. A machine-wide lock would close §7's window too, but is new machinery for a window nobody has measured; P1 measures it and a real window reopens this row. Was `OPEN`. Ruled by the author 2026-10-16. P1 measured tens of milliseconds per prune (§2.2), and the author ruled 2026-10-19 that this does not reopen the row.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    The report names each reference removed and does not distinguish "name removed, bytes kept" from "image deleted"; the docs say a removed name may free no disk
+  why: |-
+    The daemon reports both (`Untagged:` / `Deleted:`), and what the operator asked for is that the manager stop leaking names. Freed bytes are added when an operator asks for them. Was `OPEN`. Ruled by the author 2026-10-16.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    Images of releases pruned before this ships are not reclaimed; the docs say once how to clear them by hand
+  why: |-
+    Their manifests went with their directories, so nothing names them as the manager's, and finding them means sweeping the store, which decision 1 rules out: a pulled image cannot be told from anyone else's. Bundled aliases (`<repo>:morzer-sha256-<hex>`) could be, since only the manager creates them, but they are not the pulled images the request is about. Ruled by the author 2026-10-16.
+- id: 14
+  grade: LOCKED
+  text: |-
+    **Refines decision 3.** The exclusion compares the names the daemon resolves, not strings: each reference is keyed by its normalized repository and digest, and a bundled alias `R:morzer-sha256-<hex>` is keyed as `R@sha256:<hex>`. A candidate is removed only when no remaining reference has its key, and one whose key cannot be computed is kept
+  why: |-
+    Measured in P1 (§2.2): removing a tag removes the same repository's digest references unless another tag of it stays, so a pruned release's alias took a remaining release's pulled `R@D` with it; and `postgres:17@D`, `postgres@D` and `docker.io/library/postgres@D` are one name to the daemon and three strings to §4.1. String subtraction kept neither promise decision 3 makes. Ruled by the author 2026-10-19.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    **Refines decision 8 and §4.5.** A reference already absent from the store counts as removed, not kept: `RemoveImage` returns nil for it, as `IngestImages` treats a name already present as done, and the prune reports it as removed. Kept means the name is still in the store
+  why: |-
+    Removing an alias removes its repository's digest references on the same image (§2.2), so a prune whose set holds both `A` and `R@D` sees the second removal answer `No such image`. Reporting that as kept would claim a name the store no longer holds. *(2026-10-19, from the build of P2.)* See [.telltale/logs/prune-release-images.md](../../logs/prune-release-images.md) (D-8, attempt 1, 2026-10-19T21:36:20Z, departed).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **Refines decision 9.** Production prunes releases after an update only when the operator sets `update.prune_releases`, with the same `prune-releases` step a dev-mode machine runs. Absent, it never prunes automatically
+  why: |-
+    An operator who set `retention.releases` had no way to have it applied short of running `release prune` on each machine, and on a fleet that updates unattended, releases and their images filled small disks (#718). The step is dev mode's: last, non-fatal, honouring `retention.releases`, never the current, previous or staged release, and removing the pruned releases' images as `release prune` does. The setting is an update setting, so a desired-state document carries it no more than it carries `retention.releases` (RFC 0057 decision 5, `LOCKED`) (`internal/lifecycle/ops/update.go:911-912`, `internal/lifecycle/ops/settings.go:87`). *(2026-12-12, from #735, for #718; accepted 2026-12-12.)* See [.telltale/logs/issue-718.md](../../logs/issue-718.md) (decision 9, attempt 1, 2026-12-12T14:10:00Z, departed, and the close-out on RFC 0057 decision 5 at 14:12:00Z).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    `doctor` reports how many releases are past `retention.releases` as an ok result naming `morzer release prune`, never a warning: keeping them is the operator's decision
+  why: |-
+    #718 asked for it as information, and `doctor` has no information level: a result is ok, warn or fail, and a warning would change `doctor`'s exit code over the operator's choice. `storage.releases-retained` counts what `PruneReleases` would remove, and on a production machine without `update.prune_releases` also names the setting (`internal/lifecycle/ops/doctor.go:1592`). *(2026-12-12, from #735, for #718; accepted 2026-12-12.)* See [.telltale/logs/issue-718.md](../../logs/issue-718.md) (unlisted, attempt 1, 2026-12-12T14:14:00Z).

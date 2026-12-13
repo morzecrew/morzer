@@ -1,0 +1,66 @@
+# telltale: the graded decision rows of spec 0025. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 25
+decisions:
+- id: 1
+  grade: LOCKED
+  text: Own predicate type, versioned by URI
+  why: |-
+    §4.2. Reusing SLSA's build predicate would validate against a schema while asserting something it does not mean.
+- id: 2
+  grade: LOCKED
+  text: "The claim's bound is a field in the document, not documentation"
+  why: "§4.3. An artifact that travels must carry the bound on its own claim."
+- id: "2a"
+  grade: LOCKED
+  text: What signs the statement
+  why: |-
+    [0028](../0028-the-machines-signing-identity/design.md)'s per-installation minisign key. P1 lands with 0028 P1 — the attestation is that key's first consumer, which is why 0028 is not scheduled ahead of this.
+- id: 3
+  grade: LOCKED
+  text: Emitted on failure and compensation, not only on success
+  why: "§4.5. A system that attests only its successes attests nothing."
+- id: 4
+  grade: LOCKED
+  text: |-
+    Parameter names yes, values never, rendered digest salted per installation
+  why: "§4.4. An unsalted digest over a port number is brute-forceable."
+- id: 5
+  grade: LOCKED
+  text: "Reuses 0009's target registry unchanged"
+  why: |-
+    Third consumer of that shape (release sources → backup targets → attestations); if it needs a fourth method, extract `ports.ObjectStore` rather than widening `BackupTarget`, and record it here.
+- id: 6
+  grade: LOCKED
+  text: "A failed push warns; it does not fail the operation"
+  why: |-
+    §4.6, and the asymmetry with 0009 is stated in the reference documentation, not just here.
+- id: 7
+  grade: LOCKED
+  text: Attestations are never encrypted
+  why: |-
+    They contain no secrets by construction (decision 4), and an audit artifact that requires a key to read is one an auditor will not read. This constrains §4.4 permanently: if a future field would need encrypting, it does not belong in the statement.
+- id: 8
+  grade: LOCKED
+  text: |-
+    `attest verify --against-live` must have a fault-injection case that makes it fail before P3 is called complete
+  why: "§2. If none can be constructed, the RFC closes as rejected."
+- id: 9
+  grade: ASSUMED
+  text: "`steps[]` carries the journal's durations rather than new timestamps"
+  why: |-
+    §4.1 and §11.1. Reversed only if P1 finds a duration insufficient to place a step for an auditor.
+- id: 10
+  grade: LOCKED
+  text: |-
+    The per-installation salt is minted at `init` and carried by `installation import`
+  why: |-
+    §4.4, §11.3. A re-minted salt breaks chain continuity on exactly the machine that most needs it.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Statements are v4, whose predicate adds a `desired_state` block on a sync's statement only
+  why: |-
+    [0057](../0057-desired-state-an-installation-pulls-and-applies-to-itself/design.md) decision 15 has this RFC define v4, since v3 refuses a field it does not name. The block names the document the operation ran for, by serial, digest and `authority_key_id`, on a failed operation's statement too, so the statement's outcome says whether the document was applied. `schemas/morzer-attestation-v4.json` sits beside v3's. Added by RFC 0057's execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 15, 2026-11-10T17:57:07Z).

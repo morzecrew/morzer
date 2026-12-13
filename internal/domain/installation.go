@@ -241,7 +241,7 @@ const (
 	// and a new key minted, or the file holds another key, which the repair
 	// recorded. Kept rather than forgotten, so what it signed still
 	// verifies as a predecessor's (the author's ruling of 2026-12-11; see
-	// logs/repair-retires-key.md).
+	// .telltale/logs/repair-retires-key.md).
 	RetiredByRepair RetirementReason = "repair"
 )
 

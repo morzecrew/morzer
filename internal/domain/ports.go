@@ -36,7 +36,7 @@ type PortRequirement struct {
 	Protocol PortProtocol
 
 	// Parameters are those the entry's template names, so a refusal can
-	// say which one to change (logs/ports-by-address.md).
+	// say which one to change (.telltale/logs/ports-by-address.md).
 	Parameters []string
 }
 

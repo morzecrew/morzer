@@ -7,7 +7,7 @@
 //
 // The program every service runs is this test binary: TestMain reads a role
 // from the environment the services file sets, before any test runs
-// (logs/rfc-0074.md, #660).
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, #660).
 package launchd_test
 
 import (
@@ -131,7 +131,7 @@ type lane struct {
 
 // newLane makes an installation of its own: its name, its root under
 // /var/tmp, which root owns and nobody else can replace, and its cleanup
-// through the adapter (logs/rfc-0074.md, #660).
+// through the adapter (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, #660).
 func newLane(t *testing.T) *lane {
 	t.Helper()
 	require.Zero(t, os.Geteuid(), "the launchd lane runs as root: `just test-launchd`")
@@ -252,7 +252,7 @@ func launchctl(args ...string) (string, error) {
 }
 
 // The battery, less what launchd lacks by decision, each part reported as
-// skipped with it (logs/rfc-0074.md, #660).
+// skipped with it (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, #660).
 func TestLaunchdRuntimeContract(t *testing.T) {
 	contract.RunRuntimeSuite(t, func(t *testing.T) (ports.Runtime, ports.RuntimeConfig) {
 		l := newLane(t)
@@ -307,7 +307,7 @@ func TestLaunchdStopSurvivesABootstrapAsAtBoot(t *testing.T) {
 	assert.Equal(t, "stopped", l.state(t, "app").Status, "a stopped service read as absent")
 
 	// Boot skips a label listed disabled, which is what holds the stop
-	// across a reboot (logs/rfc-0074.md, M1).
+	// across a reboot (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, M1).
 	overrides, err := launchctl("print-disabled", "system")
 	require.NoError(t, err)
 	assert.Contains(t, overrides, `"`+l.label("app")+`" => disabled`, "Stop left the label enabled")
@@ -424,7 +424,7 @@ func TestLaunchdRemoveLeavesNothingOnTheHost(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, left, "Down left plists or records behind")
 	// launchd keeps a label it was told to enable listed `=> enabled`, and no
-	// launchctl verb takes the entry away (logs/rfc-0074.md, the disabled
+	// launchctl verb takes the entry away (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the disabled
 	// flag). What must not outlive the installation is a disabled one, which
 	// would keep a later installation of the same name down.
 	overrides, err := launchctl("print-disabled", "system")

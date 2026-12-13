@@ -60,9 +60,9 @@ type Manager interface {
 // starts is waited for, its health checks passing, before the next, and a
 // service is started only once each service it depends on is ready, one left
 // alone included, so a dependant never starts beside a dependency whose checks
-// fail (logs/rfc-0074.md, review of #638). Services the plan does not start
+// fail (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, review of #638). Services the plan does not start
 // are removed last, once the rest pass their checks, so a renamed guard
-// leaves no gap (logs/rfc-0074.md, converge), and only by an Up of the whole
+// leaves no gap (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, converge), and only by an Up of the whole
 // plan.
 //
 // Nothing is called before the refusals: an `env` secret the adapter cannot
@@ -71,7 +71,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	cfg ports.RuntimeConfig, locate Locate, opts ports.UpOptions) error {
 	// One deadline, from the start of the Up, bounds every wait in it, so
 	// WaitTimeout is the whole wait however many services start
-	// (logs/rfc-0074.md, review of #638). Zero leaves the context's.
+	// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, review of #638). Zero leaves the context's.
 	waitCtx := ctx
 	if opts.WaitTimeout > 0 {
 		var cancel context.CancelFunc
@@ -108,7 +108,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 
 	// Held is a service an operator stopped outside morzer, or one that
 	// depends on such a service, directly or through another: started, it
-	// would run without what it depends on (logs/rfc-0074.md, decision 27's
+	// would run without what it depends on (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 27's
 	// entry from the review of #641).
 	held := map[string]bool{}
 	for _, name := range p.start {
@@ -170,14 +170,14 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	}
 
 	// What replaces a removed service may lie outside an Up's limit, so
-	// only an Up of the whole plan removes (logs/rfc-0074.md, review of
+	// only an Up of the whole plan removes (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, review of
 	// #638).
 	if !opts.RemoveOrphans || len(opts.Services) > 0 {
 		return nil
 	}
 	// A task has no installed definition, so one held under a task's name
 	// is what a release that made the service a task left behind
-	// (logs/rfc-0074.md, review of #640).
+	// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, review of #640).
 	dropped := map[string]Installed{}
 	for name, i := range have {
 		if s, declared := p.Services[name]; !declared || s.OneShot {
@@ -186,7 +186,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 	}
 	// A replacement an earlier Up left running may still fail its checks, so
 	// nothing goes until every declared service has passed them in this Up
-	// (logs/rfc-0074.md, review of #638).
+	// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, review of #638).
 	if len(dropped) > 0 {
 		for _, name := range p.start {
 			if !ready[name] {

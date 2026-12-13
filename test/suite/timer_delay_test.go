@@ -17,7 +17,7 @@ import (
 
 // A five-minute backup schedule gets a delay of a third of five minutes, fixed
 // per machine, rather than fifteen minutes drawn afresh each run, which slipped
-// runs past each other (logs/timer-delay.md, step 0).
+// runs past each other (.telltale/logs/timer-delay.md, step 0).
 func TestAShortScheduleGetsADelayThatFitsIt(t *testing.T) {
 	h, unitDir := followingMachine(t, "")
 	runner := fakes.NewScripted()

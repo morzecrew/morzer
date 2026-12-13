@@ -1,0 +1,86 @@
+# telltale: the graded decision rows of spec 0053. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 53
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A release opts in per profile with `runtimes.<name>.combinable: [names]`. A selection holds any of those names plus at most one profile outside the list. A release without the field can only ever run one profile, so `.Profile` and `<PRODUCT>_PROFILE` keep today's meaning for every existing bundle. morzer's own documented profiles (`embedded`, `external-db`) are alternatives, and combining them has no meaning. Reversing this, so that any profiles combine, would reopen decision 6's `.Profile` behaviour and decision 7's variable for every bundle in the field.
+- id: 2
+  grade: LOCKED
+  text: |-
+    The installation records `profiles`, a list, at installation schema 18. Migration 17 → 18 moves a non-empty `profile` into a one-element list, and `profile` stays as a decode-only field. Rejected: a comma string in `profile` (ambiguous, because profile names are unvalidated, and the refusal on an older manager is unclear), and `profile` plus `profiles` (two truths, and it still needs the bump). Changing this later is a second migration.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Layering is the base files, then the one profile outside `combinable`, then the combinable ones in `combinable` order. A file already listed is skipped (`manifest.go:419-423`). The operator's order is not significant. Selections are stored and shown in layering order and compared as sets. Rejected: the operator's order (§5.10).
+- id: 4
+  grade: ASSUMED
+  text: |-
+    An unknown name, a duplicate, an empty entry, and two names outside `combinable` are each refused, with the messages in §5.2. The unknown-name message and hint are today's.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Combinable overlays may define the same keys. Compose merges them in layering order, and the manager does not inspect the files. dotdash's two overlays both extend `gate`'s `ports`.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Templates get `.Profiles` and `.Installation.Profiles` (never nil) and a `has` function. `.Profile` is the name with one profile, empty with none, and fails the render with several. Rejected: first, joined or empty, each of which makes `eq .Profile` silently wrong.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    `<PRODUCT>_PROFILE` carries the selection comma-joined in layering order, as `DOMAINS` joins in the hook ABI. No new variable. It is unchanged for none or one.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `config set installation.profile` takes a comma list, as `installation.domains` does. `--profile` on `init`, `apply` and `update` becomes a string slice, as `--domain` is. An override replaces the selection for the run, and the journal flag `profile` holds it comma-joined.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    `status --json` and `describe` keep `profile` as the setting's string (comma-joined, identical for none or one) and add a `profiles` list. No existing JSON field changes meaning.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Update and rollback are refused before any step when the target does not declare every recorded name or does not let them run together. The hint names `config set installation.profile`. This is RFC 0042 decision 17 applied to a set.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    `combinable` needs `compatibility.min_manager_version` of at least `CombinableProfilesMinManagerVersion`, validated as `restartable`'s floor is. Its names must be declared, unique, and match `^[a-z][a-z0-9-]{0,31}$`. Only names in `combinable` are constrained, so no bundle that loads today is refused.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    `release verify` does not check whether a bundle uses `.Profiles` or `has` without `combinable` and below the floor. An older manager fails that render inside the step and compensates. The docs tell vendors that both need the floor. A check would need a list of the template surface tagged with the version that added each part, which does not exist.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    `--render-check` renders all combinable profiles together when any are declared, and today's first sorted name otherwise. `release verify` gets no `--profile` flag.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    `requirements.ports` stays `.Parameters`-only. Profile-aware ports are a follow-up (§8).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    `init` checks the selection against the release it stages when `--release` is given. Today it checks nothing, despite the comment at `settings.go:479-481`. The wizard keeps a single choice.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    No change to the runtime port, the Compose adapter or the hook ABI, and no new acceptance case: `RuntimeConfig.Files` is already ordered.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    How `release show` marks combinable names and how `release diff` reports a change to `combinable`. Recommended: a suffix in `show`, and a `combinable` entry in the diff's `profiles` changes. The implementation settles the exact output against the existing views. Was `OPEN`; ruled by the author 2026-11-09: as recommended.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    Whether runtimes in one release that disagree about `combinable` are refused. Recommended: no, as `ProfileNames` already leaves disagreement to the vendor (`manifest.go:283-287`), and a selection is checked against the installation's own runtime. Was `OPEN`; ruled by the author 2026-11-09: as recommended.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    Decision 6, refined: `.Installation.Profile` follows `.Profile`'s rule against the recorded selection: the name with one, empty with none, a render error with several. Left a string, `eq .Installation.Profile "xdns"` would be silently false under a selection that holds xdns, the failure decision 6 rejects for `.Profile`. Added by execution 2026-11-09 — see .telltale/logs/several-profiles.md (decision 6, 2026-11-09T09:10:00Z).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    Decision 13, refined: `--render-check` renders every combinable profile together with the first other profile the release declares, sorted, when it declares any of each. Rendering the combinable profiles alone, a valid selection too, misses one beside an alternative, such as `embedded,metrics`, which an operator can reach and where a leftover `.Profile` fails at apply. Added by execution 2026-11-09 — see .telltale/logs/several-profiles.md (decision 13, 2026-11-09T09:52:17Z).

@@ -18,7 +18,7 @@ import (
 // #697: a release pins the docker its Compose installations were tested with,
 // a docker this harness's 29.7.2 does not meet, and declares a second runtime
 // that never runs docker and, standing in for launchd, keeps no data. Where the pin is written decides which
-// installations are held to it (logs/issue-697.md).
+// installations are held to it (.telltale/logs/issue-697.md).
 
 // pinningDocker writes the pin release-wide, or under the compose runtime, and
 // installs the release on runtime.

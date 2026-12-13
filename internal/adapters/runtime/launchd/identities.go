@@ -33,7 +33,7 @@ const dsclPath = "/usr/bin/dscl"
 // mark is the attribute, on a user's or group's own record, that says the
 // adapter created it: it lists the installations that name the identity,
 // comma-separated, since an installation's name holds no comma
-// (logs/rfc-0074.md, U7's second attempt).
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, U7's second attempt).
 const mark = "dsAttrTypeNative:dev.morzer.created"
 
 // topID is the id an identity is created with, or the highest below it no
@@ -142,7 +142,7 @@ func (d directory) free() int {
 // A service that names no group runs as its user's primary group. A user
 // created for one gets a group of its own name; one the adapter made before
 // keeps its primary group, whose mark follows the user's whether or not the
-// service names a group as well (logs/rfc-0074.md, decision 19's entry from
+// service names a group as well (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 19's entry from
 // the review of #641).
 func (r *Runtime) identities(ctx context.Context, product string, p nativeplan.Plan, create bool) error {
 	if create {
@@ -247,7 +247,7 @@ func (r *Runtime) identity(ctx context.Context, d directory, product, kind, name
 // two installations applying at once cannot give one free id to two of them,
 // nor one's removal rewrite a mark another's Up is adding to. It locks the
 // directory every installation's boot plists share, which leaves no file in
-// it, and waits for another holder until ctx ends (logs/rfc-0074.md, the
+// it, and waits for another holder until ctx ends (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the
 // unlisted entry from the review of #641).
 func (r *Runtime) hostLock(ctx context.Context) (func() error, error) {
 	if err := atomicfs.MkdirAll(r.daemonDir, 0o755); err != nil {

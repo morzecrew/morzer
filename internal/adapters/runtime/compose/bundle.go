@@ -38,7 +38,7 @@ var interpolation = regexp.MustCompile(`\$\$|\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 // bundle. An `extends` whose file leaves the bundle, or whose path Compose
 // would interpolate, is not followed. What a followed one interpolates is
 // among the variables, and so is what a static env file's values do, unless
-// its entry is `format: raw` (logs/rfc-0080.md).
+// its entry is `format: raw` (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles, error) {
 	dir, err := os.OpenRoot(root)
 	if err != nil {

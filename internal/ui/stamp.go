@@ -9,7 +9,7 @@ import (
 
 // StampLines writes each line to w after the time it began, in UTC RFC 3339:
 // for output nothing else times, such as a job's log on a Mac, which launchd
-// writes as it comes (logs/macos-host.md). An empty line stays empty.
+// writes as it comes (.telltale/logs/macos-host.md). An empty line stays empty.
 func StampLines(w io.Writer, now func() time.Time) *Stamper {
 	return &Stamper{w: w, now: now, start: true}
 }

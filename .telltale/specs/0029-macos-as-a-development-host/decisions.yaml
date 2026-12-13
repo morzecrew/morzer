@@ -1,0 +1,54 @@
+# telltale: the graded decision rows of spec 0029. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 29
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    *(Superseded by RFC 0055 decision 1.)* macOS is a **development and evaluation** platform, never a production host. Everything else in this RFC follows from this row; reversing it reopens the supervisor, the ephemeral-storage mechanism and the layout together.
+- id: 2
+  grade: LOCKED
+  text: |-
+    P1 is unconditional and P2 is demand-gated (§6). P1's deliverable is "it compiles and the refusal is true", nothing more.
+- id: 3
+  grade: LOCKED
+  text: |-
+    `GOOS=darwin go build ./...` joins `just ci` in P1, for **both** `darwin/amd64` and `darwin/arm64`. Without it the gap returns and the message becomes false again — which is how it got here; and with only one arch it would miss exactly the class of defect site 1 belongs to.
+- id: 4
+  grade: LOCKED
+  text: |-
+    *(Superseded by RFC 0055 decision 1.)* No launchd adapter. `Supervisor.Available()` returning false is the design; the port already handles a nil supervisor at every call site (§3.2).
+- id: 5
+  grade: LOCKED
+  text: |-
+    No RAM disk. The downgrade is **stated** rather than mechanised, and `doctor` states it on every run (§5.6).
+- id: 6
+  grade: LOCKED
+  text: |-
+    *(Superseded by RFC 0055 decision 1.)* On darwin, an unrooted invocation is refused (§5.5). The tier is enforced mechanically because a documented tier is not one.
+- id: 7
+  grade: LOCKED
+  text: |-
+    `""` from `FilesystemType` must stop being reachable on darwin before it keeps meaning OK. Fixing the check by widening the guard instead of answering the question is refused — see [0010](../0010-compose-volume-capture/design.md) and §3.4.
+- id: 8
+  grade: LOCKED
+  text: |-
+    Platform differences are per-OS files, not runtime branches, so Linux behaviour is unchanged by construction rather than by test.
+- id: 9
+  grade: LOCKED
+  text: |-
+    No acceptance lane on macOS, and the docs say why rather than carrying a TODO (§3.5). It is **declined, not impossible**: Intel runners exist and `colima` works there, but that lane would prove `darwin/amd64` while every user of this tier is on Apple silicon. A green badge for an architecture nobody runs is worse than an acknowledged gap.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    Docker Desktop's default file sharing covers a rooted prefix under the user's home. P2's first spike settles it; if wrong, §5.5's layout changes and this row is superseded.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    `x/term` for the no-echo prompt beats two files of ioctl constants, and is already a direct dependency so it adds nothing. Execution may depart if `ReadPassword`'s behaviour differs from what the current prompt promises.
+- id: 12
+  grade: OPEN
+  text: |-
+    Whether P1 fixes the lock's darwin path (§5.2) with `SysctlKinfoProc` immediately or leaves the fail-safe stub for P2. The stub is specified; an implementer who finds the real call trivial should take it and log that they did.

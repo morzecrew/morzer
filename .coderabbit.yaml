@@ -12,5 +12,5 @@ reviews:
   path_filters:
     - "cmd/**"
     - "internal/**"
-    - "rfcs/**"
+    - ".telltale/specs/**"
     - "tools/**"

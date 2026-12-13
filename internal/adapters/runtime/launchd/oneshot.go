@@ -27,7 +27,7 @@ const (
 // RunOneShot runs a service's program once, as its user, through launchd: a
 // job of the run's own, labelled `<label>.run`, never kept alive, bootstrapped
 // and kickstarted, then read with `print` until the run it started has ended
-// (logs/rfc-0074.md, the task run). Its two streams go to files of the run's
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the task run). Its two streams go to files of the run's
 // own, created empty for its user before it starts, and removed with its
 // plist once it is read. A timeout above zero bounds the run, which is booted
 // out when it is spent.

@@ -1,0 +1,151 @@
+# telltale: the graded decision rows of spec 0066. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 66
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    *(Superseded in part by row 13: a list, `proxies`.)* **Where the proxy is stored.** `proxy` on a backup target's configuration, set by `backup target add --proxy`, listed by `backup target list`, carried by the export; installation schema 25. `ports.TargetRef` gains `Proxy` beside `Credentials`, since the adapter reads it. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **The desired-state fetch.** A setting, `sync.proxy`, beside `sync.credentials`. The alternative, taking the proxy of a backup target with the same URL, is implicit and breaks when the two are configured apart. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **Schemes.** `http://`, `socks5://` and `socks5h://`. Go resolves names through the proxy for both SOCKS forms; the docs recommend `socks5h`. `https://` proxies are refused for now. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    *(Refined by row 16: one per proxy.)* **Proxy credentials.** `--proxy-credentials <secret>` (and `sync.proxy_credentials`) naming a secret holding `user:password`. Credentials in the proxy URL are refused, since the URL is stored in plain state. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **Schemes of target.** `s3://` only. `--proxy` on `file://` is refused, and on `ssh://` until a later phase adds a SOCKS dialer. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **A target named on the command line.** `--proxy` and `--proxy-credentials` on every command that takes `--target`, as `--prefix-only` is, so `installation import --from-backup` reaches the target through the proxy from the start. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **`doctor`.** Its target checks reach each target through its proxy, and a proxy that is down is reported as such. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **Fail closed.** A request through a proxy that fails is never retried direct, and the transport for a target with a proxy never reads `HTTPS_PROXY` or `NO_PROXY`.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    `--proxy` without `--target` on a reader is refused, as `--prefix-only` and `--credentials-file` are: a configured target carries its own.
+- id: 10
+  grade: ASSUMED
+  text: "**Phasing.** One PR, with its docs and changelog entry."
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **Refines decisions 4 and 6.** On a machine with no installation, where no secret store exists, the `--credentials-file` document may carry `proxy_username` and `proxy_password` for `--proxy`, so a rebuild can reach the target through an authenticated proxy.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Refines decision 3.** With a proxy, the store's endpoint must use TLS: a plain `http://` endpoint is refused when the target is added and when it is read, since the proxy could read the requests and forge a successful write.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from #465's update)* **Supersedes row 1 in part.** A target holds a list, `proxies`, in the order given: `--proxy` may be repeated, and `sync.proxy` is a comma-separated list. Recommended, for the author's ruling.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from #465's update)* **When the next proxy is tried.** Each new connection tries the proxies in order and keeps the first that carries it. The next one is tried only on a failure before any request reaches the store: the proxy unreachable or refusing, its handshake failing, it failing to connect to the store, or the TLS handshake through it failing. A sent request is never replayed through another proxy. Recommended, for the author's ruling.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from #465's update)* **Refines row 8.** With every proxy failing, the operation fails, naming each proxy and why it failed, and never connects directly. Recovery is manual: the operator repairs one path. Recommended, for the author's ruling.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from #465's update)* **Refines rows 4 and 11.** Proxy credentials pair with proxies by position: `--proxy-credentials` once per `--proxy`, and `sync.proxy_credentials` as a comma-separated list aligned with `sync.proxy`, where an empty entry means none. On a machine with no installation, the `--credentials-file` login applies to every `--proxy` on that command. Recommended, for the author's ruling.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from #465's update)* **Which proxy answered.** `--verbose` names it locally. The fleet row's `sync.last_fetch.proxy` holds the 1-based index of the proxy that carried the last fetch, never its address, and the row moves to `FleetSchemaVersion` 5, so an authority reading the fleet is upgraded first. Recommended, for the author's ruling.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from #465's update)* **Phasing.** Still one PR: several proxies are part of P1, not a later phase. Recommended, for the author's ruling.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the plan of P1)* **Refines decision 17.** Each tunnelled connection remembers its proxy's index, and the caller reads it through `httptrace.GotConn` in the request's context, so a reused connection reports the proxy that opened it. The adapter port is unchanged. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 17, attempt 1, 2026-11-30T16:06:47Z).
+  from: p1#2
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the plan of P1)* **Refines decision 17.** At the verbose level, one line per new connection names the proxy URL that carried it, from the same trace. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 17, attempt 1, 2026-11-30T16:06:47Z).
+  from: p1#3
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the plan of P1)* **Refines decision 14.** The TLS dial offers `h2` and `http/1.1` by ALPN as minio's transport does, measured against RustFS, and keeps HTTP/1.1 if the measurement shows a problem. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 14, attempt 1, 2026-11-30T16:06:47Z).
+  from: p1#4
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 14.** The proxied dial never moves a request that was sent to the next proxy. The S3 client's own retry of a failed request is idempotent for S3 and the same as on a direct target. It opens a new connection that tries the proxies from the first again. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 14, attempt 1, 2026-11-30T16:13:58Z).
+  from: p1#6
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 21.** minio's transport sets a TLS configuration without `ForceAttemptHTTP2`, so it speaks HTTP/1.1 only. The proxied TLS dial does the same, and neither path negotiates HTTP/2, even against RustFS, which offers `h2`. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 14, attempt 1, 2026-11-30T16:13:58Z).
+  from: p1#7
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 8.** A target whose configuration names proxies is read only through them. A credentials file replaces its credentials and never its route. A configured target that fails to resolve is refused rather than read at the bare URL, unless `--proxy` names the route on the command line. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 8, attempt 2, 2026-11-30T17:31:44Z).
+  from: p1#9
+- id: 25
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 16.** A credentials file read against a configured target keeps that target's proxies. A proxy login in the file replaces the configured logins for every proxy, as the file's credentials replace the stored ones. Without one, each configured login is read from its secret. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 16, attempt 2, 2026-11-30T17:31:44Z).
+  from: p1#10
+- id: 26
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 4.** No refusal of a proxy URL prints what comes before its `@`, whether the URL parses or not. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 4, attempt 2, 2026-11-30T17:31:44Z).
+  from: p1#11
+- id: 27
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 14.** Each proxy has 30 seconds to open its tunnel and finish TLS through it. One that takes longer has failed before any request was sent, so its connection is closed and the next is tried. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 14, attempt 3, 2026-11-30T18:20:58Z).
+  from: p1#13
+- id: 28
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 26.** A refusal prints a proxy URL's scheme only when it is one a proxy may have. Otherwise nothing before the `@` is printed, since a malformed login can hold `://`. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 26, attempt 3, 2026-11-30T18:20:58Z).
+  from: p1#14
+- id: 29
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 16.** Sync's proxies and logins are checked whenever either is set, so `sync.proxy_credentials` with no `sync.proxy` is refused. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 16, attempt 3, 2026-11-30T18:20:58Z).
+  from: p1#15
+- id: 30
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 24.** `--proxy` replaces a configured target's proxies before it is resolved, so its stored credentials still apply and the replaced proxies' logins are never read. Only when the stored credentials cannot be read is the bare URL used, through the route `--proxy` names. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 24, attempt 3, 2026-11-30T18:20:58Z).
+  from: p1#16
+- id: 31
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Messages about a target.** A message logged about a target scrubs every secret the target is reached with, its credentials and each proxy's password, itself, rather than relying on the log handler having seen them. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 4, 2026-11-30T20:46:15Z).
+  from: p1#18
+- id: 32
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #472)* **Refines decision 24.** An installation that exists and cannot be read leaves its targets' proxies unknown, so an s3 target named with `--target` is refused unless `--proxy` names a route. A machine with no installation has no configured proxies, and reads as before. See [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml) (decision 24, attempt 4, 2026-11-30T20:46:15Z).
+  from: p1#19
+- id: 33
+  grade: ASSUMED
+  text: |-
+    *(2026-12-03, from the plan of #523)* **Refines decisions 1 and 16: a target's proxies change in place.** `backup target set <url>` replaces a target's proxies and their logins with `--proxy` and `--proxy-credentials`, resolved and checked as `add` does, or clears both with `--no-proxy`, which is refused beside them; a command naming neither is refused. The target is read through the new route under the deployment lock, from an installation read inside it, and recorded in the same save only when it answers. Every other field is kept, and the units are not reconciled, since no target is added or removed. Before it, the only way was to remove the target and add it again, which left no target when the new route failed `add`'s check. A desired-state document still cannot set a target or its proxies (RFC 0057 decision 5). See [.telltale/logs/backup-target-set.md](../../logs/backup-target-set.md) (unlisted, attempt 1, 2026-12-03T22:29:30Z); accepted by the author 2026-12-04.

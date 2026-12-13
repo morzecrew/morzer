@@ -4,7 +4,7 @@
 // One job per systemd service: the boot job, which runs `apply --startup` and
 // is started again every 30 seconds until it succeeds, and one job per
 // schedule, which carries its timer's calendar in its own plist
-// (logs/macos-host.md). The property the boot job keeps from the systemd unit
+// (.telltale/logs/macos-host.md). The property the boot job keeps from the systemd unit
 // is that exit 12 ends the retries; launchd cannot be told so, so the manager
 // records it and the next start exits 0 (internal/lifecycle/ops).
 package launchd
@@ -273,7 +273,7 @@ func (s *Supervisor) jobs(p ports.UnitParams) ([]job, error) {
 	if p.RotateLogs {
 		// A job systemd has no counterpart of: no Linux runtime leaves its
 		// services' logs to the manager. Hourly, since a chatty service
-		// passes the bound in hours (logs/rfc-0074.md, #661).
+		// passes the bound in hours (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, #661).
 		jobs = append(jobs, job{label: LogsLabel(p.Product), args: command("logs", "--rotate"), every: time.Hour})
 	}
 	return jobs, nil
@@ -414,7 +414,7 @@ func (s *Supervisor) newsyslog(units []ports.Unit) []byte {
 // It never loads the boot job: launchd runs it when loaded, and installing the
 // units must not converge an installation the operator has not applied. launchd
 // loads it from DaemonDir at the next boot, as systemd starts the enabled
-// service then (logs/macos-host.md).
+// service then (.telltale/logs/macos-host.md).
 func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope ports.EnableScope) error {
 	for _, dir := range []struct {
 		path string

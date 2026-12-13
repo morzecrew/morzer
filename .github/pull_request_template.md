@@ -7,7 +7,7 @@ Title: <gitmoji> <type>[scope][!]: <description>   (gitmoji-conventional)
 <!-- What changed and why, in 2–4 sentences. -->
 
 Closes #
-RFC: <!-- rfcs/NNNN, or "none — reason it's small enough to skip" -->
+RFC: <!-- .telltale/specs/NNNN-…, or "none — reason it's small enough to skip" -->
 
 ## Type
 

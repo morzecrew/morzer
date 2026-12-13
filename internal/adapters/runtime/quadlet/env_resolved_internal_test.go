@@ -44,7 +44,7 @@ func (s *stagingRun) Run(_ context.Context, cmd exec.Command) (exec.Result, erro
 func (*stagingRun) Look(name string) (string, error) { return name, nil }
 
 // The dry run sees the drop-in that names the env file, so the command it
-// prints is the one Podman runs (RFC 0067, logs/rfc-0067-p1.md).
+// prints is the one Podman runs (RFC 0067, .telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml).
 func TestTheDryRunSeesTheEnvFileDropIn(t *testing.T) {
 	b := bundle{product: "demo", units: []unitFile{
 		{name: "demo-app.container", kind: kindContainer, service: "app", text: []byte("[Container]\n")},

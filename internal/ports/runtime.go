@@ -608,7 +608,7 @@ type ToolRequirer interface {
 // release would ask for has no floor to name, and a release states its own in
 // `requirements.tools`. For §6's count it is the second addition the second
 // adapter forced, after EngineUnitNamer: Quadlet gained what the adapter relies
-// on in Podman 5.0 and 5.3 (logs/quadlet-podman-floor.md).
+// on in Podman 5.0 and 5.3 (.telltale/logs/quadlet-podman-floor.md).
 type ToolFloorer interface {
 	// ToolFloors maps a tool, named as RequiredTools names it, to the
 	// constraint its version must meet. A tool left out has no floor.
@@ -777,7 +777,7 @@ type LogRotator interface {
 // HostSecretReader is a runtime whose services read their rendered secrets on
 // the host, each as its own user, rather than through a mount an engine makes:
 // launchd. Each passes through the secrets directory to reach its file, so the
-// directory lets every user through (logs/rfc-0074.md, decision 15 attempt 2).
+// directory lets every user through (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15 attempt 2).
 //
 // Optional and type-asserted, a marker with nothing to call.
 type HostSecretReader interface {
@@ -1081,7 +1081,7 @@ type FileSharingProber interface {
 //
 // Optional like the capabilities around it: an engine that is the user's by
 // construction has nothing to probe. For §6's count it is forced by row 32, not
-// by the second adapter (logs/quadlet-adapter.md, U7).
+// by the second adapter (.telltale/logs/quadlet-adapter.md, U7).
 type EngineScopeProber interface {
 	// ProbeEngineScope returns an error wrapping domain.ErrPreflight when
 	// the engine is not the user's own; any other error is a probe that did
@@ -1097,7 +1097,7 @@ type EngineScopeProber interface {
 // a product unit that could never start (RFC 0023 row 14). Optional like the
 // capabilities around it: rootless Podman runs each container from a unit of
 // its own, so there is no engine to wait for, and it declines. For §6's count it
-// is forced by the second adapter (logs/quadlet-adapter.md, "The P3b build").
+// is forced by the second adapter (.telltale/logs/quadlet-adapter.md, "The P3b build").
 type EngineUnitNamer interface {
 	// EngineUnit returns the unit's name. Empty means the same as not
 	// implementing the interface.

@@ -135,7 +135,7 @@ func TestApplyWritesAndEnablesTheStepUnitsAndTheirEnvironment(t *testing.T) {
 }
 
 // A step is told the host and the runtime as a hook is: each means the same at
-// boot (logs/rfc-0080.md, a boot step's environment).
+// boot (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, a boot step's environment).
 func TestABootStepIsToldTheHostAndTheRuntime(t *testing.T) {
 	h := withSteps(t, "demo", twoBootSteps)
 	h.Deps.Platform = "linux"

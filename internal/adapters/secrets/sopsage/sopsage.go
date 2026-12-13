@@ -98,7 +98,7 @@ func WithRenderOwner(owner func() (uid, gid int, err error)) Option {
 // WithRenderDirMode renders into a directory of the mode mode answers with at
 // each render, instead of 0700: 0711 for a runtime whose services open their
 // secret files on the host, each as its own user, and pass through the
-// directory to reach one (logs/rfc-0074.md, decision 15 attempt 2).
+// directory to reach one (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15 attempt 2).
 func WithRenderDirMode(mode func() fs.FileMode) Option {
 	return func(s *Store) { s.renderDirMode = mode }
 }

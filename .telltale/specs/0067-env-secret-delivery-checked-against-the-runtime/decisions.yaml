@@ -1,0 +1,126 @@
+# telltale: the graded decision rows of spec 0067. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 67
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **Where the facts come from.** `Validate`, which already runs before `up`: Compose's `compose config --format json`, Quadlet's generator `-dryrun`. No new subprocess. `ports.Rendered` gains each service's resolved variable names and value fingerprints; values never leave the adapter. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **The check.** Each variable an `env` secret delivers must resolve to the secret's fingerprint, the truncated hash `secret list` shows. On Quadlet, a `--env` naming a delivered variable fails it, since Podman applies `--env` over `--env-file`. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **On a mismatch.** Refused before anything starts, naming the service and variable, never the value: `apply`, `update`, the re-create after a secret change, and `config apply`. `doctor` gains `secrets.env-delivered` for the running configuration. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **Keeping values out.** The adapter fingerprints and drops each value; the `compose config` output is never streamed or logged; the runner's scrubber stays as a backstop. `Rendered.Config`'s comment is corrected. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **`release verify`.** Its static checks stay, as an early warning where no runtime is installed; the runtime check is the one that decides. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **Floor.** None: no manifest or schema change. Was `OPEN`; ruled by the author 2026-11-30: as recommended.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A delivered variable that doesn't resolve at all is a mismatch, as one with another value is.
+- id: 8
+  grade: ASSUMED
+  text: "**Phasing.** One PR, both runtimes, with its docs and changelog entry."
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Refines decision 2.** The check compares full SHA-256 digests of the resolved value and the secret, held in memory and never printed. The 12-character fingerprint is only what a message shows, since 48 bits would let another value pass.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the plan of P1)* **Departs from §5.1.** A bare Quadlet `--env NAME` naming a delivered variable is a mismatch outright: its value at start comes from the user manager's environment, which can't be read reliably at `validate-runtime`. RFC 0064 row 42 already refuses it statically. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 1, attempt 1, 2026-11-30T16:06:47Z).
+  from: p1#2
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the plan of P1)* **Refines decision 3.** The refusal is a validation error, `ErrValidation`. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 3, attempt 1, 2026-11-30T16:06:47Z).
+  from: p1#3
+- id: 12
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the plan of P1)* **Refines decision 9.** The secrets' digests come from the secret store's loaded values, digested at the check and dropped. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 9, attempt 1, 2026-11-30T16:06:47Z).
+  from: p1#4
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 4.** Before `Rendered.Config` leaves the Compose adapter, the value of every variable an env file delivers, in every service's environment, is replaced by `sha256:` and its fingerprint; nothing else changes. `compose config` inlines every env file, so the raw output held the secrets. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 4, attempt 1, 2026-11-30T16:12:57Z).
+  from: p1#6
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 1.** The Quadlet `Validate` stages each service's env-file drop-in for the generator's dry run, so it prints the command Podman runs. On Podman 6.1.1 the drop-in's `--env-file` comes after the unit's own, and every `Environment=` is an `--env`. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 1, attempt 1, 2026-11-30T16:12:57Z).
+  from: p1#7
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Departs from decision 1 on two paths.** `config apply`'s re-creates and `morzer restart` ran no `Validate`. They now validate once before re-creating, and only on an installation with an env file. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 3, attempt 1, 2026-11-30T16:12:57Z).
+  from: p1#8
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 3.** The bring-back after a failed update, and a restore's restart of what it stopped, are not checked. They up what ran before, and refusing there would leave the product down. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 3, attempt 1, 2026-11-30T16:12:57Z).
+  from: p1#9
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 7.** An optional secret that is unset delivers nothing and is not checked; the image's own default applies. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 7, attempt 1, 2026-11-30T16:12:57Z).
+  from: p1#10
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines row 11.** The secret commands exit 2 with the refusal. An operation run by the engine (`apply`, `update`, `rollback`) reports it inside its compensated failure, exit 11, as it does every step after the render. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 3, attempt 1, 2026-11-30T16:17:16Z).
+  from: p1#12
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 5.** RFC 0064's static Quadlet checks don't read `PodmanArgs=`, which the generator copies into `podman run`. The runtime check is what refuses a delivered variable set there; measured on Podman 6.1.1, the container gets that value. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 5, attempt 1, 2026-11-30T16:35:02Z).
+  from: p1#14
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the build of P1)* **Refines decision 3.** A refused re-create's compensation puts the secrets back and re-creates nothing, as `config apply`'s `recreate-services` already does after a refusal. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 3, attempt 1, 2026-11-30T16:35:02Z).
+  from: p1#15
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #471)* **Refines decision 1.** Compose prints each literal `$` of a value doubled in `docker compose config`, and the container gets one, measured on Compose 5.5.1. The adapter turns each `$$` back into `$` before it digests a value or writes its fingerprint into Config. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 1, attempt 2, 2026-11-30T17:15:07Z).
+  from: p1#17
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #471)* **Refines decision 1.** Only the words of a Quadlet `ExecStart` before the image are Podman's options. The generator writes the unit's `Exec=` words last and verbatim, with the image just before them, so an `--env` among them is the app's argument. Measured on Podman 6.1.1. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 1, attempt 2, 2026-11-30T17:15:07Z).
+  from: p1#18
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #471)* **Refines decision 1.** The Quadlet reader takes every spelling Podman's `run` parser does: `--env X`, `--env=X`, `-e X`, `-eX`, `-e=X` and `-e` in a shorthand cluster such as `-ie X`. The shorthands that take a value are `-a -c -e -h -l -m -p -u -v -w`. Measured on Podman 6.1.1. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 1, attempt 2, 2026-11-30T17:15:07Z).
+  from: p1#19
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #471)* **Refines decision 1.** An env file's line is read past leading spaces and tabs, as Podman reads it. The rest of the name is kept as written, so `TR =x` sets `TR `. Measured on Podman 6.1.1. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 1, attempt 2, 2026-11-30T17:15:07Z).
+  from: p1#20
+- id: 25
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #471)* **Refines decision 3.** `doctor`'s `secrets.env-delivered` fails on a Validate error that is a validation refusal. It warns only when the runtime or its tools cannot answer. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 3, attempt 2, 2026-11-30T17:15:07Z).
+  from: p1#21
+- id: 26
+  grade: ASSUMED
+  text: |-
+    *(2026-11-30, from the review of #471)* **Refines decision 7.** A required secret delivered as a variable with no value is refused, with a hint to set it. After `secret remove --force` nothing renders it, so its env file still holds the old value, and `restart` would re-create services on it. Only an unset optional secret is skipped. Also refines row 17. See [.telltale/specs/0067-env-secret-delivery-checked-against-the-runtime/phases/p1.yaml](phases/p1.yaml) (decision 7, attempt 2, 2026-11-30T17:15:07Z).
+  from: p1#22

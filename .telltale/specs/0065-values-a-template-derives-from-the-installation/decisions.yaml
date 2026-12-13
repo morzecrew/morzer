@@ -1,0 +1,69 @@
+# telltale: the graded decision rows of spec 0065. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 65
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **`intRange`'s bounds.** Both ends are included, which suits cron fields. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **Argument types.** Bounds are numbers or strings holding integers, since parameters are strings. Lists are `[]string`, from `split`, `lines`, `.Profiles` and `.Domains`. An empty list or `min > max` is a render error. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **The seed.** The installation id. It is public, so the values spread a fleet out but are not secret, and the docs say so. It survives an import, which the attestation salt, the secret alternative, does not. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **The floor, enforced.** A release calling any of the four needs manager 0.20.0. `release verify` and bundle loading find the calls in the configuration templates and refuse a manifest without the floor. Was `OPEN`; ruled by the author 2026-11-29: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The derivation is the one §5.2 writes down, independent of `math/rand`, and pinned by literal expected values in tests, so no manager upgrade moves a value.
+- id: 6
+  grade: ASSUMED
+  text: "`hash` is not seeded: the SHA-256 of its argument, in lower-case hex."
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **Refines decision 2.** An empty key and a bound that is not an integer are render errors too, each naming the function and its key.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `funcs` takes the installation id, so the syntax check, the reference walk and the render still build a template one way. The checks use the synthetic id, and a render with no id is an error.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Refines decision 4.** The 0.15.0 floor of `has`, `lines` and `split` stays documented only: a check at load would refuse bundles that work today on every manager from 0.15.0.
+- id: 10
+  grade: ASSUMED
+  text: "**Phasing.** One PR, with its docs and changelog entry."
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P1)* **Refines decision 4.** The parse-tree walk lives in `internal/domain`, beside the one for `has`, and `internal/release/load.go` reads each configuration template through the release root and calls it, since the loader cannot import the renderer. See [.telltale/specs/0065-values-a-template-derives-from-the-installation/phases/p1.yaml](phases/p1.yaml) (decision 4, attempt 1, 2026-11-29T20:14:52Z, where the check lives).
+  from: p1#2
+- id: 12
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P1)* **Refines decision 2.** `intRange`'s bounds are Go integers of any width, a `float64` with no fraction, or a string `strconv.Atoi` accepts. See [.telltale/specs/0065-values-a-template-derives-from-the-installation/phases/p1.yaml](phases/p1.yaml) (decision 2, attempt 1, 2026-11-29T20:14:52Z).
+  from: p1#3
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P1)* **Refines decision 4.** The walk reads every tree a template file defines, as `CheckReferences` does, so a call inside a `define` counts. See [.telltale/specs/0065-values-a-template-derives-from-the-installation/phases/p1.yaml](phases/p1.yaml) (decision 4, attempt 1, 2026-11-29T20:14:52Z, every tree).
+  from: p1#4
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the build of P1)* **Refines decision 5.** In the shuffle, `i` is written in decimal ASCII with no padding, and the draws run from `len - 1` down to 1, position `i` swapping with `n_i mod (i + 1)`. See [.telltale/specs/0065-values-a-template-derives-from-the-installation/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 1, 2026-11-29T20:18:45Z).
+  from: p1#6
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the build of P1)* **Refines decision 8.** A seeded function called with no installation id is a render error naming it; a template that calls none still renders without one. See [.telltale/specs/0065-values-a-template-derives-from-the-installation/phases/p1.yaml](phases/p1.yaml) (decision 8, attempt 1, 2026-11-29T20:18:45Z).
+  from: p1#7
