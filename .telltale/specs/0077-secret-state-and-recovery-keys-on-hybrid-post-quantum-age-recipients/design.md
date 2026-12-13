@@ -1,6 +1,6 @@
 # RFC 0077 — Secret state and recovery keys on hybrid post-quantum age recipients
 
-- **Status:** 📝 Draft — design ruled, P4 **not scheduled**. Proposed
+- **Status:** 🚧 In progress — design ruled, P4 **not scheduled**. Proposed
   2026-12-05 and ruled by the author the same day: rows 4, 6, 7, 8, 12 and
   14, each its lean, row 6 resting on a measurement of sops, made the same
   day (§10). Rows 17–19 were proposed by execution the same day and ruled

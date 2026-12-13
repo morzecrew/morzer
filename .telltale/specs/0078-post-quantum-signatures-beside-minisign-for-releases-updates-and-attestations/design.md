@@ -1,6 +1,6 @@
 # RFC 0078 — Post-quantum signatures beside minisign for releases, updates and attestations
 
-- **Status:** 📝 Draft — design ruled; P1, P2 and P3 shipped, P4–P5
+- **Status:** 🚧 In progress — design ruled; P1, P2 and P3 shipped, P4–P5
   **not scheduled**. Proposed 2026-12-05
   and ruled by the author the same day: rows 5–8, 10 and 12–16, each its lean,
   row 7 resting on a library review and a signing tool not yet confirmed

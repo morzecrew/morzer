@@ -1,6 +1,6 @@
 # RFC 0071 — A release can start a new container beside the running one before stopping it
 
-- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed
+- **Status:** ✅ Accepted, not built yet — design ruled, **not scheduled**. Proposed
   2026-12-03 and ruled by the author the same day: decisions 2, 4, 7 and 12
   as (a) and 18 as (b), each its lean. Built once a release is ready to
   declare the mark (decision 18).

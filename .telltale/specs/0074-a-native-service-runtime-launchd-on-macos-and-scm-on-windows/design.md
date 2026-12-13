@@ -1,6 +1,6 @@
 # RFC 0074 — A native service runtime: launchd on macOS and SCM on Windows
 
-- **Status:** 📝 Draft — proposed 2026-12-04. Decisions 1–6 were agreed by
+- **Status:** 🚧 In progress — proposed 2026-12-04. Decisions 1–6 were agreed by
   the author the same day, in the discussion on #529. On 2026-12-05 the
   prose was brought in line with the phase issues as the author updated them
   (#528, #529, #532–#535), and decisions 7–15 and 17 were ruled as the
