@@ -273,6 +273,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--output` and `--json` give what it printed until then. All of it used to
   be lost.
 
+- `doctor` on a Mac states three weaker guarantees it left unsaid, as the
+  Platforms page says it does. `system.platform` says no container can route
+  the Mac's traffic. `system.units` says a job has no time limit and no order
+  after the start at boot, and, while the engine is Docker Desktop, that
+  nothing converges until a login.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

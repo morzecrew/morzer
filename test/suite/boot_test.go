@@ -151,8 +151,39 @@ func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
 	h.Deps.Platform = "darwin"
 	mac = doctorCheck(t, h, "system.units")
 	assert.Equal(t, events.CheckOK, mac.Status, mac.Message)
-	assert.Equal(t, "all jobs installed and enabled; each schedule runs at the time it names, with no spread", mac.Message)
+	assert.Equal(t, "all jobs installed and enabled; each schedule runs at the time it names, with no spread; "+
+		"a job has no time limit and no order after the start at boot", mac.Message)
 	h.Deps.Platform = "linux"
+	assert.Equal(t, "all units loaded", doctorCheck(t, h, "system.units").Message)
+}
+
+// A Mac's doctor states on every run the guarantees a Mac gives that are
+// weaker than Linux's (RFC 0055 decision 1): no container routes the Mac's
+// traffic, and while the engine is Docker Desktop nothing converges until a
+// login.
+func TestAMacsDoctorStatesWhatAMacDoesWithout(t *testing.T) {
+	h := darwinInstalled(t)
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(context.Background(), units, ports.EnableAll))
+
+	platform := doctorCheck(t, h, "system.platform")
+	assert.Equal(t, events.CheckOK, platform.Status, platform.Message)
+	assert.Equal(t, "darwin: a container's network is its engine VM's, so no container can route this Mac's traffic",
+		platform.Message)
+
+	jobs := doctorCheck(t, h, "system.units")
+	assert.NotContains(t, jobs.Message, "login", "an engine that is not Docker Desktop was said to wait for one")
+	h.Deps.EngineCLI = func(context.Context) (ports.EngineCLI, error) {
+		return ports.EngineCLI{Path: "/var/lib/demo/manager/docker/bin/docker", DesktopVersion: "4.44.1"}, nil
+	}
+	jobs = doctorCheck(t, h, "system.units")
+	assert.Equal(t, events.CheckOK, jobs.Status, jobs.Message)
+	assert.Contains(t, jobs.Message, "; nothing converges until a login, since Docker Desktop starts at one")
+
+	h.Deps.Platform = "linux"
+	assert.Equal(t, "linux", doctorCheck(t, h, "system.platform").Message)
 	assert.Equal(t, "all units loaded", doctorCheck(t, h, "system.units").Message)
 }
 

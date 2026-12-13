@@ -2591,10 +2591,18 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				}
 				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
 			}
-			// launchd has no RandomizedDelaySec, and decision 1 has the
-			// spread a Mac does without stated.
+			// launchd has no RandomizedDelaySec, no time limit and no
+			// order between jobs, and Docker Desktop starts at a login:
+			// decision 1 has each of what a Mac does without stated.
 			if mac {
-				return preflight.OK("all jobs installed and enabled; each schedule runs at the time it names, with no spread")
+				said := "all jobs installed and enabled; each schedule runs at the time it names, with no spread; " +
+					"a job has no time limit and no order after the start at boot"
+				if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
+					if cli, err := d.EngineCLI(ctx); err == nil && cli.DesktopVersion != "" {
+						said += "; nothing converges until a login, since Docker Desktop starts at one"
+					}
+				}
+				return preflight.OK("%s", said)
 			}
 			return preflight.OK("all units loaded")
 		},
