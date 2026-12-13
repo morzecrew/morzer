@@ -7,7 +7,7 @@ Title: <gitmoji> <type>[scope][!]: <description>   (gitmoji-conventional)
 <!-- What changed and why, in 2–4 sentences. -->
 
 Closes #
-RFC: <!-- .telltale/specs/NNNN-…, or "none — reason it's small enough to skip" -->
+Spec: <!-- .telltale/specs/NNNN-…, with its phase (pN) when one is running, or "none — reason it's small enough to skip" -->
 
 ## Type
 
@@ -20,8 +20,9 @@ RFC: <!-- .telltale/specs/NNNN-…, or "none — reason it's small enough to ski
 
 ## Design
 
-- [ ] Behaviour matches the accepted RFC
-- [ ] The RFC is amended in this PR, because the design changed
+- [ ] Behaviour matches the spec's rows (`telltale rows <path>` lists those over a file)
+- [ ] Each departure is in the phase log (`telltale log add`); a LOCKED one is halted for the owner
+- [ ] The spec's rows change in this PR (`telltale row …`), because the design changed
 
 ## Lifecycle invariants
 
