@@ -359,3 +359,7 @@ entries:
 - n: 24
   at: "2026-12-13T20:46:31Z"
   review: "25 findings: 9 fixed, 8 logged (p4#15-23), 8 already logged"
+- n: 25
+  at: "2026-12-13T22:51:18Z"
+  note: |-
+    Correction to p4#24: the review's logged findings are p4#15-23, nine, not eight as its tally says.
