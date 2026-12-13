@@ -1476,16 +1476,44 @@ func runtimeBaseline(inst domain.Installation, running domain.Release) map[strin
 // Re-reads under the lock and writes only when the field is still absent, so
 // two operations racing to adopt the same installation agree rather than
 // overwrite. Never called on a dry run: a plan that writes is not a plan.
+//
+// It is also where options recorded for a runtime that takes none are cleared,
+// once, with a warning naming them (RFC 0023 decision 16). An installation made
+// at 0.25.0 or before recorded whatever its release declared, and a runtime
+// that refuses every option could otherwise reach no release: one keeping them
+// fails Validate, one dropping them fails the comparison. Cleared to an empty
+// map, never nil, which would read as a record from before schema 10.
 func (d *Deps) persistRuntimeBaseline(ctx context.Context, baseline map[string]string) error {
 	inst, err := d.State.LoadInstallation(ctx)
 	if err != nil {
 		return err
 	}
+	if d.takesNoOptions() && len(inst.RuntimeOptions) > 0 {
+		cleared := slices.Sorted(maps.Keys(inst.RuntimeOptions))
+		inst.RuntimeOptions = map[string]string{}
+		if err := d.saveInstallation(ctx, inst); err != nil {
+			return err
+		}
+		d.warnf("cleared the runtime options recorded for %s, which takes none: %s",
+			inst.RuntimeName(), strings.Join(cleared, ", "))
+		return nil
+	}
 	if inst.RuntimeOptions != nil {
 		return nil
 	}
+	if d.takesNoOptions() {
+		// What the running release declared for it is no baseline either.
+		baseline = map[string]string{}
+	}
 	inst.RuntimeOptions = baseline
 	return d.saveInstallation(ctx, inst)
+}
+
+// takesNoOptions reports whether the wired runtime reads no options
+// (ports.OptionlessRuntime).
+func (d *Deps) takesNoOptions() bool {
+	_, ok := d.Runtime.(ports.OptionlessRuntime)
+	return ok
 }
 
 // refuseRuntimeOptionChange is checkRuntimeOptions asked about a whole release,
@@ -1676,7 +1704,14 @@ func (d *Deps) checkRuntimeOptions(inst domain.Installation, declared map[string
 		return nil
 	}
 
-	was := d.resolveRuntimeOptions(inst, inst.RuntimeOptions)
+	// A runtime that takes none never had any to keep, whatever was recorded
+	// before persistRuntimeBaseline cleared it (decision 16). Anything the
+	// release declares is still a change here, and refused by Validate.
+	recorded := inst.RuntimeOptions
+	if d.takesNoOptions() {
+		recorded = map[string]string{}
+	}
+	was := d.resolveRuntimeOptions(inst, recorded)
 	now := d.resolveRuntimeOptions(inst, declared)
 
 	changed := make([]string, 0, len(now)+len(was))

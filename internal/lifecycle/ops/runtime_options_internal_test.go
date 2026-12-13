@@ -383,3 +383,87 @@ func TestADefaultThatChangesUnderAnInstallationIsNotDetected(t *testing.T) {
 		"documented gap: both sides resolve through today's adapter, so a default "+
 			"that moved since the installation was created is invisible here")
 }
+
+// optionless is a runtime that reads no options, as launchd and Quadlet are
+// (ports.OptionlessRuntime).
+type optionless struct{ ports.Runtime }
+
+func (optionless) TakesNoOptions() {}
+
+// A runtime that takes no options never had any to keep (RFC 0023 decision
+// 16): what an installation recorded for it counts against no release, so a
+// plan agrees with the run that clears it. Anything a release declares for it
+// is still a change, as Validate refuses it too (decision 15).
+func TestARuntimeThatTakesNoOptionsComparesNoneRecorded(t *testing.T) {
+	d := &Deps{Runtime: optionless{fakes.NewRuntime()}}
+	was := map[string]string{"label": "com.example.demo"}
+
+	require.NoError(t, d.checkRuntimeOptions(recorded(was), map[string]string{}),
+		"a release that drops options the runtime never read is not refused")
+	err := d.checkRuntimeOptions(recorded(was), was)
+	require.Error(t, err, "a release that still declares options is refused")
+	assert.Contains(t, err.Error(), "label")
+}
+
+// The options an installation recorded for a runtime that takes none are
+// cleared once, under the lock, with a warning naming them. Cleared to an empty
+// map: nil would read as a record from before schema 10. A runtime that reads
+// its options keeps them.
+func TestOptionsRecordedForARuntimeThatTakesNoneAreClearedOnce(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	for _, dir := range paths.ManagedDirs() {
+		require.NoError(t, os.MkdirAll(dir.Path, os.FileMode(dir.Mode)))
+	}
+	d, seen := warned(t)
+	d.Paths, d.State, d.Runtime = paths, state.New(paths), optionless{fakes.NewRuntime()}
+
+	inst := recorded(map[string]string{"label": "com.example.demo", "keep_alive": "true"})
+	inst.Runtime = "launchd"
+	require.NoError(t, d.State.SaveInstallation(ctx, inst))
+
+	require.NoError(t, d.persistRuntimeBaseline(ctx, inst.RuntimeOptions))
+	after, err := d.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, after.RuntimeOptions, "cleared, not forgotten")
+	assert.Empty(t, after.RuntimeOptions)
+	require.Len(t, *seen, 1)
+	assert.Contains(t, (*seen)[0], "launchd")
+	assert.Contains(t, (*seen)[0], "keep_alive, label")
+
+	require.NoError(t, d.persistRuntimeBaseline(ctx, after.RuntimeOptions))
+	assert.Len(t, *seen, 1, "once cleared, nothing is left to warn about")
+
+	d.Runtime = fakes.NewRuntime()
+	kept := recorded(map[string]string{"project": "myapp"})
+	require.NoError(t, d.State.SaveInstallation(ctx, kept))
+	require.NoError(t, d.persistRuntimeBaseline(ctx, kept.RuntimeOptions))
+	after, err = d.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "myapp", after.RuntimeOptions["project"], "a runtime that reads its options keeps them")
+	assert.Len(t, *seen, 1)
+}
+
+// An installation from before schema 10 records no options, and update derives
+// its baseline from the running release. For a runtime that takes none, what
+// that release declared is not recorded either (RFC 0023 decision 16).
+func TestARuntimeThatTakesNoOptionsRecordsNoneDerived(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	for _, dir := range paths.ManagedDirs() {
+		require.NoError(t, os.MkdirAll(dir.Path, os.FileMode(dir.Mode)))
+	}
+	d, seen := warned(t)
+	d.Paths, d.State, d.Runtime = paths, state.New(paths), optionless{fakes.NewRuntime()}
+
+	inst := recorded(nil)
+	inst.Runtime = "launchd"
+	require.NoError(t, d.State.SaveInstallation(ctx, inst))
+
+	require.NoError(t, d.persistRuntimeBaseline(ctx, map[string]string{"keep_alive": "true"}))
+	after, err := d.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, after.RuntimeOptions, "recorded, as none")
+	assert.Empty(t, after.RuntimeOptions)
+	assert.Empty(t, *seen, "nothing was recorded, so nothing was cleared")
+}

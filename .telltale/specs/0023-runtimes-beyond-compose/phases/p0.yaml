@@ -50,3 +50,24 @@ entries:
   - |-
     c: keep it; recovery is backup, init without the options, restore. Reaches launchd installations at 0.25.0 or before whose release declares launchd options
   lean: a
+- n: 5
+  decision: 16
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T13:38:52Z"
+  attempt: 1
+  claim: |-
+    Options recorded for a runtime that takes none (launchd, Quadlet: ports.OptionlessRuntime) are cleared once under the deployment lock with a warning naming them, and count against no release in checkRuntimeOptions; options a runtime reads are still recorded and compared.
+  evidence: internal/lifecycle/ops/ops.go:1491
+  action: decided
+- n: 6
+  decision: 16
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T14:12:08Z"
+  attempt: 1
+  claim: |-
+    p0#5 left one path: an installation from before schema 10, on a runtime that takes no options, recorded the options its running release declared as update's derived baseline. persistRuntimeBaseline now records none for such a runtime, derived or recorded.
+  evidence: |-
+    `go test ./internal/lifecycle/ops/ -run TestARuntimeThatTakesNoOptionsRecordsNoneDerived -count=1` ok github.com/morzecrew/morzer/internal/lifecycle/ops
+  action: decided
