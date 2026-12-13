@@ -255,6 +255,9 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	if m.acting != nil {
 		return m.actKey(k)
 	}
+	if m.settingUp != nil {
+		return m.setupKey(k)
+	}
 	if m.nav.input != inputNone {
 		return m.inputKey(k)
 	}

@@ -285,6 +285,15 @@ func (m *consoleModel) overviewLines(s ops.Status) []string {
 	for _, problem := range s.Problems {
 		lines = append(lines, p.Warn(sym.Warn+" "+clean(oneLine(problem))))
 	}
+	if unset, _ := m.peek(panelKey{m.selected, panelUnset}).value.([]string); len(unset) > 0 {
+		// What init could not generate: apply refuses until each is set.
+		names := make([]string, len(unset))
+		for i, n := range unset {
+			names[i] = clean(n)
+		}
+		lines = append(lines, p.Warn(sym.Warn+" not set yet: "+strings.Join(names, ", ")),
+			p.Accent("ctrl+p")+p.Secondary(" copies `secret set` for each"))
+	}
 	if s.Stopped != nil {
 		line := sym.Pending + " stopped " + ago(now.Sub(s.Stopped.At.Time))
 		if s.Stopped.Reason != "" {

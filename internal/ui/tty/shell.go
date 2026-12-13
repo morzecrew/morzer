@@ -141,7 +141,10 @@ func (m *consoleModel) content() string {
 	}
 	lay := m.layout()
 	screen := []string{m.headerRow(), m.secondRow()}
-	if m.empty() {
+	switch {
+	case m.settingUp != nil && len(m.entries) > 0:
+		screen = []string{m.withHost(p.Brand() + " " + p.Border(m.g().sep) + " " + p.Secondary("set up another installation")), ""}
+	case m.empty() || m.settingUp != nil:
 		// Nothing to switch between or filter yet (§5.6).
 		screen = []string{m.withHost(p.Brand() + " " + p.Border(m.g().sep) + " " + p.Secondary("no installation on this machine yet")), ""}
 	}
@@ -151,6 +154,8 @@ func (m *consoleModel) content() string {
 	bodyH := m.height - lay.top - m.bottom()
 	var body []string
 	switch {
+	case m.settingUp != nil:
+		body = m.fit(m.setupLines(m.width), m.width, bodyH)
 	case m.empty():
 		body = m.fit(m.emptyLines(), m.width, bodyH)
 	default:
@@ -196,6 +201,9 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 		lines = m.paletteLines(inner)
 	} else {
 		title = "Review: " + clean(a.product)
+		if a.setup {
+			title = "Review: " + clean(a.review.Action.Label)
+		}
 		lines = m.reviewLines(inner)
 		footer = "c copies" + dot + "esc cancels"
 		if a.stage == actReview && a.review.Passed && a.err == nil {
@@ -505,6 +513,20 @@ func (m *consoleModel) hints() string {
 			return p.Secondary(" " + arrows + " move" + dot + "esc close")
 		}
 		return p.Secondary(" j/k scroll" + dot + "esc close")
+	}
+	if s := m.settingUp; s != nil {
+		dot := " " + m.g().dot + " "
+		if s.inForm {
+			return p.Secondary(" enter next" + dot + "shift+tab back" + dot + "esc tabs" + dot + "ctrl+c quit")
+		}
+		out := " ←→ choose" + dot + "enter start"
+		if !p.Unicode {
+			out = " left/right choose" + dot + "enter start"
+		}
+		if len(m.entries) > 0 {
+			out += dot + "esc close"
+		}
+		return p.Secondary(out + dot + "q quit")
 	}
 	shown := []struct{ keys, what string }{}
 	bind := func(b binding, what string) { shown = append(shown, struct{ keys, what string }{b.hint(), what}) }

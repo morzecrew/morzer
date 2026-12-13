@@ -120,6 +120,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   have, the command it hands over starts with `sudo`. A line above the keys
   names the operation running on the machine, on every view.
 
+- On a machine with no installation the console opens on setting one up, as
+  `Ctrl+P` does elsewhere: `init`, or `installation import` from an export or
+  a backup. It asks nothing secret, reviews the command's own `--dry-run`,
+  hands it the terminal, and opens on the installation it made.
+
+- The console's overview lists the secrets the release requires that have no
+  value yet, and its palette offers `secret set` for each, to copy. An
+  installation with no release offers `update <bundle>` and `restore`, to
+  copy.
+
+- `init` at a terminal asks whether to trust the signing key the release
+  ships even when the flags answer every other question. Under `--yes`,
+  `--json` or `--quiet`, or with no terminal, it trusts the key as before.
+
+- The command line `init`'s questions print writes each value as
+  `--flag=value`, and carries `--runtime` when one was given.
+
 - Attestations are predicate v5, which adds `installation.signing_keys`, the
   machine's key of each suite. `previous_keys` names retired keys of every
   suite, where v4 named minisign's alone.

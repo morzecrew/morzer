@@ -54,6 +54,9 @@ type ConsoleAction struct {
 	// line and its argv start with sudo, which asks on the normal screen
 	// after the hand-over (decision 12).
 	Sudo bool
+	// Setup is init or installation import, from the setup screen: it is
+	// planned against the machine, for no installation yet (§5.6).
+	Setup bool
 }
 
 // ConsoleReview is an action with its dry run.
@@ -112,6 +115,8 @@ type acting struct {
 	// onActions puts the cursor on the first command once they are read,
 	// for a; Enter waits for them.
 	onActions bool
+	// setup is the setup screen's command, for no installation yet.
+	setup bool
 }
 
 type offerMsg struct {
@@ -246,6 +251,9 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 		return tea.Quit
 	case "esc":
 		m.closeAct()
+		if a.setup {
+			return m.reopenForm()
+		}
 		return nil
 	case "up", "k", "down", "j":
 		step := 1
@@ -262,7 +270,7 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	case "a":
 		// Only where the lines name it, after a review that failed: anywhere
 		// else a stray a would throw away the review.
-		if a.stage == actReview && a.err != nil {
+		if a.stage == actReview && a.err != nil && !a.setup {
 			cmd := m.openAct()
 			m.acting.onActions = true
 			return cmd
@@ -315,10 +323,27 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		label := a.review.Action.Label
+		if s := m.settingUp; a.setup && s != nil {
+			// What is listed now, to open on what the command makes.
+			s.handed, s.before = true, map[string]bool{}
+			for _, e := range m.entries {
+				s.before[e.Product] = true
+			}
+		}
 		m.closeAct()
 		return tea.Exec(msg.cmd, func(err error) tea.Msg { return handedBackMsg{label: label, err: err} })
 	case handedBackMsg:
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
+		var again tea.Cmd
+		if s := m.settingUp; s != nil && s.handed {
+			// Done, the list read next opens on what it made; failed,
+			// the answers are there to change.
+			s.handed, s.waiting, s.failed = false, m.outcomeOK, ""
+			if !m.outcomeOK {
+				s.failed = m.outcome
+				again = m.reopenForm()
+			}
+		}
 		// What the command changed is not what the views show: each is
 		// read again, the machine's too, the on-request ones when next
 		// asked for. A read
@@ -332,7 +357,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 				o.tried = time.Time{}
 			}
 		}
-		return tea.Batch(m.readInventory(), m.readVisible(true))
+		return tea.Batch(m.readInventory(), m.readVisible(true), again)
 	}
 	return nil
 }

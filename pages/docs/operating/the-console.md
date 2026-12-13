@@ -27,8 +27,8 @@ and `morzer tui` is refused, with the commands in the tables below as the text
 it would have shown. `morzer --help` is help everywhere. `NO_COLOR` turns
 colour off and nothing else.
 
-On a machine with no installation yet, the console says so and names
-`morzer init`.
+On a machine with no installation yet, the console opens on
+[setting one up](#setting-up-an-installation).
 
 ## What it does not do
 
@@ -157,7 +157,13 @@ that stops more than one service has a key. The palette also lists restoring
 the newest backup, restarting every service, `stop` and `start`, but only as
 their command, to copy and type: the console does not run them, and the restore
 it offers needs `--force --confirm` and the installation id added by you.
-Removal, secrets, self-update and sync are not in it; type those.
+Removal, secrets, self-update and sync are not in it; type those. Two
+exceptions are copied, not run. For each secret the release requires and the
+installation has no value for, there is `secret set -- <name>`, which asks for
+the value in its own process; the installation's overview lists those secrets
+as not set yet until they are. An installation with no current release, as
+`installation import` leaves one, offers `update <bundle>` to install one and
+`restore` for its data.
 
 Choosing one runs the command's own `--dry-run` and shows over the console what
 it prints, as you would see it typed, with how long each step took in the last
@@ -191,6 +197,46 @@ a stray key never throws a review away.
 `:ops`, `:fleet`), to the Doctor and Config tabs with `:doc` and `:cfg`, or to
 an installation by its name. `Tab` completes the name. A name typed whole wins;
 otherwise what you typed must begin only one of them.
+
+## Setting up an installation
+
+On a machine with no installation, the console opens on its setup screen;
+elsewhere the palette's "set up another installation" opens it. Four tabs,
+chosen with `←` `→` or `1` to `4`, are the four ways to start:
+
+| Tab | Runs |
+| --- | --- |
+| New | `init`, with the release, product, profile, runtime, domains and recovery key you give |
+| Rebuild from an export | `installation import --identity=<file> -- <export>` |
+| Rebuild from a backup | `installation import --from-backup --identity=<file>`, with a backup id, `--target` and `--credentials-file` if you give them |
+| Join a fleet | `init`, with the fleet repository and its authority and recipient |
+
+`Enter` starts the tab's questions, one at a time, with the steps named above
+them. Beside them the command grows as you answer: the same line `morzer
+init` prints after its own questions, with the console's `--root` in front.
+For a bundle on this machine the profile and runtime are chosen from what it
+declares, each runtime marked found or not here. Under the command, `init`'s
+checks of the tools the runtime needs run again as the answers change, by
+their ids, and only read. Your answers stay while the console runs, if you
+leave the screen and come back, and are never written.
+
+Nothing secret is asked. The recovery key is a public key you already have,
+or none: to make one, run `morzer secret recipients generate-recovery-key
+<path>` in another terminal, ideally on another machine. The rebuild tabs ask
+for the path of the recovery identity file and never read it. Whether to
+trust the signing key a release ships is `init`'s own question, asked when it
+runs.
+
+At the last answer the command's own `--dry-run` is reviewed, as a command
+from the palette is, and `y` hands it the terminal. It runs with `sudo` where
+the console is not root and cannot write the directory the installation would
+be made in. It does not run if an installation appeared or went since the
+review. When it ends and you press `Enter`, the console opens on the
+installation it made. After an import, its palette offers the update and the
+restore that come next, to copy.
+
+A console opened with `--config` shows that installation alone and offers no
+setup.
 
 ## Keys
 

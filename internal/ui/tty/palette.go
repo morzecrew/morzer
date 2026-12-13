@@ -57,6 +57,11 @@ func (m *consoleModel) paletteRows() []paletteRow {
 				run: func() tea.Cmd { m.jumpTo(viewFleet); return m.request(panelFleet) }},
 		)
 	}
+	if m.canSetUp() {
+		rows = append(rows, paletteRow{kind: paletteRead, label: "set up another installation",
+			does: "opens the setup screen: init, or rebuilding one from an export or a backup",
+			run:  m.openSetup})
+	}
 	a := m.acting
 	if a == nil {
 		return rows

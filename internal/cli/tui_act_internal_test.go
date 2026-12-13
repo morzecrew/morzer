@@ -49,7 +49,7 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 		{"update to 1.3.0", "update", "--to=1.3.0"},
 		{"rollback to 1.1.0", "rollback", "--to=1.1.0"},
 	}, labels)
-	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- "a b; rm -rf $HOME"`, got[2].Line,
+	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- 'a b; rm -rf $HOME'`, got[2].Line,
 		"shown as a shell would need it, though no shell runs it")
 
 	assert.Empty(t, actionsFor(ops.Status{}, services, releases, scope), "nothing installed, nothing to do")
