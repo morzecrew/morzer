@@ -35,7 +35,15 @@ decisions:
 - id: 8
   grade: LOCKED
   text: |-
-    Platform differences are per-OS files, not runtime branches, so Linux behaviour is unchanged by construction rather than by test.
+    Platform APIs differ per OS file. Platform policy in ops may branch on `d.platform()` at run time, and Linux behaviour is held by tests that run the darwin branches on Linux.
+  history:
+  - at: "2026-12-13T01:14:45Z"
+    field: text
+    was: |-
+      Platform differences are per-OS files, not runtime branches, so Linux behaviour is unchanged by construction rather than by test.
+    why: |-
+      Found by the audit of 2026-12-13 (p0#1, apply.go:34): seven policy branches on d.platform() exist outside tests, and RFC 0055 decision 14 already restates them; per-OS files alone would leave the Mac's refusals untested on Linux.
+    from: p0#1
 - id: 9
   grade: LOCKED
   text: |-

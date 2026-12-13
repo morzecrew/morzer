@@ -67,7 +67,15 @@ decisions:
 - id: 16
   grade: LOCKED
   text: |-
-    **Step units follow the applied state, and go with the installation.** Whatever changes the applied release or the selected profiles (§5.5) rewrites the set: what is declared is written, and what is not is removed. `installation remove` and a failed `init` remove them all. A unit left behind is the damage #545 exists to prevent. Reversing this reopens decisions 5 and 10–13. *(Refined by decision 51.)*
+    **Step units follow the applied state, and go with the installation.** Whatever changes the applied release or the selected profiles (§5.5) rewrites the set: what is declared is written, and what is not is removed. `installation remove` and a failed `init` remove them all, except where systemd is not running: there they are left in place and named, since nothing can stop or disable them. A unit left behind is the damage #545 exists to prevent. Reversing this reopens decisions 5 and 10–13. *(Refined by decision 51.)*
+  history:
+  - at: "2026-12-13T01:14:45Z"
+    field: text
+    was: |-
+      **Step units follow the applied state, and go with the installation.** Whatever changes the applied release or the selected profiles (§5.5) rewrites the set: what is declared is written, and what is not is removed. `installation remove` and a failed `init` remove them all. A unit left behind is the damage #545 exists to prevent. Reversing this reopens decisions 5 and 10–13. *(Refined by decision 51.)*
+    why: |-
+      Found by the audit of 2026-12-13 (p0#1, remove.go:604): deleting a unit systemd cannot disable leaves enablement links to nothing, and the warning names every unit left so the operator removes them once systemd runs.
+    from: p0#1
 - id: 17
   grade: LOCKED
   text: |-
