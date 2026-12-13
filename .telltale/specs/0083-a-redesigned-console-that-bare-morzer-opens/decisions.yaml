@@ -155,3 +155,113 @@ decisions:
   paths:
   - "internal/ui/theme/**"
   - "internal/ui/tty/**"
+- id: 22
+  grade: ASSUMED
+  text: |-
+    The theme takes its colour profile from colorprofile.Detect on stdout, the detection Bubble Tea v2 applies to its own output, so the CLI and the console agree on one terminal. A terminal termenv drew without colour (TERM=screen, tmux, vt100, rxvt-unicode) is drawn in the colours it reports.
+  from: p1#6
+- id: 23
+  grade: ASSUMED
+  text: |-
+    Under NO_COLOR the step view's progress bar is drawn without colour, as every other role is; the gradient's mid-bar colours are Lab blends.
+  from: p1#7
+- id: 24
+  grade: ASSUMED
+  text: |-
+    The installations table reads state alone for every row: the profile, the release with → when the release cache holds a newer one, the last backup's age and the last operation from the journal, and a stop. Health pips and the backup's size come from the selected installation's status read and are drawn on its row only; other rows draw a faint —. RFC 0073 decision 6 stands.
+  from: p2#2
+- id: 25
+  grade: ASSUMED
+  text: |-
+    The operations pane does not say who started an operation. The journal records no initiator, and adding one is a schema change this RFC excludes.
+  from: p2#3
+- id: 26
+  grade: ASSUMED
+  text: |-
+    The preview's tabs are Overview, Services, Releases, Backups, History, Config, Doctor and Sync. Doctor and Fleet still read only on request, as today. Logs is a service's drill-in and l. Every panel today's console has stays reachable.
+  from: p2#4
+- id: 27
+  grade: ASSUMED
+  text: |-
+    The palette of decisions 10 and 19 is the console's: console roles in internal/ui/theme. The CLI's roles keep their colours until a change of their own, as §8 leaves the brand.
+  from: p2#5
+- id: 28
+  grade: ASSUMED
+  text: |-
+    The console does not paint the ground. It draws on the terminal's own background, choosing the dark or light variant from the terminal's report, and paints only the selected row and the dim behind an overlay.
+  from: p2#6
+- id: 29
+  grade: ASSUMED
+  text: |-
+    Operations and Releases span the machine's installations, with an installation column, each read from that installation's state. Backups follows the selection, as Services and Logs do, because its listing asks the backup engine.
+  from: p2#7
+- id: 30
+  grade: ASSUMED
+  text: |-
+    The host strip reads the host name and the OS from the machine and morzer's version from the build. It names the engine only when the selected installation's status read carries it, and leaves out what it cannot read.
+  from: p2#8
+- id: 31
+  grade: ASSUMED
+  text: |-
+    The console paints §5.7's ground (dark #171728, light #F7F7FB) in every cell only when MORZER_CONSOLE_GROUND=paint; unset, or any other value, it draws on the terminal's own background. The variable is a trial, read once at start, named in the console's operating page as experimental, and is removed, or its choice made the default, once the trial settles it. Supersedes p2#6.
+  from: p2#10
+- id: 32
+  grade: ASSUMED
+  text: |-
+    [ and ] (and ← and →) move between the preview's tabs, and a click on a tab opens it; d opens Doctor and l the logs directly. The ? overlay lists them under Move.
+  from: p2#12
+- id: 33
+  grade: ASSUMED
+  text: |-
+    Enter drills one level: an installation opens the Services view on it, a service its log, a journal entry the Operations view on it. On a narrow terminal the first Enter shows the row's preview at full width, and the next drills. Esc pops one level along the breadcrumb, then closes the preview, then hands focus back to the list.
+  from: p2#13
+- id: 34
+  grade: ASSUMED
+  text: |-
+    the console's host strip is the hostname, the OS from /etc/os-release (ID and VERSION_ID; macos on a Mac) and morzer's version; the engine is left out until a read that never waits on a daemon can name it
+  from: p2#14
+- id: 35
+  grade: ASSUMED
+  text: |-
+    the failure strip names the error, the last good read and r retry; the why, the error's hint where it carries one, is printed under the error in the pane that shows the failed read, with no key of its own
+  from: p2#15
+- id: 36
+  grade: ASSUMED
+  text: |-
+    The console marks a service with ui.ServiceCondition, which never draws starting or unknown health as up (T4). morzer status keeps its own mark until a change of its own adopts ServiceCondition, since adopting it changes what status prints for a starting service.
+  from: p2#17
+- id: 37
+  grade: ASSUMED
+  text: |-
+    Health not known yet, and a row not read yet, are drawn ? (ASCII ?), in the warn role for health and the secondary role for an unread row. It is not a theme symbol; the help's symbol list names it.
+  from: p2#18
+- id: 38
+  grade: ASSUMED
+  text: |-
+    The failure strip and the status bar speak for the inventory and the selected installation's status. Any other failed read (rows, journal, releases, backups, config, sync, fleet) is marked in its own pane: its footer says as of, and its body says not current with the error.
+  from: p2#19
+- id: 39
+  grade: ASSUMED
+  text: |-
+    The light or dark variant is chosen once, before the program starts, by the theme's own probe (P1's Theme.Resolve), the same answer the CLI uses. The console handles no BackgroundColorMsg.
+  from: p2#20
+- id: 40
+  grade: ASSUMED
+  text: |-
+    Bare morzer falls back to help only when setup fails before the console's command starts (a bad persistent flag value). Once the console's command runs, its errors stand as tui's do: morzer --product typo at a terminal says no such installation, not help.
+  from: p2#21
+- id: 41
+  grade: ASSUMED
+  text: |-
+    Each format lives once, where it already lived: sizes in domain.ByteSize, the fleet's cells in views (FleetNameCell and siblings, exported for the console), durations, ages and service conditions in internal/ui. A format only the console draws, as today 15:04, stays in the console.
+  from: p2#22
+- id: 42
+  grade: ASSUMED
+  text: |-
+    Each journal row says its own day (today 15:04, yesterday 09:12, or the date), with no day headers. A row's verdict leaves doctor out, since doctor runs only when asked. The Backups tab has no badge in P2.
+  from: p2#23
+- id: 43
+  grade: ASSUMED
+  text: |-
+    On a 16-colour terminal each role takes an ANSI slot, text is left at the terminal's default, and no ground is painted.
+  from: p2#24
