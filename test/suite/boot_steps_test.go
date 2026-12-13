@@ -211,11 +211,30 @@ func TestARepairThatCannotReadTheReleaseKeepsItsStepUnits(t *testing.T) {
 	assert.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
 }
 
-// The stale step units go before the units are installed, so an init that
-// cannot list them fails with nothing installed: after the install, its
-// compensator would not run, since a failed install-units undoes its own
-// changes, and the units would stay with no installation recorded.
-func TestAnInitThatCannotListTheStepUnitsInstallsNothing(t *testing.T) {
+// A repair whose install fails puts back the selection it replaced, and the
+// step that selection declares keeps its unit and its environment file: the
+// stale step units go only once the install has succeeded, so nothing fails
+// after it and a failed one has removed nothing (decision 16).
+func TestARepairWhoseInstallFailsKeepsTheStepItWouldHaveDropped(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["InstallUnits"] = errors.New("the units cannot be written")
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.ErrorContains(t, err, `at step "install-units"`)
+	assert.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+	assert.FileExists(t, h.Paths.BootEnvFile("killswitch"))
+}
+
+// The stale step units go after the install, so a listing that fails then is
+// warned rather than failing an install that has already succeeded: doctor's
+// boot.steps names a unit left behind, and a repair removes it.
+func TestAStepListingThatFailsAfterTheInstallWarns(t *testing.T) {
 	h := newHarness(t)
 	h.setHookEnv()
 	realIdentity(t, h)
@@ -226,8 +245,9 @@ func TestAnInitThatCannotListTheStepUnitsInstallsNothing(t *testing.T) {
 	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
 		Product: "demo", NoRecoveryKey: true, InstallUnits: true,
 	})
-	require.ErrorContains(t, err, "the unit directory is unreadable")
-	assert.Empty(t, h.Supervisor.Installed, "a failed init left units installed")
+	require.NoError(t, err)
+	assert.Contains(t, h.Supervisor.Installed, "demo.service")
+	assert.Contains(t, bootWarnings(h), "the unit directory is unreadable")
 }
 
 func removedNames(h *harness) []string {

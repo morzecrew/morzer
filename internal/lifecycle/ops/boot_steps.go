@@ -87,16 +87,13 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 // each step's environment file, and installs the units. The files go first, so
 // a unit never names one that is not there.
 //
-// Before the install, the step units by their prefix, which only this
-// installation's steps carry (decision 5): whatever the applied release and
-// profiles no longer declare goes, and its environment file after it (§5.8).
-// Here, so `init --repair` and `installation import`, which can change both,
-// rewrite the set as the reconciliation does (decision 16). Only once the units
-// are computed, so a release that cannot be read fails before a unit goes
-// (decision 51). And before the install, so the install is the last thing that
-// can fail: install-units' compensator relies on a failed install having
-// undone its own changes, and a failure after it would leave the units with no
-// installation recorded.
+// Then the step units the applied release and profiles no longer declare go,
+// and their environment files after them (§5.8): here, so `init --repair` and
+// `installation import`, which can change both, rewrite the set as the
+// reconciliation does (decision 16). Only once the units are computed, so a
+// release that cannot be read fails before a unit goes (decision 51), and only
+// once the install has succeeded, so a failed one has removed nothing a
+// selection put back still declares.
 func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, error) {
 	params, envFiles, err := d.bootUnitParams(ctx, inst)
 	if err != nil {
@@ -109,20 +106,36 @@ func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope
 	if err := d.writeBootFiles(inst, envFiles); err != nil {
 		return nil, err
 	}
+	if err := d.Supervisor.InstallUnits(ctx, units, scope); err != nil {
+		return nil, err
+	}
+	d.pruneStepUnits(ctx, units, envFiles)
+	return units, nil
+}
+
+// pruneStepUnits removes the step units by their prefix, which only this
+// installation's steps carry (decision 5), that are not among units, then the
+// environment files no step in envFiles wants. A failure is warned rather than
+// returned: the install has succeeded, and install-units' compensator relies
+// on nothing failing after it, since undoing a completed install removes every
+// unit a repair found. doctor's boot.steps names a unit left, and a repair
+// removes it.
+func (d *Deps) pruneStepUnits(ctx context.Context, units []ports.Unit, envFiles map[string][]byte) {
 	present, err := d.stepUnitsPresent(ctx)
 	if err != nil {
-		return nil, err
+		d.warnf("the step units no step declares were not removed: cannot list them: %s", domain.AsError(err).Message)
+		return
 	}
 	stale := slices.DeleteFunc(present, func(name string) bool {
 		return slices.ContainsFunc(units, func(u ports.Unit) bool { return u.Name == name })
 	})
 	if err := d.removeStepUnits(ctx, stale); err != nil {
-		return nil, err
+		d.warnf("%s, which no step declares, were not removed: %s", strings.Join(stale, ", "), domain.AsError(err).Message)
+		return
 	}
 	if err := d.pruneBootFiles(envFiles); err != nil {
-		return nil, err
+		d.warnf("the environment files no step declares were not removed: %s", domain.AsError(err).Message)
 	}
-	return units, d.Supervisor.InstallUnits(ctx, units, scope)
 }
 
 // writeBootFiles writes each step's environment file, 0600 and replaced by
