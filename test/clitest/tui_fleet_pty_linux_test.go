@@ -40,14 +40,19 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 
 	// Wide enough for every column of the table, the verdict's included.
 	console := openConsoleSized(t, nil, 220, r.Root, "--product", "sandbox", "--expect="+roster)
-	console.waitFor(t, "0 Fleet")
+	// The list drawn first: a key before it has no row to move.
+	console.waitFor(t, "Fleet", "2 of 2")
 	console.press(t, "k")
-	console.press(t, "\r")
 	console.waitForNew(t, id)
-	console.press(t, "0")
+	console.press(t, "6")
 	console.waitForNew(t, "not read: r reads the fleet's rows off this installation's targets")
 	console.press(t, "r")
-	console.waitForNew(t, "the roster expects this installation; no target holds a row",
+	console.waitForNew(t, "verified")
+	// Each row's problem in full, in the preview of the row under the
+	// cursor.
+	console.press(t, "j")
+	console.press(t, "j")
+	console.waitFor(t, "the roster expects this installation; no target holds a row",
 		"it is not a fleet row")
 	// Bubble Tea v2 moves the cursor over a blank run instead of writing
 	// spaces, so a move reads as the gap it leaves.

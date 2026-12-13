@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -145,13 +146,13 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	press(m, "a")
-	footer := lineOf(t, shown(m), "q quit")
-	for _, inert := range []string{"0-9 panel", "r refresh", "Tab focus", "? help"} {
-		assert.NotContains(t, footer, inert)
+	footer := func() string { s := strings.Split(shown(m), "\n"); return s[len(s)-1] }
+	for _, inert := range []string{"enter open", "r refresh", "tab next pane", "? all keys"} {
+		assert.NotContains(t, footer(), inert)
 	}
-	assert.Contains(t, footer, "Esc close")
+	assert.Contains(t, footer(), "esc close")
 	press(m, "esc")
-	assert.Contains(t, lineOf(t, shown(m), "q quit"), "0-9 panel")
+	assert.Contains(t, footer(), "? all keys")
 }
 
 // While an action is open, a acts only where its lines name it: after a review
@@ -217,24 +218,28 @@ func TestALateAnswerForAClosedActionIsDropped(t *testing.T) {
 func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}}
 	m := actingConsole(t, f)
-	answer(m, panelOverview, nil, nil)
-	m.panel = panelHistory
+	settle(m)
+	answer(m, panelStatus, nil, nil)
+	m.nav.tab = tabHistory
 	answer(m, panelHistory, nil, nil)
 
 	exit := exec.Command("sh", "-c", "exit 9").Run()
 	_, cmd := m.Update(handedBackMsg{label: backup.Label, err: exit})
 	assert.Contains(t, shown(m), "backup exited with status 9")
 	assert.NotNil(t, cmd)
-	assert.True(t, m.observation(panelKey{"demo", panelHistory}).pending, "the panel shown is read again")
-	assert.True(t, m.observation(panelKey{"demo", panelOverview}).pending, "and the overview")
+	assert.True(t, m.observation(panelKey{"demo", panelHistory}).pending, "the tab shown is read again")
+	assert.True(t, m.observation(panelKey{"demo", panelStatus}).pending, "and the status")
 
-	// A panel not on screen, read a moment before, is read again when shown.
-	m.panel = panelBackups
+	// A tab not on screen, read a moment before, is read again when shown.
+	m.nav.tab = tabBackups
 	answer(m, panelBackups, nil, nil)
 	m.observation(panelKey{"demo", panelBackups}).tried = consoleClock
-	m.panel = panelHistory
+	m.nav.tab = tabHistory
 	m.Update(handedBackMsg{label: backup.Label})
-	press(m, "3")
+	settle(m)
+	answer(m, panelStatus, nil, nil)
+	answer(m, panelHistory, nil, nil)
+	press(m, "[")
 	assert.True(t, m.observation(panelKey{"demo", panelBackups}).pending)
 }
 
@@ -242,8 +247,9 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 // the command: it is dropped when it lands, and read again.
 func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
-	m.panel = panelHistory
-	m.readVisible(true)
+	settle(m)
+	m.nav.tab = tabHistory
+	m.readPanel(panelHistory)
 	m.readInventory()
 	k := panelKey{"demo", panelHistory}
 	require.True(t, m.observation(k).pending)
@@ -258,7 +264,7 @@ func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	assert.Len(t, m.entries, 1, "nor what was listed")
 
 	m.Update(consoleTickMsg(consoleClock))
-	assert.True(t, m.observation(k).pending, "the panel is read again")
+	assert.True(t, m.observation(k).pending, "the tab is read again")
 	assert.True(t, m.inventory.pending, "and the list")
 	answer(m, panelHistory, "after the command", nil)
 	listed(m, entries("demo", "after"), nil)

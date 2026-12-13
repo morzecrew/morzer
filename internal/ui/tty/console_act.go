@@ -124,7 +124,7 @@ func HandOverOutcome(what string, err error) (string, bool) {
 }
 
 func (m *consoleModel) openAct() tea.Cmd {
-	if m.act.Offer == nil || m.selected == "" {
+	if m.act.Offer == nil || m.selected == "" || !m.selectionShown() {
 		return nil
 	}
 	m.closeAct()
@@ -246,15 +246,16 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		return tea.Exec(msg.cmd, func(err error) tea.Msg { return handedBackMsg{label: label, err: err} })
 	case handedBackMsg:
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
-		// What the command changed is not what the panels show: each is
-		// read again, the on-request ones when next asked for. A read
+		// What the command changed is not what the views show: each is
+		// read again, the machine's too, the on-request ones when next
+		// asked for. A read
 		// still out answers for before the command: it keeps its
 		// in-flight mark, so nothing is asked twice, and is dropped when
 		// it lands, to be read again.
 		m.handovers++
 		m.inventory.tried = time.Time{}
 		for k, o := range m.panels {
-			if k.product == m.selected {
+			if k.product == m.selected || k.product == "" {
 				o.tried = time.Time{}
 			}
 		}

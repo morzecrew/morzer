@@ -258,7 +258,7 @@ func (m *watchModel[T]) content() string {
 
 	b.WriteString("\n  " + strings.Join([]string{
 		t.Dim("updated " + m.at.Format("15:04:05")),
-		t.Dim("every " + shortDuration(m.interval)),
+		t.Dim("every " + ui.Elapsed(m.interval)),
 		t.Dim("r to refresh, q to quit"),
 	}, t.Dim("  ·  ")) + "\n")
 

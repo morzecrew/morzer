@@ -89,7 +89,7 @@ func (m *Model) renderStep(i int) string {
 		line += "  " + m.theme.Dim("already satisfied")
 
 	case s.duration > 0:
-		line += "  " + m.theme.Dim(shortDuration(s.duration))
+		line += "  " + m.theme.Dim(ui.Elapsed(s.duration))
 	}
 
 	return line + "\n"
@@ -141,7 +141,7 @@ func (m *Model) footer() string {
 	parts := []string{m.theme.Dim(m.opID)}
 
 	if !m.started.IsZero() {
-		parts = append(parts, m.theme.Dim(shortDuration(m.elapsed())))
+		parts = append(parts, m.theme.Dim(ui.Elapsed(m.elapsed())))
 	}
 
 	switch {
@@ -203,18 +203,4 @@ func truncate(s string, width int) string {
 		return s
 	}
 	return ui.Truncate(s, width, "…")
-}
-
-// shortDuration renders an elapsed time the way somebody watching reads one.
-func shortDuration(d time.Duration) string {
-	switch {
-	case d < time.Second:
-		return fmt.Sprintf("%dms", d.Milliseconds())
-	case d < time.Minute:
-		return fmt.Sprintf("%.1fs", d.Seconds())
-	case d < time.Hour:
-		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
-	default:
-		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
-	}
 }

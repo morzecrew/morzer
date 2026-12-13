@@ -208,13 +208,14 @@ func StreamLogs(ctx context.Context, d *Deps, opts LogsOptions) (*LogStream, err
 	return stream, nil
 }
 
-// LogTail is the last lines of each service's log, scrubbed and not followed,
-// for a reader that shows a log rather than streams it: the console's logs
-// panel (RFC 0073 §5.5). A stream whose secret values could not be loaded is
+// LogTail is the last lines of the services' logs, every service's when none
+// is named, scrubbed and not followed, for a reader that shows a log rather
+// than streams it: the console's logs panel (RFC 0073 §5.5). The runtime
+// picks the services before it takes the last lines. A stream whose secret values could not be loaded is
 // refused rather than returned, since the console shows only what is already
 // redacted (decision 10); `logs` shows it with a warning instead.
-func LogTail(ctx context.Context, d *Deps, lines int) (string, error) {
-	stream, err := StreamLogs(ctx, d, LogsOptions{Tail: lines, Redact: true})
+func LogTail(ctx context.Context, d *Deps, lines int, services ...string) (string, error) {
+	stream, err := StreamLogs(ctx, d, LogsOptions{Services: services, Tail: lines, Redact: true})
 	if err != nil {
 		return "", err
 	}

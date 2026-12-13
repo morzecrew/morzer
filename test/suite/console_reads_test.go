@@ -207,6 +207,19 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 		require.NoError(t, err, product)
 		assert.Equal(t, "inst_"+product, status.InstallationID)
 
+		// The installations table's row is read for every installation,
+		// so from state alone: a runtime, backup engine or health port it
+		// called would panic with the port's name (RFC 0083 §5.3).
+		stateOnly := *d
+		stateOnly.Runtime = struct{ ports.Runtime }{}
+		stateOnly.Backup = struct{ ports.BackupEngine }{}
+		stateOnly.Health = struct{ ports.HealthWaiter }{}
+		summary, err := ops.Summarize(ctx, &stateOnly)
+		require.NoError(t, err, product)
+		assert.Equal(t, "inst_"+product, summary.InstallationID)
+		assert.Empty(t, summary.Problems, product)
+		assert.Equal(t, product != "bare", summary.Current != nil, product)
+
 		_, err = ops.InstalledReleases(ctx, d)
 		require.NoError(t, err, product)
 		_, err = d.Backup.List(ctx)
@@ -317,4 +330,40 @@ func TestTheConsolesReadsRunTogether(t *testing.T) {
 		require.NoError(t, <-errs)
 	}
 	assert.Empty(t, w.seen(), "a read attempted a write")
+}
+
+// The installations table's row says, from the journal alone, what ran last,
+// what is running, the newest backup that succeeded and what needs a person
+// (RFC 0083 §5.3).
+func TestTheConsolesRowReadsTheJournal(t *testing.T) {
+	m := newHost(t, "demo")
+	m.install("demo", 18081)
+	ctx := context.Background()
+	store := state.New(domain.PathsUnder(m.Root, "demo"))
+	at := func(h int) domain.Time { return domain.Time{Time: time.Date(2026, 12, 13, h, 0, 0, 0, time.UTC)} }
+	for _, rec := range []domain.OperationRecord{
+		{ID: "op_backup_old", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(1), FinishedAt: at(1)},
+		{ID: "op_backup_dry", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2), FinishedAt: at(2), DryRun: true},
+		{ID: "op_backup_failed", Type: domain.OpTypeBackup, Status: domain.StatusFailed, StartedAt: at(3), FinishedAt: at(3)},
+		{ID: "op_update_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention, StartedAt: at(4)},
+		{ID: "op_backup_now", Type: domain.OpTypeBackup, Status: domain.StatusRunning, StartedAt: at(5)},
+	} {
+		rec.SchemaVersion = domain.OperationSchemaVersion
+		rec.InstallationID = "inst_demo"
+		require.NoError(t, store.AppendOperation(ctx, rec))
+	}
+
+	d := m.readOnlyFor("demo", &writes{})
+	d.Runtime = struct{ ports.Runtime }{}
+	d.Backup = struct{ ports.BackupEngine }{}
+	s, err := ops.Summarize(ctx, d)
+	require.NoError(t, err)
+	require.NotNil(t, s.LastOperation)
+	assert.Equal(t, "op_backup_now", s.LastOperation.ID)
+	require.NotNil(t, s.Running)
+	assert.Equal(t, "op_backup_now", s.Running.ID)
+	require.NotNil(t, s.LastBackup)
+	assert.Equal(t, "op_backup_old", s.LastBackup.ID, "a dry run, a failure or one still running backed nothing up")
+	require.Len(t, s.NeedsAttention, 1)
+	assert.Equal(t, "op_update_held", s.NeedsAttention[0].ID)
 }

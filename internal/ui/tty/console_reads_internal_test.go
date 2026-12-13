@@ -1,0 +1,585 @@
+package tty
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+	"github.com/morzecrew/morzer/internal/ui/views"
+)
+
+// One installation's machine read that fails is said, never a silent gap in
+// a list that otherwise reads as whole and current.
+func TestAnInstallationAMachineReadMissedIsNamed(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		kind      panelKind
+		value     any
+		empty     string
+	}{
+		{"operations", "5", panelAllHistory, perInstallation[ops.History]{
+			values: map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{{ID: "op_a", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}}},
+			errs:   map[string]error{"beta": errors.New("journal unreadable")},
+		}, "nothing in the journal"},
+		{"releases", "3", panelAllReleases, perInstallation[[]ops.ReleaseEntry]{
+			values: map[string][]ops.ReleaseEntry{},
+			errs:   map[string]error{"beta": errors.New("journal unreadable")},
+		}, "no release on any installation"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newTestConsole(t, 140, 30, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			m.key(tc.key)
+			m.Update(panelMsg{key: panelKey{"", tc.kind}, value: tc.value, at: consoleClock})
+			s := shown(m)
+			assert.Contains(t, s, "could not read beta: journal unreadable")
+			assert.NotContains(t, s, tc.empty, "a list with a failed read is not empty")
+		})
+	}
+}
+
+// A machine read that ran out of time keeps the rows it read before, and the
+// installations list says they are not current.
+func TestRowsKeptAfterAFailedSummaryReadSaySo(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("alpha"), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha"}}, nil)
+	assert.NotContains(t, shown(m), "not current")
+
+	m.Update(panelMsg{key: panelKey{"", panelSummaries}, err: context.DeadlineExceeded, at: consoleClock})
+	assert.Contains(t, shown(m), "rows not current: context deadline exceeded")
+}
+
+// A filter that leaves another installation under the cursor selects it, and
+// one that leaves none puts no hidden installation under a.
+func TestAFilterMovesTheSelectionWithTheCursor(t *testing.T) {
+	act := &fakeAct{actions: []ConsoleAction{{Label: "backup"}}}
+	m := newConsoleModel(context.Background(), ConsoleOptions{Theme: theme.New(false, true), Reads: fakeReads(), Act: act.act()})
+	t.Cleanup(m.cancel)
+	m.now = func() time.Time { return consoleClock }
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	listed(m, entries("alpha", "beta"), nil)
+	require.Equal(t, "alpha", m.selected)
+
+	m.key("/")
+	for _, r := range "bet" {
+		m.key(string(r))
+	}
+	assert.Equal(t, "beta", m.selected, "the preview and a follow the cursor")
+	m.key("enter")
+
+	m.key("/")
+	for _, r := range "zzz" {
+		m.key(string(r))
+	}
+	m.key("enter")
+	m.key("a")
+	assert.Nil(t, m.acting, "a acted on an installation the filter hides")
+}
+
+// A click resolves against the rows drawn, which keep the cursor on screen,
+// not against an offset the drawing moved; the header row selects nothing.
+func TestAClickLandsOnTheRowDrawnAfterTheListMoved(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, manyEntries(40), nil)
+	rows := m.listRows(int(viewInstallations))
+	l := m.nav.list(int(viewInstallations))
+	l.cursor, l.key, l.follow, l.offset = 35, rows[35].key, true, 0
+	require.Contains(t, shown(m), "p36", "the drawing keeps the cursor on screen")
+
+	r := m.layout().rect(paneTable)
+	visible := m.paneRows(paneTable)
+	drawnFirst := rows[35-visible+1]
+	require.Contains(t, lineOf(t, shown(m), drawnFirst.label+" "), drawnFirst.label, "the first row drawn")
+	click(m, r.x+4, r.y+2)
+	assert.Equal(t, drawnFirst.key, cursorKey(m, int(viewInstallations)), "the row clicked is the row drawn there")
+
+	l.offset = 5
+	before := cursorKey(m, int(viewInstallations))
+	click(m, r.x+4, r.y+1)
+	assert.Equal(t, before, cursorKey(m, int(viewInstallations)), "the header selects nothing")
+}
+
+// In a service's log, the facts are the replica under the cursor.
+func TestALogDrillShowsTheReplicaItCameFrom(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "app", Container: "demo-app-1", State: "running", Health: ports.HealthHealthy},
+		{Name: "app", Container: "demo-app-2", State: "running", Health: ports.HealthStarting},
+	}}, nil)
+	m.key("2")
+	m.key("enter")
+	require.True(t, m.nav.logs)
+	assert.Contains(t, previewText(m), "demo-app-1")
+	assert.NotContains(t, previewText(m), "demo-app-2")
+}
+
+// clean drops a raw eight-bit C1 control, which is not UTF-8 and would reach a
+// terminal that accepts eight-bit controls as CSI.
+func TestCleanDropsARawEightBitControl(t *testing.T) {
+	assert.Equal(t, "ab", clean("a\x9b2Jb"))
+	assert.Equal(t, "ab", clean("a\x9d0;title\x07b"))
+	assert.Equal(t, "ab", clean("a\x9d0;title\x9cb"), "ended by a raw ST")
+	assert.Equal(t, "a�b", clean("a\xffb"), "other invalid bytes still show as a replacement")
+}
+
+// The selected row is drawn in the text role, which meets 4.5:1 on the
+// selected background, so no role under it there carries the row.
+func TestTheSelectedRowIsDrawnInARoleThatReads(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	listed(m, entries("alpha"), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}}}, nil)
+	failOn := strings.SplitN(m.palette.Fail("x"), "x", 2)[0]
+	require.NotEmpty(t, failOn)
+	cols, _, _ := m.viewColumns()
+	var line string
+	for _, l := range m.drawTable(cols, m.listRows(int(viewInstallations)), int(viewInstallations), 100, 10) {
+		if strings.Contains(stripped(l), "update failed") {
+			line = l
+		}
+	}
+	require.NotEmpty(t, line, "no selected row drawn")
+	assert.NotContains(t, line, failOn, "the selected row carries text in the fail role")
+}
+
+// An installation a summary read failed keeps the row read before, which says
+// it is not current, rather than losing it to the error.
+func TestARowKeepsItsLastGoodSummaryWhenItsReadFails(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("alpha"), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha", Profile: "prod"}}, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{"alpha": errors.New("state locked")})
+	row := rowText(m, "alpha")
+	assert.Contains(t, row, "prod", "the last good read is kept")
+	assert.Contains(t, row, "not current: state locked")
+}
+
+// A machine read cut short keeps the installations it read.
+func TestAMachineReadCutShortKeepsWhatItRead(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.observation(panelKey{"", panelSummaries}).pending = false
+	m.reads.Summary = func(ctx context.Context, p string) (ops.Summary, error) {
+		if p == "beta" {
+			m.cancel()
+			return ops.Summary{}, ctx.Err()
+		}
+		return ops.Summary{Product: p, Profile: "prod"}, nil
+	}
+	cmd := m.readMachine(panelSummaries)
+	require.NotNil(t, cmd)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	// The read; the rest of the batch is its timeout.
+	msg, ok := batch[0]().(panelMsg)
+	require.True(t, ok)
+	m.Update(msg)
+	assert.Equal(t, "prod", m.summaries().values["alpha"].Profile, "what was read before the end is kept")
+	assert.Error(t, m.summaries().errs["beta"], "what was not is named")
+}
+
+// A C1 CSI cut short by a newline keeps the newline, as ESC [ does.
+func TestCleanKeepsTheLineAC1SequenceRunsInto(t *testing.T) {
+	assert.Equal(t, clean("a\x1b[\nb"), clean("a\u009b\nb"))
+	assert.Equal(t, "a\nb", clean("a\x9b\nb"))
+}
+
+// Help finds a key by every key it answers to.
+func TestHelpFindsAKeyByItsOtherKeys(t *testing.T) {
+	m := newTestConsole(t, 140, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.key("?")
+	m.key("/")
+	for _, r := range "home" {
+		m.key(string(r))
+	}
+	assert.Contains(t, strings.Join(m.helpLines(), "\n"), "g G")
+}
+
+// Ctrl+D moves the help half as far as PgDn.
+func TestCtrlDMovesTheHelpHalfAPage(t *testing.T) {
+	m := newTestConsole(t, 140, 24, nil)
+	listed(m, entries("demo"), nil)
+	m.key("?")
+	m.key("pgdown")
+	page := m.nav.helpAt
+	m.nav.helpAt = 0
+	m.key("ctrl+d")
+	assert.Equal(t, max(1, page/2), m.nav.helpAt)
+}
+
+// The selected row's backup is the newest one: one the journal saw finish
+// after the status was read is not drawn with the older one's age.
+func TestTheBackupCellIsTheNewestBackup(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	finished := at(time.Minute)
+	machine(m, panelSummaries, map[string]ops.Summary{"demo": {Product: "demo",
+		LastBackup: &domain.OperationRecord{Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Minute), FinishedAt: finished}}}, nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
+		LastBackup: &ops.BackupSummary{ID: "old", At: at(5 * time.Hour), Size: 4 << 20}}, nil)
+	row := rowText(m, "demo")
+	assert.Contains(t, row, "1 m")
+	assert.NotContains(t, row, "4MiB", "the older backup's size is not the newer one's")
+
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
+		LastBackup: &ops.BackupSummary{ID: "new", At: at(90 * time.Second), Size: 4 << 20}}, nil)
+	assert.Contains(t, rowText(m, "demo"), "4MiB", "the same backup carries its size")
+}
+
+// On a narrow terminal, Enter on a journal row opens that operation, and Esc
+// comes back to the journal.
+func TestANarrowEnterOnAJournalRowOpensTheOperation(t *testing.T) {
+	m := newTestConsole(t, 80, 30, nil)
+	listed(m, entries("demo"), nil)
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_one", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)}}}}, nil)
+	m.key("tab")
+	require.Equal(t, paneOps, m.focused())
+	m.key("enter")
+	assert.Equal(t, viewOperations, m.nav.view)
+	assert.Contains(t, previewText(m), "op_one")
+	m.key("enter")
+	assert.Equal(t, viewOperations, m.nav.view, "a second Enter does not open Services")
+	m.key("esc")
+	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Equal(t, paneOps, m.focused())
+}
+
+// A retry keeps a kept report marked not current until it succeeds.
+func TestARetryKeepsTheNotCurrentMarkUntilItSucceeds(t *testing.T) {
+	m := newTestConsole(t, 140, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.nav.tab = tabDoctor
+	m.key("r")
+	answer(m, panelDoctor, ops.DoctorReport{NotRun: []string{"manager.version"}}, nil)
+	m.key("r")
+	answer(m, panelDoctor, nil, errors.New("doctor timed out"))
+	require.Contains(t, shown(m), "not current")
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+	assert.Contains(t, shown(m), "not current", "the retry has not answered yet")
+}
+
+// r reads the log only while it is on screen.
+func TestRReadsNoLogTheScreenHides(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
+	m.key("2")
+	m.key("l")
+	answer(m, panelLogs, logTail{service: "app", text: "app-1 | up"}, nil)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	require.True(t, m.nav.logs)
+	require.False(t, m.previewShown(), "the narrow list hides the preview")
+	m.key("r")
+	assert.False(t, m.peek(panelKey{"demo", panelLogs}).pending, "r read a log nothing shows")
+}
+
+// The match drawn is the hit the preview is on, after what it shows changes.
+func TestTheMatchCountFollowsThePreview(t *testing.T) {
+	m := newTestConsole(t, 140, 40, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
+	m.key("2")
+	m.showLogs("", "logs")
+	answer(m, panelLogs, logTail{text: "app-1 | up\napp-2 | up\napp-3 | up"}, nil)
+	m.nav.search = "up"
+	m.jumpMatch(0)
+	m.jumpMatch(1)
+	m.jumpMatch(1)
+	require.Contains(t, shown(m), "match 3 of 3")
+	answer(m, panelLogs, logTail{text: "app-1 | up"}, nil)
+	assert.NotContains(t, shown(m), "match 3 of 1")
+	assert.Regexp(t, `match 1 of 1|1 match `, shown(m))
+}
+
+// At the narrowest width every view stays named, a badge given up first.
+func TestEveryViewStaysNamedAtTheNarrowestWidthWithBadges(t *testing.T) {
+	m := newTestConsole(t, 60, 20, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{
+		"alpha": {Product: "alpha", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
+		"beta":  {Product: "beta", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
+	}, nil)
+	head := strings.Split(shown(m), "\n")[0]
+	assert.Contains(t, head, "Fleet")
+	assertFits(t, m)
+}
+
+// A read error in a pane's footer is cleaned as the body's is.
+func TestAFooterDropsTheControlsInAReadError(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.key("2")
+	answer(m, panelStatus, nil, errors.New("bad\x1b]0;owned\x07 read"))
+	assert.NotContains(t, m.View().Content, "\x1b]0;owned")
+}
+
+// A filter that hides every row says so, not that the list is empty.
+func TestAFilterThatHidesEveryRowSaysSo(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "web", State: "running"}}}, nil)
+	m.key("2")
+	m.key("/")
+	for _, r := range "zzz" {
+		m.key(string(r))
+	}
+	m.key("enter")
+	s := shown(m)
+	assert.Contains(t, s, "no row matches the filter")
+	assert.NotContains(t, s, "no services: nothing installed")
+}
+
+// No drift is said of the files alone when the services were not compared.
+func TestNoDriftIsQualifiedWhenTheServicesWereNotCompared(t *testing.T) {
+	m := newTestConsole(t, 140, 40, nil)
+	lines := stripped(strings.Join(m.configLines(ConsoleConfig{Drift: ops.ConfigDiffReport{
+		Release: "2.4.0", Targets: 2, ServicesSkipped: "the runtime did not answer"}}), "\n"))
+	assert.NotContains(t, lines, "✓ no drift\n")
+	assert.Contains(t, lines, "the services were not compared")
+}
+
+// A service's log is read for that service, so the runtime takes its end
+// after picking its lines.
+func TestAServiceLogIsReadForThatService(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	var asked []string
+	m.reads.Logs = func(_ context.Context, _, service string) (string, error) {
+		asked = append(asked, service)
+		return "", nil
+	}
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "web", Container: "demo-web-1", State: "running"}}}, nil)
+	m.key("2")
+	cmd := m.openLogs()
+	require.NotNil(t, cmd)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	batch[0]() // the read; the rest is its timeout
+	assert.Contains(t, asked, "web")
+}
+
+// A one-off run's row does not offer a log the runtime will not return.
+func TestAOneOffRunOffersNoLog(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "migrate", Container: "demo-migrate-run-0a1b2c3d", State: "running", OneOff: true}}}, nil)
+	m.key("2")
+	assert.NotContains(t, previewText(m), "enter or l reads its log")
+	m.key("enter")
+	assert.False(t, m.nav.logs)
+}
+
+// A verified row is drawn by its health: a signature says who wrote it.
+func TestAVerifiedFleetRowIsDrawnByItsHealth(t *testing.T) {
+	down := fleetRow("alpha", "inst_01AAAAAAAAAAAAAAAAAAAAAAAA", ops.FleetVerified, 0)
+	assert.NotEqual(t, levelOK, fleetLevel(views.FleetOf(ops.FleetReport{Rows: []ops.FleetRowStatus{down}}).Rows[0]))
+	unknown := fleetRow("alpha", "inst_01AAAAAAAAAAAAAAAAAAAAAAAA", ops.FleetVerified, 2)
+	unknown.Row.Health = domain.FleetHealth{}
+	assert.Equal(t, levelUnknown, fleetLevel(views.FleetOf(ops.FleetReport{Rows: []ops.FleetRowStatus{unknown}}).Rows[0]))
+}
+
+// One key on two targets is two rows, each reachable.
+func TestOneKeyOnTwoTargetsIsTwoRows(t *testing.T) {
+	m := newTestConsole(t, 160, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.key("6")
+	a := fleetRow("alpha", "inst_01AAAAAAAAAAAAAAAAAAAAAAAA", ops.FleetVerified, 2)
+	b := a
+	b.Target, b.Problem = "s3://fleet/backup", "the second target's copy"
+	m.readPanel(panelFleet)
+	answer(m, panelFleet, ops.FleetReport{Rows: []ops.FleetRowStatus{a, b}}, nil)
+	m.key("down")
+	assert.Contains(t, previewText(m), "s3://fleet/backup")
+	assert.Contains(t, previewText(m), "the second target's copy")
+}
+
+// rowText is an installation's row as the table draws its cells.
+func rowText(m *consoleModel, product string) string {
+	for _, r := range m.listRows(int(viewInstallations)) {
+		if r.product == product {
+			return stripped(strings.Join(r.cells, "  "))
+		}
+	}
+	return ""
+}
+
+// A raw ST is the terminator only as a whole character: a byte inside
+// another is part of the payload.
+func TestCleanEndsAStringOnlyAtAWholeST(t *testing.T) {
+	assert.Equal(t, "ab", clean("a\x9d0;Ühidden\x07b"))
+	assert.Equal(t, "ab", clean("a\x9d0;x\u009cb"))
+	assert.Equal(t, "ab", clean("a\x9d0;x\x9cb"))
+}
+
+// A log asked for while another service's is out is read when that one
+// lands.
+func TestALogAskedForWhileAnotherIsOutIsRead(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "api", Container: "demo-api-1", State: "running"}, {Name: "web", Container: "demo-web-1", State: "running"}}}, nil)
+	m.key("2")
+	m.key("l")
+	require.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
+	m.key("esc")
+	m.key("down")
+	m.key("l")
+	require.Equal(t, "web", m.nav.service)
+	k := panelKey{"demo", panelLogs}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "api", text: "api-1 | up"}, at: consoleClock})
+	assert.True(t, m.peek(k).pending, "web's log is read once api's lands")
+}
+
+// A machine read that kept an installation's last good value says in its
+// footer that not all of it is current.
+func TestAFooterSaysAMachineReadIsNotAllCurrent(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.key("5")
+	hist := map[string]ops.History{
+		"alpha": {Operations: []domain.OperationRecord{{ID: "op_a", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}},
+		"beta":  {Operations: []domain.OperationRecord{{ID: "op_b", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}},
+	}
+	machine(m, panelAllHistory, hist, nil)
+	machine(m, panelAllHistory, map[string]ops.History{"alpha": hist["alpha"]}, map[string]error{"beta": errors.New("journal unreadable")})
+	assert.Contains(t, shown(m), "1 not current")
+}
+
+// A journal drill-in opens the operation chosen, whatever the Operations
+// filter, and Esc gives the filter back.
+func TestAJournalDrillInOpensItsOperationWhateverTheFilter(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_update", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)},
+		{ID: "op_backup", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Minute)}}}}, nil)
+	m.nav.filter[int(viewOperations)] = "update"
+	m.key("tab")
+	require.Equal(t, paneOps, m.focused())
+	for range 3 {
+		if row, _ := m.currentRow(opsList); strings.Contains(row.key, "op_backup") {
+			break
+		}
+		m.key("down")
+	}
+	row, _ := m.currentRow(opsList)
+	require.Contains(t, row.key, "op_backup")
+	m.key("enter")
+	assert.Contains(t, previewText(m), "op_backup")
+	m.key("esc")
+	assert.Equal(t, "update", m.nav.filter[int(viewOperations)])
+}
+
+// r with every slot out keeps a failed read's not current mark.
+func TestARefusedRetryKeepsTheNotCurrentMark(t *testing.T) {
+	m := newTestConsole(t, 140, 40, nil)
+	listed(m, entries("demo"), nil)
+	m.nav.tab = tabDoctor
+	m.key("r")
+	answer(m, panelDoctor, ops.DoctorReport{NotRun: []string{"manager.version"}}, nil)
+	m.key("r")
+	answer(m, panelDoctor, nil, errors.New("doctor timed out"))
+	for i := range consoleMaxRead {
+		m.slots[1000+i] = true
+	}
+	m.key("r")
+	for i := range consoleMaxRead {
+		delete(m.slots, 1000+i)
+	}
+	m.key("r")
+	require.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+	assert.Contains(t, shown(m), "not current", "the refusal took the failed read's place")
+}
+
+// K moves the preview from where it is drawn, after a search hit near its end.
+func TestKMovesThePreviewFromWhereItIsDrawn(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
+	m.key("2")
+	m.showLogs("", "logs")
+	var b strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&b, "app-1 | line %d\n", i)
+	}
+	answer(m, panelLogs, logTail{text: b.String() + "app-1 | needle"}, nil)
+	m.nav.search = "needle"
+	m.jumpMatch(0)
+	last := len(m.previewLines(m.previewWidth())) - m.paneRows(panePreview)
+	require.Greater(t, m.nav.preview, last, "the hit is past the last offset")
+	m.key("K")
+	assert.Equal(t, last-1, m.nav.preview)
+}
+
+// Many installations a machine read missed leave the table its room.
+func TestManyUnreadInstallationsLeaveTheTableItsRoom(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, manyEntries(25), nil)
+	m.key("3")
+	errs := map[string]error{}
+	for _, e := range manyEntries(24) {
+		errs[e.Product] = errors.New("journal unreadable")
+	}
+	m.Update(panelMsg{key: panelKey{"", panelAllReleases}, value: perInstallation[[]ops.ReleaseEntry]{
+		values: map[string][]ops.ReleaseEntry{"p25": {{Current: true}}}, errs: errs}, at: consoleClock})
+	assert.LessOrEqual(t, len(m.unread(paneTable)), unreadShownBound)
+	assert.Contains(t, shown(m), "p25", "the row read is drawn")
+	assert.Contains(t, shown(m), "could not read 21 more")
+}
+
+// An installation the inventory could not read is named above a machine
+// list, never left out of it in silence.
+func TestAnInstallationTheInventoryCouldNotReadIsNamed(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	es := entries("alpha", "beta")
+	es[1].Problem = "state.json is not valid JSON"
+	listed(m, es, nil)
+	m.key("3")
+	m.observation(panelKey{"", panelAllReleases}).pending = false
+	clear(m.slots) // the reads the view started, which never land here
+	cmd := m.readMachine(panelAllReleases)
+	require.NotNil(t, cmd)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	msg, ok := batch[0]().(panelMsg)
+	require.True(t, ok)
+	m.Update(msg)
+	assert.Contains(t, shown(m), "could not read beta: state.json is not valid JSON")
+	assert.NotContains(t, shown(m), "no release on any installation")
+}
+
+// unreadShownBound is the most lines the unread installations take: those
+// named with their errors and the line naming the rest.
+const unreadShownBound = unreadShown + 1
+
+// Opened on an installation that is not the first, the list's cursor starts
+// on it, so the row drawn as selected is the one previewed.
+func TestTheListStartsOnTheInstallationOpened(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	m.selected, m.chosen = "sandbox", true
+	listed(m, entries("demo", "sandbox"), nil)
+	row, ok := m.currentRow(int(viewInstallations))
+	require.True(t, ok)
+	assert.Equal(t, "sandbox", row.product, "the cursor is on the installation previewed")
+	m.key("k")
+	assert.Equal(t, "demo", m.selected, "k moves up from it")
+}

@@ -48,7 +48,7 @@ func TestTheConsoleHandsAnActionToItsCommandAndComesBack(t *testing.T) {
 	assert.NotContains(t, handed, "\x1b[?1049h", "the console waits for Enter before it comes back")
 	c.press(t, "\r")
 	c.waitForNew(t, "backup finished")
-	c.press(t, "4")
+	c.press(t, "5")
 	out := c.quit(t)
 	assert.NotContains(t, out, "--force")
 
@@ -146,7 +146,7 @@ func TestCtrlCDuringAHandOverEndsTheCommandAndNotTheConsole(t *testing.T) {
 	// Still running: the help is drawn by the update loop, which a console
 	// ended by the interrupt no longer has.
 	c.press(t, "?")
-	c.waitForNew(t, "KEYS")
+	c.waitForNew(t, "the six views")
 	c.press(t, "q")
 	assert.Equal(t, 0, c.exit(t), "the console's exit is its session's, not the command's")
 	_, typed := backupRecords(t, r)
@@ -175,7 +175,7 @@ func TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole(t *testing.T) {
 	c.press(t, "\r")
 	c.waitForNew(t, "backup exited with status 130")
 	c.press(t, "?")
-	c.waitForNew(t, "KEYS")
+	c.waitForNew(t, "the six views")
 	c.press(t, "q")
 	assert.Equal(t, 0, c.exit(t))
 }

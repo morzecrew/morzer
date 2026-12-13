@@ -1,0 +1,174 @@
+package theme
+
+import (
+	"image/color"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+)
+
+// Console is the console's palette: the roles of RFC 0083 §5.7, modelled on
+// gh-dash's default theme, with a light variant. The CLI keeps the Theme above
+// and its colours: this palette is the console's alone (decision 10).
+//
+// Like Theme, every style is the identity when colour is off, and every state
+// it draws carries a symbol as well as a colour.
+type Console struct {
+	// Colour, Unicode and Dark are what it was resolved for.
+	Colour, Unicode, Dark bool
+	Symbols               ConsoleSymbols
+	// Spinner is the running symbol's frames: braille, or `| / - \` under
+	// ASCII (decision 20).
+	Spinner []string
+
+	text, bold, secondary, faint, accent, brand lipgloss.Style
+	ok, warn, fail, border, rule                lipgloss.Style
+	ground, selected, textColor                 color.Color
+}
+
+// ConsoleSymbols are the console's state markers: the step list's, and the
+// three it adds (§5.7).
+type ConsoleSymbols struct {
+	Symbols
+	// Update marks a release that can be updated to (decision 20).
+	Update string
+	// Up and Down are a service's pip: up, or not running.
+	Up, Down string
+	// Bar marks the selected row's left edge.
+	Bar string
+}
+
+// UnicodeConsoleSymbols is the preferred set.
+var UnicodeConsoleSymbols = ConsoleSymbols{Symbols: UnicodeSymbols, Update: "↑", Up: "●", Down: "○", Bar: "▌"}
+
+// ASCIIConsoleSymbols is the set for a terminal without Unicode.
+var ASCIIConsoleSymbols = ConsoleSymbols{Symbols: ASCIISymbols, Update: "^", Up: "o", Down: ".", Bar: ">"}
+
+// ConsoleRole names one of the palette's roles.
+type ConsoleRole string
+
+// The roles of §5.7. Ground is what the others are measured against; border
+// and rule draw lines, selected is a row's background, and faint is the one
+// text role under 4.5:1, so it never carries what a reader needs.
+const (
+	RoleGround    ConsoleRole = "ground"
+	RoleText      ConsoleRole = "text"
+	RoleSecondary ConsoleRole = "secondary"
+	RoleFaint     ConsoleRole = "faint"
+	RoleBorder    ConsoleRole = "border"
+	RoleRule      ConsoleRole = "rule"
+	RoleSelected  ConsoleRole = "selected"
+	RoleAccent    ConsoleRole = "accent"
+	RoleOK        ConsoleRole = "ok"
+	RoleWarn      ConsoleRole = "warn"
+	RoleFail      ConsoleRole = "fail"
+)
+
+// ConsoleDark and ConsoleLight are §5.7's values, decision 19's for light.
+var (
+	ConsoleDark = map[ConsoleRole]string{
+		RoleGround: "#171728", RoleText: "#E2E1ED", RoleSecondary: "#8A8FC9", RoleFaint: "#5D6190",
+		RoleBorder: "#383B5B", RoleRule: "#2A2C48", RoleSelected: "#39386B", RoleAccent: "#A6A3FF",
+		RoleOK: "#3DF294", RoleWarn: "#F2C94C", RoleFail: "#F23D5C",
+	}
+	ConsoleLight = map[ConsoleRole]string{
+		RoleGround: "#F7F7FB", RoleText: "#1E1D33", RoleSecondary: "#54588F", RoleFaint: "#767AA3",
+		RoleBorder: "#CFD0E3", RoleRule: "#E1E2EE", RoleSelected: "#E3E2F8", RoleAccent: "#5B57D6",
+		RoleOK: "#0A7A45", RoleWarn: "#8A5D00", RoleFail: "#C01D39",
+	}
+)
+
+// consoleSixteen is each role on a 16-colour terminal, dark then light: the
+// nearest hex there lands on whatever the terminal's scheme puts in that slot,
+// so the slot is chosen by meaning instead. Text is the terminal's own.
+var consoleSixteen = map[ConsoleRole][2]string{
+	RoleSecondary: {"7", "8"}, RoleFaint: {"8", "7"}, RoleBorder: {"8", "7"}, RoleRule: {"8", "7"},
+	RoleSelected: {"8", "7"}, RoleAccent: {"12", "4"}, RoleOK: {"10", "2"}, RoleWarn: {"11", "3"},
+	RoleFail: {"9", "1"},
+}
+
+// NewConsole resolves the console's palette as New resolves the theme: colour
+// from ui.UseColor, Unicode from the locale, and light or dark from the
+// terminal's report of its background.
+func NewConsole(colour, unicode bool) *Console {
+	if !colour {
+		return newConsole(false, unicode, true, colorprofile.NoTTY)
+	}
+	isDark, profile := terminal()
+	return newConsole(true, unicode, isDark, profile)
+}
+
+// NewConsoleOn is the coloured palette for a terminal whose background and
+// colour profile are known rather than asked, as a test draws.
+func NewConsoleOn(unicode, dark bool, profile colorprofile.Profile) *Console {
+	return newConsole(true, unicode, dark, profile)
+}
+
+func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Console {
+	c := &Console{Colour: colour, Unicode: unicode, Dark: dark, Symbols: ASCIIConsoleSymbols, Spinner: ASCIISpinner}
+	if unicode {
+		c.Symbols, c.Spinner = UnicodeConsoleSymbols, UnicodeSpinner
+	}
+	c.bold = lipgloss.NewStyle()
+	if !colour {
+		return c
+	}
+	values, variant := ConsoleDark, 0
+	if !dark {
+		values, variant = ConsoleLight, 1
+	}
+	pick := func(role ConsoleRole) color.Color {
+		if profile == colorprofile.ANSI {
+			if s, ok := consoleSixteen[role]; ok {
+				return lipgloss.Color(s[variant])
+			}
+			return nil
+		}
+		return profile.Convert(lipgloss.Color(values[role]))
+	}
+	fg := func(role ConsoleRole) lipgloss.Style {
+		if c := pick(role); c != nil {
+			return lipgloss.NewStyle().Foreground(c)
+		}
+		return lipgloss.NewStyle()
+	}
+	c.text, c.secondary, c.faint, c.accent = fg(RoleText), fg(RoleSecondary), fg(RoleFaint), fg(RoleAccent)
+	c.ok, c.warn, c.fail = fg(RoleOK), fg(RoleWarn), fg(RoleFail)
+	c.border, c.rule = fg(RoleBorder), fg(RoleRule)
+	c.bold = c.text.Bold(true)
+	c.brand = c.accent.Bold(true)
+	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
+	return c
+}
+
+// Style accessors: the identity when colour is off.
+
+func (c *Console) Text(s string) string      { return c.text.Render(s) }
+func (c *Console) Bold(s string) string      { return c.bold.Render(s) }
+func (c *Console) Secondary(s string) string { return c.secondary.Render(s) }
+func (c *Console) Faint(s string) string     { return c.faint.Render(s) }
+func (c *Console) Accent(s string) string    { return c.accent.Render(s) }
+func (c *Console) OK(s string) string        { return c.ok.Render(s) }
+func (c *Console) Warn(s string) string      { return c.warn.Render(s) }
+func (c *Console) Fail(s string) string      { return c.fail.Render(s) }
+func (c *Console) Border(s string) string    { return c.border.Render(s) }
+func (c *Console) Rule(s string) string      { return c.rule.Render(s) }
+
+// Ground and Selected are the backgrounds: the console's own, and a selected
+// row's. Nil when colour is off, or the ground on a 16-colour terminal.
+func (c *Console) Ground() color.Color   { return c.ground }
+func (c *Console) Selected() color.Color { return c.selected }
+
+// TextColor is the text role's colour, the foreground a painted ground is
+// drawn with. Nil when colour is off.
+func (c *Console) TextColor() color.Color { return c.textColor }
+
+// Brand is the header's first word: `▬ ▬ morzer`, the letter M in Morse and
+// the name, in the accent with the name bold (decision 21). Under ASCII it is
+// `morzer` alone, because `- -` would read as a flag.
+func (c *Console) Brand() string {
+	if !c.Unicode {
+		return c.brand.Render("morzer")
+	}
+	return c.accent.Render("▬ ▬") + " " + c.brand.Render("morzer")
+}

@@ -10,6 +10,14 @@ Every command is `morzer <command> [flags]`. The two command groups with their
 own subcommands live on their own pages:
 [`secret`](secret-commands.md) and [`release`](release-commands.md).
 
+`morzer` with no command opens [the console](../operating/the-console.md), as
+[`tui`](#tui) does, when it runs at an interactive terminal: not under
+`--json`, `--plain`, `CI` or `TERM=dumb`, and with its input and output a
+terminal. Anywhere else it prints its help on stdout and exits 0, and under
+`--json` it answers with the usage error `"morzer" requires a subcommand` and
+exits 2, as it did before the console. `morzer --help` prints the help
+everywhere, a terminal included.
+
 [Every command](index.md) is the generated list of all of them with the page
 that documents each — start there when you know a command exists and not where
 it is written up.
@@ -492,14 +500,16 @@ instead.
 
 ## tui
 
-Opens a console that lists every installation on the machine and shows the
-selected one's status, releases, backups, history, services, configuration and
-sync, each read again on its own and marked with when it was read, and its logs,
-`doctor` and the fleet's rows on its targets when asked for with `r`. Its
-`doctor` leaves out the checks that reach the release source, a backup target or
-the manager feed, and names them. The fleet panel reads the installation's own
-targets as `fleet ls` with no target does, and verifies rows against the roster
-`--expect` names, its one flag; `--product` or `--config` selects the
+Opens the console that `morzer` with no command opens at a terminal. It lists
+every installation on the machine and their services, releases, backups,
+operations and fleet rows, in six views, and previews the selected one's
+status, services, releases, backups, history, configuration, `doctor` and
+sync, each read again on its own and marked with when it was read. Its logs,
+`doctor` and the fleet's rows are read only when asked for. Its `doctor`
+leaves out the checks that reach the release source, a backup target or the
+manager feed, and names them. The fleet view reads the installation's own
+targets as `fleet ls` with no target does, and verifies rows against the
+roster `--expect` names, its one flag; `--product` or `--config` selects the
 installation shown first. See [The console](../operating/the-console.md).
 
 Its reads take no lock and write nothing. `a` runs a backup, a restart, an

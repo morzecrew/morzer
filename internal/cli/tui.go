@@ -3,6 +3,9 @@ package cli
 import (
 	"context"
 	"log/slog"
+	"os"
+	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/spf13/cobra"
@@ -20,11 +23,13 @@ func newTUICommand(app *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Observe this machine's installations in an interactive console",
-		Long: "Open a console that lists the installations on this machine and shows the one\n" +
-			"selected: its status, releases, backups, history, services, configuration and\n" +
-			"sync, each read again on its own and marked with when it was read. Its logs\n" +
-			"and doctor are read only when asked for, with r on their panel, and so are\n" +
-			"the fleet's rows on its targets, verified against the roster --expect names.\n\n" +
+		Long: "Open a console that lists the installations on this machine, their services,\n" +
+			"releases, backups, operations and fleet rows, and previews the one selected:\n" +
+			"its status, services, releases, backups, history, configuration and sync, each\n" +
+			"read again on its own and marked with when it was read. Its logs (l), doctor\n" +
+			"(d) and the fleet's rows on its targets (r on the fleet view) are read only\n" +
+			"when asked for, the rows verified against the roster --expect names. `morzer`\n" +
+			"with no command opens the same console at a terminal.\n\n" +
 			"Its reads change nothing. With a it runs a backup, a restart, an update or a\n" +
 			"rollback for you: it shows the command's own --dry-run first, then hands the\n" +
 			"terminal to the command as you would type it, which takes the lock and\n" +
@@ -36,6 +41,7 @@ func newTUICommand(app *App) *cobra.Command {
 			"  morzer tui --expect ./roster.yaml",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			app.consoleStarted = true
 			roster, err := readRosterFile(rosterFile)
 			if err != nil {
 				return err
@@ -46,6 +52,20 @@ func newTUICommand(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&rosterFile, "expect", "",
 		"roster of the installations, and the key each signs its row with, for the fleet panel")
 	return cmd
+}
+
+// consoleApplies reports whether bare `morzer` opens the console, before the
+// run's setup resolves its mode: under the conditions `morzer tui` refuses
+// without, it falls back to help instead (RFC 0083 §5.1).
+func (a *App) consoleApplies() bool {
+	mode := ui.ResolveMode(ui.ModeOptions{
+		JSON:   a.Flags.json,
+		Plain:  a.Flags.plainOut,
+		Quiet:  a.Flags.quiet,
+		Stdout: a.Stream.Out,
+		Stderr: a.Stream.Err,
+	})
+	return mode == ui.ModeRich && !a.Flags.quiet && ui.IsTerminal(a.Stream.In)
 }
 
 // console runs the console, after refusing every run it cannot draw on, as
@@ -97,7 +117,59 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 		Reads:  scopes.reads(),
 		Act:    scopes.act(),
 		Select: selected,
+		Host:   consoleHost(a.Build.Version),
+		// A trial while the console is new: whether painting the
+		// palette's ground reads better than the terminal's own, in the
+		// terminals operators use (RFC 0083 p2#10).
+		PaintGround: os.Getenv(ConsoleGroundEnv) == "paint",
 	})
+}
+
+// ConsoleGroundEnv set to `paint` has the console paint its own background
+// while it runs, instead of drawing on the terminal's. Experimental: it is
+// removed, or its paint made the default, once operators have tried both.
+const ConsoleGroundEnv = "MORZER_CONSOLE_GROUND"
+
+// consoleHost is the console's host strip: the machine's name, its OS and
+// morzer's version, read once (RFC 0083 §5.3).
+func consoleHost(version string) []string {
+	var out []string
+	if h, err := os.Hostname(); err == nil && h != "" {
+		out = append(out, h)
+	}
+	if osName := hostOSName(); osName != "" {
+		out = append(out, osName)
+	}
+	if version != "" {
+		out = append(out, version)
+	}
+	return out
+}
+
+// hostOSName is "ubuntu 24.04" from /etc/os-release, or the platform's name
+// where there is none, as on a Mac.
+func hostOSName() string {
+	data, err := os.ReadFile("/etc/os-release")
+	if err != nil {
+		if runtime.GOOS == "darwin" {
+			return "macos"
+		}
+		return runtime.GOOS
+	}
+	var id, version string
+	for _, line := range strings.Split(string(data), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		switch v = strings.Trim(v, `"'`); k {
+		case "ID":
+			id = v
+		case "VERSION_ID":
+			version = v
+		}
+	}
+	return strings.TrimSpace(id + " " + version)
 }
 
 // consoleScopes is the console's read adapter: one set of dependencies per
@@ -172,6 +244,16 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			// is.
 			return onlyScope(entries, c.only, c.machine.Paths.EtcDir), nil
 		},
+		// A row of the installations table, from the installation's
+		// state and journal alone: no runtime, no backup target, so
+		// every row can be read on every refresh (RFC 0083 decision 2).
+		Summary: func(ctx context.Context, product string) (ops.Summary, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.Summary{}, err
+			}
+			return ops.Summarize(ctx, s.deps)
+		},
 		Status: func(ctx context.Context, product string) (ops.Status, error) {
 			s, err := c.scope(ctx, product, false)
 			if err != nil {
@@ -217,19 +299,16 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			}
 			return ops.ListHistory(ctx, s.deps, defaultHistoryLimit)
 		},
-		Services: func(ctx context.Context, product string) ([]ports.ServiceState, error) {
-			s, err := c.scope(ctx, product, false)
-			if err != nil {
-				return nil, err
-			}
-			return ops.ListServices(ctx, s.deps)
-		},
-		Logs: func(ctx context.Context, product string) (string, error) {
+		Logs: func(ctx context.Context, product, service string) (string, error) {
 			s, err := c.scope(ctx, product, false)
 			if err != nil {
 				return "", err
 			}
-			return ops.LogTail(ctx, s.deps, defaultLogTail)
+			var services []string
+			if service != "" {
+				services = []string{service}
+			}
+			return ops.LogTail(ctx, s.deps, defaultLogTail, services...)
 		},
 		Doctor: func(ctx context.Context, product string) (ops.DoctorReport, error) {
 			s, err := c.scope(ctx, product, false)
