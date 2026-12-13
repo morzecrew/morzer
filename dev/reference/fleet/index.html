@@ -3701,6 +3701,10 @@ file.</p>
 <li>an installation of that id on this machine, whose own
   <a href="../installation-commands/">removal</a> deletes its row, and whose next publish
   would write it again;</li>
+<li>an installation record of that product on this machine that is there and
+  cannot be read, as when it is corrupt, unreadable, written by a newer
+  manager, or behind a link to a volume that is not mounted, since it may be
+  that installation;</li>
 <li>a row published within <code>--stale-after</code>, or within its heartbeat if that is
   longer, since its machine may still publish;</li>
 <li>a row it cannot read, as with a write-only credential, since it cannot tell
