@@ -68,7 +68,12 @@ def pump(seconds):
 
 
 def text(start=0):
-    return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", drawn[start:].decode(errors="replace"))
+    s = drawn[start:].decode(errors="replace")
+    # Bubble Tea v2 moves the cursor over a blank run instead of writing
+    # spaces, so a move reads as the gap it leaves.
+    s = re.sub(r"\x1b\[(\d*)C", lambda m: " " * int(m.group(1) or 1), s)
+    s = re.sub(r"\x1b\[[0-9;]*[GH]", " ", s)
+    return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", s)
 
 
 def fail(why):
