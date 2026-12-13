@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,6 +128,18 @@ func (m *consoleModel) allRows(id int) []row {
 	return rows
 }
 
+// drawnOffset is the first of a list's rows drawn in visible rows: the
+// list's offset, held inside the list, and moved to keep the cursor on
+// screen while it follows. Drawing and a click both resolve rows through it.
+func (m *consoleModel) drawnOffset(id int, rows []row, visible int) int {
+	l := m.nav.list(id)
+	offset := min(l.offset, max(0, len(rows)-visible))
+	if l.follow {
+		offset = keepOnScreen(offset, rowIndex(rows, l.key, l.cursor), visible)
+	}
+	return offset
+}
+
 // sortOf is a list's order: the one s chose, or the list's own. The
 // installations list puts what needs you first, the journal and the backups
 // are newest first, and the other lists keep the order their report gives.
@@ -212,18 +225,16 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 	if len(rows) == 0 {
 		return out
 	}
-	l := m.nav.list(id)
-	cursor := rowIndex(rows, l.key, l.cursor)
+	cursor := rowIndex(rows, m.nav.list(id).key, m.nav.list(id).cursor)
 	visible := max(1, height-1)
-	offset := min(l.offset, max(0, len(rows)-visible))
-	if l.follow {
-		offset = keepOnScreen(offset, cursor, visible)
-	}
+	offset := m.drawnOffset(id, rows, visible)
 	for i := offset; i < min(len(rows), offset+visible); i++ {
 		r := rows[i]
 		text := m.symbol(r.level) + " " + line(r.cells)
 		if i == cursor {
-			text = p.Accent(p.Symbols.Bar) + text
+			// On the selected background only the text role meets 4.5:1,
+			// so the row is drawn in it; its symbol keeps its shape.
+			text = p.Accent(p.Symbols.Bar) + p.Text(stripped(text))
 			text = paint(m.fit([]string{text}, width, 1)[0], p.Selected())
 		} else {
 			text = " " + text
@@ -273,6 +284,8 @@ func (m *consoleModel) tablePane(r rect) []string {
 	case o.value == nil:
 		// Never read is not empty: every list is read as soon as it shows.
 		body = m.state(o, "reading"+m.g().more)
+	case len(m.unread(paneTable)) > 0:
+		// Not empty: what could not be read is named above.
 	default:
 		body = []string{m.palette.Secondary(empty)}
 	}
@@ -288,8 +301,9 @@ func (m *consoleModel) tablePane(r rect) []string {
 }
 
 // listHead is what a list's pane draws above its table: the fleet's notes,
-// the operations running now, and a failed read's line while what it read
-// before is kept, so nothing read before the failure is drawn as current.
+// the operations running now, an installation a machine read could not read,
+// and a failed read's line while what it read before is kept, so nothing read
+// before the failure is drawn as current.
 func (m *consoleModel) listHead(p paneKind) []string {
 	var (
 		head []string
@@ -302,11 +316,43 @@ func (m *consoleModel) listHead(p paneKind) []string {
 			head = m.fleetHead()
 		}
 		_, _, o = m.viewColumns()
+		if s := m.peek(panelKey{"", panelSummaries}); m.nav.view == viewInstallations && s.value != nil && s.err != nil {
+			head = append(head, m.palette.Warn(m.palette.Symbols.Warn+" rows not current: "+clean(oneLine(s.err.Error()))))
+		}
 	}
+	head = append(head, m.unread(p)...)
 	if o != nil && o.value != nil && o.err != nil {
 		head = append(head, m.state(o, "")...)
 	}
 	return head
+}
+
+// failures is what a machine read could not read, by installation.
+func (p perInstallation[T]) failures() map[string]error { return p.errs }
+
+// unread is a line for each installation the pane's machine read could not
+// read, so a list missing its rows says why, and is never drawn as empty.
+func (m *consoleModel) unread(p paneKind) []string {
+	kind := panelKind(-1)
+	switch {
+	case p == paneOps, m.nav.view == viewOperations:
+		kind = panelAllHistory
+	case m.nav.view == viewReleases:
+		kind = panelAllReleases
+	}
+	if kind < 0 {
+		return nil
+	}
+	read, ok := m.peek(panelKey{"", kind}).value.(interface{ failures() map[string]error })
+	if !ok {
+		return nil
+	}
+	errs := read.failures()
+	var lines []string
+	for _, product := range slices.Sorted(maps.Keys(errs)) {
+		lines = append(lines, m.palette.Warn(m.palette.Symbols.Warn+" could not read "+clean(product)+": "+clean(oneLine(errs[product].Error()))))
+	}
+	return lines
 }
 
 // tableKeys is the end of a list's footer: what needs the operator, and what

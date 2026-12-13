@@ -22,6 +22,11 @@ func clean(s string) string {
 		case c < 0x20 || c == 0x7f:
 		case c >= utf8.RuneSelf:
 			r, size := utf8.DecodeRuneInString(s[i:])
+			if r == utf8.RuneError && size == 1 && c <= 0x9f {
+				// The raw eight-bit spelling of a C1 control, which a
+				// terminal accepting eight-bit controls reads as one.
+				r = rune(c)
+			}
 			if r >= 0x80 && r <= 0x9f {
 				// A C1 control: the eight-bit spelling of ESC and a
 				// letter, so CSI and the string introducers carry a
@@ -29,7 +34,12 @@ func clean(s string) string {
 				i += size + c1Len(s[i+size:], r)
 				continue
 			}
-			b.WriteString(s[i : i+size])
+			if r == utf8.RuneError && size == 1 {
+				// Any other byte that is not UTF-8 is shown as what it is.
+				b.WriteRune(utf8.RuneError)
+			} else {
+				b.WriteString(s[i : i+size])
+			}
 			i += size
 			continue
 		default:
@@ -55,6 +65,9 @@ func c1Len(s string, r rune) int {
 		for j := 0; j < len(s); j++ {
 			switch {
 			case s[j] == 0x07:
+				return j + 1
+			case s[j] == 0x9c && (j == 0 || s[j-1] != 0xc2):
+				// ST in its raw eight-bit spelling.
 				return j + 1
 			case strings.HasPrefix(s[j:], "\u009c"):
 				return j + len("\u009c")

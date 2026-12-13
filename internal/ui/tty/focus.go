@@ -337,7 +337,13 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 		return tea.Quit
 	case "esc":
 		if n.input == inputFilter {
-			delete(n.filter, m.focusedList())
+			id := m.focusedList()
+			delete(n.filter, id)
+			if id == int(viewInstallations) {
+				// The whole list again, with the cursor on the selection.
+				l := n.list(id)
+				l.key, l.follow = m.selected, true
+			}
 		}
 		n.input, n.typed = inputNone, ""
 		return nil
@@ -365,8 +371,31 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 		l := n.list(m.focusedList())
 		l.cursor, l.offset, l.follow = 0, 0, true
 		l.key = ""
+		return m.followCursor()
 	}
 	return nil
+}
+
+// followCursor selects the installation a filter left under the cursor, so
+// the preview and a are the row the list shows.
+func (m *consoleModel) followCursor() tea.Cmd {
+	if m.focusedList() != int(viewInstallations) {
+		return nil
+	}
+	row, ok := m.currentRow(int(viewInstallations))
+	if !ok || row.product == m.selected {
+		return nil
+	}
+	return m.selectProduct(row.product)
+}
+
+// selectionShown says the selected installation is a row the list shows: a
+// filter that hides it leaves nothing for a to act on.
+func (m *consoleModel) selectionShown() bool {
+	if m.nav.view != viewInstallations || m.nav.filter[int(viewInstallations)] == "" {
+		return true
+	}
+	return slices.ContainsFunc(m.listRows(int(viewInstallations)), func(r row) bool { return r.product == m.selected })
 }
 
 func (m *consoleModel) setView(v viewKind) {
@@ -709,12 +738,19 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		rows := m.listRows(id)
 		l := m.nav.list(id)
 		// The pane's border, what it says above its table, the table's
-		// header row, then the rows.
-		i := l.offset + at.Y - r.y - 2 - len(m.listHead(p))
-		if i < 0 || i >= len(rows) {
+		// header row, then the rows drawn.
+		y := at.Y - r.y - 2 - len(m.listHead(p))
+		visible := m.paneRows(p)
+		if y < 0 || y >= visible {
 			return nil
 		}
-		l.cursor, l.key, l.follow = i, rows[i].key, true
+		offset := m.drawnOffset(id, rows, visible)
+		i := offset + y
+		if i >= len(rows) {
+			return nil
+		}
+		// The list stays where it was drawn.
+		l.cursor, l.key, l.follow, l.offset = i, rows[i].key, true, offset
 		if id == int(viewInstallations) {
 			return m.selectProduct(rows[i].product)
 		}

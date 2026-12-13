@@ -63,9 +63,15 @@ func (m *consoleModel) serviceLines(width int) []string {
 	s, _ := m.status()
 	var lines []string
 	if m.nav.service != "" {
+		// The replica the log was opened from, which the cursor stays on.
+		key := ""
+		if row, ok := m.currentRow(int(viewServices)); ok && row.label == m.nav.service {
+			key = row.key
+		}
 		for _, svc := range s.Services {
-			if svc.Name == m.nav.service {
+			if svc.Name == m.nav.service && (key == "" || serviceKey(svc) == key) {
 				lines = m.serviceFacts(svc, s.Stopped != nil)
+				break
 			}
 		}
 	} else if row, ok := m.currentRow(int(viewServices)); ok && !m.nav.logs {

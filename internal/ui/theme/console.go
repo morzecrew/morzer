@@ -98,6 +98,12 @@ func NewConsole(colour, unicode bool) *Console {
 	return newConsole(true, unicode, isDark, profile)
 }
 
+// NewConsoleOn is the coloured palette for a terminal whose background and
+// colour profile are known rather than asked, as a test draws.
+func NewConsoleOn(unicode, dark bool, profile colorprofile.Profile) *Console {
+	return newConsole(true, unicode, dark, profile)
+}
+
 func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Console {
 	c := &Console{Colour: colour, Unicode: unicode, Dark: dark, Symbols: ASCIIConsoleSymbols, Spinner: ASCIISpinner}
 	if unicode {

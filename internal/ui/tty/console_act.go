@@ -124,7 +124,7 @@ func HandOverOutcome(what string, err error) (string, bool) {
 }
 
 func (m *consoleModel) openAct() tea.Cmd {
-	if m.act.Offer == nil || m.selected == "" {
+	if m.act.Offer == nil || m.selected == "" || !m.selectionShown() {
 		return nil
 	}
 	m.closeAct()

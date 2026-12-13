@@ -163,6 +163,8 @@ func (m *consoleModel) opsPane(r rect) []string {
 		body = append(body, m.drawTable(m.operationColumns(), rows, opsList, r.w-2, r.h-2-len(head))...)
 	case o.value == nil:
 		body = append(body, m.state(o, "reading"+m.g().more)...)
+	case len(m.unread(paneOps)) > 0:
+		// Not empty: what could not be read is named above.
 	default:
 		body = append(body, m.palette.Secondary("nothing in the journal"))
 	}
