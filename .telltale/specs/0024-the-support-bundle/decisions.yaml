@@ -48,9 +48,17 @@ decisions:
     So an operator can run the same redactor over a paste they were going to send anyway. Cheap, and the feature most likely to actually prevent a leak.
 - id: 8
   grade: LOCKED
-  text: Which redactor the bundle uses
+  text: |-
+    Which redactor the bundle uses: two. `logging.Redactor` scrubs the values this installation holds, and `domain.RedactURLCredentials` strips passwords from URLs journalled before the journal redacted them; both count in the file's redactions.
   why: |-
     One — see §11.2. `logging.Redactor` has two entry points and there is no second implementation to reconcile.
+  history:
+  - at: "2026-12-13T01:14:45Z"
+    field: text
+    was: Which redactor the bundle uses
+    why: |-
+      Found by the audit of 2026-12-13 (p0#1, support.go:1073): flags journalled before the journal redacted them can carry a URL password, and only a URL scrubber finds one in a value this installation never held.
+    from: p0#1
 - id: 9
   grade: LOCKED
   text: The signature covers the file that leaves the machine

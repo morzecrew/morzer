@@ -38,9 +38,17 @@ decisions:
     §5.4. It has to reach `status`, the export and a fleet row without any of them opening a key file.
 - id: 7
   grade: LOCKED
-  text: Losing the signing key is not recoverable and that is acceptable
+  text: |-
+    Losing the signing key is not recoverable by the manager, and that is acceptable. `doctor` names the ways back that exist outside it: a copy the operator kept, and `init --repair`, which signs with a new key and keeps the recorded one as retired.
   why: |-
     Old signatures stay verifiable; only new ones are lost. A recovery path would add a second secret to protect for a much smaller loss than the age identity's.
+  history:
+  - at: "2026-12-13T01:14:45Z"
+    field: text
+    was: Losing the signing key is not recoverable and that is acceptable
+    why: |-
+      Found by the audit of 2026-12-13 (p0#1, doctor.go:730): doctor's hint points at an operator's copy and at a new key, neither of which the manager recovers, so the row's reasoning stands.
+    from: p0#1
 - id: 8
   grade: ASSUMED
   text: "The key is minted for every installation, including `--mode dev`"
