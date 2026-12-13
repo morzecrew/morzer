@@ -894,7 +894,8 @@ read it back only once the task ends, so under them `--verbose` prints none of
 it. Without `--output`, a task that fails shows the last 10 lines of its
 stderr unless `--verbose` printed them, and one that succeeds shows nothing of
 its own. A task that runs out of time fails the same way, with what it printed
-until then. The invocation exits with the
+until then, and has no exit code of its own: `--json` gives `exit_code` as
+`null`. The invocation exits with the
 task's own exit code. A non-zero exit fails the operation: it is `failed`, with
 nothing rolled back and nothing flagged, since the task's effects are the
 vendor's. Its error names the exit code and quotes none of the output, which the

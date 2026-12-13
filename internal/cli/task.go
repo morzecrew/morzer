@@ -186,7 +186,7 @@ func (v *verboseLines) printed(stderr string) bool {
 // after the run, so --verbose has none of them to print. With --json the
 // output is already in the envelope.
 func (a *App) finishTask(run ops.TaskRun, err error, output, streamed bool) error {
-	failed := err != nil && run.ExitCode != 0
+	failed := err != nil && run.ExitCode != nil && *run.ExitCode != 0
 	switch {
 	case a.json != nil:
 	case output:
@@ -204,7 +204,7 @@ func (a *App) finishTask(run ops.TaskRun, err error, output, streamed bool) erro
 	// The task's own status, as exec's (decision 12). The step's error
 	// is already on the screen, and the task's own words follow it.
 	if failed {
-		return exitStatus{code: run.ExitCode, cause: domain.AsError(err)}
+		return exitStatus{code: *run.ExitCode, cause: domain.AsError(err)}
 	}
 	return err
 }

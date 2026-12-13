@@ -272,7 +272,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A task that runs out of time or is interrupted, on any runtime, shows the
   last 10 lines of its stderr, and `--output` and `--json` give what it
-  printed until then. All of it used to be lost.
+  printed until then. All of it used to be lost. Its `--json` `exit_code` is
+  `null`, since it has none of its own.
 
 - `doctor` on a Mac states three weaker guarantees it left unsaid, as the
   Platforms page says it does. A new check, `network.routing`, says no

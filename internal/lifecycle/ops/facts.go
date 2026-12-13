@@ -363,8 +363,8 @@ func (d *Deps) runFactsTask(ctx context.Context, task, recipient string, timeout
 		// in the record and in `morzer status`, not on a fleet screen.
 		out.problem = "an unfinished operation held the facts task back"
 		out.hint = "`morzer status` names the operation and what to do about it"
-	case ran && run.ExitCode != 0:
-		out.problem = fmt.Sprintf("the facts task exited %d", run.ExitCode)
+	case ran && run.ExitCode != nil && *run.ExitCode != 0:
+		out.problem = fmt.Sprintf("the facts task exited %d", *run.ExitCode)
 		out.hint = fmt.Sprintf("`morzer task run %s --output` shows what it printed", task)
 	case err != nil || !ran:
 		if err != nil {

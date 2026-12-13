@@ -18,7 +18,7 @@ import (
 func TestATasksOutputAndExitCodeAreItsOwn(t *testing.T) {
 	var out, errOut bytes.Buffer
 	app := &App{Stream: ui.Streams{Out: &out, Err: &errOut}}
-	run := ops.TaskRun{Task: "report", Service: "app", ExitCode: 4, Stdout: "rows: 40", Stderr: "warning: slow"}
+	run := ops.TaskRun{Task: "report", Service: "app", ExitCode: new(4), Stdout: "rows: 40", Stderr: "warning: slow"}
 	failed := domain.RuntimeError(nil, "task report, the service \"app\", exited with code 4")
 
 	err := app.finishTask(run, failed, true, false)
@@ -63,7 +63,7 @@ func TestATaskWhoseOutputWasCutIsFollowedByAWarning(t *testing.T) {
 	// task printed, so they carry the warning too.
 	errOut.Reset()
 	failed := domain.RuntimeError(nil, "task seed, the service \"app\", exited with code 3")
-	_ = app.finishTask(ops.TaskRun{ExitCode: 3, Stderr: "early line", Truncated: true}, failed, false, false)
+	_ = app.finishTask(ops.TaskRun{ExitCode: new(3), Stderr: "early line", Truncated: true}, failed, false, false)
 	if !strings.Contains(errOut.String(), "output is cut short") {
 		t.Errorf("a failure's lines from cut output carried no warning: %q", errOut.String())
 	}
@@ -124,7 +124,7 @@ func TestAFailedTaskShowsTheEndOfItsStderr(t *testing.T) {
 	for i := 1; i <= taskFailureTailLines+5; i++ {
 		lines = append(lines, fmt.Sprintf("line %d", i))
 	}
-	run := ops.TaskRun{Task: "seed", Service: "app", ExitCode: 3, Stdout: "rows: 40", Stderr: strings.Join(lines, "\n") + "\n"}
+	run := ops.TaskRun{Task: "seed", Service: "app", ExitCode: new(3), Stdout: "rows: 40", Stderr: strings.Join(lines, "\n") + "\n"}
 	failed := domain.RuntimeError(nil, "task seed, the service \"app\", exited with code 3")
 
 	err := app.finishTask(run, failed, false, false)
@@ -146,7 +146,7 @@ func TestAFailedTaskShowsTheEndOfItsStderr(t *testing.T) {
 func TestVerboseDoesNotPrintATasksOutputTwice(t *testing.T) {
 	var out, errOut bytes.Buffer
 	app := &App{Flags: globalFlags{verbose: true}, Stream: ui.Streams{Out: &out, Err: &errOut}}
-	run := ops.TaskRun{Task: "seed", Service: "app", ExitCode: 3, Stdout: "rows: 40", Stderr: "boom"}
+	run := ops.TaskRun{Task: "seed", Service: "app", ExitCode: new(3), Stdout: "rows: 40", Stderr: "boom"}
 	failed := domain.RuntimeError(nil, "task seed, the service \"app\", exited with code 3")
 
 	_ = app.finishTask(run, failed, false, true)
@@ -166,7 +166,7 @@ func TestVerboseDoesNotPrintATasksOutputTwice(t *testing.T) {
 func TestVerboseShowsAFailureWhatItDidNotStream(t *testing.T) {
 	var out, errOut bytes.Buffer
 	app := &App{Flags: globalFlags{verbose: true}, Stream: ui.Streams{Out: &out, Err: &errOut}}
-	run := ops.TaskRun{Task: "seed", Service: "app", ExitCode: 3, Stdout: "rows: 40", Stderr: "boom"}
+	run := ops.TaskRun{Task: "seed", Service: "app", ExitCode: new(3), Stdout: "rows: 40", Stderr: "boom"}
 	failed := domain.RuntimeError(nil, "task seed, the service \"app\", exited with code 3")
 
 	_ = app.finishTask(run, failed, false, false)

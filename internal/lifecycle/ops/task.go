@@ -51,11 +51,13 @@ type TaskOptions struct {
 // and the streams the CLI passes through.
 //
 // The exit code is the task's own, carried out so a script can branch on it as
-// it can on `exec`'s. Output is returned to the caller and never journalled.
+// it can on `exec`'s. A run that ended without exiting, out of time say, has
+// none, and --json says null rather than a 0 that reads as success. Output is
+// returned to the caller and never journalled.
 type TaskRun struct {
 	Task     string `json:"task"`
 	Service  string `json:"service"`
-	ExitCode int    `json:"exit_code"`
+	ExitCode *int   `json:"exit_code"`
 	Stdout   string `json:"stdout,omitempty"`
 	Stderr   string `json:"stderr,omitempty"`
 
@@ -425,7 +427,7 @@ func stepRunTask(
 				return err
 			}
 			st.Set(keyTaskRun, TaskRun{
-				Task: opts.Name, Service: task.Service, ExitCode: res.ExitCode,
+				Task: opts.Name, Service: task.Service, ExitCode: new(res.ExitCode),
 				Stdout: res.Stdout, Stderr: res.Stderr, Truncated: res.Truncated,
 			})
 
