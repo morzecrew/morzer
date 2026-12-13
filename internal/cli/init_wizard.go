@@ -488,6 +488,15 @@ func EquivalentCommand(opts ops.InitOptions) string {
 	return strings.Join(args, " \\\n    ")
 }
 
+// csvField is one value of a flag that reads a list as CSV, --profile's, so
+// a name holding a comma or a quote is read back as the one name it is.
+func csvField(v string) string {
+	if !strings.ContainsAny(v, ",\"\r\n") {
+		return v
+	}
+	return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+}
+
 // initArgs are init's arguments for these options, each value in its flag's
 // --flag=value word, so one that starts with a dash stays a value (RFC 0073
 // decision 43).
@@ -502,7 +511,7 @@ func initArgs(opts ops.InitOptions) []string {
 	add("product", opts.Product)
 	add("release", opts.ReleasePath)
 	for _, p := range opts.Profiles {
-		add("profile", p)
+		add("profile", csvField(p))
 	}
 	// A release with several runtimes refuses an init that names none.
 	add("runtime", opts.Runtime)

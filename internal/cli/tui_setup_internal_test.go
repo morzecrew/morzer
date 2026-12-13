@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -201,4 +202,18 @@ func TestSetupOffersTheRuntimesTheReleaseRunsHere(t *testing.T) {
 
 	only := domain.Manifest{Runtimes: domain.Runtimes{"compose": {RunsOn: []domain.Platform{domain.PlatformDarwin}}}}
 	assert.Equal(t, []string{"compose"}, runtimesHere(only, "linux"))
+}
+
+// A profile name init has loaded since before names were held to a pattern
+// may hold a comma; --profile splits on commas, so the word quotes it as the
+// flag reads it back, one name.
+func TestAProfileNameWithACommaIsOneProfile(t *testing.T) {
+	opts := ops.InitOptions{Profiles: []string{"Edge Case,1", `say "hi"`, "embedded"}}
+	fs := pflag.NewFlagSet("init", pflag.ContinueOnError)
+	fs.ParseErrorsAllowlist.UnknownFlags = true
+	var profiles []string
+	fs.StringSliceVar(&profiles, "profile", nil, "")
+	require.NoError(t, fs.Parse(initArgs(opts)))
+	assert.Equal(t, opts.Profiles, profiles)
+	assert.Contains(t, initArgs(opts), "--profile=embedded", "a plain name as it is")
 }
