@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -345,10 +346,13 @@ func dryRun(ctx context.Context, exe string, scope, args []string) (tty.ConsoleR
 				"run it typed to see it\n", consoleEnvelopeLimit>>20) + errs.String()}, nil
 		}
 		review, ok := reviewOf(out.buf.Bytes())
+		stderr := errs.String()
 		if !ok {
 			review.Plan = out.buf.String()
+		} else {
+			stderr = besideEnvelope(stderr)
 		}
-		review.Plan = shownPlan(review.Plan) + errs.String()
+		review.Plan = shownPlan(review.Plan) + stderr
 		review.Passed = err == nil
 		return review, nil
 	case ctx.Err() != nil:
@@ -387,6 +391,23 @@ func reviewOf(stdout []byte) (review tty.ConsoleReview, ok bool) {
 	review.Plan = printed.String()
 	return review, true
 }
+
+// besideEnvelope is what a dry run wrote to standard error that its envelope
+// does not carry. --verbose streams each event there as JSONL, with its log
+// line: the envelope holds the events, and the review shows them once.
+func besideEnvelope(stderr string) string {
+	var kept strings.Builder
+	for line := range strings.SplitAfterSeq(stderr, "\n") {
+		t := strings.TrimSpace(line)
+		if logLine.MatchString(t) || strings.HasPrefix(t, "{") && json.Valid([]byte(t)) {
+			continue
+		}
+		kept.WriteString(line)
+	}
+	return kept.String()
+}
+
+var logLine = regexp.MustCompile(`^(time=\S+ )?level=(DEBUG|INFO|WARN|ERROR) msg=`)
 
 // shownPlan is a review's text as the console draws it: its first 64 KiB, to
 // the end of a line, and a word that the rest was cut.

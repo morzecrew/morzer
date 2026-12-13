@@ -235,7 +235,12 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 		{"id": "pre-update-backup", "description": "back up first", "will_run": true},
 		{"id": "render-configuration", "description": "render", "will_run": true, "diff": "-a=1\n+a=2"},
 		{"id": "pull-images", "description": "pull", "will_run": false, "reason": "already present"}]}]}`
-	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; echo 'noticed' >&2"}, nil)
+	// --verbose streams each event to standard error as JSONL, beside its
+	// log line: the envelope carries them, and they are not shown twice.
+	streamed := `level=INFO msg=check kind=check check_id=tools.docker check_status=ok` + "\n" +
+		`{"kind":"check","level":"info","check":{"id":"tools.docker","status":"ok"}}`
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; " +
+		"printf '%s\\n' '" + streamed + "' >&2; echo 'noticed' >&2"}, nil)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, "warning: the release notes name a breaking change\n"+
