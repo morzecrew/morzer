@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -177,10 +179,10 @@ func TestAMacsDoctorStatesWhatAMacDoesWithout(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, h.Supervisor.InstallUnits(context.Background(), units, ports.EnableAll))
 
-	platform := doctorCheck(t, h, "system.platform")
-	assert.Equal(t, events.CheckOK, platform.Status, platform.Message)
-	assert.Equal(t, "darwin: a container's network is its engine VM's, so no container can route this Mac's traffic",
-		platform.Message)
+	routing := doctorCheck(t, h, "network.routing")
+	assert.Equal(t, events.CheckOK, routing.Status, routing.Message)
+	assert.Equal(t, "a container's network is its engine VM's, so no container can route this Mac's traffic",
+		routing.Message)
 
 	jobs := doctorCheck(t, h, "system.units")
 	assert.NotContains(t, jobs.Message, "login", "an engine that is not Docker Desktop was said to wait for one")
@@ -235,10 +237,32 @@ func TestAMacsDoctorShowsWhatAMacDoesWithoutUnasked(t *testing.T) {
 	assert.Contains(t, out.String(), "no container can route this Mac's traffic")
 	assert.Contains(t, out.String(), "each schedule runs at the time it names")
 	for _, r := range report.Results {
-		if r.ID == "system.platform" || r.ID == "system.units" {
+		if r.ID == "network.routing" || r.ID == "system.units" {
 			assert.Equal(t, events.CheckOK, r.Status, "%s: stating a guarantee is not a finding", r.ID)
 		}
 	}
+}
+
+// What a container can route is the Mac's, not the release's, so a doctor
+// that cannot read the release still says it.
+func TestAMacsDoctorStatesWhatAContainerRoutesWithoutTheRelease(t *testing.T) {
+	h := darwinInstalled(t)
+	require.NoError(t, os.RemoveAll(h.Release.Root))
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	stated := slices.IndexFunc(report.Results, func(r events.CheckResult) bool {
+		return strings.Contains(r.Message, "no container can route this Mac's traffic")
+	})
+	require.NotEqual(t, -1, stated, "a doctor that cannot read the release left the routing unsaid")
+	assert.Equal(t, events.CheckOK, report.Results[stated].Status)
+
+	h.Deps.Platform = "linux"
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(report.Results, func(r events.CheckResult) bool {
+		return strings.Contains(r.Message, "route")
+	}), "Linux was told what a Mac does without")
 }
 
 // operatorMeanwhile is a notifier that, once the start at boot has finished

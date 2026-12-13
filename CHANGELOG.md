@@ -275,8 +275,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   printed until then. All of it used to be lost.
 
 - `doctor` on a Mac states three weaker guarantees it left unsaid, as the
-  Platforms page says it does. `system.platform` says no container can route
-  the Mac's traffic. `system.units` says a job has no time limit and no order
+  Platforms page says it does. A new check, `network.routing`, says no
+  container can route the Mac's traffic, also when the release cannot be
+  read. `system.units` says a job has no time limit and no order
   after the start at boot, and, while the engine is Docker Desktop, that
   nothing converges until a login. It says these and that no schedule is
   spread on every run, also when a job is wrong or `doctor` runs without

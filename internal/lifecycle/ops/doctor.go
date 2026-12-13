@@ -265,6 +265,9 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	if d.DiskEncrypted != nil {
 		checks = append(checks, d.checkDiskEncryption(inst))
 	}
+	if d.platform() == "darwin" {
+		checks = append(checks, checkMacRouting())
+	}
 	if d.RunDirWriters != nil {
 		checks = append(checks, d.checkRunDirParent())
 	}
@@ -1409,6 +1412,22 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 				"nothing to change here: the owner a release declares is enforced on Linux",
 				"owner is not enforced on this host: the engine reads the rendered secrets as "+
 					"the user who runs it, so every container that mounts one can read it")
+		},
+	}
+}
+
+// checkMacRouting states a weaker guarantee a Mac gives on every run rather
+// than leaving it implicit (RFC 0055 decision 1, §5.7). It is the Mac's, not
+// the release's, so a doctor that cannot read the release still says it.
+func checkMacRouting() preflight.Check {
+	return preflight.Check{
+		ID:          "network.routing",
+		Category:    preflight.CategoryNetwork,
+		Description: "what a container's network can route",
+		Run: func(context.Context) events.CheckResult {
+			said := preflight.OK("a container's network is its engine VM's, so no container can route this Mac's traffic")
+			said.Stated = true
+			return said
 		},
 	}
 }
