@@ -142,6 +142,17 @@ func TestInitAsksTheTrustQuestionWhenTheWizardDoesNotRun(t *testing.T) {
 	assert.True(t, got.SignatureNotRequired)
 	assert.Contains(t, shown.String(), "Trust the signing key")
 
+	// A bundle on this machine that ships no key: nothing is asked, and,
+	// as in the wizard, the stage step is held to none, so a key that
+	// appears before it is refused, not trusted unasked.
+	app, shown = wizardApp(t)
+	app.Deps.Verifier = verify.NewChain(checksum.New(), minisign.New())
+	got, err = askTrustNow(context.Background(), app, ops.InitOptions{Product: "demo", ReleasePath: testdataBundle(t), NoRecoveryKey: true})
+	require.NoError(t, err)
+	assert.NotContains(t, shown.String(), "Trust the signing key")
+	require.NotNil(t, got.ApprovedKey, "held to the bundle read, which has no key")
+	assert.Empty(t, got.ApprovedKey.Key)
+
 	for name, set := range map[string]func(*App){
 		"--yes":         func(a *App) { a.Flags.yes = true },
 		"no terminal":   func(*App) {},

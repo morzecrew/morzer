@@ -313,11 +313,15 @@ func askTrust(ctx context.Context, app *App, opts ops.InitOptions) (ops.InitOpti
 
 func askTrustNow(ctx context.Context, app *App, opts ops.InitOptions) (ops.InitOptions, error) {
 	t, err := app.trustQuestion(ctx, opts)
-	if err != nil || t.field == nil {
+	if err != nil {
 		return opts, err
 	}
-	if err := app.form(t.field).RunWithContext(ctx); err != nil {
-		return opts, formError(err)
+	// With no question, the answer still binds: a bundle on this machine
+	// that ships no key holds the stage step to none.
+	if t.field != nil {
+		if err := app.form(t.field).RunWithContext(ctx); err != nil {
+			return opts, formError(err)
+		}
 	}
 	err = t.apply(&opts)
 	return opts, err
