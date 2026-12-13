@@ -50,3 +50,7 @@ entries:
   - |-
     remove after the install and fail on error: the record a failed repair restores no longer matches the units installed, and undoing a completed install removes every unit the repair found
   lean: remove after a successful install, warn on failure
+- n: 5
+  at: "2026-12-13T03:44:07Z"
+  note: |-
+    install-units (internal/lifecycle/ops/init.go stepInstallUnits) now has 2 minutes for the install plus stepRemovalBudget for the step units it removes after it: waitWhileActivating's 2 x MaxBootTimeout, then half of MaxBootStageTotal per stage for the stops, since WorstCase counts the start as much as the stop. 11 minutes at today's limits; it was 2 for both.

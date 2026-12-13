@@ -236,6 +236,13 @@ func (d *Deps) stepUnitName(step string) string {
 // stepWaitPoll is how often a wait for a running step asks again.
 const stepWaitPoll = time.Second
 
+// stepRemovalBudget is the longest removing one release's step units can
+// take: waitWhileActivating, then each unit stopped in turn. A stage's steps
+// take at most half its total to stop, their undo and the SIGTERM after it,
+// since the total counts their start as much again.
+var stepRemovalBudget = 2*domain.MaxBootTimeout +
+	time.Duration(len(domain.BootStages))*domain.MaxBootStageTotal/2
+
 // waitWhileActivating waits until none of the units is activating, at most
 // twice the step ceiling: a unit removed because no declared step wants it
 // belongs to a release no longer read, whose own timeout is not known here,

@@ -1968,7 +1968,9 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 		Description: description,
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,
-		Timeout:     2 * time.Minute,
+		// The install, then the step units the selection no longer
+		// declares, stopped one after the other.
+		Timeout: 2*time.Minute + stepRemovalBudget,
 		Check: func(ctx context.Context, st *engine.State) (bool, error) {
 			if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 				// No systemd is not an error: containers and

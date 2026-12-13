@@ -292,7 +292,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repair `doctor`'s `system.boot-steps` names for it did not clear it. They
   remove it once the units are installed, so one whose install fails removes
   none, and a unit they cannot remove is a warning, which `doctor` names, as
-  it is for `config set`, which used to fail on it.
+  it is for `config set`, which used to fail on it. Each step they stop gets
+  as long as its release's limits allow, where all of them shared two
+  minutes with the install.
 - `installation describe` no longer writes the password of a notify target
   whose `url` carries one. The document keeps the URL and its username.
 
