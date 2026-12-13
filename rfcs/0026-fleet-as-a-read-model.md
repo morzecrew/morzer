@@ -808,3 +808,26 @@ journal of its own would be new state on a machine decision 8 keeps stateless.
 The target is the record: the objects are gone, or a git host keeps the
 deletion in its log. `--json` also names the product, and on a dry run lists
 the keys it would delete (`internal/lifecycle/ops/remove.go:235`).
+
+### A21 — `fleet forget` refuses past a local record it cannot read
+
+*(2026-12-13, from #751, refining A19; see
+[logs/fleet-forget-guard.md](../logs/fleet-forget-guard.md), A19's entries at
+2026-12-12T23:28:21Z and, from #751's review in f143561d, 2026-12-12T23:52:06Z;
+recorded as proposed on the author's ruling, 2026-12-13.)*
+
+**`fleet forget` also refuses, unless `--force`, an installation record of that
+product on this machine that is there and cannot be read, or that a symbolic
+link to nothing stands for, since it may be that installation. A19's sentence
+"An installation record this machine cannot read is not taken for one, so only
+`--stale-after` guards that case" no longer holds.**
+
+A live installation whose record is broken, unreadable or of a newer schema
+would otherwise be guarded by `--stale-after` alone, and a state directory moved
+onto a volume not mounted leaves a link to nothing where its record was. The
+refusal names the record and why it does not read, and its hint is `--force`
+when the installation is gone. A record that is absent, a link to a directory
+holding none included, is still no installation, as A19 has it. Decision 2
+holds: the record is read through a scoped state store, with no engine, lock or
+backup (`internal/lifecycle/ops/fleet_forget.go:71-82`, `:144-161`,
+`:166-177`).
