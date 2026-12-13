@@ -577,6 +577,10 @@ It refuses, unless `--force`:
 - an installation of that id on this machine, whose own
   [removal](installation-commands.md) deletes its row, and whose next publish
   would write it again;
+- an installation record of that product on this machine that is there and
+  cannot be read, as when it is corrupt, unreadable, written by a newer
+  manager, or behind a link to a volume that is not mounted, since it may be
+  that installation;
 - a row published within `--stale-after`, or within its heartbeat if that is
   longer, since its machine may still publish;
 - a row it cannot read, as with a write-only credential, since it cannot tell
