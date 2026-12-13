@@ -377,6 +377,24 @@ func TestARemovalOfAnotherRuntimesInstallationTakesNothingDownByName(t *testing.
 	assert.Empty(t, h.Runtime.DownConfigs, "the project was taken down through another runtime's adapter")
 }
 
+// So is one whose release cannot be read: the take-down by name skips the
+// release's configuration, and with it the refusal that configuration makes
+// (RFC 0023 decision 5).
+func TestAnUnreadableReleaseOfAnotherRuntimeIsNotTakenDownByName(t *testing.T) {
+	h, inst := removable(t)
+	inst.Runtime = "quadlet"
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	require.NoError(t, os.RemoveAll(h.Release.Root))
+
+	_, err := ops.Remove(context.Background(), h.Deps, ops.RemoveOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "this installation runs on the quadlet runtime")
+	assert.Empty(t, h.Runtime.DownConfigs, "the project was taken down through another runtime's adapter")
+}
+
 // A removal that fails part way is finished by running it again, or resuming
 // it, and the record it has not yet forgotten still asks for the same
 // confirmation (decision 5).

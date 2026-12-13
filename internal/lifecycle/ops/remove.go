@@ -683,6 +683,11 @@ func stepTakeDownProject(
 					"taking it down by project name", domain.AsError(err).Message)
 				// The release's, which named the project.
 				options = cfg.Options
+			} else if err := d.refuseUndrivenRuntime(inst); err != nil {
+				// With no release there is no configuration to refuse
+				// it, and by name the wired adapter would take down a
+				// project of the same name it does not own.
+				return err
 			}
 
 			empty, err := os.MkdirTemp("", "morzer-remove-")
