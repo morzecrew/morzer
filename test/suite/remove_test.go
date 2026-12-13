@@ -368,6 +368,7 @@ func TestARemovalOfAnotherRuntimesInstallationTakesNothingDownByName(t *testing.
 	h, inst := removable(t)
 	inst.Runtime = "quadlet"
 	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	h.Supervisor.Removed = nil // what the apply reconciled away
 
 	_, err := ops.Remove(context.Background(), h.Deps, ops.RemoveOptions{
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
@@ -375,6 +376,18 @@ func TestARemovalOfAnotherRuntimesInstallationTakesNothingDownByName(t *testing.
 
 	require.Error(t, err)
 	assert.Empty(t, h.Runtime.DownConfigs, "the project was taken down through another runtime's adapter")
+	assertNothingRemoved(t, h)
+}
+
+// assertNothingRemoved checks a refused removal changed nothing on the host:
+// refused before its first step, it leaves the units it found, rather than an
+// installation still recorded and half taken down.
+func assertNothingRemoved(t *testing.T, h *harness) {
+	t.Helper()
+	assert.Empty(t, h.Supervisor.Removed, "a refused removal removed units first")
+	for _, unit := range h.Supervisor.ManagedUnitNames("demo")[:3] {
+		assert.Contains(t, h.Supervisor.Installed, unit, "a refused removal took %s", unit)
+	}
 }
 
 // So is one whose release cannot be read: the take-down by name skips the
@@ -384,6 +397,7 @@ func TestAnUnreadableReleaseOfAnotherRuntimeIsNotTakenDownByName(t *testing.T) {
 	h, inst := removable(t)
 	inst.Runtime = "quadlet"
 	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	h.Supervisor.Removed = nil // what the apply reconciled away
 	require.NoError(t, os.RemoveAll(h.Release.Root))
 
 	_, err := ops.Remove(context.Background(), h.Deps, ops.RemoveOptions{
@@ -393,6 +407,7 @@ func TestAnUnreadableReleaseOfAnotherRuntimeIsNotTakenDownByName(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "this installation runs on the quadlet runtime")
 	assert.Empty(t, h.Runtime.DownConfigs, "the project was taken down through another runtime's adapter")
+	assertNothingRemoved(t, h)
 }
 
 // A removal that fails part way is finished by running it again, or resuming

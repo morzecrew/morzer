@@ -138,6 +138,15 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 	// running, and "not found" from it must not read as "never applied".
 	deployed := exists && (currentErr != nil || !current.IsZero() ||
 		!errors.Is(relErr, domain.ErrReleaseNotFound))
+	// A project only another runtime's adapter can take down is refused
+	// before the first step, whether or not its release reads: the units go
+	// first, and a refusal at the take-down would leave the installation
+	// recorded and half removed (RFC 0023 decision 5).
+	if deployed {
+		if err := d.refuseUndrivenRuntime(inst); err != nil {
+			return Result{}, err
+		}
+	}
 
 	var prior *domain.OperationRecord
 	if opts.Resume {
@@ -683,11 +692,6 @@ func stepTakeDownProject(
 					"taking it down by project name", domain.AsError(err).Message)
 				// The release's, which named the project.
 				options = cfg.Options
-			} else if err := d.refuseUndrivenRuntime(inst); err != nil {
-				// With no release there is no configuration to refuse
-				// it, and by name the wired adapter would take down a
-				// project of the same name it does not own.
-				return err
 			}
 
 			empty, err := os.MkdirTemp("", "morzer-remove-")

@@ -257,9 +257,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and its text started with the NULs and the time (#743).
 
 - `installation remove` refuses an installation on a runtime this manager does
-  not drive even when its release cannot be read, as it does when it can. It
-  used to take down a project of the same name through the runtime it does
-  drive.
+  not drive before it removes anything, whether or not its release can be
+  read. It used to remove the units first and refuse at the take-down, or,
+  with a release it could not read, take down a project of the same name
+  through the runtime it does drive.
 
 - A launchd installation refuses a release that sets `runtimes.launchd.options`
   and names each key, since the launchd runtime takes none. They used to be
