@@ -373,3 +373,17 @@ func TestSetupFromThePaletteKeepsItsAnswersAndNamesARuntime(t *testing.T) {
 	assert.NotContains(t, review, "the lock is held by", "the selected installation's lock is not the setup's")
 	assert.NotContains(t, review, "the lock is free")
 }
+
+// Checks read for answers since changed are said to be read again, not
+// shown as the new answers' own.
+func TestSetupSaysItsChecksAreReadAgain(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	s := m.settingUp
+	require.NotNil(t, s)
+	s.checks = []events.CheckResult{{ID: "tools.docker", Status: events.CheckOK}}
+	assert.NotContains(t, shown(m), "reading again")
+	s.checking = true
+	screen := shown(m)
+	assert.Contains(t, screen, "tools.docker")
+	assert.Contains(t, screen, "reading again")
+}

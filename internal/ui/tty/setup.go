@@ -701,7 +701,12 @@ func (m *consoleModel) setupSide(s *setupState) []string {
 	if s.kind != SetupNew && s.kind != SetupJoin {
 		return out
 	}
-	out = append(out, "", p.Bold("Checks")+p.Secondary(" init runs first, read only"))
+	head := p.Bold("Checks") + p.Secondary(" init runs first, read only")
+	if s.checking && s.checks != nil {
+		// Those below were read for answers since changed.
+		head += p.Secondary(" " + m.g().dot + " reading again" + m.g().more)
+	}
+	out = append(out, "", head)
 	switch {
 	case s.checksErr != nil:
 		out = append(out, p.Warn(clean(s.checksErr.Error())))
