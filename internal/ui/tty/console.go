@@ -244,6 +244,8 @@ type consoleModel struct {
 	// settingUp is the setup screen while it is shown (§5.6).
 	setup     ConsoleSetup
 	settingUp *setupState
+	// setupKept is the setup last left with esc, its answers kept.
+	setupKept *setupState
 	setupGen  int
 }
 

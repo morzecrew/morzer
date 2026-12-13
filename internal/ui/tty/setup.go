@@ -73,7 +73,7 @@ type SetupAnswers struct {
 // setupFields are what the form's fields write, as typed.
 type setupFields struct {
 	release, product, profile, runtime, domains, recovery, recipient string
-	syncTarget, syncAuthority, syncRecipient                         string
+	syncTarget, syncRecipient                                        string
 	export, identity, backup, target, credentials                    string
 }
 
@@ -108,7 +108,7 @@ func (f *setupFields) answers(kind SetupKind) SetupAnswers {
 		o.RecoveryRecipient = trim(f.recipient)
 	}
 	if kind == SetupJoin {
-		o.SyncTarget, o.SyncAuthority, o.SyncRecipient = trim(f.syncTarget), trim(f.syncAuthority), trim(f.syncRecipient)
+		o.SyncTarget, o.SyncRecipient = trim(f.syncTarget), trim(f.syncRecipient)
 	}
 	a.Init = o
 	return a
@@ -118,7 +118,7 @@ func (f *setupFields) answers(kind SetupKind) SetupAnswers {
 var setupStep = map[string]string{
 	"release": "Release", "product": "Product", "profile": "Profile", "profile-typed": "Profile",
 	"runtime": "Runtime", "domains": "Domain", "recovery": "Recovery key", "recipient": "Recovery key",
-	"sync-target": "Fleet", "sync-authority": "Fleet", "sync-recipient": "Fleet",
+	"sync-target": "Fleet", "sync-recipient": "Fleet",
 	"export": "Export", "identity": "Identity", "backup": "Backup", "target": "Target", "credentials": "Target",
 }
 
@@ -220,6 +220,10 @@ func (m *consoleModel) openSetup() tea.Cmd {
 	m.nav.help = false
 	m.setupGen++
 	s := &setupState{gen: m.setupGen, fields: setupFields{recovery: "key"}}
+	if k := m.setupKept; k != nil {
+		// Kept while the console runs, never written (§5.6).
+		s.fields, s.kind = k.fields, k.kind
+	}
 	m.settingUp = s
 	if m.setup.Runtimes == nil {
 		return nil
@@ -284,6 +288,7 @@ func (m *consoleModel) buildForm(s *setupState) *huh.Form {
 		s.runtimeSel = huh.NewSelect[string]().Key("runtime").Title("Runtime").
 			Description("Where the services run. Found: this machine has every tool it needs.").
 			Options(m.runtimeOptions(s)...).Value(&f.runtime)
+		m.setRuntimeOptions(s)
 		pages = append(pages,
 			page(input("release", "Release", "A bundle's path, or a registry reference.", &f.release, required("a release"))),
 			page(input("product", "Product", "The installation's name on this machine.", &f.product, required("a name"))),
@@ -295,16 +300,19 @@ func (m *consoleModel) buildForm(s *setupState) *huh.Form {
 			page(input("domains", "Domains", "Comma-separated; empty for none.", &f.domains, nil)),
 			page(huh.NewSelect[string]().Key("recovery").Title("Recovery key").
 				Description("A public age key whose private half you keep off this machine, to recover the "+
-					"secrets with. To make one, in another terminal: morzer secret recipients generate-recovery-key <path>").
+					"secrets with. To make one, in another terminal, ideally on another machine: "+
+					"morzer secret recipients generate-recovery-key <path>. With none, losing this machine "+
+					"loses its secrets.").
 				Options(huh.NewOption("an age public key I have", "key"), huh.NewOption("no recovery key", "none")).
 				Value(&f.recovery)),
-			page(input("recipient", "Recovery key", "The public key: age1…", &f.recipient, required("the public key"))).
+			page(input("recipient", "Recovery key", "The public key, which starts age1.", &f.recipient, required("the public key"))).
 				WithHideFunc(func() bool { return f.recovery != "key" }),
 		)
 		if s.kind == SetupJoin {
 			pages = append(pages, page(
-				input("sync-target", "Fleet repository", "The repository the fleet's rows are published to.", &f.syncTarget, required("the repository")),
-				input("sync-authority", "Authority", "Empty for none.", &f.syncAuthority, nil),
+				input("sync-target", "Fleet repository", "The repository the fleet's rows are published to. "+
+					"Which authority's keys the machine trusts is not set here (decision 3): "+
+					"morzer config set sync.authority, typed, once it exists.", &f.syncTarget, required("the repository")),
 				input("sync-recipient", "Sync recipient", "Empty for none.", &f.syncRecipient, nil),
 			))
 		}
@@ -360,7 +368,12 @@ func (m *consoleModel) runtimeOptions(s *setupState) []huh.Option[string] {
 			names = append(names, r.Name)
 		}
 	}
-	out := []huh.Option[string]{huh.NewOption("as the release names it", "")}
+	// A local bundle names its runtimes, and the command always carries
+	// the one chosen (§5.6). Unread, init picks the one the release names.
+	var out []huh.Option[string]
+	if len(s.release.Runtimes) == 0 {
+		out = append(out, huh.NewOption("as the release names it", ""))
+	}
 	for _, n := range names {
 		label := n
 		if i := slices.IndexFunc(s.runtimes, func(r ops.RuntimeFound) bool { return r.Name == n }); i >= 0 {
@@ -375,6 +388,25 @@ func (m *consoleModel) runtimeOptions(s *setupState) []huh.Option[string] {
 	return out
 }
 
+// setRuntimeOptions gives the runtime step the options as read, its answer
+// kept where it is still one of them, else the first runtime found here.
+func (m *consoleModel) setRuntimeOptions(s *setupState) {
+	opts := m.runtimeOptions(s)
+	if len(opts) == 0 {
+		return
+	}
+	if !slices.ContainsFunc(opts, func(o huh.Option[string]) bool { return o.Value == s.fields.runtime }) {
+		s.fields.runtime = opts[0].Value
+		for _, o := range opts {
+			if slices.ContainsFunc(s.runtimes, func(r ops.RuntimeFound) bool { return r.Name == o.Value && r.Found }) {
+				s.fields.runtime = o.Value
+				break
+			}
+		}
+	}
+	s.runtimeSel.Options(opts...)
+}
+
 // setupKey is a key on the setup screen's tabs.
 func (m *consoleModel) setupKey(k string) tea.Cmd {
 	s := m.settingUp
@@ -384,7 +416,7 @@ func (m *consoleModel) setupKey(k string) tea.Cmd {
 	case "esc":
 		// Where there is nothing else to show, setup is the screen.
 		if len(m.entries) > 0 {
-			m.settingUp = nil
+			m.setupKept, m.settingUp = s, nil
 		}
 	case "left", "h", "shift+tab":
 		s.kind = (s.kind + setupKinds - 1) % setupKinds
@@ -478,7 +510,7 @@ func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 		}
 		s.runtimes = msg.runtimes
 		if s.runtimeSel != nil {
-			s.runtimeSel.Options(m.runtimeOptions(s)...)
+			m.setRuntimeOptions(s)
 			s.fit()
 		}
 	case setupReleaseMsg:
@@ -488,7 +520,7 @@ func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 		s.release = msg.read
 		if s.profiles != nil {
 			s.profiles.Options(m.profileOptions(s)...)
-			s.runtimeSel.Options(m.runtimeOptions(s)...)
+			m.setRuntimeOptions(s)
 			s.fit()
 		}
 	case setupChecksMsg:
@@ -537,7 +569,7 @@ func (m *consoleModel) reopenForm() tea.Cmd {
 // stays.
 func (m *consoleModel) setupMade() tea.Cmd {
 	s := m.settingUp
-	m.settingUp = nil
+	m.settingUp, m.setupKept = nil, nil
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
 	for _, r := range m.allRows(int(viewInstallations)) {

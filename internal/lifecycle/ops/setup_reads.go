@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"path/filepath"
+	"sort"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -71,9 +72,22 @@ func UnsetSecrets(ctx context.Context, d *Deps) ([]string, error) {
 	if err != nil || len(schema.Secrets) == 0 {
 		return nil, err
 	}
-	set, err := d.Secrets.Load(ctx)
+	// Metadata, not Load: names and lengths, and no value reaches the
+	// console's code (decision 3).
+	meta, err := d.Secrets.Metadata(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return schema.Missing(set), nil
+	set := make(map[string]bool, len(meta))
+	for _, m := range meta {
+		set[m.Name] = m.Length > 0
+	}
+	var unset []string
+	for _, s := range schema.Secrets {
+		if s.Required && !set[s.Name] {
+			unset = append(unset, s.Name)
+		}
+	}
+	sort.Strings(unset)
+	return unset, nil
 }

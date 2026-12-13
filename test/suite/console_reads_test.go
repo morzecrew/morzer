@@ -145,6 +145,13 @@ func (r readOnlyBackup) Prune(context.Context, ports.RetentionPolicy) ([]ports.B
 	return nil, r.w.refuse("Backup.Prune")
 }
 
+// valuesWithheld is a secret store that refuses to decrypt the values.
+type valuesWithheld struct{ ports.SecretStore }
+
+func (valuesWithheld) Load(context.Context) (domain.SecretSet, error) {
+	return domain.SecretSet{}, errors.New("Secrets.Load hands the console every value")
+}
+
 type readOnlySecrets struct {
 	w *writes
 	ports.SecretStore
@@ -276,8 +283,11 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 		check(err)
 		_, err = ops.SyncStatus(ctx, d)
 		require.NoError(t, err, product)
-		// Spec 0083 P4: the secrets init left to set, by name.
-		_, err = ops.UnsetSecrets(ctx, d)
+		// Spec 0083 P4: the secrets init left to set, by name, from a
+		// store that will not hand the console a value (decision 3).
+		sealed := *d
+		sealed.Secrets = valuesWithheld{d.Secrets}
+		_, err = ops.UnsetSecrets(ctx, &sealed)
 		require.NoError(t, err, product)
 		report, err := ops.LocalDoctor(ctx, d)
 		require.NoError(t, err, product)

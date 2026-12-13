@@ -13,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
@@ -140,7 +141,7 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	screen = shown(m)
 	assert.Contains(t, screen, "docker (found)")
 	assert.Contains(t, screen, "quadlet (not found: podman is not installed)")
-	send(m, down)
+	assert.NotContains(t, screen, "as the release names it", "a bundle read names its runtimes")
 	send(m, down)
 	send(m, enter)
 	send(m, enter) // no domain
@@ -329,4 +330,44 @@ func TestThePreviewKeepsTheSecretsToSet(t *testing.T) {
 	assert.Contains(t, previewText(m), "ctrl+p copies `secret set` for each")
 	answer(m, panelUnset, []string(nil), nil)
 	assert.NotContains(t, previewText(m), "not set yet")
+}
+
+// Setup reached from a machine that has installations: its answers outlive
+// leaving it, a bundle's runtimes are offered with one found here chosen, and
+// its review says nothing of the selected installation's lock (row 53).
+func TestSetupFromThePaletteKeepsItsAnswersAndNamesARuntime(t *testing.T) {
+	f := &fakeAct{review: ConsoleReview{Passed: true}}
+	s := &fakeSetup{
+		release:  SetupRelease{Runtimes: []string{"quadlet", "docker"}},
+		runtimes: []ops.RuntimeFound{{Name: "quadlet", Problem: "podman is not installed"}, {Name: "docker", Found: true}},
+	}
+	m := setupConsole(t, f, s, nil, "wiki")
+	require.Nil(t, m.settingUp, "a machine with an installation opens on it")
+	answer(m, panelStatus, ops.Status{LockHeldBy: &ports.LockOwner{Type: "update", OperationID: "op_1", PID: 7}}, nil)
+
+	land(m, m.openSetup())
+	send(m, enter)
+	typed(m, "./bundle")
+	send(m, enter)
+	typed(m, "demo")
+	send(m, esc)
+	send(m, esc)
+	require.Nil(t, m.settingUp, "esc leaves setup where there is something else to show")
+	land(m, m.openSetup())
+	send(m, enter)
+	assert.Contains(t, shown(m), "--product=demo", "the answers are kept while the console runs")
+
+	// Release, product, profile, runtime and domains as they are; no
+	// recovery key.
+	for range 5 {
+		send(m, enter)
+	}
+	send(m, down)
+	send(m, enter)
+	require.NotEmpty(t, s.answers)
+	assert.Equal(t, "docker", s.answers[len(s.answers)-1].Init.Runtime, "the runtime found here is chosen, and carried")
+	require.Len(t, f.reviewed, 1)
+	review := shown(m)
+	assert.NotContains(t, review, "the lock is held by", "the selected installation's lock is not the setup's")
+	assert.NotContains(t, review, "the lock is free")
 }

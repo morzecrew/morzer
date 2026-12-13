@@ -107,6 +107,11 @@ func setupAction(a tty.SetupAnswers, scope []string, machine domain.Paths) (tty.
 	default:
 		return tty.ConsoleAction{}, errors.New("not a setup the console offers")
 	}
+	if machine.UserLayout() {
+		// Without --root on Linux the tree follows the user, and the
+		// review names it (decision 12).
+		does += ", in your own tree, " + machine.Root()
+	}
 	action := tty.ConsoleAction{Label: label, Args: args, Line: commandLine(scope, args), Does: does, Setup: true}
 	if setupNeedsSudo(machine.For(to)) {
 		action.Sudo, action.Line = true, "sudo "+action.Line

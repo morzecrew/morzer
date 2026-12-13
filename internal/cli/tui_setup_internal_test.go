@@ -106,7 +106,12 @@ func TestSetupAddsSudoWhereTheNewInstallationNeedsRoot(t *testing.T) {
 
 	writable = func(string) bool { return true }
 	assert.False(t, setupNeedsSudo(system), "a --root the user can write needs none")
-	assert.False(t, setupNeedsSudo(domain.UserPaths(root+"/data", root+"/run", "demo")), "the user's own tree needs none")
+	user := domain.UserPaths(root+"/data", root+"/run", "morzer")
+	assert.False(t, setupNeedsSudo(user.For("demo")), "the user's own tree needs none")
+	own, err := setupAction(tty.SetupAnswers{Kind: tty.SetupNew, Init: ops.InitOptions{Product: "demo", NoRecoveryKey: true}}, nil, user)
+	require.NoError(t, err)
+	assert.False(t, own.Sudo)
+	assert.Contains(t, own.Does, "in your own tree, "+user.Root(), "the review names the user's tree")
 	effectiveUID = func() int { return 0 }
 	writable = func(string) bool { return false }
 	assert.False(t, setupNeedsSudo(system), "root needs none")
