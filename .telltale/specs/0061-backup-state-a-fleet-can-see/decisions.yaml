@@ -1,0 +1,118 @@
+# telltale: the graded decision rows of spec 0061. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 61
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **Build now, or wait?** Recommended: build now. #418 records a machine lost with its keys, and both halves use state morzer already has. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **`pushed` as a boolean (#418) or `pushed_at` as a time?** Recommended `pushed_at`: compared with `last_at` it says the same thing, and it also says since when, which a week of failing pushes needs. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **Where `pushed_at` comes from: a record written when a push reaches every target, a probe of each target at publish, or the journal?** Recommended the record (§5.2): local, cheap, and loud when lost. A probe costs a listing per target on every publish, and the journal cannot tell a failed push from a retried one. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The block raises the fleet schema from 3 to 4, and a schema 3 reader refuses the row (RFC 0026 decision 4), so the authority is upgraded first.
+- id: 5
+  grade: LOCKED
+  text: |-
+    The block carries only counts, times and booleans: never a target's URL, name or listing. A URL can carry credentials, and the row is readable by every machine sharing the bucket. Reversing it leaks a credential to every neighbour, which nothing can take back.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    With `backup.scheduled` off (RFC 0030), the block says `scheduled: false`, so a machine backed up at the storage layer is not read as one whose backups stopped.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A read that fails is `problem` in the block, and a count that could not be taken is never published as zero, for the reason `FleetHealth` gives (`fleet.go:230-249`).
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **The manifest key: `backup.off_machine: expected`, a boolean such as `backup.require_off_machine: true`, or none?** Recommended `off_machine: expected`, with `backup.target-reachable` warning rather than failing when no target is configured. A failure would fire on every first install before its target is added. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Does the row carry the product's expectation as `expected: true`?** Recommended yes: an authority watching several products can flag a machine without reading each manifest, and it is one boolean. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A manifest using `backup.off_machine` declares `compatibility.min_manager_version` of at least the release that reads it, as RFC 0059 did for `ports` (`ports.go:17-21`).
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **`fleet ls` shows the block as one column (§5.4), or only `--json` carries it?** Recommended the column: `fleet ls` is where a human reads a fleet. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Phasing: the row (P1) and the manifest key (P2) as two PRs, or one?** Recommended two: each helps alone (#418), and P1 needs no vendor to release anything. Was `OPEN`; ruled by the author 2026-11-24: as recommended.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    **Refines decision 3.** The push record keeps, for each target, the newest backup it took whole, named by a digest of the target's canonical URL, and `pushed_at` is the oldest entry among the targets configured now. One record for all targets cannot follow a target set that changes between pushes, and a count cannot tell a replaced target from the one it replaced. A configured target with no entry leaves the row without `pushed_at`, as does having no target configured, and an entry for a target no longer configured is ignored. A digest rather than the URL, so the derived file holds no second copy of a URL that can carry credentials.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    A target's entry is set whenever that target takes a whole copy, including in a push that fails at another target, and never moves to a backup taken before the one it names. A retry of an older backup would otherwise move `pushed_at` back, and the row would read as behind.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #424)* **Departs from [RFC 0026](../0026-fleet-as-a-read-model/design.md) decision 8** (`LOCKED`, "No new state"), as RFC 0057's sync block and facts did. The push record (§5.2) is new state, written by every push and read by the row. Ruled by the author 2026-11-24. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (RFC 0026 D-8, attempt 1, halted, and attempt 2, departed).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #424)* **Refines decision 3.** The push record is written best effort: a write that fails is logged as a warning, and the push succeeds. The copies are on the targets whatever the record says, and a record that is not written keeps its earlier entries. The row then shows an older `pushed_at`, which reads as behind, or none where a configured target has no entry: the loud side. Decision 24 is the one write whose failure says more. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 1, 2026-11-24T09:56:02Z, a failed write).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #424)* **Refines decision 7.** A push record that cannot be read is replaced by the next push's entries, which can only leave other targets without one, and so the row without `pushed_at`. A publish reports it as the block's `problem`, with no `pushed_at`. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 1, 2026-11-24T09:56:02Z, an unreadable record).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #424)* **Refines decision 7.** When the secret store cannot be read, `recovery_recipient` is absent and the block's `problem` says why. `false` would say that no recovery key exists when nobody looked. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 1, 2026-11-24T09:56:02Z, the recipients).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan and build of #424)* **Refines decision 11.** The column shows `—` for a row without the block, as a schema 3 manager publishes, and `unknown` when the block has no `pushed_at` and carries `problem`, unless it says `scheduled: false`, which shows `elsewhere` as §5.4 has it. A block whose recipients could not be read, but whose push record could, still shows the age. Each `problem` is printed below the table as `backup: …`, beside `health:` and `drift:`. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 1, 2026-11-24T09:56:02Z, the column, and its correction, attempt 2, 2026-11-24T10:27:51Z).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #424)* **Refines decision 14.** An entry moves only to a backup taken strictly after the one it names, so pushing the same backup again changes nothing. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 1, 2026-11-24T09:56:02Z, the same instant).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the review of #424)* **Refines decision 7.** `fleet publish` and `sync now` attach the backup engine as `status` does, and a row built without one carries `problem` rather than a block that reads as no backup taken. As first built, neither attached one, so every row a machine published carried neither `last_at` nor a `problem`; the log counts it as drift. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (decision 7, attempt 3, 2026-11-24T14:42:13Z).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the review of #424)* **Refines decision 14.** A push that fails at a target removes that target's entry when it names the backup being pushed. The failed push removes what it wrote by backup id, which can be the copy an earlier push of that backup left. Entries naming other backups, and other targets' entries, stay. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 3, 2026-11-24T14:42:13Z, a failed push).
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the review of #424)* `installation import` removes the push record, as it replaces the channel marks, since the record names the replaced installation's backups. The imported row has no `pushed_at` until its first push. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 3, 2026-11-24T14:42:13Z, an import).
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the review of #424)* **Refines decision 16.** The write that drops an entry after a failed push is best effort too. If it fails, the record still names the copy the push removed, and the row reads that target as holding it until the next write succeeds. Rejected: removing the record when that write fails, which helps only where removing a file still works and writing one does not, a full disk. Ruled by the author 2026-11-24. See [.telltale/logs/fleet-backup-block.md](../../logs/fleet-backup-block.md) (unlisted, attempt 3, 2026-11-24T15:12:10Z, the write that drops an entry).
+- id: 25
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #425)* **Refines decision 10.** The floor is 0.20.0, `BackupOffMachineMinManagerVersion`, the release that ships P2, as `PreflightMinManagerVersion` assumed 0.12.0. It moves if that release is numbered otherwise. Ruled by the author 2026-11-24. See [.telltale/logs/backup-off-machine.md](../../logs/backup-off-machine.md) (unlisted, attempt 1, 2026-11-24T16:37:15Z, the floor).
+- id: 26
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #425)* **Refines decision 9.** An installed release that cannot be read leaves `expected` out and names the release in the block's `problem`, so an unread manifest never reads as a product that expects nothing, for decision 7's reason. With no release installed, nothing is expected and nothing is said. Ruled by the author 2026-11-24. See [.telltale/logs/backup-off-machine.md](../../logs/backup-off-machine.md) (unlisted, attempt 1, 2026-11-24T16:37:15Z, the row's `expected`).
+- id: 27
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #425)* **Refines decision 8.** `doctor` reads the key as absent when the installed release cannot be read, so `backup.target-reachable` keeps its OK for no target. The release's own check already fails, and a second finding about the same manifest gives an operator nothing to act on. Ruled by the author 2026-11-24. See [.telltale/logs/backup-off-machine.md](../../logs/backup-off-machine.md) (unlisted, attempt 1, 2026-11-24T16:37:15Z, `doctor` without a release).
+- id: 28
+  grade: ASSUMED
+  text: |-
+    *(2026-11-24, from the plan of #425)* **Refines decision 11.** `fleet ls` does not show `expected`, and `--json` carries it. The case it exists for, a product expecting off-machine backups on a machine with no target, already shows `none left`. Ruled by the author 2026-11-24. See [.telltale/logs/backup-off-machine.md](../../logs/backup-off-machine.md) (unlisted, attempt 1, 2026-11-24T16:37:15Z, the column).

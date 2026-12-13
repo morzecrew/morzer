@@ -8,7 +8,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 )
 
-// The user layout exists on Linux only (logs/quadlet-adapter.md, U5): a Mac
+// The user layout exists on Linux only (.telltale/logs/quadlet-adapter.md, U5): a Mac
 // runs the manager as root (RFC 0055 decision 13) and sets no $XDG_RUNTIME_DIR.
 // layout_darwin.go says so for the Mac.
 
@@ -95,7 +95,7 @@ func userUnitDir() string {
 
 // userPaths is product's layout in this user's tree. Refused while
 // $XDG_RUNTIME_DIR is unset: the render directory holds decrypted secrets, and
-// that is the user's one tmpfs (logs/quadlet-adapter.md, U1).
+// that is the user's one tmpfs (.telltale/logs/quadlet-adapter.md, U1).
 func userPaths(product string) (domain.Paths, error) {
 	run := os.Getenv("XDG_RUNTIME_DIR")
 	if !filepath.IsAbs(run) {

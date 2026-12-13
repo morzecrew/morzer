@@ -1,0 +1,171 @@
+# telltale: the graded decision rows of spec 0062. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 62
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **The layout.** New backups go under `backups/<product>/<installation-id>/<backup-id>/` beneath the target's root, the shape `state/` and `fleet/` have. Backup ids keep their format: the prefix removes collisions between installations, and the local `-N` suffix handles those within one. Locked because the backups written under it are stored data that every later manager reads, and a second change would be a third layout to read forever. Ruled by the author 2026-11-28.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **Backups older managers left at the root: read them, migrate them, or drop them?** Recommended: read them, and never move them. Readers list the installation's prefix and the root, keep from the root only the manifests naming this installation's id and product, and retention counts both together, so with any keep count the old backups age out. A migration needs delete rights at the root, and a failure part way strands a backup. Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **A credential limited to the prefix cannot list the root. Is that (a) an error, so scoped credentials stay impossible; (b) a warning on every read, with retention skipping the root; or (c) a target setting by which the root is never read?** Recommended (c), `backup target add --prefix-only`. On a target without it, a refused root listing is an error whose hint names the flag. It is explicit and quiet, and hides nothing by accident: (b) is a warning every read prints, over a short list that cannot be told from a whole one (`blob.go:160-174`). Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **What a machine with an installation reads.** Recommended: only that installation's backups, in both layouts, for every reader: `backup list --remote`, `backup fetch`, `backup verify --remote`, `backup target list`, `doctor`'s target checks and retention. No flag to see the others. Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **What `installation import --from-backup` and `backup fetch` take on a machine with no installation.** Recommended: the only installation, when the target holds one. With several, refuse, list them, and take `--installation <id>`. Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **Older managers do not see the new layout.** Recommended: say so in the changelog and the recovery guide, and have the hint `installation import` gives when it finds no backups name both places it looked. Nothing this release does reaches an older binary. Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 7
+  grade: OPEN
+  text: |-
+    **Whether a root listing reads one level only.** `Store.Keys` is recursive, so a root read walks every object on the target. Whether each adapter lists one level, with a delimiter on S3 and a directory read on `file://` and `ssh://`, is decided by the build, measured against a populated target. Ruled by the author 2026-11-28: left to the build.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **Where the design lives.** Recommended: this RFC, with a pointer amendment in RFC 0009's §12 when P1 ships. Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **#437's docs.** Recommended: one docs PR straight after the build (P3), closing #437. It covers each kind of object on a target, which role reads, writes and deletes it, which prefix each command lists, and an example policy per role. Was `OPEN`; ruled by the author 2026-11-28: as recommended.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The prefix is applied above the port, by appending it to the path of the target handed to the adapter. `BackupTarget`, the three adapters and their stores are unchanged, and a listing of the prefix asks the store for nothing above it. The configured URL stays the target's identity: in messages, in RFC 0061's push record and in `backup.target-freshness`. A prefix that does not exist yet lists as empty, as a root that does not exist lists today on `file://` and `ssh://`.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    A backup in both layouts counts once. Readers take the copy under the prefix, `installation import` keeps both as replicas (`recovery_backup.go:424-431`), and retention removes both.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Refines decision 5.** On a machine with no installation, `backup list --remote` and `backup verify --remote` cover every installation on the target, and name each backup's installation. They choose no backup, so there is nothing to refuse.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    **Refines decision 5.** With no installation, the reader lists `backups/`, or `backups/<product>/` with `--product`, to find the installations a target holds. `--installation <id>` with `--product <name>` names the prefix outright, so `backups/` is not listed. The root is still read unless `--prefix-only` is given too, and with both a credential limited to the prefix works. `--installation` also selects among root-layout manifests, since each names its installation.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    **Refines decision 3.** `--prefix-only` is a field of the target's configuration, `prefix_only`, so `InstallationSchemaVersion` moves to 24 for the write path, as it has for every field added to the state. The export carries it. No command changes it on an existing target: `backup target remove` deletes nothing on the target, and adding it again with the flag records it.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    **Refines decision 3.** A command reading a target named with `--target` takes the setting of the configured target it matches, as it takes its credentials (`targets.go:505-509`). For a target no installation records, the command takes `--prefix-only` itself.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **Phasing.** P1, the layout and every reader; P2, `--prefix-only`; P3, #437's docs (§12). P1 alone removes the collisions and the reads across installations, and P2 alone is what scoped credentials need.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    **Refines decisions 4 and 5.** `installation import --from-backup` always reads as on a machine with no installation (§5.4), including with `--force` on a machine that has one. It replaces that installation, so the installation being replaced does not decide which backups it reads. It is the one command on such a machine that reads another installation's backups, and the route §9 gives back to a predecessor's.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #453)* **Refines decision 4.** On a machine with an installation, `--installation` may only name that installation. Naming another is refused, with a hint naming `installation import --from-backup`, the one command that reads another installation's backups (decision 17). See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 1, 2026-11-28T21:44:50Z, `--installation` on a machine with one).
+  from: p1#2
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #453)* **Refines decision 13.** The CLI passes the product to a target reader only when `--product` or `MORZER_PRODUCT` chose it. With neither, the paths fall back to a placeholder, which names no installation's backups. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 1, 2026-11-28T21:44:50Z, the product).
+  from: p1#3
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #453)* **Refines decision 1.** An installation id or product that is not one path segment, being empty, `.` or `..`, or holding a slash or a backslash, is refused before a prefix is built from it. Ids are ULIDs, but an imported installation keeps the id its export carried. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 1, 2026-11-28T21:44:50Z, one path segment).
+  from: p1#4
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #453)* **Departs from decision 5.** With no installation, `backup fetch <id>` and `installation import --from-backup <id>` take the installation that holds that id when exactly one does. They refuse with no id, or with an id several installations hold. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (decision 5, attempt 1, 2026-11-28T21:44:50Z, departed).
+  from: p1#5
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the build of #453)* **Settles decision 7.** A root listing stays recursive. On a `file://` target of 12,000 objects it cost about 26 ms, against under a millisecond for one installation's prefix. S3 was not measured. A target marked prefix-only (P2) is never listed at the root. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (decision 7, attempt 1, 2026-11-28T22:04:13Z).
+  from: p1#7
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the review of #453)* **Refines decisions 4 and 13.** Only an installation that is not there reads as none. One that is there and cannot be read refuses, unless `--installation` names whose backups to read: read as none, a fetch took a neighbour's backup when it was the only installation on the target. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 2, 2026-11-28T22:45:27Z, an installation that cannot be read).
+  from: p1#9
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the review of #453)* **Refines decision 1.** Every push refuses a backup whose manifest names another installation, before anything is written. One taken before an import replaced the installation is still on the machine, and under this installation's prefix it would be a copy no reader offers. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml](phases/p1.yaml) (unlisted, attempt 2, 2026-11-28T22:45:27Z, a backup of another installation).
+  from: p1#10
+- id: 25
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #455)* **Refines decision 15.** A reader looks a target's setting up by its canonical URL in the installation's targets, and takes `--prefix-only` for a target none records. `ports.TargetRef` and the adapters are unchanged: no adapter reads the setting. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 1, 2026-11-28T23:29:04Z, how a reader knows).
+  from: p2#2
+- id: 26
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #455)* **Refines decision 3.** The adapters report a refusal and an unreachable store alike, so a root listing that fails right after the installation's prefix listed is the error whose hint names `--prefix-only`. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 1, 2026-11-28T23:29:04Z, what counts as refused).
+  from: p2#3
+- id: 27
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #455)* **Refines decision 15.** `--prefix-only` on a reader without `--target` is refused, as `--credentials-file` is: every configured target carries its own setting. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 1, 2026-11-28T23:29:04Z, the flag without `--target`).
+  from: p2#4
+- id: 28
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #455)* **Refines §5.3.** `backup target add` probes inside the lock, against the installation the target is added to. A dry run probes outside it. The review of #453 found the probe read the installation as loaded before the lock. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 1, 2026-11-28T23:29:04Z, the probe).
+  from: p2#5
+- id: 29
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the plan of #455)* `prefix_only` is in the JSON of `backup target list`, and the plain table and `doctor`'s target check mark a prefix-only target `(prefix only)`. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 1, 2026-11-28T23:29:04Z, showing the setting).
+  from: p2#6
+- id: 30
+  grade: ASSUMED
+  text: |-
+    *(2026-11-28, from the build of #455)* **Refines decision 13.** With no installation, a `backups/` listing that fails is an error whose hint names `--installation` and `--product`, which read the prefix outright. Nothing refuses up front: a credential that can list `backups/` reads it as before. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 1, 2026-11-28T23:38:01Z).
+  from: p2#7
+- id: 31
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the review of #455)* **Refines decision 28.** The probe in `backup target add` is bounded by `--timeout`, or 30 seconds without one, as `doctor` bounds its own per target. It holds the deployment lock, so a silent target would otherwise block every backup. An ssh listing tears its connection down when the bound ends, as a push already did. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 2, 2026-11-29T00:21:45Z, the probe's bound).
+  from: p2#9
+- id: 32
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the review of #455)* `--credentials-file` needs `--target` on every command that reads a target. Without one, each configured target is read with its own stored credentials, and a file given was never used. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p2.yaml](phases/p2.yaml) (unlisted, attempt 2, 2026-11-29T00:21:45Z, a credentials file with no target).
+  from: p2#10
+- id: 33
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, found writing P3)* **Refines decision 10.** The `s3://` adapter checks the bucket by listing one key under the target's own prefix rather than with a HeadBucket, which S3 authorises by `s3:ListBucket` with no prefix and so refused decision 3's credential limited to the prefix. A missing bucket keeps its refusal; nothing else in the adapters changes. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/logs/rfc-0062-s3-probe.md](logs/rfc-0062-s3-probe.md) (decision 10, attempt 1, 2026-11-29T15:55:48Z).
+- id: 34
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the plan of P3)* **Refines decision 9.** #437's docs are a reference page of their own, [`objects-on-a-target.md`](../../../pages/docs/reference/objects-on-a-target.md), linked from the backup targets, fleet, desired state and attestations references. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p3.yaml](phases/p3.yaml) (decision 9, attempt 1, 2026-11-29T15:58:15Z).
+  from: p3#2
+- id: 35
+  grade: ASSUMED
+  text: |-
+    *(2026-11-29, from the build of P3)* **Refines decision 3.** A credential limited to the installation's prefix covers its backups. The machine's credential also needs its `fleet/<product>/<id>/` prefix, and `PutObject` on `attestations/`, which every installation shares and which cannot be narrowed to one. See [.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p3.yaml](phases/p3.yaml) (decision 3, attempt 1, 2026-11-29T15:58:15Z). *(Its attestations clause is refined by decision 36.)*
+  from: p3#3
+- id: 36
+  grade: ASSUMED
+  text: |-
+    **Refines decisions 3 and 35.** From [RFC 0082](../0082-pruning-the-attestations-a-machine-pushes-to-its-backup-targets/design.md)'s P1, a machine's statements go under `attestations/<product>/<installation-id>/`, so its credential needs `List` and `PutObject` on that prefix alone, and `DeleteObject` there once `retention.attestations_remote` is set (RFC 0082 decisions 1 and 19). A prefix-only target is read only under the installation's prefixes, for attestations as for backups, and the shared `attestations/` is not listed there (RFC 0082 decision 4). Added 2026-12-05.
+- id: 37
+  grade: ASSUMED
+  text: |-
+    *(2026-12-12, from #738, for #721; accepted 2026-12-12)* **Refines decision 2.** On a machine with an installation, a read skips the target's root for seven days after a listing of it found none of the installation's backups there, recorded in a derived `manager/backup-roots.json` under the installation whose listing found it clean, and lists it again after them. Only that installation's reads skip it, and `doctor`'s daily target check is the weekly re-check. A root that holds one of its backups is listed by every read. The root listing is recursive (decision 22), so on a target not marked prefix-only it walked every object every installation wrote, attestations included, at each backup's retention, `backup list --remote` and `doctor`'s daily check, for backups only managers before 0.20.0 wrote there (#721). A record that cannot be read or written leaves the root listed, and a read that finds the installations a target holds lists it as before. The record was first kept per target alone, which skipped a root found clean of one installation's backups for another's: an import's, or the one `--installation` names (`internal/lifecycle/ops/target_layout.go:97`, `:153-166`). See [.telltale/logs/issue-721.md](../../logs/issue-721.md) (decision 2, attempt 1, 2026-12-12T03:05:00Z, and the unlisted entry, attempt 2, 2026-12-12T04:40:00Z, which refines its proposal).

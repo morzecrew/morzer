@@ -11,7 +11,7 @@ import (
 
 // A directory a write makes on the way to its file is 0755 whatever the
 // process's umask: a secret declared as `file: sub/x` is read by a service
-// whose user passes through `sub` to reach it (logs/rfc-0074.md, decision 15).
+// whose user passes through `sub` to reach it (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15).
 func TestAWriteMakesItsDirectoriesAt0755UnderAnyUmask(t *testing.T) {
 	old := syscall.Umask(0o077)
 	defer syscall.Umask(old)

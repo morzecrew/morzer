@@ -27,7 +27,7 @@ kernel-modules
 `
 
 // doctor's sign that the initrd brings up the network (decision 9, as
-// logs/rfc-0075.md resolves it): a network module in `lsinitrd -m`, or
+// .telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md resolves it): a network module in `lsinitrd -m`, or
 // rd.neednet or an ip= other than off or none on the kernel command line.
 // Neither, or nothing readable, is no warning.
 func TestInitrdNetworkReadsTheModulesAndTheCommandLine(t *testing.T) {

@@ -1,0 +1,98 @@
+# telltale: the graded decision rows of spec 0051. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 51
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **Whether a resume runs the release's restore hook again.** Recommended: only when the release declares `restartable: true` on `operations.restore`; otherwise a resume interrupted inside the hook is refused, as today. Alternative A: never; a resume only continues around the hook, and P2 does not exist. Alternative B: always; a restore hook replaces a database by nature, so running it again over a half restore is within its job. Was `OPEN`; ruled by the author 2026-11-06: as recommended.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    **Whether a resume is confirmed again.** Recommended: yes; `--resume` takes `--force` and `--confirm <installation-id>`, as a fresh restore does, since it may run a destructive step again. Alternative: the restore's own confirmation stands, journalled as `force: true`, and `--resume` alone continues it. Was `OPEN`; ruled by the author 2026-11-06: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **Whether retention keeps the backup an unfinished restore names.** Recommended: yes; `Prune` skips the backup named by the restore record `--resume` would continue (the most recent restore, when it is `running`, `interrupted` or `failed`), so at most one backup outlives the policy, until a later restore finishes. Alternative: no; a resume whose backup was pruned is refused at the step that reads it, and the operator restores afresh. Was `OPEN`; ruled by the author 2026-11-06: as recommended. *(2026-11-06, from the review: a restore waiting on intervention is kept too, since clearing it makes it resumable.)*
+- id: 4
+  grade: ASSUMED
+  text: |-
+    `morzer restore --resume` continues the most recent restore record that is `running`, `interrupted` or `failed`, under the deployment lock and through the engine's resume, as `stop --resume` does.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    `engine.Step` and `domain.StepRecord` gain `Restartable`: a step that did not finish may be run again from its start, and one that finished keeps its credit. `resumePoint` accepts a started step when it is idempotent or restartable in both the code and the journalled record.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The restore's steps as §5.3: `verify-backup` and `check-compatibility` restartable; `stop-services` idempotent and run on every resume; `restore-data` split into `restore-volumes` (restartable) then `restore-data` (the hook; decision 1); both need intervention on failure.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    `ports.RestoreOptions` gains the part a call restores, volumes or the rest. Each call verifies and stages only what it restores, and both check the backup's installation.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The record carries what a resume reuses: `backup_id` as today, plus `components` and `allow_cross_installation`. `--backup`, `--component` and `--allow-cross-installation` beside `--resume` are refused. `--identity` is accepted and never journalled.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    A resume is refused, naming a fresh restore, when any operation but a `backup` has been journalled since the restore began, or when the installed release is not the one its record names, checked under the lock. `morzer apply` therefore abandons the restore.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The gate's remedy for a restore names `morzer restore --resume --force --confirm <installation-id>`. `restoreLeftBehind`'s hint names it too, and keeps `morzer apply` as the road that abandons the restore (decision 9).
+- id: 11
+  grade: ASSUMED
+  text: |-
+    A restore that needed intervention resumes once cleared, since `--clear-intervention` journals it `failed`, and only from a step that may be started again.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    `restartable` is a field of `operations.restore` alone; `release verify` refuses it elsewhere; a release declaring it needs `min_manager_version` 0.13.0 (`RestartableRestoreMinManagerVersion`), on the assumption that 0.13.0 is the next release.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    A resumed restore attests as a resumed `apply` does, under the interrupted run's id, so its statement replaces the interrupted run's. It notifies as a resumed `apply` does too, under the id of the invocation (`ops.go:534`), which is not the journal's.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    A fresh `restore` still runs over an unfinished one, as today; it starts a new record, and the old one is left for `--clear-intervention`.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the review)* A resume keeps the credit of every completed step: `resumePoint` carries forward every completed step's record, not only those before the resume point, and the run skips a completed step that is not idempotent wherever it sits. A fix to every resumable operation, landed before P1.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the build; accepted 2026-11-07)* **Refines decision 15.** A resume skips a completed step unless it is idempotent both in the code and in the journalled record, as `resumePoint` already asks of the step it resumes. A step the manager that started the operation recorded as unsafe to repeat is kept as done, whatever a newer manager says of it. See [.telltale/logs/resume-keeps-credit.md](../../logs/resume-keeps-credit.md) (decision 15, attempt 2, 07:58).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the build; accepted 2026-11-07)* **Refines decision 10.** The gate names `morzer restore --resume --force --confirm <installation-id>` only when the journal calls the step the restore stopped at safe to start again, or that step never started. Otherwise it keeps the remedy it gave before. See [.telltale/logs/restore-resume.md](../../logs/restore-resume.md) (decision 10, attempt 1, 09:26).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the build; accepted 2026-11-07)* `ports.RetentionPolicy` gains `KeepID`, a backup the local engine never prunes, so retention keeps the backup an unfinished restore reads. The ops layer sets it from the unfinished restore; a target's pruning leaves it unset, since a restore reads only this machine's backups. See [.telltale/logs/restore-resume.md](../../logs/restore-resume.md) (unlisted, attempt 1, 09:27, `KeepID`).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the build; accepted 2026-11-07)* A restore that a ctrl-C stops between the volumes and the hook is journalled as interrupted at the hook, as the engine journals any operation stopped between steps, and, unless the release declares its hook restartable (decision 22), its resume is refused: refusing is the safe side. The hint says the restore stopped at the hook rather than inside it. Telling the two apart belongs to the engine, for every operation, and not to this RFC. See [.telltale/logs/restore-resume.md](../../logs/restore-resume.md) (unlisted, attempt 1, 09:28, ctrl-C between steps).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the build; ruled by the author 2026-11-07 as recommended)* **Refines decision 11.** A restore that crashed resumes once cleared, and so does one that failed. From the first step that writes the data on (the volumes, the hook, the re-apply and the smoke test), each step passes the point of no return as it begins. A failure there leaves `stop-services` as it was rather than starting the product over a half-restored installation, ends needing a person, and once cleared resumes from the failed step; at a restore hook not declared restartable the resume is refused, and the hint names a fresh restore. A step that passes the point and then fails counts as the point in the engine. The build's first reading, under which the engine undid `stop-services` and a failed restore was restored again from the start, was the question the author resolved. See [.telltale/logs/restore-resume.md](../../logs/restore-resume.md) (decision 11, attempt 1, 10:45; attempt 2, 20:16).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-06, from the review; accepted 2026-11-07)* The Compose runtime names the container that writes a volume after that volume, `morzer-restore-<volume>`, and removes one an earlier run left behind before writing. A removal that fails leaves the name taken, so the restore is refused rather than written beside a writer a killed manager left running. See [.telltale/logs/restore-resume.md](../../logs/restore-resume.md) (unlisted, attempt 2, 12:35, the helper's name).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the build and the review; accepted 2026-11-07)* **Refines decision 12.** The floor is 0.14.0, the next release, since 0.13.0 shipped first. The field is told from its absence: it is refused on any operation but `restore` whatever it holds, and declared on `restore`, `false` included, it needs the floor, because an older manager's strict decoder refuses the key. The build's first reading, refusing only `true`, was withdrawn in review. See [.telltale/logs/restore-restartable.md](../../logs/restore-restartable.md) (decision 12, attempt 1, 19:02; attempt 2, 19:30).
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-12-10, from the fix for #671 in #677; ruled by the author 2026-12-10 as leaned)* **A resume of a record whose steps all finished closes it as succeeded.** An operation stopped after its last step was journaled, and before the operation was, stays running with every step finished. `resumePoint` read that as a journal it could not trust and refused, and the gate on unfinished operations refused a fresh run, so only `status --clear-intervention` closed it. Now the step list is checked against the journal as for any resume, and the run treats the completed steps as decision 15 does: no step that is not idempotent on both sides runs again, and an idempotent one does, which is how a resuming process rebuilds the state its command reads afterwards (`internal/lifecycle/engine/engine.go:613`, `:657`). The gate's remedy for a restore stopped this way names `morzer restore --resume` (`internal/lifecycle/preflight/preflight.go:704`). See [.telltale/logs/issue-671.md](../../logs/issue-671.md) (unlisted, attempt 1, 2026-12-10T12:43:00Z).

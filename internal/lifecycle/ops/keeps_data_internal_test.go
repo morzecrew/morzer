@@ -13,7 +13,7 @@ import (
 
 // A runtime that can neither inspect nor capture a volume, as launchd, runs
 // only a release that keeps no data: the capability decides, as at verify
-// (RFC 0074 row 5; logs/rfc-0074.md, U6).
+// (RFC 0074 row 5; .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, U6).
 func TestDataIsRefusedToARuntimeThatCannotKeepIt(t *testing.T) {
 	rel := domain.Release{Manifest: domain.Manifest{Metadata: domain.Metadata{
 		Name: "demo", Version: domain.MustParseVersion("1.2.0"),

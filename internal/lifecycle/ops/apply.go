@@ -915,7 +915,7 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 
 // refuseDataItCannotKeep refuses a release that keeps data to a runtime that
 // can neither inspect nor capture a volume, as `release verify` refuses it:
-// the capability decides, naming no runtime (RFC 0074 row 5; logs/rfc-0074.md,
+// the capability decides, naming no runtime (RFC 0074 row 5; .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md,
 // U6). Compose and Quadlet have both.
 func refuseDataItCannotKeep(rt ports.Runtime, rel domain.Release) error {
 	_, inspects := rt.(ports.VolumeInspector)
@@ -1013,7 +1013,7 @@ func (d *Deps) pullVolumeHelper(ctx context.Context, st *engine.State, cfg ports
 	}
 	// One local by its ID alone, loaded from an archive, is what a capture
 	// runs, and an offline machine would be warned of it on every apply
-	// (logs/mac-bundle-relay.md).
+	// (.telltale/logs/mac-bundle-relay.md).
 	if resolver, ok := d.Runtime.(helperResolver); ok {
 		if _, local, err := resolver.LocalHelperImage(ctx); err == nil && local {
 			return

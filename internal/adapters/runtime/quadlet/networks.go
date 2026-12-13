@@ -53,7 +53,7 @@ type changedNetwork struct {
 // changedNetworks are the bundle's networks that exist with a definition
 // other than the one their files and values now give. A network unit runs
 // `podman network create --ignore`, which keeps an existing network as it is,
-// so Up removes these and creates them again (logs/quadlet-network.md, step
+// so Up removes these and creates them again (.telltale/logs/quadlet-network.md, step
 // 0). One created without the definition label counts as changed, and so does
 // one created from a declared file under a name the file no longer gives: its
 // unit would never create the new one. That one is found by the file it was
@@ -121,7 +121,7 @@ func (r *Runtime) changedNetworks(ctx context.Context, b, before bundle, env map
 
 // onNetwork lists the containers on a network, running or not: `podman
 // network inspect` names only running ones, and a stopped one blocks a
-// removal as much (logs/quadlet-network.md, step 0).
+// removal as much (.telltale/logs/quadlet-network.md, step 0).
 func (r *Runtime) onNetwork(ctx context.Context, network string) ([]string, error) {
 	res, err := r.podmanRun(ctx, time.Minute, "ps", "--all", "--filter", "network="+network, "--format", "{{.Names}}")
 	if err != nil {

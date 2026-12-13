@@ -626,7 +626,7 @@ type Supervisor struct {
 
 	// UndoFails names the step units whose undo fails when they stop, which
 	// leaves an active unit failed, as systemd does; a unit already failed
-	// stays failed, its undo having run at the failure (logs/rfc-0075.md).
+	// stays failed, its undo having run at the failure (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md).
 	UndoFails map[string]bool
 
 	Fail map[string]error

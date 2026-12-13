@@ -210,7 +210,7 @@ func (candidateWriteFails) SetUpdateCandidate(context.Context, domain.UpdateCand
 
 // Going back on purpose, by `rollback` or `update --allow-older`, lowers the
 // followed channel's mark to where it went, so the follower takes the
-// vendor's next patch instead of refusing it. See logs/version-floor.md.
+// vendor's next patch instead of refusing it. See .telltale/logs/version-floor.md.
 func TestGoingBackOnPurposeLowersTheFollowedMark(t *testing.T) {
 	for name, goBack := range map[string]func(ctx context.Context, d *ops.Deps) error{
 		"rollback": func(ctx context.Context, d *ops.Deps) error {

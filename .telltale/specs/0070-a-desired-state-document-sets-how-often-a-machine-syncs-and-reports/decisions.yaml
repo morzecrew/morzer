@@ -1,0 +1,133 @@
+# telltale: the graded decision rows of spec 0070. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 70
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **Amends RFC 0057 decision 5 (`LOCKED`) and §5.6**, as RFC 0068 decision 1 did for `release`. A document gains `sync` (`interval`, `hint_interval`) and `fleet` (`interval`) sections, governed by the machine's local `sync.allow_intervals` rather than a release's `managed` list. Every `sync.*` and `fleet.*` setting stays forbidden in `settings`; desired-state.md's "What a document can never change" is restated to match. Reversing this withdraws document-set cadence from every machine relying on it.
+- id: 2
+  grade: LOCKED
+  text: |-
+    **Held within the machine's bounds and floors.** A document's value is held between the operator's `_min` and `_max` for that field, and never below morzer's floor. A document can't make the period of a fetch longer than `sync.interval_max` or of a publish longer than `fleet.interval_max`, nor shorter than its `_min`; the bounds are on the period, and the timer's random delay of up to a third of it comes on top. Where a hint is set, the listings a changed hint triggers come at the timer's period, the shorter of the two sync intervals in force: a document's values for them are held to their `_min`s, and an operator's own faster setting keeps the timer at its pace (decision 24). The security argument (§5.8) rests on this.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **Durations only.** A document never carries `fleet.schedule` or any calendar.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **`fleet.interval` is a local setting, at least 1m.** With it set, the fleet timer is monotonic: `OnBootSec=2min`, `OnUnitActiveSec` at the interval, a random delay of a third of it; `StartInterval` on launchd.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **Off by default, local, two values.** `sync.allow_intervals` is `off` or `bounded`, a machine setting no document changes; no `unbounded`.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **One pair of bounds per field, local**, defaults 1m–1h for `sync.interval`, 10s–10m for `sync.hint_interval`, 1m–1h for `fleet.interval`. `config set` refuses a `_min` above its `_max` or below its floor for the target kind, and a target change that would leave one below it. Bounds constrain a document's values, never the operator's own settings.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **Absent means local.** A document without `sync` or `fleet`, or a section without a key, leaves that interval to the machine's own setting; an empty section is invalid.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **Inert where its timer doesn't read it.** `hint_interval` without `sync.hint`, so always with a git target, and `fleet.interval` without a fleet timer, are recorded and reported, not refused.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Applied as part of the cycle.** The verdict commits with the serial in `config apply`'s record step; the units are rewritten after the state when an interval in force changed. A failed rewrite warns, the next tick retries, and `doctor`'s unit check reports the difference.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    **One interval in force, read everywhere.** The units, `doctor`'s `sync.authority` silence window and `network.sync_repository` row age, `status` and the row read it; `config get` reads the local setting, and `status` names the source.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **The journal and the attestation.** The cycle's `config apply` operation records the intervals it put in force and those it clamped, by name, and its attestation names the document as today.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Dropped with the authority.** Turning `sync.allow_intervals` off, changing `sync.authority` or `sync.target`, or turning sync off drops the document's intervals in the same journalled change, and the units are rewritten.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    **An older manager** refuses a document carrying either section whole, as `invalid`, by its strict parser; no negotiation. The authority sends them only to machines whose row shows a manager that reads them.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    **`sync now --dry-run`** reports the intervals it would put in force and what it would clamp, and changes nothing.
+- id: 15
+  grade: ASSUMED
+  text: "**Phasing.** One PR after the rulings, with docs and changelog."
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **A document carrying `sync` or `fleet` on a machine with `sync.allow_intervals=off`.** #508 says it is refused whole "as `release` is", but `release` is refused as a section, `not-allowed`, with the rest applied (RFC 0068 §5.2, decision 14). (a) Refuse the whole document. (b) Refuse the sections as `not-allowed` and apply the rest. Recommended: (b). dotdash sends one shape per kind, and under (a) a machine whose operator didn't opt in would refuse every document, parameters and secrets included, losing its authority altogether. Was `OPEN`; ruled by the author 2026-12-03: (b), as recommended.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    **One switch for both timers, or a `fleet.allow_intervals` apart?** Recommended: one, `sync.allow_intervals`: it says what a synced document may set, as `sync.allow_release` does, and the bounds already separate the timers. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    **A value outside its bounds: clamp or refuse?** Recommended: clamp to the nearer bound, and name it and the bound in the row. An authority sends one value per kind; refusing would fail every machine whose operator chose a narrower range, and the bounds, not the refusal, are what protect the machine. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    **At the document's expiry.** (a) The intervals lapse to the local settings at the first tick past it, as a named release does (RFC 0068 decision 28). (b) They hold until a newer document or a local change. Recommended: (a). An authority gone quiet hands the machine back whole, and a speed-up set for an incident can't outlive the document that carried it. Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 20
+  grade: ASSUMED
+  text: |-
+    **`fleet.interval` beside `fleet.schedule`, locally.** Recommended: one at a time; setting either while the other is set is refused, unless the same command unsets the other, so a calendar is never dropped silently. A document's `fleet.interval` stands in for whichever is set. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 21
+  grade: ASSUMED
+  text: |-
+    **The row's fields and the schemas.** Recommended: `fleet_interval` or `fleet_schedule`, whichever the timer runs on; `sync.hint_interval` in force while a hint is set; `sync.intervals` with `state`, `class` (refused), `names`, `clamped` (`name`, `bound`) and `at`; never a value the authority sent. Fleet row schema 7; installation schema 27, shared with RFC 0069. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 22
+  grade: ASSUMED
+  text: |-
+    **Never the hint itself.** `sync.hint`, `sync.hint_resolver` and `sync.hint_spread` stay local: the name decides what a machine listens to, the resolver where it asks. #508 asked; this answers it no.
+- id: 23
+  grade: ASSUMED
+  text: |-
+    **Bounds re-clamp at once.** State keeps what the applied document asked for; the interval in force and `clamped` are computed from it and the current bounds and floors wherever they are read. A bound changed with `config set`, or a target change that moves a floor, re-clamps in that change and rewrites the units, as a timer setting does.
+- id: 24
+  grade: ASSUMED
+  text: |-
+    **Listings a hint triggers come at the timer's period.** A tick that finds the hint changed lists the target, as today (#482), and the hint is read at every tick, at the shorter of `sync.interval` and `sync.hint_interval` in force. So with a hint set, listings can come every tick, plus the random delay, for as long as the hint keeps changing, and a document can't make that period shorter than the smaller of `sync.interval_min` and `sync.hint_interval_min`. Changing the hint takes its DNS name, which no document reaches. Not gated on `sync.interval_min`: that would hold every hint change back by up to the interval, which is what a hint exists to avoid. An operator who wants those listings slower raises both minimums and sets neither interval below them locally: a field no document sets runs at the operator's own setting, which the bounds never constrain, so a local `sync.interval=1m` holds the timer, its hint reads and those listings to a minute at most, since the shorter interval in force sets the period, and a document's `sync.hint_interval` can shorten it only down to `sync.hint_interval_min`. Confirmed by the author 2026-12-03.
+- id: 25
+  grade: ASSUMED
+  text: |-
+    **A document that changes an interval runs an operation.** A document that changes an interval in force runs as a `config` operation, with the record step alone when nothing else changes. Its description names each interval and its source, its flags carry `intervals` and `clamped`, and its statement names the document. Added by execution and ruled by the author 2026-12-03, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:21:09Z, U1); accepted by the author 2026-12-03.
+- id: 26
+  grade: ASSUMED
+  text: |-
+    **A document's timer change is retried until written.** It marks the units pending in state. Every non-dry-run cycle rewrites them while they are marked, and the mark clears only after a rewrite that reached the supervisor, so on a Mac a command run without root leaves it set. `doctor`'s `system.units` warns while it is set. Added by execution and ruled by the author 2026-12-03, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:21:09Z, U2; unlisted, 2026-12-03T17:02:15Z, the mark after a rewrite); accepted by the author 2026-12-03.
+- id: 27
+  grade: ASSUMED
+  text: |-
+    **What `doctor` compares.** `system.units` reports the units marked pending after a document's timer change, not a difference in their contents, since no check reads unit contents back. Supersedes decision 9's `doctor` clause. Departed from decision 9 in execution, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (decision 9, 2026-12-03T14:21:09Z); accepted by the author 2026-12-03.
+- id: 28
+  grade: ASSUMED
+  text: |-
+    **A fleet timer switched between a calendar and an interval** is re-armed by the `daemon-reload` that installs it, as every rewritten timer is, and on the switch it fires once at once. Measured on systemd 261's user manager; no `try-restart`. Added by execution and ruled by the author 2026-12-03, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:21:09Z, U3); accepted by the author 2026-12-03.
+- id: 29
+  grade: ASSUMED
+  text: |-
+    **A Mac's sync tick and its own job.** On launchd a sync tick rewrites no unit while a document's timer change waits to be written. Those wait, marked, for a command run outside the job (an operator's `sync now`, `config set`, an apply or an update), which finds each changed plist and reloads it, and `doctor` warns meanwhile. A tick with no such change waiting writes the units as it always has. Added by execution and ruled by the author 2026-12-03, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:21:09Z, U4; unlisted, 2026-12-03T14:21:09Z, no plist from a tick; unlisted, 2026-12-03T15:38:11Z, which supersedes both); accepted by the author 2026-12-03.
+- id: 30
+  grade: ASSUMED
+  text: |-
+    **At the document's expiry.** At the first non-dry-run cycle past the applied document's expiry, its intervals are cleared from state with a warning line and no operation, and the units are rewritten. Builds decision 19 (a). Added by execution and ruled by the author 2026-12-03, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:21:09Z, U5); accepted by the author 2026-12-03.
+- id: 31
+  grade: ASSUMED
+  text: |-
+    **Where the intervals in force are shown.** Decision 10's `status` is `sync status`. It prints an interval's source once `sync.allow_intervals` is `bounded` or a document's value is in force, and its line exactly as before otherwise, since scripts read it; its JSON carries the intervals block with every source. Added by execution and ruled by the author 2026-12-03, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:21:09Z, U6; unlisted, 2026-12-03T14:41:19Z, the source's line); accepted by the author 2026-12-03.
+- id: 32
+  grade: ASSUMED
+  text: |-
+    **A Mac catches up a fleet job at boot.** On launchd, the start at boot catches up a fleet job on an interval whose last run is at least an interval ago, as systemd's `OnBootSec` publishes after a boot. Added by execution, see .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md (unlisted, 2026-12-03T14:52:00Z, the catch-up at boot); accepted by the author 2026-12-03.

@@ -34,7 +34,7 @@ func madeForBothWithLinuxFile(t *testing.T) *clitest.Runner {
 
 // Each platform's files are judged apart, a problem names the platforms it was
 // found on, one found on both is one line, and files every platform keeps are
-// read once and labelled as before (decision 18; logs/rfc-0080.md).
+// read once and labelled as before (decision 18; .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func TestVerifyJudgesTheFilesOfEachPlatform(t *testing.T) {
 	r := madeForBothWithLinuxFile(t)
 	r.Run("release", "verify", r.Bundle).Failed().
@@ -82,9 +82,9 @@ func TestVerifyFindsASecretsServiceOnAnyPlatform(t *testing.T) {
 
 // A runtime that runs nowhere the release does is judged there, as it was
 // before a file could name its platforms, while the release declares less than
-// the manager that knows where each runtime runs (logs/rfc-0080.md, a runtime
+// the manager that knows where each runtime runs (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, a runtime
 // ruled out everywhere). Declaring that manager, the release is refused it
-// (logs/rfc-0074.md, a runtime the release cannot run).
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a runtime the release cannot run).
 func TestVerifyStillJudgesARuntimeRuledOutEverywhere(t *testing.T) {
 	r := onBothPlatforms(t)
 	editBundle(t, r, "manifest.yaml", "  platforms: [linux, darwin]\n", "  platforms: [darwin]\n")
@@ -105,7 +105,7 @@ func TestVerifyStillJudgesARuntimeRuledOutEverywhere(t *testing.T) {
 
 // Quadlet runs on Linux alone, so a Quadlet file restricted to Linux leaves no
 // set on a Mac to judge, and its absence there refuses nothing
-// (logs/rfc-0080.md, the platforms runtime files are judged on).
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, the platforms runtime files are judged on).
 func TestVerifyJudgesARuntimeOnlyWhereItRuns(t *testing.T) {
 	r := onBothPlatforms(t)
 	editBundle(t, r, "manifest.yaml", "quadlet/demo-db.container]",
@@ -115,7 +115,7 @@ func TestVerifyJudgesARuntimeOnlyWhereItRuns(t *testing.T) {
 
 // An entry's template renders for the platforms it names alone, and one no
 // manager runs anywhere it names fails rather than passing unrendered
-// (decision 14; logs/rfc-0080.md, an entry with no pair).
+// (decision 14; .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, an entry with no pair).
 func TestRenderCheckRendersAnEntryForItsPlatforms(t *testing.T) {
 	r := onBothPlatforms(t)
 	editBundle(t, r, "manifest.yaml", "    mode: \"0640\"\n", "    mode: \"0640\"\n"+

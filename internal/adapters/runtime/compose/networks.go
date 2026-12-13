@@ -29,8 +29,8 @@ const inspectNetworkContainers = `{{.Name}}{{range .Containers}}	{{.Name}}{{end}
 // project is on, after Compose may have re-created others. Which networks
 // differ is Compose's own comparison, so Compose is asked: a dry run names
 // each network it would remove, and touches nothing. Measured with Docker
-// 29.7.2 and Compose 5.5.1 (logs/network-change.md, step 0), and Compose 5.7.1
-// (logs/network-shared.md).
+// 29.7.2 and Compose 5.5.1 (.telltale/logs/network-change.md, step 0), and Compose 5.7.1
+// (.telltale/logs/network-shared.md).
 func (r *Runtime) NetworkAttachments(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]ports.NetworkAttachment, error) {
@@ -83,7 +83,7 @@ func (r *Runtime) NetworkAttachments(
 
 	// `ps --all` lists the project's `run` containers too, and Compose's own
 	// re-create stops none of them, so one keeps the network in use
-	// (logs/quadlet-network.md, round 2).
+	// (.telltale/logs/quadlet-network.md, round 2).
 	names := make([]string, len(ours))
 	for i, a := range ours {
 		names[i] = a.Container
@@ -120,7 +120,7 @@ func (r *Runtime) NetworkAttachments(
 // recreating is the services an up of services brings up and the networks it
 // re-creates. Compose up to 5.6 stops only the services an up names before
 // removing a network whose definition differs, so another service on it keeps
-// it in use and the removal fails every time (#476, logs/network-shared.md,
+// it in use and the removal fails every time (#476, .telltale/logs/network-shared.md,
 // step 0). Compose 5.7 leaves such a network as it is, with a warning, and the
 // up succeeds without the change. Either way, every service on a network the
 // up re-creates is added, until none is. Named none, the up is of the whole
@@ -132,7 +132,7 @@ func (r *Runtime) NetworkAttachments(
 // for them: those named, what they depend on, and one behind a profile, which
 // naming it activates. Linked are those and every service on a network one of
 // them is on, until none is added; a service linked to none of them cannot
-// fail the dry run (logs/network-shared.md, F4).
+// fail the dry run (.telltale/logs/network-shared.md, F4).
 func (r *Runtime) recreating(
 	ctx context.Context, cfg ports.RuntimeConfig, services []string,
 ) ([]string, []string, error) {
@@ -271,7 +271,7 @@ const inspectContainerNetworks = `{{index .Config.Labels "com.docker.compose.ser
 // does not exist is created by the up and needs nothing. The container's own
 // record is read rather than the network's, which lists only running
 // containers. Measured with Docker 29.7.2 and Compose 5.5.1
-// (logs/network-change.md, review of #475).
+// (.telltale/logs/network-change.md, review of #475).
 //
 // Best effort: the up that follows reports what it still cannot do.
 func (r *Runtime) reconnect(ctx context.Context, cfg ports.RuntimeConfig, services []string) (reconnected bool) {

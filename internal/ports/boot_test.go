@@ -50,7 +50,7 @@ var s1Values = []string{
 // byte for byte: each value double-quoted with `\`, `"`, `$` and a backtick
 // escaped, a newline carried as it stands, one line per variable in name order
 // (RFC 0075 decision 8). The golden file is what the round trip on a real
-// systemd reads back (logs/rfc-0075.md).
+// systemd reads back (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md).
 func TestABootStepsEnvironmentFileCarriesS1sValuesExactly(t *testing.T) {
 	vars := make(map[string]string, len(s1Values))
 	for i, v := range s1Values {
@@ -93,8 +93,8 @@ func TestABootStepsEnvironmentFileCarriesS1sValuesExactly(t *testing.T) {
 }
 
 // systemd refuses the whole file when one value holds a NUL, invalid UTF-8 or
-// a Unicode noncharacter, and the step does not start (logs/rfc-0075-s1.md,
-// D-8; logs/rfc-0075.md, review of PR #568). So such a value is refused when
+// a Unicode noncharacter, and the step does not start (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075-s1.md,
+// D-8; .telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md, review of PR #568). So such a value is refused when
 // the file would be written, naming the variable it came from: the parameter
 // as the step reads it. U+FEFF inside a value is carried.
 func TestABootStepsEnvironmentFileRefusesWhatSystemdRefuses(t *testing.T) {

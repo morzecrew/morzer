@@ -74,7 +74,7 @@ type Deps struct {
 	Runtime ports.Runtime
 
 	// Runtimes are every runtime adapter this manager can drive on this
-	// host, the default first (logs/quadlet-adapter.md, "The wiring").
+	// host, the default first (.telltale/logs/quadlet-adapter.md, "The wiring").
 	// Nil means Runtime alone.
 	Runtimes []ports.Runtime
 
@@ -194,7 +194,7 @@ type Deps struct {
 
 	// RunDirWriters lists who other than root can write a directory, for
 	// the one RunDir's own entry sits in where that is not root's alone: a
-	// Mac's /private/var/run, which its group can write (logs/macos-host.md).
+	// Mac's /private/var/run, which its group can write (.telltale/logs/macos-host.md).
 	// Nil where it is not checked, as on Linux, whose /run is root's.
 	RunDirWriters func(ctx context.Context, dir string) ([]string, error)
 
@@ -483,7 +483,7 @@ func pruneEnvFiles(dir string, keep map[string][]domain.SecretDeclaration) error
 // PrepareRunDir recreates RunDir and the managed directories under it with
 // their own modes. A boot clears RunDir, and the store would recreate it as the
 // secrets directory's parent at that directory's 0700, which on a Mac no
-// container's mount passes through (logs/macos-host.md).
+// container's mount passes through (.telltale/logs/macos-host.md).
 //
 // Without following a link, and refused, where RunDir's parent is checked,
 // while RunDir could be moved aside or is someone else's: on a Mac, RunDir's
@@ -568,7 +568,7 @@ func (d *Deps) runOneShot(ctx context.Context, cfg ports.RuntimeConfig, service 
 // SelectedEngineUser is EngineUser where the selected runtime's engine reads
 // the host's files as that one user, and nil otherwise. A runtime with no
 // engine, launchd on a Mac, leaves secrets and directories root's, or as RFC
-// 0032's owner says (RFC 0074 decision 15; logs/rfc-0074.md, U1).
+// 0032's owner says (RFC 0074 decision 15; .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, U1).
 func (d *Deps) SelectedEngineUser() func() (uid, gid int, err error) {
 	if _, ok := d.Runtime.(ports.FileSharingProber); !ok {
 		return nil
@@ -590,7 +590,7 @@ func (d *Deps) RenderOwner() (uid, gid int, err error) {
 // selected runtime's services read their files on the host, each as its own
 // user, passing through the directory to a file only its owner can read. Any
 // local user can then learn a secret file's size and time from its name, and
-// never what it holds (RFC 0055 S2; logs/rfc-0074.md, decision 15 attempt 2).
+// never what it holds (RFC 0055 S2; .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15 attempt 2).
 func (d *Deps) SecretsDirMode() fs.FileMode {
 	if _, ok := d.Runtime.(ports.HostSecretReader); ok {
 		return 0o711
@@ -610,7 +610,7 @@ func (d *Deps) withSecretsDirMode(dirs []domain.ManagedDir) []domain.ManagedDir 
 
 // giveDataDir gives DataDir to the user the engine reads the host as, where
 // that is not root, so a container can write what a hook running as root left
-// there (logs/macos-host.md).
+// there (.telltale/logs/macos-host.md).
 func (d *Deps) giveDataDir(ctx context.Context) error {
 	user := d.SelectedEngineUser()
 	if user == nil {

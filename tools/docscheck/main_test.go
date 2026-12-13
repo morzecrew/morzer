@@ -30,7 +30,7 @@ func undocumented(rep report, group, name string) bool {
 }
 
 // A hook variable documented on the variables page alone is not documented
-// where an author of a hook looks, and the check says so (logs/rfc-0080.md,
+// where an author of a hook looks, and the check says so (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md,
 // the docs-check that §6 asks for). The populated environment the check builds
 // sets the host and the runtime, or it could not see them at all.
 func TestTheHookABIIsHeldToTheHooksPage(t *testing.T) {

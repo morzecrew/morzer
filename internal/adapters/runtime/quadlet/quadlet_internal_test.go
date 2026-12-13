@@ -36,7 +36,7 @@ func bundleOf(t *testing.T, product string, files map[string]string) ports.Runti
 const web = "[Container]\nImage=docker.io/library/busybox:1.36\n"
 
 // Every name carries the product, so two installations' units, containers,
-// volumes and networks cannot meet (logs/quadlet-adapter.md, Q1).
+// volumes and networks cannot meet (.telltale/logs/quadlet-adapter.md, Q1).
 func TestAQuadletFileNamesItsProduct(t *testing.T) {
 	_, err := checkBundle(bundleOf(t, "demo", map[string]string{"web.container": web}))
 	require.Error(t, err)

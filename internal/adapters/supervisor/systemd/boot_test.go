@@ -124,7 +124,7 @@ func TestEachBootStepRendersAsItsGoldenFile(t *testing.T) {
 // are bounded by it rather than by the host's DefaultTimeoutStopSec (decisions
 // 7 and 39). A stop timeout ends it with SIGKILL whatever failure mode the
 // host's drop-ins set: Fedora's service.d sets abort, which outranks the unit
-// and sends WatchdogSignal (logs/rfc-0075.md). Whole seconds rounded up, so
+// and sends WatchdogSignal (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md). Whole seconds rounded up, so
 // nothing renders 0, which systemd reads as no timeout at all.
 func TestABootStepIsBoundedByItsTimeoutAtStartAndAtStop(t *testing.T) {
 	units, err := systemd.New(nil).Units(bootParams())
@@ -183,7 +183,7 @@ func TestABeforeServicesStepWaitsOnlyForTheEngineTheRuntimeNames(t *testing.T) {
 
 // A step's arguments reach its command as the release declares them. An empty
 // one stays an argument, and so does a lone semicolon, which systemd reads
-// bare as the end of one command and the start of the next (logs/rfc-0075.md,
+// bare as the end of one command and the start of the next (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md,
 // review of PR #568).
 func TestABootStepsArgumentsReadBackAsDeclared(t *testing.T) {
 	p := bootParams()

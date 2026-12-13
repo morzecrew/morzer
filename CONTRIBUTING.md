@@ -21,8 +21,9 @@ failure there is reproducible here.
 ## Before a large change: write an RFC
 
 Anything that adds a command, changes a contract, or spans more than a couple of
-packages gets a design document in [`rfcs/`](rfcs/) first. See
-[`rfcs/INDEX.md`](rfcs/INDEX.md) for the index and the next free number.
+packages gets a design document in [`.telltale/specs/`](.telltale/specs/) first,
+written with [telltale](https://github.com/morzecrew/telltale): `telltale new
+"Title"` takes the next free number, and `telltale list` is the index.
 
 RFCs exist so decisions survive context loss and rejected alternatives stay
 rejected. Ground "Current state" in the code — an RFC that argues from memory is
@@ -63,7 +64,7 @@ The site lives in [`pages/`](pages/) and is published to
 | How an operator does a task | `pages/docs/operating/` |
 | How a vendor builds a bundle | `pages/docs/authoring/` |
 | Why the system is shaped this way | `pages/docs/explanation/` |
-| A design that has not shipped | [`rfcs/`](rfcs/), not the site |
+| A design that has not shipped | [`.telltale/specs/`](.telltale/specs/), not the site |
 
 ```sh
 just docs-check     # the drift gate; part of `just ci`
@@ -150,7 +151,7 @@ allowlist at all.
 
 This section used to claim depguard guaranteed that *"the string `docker`
 appears nowhere above `internal/adapters`"*. It never did and could not — an
-import linter cannot see a name — and [RFC 0023](rfcs/0023-runtimes-beyond-compose.md)
+import linter cannot see a name — and [RFC 0023](.telltale/specs/0023-runtimes-beyond-compose/design.md)
 started from that sentence and had to correct it in §2. The rule is now true
 because something checks it, which is the only way a sentence like this one is
 ever true.

@@ -68,7 +68,7 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 // environmentNames is the variables a container unit's Environment= lines set,
 // sorted, split as Quadlet splits them (systemdWords). An empty line resets
 // the list, which Podman follows, and a line Quadlet drops sets nothing
-// (logs/rfc-0064-p1.md).
+// (.telltale/specs/0064-a-secret-delivered-as-an-environment-variable/phases/p1.yaml).
 func (u unitFile) environmentNames() []string {
 	var out []string
 	for _, line := range u.values("Container", "Environment") {

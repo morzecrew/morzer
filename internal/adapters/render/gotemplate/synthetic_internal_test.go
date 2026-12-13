@@ -250,7 +250,7 @@ func TestTheSyntheticSelectionIsEveryCombinableProfile(t *testing.T) {
 
 // Each pair renders with a selection its runtime deploys on its platform: that
 // runtime's own profiles, less those it narrows away from the platform
-// (logs/rfc-0080.md, the selection each pair renders with). Every runtime's
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, the selection each pair renders with). Every runtime's
 // together rendered a darwin pair with a Linux-only profile, which no host
 // deploys, and a template asserting it never runs there failed the check.
 func TestEachPairSelectsWhatItsRuntimeRunsThere(t *testing.T) {

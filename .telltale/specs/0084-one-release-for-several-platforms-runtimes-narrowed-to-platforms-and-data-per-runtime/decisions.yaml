@@ -1,0 +1,82 @@
+# telltale: the graded decision rows of spec 0084. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 84
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **The key is `runtimes.<name>.runs_on: [platform…]`.** Absent, a runtime runs wherever its adapter and the release do, as today. Not `on`, which YAML 1.1 reads as a boolean, and not `platforms`, which the profile map holds (RFC 0055 decision 3, RFC 0074 decision 7).
+- id: 2
+  grade: LOCKED
+  text: |-
+    **`init` counts declared runtimes by platform, never by what this host can drive now.** A runtime's platforms are its adapter's answer, `runs_on` and `requirements.platforms` intersected. One left is taken; none is refused; two or more ask for `--runtime`. `canDrive` refuses after the choice, as today. Counting drivable runtimes would let root take Compose where a user is asked, the guess RFC 0023 forbids, and counting installed tools is the probe its decision 50 rules out. Locked because install scripts written against one rule break under the other. Narrows #656's wording; needs the author's ruling.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **A declared runtime with no adapter in this build counts** wherever `runs_on` and the release allow, so `init` asks rather than taking the other runtime.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **`--runtime` naming a runtime that does not run on this platform is refused,** naming the runtime's platforms.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **`runs_on` is checked twice.** `Validate` refuses an empty list, an unknown platform, and a platform outside `requirements.platforms`. `release verify`, which knows the adapters, refuses a `runs_on` sharing no platform with its adapter, a release platform no runtime runs on, and a profile narrowed only outside `runs_on`.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **A release that narrows an installation's runtime away from its platform is refused** by `update`, `apply`, `sync`, `installation import` and `init --repair`, before anything is staged. `PlatformRefusal` passes such a release, so a new `Manifest.RuntimeRefusal(runtime, platform)` is called with the installation's runtime at each path (§5.3). The runtime never moves (RFC 0023 decision 3).
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **Data per runtime is `runtimes.<name>.backup.data: none`.** It has the release key's one value, and a runtime keeps no data when the release or the runtime says so. `Manifest.KeepsNoData(runtime)` replaces `BackupSpec.KeepsNoData`.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **Each reader of an installation's data asks about one runtime.** `KeepsNoData`, `ExpectsOffMachine`, `Operation`/`OperationSteps` and `EffectiveCompatibility` take the runtime and replace the accessors they extend, so the compiler names every caller; the gates that read `Manifest.Compatibility` raw move to `EffectiveCompatibility(runtime)`, which zeroes the schema keys for a runtime that keeps no data (§5.4).
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Release-wide backup keys stay allowed beside a runtime that keeps no data, and do not apply to it.** Through the accessors of decision 8, its installations find no `backup`, `restore` or `migrate` operation, read no `backup.volumes`, report no `backup.off_machine`, and see the database as `none` with no schema bounds.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    **Saying it twice is refused:** a runtime's `data: none` beside the release's, and `data: none` on every declared runtime, which is the release's key.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **One floor per phase**, `RuntimePlatformsMinManagerVersion` and `RuntimeDataMinManagerVersion`, each the minor that ships it and equal if both ship together. `Validate` requires each when its key is present.
+- id: 12
+  grade: OPEN
+  text: |-
+    **Where `init` learns the platforms of a runtime this host does not drive.** Lean: the inert adapters the CLI builds for `release verify` (`root.go:1092`), handed to `Deps` and to `RuntimeForManifest`, which then takes the platform and that list as arguments. Settled by whichever keeps `ops` free of adapter imports.
+- id: 13
+  grade: OPEN
+  text: |-
+    **The wording of the zero- and many-runtime refusals,** and whether `release show` prints `runs_on` per runtime or per platform. Settled in P1 against the existing messages in `runtimeForRelease`.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-12-10, from P1's build; see `.telltale/specs/0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime/logs/rfc-0084.md`, decision 6, entry at 2026-12-09T22:55:00Z; recorded as proposed on the author's ruling, 2026-12-10)* **Refines decision 6: `installation import` does not refuse; the update or apply after it does.** An import writes the exported installation, its secrets and its identity, and stages no release: bundles are not carried in an export (`internal/lifecycle/ops/recovery.go:379-382`). It has no manifest to ask, so it keeps `canDrive`'s refusal only (`recovery.go:425`), and the first `update` or `apply` after it meets `RuntimeRefusal` before anything is staged. Decision 6's list reads `update`, `apply`, `sync` and `init --repair`.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-12-10, from P1's build; see `.telltale/specs/0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime/logs/rfc-0084.md`, unlisted, entry at 2026-12-09T22:56:00Z; recorded as proposed on the author's ruling, 2026-12-10)* **Refines decision 5: its two release-wide refusals apply from `RuntimePlatformsMinManagerVersion`.** Refusing a release platform no runtime runs on, and a profile narrowed only where its runtime does not run, would newly refuse releases verified today, such as a Quadlet-only release declaring `linux` and `darwin`. A release declaring the floor, as any release writing `runs_on` must (decision 11), meets both; one declaring less is judged as before, the order RFC 0074 took for a runtime that runs nowhere (`internal/cli/release.go:699-704`).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-12-10, from P2's build; see `.telltale/specs/0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime/logs/rfc-0084.md`, unlisted, entry at 2026-12-09T23:14:00Z; recorded as proposed on the author's ruling, 2026-12-10)* **Refines decision 7: a runtime's `backup` block says `data: none`, or is absent.** `backup: {}` says nothing, and is refused as a value other than `none` (`internal/domain/manifest.go:2132-2135`), as `platforms: {}` under a runtime is refused for narrowing nothing. The release-wide key keeps absent as its only other value.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-12-11, from #699, for #697; see `.telltale/logs/issue-697.md`, the unlisted entry at 2026-12-11T13:36:00Z; recorded as proposed on the author's ruling, 2026-12-11)* **A runtime declares `runtimes.<name>.requirements.tools`. It adds to the release-wide `requirements.tools`, and an entry of the same name replaces the release-wide constraint for that runtime; `apply` and `doctor` check `Manifest.ToolsFor(runtime)` for the installation's runtime.** §8 left narrowing per runtime to the release that needs one, and #697's does: a release pinning docker and compose for its Compose installations failed preflight on a Mac under launchd, where neither is used. `ToolsFor` takes the runtime as decision 8's accessors do (`internal/domain/manifest.go:1667`, `internal/lifecycle/ops/apply.go:316`, `internal/lifecycle/ops/doctor.go:308`). Inferring which tools a runtime uses was declined: a release may name any tool, and only the vendor knows which runtime needs it.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-12-11, from #699, for #697; see `.telltale/logs/issue-697.md`, the entry on decision 11 at 2026-12-11T13:36:01Z; recorded as proposed on the author's ruling, 2026-12-11)* **Refines decision 11: `runtimes.<name>.requirements` needs `RuntimeToolsMinManagerVersion`, the minor that ships it, and names at least one tool.** It is 0.26.0, since a 0.25 manager decodes `runtimes.<name>` strictly and refuses `requirements` there (`internal/domain/manifest.go:971`). The key is floored when written as null too, as `runs_on` and `backup` are (#673). An empty block, or one whose `tools` names nothing, is refused, as decision 16 refuses `backup: {}`: it says nothing.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-12-11, from #699, for #697; see `.telltale/logs/issue-697.md`, the unlisted entry at 2026-12-11T13:36:02Z; recorded as proposed on the author's ruling, 2026-12-11)* **A secret's `services` must name services some declared runtime defines. Each runtime restarts only those it defines, and a secret naming none of a runtime's services restarts nothing there.** `release verify` required a secret's services in every runtime's files, so #697's release needed a placeholder launchd service that only exits. As RFC 0080 already finds a secret's service in any of one runtime's platforms, a service any runtime's files define now passes; a name no runtime defines is refused once, naming no runtime, and the check is skipped while any runtime's files include ones verify could not follow (`internal/cli/release.go:728`, `:889`).

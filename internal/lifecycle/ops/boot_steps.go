@@ -64,7 +64,7 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 		// 18), systemd opens no fd 3, and the runtime's variables describe
 		// an engine that may not be up. The host and the runtime the
 		// installation runs under mean the same at boot, and stay (RFC 0080;
-		// logs/rfc-0080.md).
+		// .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 		env.SecretsDir, env.Extra, env.BootStage, env.Parameters = "", nil, step.Stage, parameters
 		vars := ports.HookEnvVars(env)
 		delete(vars, env.Var("RESULT_FD"))
@@ -180,7 +180,7 @@ func (d *Deps) removeStepUnits(ctx context.Context, names []string) error {
 // its undo, and what the step did stays until the next boot. Measured on
 // systemd 259 and 262: an undo that exits non-zero leaves the unit failed with
 // Result=exit-code, and stopping a unit already failed runs no undo
-// (logs/rfc-0075.md).
+// (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md).
 func (d *Deps) reportFailedUndo(ctx context.Context, unit string, warn func(string, ...any)) {
 	if state, err := d.Supervisor.Status(ctx, unit); err != nil || !state.Failed() {
 		return
@@ -202,7 +202,7 @@ const stepWaitPoll = time.Second
 // waitWhileActivating waits until none of the units is activating, at most
 // twice the step ceiling: a unit removed because no declared step wants it
 // belongs to a release no longer read, whose own timeout is not known here,
-// and systemd ends its run at that timeout first (logs/rfc-0075.md).
+// and systemd ends its run at that timeout first (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md).
 func (d *Deps) waitWhileActivating(ctx context.Context, names []string) {
 	for polls := int(2 * domain.MaxBootTimeout / stepWaitPoll); polls > 0; polls-- {
 		running := slices.ContainsFunc(names, func(name string) bool {

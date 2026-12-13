@@ -18,7 +18,7 @@ import (
 // no counterpart of systemd's RestartPreventExitStatus=12, so an exit 12 is
 // recorded here and ends the retries: while the record stands, a start at boot
 // exits 0 without converging, and an operator's `apply` or `start` that
-// succeeds removes it (RFC 0055 §5.6, logs/macos-host.md). Linux keeps
+// succeeds removes it (RFC 0055 §5.6, .telltale/logs/macos-host.md). Linux keeps
 // systemd's rule, and converges at every boot.
 
 // startupHoldFile is the record, root's, beside the manager's locks.

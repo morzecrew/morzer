@@ -1,0 +1,162 @@
+# telltale: the graded decision rows of spec 0069. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 69
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **Sync and fleet only, never backups.** `git+https://` and `git+ssh://` are accepted by `sync.target`, `state publish`, `state ls`, `state facts`, `fleet ls` and `fleet publish --target`, through `ParseSyncTarget`. `ParseBackupTarget` refuses them by name, so `backup target add` and a hand-edited installation refuse them. The registry backups resolve through never holds the git adapter. Reversing this puts gigabytes of encrypted archives into repositories that keep every byte forever.
+- id: 2
+  grade: LOCKED
+  text: |-
+    **Nothing trusts the git host.** Documents keep their signature, trusted comment, serial watermark, envelope and expiry checks. Rows and facts keep the roster's key and `facts_digest` (RFC 0057 decisions 13 and 28). Commits, their signatures, authors and times are never read as evidence. A rewritten or rolled-back ref is caught exactly as a rewritten object is.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **One ref per writer, object-store keys inside, and no history.** `refs/heads/state/<product>/<id>` is the authority's, holding the newest three pairs. `refs/heads/fleet/<product>/<id>` is the machine's, holding its row and facts. Each publish replaces its ref with one parentless commit of the files a bucket would hold. Tree paths are the keys an object store uses (§5.2). A state ref with history would keep every document sent to a machine for the life of the repository, where a bucket keeps three.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **The adapter is an `ObjectStore`, and the interface gains `PutObjects`.** It writes several keys under one ref as one change: one commit and one push on git, today's sequential writes in today's order on `file`, `ssh` and `s3`. Fleet publish and `state publish` call it.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **The generic git protocol only.** One `ls-refs` with a `ref-prefix` (or the v0 advertisement) for the one ref, then a depth-1, single-ref fetch when it moved. Protocol v2 where the server speaks it. The client drops every ref but its own, since a v0 server cannot narrow its answer and a v2 server may not. No host API.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **An unchanged ref skips the read; the tip is recorded only after a read concludes.** Concluding means any outcome but `unreachable` or `failed`. The tip goes in the sync record, installation state schema 27. Invariant: an unchanged ref never hides a document the cycle would act on again, such as RFC 0068's `pending`, which reads again at the next cycle.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **The interval, and the hint.** Recommended: `sync.interval` may go down to 10s with a git target, keeping the 1m floor for object stores. The timer ticks at `sync.interval`. `sync.hint` and its three companions are refused with a git target: at `config set`, at `init`, and in `checkSyncPolicy` for a hand-edited file. A git target's ref check is the hint, and a setting that silently does nothing is worse than a refusal. The alternative is to keep `sync.interval` at 1m and tick at `sync.hint_interval` as the ref-check interval. That reuses the hint's settings under a name that says DNS. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **Where the row and facts go with a git `sync.target`.** (a) To the git target and to every backup target. This changes nothing for bucket readers, but keeps the bucket puts #491 sets out to remove once `fleet.schedule` is shortened. (b) To the git target only. The authority reads rows where it writes documents (`state.go:187`), so a git authority reads them there anyway, and a bucket stops receiving this machine's row. (c) A `fleet.target` setting, which nobody has asked for (§5.10). Recommended: (b). The fleet timer then exists when there is a backup target or a git `sync.target` (`settings.go:1444`), and so does a cycle's outcome publish (`sync.go:141`). A `fleet publish --target` named by hand still writes where it is told. Was `OPEN`; ruled by the author 2026-12-03: (b), as recommended.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **How morzer speaks git.** (a) go-git, in process, with in-memory storage. The `git+https` transport takes our `http.Client`, so `proxydial` and fail-closed proxies are ours. The SSH transport takes the SSH target's `hostKeyCallback`. The token never leaves the process, and no host tool is needed. Cost: a large dependency tree with advisories of its own. Its file-backed worktree, where past path-traversal advisories lived, would not be used. (b) Exec the host's `git`. A new required tool, probed by preflight and `doctor`, and absent from stock images; a Mac's root may run it only from root's own directories (RFC 0055). The token goes through the environment, which decision 10 forbids, so (b) would have needed an exception to it; and fail-closed proxying is libcurl's and OpenSSH's to get right. (c) A client of our own for `ls-refs`, fetch and receive-pack, over HTTP and `x/crypto/ssh`. No dependency, but packfile reading, deltas included, and pack building become ours forever. Recommended: (a). Was `OPEN`; ruled by the author 2026-12-03: (a), as recommended.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    **Credentials.** `TargetCredentials` gains `username` (default `git`) and `token` for `git+https://`. `git+ssh://` reads `private_key`, `passphrase` and a required `known_hosts`, as `ssh://` does. TLS is verified against the system roots, with no opt-out. The token reaches no argv, environment, journal, error message or support bundle.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    **Amends RFC 0057 decision 17 (`ASSUMED`) for a git target.** Its credential reads the whole repository and writes the machine's fleet ref, where 0057 scoped a read-only sync credential to one installation's prefix. What a hostile machine gains is in §5.8: no forgery; denial of service by deleting or rewinding refs, caught as no document, replay, stale or absent; and the list of installations. Recommended: accept it. The docs give GitHub's ruleset for `refs/heads/state/**`, and one repository per installation where the inventory matters. The alternative is to refuse a git target unless each installation has a repository of its own. morzer cannot check that, and it makes a fleet listing a request per machine. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **Proxies.** `sync.proxy` applies to `git+https://` through `proxydial`, fail-closed, built as `s3/proxy.go` is. A plain-HTTP git server with a proxy is refused. `git+ssh://` with a proxy is refused, as `ssh://` is, by `checkProxies`.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    **A replaced state ref is pushed with a lease.** `state publish` commits the newest three pairs, the new one among them, as one parentless commit, and pushes it naming the tip it fetched. A push the server refuses because the ref moved is refused, naming the moved ref, and is never merged or retried. Two authority processes never overwrite each other blind.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    **Bounds, on the wire and inflated.** A file over `MaxObjectBytes` is refused, as today. A fetch is bounded while it streams, before any tree is built: its pack at 16 MiB, each object at `MaxObjectBytes` by its declared size and by what it actually inflates to, and everything it inflates to at 16 MiB. Three full-size pairs fit, and a small pack that inflates to gigabytes is refused like a large one.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    **A fleet commit carries nothing the files do not.** Author and committer `morzer <installation-id>`, with no address; time is the row's `published_at`; no hostname or user.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **A missing ref is empty.** A missing state ref is no document, not an error, as an empty prefix is. A missing fleet ref is created on publish, and is absent to a reader.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    **Listings fetch in bounded batches.** `fleet ls` and `state ls` list `refs/heads/fleet/` (and `state/`) with one `ls-refs`, and fetch the tips at depth 1 in batches of up to 64 refs, each under decision 14's bounds. A batch past a bound is split in half and fetched again. A single ref past it is reported as that installation's unreadable row, and the listing goes on, so one writer's oversized ref cannot hide the rest of the fleet.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    **Reported as today, with a refusal kept apart from a failure to reach.** A throttled request, or a host that cannot be reached, is `unreachable` for a cycle and changes nothing. A push the host rejects is a failed publish naming the ref and the host's message, not `unreachable`, since a retry will not fix it. No retry within a command; the next tick or publish tries again.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    **The fleet row and `doctor`.** Recommended: no fleet row change. The row says nothing about which target carried it today. `doctor`'s sync reachability check runs the same `ls-refs` for a git target, and warns when the fleet ref has not moved in two `fleet.schedule` periods, since a push the host refuses is otherwise silent between publishes. Was `OPEN`; ruled by the author 2026-12-03: as recommended.
+- id: 20
+  grade: ASSUMED
+  text: |-
+    **Phasing.** One PR after the rulings, for 0.22.0, with docs and changelog.
+- id: 21
+  grade: ASSUMED
+  text: |-
+    **A fleet publish reads first, and pushes with a lease.** It fetches the fleet ref before it writes; a ref that cannot be read fails the publish, where an object store publishes anyway for a write-only credential, since a git credential reads. It pushes naming the tip it read, or the ref's absence, so of two publishes from one machine the second to push finds the ref moved and is refused, and the older row is never left last.
+- id: 22
+  grade: ASSUMED
+  text: |-
+    **How the tick asks whether the ref moved.** go-git v5 fetches and pushes. The tick's "has the ref moved" is a protocol v2 `ls-refs` of our own, falling back to the v0 advertisement parsed from the same response, and it accepts only a flush as the end of an answer. Departs from decision 9 (a), under which go-git did all of it. Departed from decision 9 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 9, 2026-12-03T03:05:00Z and 2026-12-03T08:20:00Z); accepted by the author 2026-12-03.
+- id: 23
+  grade: ASSUMED
+  text: |-
+    **A publish downloads the whole ref advertisement,** as every git push does. The docs say so. Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T03:05:00Z, the advertisement a publish downloads); accepted by the author 2026-12-03.
+- id: 24
+  grade: ASSUMED
+  text: |-
+    **A listing downloads each machine's facts with its row,** since one commit carries both. Decision 3 stands. Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T03:05:00Z, a listing's facts); accepted by the author 2026-12-03.
+- id: 25
+  grade: ASSUMED
+  text: |-
+    **No login in a git URL.** A git target URL carrying a password is refused, naming the credentials document as where a token goes; a `git+https://` URL carries no login. Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T03:05:00Z, a URL with a password; unlisted, 2026-12-03T08:20:00Z, the HTTPS transport); accepted by the author 2026-12-03.
+- id: 26
+  grade: ASSUMED
+  text: |-
+    **The HTTPS transport.** A git push needs `report-status`. HTTPS is HTTP/1.1, and a redirect is followed only on the same host. Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T08:20:00Z, the HTTPS transport); accepted by the author 2026-12-03.
+- id: 27
+  grade: ASSUMED
+  text: |-
+    **A snapshot of a ref is dropped when the server reports a different tip.** Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T05:10:00Z, a stale snapshot); accepted by the author 2026-12-03.
+- id: 28
+  grade: ASSUMED
+  text: |-
+    **What a quiet tick records.** A git tick that reads nothing records that the target answered at most once a minute, and `doctor`'s silence window never drops under three minutes. Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T05:10:00Z, a tick that reads nothing); accepted by the author 2026-12-03.
+- id: 29
+  grade: ASSUMED
+  text: |-
+    **A commit's time is the push's,** in whole seconds, and a commit carries nothing the files do not. Departs from decision 15. Departed from decision 15 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 15, 2026-12-03T05:10:00Z); accepted by the author 2026-12-03.
+- id: 30
+  grade: ASSUMED
+  text: |-
+    **`PutObjects` is called where it makes one change.** An object store's fleet publish keeps its per-object report. Departs from decision 4. Departed from decision 4 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 4, 2026-12-03T05:10:00Z); accepted by the author 2026-12-03.
+- id: 31
+  grade: ASSUMED
+  text: |-
+    **`doctor` and an old row on a git target.** `doctor` warns when the row on a git target is older than two `fleet.schedule` periods. Departs from decision 19, which changed nothing in `doctor` but its reachability check. Departed from decision 19 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 19, 2026-12-03T05:10:00Z); accepted by the author 2026-12-03.
+- id: 32
+  grade: ASSUMED
+  text: |-
+    **`git+ssh` and proxies.** A `git+ssh` target takes no configured proxy; its tick, fetch and push honour `ALL_PROXY` in the environment, as go-git dials. Departs from decision 12. Departed from decision 12 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 12, 2026-12-03T05:10:00Z, superseded by the entry at 2026-12-03T08:20:00Z); accepted by the author 2026-12-03.
+- id: 33
+  grade: ASSUMED
+  text: |-
+    **When an unchanged ref is read again.** While the last read did not conclude, as §5.4 says; for a pending release in force and an expiry not yet recorded; and once after the applied document expires. A ref that vanished is not recorded, and changing the authority or the target forgets the tip. The first of these was built otherwise before its entry was written, the log's one drift. Departs from decision 6. Departed from decision 6 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 6, 2026-12-03T08:20:00Z, drift; decision 6, 2026-12-03T08:20:00Z; decision 6, 2026-12-03T10:30:00Z); accepted by the author 2026-12-03.
+- id: 34
+  grade: ASSUMED
+  text: |-
+    **Bounds on a write as on a fetch.** A fetch's tree walk, a listing's total and a write's size are bounded, and a git write is held to every bound a fetch enforces: bytes, tree entries and objects. Departs from decision 14. Departed from decision 14 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 14, 2026-12-03T08:20:00Z and 2026-12-03T10:15:00Z); accepted by the author 2026-12-03.
+- id: 35
+  grade: ASSUMED
+  text: |-
+    **A `git+ssh` session's bounds.** Its setup is bounded by the command and two minutes, and each listing, fetch and push by five. Its advertisement is as large as the pinned host sends. Added by execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (unlisted, 2026-12-03T08:20:00Z, 2026-12-03T10:15:00Z and 2026-12-03T11:05:00Z, a git+ssh session's bounds); accepted by the author 2026-12-03.
+- id: 36
+  grade: ASSUMED
+  text: |-
+    **Every reader finds a git `sync.target`.** Every reader of rows and documents finds a git `sync.target` as `fleet publish` does, with its credential and route. Departs from decision 8. Departed from decision 8 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 8, 2026-12-03T08:20:00Z); accepted by the author 2026-12-03.
+- id: 37
+  grade: ASSUMED
+  text: |-
+    **What a publish through git prunes.** Every pair past the newest three and every lone object, the ref being written whole. Departs from decision 13. Departed from decision 13 in execution, see .telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md (decision 13, 2026-12-03T08:50:00Z); accepted by the author 2026-12-03.
+- id: 38
+  grade: ASSUMED
+  text: |-
+    **What a git write's pack carries.** A write's pack leaves out every blob the tip it leases holds, as this command read it: the repository holds them, reachable from that tip, and a push the lease refuses lands nothing. Trees and the commit always go. No delta is made against the tip's blobs: go-git's encoder deltas only within a pack, and a row is about 4 KB. Measured against git's own server, with the facts unchanged and a row signed with both keys, the bytes pushed per publish round fell from 11,370 to 7,357 for 1 row, from 119,124 to 81,152 for 10 and from 1,206,432 to 809,417 for 100, about a third, all of it the facts and their signatures. Chaining each commit to the last, so the server could delta them, was not built, and decision 3 stands: a chain keeps everything ever pushed reachable, and nothing on the wire would shrink (`internal/adapters/target/gitrepo/pack.go:244`; `internal/adapters/target/gitrepo/gitrepo.go:302`). Added by execution, see .telltale/logs/issue-726-parts-2-3.md (unlisted, 2026-12-12T20:52:30Z, the git target's pack; decision 3, 2026-12-12T20:53:00Z, resolved); accepted by the author 2026-12-13.
+- id: 39
+  grade: ASSUMED
+  text: |-
+    **A write that empties a ref deletes it.** A write that leaves no file under a ref deletes the ref, one that already held none included, leased on the tip it read as every write is: refused, naming the moved ref, if another writer moved it since the read. A deletion carries no pack, and a later write makes the ref again. A host that protects fleet or state refs lets the credentials that write them delete them too. A removal left a commit of an empty tree, so a removed installation's fleet ref stayed, listed and fetched by every `fleet ls` and named in every v0 advertisement (`internal/adapters/target/gitrepo/gitrepo.go:341`; `internal/adapters/target/gitrepo/remote.go:417`). Added by execution, see .telltale/logs/issue-726-parts-2-3.md (unlisted, 2026-12-12T20:53:30Z, amended by the unlisted entry at 21:39:30Z, the review of #748); accepted by the author 2026-12-13.

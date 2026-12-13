@@ -124,7 +124,7 @@ func netDefinition(t *testing.T, cfg ports.RuntimeConfig) string {
 
 // A network created with other values is removed and created again, its
 // containers stopped first and started after, so the new options apply
-// (logs/quadlet-network.md, step 0). Never with -f, which would take another
+// (.telltale/logs/quadlet-network.md, step 0). Never with -f, which would take another
 // installation's container with it.
 func TestUpRecreatesANetworkWhoseDefinitionChanged(t *testing.T) {
 	p := &netPodman{

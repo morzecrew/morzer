@@ -1,0 +1,94 @@
+# telltale: the graded decision rows of spec 0052. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 52
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    An `init` that creates an installation, given no `--signing-key`, and not told `--require-signature=false`, trusts the key a signed release ships and requires a signature from then on, without asking unless the wizard runs. It is the premise: reversing it to an always-ask or a flag brings back the long command this RFC exists to remove. Narrowed from the review to an `init` that creates an installation, leaving a repair to decision 15; accepted by the author 2026-11-08.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The key ships as `minisign.pub` at the bundle root, the file `minisign -G` writes, one key. A file rather than a manifest field: no schema change, no version floor, older managers ignore it, and the signature already covers it through `SHA256SUMS`.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A release that ships a key must verify against it. A key that does not parse, a signature that does not verify against the shipped key, or a shipped key with no signature is refused at `init`, because a release that ships a key declares that it is signed. This applies only where `init` would trust the key: given `--signing-key` or `--require-signature=false`, `init` ignores the whole file.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    An explicit `--signing-key` wins: the shipped key is ignored and the signature must verify against the given one. The independent channel is never overridden by the bundle.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    `--require-signature` is tri-state on `init`: unset means `true` whenever a key is trusted, given or shipped; `--require-signature=false` opts out and disables trust on first use. `release trust add` does not change the requirement.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    `--require-signature` with no key is refused in the stage step, not before it, and only when the release ships no key. An `init` given no `--release` has no stage step, so it is still refused before anything is created, as now.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    After the first install the shipped key is never trusted: `update` verifies against `policy.signing_keys` only, and a later release's key file changes neither the keys nor the requirement. "Never from the bundle" stays true of policy.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A later release signed by an untrusted key it ships is refused with that key's id, never the full key, and a pointer to the vendor's published key and the rotation procedure. The full key in a refusal would make trusting a hijacked key a copy-paste.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    `init` prints the trusted key and its id and says it came from the release; the docs never call a first-use install verified.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The wizard asks before trusting, defaulting to yes. It shows the key only for a local bundle; for a remote one it says the stage step will print it. Answering no installs with checksum verification only, unless `--require-signature` was given, in which case no is refused. `--dry-run` shows the key for a local bundle and says one would be trusted for a remote one, which a plan does not fetch. JSON carries it. Both the wizard and the plan speak only where the stage step would trust a key. The stage step refuses a shipped key other than the one the wizard showed.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    No new state field. The journal names the key id and its source, `release trust list` shows the key, and the release record's `SignatureCheck` says which key verified the first release.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    An unsigned release, or a signed one that ships no key, still installs with no flags, with a warning. Refusing would break every unsigned product's first command for a protection its vendor has not opted into.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    Whether an existing installation without keys trusts the key of the first release that ships one. **Recommended: no.** `update` prints a notice with the key id and the `release trust add` and `config set release.require_signature=true` commands, and trusts nothing itself: an unattended timer adopting whatever a moved tag ships would pin an attacker's key without anyone looking. The alternative is automatic adoption at the next interactive `update`. Was `OPEN`; ruled by the author 2026-11-07: as recommended.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    `release verify` checks a shipped key against the shipped signature, saying it proves self-consistency only, and with `--signing-key` refuses a shipped key that differs from the given one.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the review)* `init --repair` of an installation that exists is not a first use; one with nothing installed creates an installation and is. A repair never reads the shipped key. Its stage step verifies against the installation's policy, plus any `--signing-key` it is given, which it does not record, as now. A signature is required when the policy or `--require-signature` requires one. Today a repair given no key verifies nothing, even where the policy requires a signature (`init.go:718-722`, `init.go:632`). Accepted by the author 2026-11-08.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the build of P2; accepted 2026-11-08)* **Refines decision 14.** `release verify` refuses a bundle that ships `minisign.pub` and no `SHA256SUMS.minisig`, with or without `--signing-key`. Decision 3 refuses that bundle wherever `init` would trust the key it ships, so the vendor hears it first. See [.telltale/logs/trust-first-use-verify.md](../../logs/trust-first-use-verify.md) (decision 14, unlisted, attempt 1, 15:20, a key with no signature).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the build of P2; accepted 2026-11-08)* **Refines decision 14.** `release archive` and `release push` check a shipped key as `release verify` does: both say they check a bundle the way `verify` does, and `push` is where a stale `minisign.pub` reaches a registry. `release build`, which runs before the bundle is signed, does not. See [.telltale/logs/trust-first-use-verify.md](../../logs/trust-first-use-verify.md) (decision 14, unlisted, attempt 1, 15:20, `archive` and `push`).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the build of P2; accepted 2026-11-08)* **Refines decision 14.** With `--signing-key`, which repeats, the bundle's signature must verify against a given key and against the shipped key, so the shipped key is the one that signed it rather than merely one of those given. A vendor mid-rotation who passes both keys, signs with the new one and still ships the old one is refused, as an `init` that trusts the key a release ships would refuse that release. See [.telltale/logs/trust-first-use-verify.md](../../logs/trust-first-use-verify.md) (decision 14, attempt 1, 15:20, several keys).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the build of P1 and its review; accepted 2026-11-08)* **Refines decision 15.** A repair that stages a release refuses when the installation state it finds cannot be read, rather than staging against its flags alone. Its stage step reads the policy under the deployment lock, so it verifies against the policy as it stands when the release is staged. See [.telltale/logs/trust-first-use.md](../../logs/trust-first-use.md) (decision 15, attempt 1, 17:40; the review's second finding).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the build of P1 and its reconciliation; accepted 2026-11-08)* **Refines decision 13.** `update`'s notice prints on every `update`, not only the first, while the installation trusts no key and the release ships one that signed it; nothing records that it was shown, so an operator who missed it sees it again. The timer never prints it: an installation that trusts no key cannot turn on `update.auto_apply`, which needs `release.require_signature`, which needs a key, and the timer's staging does not run the check that prints it. A release that ships a key and no signature, or a key that did not sign it, gets no notice, since the notice offers the key for trust. See [.telltale/logs/trust-first-use.md](../../logs/trust-first-use.md) (decision 13, attempt 1, 17:40, corrected under Reconciliation; the plan's note that `update` names a shipped key only when the release's signature verifies against it).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the build of P1; accepted 2026-11-08)* **Refines decision 9.** The printed key is a callout like the recovery key's: `--quiet` suppresses it, and under `--json` it is carried in `data` as `trusted_key`, `trusted_key_id` and `trusted_key_source`. See [.telltale/logs/trust-first-use.md](../../logs/trust-first-use.md) (decision 9, attempt 1, 17:40).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-08, from the review of P1; accepted 2026-11-08)* **Refines decision 10.** The wizard passes on the whole key it showed for a local bundle, or that it found none, and the stage step refuses any other key, including one where the wizard found none. §5.5 passes on the key's id, which is eight bytes whoever makes a key chooses, so another key could carry it and pass. See [.telltale/logs/trust-first-use.md](../../logs/trust-first-use.md) (decision 10, attempt 1, 18:41).

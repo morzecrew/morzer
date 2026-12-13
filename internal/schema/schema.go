@@ -225,7 +225,7 @@ func manifestSchema() map[string]any {
 					}
 				}
 				// A runtime's requirements name a tool, which the loader
-				// refuses written empty (logs/issue-697.md).
+				// refuses written empty (.telltale/logs/issue-697.md).
 				if req, ok := fields["requirements"].(map[string]any); ok {
 					req["required"] = []string{"tools"}
 					if tools, ok := req["properties"].(map[string]any)["tools"].(map[string]any); ok {
@@ -256,7 +256,7 @@ func manifestSchema() map[string]any {
 // runtimeFilesSchema widens a generated list of runtime files to both
 // spellings of an entry: a path, which reflection cannot see because the Go
 // type is the mapping, and the mapping, which names its platforms
-// (RFC 0080 decision 4; logs/rfc-0080.md, a mapping with no platforms). It
+// (RFC 0080 decision 4; .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, a mapping with no platforms). It
 // panics on a node that is not a list, as atLeastOne does and for its reason.
 func runtimeFilesSchema(node any) {
 	list, ok := node.(map[string]any)

@@ -158,7 +158,7 @@ type Scope struct {
 //
 // Host is the machine's platform and architecture, which the engine cannot
 // read: a test injects the platform into the lifecycle layer, and every hook
-// must be told the same one (RFC 0080 decision 3; logs/rfc-0080.md).
+// must be told the same one (RFC 0080 decision 3; .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 type HookContext struct {
 	OperationID   string
 	OperationType domain.OperationType

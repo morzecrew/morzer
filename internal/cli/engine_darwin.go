@@ -30,7 +30,7 @@ func engineRunner(runner exec.Runner, paths domain.Paths) (
 	// command.
 	_ = engine.Prepare()
 	// A runtime with no engine settles no CLI, and still checks the plugins
-	// one on root's PATH would run (logs/rfc-0074.md, decision 15 attempt 3).
+	// one on root's PATH would run (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15 attempt 3).
 	before := func(ctx context.Context, hasEngine bool) error {
 		if hasEngine {
 			return engine.BeforeHook(ctx)

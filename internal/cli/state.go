@@ -79,7 +79,7 @@ func newStateKeyGenerateCommand(app *App) *cobra.Command {
 					WithHint("refusing to overwrite an existing key")
 			}
 			// The one missing is minted, and the one there is read: a key
-			// is never replaced (logs/rfc-0078.md, PR 6).
+			// is never replaced (.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/logs/rfc-0078.md, PR 6).
 			pub, err := signer.New(path, "morzer desired-state authority").EnsureKey(cmd.Context())
 			if err != nil {
 				return err

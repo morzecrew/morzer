@@ -37,7 +37,7 @@ type unitFile struct {
 
 	// service is the name without the product's prefix and the kind:
 	// `web`. The manifest names services this way under every runtime
-	// (logs/quadlet-adapter.md, Q1).
+	// (.telltale/logs/quadlet-adapter.md, Q1).
 	service string
 
 	text    []byte
@@ -81,7 +81,7 @@ func (u unitFile) hasSection(section string) bool {
 }
 
 // oneshot reports a container that runs to completion, which Up never starts
-// (logs/quadlet-adapter.md, Q2).
+// (.telltale/logs/quadlet-adapter.md, Q2).
 func (u unitFile) oneshot() bool {
 	t, _ := u.last("Service", "Type")
 	return u.kind == kindContainer && strings.TrimSpace(t) == "oneshot"
@@ -167,7 +167,7 @@ type bundle struct {
 // loadBundle reads the files cfg names and checks their names. Every name is
 // `<product>-<service>.<kind>`, so two installations' units, containers,
 // volumes and networks cannot meet in the user's manager or the user's Podman
-// (logs/quadlet-adapter.md, Q1).
+// (.telltale/logs/quadlet-adapter.md, Q1).
 func loadBundle(cfg ports.RuntimeConfig) (bundle, error) {
 	return readFiles(cfg.Product, cfg.Files, os.ReadFile)
 }

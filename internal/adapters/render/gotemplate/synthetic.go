@@ -32,7 +32,7 @@ import (
 //
 // pair is the runtime and the host it renders for (RFC 0080 decision 6). The
 // runtime, the host and the selection follow it; the paths are this build's
-// (logs/rfc-0080.md).
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func SyntheticData(rel domain.Release, schema domain.SecretSchema, pair ports.RenderPair) ports.TemplateData {
 	product := rel.Name()
 	if product == "" {
@@ -100,7 +100,7 @@ func SyntheticData(rel domain.Release, schema domain.SecretSchema, pair ports.Re
 //
 // From the pair's runtime alone, less what it narrows away from the pair's
 // platform: a selection no host deploys, a Linux-only profile on a Mac, would
-// fail a template asserting it never runs there (logs/rfc-0080.md).
+// fail a template asserting it never runs there (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func syntheticProfiles(rel domain.Release, pair ports.RenderPair) []string {
 	decl := rel.Manifest.DeclaredRuntimes()[pair.Runtime]
 	runs := func(name string) bool {

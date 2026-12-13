@@ -40,7 +40,7 @@ var (
 // Unlike a backup, the probe lets the engine pull it: it runs on the first
 // apply, before anything else would have, and a pull that fails is a probe
 // that did not run rather than a refusal. One local by its ID alone runs by it
-// (RFC 0060 decision 18; logs/mac-bundle-relay.md).
+// (RFC 0060 decision 18; .telltale/logs/mac-bundle-relay.md).
 func (r *Runtime) ProbeFileSharing(ctx context.Context, read, write []string) error {
 	ref := r.HelperImage()
 	if !digestPinned.MatchString(ref) {

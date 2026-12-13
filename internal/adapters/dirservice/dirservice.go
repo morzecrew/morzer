@@ -1,7 +1,7 @@
 // Package dirservice reads who can write a directory through its group on a
 // Mac, from Directory Services: RunDir's own entry sits in /private/var/run,
 // which its group can write, so that group's accounts could move RunDir aside
-// (RFC 0055, logs/macos-host.md).
+// (RFC 0055, .telltale/logs/macos-host.md).
 package dirservice
 
 import (

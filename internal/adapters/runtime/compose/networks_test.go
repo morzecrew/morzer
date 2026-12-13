@@ -14,7 +14,7 @@ import (
 
 // The shapes Docker 29.7.2 and Compose 5.5.1 printed for a project whose two
 // networks change their MTU while a container of no project is on one of them
-// (logs/network-change.md, step 0): the dry run's progress on stderr, one line
+// (.telltale/logs/network-change.md, step 0): the dry run's progress on stderr, one line
 // per network from `network inspect`, and the project's own containers.
 // Compose 5.7.1 prints a network's progress the same way.
 const dryRunTwoNetworks = `{"id":"Container demo-edge-1","status":"Working","text":"Stopping"}
@@ -53,7 +53,7 @@ func TestNetworkAttachmentsNamesWhatIsNotTheProjects(t *testing.T) {
 
 // A `compose run` container is the project's, and `ps --all` lists it, but
 // Compose's own re-create stops none of them, so it keeps the network in use:
-// it is reported, as the project's one-off run (logs/quadlet-network.md,
+// it is reported, as the project's one-off run (.telltale/logs/quadlet-network.md,
 // round 2).
 func TestNetworkAttachmentsReportsTheProjectsOneOffRun(t *testing.T) {
 	r, runner := newRuntime()
@@ -205,7 +205,7 @@ func TestNetworkAttachmentsFailsWithTheDryRun(t *testing.T) {
 }
 
 // The shapes Docker 29.7.2 and Compose 5.5.1 printed for a project a failed
-// change left with gate disconnected from egress (logs/network-change.md,
+// change left with gate disconnected from egress (.telltale/logs/network-change.md,
 // review of #475): the resolved configuration, each container's own record of
 // its networks, and the networks that exist. A `compose run` container is not
 // the service's.
@@ -306,7 +306,7 @@ func TestUpReconnectsNothingToAMissingNetwork(t *testing.T) {
 
 // `network connect` gives the endpoint none of the aliases or addresses Compose
 // gives it, so `web` stops resolving, and an up that keeps the container keeps
-// it so (logs/network-change.md, attempt 3). A container reconnected is
+// it so (.telltale/logs/network-change.md, attempt 3). A container reconnected is
 // re-created, as a re-create keeps its anonymous volumes.
 func TestUpReCreatesWhatItReconnected(t *testing.T) {
 	r, runner := scriptReconnect("bridge\nhost\ndemo_edge\ndemo_egress\ndemo_default\n")
@@ -343,7 +343,7 @@ func TestUpWithoutReconnectConnectsNothing(t *testing.T) {
 
 // Compose stops only the services an up names before removing a network they
 // share, so another service on it keeps it in use and the removal always fails
-// (logs/network-shared.md, step 0). The up names every service on a network it
+// (.telltale/logs/network-shared.md, step 0). The up names every service on a network it
 // re-creates (#476).
 func TestUpWidensToEveryServiceOnANetworkItReCreates(t *testing.T) {
 	r, runner := newRuntime()
@@ -407,7 +407,7 @@ func TestUpLeavesOutANetworkNoServiceNamedIsOn(t *testing.T) {
 // An up brings up what the services named depend on, and one behind a profile
 // when it is named: `compose config` of the services says which networks are
 // theirs. The dry run names the one behind the profile, which the whole
-// project's leaves out (logs/network-shared.md, Compose 5.7).
+// project's leaves out (.telltale/logs/network-shared.md, Compose 5.7).
 func TestUpWidensForWhatTheServicesNamedDependOn(t *testing.T) {
 	r, runner := newRuntime()
 	runner.On("--dry-run up --detach db gate job other", exec.Result{Stderr: " Network demo_data Removed \n Network demo_jobs Removed \n"})
@@ -486,7 +486,7 @@ func TestADryRunCutShortIsNoAnswer(t *testing.T) {
 // The dry run names the services named and those linked to them through a
 // network or a dependency, so a service on a network of its own whose start
 // fails, plain here, cannot fail it. Compose 5.7's dry run of gate alone would
-// name no network edge shares (logs/network-shared.md, F4).
+// name no network edge shares (.telltale/logs/network-shared.md, F4).
 func TestADryRunNamesOnlyTheServicesLinkedToThoseNamed(t *testing.T) {
 	r, runner := newRuntime()
 	runner.OnExit("--dry-run up --detach edge gate plain", 1, `external volume "demo_vault" not found`)

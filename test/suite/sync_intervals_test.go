@@ -52,7 +52,7 @@ func timer(t *testing.T, unitDir, name string) string {
 // the timers are rewritten after the state, the operation runs with the
 // record step alone and says what it put in force and what it held to a
 // bound, and a later document without the sections hands them back (RFC
-// 0070 §5.5, decisions 7 and 11, logs/rfc-0070-intervals.md U1).
+// 0070 §5.5, decisions 7 and 11, .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md U1).
 func TestADocumentSetsTheIntervalsWithinTheBounds(t *testing.T) {
 	r, unitDir := intervalsRig(t)
 

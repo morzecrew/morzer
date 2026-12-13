@@ -533,7 +533,7 @@ var _ ports.CatchUp = (*launchd.Supervisor)(nil)
 
 // A fleet job on an interval is caught up at boot once its last run is an
 // interval or more ago, as systemd's OnBootSec publishes after a boot, and not
-// before (logs/rfc-0070-intervals.md, the catch-up entry).
+// before (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, the catch-up entry).
 func TestAFleetJobOnAnIntervalIsCaughtUpOnceAnIntervalHasPassed(t *testing.T) {
 	for name, tc := range map[string]struct {
 		last time.Duration

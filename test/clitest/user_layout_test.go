@@ -82,7 +82,7 @@ func TestTheUsersTreeIsRecognisedByAnyPathToIt(t *testing.T) {
 
 // Without $XDG_RUNTIME_DIR a user installation has no tmpfs to render its
 // secrets into, and the command is refused rather than given a directory on
-// disk (logs/quadlet-adapter.md, U1).
+// disk (.telltale/logs/quadlet-adapter.md, U1).
 func TestAUserLayoutWithoutARuntimeDirectoryIsRefused(t *testing.T) {
 	r := clitest.NewUser(t)
 	t.Setenv("XDG_RUNTIME_DIR", "")

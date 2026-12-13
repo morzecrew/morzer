@@ -30,7 +30,7 @@ import (
 
 const (
 	// App is where Docker Desktop's installer puts it, and the only place
-	// read (logs/macos-host.md).
+	// read (.telltale/logs/macos-host.md).
 	App = "/Applications/Docker.app"
 
 	// TeamID is the code-signing team of Docker, Inc. (decision 18).
@@ -222,7 +222,7 @@ func (e *Engine) BeforeHook(ctx context.Context) error {
 // PluginsTrusted is BeforeHook without the settle, for a runtime with no
 // engine, which settles no CLI: a hook may still run a docker CLI on the PATH
 // root was given, and it runs every plugin it finds as root. With none there,
-// nothing could run one, and nothing is checked (logs/rfc-0074.md, decision 15
+// nothing could run one, and nothing is checked (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15
 // attempt 3).
 func (e *Engine) PluginsTrusted() error {
 	if _, err := e.look("docker"); err != nil {
@@ -268,7 +268,7 @@ func addable(p string, info fs.FileInfo, what string) string {
 // pluginsTrusted refuses a plugin directory, or an entry in it, that someone
 // other than root could replace. One that does not exist is judged by the
 // nearest directory above it that does, where it could be made
-// (logs/macos-host.md).
+// (.telltale/logs/macos-host.md).
 func (e *Engine) pluginsTrusted(dir string) error {
 	refuse := func(who string) error {
 		return domain.Preflight(nil, "a hook may list the docker CLI's plugins, which runs each one as root, and %s", who).
@@ -339,7 +339,7 @@ func (e *Engine) ready() error {
 // download of its release included: a config an earlier run left would name
 // helpers this process has not checked. Before `init` creates the manager
 // directory there is nothing to rebuild, and a registry is reached
-// anonymously (logs/macos-host.md). PATH loses every directory someone other
+// anonymously (.telltale/logs/macos-host.md). PATH loses every directory someone other
 // than root could change whether or not the manager directory exists.
 func (e *Engine) Prepare() error {
 	e.mu.Lock()

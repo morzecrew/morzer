@@ -291,7 +291,7 @@ func TestAHeldServiceIsLeftAsTheOperatorLeftIt(t *testing.T) {
 }
 
 // A service that depends on a held one is left as it is too, however it
-// changed: started, it would run without what it depends on (logs/rfc-0074.md,
+// changed: started, it would run without what it depends on (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md,
 // the review of #641).
 func TestADependantOfAHeldServiceIsLeftAsItIs(t *testing.T) {
 	p, m := installed(t)

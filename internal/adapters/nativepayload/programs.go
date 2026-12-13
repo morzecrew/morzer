@@ -25,7 +25,7 @@ type Program struct {
 // CopyProgram copies the release file at src under dir, keyed by its digest,
 // as `<dir>/sha256-<hex>/<name>`, root's and 0755. A service runs the copy, not
 // the release's file, since a release's root is pruned once no longer kept
-// while launchd reads a plist only when it loads it (logs/rfc-0074.md, a
+// while launchd reads a plist only when it loads it (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a
 // release program and the release root). A copy already there is the
 // postcondition; a new one is written under a staging name and renamed.
 func CopyProgram(dir, src string) (Program, error) {

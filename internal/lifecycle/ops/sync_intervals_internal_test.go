@@ -12,7 +12,7 @@ import (
 // Only a Mac's own sync tick defers the units, and only while a document's
 // timer change waits to be written: with none waiting the sync job's plist is
 // unchanged, and the tick writes the units as it always has, for a setting or
-// after an update (logs/rfc-0070-intervals.md, U4 and the audit's finding).
+// after an update (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U4 and the audit's finding).
 func TestOnlyAMacsTickWithATimerChangeWaitingDefersTheUnits(t *testing.T) {
 	pending := domain.Installation{Sync: domain.SyncConfig{UnitsPending: true}}
 	tick := withinSyncJob(context.Background())

@@ -153,7 +153,7 @@ func tailFrom(path string, n int) (int64, error) {
 // searched, which the next call passes as scan to search on from there. A line is never framed in
 // pieces: the stream filter matches whole lines, and a frame inside a line
 // would split a secret it holds into halves neither of which matches; one
-// longer than the filter's bound it drops whole (logs/rfc-0074.md, the log
+// longer than the filter's bound it drops whole (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the log
 // framing entry from the review of #641).
 func frame(w io.Writer, path string, from, scan int64, name string, width int, flush bool) (int64, int64, error) {
 	f, err := os.Open(path) //nolint:gosec // a service's log file, under the installation's log directory

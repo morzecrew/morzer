@@ -1,6 +1,6 @@
 // Package launchctl runs launchctl in the system domain, for the two
 // adapters that drive launchd: the supervisor of morzer's own jobs and the
-// runtime of a release's services (RFC 0074, logs/rfc-0074.md, U9). Each
+// runtime of a release's services (RFC 0074, .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, U9). Each
 // reads launchctl the same way, so a quirk of its output is handled once.
 package launchctl
 
@@ -66,7 +66,7 @@ func (c Client) Bootstrap(ctx context.Context, path string) error {
 }
 
 // Bootout takes label out of the system domain. It returns at once; the
-// process may outlive it until it exits (logs/rfc-0074.md, the third spike).
+// process may outlive it until it exits (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the third spike).
 func (c Client) Bootout(ctx context.Context, label string) error {
 	return c.Run(ctx, "bootout", "system/"+label)
 }

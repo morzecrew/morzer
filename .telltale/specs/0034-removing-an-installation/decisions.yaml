@@ -1,0 +1,82 @@
+# telltale: the graded decision rows of spec 0034. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 34
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    The command is `morzer installation remove`, beside `list`, `export` and `import`. The journal records it as a new operation type, `remove`.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The default keeps the data and what unlocks it: named volumes, `data/`, `backups/`, `attestations/`, the journal, the secret state and `age/`. `--purge` removes them. Nothing on a backup target is touched in either mode (§5.1).
+- id: 3
+  grade: ASSUMED
+  text: |-
+    `--force` always. A production installation also needs `--confirm <installation-id>`, checked in the operation. A dev installation, or a machine with no installation record, needs `--force` alone (§5.2).
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The removal is not gated on unfinished operations. Removing a wreck is one of its uses, and the deployment lock still serialises it against anything running.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Every step is idempotent, has a `Check`, and aborts on failure. Nothing is compensated. The installation record is forgotten last, so a re-run asks for the same confirmation (§5.3).
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Images go by RFC 0031's rule: only names no release left on the machine names. A name that cannot be removed is reported, and the removal still succeeds.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The removal attests and notifies as other operations do. Attestation targets are resolved before the first step, and the signing key is removed after it has signed the removal's statement (§5.4).
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The journal is renamed to `operations-removed-<operation-id>.jsonl`, so a later `init` inherits no unfinished or attention record.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    With no installation record, `--product` names the product. `stop-services` is skipped, and nothing is attested or notified (§5.5).
+- id: 10
+  grade: ASSUMED
+  text: |-
+    When the current release cannot be read, the project is taken down by name alone, from an empty project directory. When no release was ever recorded, nothing is taken down (§5.3).
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, ruled by the author)* **Reopens §4's non-goal and §8's exclusion, for the backup alone.** `installation remove --backup` takes the backup `morzer backup` takes, verified and pushed to every configured target, as the first steps of the removal and under its lock. A backup that fails, or does not reach a target, stops the removal before anything is removed. The documented `morzer backup && morzer installation remove …` leaves a window a timer can run in, and a script whose backup failed part way still reaches `--purge`. The flag configures nothing new, since the backup is the installation's own. `--export` stays out.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the build and the review; accepted 2026-11-04)* `--backup --purge` is refused before the lock unless the backup would leave a copy something can read. That needs a backup target, no `file://` target resolving inside the installation's directories, and a recipient in the secret state other than the machine's own, since `--purge` removes the local backups and the machine key. See [.telltale/logs/remove-backup.md](../../logs/remove-backup.md) (unlisted, attempt 1, 20:18, and attempt 2, 20:36).
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the build; accepted 2026-11-04)* `--backup` is refused before the lock when there is no installation record or the current release does not resolve, since there is nothing to back up. The backup records `pre-remove` as its reason, verifies as `morzer backup` does, and prunes nothing. See [.telltale/logs/remove-backup.md](../../logs/remove-backup.md) (unlisted, attempt 1, 20:18, nothing to back up).
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the review; accepted 2026-11-04)* Under the lock, a removal with `--backup` re-reads the installation, and refuses when its backup targets changed since it planned. It pushes to the targets it planned for or not at all. See [.telltale/logs/remove-backup.md](../../logs/remove-backup.md) (unlisted, attempt 1, 20:36, targets under the lock).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the review; accepted 2026-11-04)* When the record a removal resumes shows its backup steps finished, those steps report already satisfied rather than run, and neither the release nor a backup engine is required. See [.telltale/logs/remove-backup.md](../../logs/remove-backup.md) (unlisted, attempt 1, 20:36, the resume).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the review; accepted 2026-11-04)* A removal with `--backup` records a digest of its backup targets in its journal record, and a resume past the backup is refused when the targets configured now differ. A fresh removal then takes a new backup to them. See [.telltale/logs/remove-backup.md](../../logs/remove-backup.md) (unlisted, attempt 2, 21:00).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, ruled by the author in #299)* **Refines decision 10.** When the release can be read but its files cannot take the project down, as when a file no longer interpolates and failed `apply` the same way, the project is taken down by name from an empty directory, as for a release that cannot be read, under the release's runtime options, which name its project, and the removal warns why. A configuration the manager refuses, such as a runtime it does not drive, stays refused: by name it would take down another adapter's project. A broken release must not be what keeps an operator from removing it.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-12-12, from #738, for #726; accepted 2026-12-12)* **Refines decision 2, and reopens §4's non-goal and §8's exclusion, for the installation's fleet row and facts.** A removal that succeeds deletes the installation's fleet row, then the row's `.sigs` and `.minisig`, the facts with theirs, and the identity object, from the targets its publish uses: the git sync target alone, or the backup targets, resolved before the first step as the attestation targets are (decision 7). The row goes in a delete call of its own, and the rest only once it is gone. Best effort: a target that refuses, as a write-only credential may, keeps them, and the removal warns, saying there may have been none. A plan deletes nothing, nor does a removal that fails. A rebuilt machine gets a new id, so its old row and facts stayed on every target for good, read again by every `fleet ls` and manager poll (#726). A store's batch delete takes keys in no order, and a row whose signature was removed reads as a finding (RFC 0026 A11), so one call for every key could leave a row a target refused to delete without its signatures; a row a target keeps stays whole. The identity object is the one RFC 0078 decision 100 reads; no manager writes it yet. The authority's way to remove a gone machine's objects is a separate command (`internal/lifecycle/ops/remove.go:245`, `:277-291`). See [.telltale/logs/issue-726.md](../../logs/issue-726.md) (unlisted, attempt 1, 2026-12-12T03:20:00Z, amended by the unlisted entries at 05:30:00Z, attempt 2, and 10:05:00Z, attempt 3).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-12-13, from #746, for #720; accepted 2026-12-13)* **Refines decision 8.** The renamed journal is then compressed whole, one entry of the journal archive's format, to `operations-removed-<operation-id>.jsonl.zst`, and the plain file removed once that is flushed. One that cannot be compressed, or holds no line, stays plain, with a warning. A removal keeps earlier removals' journals in either form. #720 asks for the journal compressed on rename. `zstd -dc` reads it back, every line as it was, and a journal of 1.79 MB and 4,856 lines becomes 40 KB. It is compressed under the lock every append takes, from the read until the plain file is removed, so an `exec` that opened the journal before the rename loses nothing. It stays whole, in the removal's own file, not split by month into the archive's segments: only a person with `zstd -dc` reads a removed installation's history, and segments, read one record to an operation, would not give the lines back as written. Decision 8's reason, that a later `init` inherits nothing, holds (`internal/lifecycle/ops/remove.go:945`, `:965`). See [.telltale/logs/issue-720-followups.md](../../logs/issue-720-followups.md) (decision 8, departed, 2026-12-12T20:32:47Z, and review round 1's first fix).

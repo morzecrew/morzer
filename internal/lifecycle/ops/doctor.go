@@ -1288,7 +1288,7 @@ func (d *Deps) checkSecretsOnEphemeralStorage() preflight.Check {
 // directory RunDir's entry sits in. RunDir and what is under it are placed
 // without following a link, and a link swapped in for the directory above is
 // still followed, so such an account could move RunDir aside and redirect where
-// root writes decrypted secrets (logs/macos-host.md).
+// root writes decrypted secrets (.telltale/logs/macos-host.md).
 func (d *Deps) checkRunDirParent() preflight.Check {
 	parent := filepath.Dir(d.Paths.RunDir)
 	return preflight.Check{
@@ -1317,7 +1317,7 @@ func (d *Deps) checkRunDirParent() preflight.Check {
 // checkEngineCLI says which docker CLI root runs, and fails while none passes
 // the checks that let root run it (RFC 0055 decisions 18 and 21). A credential
 // helper left out of the manager's config is a warning: a registry it served
-// is then reached without it (logs/macos-host.md).
+// is then reached without it (.telltale/logs/macos-host.md).
 func (d *Deps) checkEngineCLI() preflight.Check {
 	return preflight.Check{
 		ID:          "runtime.cli",
@@ -1337,7 +1337,7 @@ func (d *Deps) checkEngineCLI() preflight.Check {
 			if len(cli.DroppedHelpers) > 0 {
 				// `sudo` on a Mac keeps HOME, so the config read is the
 				// user's, not root's, and it keeps no DOCKER_CONFIG, so the
-				// login names the directory (logs/macos-host.md).
+				// login names the directory (.telltale/logs/macos-host.md).
 				config, login := "root's docker config", "`sudo docker login <registry>`"
 				if cli.RootConfig != "" {
 					config = cli.RootConfig
@@ -2031,7 +2031,7 @@ func (d *Deps) runtimeToolChecksFor(r ports.Runtime) []preflight.Check {
 // With one runtime its tools are required. With several, the next installation
 // may use any of them, so each runtime's tools are warnings naming it, and one
 // fatal check asks that some runtime has every tool it needs
-// (logs/quadlet-adapter.md, "The wiring"). A tool is held to the floor its
+// (.telltale/logs/quadlet-adapter.md, "The wiring"). A tool is held to the floor its
 // runtime names, if any.
 func (d *Deps) runtimeToolChecks() []preflight.Check {
 	type needs struct {
@@ -2401,7 +2401,7 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			}
 			// A document's intervals moved a timer and the units were
 			// not rewritten since: on a Mac the sync job leaves them to
-			// the next command (logs/rfc-0070-intervals.md, U2 and U4).
+			// the next command (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U2 and U4).
 			if inst.Sync.UnitsPending {
 				problems = append(problems, "the timers are not yet rewritten for the intervals in force; "+
 					d.syncNowCommand()+" rewrites them")

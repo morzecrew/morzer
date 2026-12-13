@@ -106,7 +106,7 @@ func (f *Feed) Download(ctx context.Context, v domain.Version, dir string) error
 		// The sums list every archive the release carries, so one that
 		// carries none for this machine, as a release without macOS's
 		// acceptance record does, is told from one not published
-		// (logs/macos-host.md). Unpack checks them against the signature.
+		// (.telltale/logs/macos-host.md). Unpack checks them against the signature.
 		if name == archive && !lists(filepath.Join(dir, ports.SumsFileName), archive) {
 			return domain.ValidationError(nil, "release %s publishes no archive for %s/%s", v, runtime.GOOS, runtime.GOARCH).
 				WithHint("name a release that does with --to; the releases are listed at https://github.com/morzecrew/morzer/releases")

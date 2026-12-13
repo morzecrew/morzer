@@ -632,7 +632,7 @@ func checkTemplateReferences(rel domain.Release, schema domain.SecretSchema) err
 // The files are read by each runtime's adapter, which knows what they mean, and
 // a runtime with no adapter here, or one that cannot read its files alone, is
 // not checked. Every runtime the release declares is, since an installation may
-// be created on any of them (logs/quadlet-adapter.md, "The wiring"), and with
+// be created on any of them (.telltale/logs/quadlet-adapter.md, "The wiring"), and with
 // more than one each problem names its runtime. A platform whose files differ
 // from another's is read apart, and each problem names the platforms it was
 // found on (RFC 0080 decision 18), except a secret's service, which any
@@ -704,7 +704,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	// decision 5): every platform the release is made for runs one, and a
 	// profile narrowed to platforms is narrowed to one its runtime runs on.
 	// Judged once the release declares the manager that counts runtimes by
-	// platform, and as before while it declares less (logs/rfc-0084.md).
+	// platform, and as before while it declares less (.telltale/specs/0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime/logs/rfc-0084.md).
 	if !declaredFloor.LessThan(domain.MustParseVersion(domain.RuntimePlatformsMinManagerVersion)) {
 		var covered []domain.Platform
 		for _, name := range declaredRuntimes.Names() {
@@ -746,7 +746,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 
 		// What the runtime cannot hold, whatever its files say: the
 		// capability decides, so neither Compose nor Quadlet, which have
-		// all three, is asked anything new (logs/rfc-0074.md, refusals by
+		// all three, is asked anything new (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, refusals by
 		// capability).
 		_, inspects := runtime.(ports.VolumeInspector)
 		_, captures := runtime.(ports.VolumeCapturer)
@@ -766,7 +766,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 		// The files each platform the runtime runs on layers for each
 		// selection of profiles a deployment there can make, each set read
 		// once, and once for every platform when no platform's differ (RFC
-		// 0080 decision 18; RFC 0074 decision 84, logs/rfc-0074-decision-84.md).
+		// 0080 decision 18; RFC 0074 decision 84, .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074-decision-84.md).
 		platforms := ops.RuntimeRunsOn(runtime.Name(), runtimes, rel.Manifest.RuntimePlatforms(runtime.Name()))
 		if namer, says := runtime.(ports.PlatformNamer); len(platforms) == 0 && says && decl.RunsOn != nil {
 			// Narrowed by its runs_on to platforms its adapter does not
@@ -779,7 +779,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 			// Ruled out everywhere the release runs: refused once the
 			// release declares the manager that knows where each runtime
 			// runs, and judged there, as before, while it declares less
-			// (logs/rfc-0074.md, a runtime the release cannot run).
+			// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a runtime the release cannot run).
 			namer, says := runtime.(ports.PlatformNamer)
 			if says && !declaredFloor.LessThan(domain.MustParseVersion(domain.NativeRuntimesMinManagerVersion)) {
 				problems = append(problems, fmt.Sprintf("%s runs on %s, which requirements.platforms does not list",
@@ -906,7 +906,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 	// A secret's service is looked for in every runtime's files, and every
 	// platform's, at once: one that only some define is left out elsewhere,
 	// as one behind a profile is, since a restart keeps the services its
-	// runtime defines (logs/issue-697.md). A file that includes others
+	// runtime defines (.telltale/logs/issue-697.md). A file that includes others
 	// defines services this did not read, and refusing one of those would
 	// refuse a correct bundle.
 	if !servicesPartial {
@@ -968,7 +968,7 @@ func selectionsNamed(with []string) string {
 // not, which Compose interpolates: one whose path is interpolated or outside
 // the bundle, and not `format: raw`. The one the manager writes for a secret,
 // named by its <PRODUCT>_ENV_FILE_ variable alone, holds the secret's values
-// and is not one (logs/rfc-0080.md, review of #620).
+// and is not one (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, review of #620).
 func envFileUnread(read ports.BundleFiles, prefix string) bool {
 	for _, entries := range read.EnvFiles {
 		for _, entry := range entries {
@@ -1153,7 +1153,7 @@ func namesEnvFile(entry ports.EnvFileEntry, variable string) bool {
 // runs the release on (RFC 0080 decision 6), and an entry that names its
 // platforms on those alone (decision 14). A template's failures with the
 // same message are one line naming every pair they happened on, and a release
-// rendered for one pair has no label at all (logs/rfc-0080.md).
+// rendered for one pair has no label at all (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func checkTemplatesRender(rel domain.Release, runtimes []ports.Runtime) error {
 	// A declared-but-broken schema is this function's failure to report,
 	// not a reason to render against an empty secret map: every

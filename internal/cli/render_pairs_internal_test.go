@@ -41,7 +41,7 @@ func pairNames(pairs []ports.RenderPair) []string {
 
 // `--render-check` renders each runtime on each platform and architecture a
 // manager runs it on, of those the release declares (RFC 0080 decisions 6 and
-// 19, logs/rfc-0080.md).
+// 19, .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func TestRenderPairs(t *testing.T) {
 	both := []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin}
 	for _, tc := range []struct {
@@ -81,7 +81,7 @@ func TestRenderPairs(t *testing.T) {
 		})
 	}
 
-	// Checks that never ran are not reported as passing (logs/rfc-0080.md,
+	// Checks that never ran are not reported as passing (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md,
 	// no pair left to render).
 	for _, rel := range []domain.Release{
 		pairRelease([]string{"quadlet"}, []domain.Platform{domain.PlatformDarwin}, nil),

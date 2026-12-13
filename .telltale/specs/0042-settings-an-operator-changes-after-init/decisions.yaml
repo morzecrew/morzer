@@ -1,0 +1,114 @@
+# telltale: the graded decision rows of spec 0042. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 42
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    The four values become settings in the existing registry, through `config set` and `config unset`, each under a dotted name so none can shadow a release parameter: `release.require_signature`, `installation.domains`, `retention.releases` and `retention.backups`. No new command, no schema bump: every field exists.
+- id: 2
+  grade: LOCKED
+  text: |-
+    **Where the signature requirement changes.** Recommended: the setting `release.require_signature`, since a boolean has none of the two-step rotation that kept the keys out of `config set` (RFC 0004 decision 24). Alternative: `release trust require [--off]`, next to the keys. Either way, this refines RFC 0004 decision 24's "stays fixed at `init`". Was `OPEN`; ruled by the author 2026-10-31: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Turning the requirement on needs a trusted key, and turning it off is refused while `update.auto_apply` is on. Both rules already hold in `Validate`, and the setting refuses with a hint before the lock. It applies from the next fetch or update and re-checks nothing already stored.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **What a domain change converges.** Recommended: it renders the configuration and re-creates nothing; the summary says `apply` is needed, as for a parameter with no declared services (`config.go:346-352`). Alternative: it runs the whole `apply` itself, which reaches the services in one command but makes `config set` the first setting that restarts the product. Was `OPEN`; ruled by the author 2026-10-31: neither. It renders the configuration and re-creates every running service. No release declares which services read the domain, and `apply`'s `compose up` re-creates only those whose Compose definition changed, so neither option reaches a service that reads it from a rendered file. §5.2.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **Whether turning off the signature requirement is journalled.** Recommended: yes, as a `config` record with the flag `release.require_signature=false`, so an incident review finds the downgrade. It would be the first setting with a journal record. Alternative: no record, as for every other setting today. Was `OPEN`; ruled by the author 2026-10-31: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Domains are validated when set: a host name, or an `https://` URL, with no empty entry and no duplicate. `init` keeps accepting what it accepts today, so an existing installation is not refused at load.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    `retention.releases` and `retention.backups` are whole numbers of at least 1. `unset` returns to the manifest's value, and nothing is pruned when one is set.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `mode`, the runtime and its options stay immutable. This RFC does not reopen RFC 0016, 0023 decision 3 or 0027 §4.3.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the review.)* A domain change runs as a journalled `config` operation of three steps: record the installation, render the configuration, re-create the running services. Each of the first two compensates, so a failed render leaves the recorded domains and the files as they were, and `--dry-run` plans the steps without running them. A setting's `Apply` stays validation and an in-memory record.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* **Refines decision 3.** The signature rules are checked over the installation the whole command produces, before the lock and again under it, so `config set update.auto_apply=false release.require_signature=false` is not refused for a state the same command ends. `update.auto_apply=true` without a required signature is refused there too: with the hint to require one, or, when the same command turns off a signature that was required, to turn `update.auto_apply` off in it. See [.telltale/logs/settings-after-init.md](../../logs/settings-after-init.md) (unlisted, attempt 1, 20:14).
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* **Refines decision 7.** `retention.releases` and `retention.backups` read as the recorded count, and empty when unset, as `backup.schedule` reads empty when it takes the supervisor's default; the description says unset follows the release. See [.telltale/logs/settings-after-init.md](../../logs/settings-after-init.md) (decision 7, attempt 1).
+- id: 12
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* **Refines decision 6.** A host name is dot-separated labels of letters, digits and inner hyphens, at most 63 characters each and 253 in all, or an IP address. A port or a path needs the `https://` form, a URL carries no user name, and duplicates compare without case, as DNS does. See [.telltale/logs/settings-after-init.md](../../logs/settings-after-init.md) (decision 6, attempt 1).
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* **Refines decision 9.** With no release installed, a domain change records the installation and nothing else, and the next `update` renders it. See [.telltale/logs/settings-after-init.md](../../logs/settings-after-init.md) (decision 9, attempt 1).
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* A journalled setting change notifies as `config set` does. One that rendered the configuration attests as `config set` does; the signature record alone, which renders nothing, does not. See [.telltale/logs/settings-after-init.md](../../logs/settings-after-init.md) (unlisted, attempt 1, 20:18).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, ruled by the author in #286)* **Reopens §1's exclusion of the profile.** `apply --profile` and `update --profile` last one run, and the next plain `apply`, the boot unit's or an unattended update's, renders the profile `init` recorded and removes what the override added. `installation.profile` becomes a setting: a name the installed release declares for this installation's runtime, refused otherwise as `init --profile` refuses it; empty or `unset` is the base files. A change runs as a journalled `config` operation, as a domain change does (decision 9).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, ruled by the author)* **What a profile change converges.** On a running product: record the installation, keep the old profile's services as a restore point, then apply's steps under the new profile, which start its services and remove the old one's. A step that fails brings back the old profile and its services. Under a stop, or with nothing running, it records and renders, as a domain change does, and `start` or the next `apply` deploys it. Alternative: record and render only, and say the next `apply` deploys it.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, ruled by the author)* An `update` or `rollback` to a release that does not declare the recorded profile is refused before any step, whatever `--profile` says, and names `config set installation.profile` as the way through. Falling back to the base files would be the silent change of topology the manifest rules out. A profile renamed between releases then takes two changes. Alternative: a `--profile` the target declares carries the update through and becomes the recorded profile.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, ruled by the author in #286)* A `--profile` that differs from the recorded profile warns that it lasts the run and names the `config set` command that keeps it. It is never recorded: rehearsing another topology once is what the flag is for.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, ruled by the author in #286)* The `init` wizard offers no profile, the base files, first and as the default. A profile can be an optional extra that opens a host port, and the first option is the one enter chooses.
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the build; accepted 2026-11-07)* **Refines decision 16.** A profile change's converge re-creates every container, and so does its restore point when a failure brings the old profile's services back: a service that reads `.Profile` through a rendered file bind-mounted into it keeps the old contents across a plain `up` (#239). A plain `apply` and `update` are unchanged. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (unlisted, attempt 1, 00:45, the forced re-create).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the build; accepted 2026-11-07)* **Refines decision 15.** With no release installed, there is nothing to check a name against: a named profile is refused and `unset` is accepted. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (unlisted, attempt 1, 00:45, no release installed).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the review; accepted 2026-11-07)* **Refines decision 16.** In a profile change, apply's steps that abort before anything is deployed, `preflight` and `load-secrets`, compensate instead, which puts the recorded profile back. `record-state` still aborts: it fails with the new profile's services up under the new profile's record. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (unlisted, attempt 1, 01:33, preflight).
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the review; accepted 2026-11-07)* **Refines decision 16.** A profile change is refused when the runtime cannot say what is running, since counted as nothing running it would record a topology it never deployed. A domain change keeps taking that as nothing running (decision 9). See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (unlisted, attempt 1, 01:33, status).
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the review; accepted 2026-11-07)* **Refines decision 17.** Under the lock, `apply`, `update` and `rollback` refuse when the recorded profile is no longer the one they read, as they refuse a release that moved: their steps were built for the profile read before the lock. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (decision 17, attempt 1, 01:33).
+- id: 25
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the review; accepted 2026-11-07)* **Refines decision 18.** A failed update's restore brings the previous release back under the recorded profile, whatever `--profile` the update ran with. The previous release need not declare the override, and restoring under it left the update needing a person. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (decision 18, attempt 1, 01:33).
+- id: 26
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the review; accepted 2026-11-07)* **Refines decision 19.** The wizard does not ask for the profile on `init --repair`, where an empty answer keeps the recorded one and "none" would be untrue; `config set installation.profile` changes it. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (decision 19, attempt 1, 01:33).
+- id: 27
+  grade: ASSUMED
+  text: |-
+    *(2026-11-07, from the review; accepted 2026-11-07)* **Refines decision 16.** `config` joins `OPERATION_TYPE`'s documented values, as `start` and `restart` did when they began running hooks: a profile change's hooks see the operation that runs them, as the journal records it, rather than `apply`. See [.telltale/logs/installation-profile.md](../../logs/installation-profile.md) (unlisted, attempt 1, 01:33, the hook ABI).

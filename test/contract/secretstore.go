@@ -313,7 +313,7 @@ func RunSecretStoreSuite(t *testing.T, suite agecrypt.Suite, newStore SecretStor
 
 	// Compose mounts each file into the containers that read it, and through
 	// Docker Desktop's file sharing a container no longer finds a file the
-	// host replaced, until it restarts (logs/macos-host.md,
+	// host replaced, until it restarts (.telltale/logs/macos-host.md,
 	// 2026-11-19T05:55:52Z). Every apply renders, and most change nothing.
 	t.Run("a render that changes nothing leaves each file in place", func(t *testing.T) {
 		store := newStore(t)
@@ -828,7 +828,7 @@ type ModedSecretStoreFactory func(t *testing.T, mode func() fs.FileMode) ports.S
 
 // RunRenderDirModeSuite is the contract of a store rendering for a runtime
 // whose services open their files on the host, each as its own user
-// (logs/rfc-0074.md, decision 15 attempt 2): the directory takes the mode
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, decision 15 attempt 2): the directory takes the mode
 // asked at every render, and each file stays 0400.
 func RunRenderDirModeSuite(t *testing.T, newStore ModedSecretStoreFactory) {
 	t.Helper()

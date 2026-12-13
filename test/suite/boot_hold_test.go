@@ -477,7 +477,7 @@ func TestAnUndoThatFailsWhenItsStepIsRemovedWarns(t *testing.T) {
 
 // stop runs the undo of each step it stops, and says when one fails. The step
 // is then failed, so start refuses it as a hold until it is restarted or reset:
-// its effect may still be in force (logs/rfc-0075.md).
+// its effect may still be in force (.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md).
 func TestAnUndoThatFailsOnStopWarnsAndAHoldStepThenHoldsStart(t *testing.T) {
 	ctx := context.Background()
 	h := withSteps(t, "demo", holdStep)

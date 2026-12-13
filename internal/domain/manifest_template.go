@@ -35,7 +35,7 @@ type templateContext struct {
 
 // templateFuncs is the configuration templates' `has`, in the same argument
 // order, `has "xdns" .Profiles`. The renderer is an adapter this package cannot
-// import (logs/ports-by-address.md).
+// import (.telltale/logs/ports-by-address.md).
 var templateFuncs = template.FuncMap{
 	"has": func(needle string, haystack []string) bool { return slices.Contains(haystack, needle) },
 }

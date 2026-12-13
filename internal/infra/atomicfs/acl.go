@@ -56,7 +56,7 @@ var aclRights = []struct {
 // other than root replace p, or give themselves a right that does, or "" when
 // none does. Every allow entry counts, whatever its inheritance flags: root
 // makes files in the directories it checks, and they would inherit the grant.
-// Deny, audit and alarm entries grant nothing (logs/macos-host.md). A reply it
+// Deny, audit and alarm entries grant nothing (.telltale/logs/macos-host.md). A reply it
 // cannot read is an error, so the entry is not passed.
 func aclGrant(p string, dir bool, reply []byte) (string, error) {
 	unreadable := func(format string, args ...any) error {

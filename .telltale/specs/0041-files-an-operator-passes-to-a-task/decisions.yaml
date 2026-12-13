@@ -1,0 +1,94 @@
+# telltale: the graded decision rows of spec 0041. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 41
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **Build named file inputs now?** Recommended yes: #215 is a vendor need with no supported workaround, and the design adds one port field and one step. It refines RFC 0035 decisions 1 (a task gains `inputs`), 4 (still no typed parameters: inputs are files), 5 (still no stdin), 8 (the attestation lists inputs, if decision 12 rules so) and 13 (the journal records them). Was `OPEN`; ruled by the author 2026-10-30: build it.
+- id: 2
+  grade: LOCKED
+  text: |-
+    **How the task finds the file.** Recommended: `{inputs.<name>}` in the declared `command`, replaced by a fixed in-container path, and never in the operator's `--` arguments. Alternative: an env var per input (`MORZER_INPUT_<NAME>`), or both. Was `OPEN`; ruled by the author 2026-10-30: both. `{inputs.<name>}` in the declared `command` is replaced by the in-container path, and the one-off container also gets `MORZER_INPUT_<NAME>`, the name upper-cased, set to the same path. The variable reaches an input that no placeholder names, so §5's refusal of such an input no longer applies.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A manifest whose tasks declare `inputs` declares `min_manager_version` at least the release that ships this, as `TasksMinManagerVersion` does for `tasks:` (RFC 0018 decision 1).
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Every declared input is required in P1. An optional input would need its placeholder to vanish when absent, which turns one argv element into a conditional.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **Who can read the file in the container.** Recommended: `0444` in a read-only mount, so any image user reads it, with a `0700` root parent on the host. Alternative: an optional numeric `owner` per input, as RFC 0032 gives secrets, with `0400`. Was `OPEN`; ruled by the author 2026-10-30: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    The file is copied, not bind-mounted in place, into `<var>/manager/inputs/<operation-id>/`, hashed as it is copied, after a free-space check, and removed when the operation ends. A run killed mid-task leaves it for the next `task run` to sweep and `doctor` to report.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **Stdin as a single unnamed input.** Recommended no: RFC 0035 decision 5 stays, the live view owns the terminal, and a named input gets a declared path, a size check and a digest stdin cannot give before it is read. Was `OPEN`; ruled by the author 2026-10-30: as recommended, no.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **A directory as an input.** Recommended no in P1: the operator archives it and the task unpacks it. A directory needs a symlink policy inside it, a total size and a tree digest. Was `OPEN`; ruled by the author 2026-10-30: as recommended, not in P1.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **Streaming an input from another machine.** Recommended: out of scope. morzer runs on the machine it manages and has no remote client; `scp` then `--input` is two commands. Was `OPEN`; ruled by the author 2026-10-30: as recommended, out of scope.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The journal records each input as one `input.<name>` flag, `<size> sha256:<hex>`, in the existing string map; never content and never the host path.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    `--input` paths are resolved, must be regular files, and are checked and copied through one open descriptor. Symlinks are followed: the operator is already root.
+- id: 12
+  grade: LOCKED
+  text: |-
+    **Whether the attestation lists inputs.** The v2 predicate is closed (`additionalProperties: false`), so listing them is a predicate v3 and `schemas/morzer-attestation-v3.json`. Recommended: v3 with an `inputs` list of name, size and sha256, because an input changes the deployment's data and the statement is what an auditor reads; `attest verify` keeps reading v1 and v2. Alternative: the journal only in P1, and v3 when something else needs it. Was `OPEN`; ruled by the author 2026-10-30: as recommended, predicate v3 with an `inputs` list.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    The copy is bounded by the input's `max_size` and by the free-space budget, not by the size seen at the check. A file that grows past the bound while it is copied is refused, and the size and digest recorded are those of the bytes copied.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* **Refines decision 3.** A manifest whose tasks declare `inputs` declares `min_manager_version` at least 0.11.0, the release that ships them, through `TaskInputsMinManagerVersion` beside `TasksMinManagerVersion`. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (decision 3, attempt 1).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* **Refines decision 11.** `--input` paths are opened non-blocking, so a named pipe is refused rather than waited on; the type check and the copy still use that one descriptor. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (decision 11, attempt 1).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* Staging needs the inputs' total size plus 64 MiB free under `<var>/manager/inputs`, and the copy is bounded by that budget, less the margin, as well as by each `max_size` (decision 13). §5.3 named a margin and no size. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 1, 21:22).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* `{inputs.<name>}` is replaced wherever it appears inside an element of the declared `command`, so a vendor's `--file={inputs.snapshot}` works, and `release verify` refuses any `{inputs.` that does not name a declared input. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 1, 21:23).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the review; accepted 2026-10-31)* Every `task run` sweeps leftover staging directories under the deployment lock before its steps, whether or not the task takes inputs, and a sweep that fails warns rather than failing the task. `doctor` warns about any it finds as `tasks.staged-inputs`. The sweep was first built inside `stage-inputs`, which left a killed task's copy for the next task that happened to declare one. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 2, 21:54, superseding attempt 1, 21:24).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the review; accepted 2026-10-31)* `doctor`'s `tasks.staged-inputs` leaves out the directory of the operation holding the deployment lock. `doctor` takes no lock, and that operation may be staging its inputs while `doctor` reads the directory. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 2, 21:55).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* A step adds a journal flag with `State.SetFlag`, and the engine merges it into a copy of the record's flags before it journals that step, so the flag is kept even when a later step fails. Decision 10's digest is known only once `stage-inputs` has copied, after the operation's flags were fixed. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 1, 21:36).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* Inputs that do not fit in the free space are refused before the lock with the preflight exit code, 3, as other checks of the machine are, and a file that grows past the free space while it is copied is refused the same way. Running out of space refuses the machine, not the operator's request, which is what §5.2's exit 2 covers. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 1, 21:38).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the review; accepted 2026-10-31)* The Compose runtime refuses a mount whose host path contains `:`, by name, before running anything, because `docker compose run` has only the short `--volume` syntax, which splits on `:`. The default layout has none. See [.telltale/logs/task-inputs.md](../../logs/task-inputs.md) (unlisted, attempt 2, 21:56).

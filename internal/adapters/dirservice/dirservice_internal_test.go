@@ -42,7 +42,7 @@ func TestTheGroupsWritersAreRead(t *testing.T) {
 
 // A group nested in the one that owns the directory gives its members that
 // group's access, so it is a writer too, named; a stock Mac's daemon group
-// nests none (logs/macos-host.md). And the directory's owner can change its
+// nests none (.telltale/logs/macos-host.md). And the directory's owner can change its
 // mode, so an owner other than root is one, whatever the mode is now.
 func TestWritersCountsNestedGroupsAndTheOwner(t *testing.T) {
 	dir := t.TempDir()

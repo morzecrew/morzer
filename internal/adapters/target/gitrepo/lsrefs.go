@@ -26,7 +26,7 @@ import (
 // the one ref with ref-prefix, so an unchanged tick costs one small answer
 // however many installations share the repository (RFC 0069 decision 5).
 // go-git v5 speaks no v2, so this is a client of its own: pkt-lines and no
-// packfile (logs/rfc-0069-git-target.md, decision 9). A server that answers
+// packfile (.telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md, decision 9). A server that answers
 // in v0 sends its whole advertisement, from which only this ref is kept.
 
 // lsRef is name's tip, or zero when the repository does not have it.
@@ -127,7 +127,7 @@ func lsRefSSH(ctx context.Context, ref ports.TargetRef, name plumbing.ReferenceN
 	}
 	// Dialled as go-git dials a fetch or a push, so the tick and the read
 	// after it take one route: direct, or ALL_PROXY where the environment
-	// names one (logs/rfc-0069-git-target.md).
+	// names one (.telltale/specs/0069-a-git-repository-a-machine-syncs-and-publishes-through/logs/rfc-0069-git-target.md).
 	dialCtx, cancelDial := context.WithTimeout(ctx, 30*time.Second)
 	conn, err := proxy.Dial(dialCtx, "tcp", addr)
 	cancelDial()

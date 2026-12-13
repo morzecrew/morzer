@@ -1089,7 +1089,7 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// since reading a runtime's files runs none of it. A release checked
 	// on a Mac, or as root in a build container, is checked as on Linux.
 	// launchd's adapter reads its files here before any host runs them
-	// (logs/rfc-0074.md, what P2 registers).
+	// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, what P2 registers).
 	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner), launchdruntime.New()}
 	var deps *ops.Deps
 	storeOpts := []sopsage.Option{
@@ -1414,7 +1414,7 @@ func (a *App) attachBackupEngine(ctx context.Context, opts ...backupEngineOption
 
 // chosenProduct is the product the operator named, or "" when nobody did. The
 // paths fall back to a placeholder then, which names no installation's backups
-// on a target (logs/rfc-0062-p1.md). When somebody did, it is the product the
+// on a target (.telltale/specs/0062-backups-of-each-installation-under-a-prefix-of-its-own/phases/p1.yaml). When somebody did, it is the product the
 // paths resolved to, so --config wins over MORZER_PRODUCT here as it does
 // there.
 func (a *App) chosenProduct() string {

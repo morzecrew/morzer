@@ -1,0 +1,102 @@
+# telltale: the graded decision rows of spec 0043. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 43
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **Refines RFC 0015 decision 6.** The webhook adapter retries once after one second on a connection error, a timeout, a 408, a 429 or a 5xx, inside the unchanged 15-second aggregate deadline. Its error says whether a resend could succeed: yes for those and for 401, 403 and 404, no for any other 4xx.
+- id: 2
+  grade: LOCKED
+  text: |-
+    **Whether to keep what did not arrive.** Recommended: an outbox per target under `<var>/manager/notify/outbox/`, bounded at 100 entries, sent by the scheduled `doctor` and `notify flush`, never during an operation. Alternative: the retry alone, keeping RFC 0015's "no persistence". That covers a blip and loses everything sent during an outage. Was `OPEN`; ruled by the author 2026-10-31: as recommended.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Every forwarded event carries an `id`, a ULID, in the body and as `Idempotency-Key`, kept across redeliveries. It is an addition to the payload.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **Whether the doctor timer is on by default.** Recommended: on whenever at least one notify target is configured, and absent otherwise, since a scheduled `doctor` with nobody to tell writes only to the systemd journal. `doctor.scheduled=false` removes it. Alternative: off until an operator sets `doctor.scheduled=true`. That is quieter, and a killed run then reaches nobody by default. Was `OPEN`; ruled by the author 2026-10-31: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **How often an unchanged failure notifies.** Recommended: every scheduled run while a check warns or fails, leaving silencing to the receiver as RFC 0015 §4 does. Alternative: only when the set of non-ok checks changes from the last scheduled run, which needs a small state file and can hide a failure nobody saw the first time. Was `OPEN`; ruled by the author 2026-10-31: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    `doctor --unattended` sends one `doctor.finished` event per run, naming the checks that warn or fail at the level of the worst. It is a new kind, forwarded under RFC 0015 decision 4's allowlist. A run where every check passes sends nothing. It carries the worst level, and the webhook applies `min_level` to it as to `check`.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The scheduled run leaves the operation holding the deployment lock out of `config.operations`, as RFC 0041 decision 19 does for staged inputs. *(Superseded by decision 12.)*
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `doctor.schedule` is an `OnCalendar` expression, daily by default with a randomized delay, validated as `backup.schedule` is. The unit follows RFC 0030 decision 1: enabled when first written, and never re-enabled once it exists.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    `Notifiers` returns the targets' errors joined, each naming its target, so `ops.notify` logs a failed target. Today the fan-out drops them and the webhook logs nothing, so a failed delivery is logged nowhere (§3). Part of P1.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the review.)* A target's failure is a `ports.DeliveryError` with the target's name, whether a resend could succeed, and the cause. `Notifiers` joins them, and the outbox reads them with `errors.As` over `Unwrap() []error`, never from the message. The outbox stores the forwarded event and the target's name, and a resend encodes it again through that target's adapter.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the review.)* One sender at a time: sending the outbox takes the `notify-outbox` lock without waiting, and a sender that finds it held sends nothing. Each entry is deleted under the lock once its target answers.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the review.)* `config.operations` skips the unfinished record whose id is the deployment lock holder's `OperationID` (`Locker.Owner`), and only while that record is `running`. Every `doctor` run does this.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the review.)* A 3xx is resendable and not retried at once. The client refuses redirects, so a redirect is an answer, and a fixed URL can still deliver it.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* **Refines decision 3.** The event id is `evt_` and a ULID, minted in `ops.notify` once the event passes the allowlist; an event that already has one keeps it. See [.telltale/logs/notify-retry.md](../../logs/notify-retry.md) (decision 3, attempt 1).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-10-31, from the build; accepted 2026-11-01)* **Refines decision 1.** An event the adapter cannot encode, or a request it cannot build, is a final `DeliveryError` and is not retried: the same event would fail the same way. See [.telltale/logs/notify-retry.md](../../logs/notify-retry.md) (decision 1, attempt 1, 2026-11-01T07:45).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the review; accepted 2026-11-01)* A notify credential whose header is `Idempotency-Key`, in any case, is refused where the other bad credentials are, so `notify target add` refuses it and `doctor` names it: it would replace every event's id with one value. See [.telltale/logs/notify-retry.md](../../logs/notify-retry.md) (unlisted, attempt 1, 07:10).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* An outbox entry is `<event-id>.<token>.json`, where the token is the first 16 hex digits of the SHA-256 of the target's label, and the entry holds the label: a label can be a URL, which cannot be part of a file name. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (unlisted, attempt 1, 08:59).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* Each target's drop count is kept in `<token>.dropped` beside its entries and removed with its last entry, so `notify.outbox` reports the drops since the target last caught up. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (unlisted, attempt 1, 09:00).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* A send that gets a resendable answer from a target sends none of that target's later entries in the same run; the other targets' entries are still sent. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (unlisted, attempt 1, 09:01).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* A send deletes an entry whose target the installation no longer configures, as `notify target remove` would have, and keeps one whose target is configured but could not be built in that run. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (unlisted, attempt 1, 09:02, and the self-audit).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* **Refines decision 8.** `<product>-doctor.service` runs `doctor --unattended --plain --log-format json --config <path>`, as the other units run theirs; `doctor.schedule` defaults to `*-*-* 06:00:00`, after the nightly backup and update ticks, with `RandomizedDelaySec=1800` and `Persistent=true`. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (decision 8, attempt 1).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* The installation schema goes from 14 to 15, converting nothing: `doctor.schedule` is `policy.doctor_schedule`, and `doctor.scheduled=false` is `policy.skip_scheduled_doctor`, negative so that a missing field means on. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (unlisted, attempt 1, 09:04).
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* **Refines decision 6.** `doctor.finished` carries `level` as the worst, `message` naming the checks that warn or fail, and `checks`, each a check result as the `check` event carries it, with its remedy; only the checks that are not ok are in it. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (decision 6, attempt 1).
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-01, from the build; accepted 2026-11-01)* **Refines decision 3.** The event id's ULID takes its entropy from a source monotonic within the process, so ids minted in one millisecond sort in the order they were minted, which is the order the outbox sends in. See [.telltale/logs/notify-outbox.md](../../logs/notify-outbox.md) (decision 3, attempt 1, 09:12).

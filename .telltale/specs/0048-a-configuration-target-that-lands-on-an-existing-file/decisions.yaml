@@ -1,0 +1,66 @@
+# telltale: the graded decision rows of spec 0048. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 48
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    A file counts when the release about to be installed declares a target at its path, the installed release does not (or none is installed), something exists there, and its bytes differ from the render. A release recorded but never converged, as `init --release` leaves one, is not installed for this purpose. An identical file is not counted. An unreadable one is listed apart, the render step's existing refusal applies to it, and it holds the tick.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    One function computes the list, from the installation, the profile the render uses, the installed release and the release about to be installed. The plan, the render step and the tick all call it.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    **What an attended `update` or `apply` does with a counted file.** Recommended: copy it to `<VarDir>/replaced/<operation id>/<target path>`, mode 0600, before replacing it, and name the copy in the summary. Nothing is lost, and nothing new is asked of the operator. Alternative: refuse before any step, naming the files, until they are moved or `--replace-existing` is passed. Was `OPEN`; ruled by the author 2026-11-04: as recommended.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **Whether a counted file holds an unattended update.** Recommended: yes, as drift does (RFC 0044 decision 4), with a reason that names the files. The copy keeps the bytes, not the behaviour, and nobody is watching the product switch to the vendor's file. Alternative: no; the tick keeps a copy as an attended update does, and the notify target reports it. Was `OPEN`; ruled by the author 2026-11-04: as recommended.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The copy lives under the installation's data directory, not beside the file. A `conf.d/*` include would load a copy kept beside it. The journal records the target, the copy and the original mode.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **What `rollback` does with a copy.** Recommended: nothing; its summary names the copy when the release it returns to does not declare the target. Rollback cannot tell whether the operator has since changed the file, and the wider gap (§8) needs its own design. Alternative: rollback puts the copy back when the release it returns to does not declare the target. Was `OPEN`; ruled by the author 2026-11-04: as recommended.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    The plan names each counted file on its own line, ahead of the scrubbed diff, saying which release does not render it.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `config diff` and `config.drift` are unchanged. They compare against the installed release, and between updates no other release exists to compare with.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the build; accepted 2026-11-05)* **Refines decision 1.** The installed release is read when the render step runs. A resume after the new release became current finds its files already rendered, so nothing counts. When the current release cannot be loaded, as an update with a fallback release can find, no target counts as declared, so every differing file is copied rather than none. Decision 15 refines this for `rollback`. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 1, attempt 1, 21:52).
+- id: 10
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the build; accepted 2026-11-05)* **Refines decision 6.** `rollback` finds the copies by walking `<VarDir>/replaced/`, where a copy's path is its target's, rather than in the journal of the update it undoes, which it does not know. It names every copy whose target the release it returns to does not render, an earlier update's copy of the same target included. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 6, attempt 1, 21:52).
+- id: 11
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the build; accepted 2026-11-05)* **Refines decision 4.** A candidate the tick cannot render is not held by this gate. Its update fails at the render step, before the first write, and says why, as any failed candidate does. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 4, attempt 1, 21:58).
+- id: 12
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the review; accepted 2026-11-05)* **Refines decision 2.** The plan and the tick call the list. The render step decides each file inside its write loop, from the installed release's targets and the bytes it is about to replace, so the copy is of what is there at the write, a file written after the plan included. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 2, attempt 2, 22:33).
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-11-04, from the review; accepted 2026-11-05)* **Refines decision 4.** The tick marks its update unattended. Its render refuses a counted file that appeared after the gate as a failed preflight, before replacing it, rather than keep a copy. The update fails and is compensated, and the candidate is not retried until `morzer update --to` or the channel moves. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 4, attempt 2, 23:04).
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-11-05, from the review; accepted 2026-11-05)* The render refuses a release whose configuration targets clean to the same path, as a validation error naming both, before it writes anything. Written twice, the file's second backup and copy held the first render, and a failed update could put back the wrong bytes and then remove the copy. The manifest's own validation is unchanged, so an installed release that declares one still loads. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (unlisted, attempt 3, 08:02).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-11-05, from the review; accepted 2026-11-05)* **Refines decisions 3 and 9.** The installed release is the one the operation started from. `rollback` moves the pointer before it renders, so it passes the release it leaves to the render, which counts files against it; a resume, which `rollback` does not have, still reads the current release. A rollback keeps a copy of a counted file as an attended update does, and names it in its summary. Before this, its plan named the file and its render replaced it with no copy. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 2, attempt 3, 08:24).

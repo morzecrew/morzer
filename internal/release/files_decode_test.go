@@ -55,7 +55,7 @@ func TestATypoInAFilesMappingIsRefusedWhereItIs(t *testing.T) {
 }
 
 // A mapping names its platforms; the plain path is the spelling for every
-// platform (logs/rfc-0080.md, a mapping with no platforms).
+// platform (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, a mapping with no platforms).
 func TestAFilesMappingWithoutPlatformsIsRefused(t *testing.T) {
 	_, err := release.ParseManifest([]byte(platformFilesManifest(domain.PlatformFilesMinManagerVersion,
 		"      - compose/compose.yaml\n"+

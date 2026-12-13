@@ -29,7 +29,7 @@ func withinSyncJob(ctx context.Context) context.Context {
 // written without the reload reads as unchanged to the next command, which
 // would then never reload it. So while a document's timer change waits to be
 // written, a Mac's tick writes no unit and leaves them to the next command
-// run outside the job (logs/rfc-0070-intervals.md, U4). With none waiting,
+// run outside the job (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U4). With none waiting,
 // the sync job's plist is unchanged and the tick writes as it always has.
 func (d *Deps) unitsDeferred(ctx context.Context, inst domain.Installation) bool {
 	return d.platform() == "darwin" && ctx.Value(syncJobKey{}) != nil && inst.Sync.UnitsPending
@@ -62,7 +62,7 @@ func intervalsRecord(asked *DesiredIntervals, serial int64, keyID string, at dom
 // intervalChanges names each interval whose value in force differs between
 // before and after, with where it comes from after: "sync.interval
 // (document)". A change here runs the cycle's operation even when no value
-// does (logs/rfc-0070-intervals.md, U1).
+// does (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U1).
 func intervalChanges(before, after domain.Installation) []string {
 	var out []string
 	was := before.IntervalsInForce()

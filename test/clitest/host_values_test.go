@@ -50,7 +50,7 @@ func withTemplate(t *testing.T, r *clitest.Runner, body string) {
 
 // Each template renders for every runtime, platform and architecture a manager
 // runs the release on, and a failure names where it failed (decisions 6 and
-// 19, logs/rfc-0080.md).
+// 19, .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md).
 func TestRenderCheckRendersEachPairARealHostRuns(t *testing.T) {
 	r := onBothPlatforms(t)
 	r.Run("release", "verify", r.Bundle, "--render-check").ExitCode(0)
@@ -72,7 +72,7 @@ func TestRenderCheckRendersEachPairARealHostRuns(t *testing.T) {
 }
 
 // A pair renders with the selection its runtime deploys on its platform, so a
-// profile narrowed to Linux is not rendered on a Mac (logs/rfc-0080.md, the
+// profile narrowed to Linux is not rendered on a Mac (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, the
 // selection each pair renders with).
 func TestEachPairRendersWithItsOwnSelection(t *testing.T) {
 	r := onBothPlatforms(t)
@@ -91,7 +91,7 @@ func TestEachPairRendersWithItsOwnSelection(t *testing.T) {
 // A manager before the floor sets neither variable, so a runtime file reading
 // one falls back on every host it runs on. The commands that bless a bundle
 // refuse one below the floor, on either runtime (decision 7;
-// logs/rfc-0080.md, Quadlet units read the same two variables).
+// .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, Quadlet units read the same two variables).
 func TestVerifyRefusesARuntimeFileReadingThePlatformBelowTheFloor(t *testing.T) {
 	r := clitest.New(t)
 	dir := filepath.Join(r.Bundle, "quadlet")
@@ -120,7 +120,7 @@ func TestVerifyRefusesARuntimeFileReadingThePlatformBelowTheFloor(t *testing.T) 
 
 // A file verify cannot follow may read either variable unseen, and refusing
 // would refuse a correct bundle; so it warns, and only while the floor is not
-// declared (decision 15; logs/rfc-0080.md, when the unfollowed-file warning
+// declared (decision 15; .telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, when the unfollowed-file warning
 // appears).
 func TestVerifyWarnsAboutAFileItCouldNotFollowBelowTheFloor(t *testing.T) {
 	r := clitest.New(t)
@@ -165,7 +165,7 @@ func TestVerifyWarnsAboutAnEnvFileItCouldNotReadBelowTheFloor(t *testing.T) {
 
 // A release no manager runs anywhere it declares leaves nothing to render, and
 // the check fails rather than passing on templates it never rendered
-// (logs/rfc-0080.md, no pair left to render).
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, no pair left to render).
 func TestRenderCheckFailsWithNothingToRender(t *testing.T) {
 	r := clitest.New(t)
 	editBundle(t, r, "manifest.yaml", "architectures: [amd64, arm64]", "architectures: [riscv64]")

@@ -1,0 +1,102 @@
+# telltale: the graded decision rows of spec 0045. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 45
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **The shape.** Recommended: a `preflight:` map of named checks, each its own command, with `fatal`, `timeout`, `description` and `remedy` declared in the manifest. Severity is then visible in `release show` and `release diff`, each check has its own timeout, and the ABI's result schema is unchanged. Alternative: one `operations.preflight` hook reporting a list of results on fd 3, one process for the vendor, severity decided at runtime. Was `OPEN`; ruled by the author 2026-11-02: as recommended. Locks the manifest shape: changing it later breaks every bundle that declares checks.
+- id: 2
+  grade: LOCKED
+  text: |-
+    **Where it lives.** Recommended: top level, with `compatibility.min_manager_version` required at the release that ships it, as tasks did. An older manager then refuses the bundle and says to upgrade. Alternative: `extensions."morzer.dev/preflight"`, which an older manager ignores, so the release installs there without its checks. A vendor's fatal check would silently not run. Was `OPEN`; ruled by the author 2026-11-02: as recommended. Locks the placement for the same reason.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A check is a host executable from the bundle, run under the hook ABI. There is no `runtime-service` kind: the step runs before images are pulled and, on a first install, before the project exists.
+- id: 4
+  grade: LOCKED
+  text: |-
+    **Where a fatal check refuses.** Recommended: `apply`, a first install, `start` and `update` (unattended included) refuse. Boot and `rollback` warn, because they restore what already ran, and `doctor` fails as for a built-in check. Alternative: every operation refuses, boot and rollback included, which keeps one rule and can keep a running product down over a vendor's check. Was `OPEN`; ruled by the author 2026-11-02: as recommended, except that `start` warns as boot does. The review found that a refused `start` has no way around it: `update` and `rollback` are refused while stopped (RFC 0040 decision 3), boot leaves the product down, and decision 7 gives no override.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **`doctor`.** Recommended: `doctor` runs the installed release's checks, the scheduled run included, so a check failing after a kernel or network change is reported before the next operation needs it, and lands in the support bundle. Alternative: checks run only in operations, which never runs vendor code on a schedule. Was `OPEN`; ruled by the author 2026-11-02: as recommended.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **Secrets.** Recommended: none in P1. The step runs before secrets load, and `doctor` would have to render them to tmpfs on every scheduled run. A check that needs a credential is a smoke test's. Alternative: a check may declare `secrets: true` and runs after `load-secrets` with `SECRETS_DIR` set, while `doctor` skips it. Was `OPEN`; ruled by the author 2026-11-02: as recommended.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **An override.** Recommended: none in P1. The built-in checks have none, the new release's checks govern an update, and boot and rollback never refuse. Alternative: `--skip-check vendor.NAME`, repeatable, journalled with the names, and refused with `--unattended`. Was `OPEN`; ruled by the author 2026-11-02: as recommended.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    Exit 0 passes; exit 2 passes as not applicable; anything else, a timeout, or fd 3 bytes that are not a JSON object fail. Writing nothing to fd 3 is not an error. The message is fd 3's `message`, or the quoted output a failing hook gets. The manifest's `remedy` accompanies a warning or failure.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    `fatal` defaults to false, so a failure warns unless the vendor opted into refusal. This is `preflight.Check.Fatal` as the built-in checks already use it.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    The environment is the hook ABI's with `PHASE` `preflight` and `OPERATION_TYPE` the running operation, or `doctor`, a new value. `SECRETS_DIR`, `CONFIG_FILE` and `BACKUP_DIR` are absent. `DRY_RUN` is `0`, and the release and parameters are those being checked. `doctor`'s command health check keeps saying `apply`; changing that is not this RFC's.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    Checks run in the existing preflight step, after the built-in checks and in name order, so one report lists every blocker. The step's timeout grows by their declared total. In `update` that step is after the pre-update backup, as it is for built-in checks today.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    The ID is `vendor.<name>`, in a new `vendor` category. The name follows `TaskNamePattern`, `description` is required, `remedy` is optional and static, and `timeout` defaults to 30s (decision 18 bounds it).
+- id: 13
+  grade: ASSUMED
+  text: |-
+    Load and `release verify` refuse a check whose command is missing or not executable, and a bundle declaring checks below the manager version that runs them.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    `release show` lists every field of each check, and `release diff` compares them by name over the whole declaration; a change to any field is a change.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    `pre-update` and `post-update` stay reserved; only `preflight` becomes live.
+- id: 16
+  grade: LOCKED
+  text: |-
+    A preflight check must not change the machine. It is a public ABI promise, and `doctor` runs checks lock-free, possibly during an operation and on a schedule. Allowing a check to mutate later would mean taking the lock in `doctor` and running checks inside every operation's compensation story.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    No check has special standing. A licence check is a vendor check, and gets what decision 4 gives any check. RFC 0024 §5's ruling against licence gating in the manager stands, and anything beyond this is the Phase 4 licensing RFC's.
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the review.)* A check's `timeout` is at most 2m, and a bundle's checks declare at most 5m together. Load and `release verify` refuse a bundle past either ceiling. Checks run one after another, so without a ceiling a bundle could hold every operation and every scheduled `doctor` for as long as it liked.
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the build; accepted 2026-11-02)* The example bundle declares no check until a released manager runs them. A check needs the manager floor of decision 2, and a manager built without a stamped version reports 0.0.0, so every test that updates to the example bundle would be refused. The CLI and suite tests use a copy that declares checks, as they do for tasks, and the acceptance run does not exercise the step until then. See [.telltale/logs/vendor-preflight.md](../../logs/vendor-preflight.md) (unlisted, attempt 1, 12:38, the example bundle).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the build; accepted 2026-11-02)* **Refines decision 10.** `doctor` is a hook-environment value only, `ports.HookOperationDoctor`, never a `domain.OperationType`: those name what the journal records, and `doctor` takes no lock and journals nothing. See [.telltale/logs/vendor-preflight.md](../../logs/vendor-preflight.md) (unlisted, attempt 1, 12:38, the `doctor` value).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the build; accepted 2026-11-02)* **Refines decision 12.** A check's description and remedy are each one line of at most 200 characters, validated as a task's description is. See [.telltale/logs/vendor-preflight.md](../../logs/vendor-preflight.md) (unlisted, attempt 1, 12:38, description and remedy).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the build; accepted 2026-11-02)* **Refines decision 10.** "Absent" means the manager does not set `SECRETS_DIR`, `CONFIG_FILE` or `BACKUP_DIR` for a check. A check inherits the manager's own environment, as every hook does. See [.telltale/logs/vendor-preflight.md](../../logs/vendor-preflight.md) (unlisted, attempt 1, 12:51).
+- id: 23
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the review; accepted 2026-11-02)* **Refines decision 21.** What a check says, its fd 3 message and the output a failure quotes, is stripped of escape sequences and control characters, as release notes are, and joined onto one line; bidi controls are stripped too. A check's description and remedy are printable characters only, so a bidi override is refused at load. See [.telltale/logs/vendor-preflight.md](../../logs/vendor-preflight.md) (unlisted, attempt 1, 13:40, what a check says; and unlisted, attempt 1, 16:03, the bidi controls).
+- id: 24
+  grade: ASSUMED
+  text: |-
+    *(2026-11-02, from the review; accepted 2026-11-02)* A preflight step or a `doctor` run the operator cancels ends as an interruption, exit 130, whatever its checks reported when they were cut off. A deadline is still a timeout. See [.telltale/logs/vendor-preflight.md](../../logs/vendor-preflight.md) (unlisted, attempt 2, 13:40:30, which reclassifies the attempt 1 entry at 13:40).

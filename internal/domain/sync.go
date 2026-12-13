@@ -112,7 +112,7 @@ type SyncConfig struct {
 	Intervals *SyncIntervals `yaml:"intervals,omitempty" json:"intervals,omitempty"`
 
 	// UnitsPending is set when a document's intervals changed a timer and
-	// cleared once the units are rewritten (logs/rfc-0070-intervals.md,
+	// cleared once the units are rewritten (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md,
 	// U2): every cycle rewrites them while it is set, and doctor says so.
 	UnitsPending bool `yaml:"units_pending,omitempty" json:"units_pending,omitempty"`
 }

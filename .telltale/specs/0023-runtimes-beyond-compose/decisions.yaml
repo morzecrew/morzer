@@ -1,0 +1,431 @@
+# telltale: the graded decision rows of spec 0023. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 23
+decisions:
+- id: 1
+  grade: LOCKED
+  text: "Quadlet, not `podman kube play`"
+  why: |-
+    `kube play` would make the bundle carry Kubernetes manifests, which reintroduces the vocabulary this project exists to avoid and makes "not a container orchestrator" a sentence nobody believes.
+- id: 2
+  grade: LOCKED
+  text: Rootless is the default and the tested configuration
+  why: |-
+    Rootful Podman is a thinner variant of the same adapter; rootless is where the compliance value is and where the volume, network and port-binding differences actually bite.
+- id: 3
+  grade: LOCKED
+  text: Runtime kind is immutable per installation
+  why: |-
+    §4.2. The state records runtime-specific names, so a transition is a migration of everything the manager knows.
+- id: 4
+  grade: LOCKED
+  text: |-
+    The manager never asserts that two runtime declarations in one bundle are equivalent
+  why: |-
+    It cannot check it, and a claim it cannot check is the failure 0013 exists to fix. `release verify --render-check` renders both sets; that is the whole of the promise.
+- id: 5
+  grade: LOCKED
+  text: An absent declared runtime is a refusal, not a fallback
+  why: |-
+    Same reasoning as 0011 decision 20: a fallback that silently converges on a different substrate than the vendor tested is worse than a stop.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    `Supervisor` keeps ownership of manager-generated units; `Runtime` owns product units
+  why: |-
+    They both call `systemctl` and that is fine — the ports are distinguished by *whose* units, not by which binary they invoke. Graded ASSUMED because §12.3 measured the collision as one-sided today and the Quadlet case is untested.
+- id: 7
+  grade: LOCKED
+  text: "The port may grow methods; it may not grow `switch kind`"
+  why: |-
+    A conditional on runtime kind above `internal/adapters` is the abstraction failing in the one way that looks like progress.
+- id: "7a"
+  grade: LOCKED
+  text: What enforces decision 7
+  why: |-
+    Resolved by P1: [`tools/runtimecheck`](../../../tools/runtimecheck), an AST walk rather than `forbidigo`, because the rule needs to tell a comparison from a concatenation and a declared name from a mention in prose — §2.3 — and a pattern matcher cannot. Two rules: an allowlisted vocabulary rule whose allowlist is the inventory, and an un-allowlistable branch rule. `just runtime-check`, in CI beside the linter, with failing fixtures for both.
+- id: "7b"
+  grade: LOCKED
+  text: "The vocabulary rule names `podman` and `quadlet` before either exists"
+  why: |-
+    The measured Compose leak is inventoried and meant to shrink; the leak worth preventing is the *second* adapter teaching the layers above it a second private language. A rule naming only the incumbent would have permitted exactly that, and would have been added after the first `if kind == "quadlet"` was already load-bearing.
+- id: "7c"
+  grade: LOCKED
+  text: A runtime named as data is not a leak
+  why: |-
+    §2.1. `tools.Docker` is a key in a probe catalogue matching `requirements.tools`; a second runtime adds a row rather than contradicting one. Eight of the nineteen are this, and classing them as leaks would have roughly doubled the apparent problem and sent P2 renaming a lookup table.
+- id: 8
+  grade: LOCKED
+  text: How the runtime is named in the manifest
+  why: |-
+    Resolved by P2, 2026-08-16, and not the way §4.1 predicted. `runtimes:`' keys are the declaration; `providers.runtime.name` is derived from them when a release declares one runtime and left empty when it declares two. §4.1 called the other option "smaller and reads better" — measured against the struct, `Providers.Runtime` is a single `Provider` beside `secrets` and `backup`, so it holds one value and cannot express the two-runtime bundle §4.1 itself requires and decision 4 renders both halves of. Consequence: the manifest's `"compose"` default (§2.1's second expensive leak) is gone, replaced by a value derived from what the vendor declared. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-26.md (D-008).
+- id: 9
+  grade: LOCKED
+  text: "`runtimes:` is added; `runtime:` stays readable and deprecated"
+  why: |-
+    §4.1 specified a replacement and argued it on landing "before the first tag". 0.1.0 and 0.2.0 are cut, and under strict decoding a replacement makes `runtime:` an unknown field — so every bundle already built would stop parsing to buy a tidier surface. A manifest declaring both is refused rather than merged, because merging nominates a winner the vendor did not. Consequence: two spellings to maintain until a named removal release, and no `api_version` bump — 0018 decision 1's `min_manager_version` carries the cost, which is what that mechanism is for. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-26.md (D-009).
+- id: 10
+  grade: LOCKED
+  text: "One `files` key per runtime, not a key named per runtime"
+  why: |-
+    §4.1 sketched `units:` for Quadlet beside `files:` for Compose. Validating that means asking which runtime a block belongs to, and a branch on a runtime's name above `internal/adapters` is what decision 7 forbids and `tools/runtimecheck` fails the build over. What the files mean is the adapter's to know. Consequence: a vendor writes `runtimes.quadlet.files: [app.container]`, which are files. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-26.md (D-010).
+- id: 11
+  grade: LOCKED
+  text: "The runtime is recorded in a new installation field, not `Providers`"
+  why: |-
+    `Installation.Providers` is the obvious home and is a field with zero writers and zero readers, carrying two contradictory documented meanings — `describe.go` calls it "declared by the release manifest", a repair test calls it "from the flags". Recording the runtime there would give it a third, real one, and an older manager would find a name it understands and no reason to refuse. Schema 8 → 9 instead, and the bump is for the *read* path, which none of 5–8 were. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-26.md (D-011).
+- id: 12
+  grade: ASSUMED
+  text: |-
+    ~~A release declaring several runtimes is refused at `init`~~ — **superseded by decision 50** (2026-11-27)
+  why: |-
+    §4.1 lets a bundle declare two runtimes and never says which one the manager installs with. Choosing needs to know which runtime this manager can drive, and today the only answers are a branch on a runtime's name — decision 7 forbids it — or a name injected at the composition root that every test would set and no test would exercise as production leaves it. Refusing costs a bundle nobody ships yet; either alternative costs the architecture test this RFC exists to run. Graded ASSUMED rather than LOCKED because it expires: P3 brings the second adapter and with it a real basis for choosing. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-26.md (D-012).
+- id: 13
+  grade: LOCKED
+  text: |-
+    `installation import` refuses an export whose runtime this manager does not drive, before anything is created
+  why: |-
+    §4.2 said the second creation path must carry the kind and stopped there. Decision 3 makes the runtime immutable, so an imported record naming a runtime with no adapter here is a machine where every command fails and nothing can correct it. Refusing costs an operator one sentence during a rebuild; proceeding costs them the discovery one command later, in the same incident. Consequence: this is the one thing an import refuses about the *manager* rather than about the document, and it sits beside `ManagerVersion`, which is deliberately never enforced — the difference is that a version mismatch still leaves a working machine. It exits 9, the code the schema-from-the-future refusal on the same path already uses. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-27.md (D-015).
+- id: 14
+  grade: ASSUMED
+  text: |-
+    Where the manager would otherwise state which runtime a machine uses, it asks the adapter; an optional capability is the mechanism, so an adapter that cannot answer declines rather than stubs
+  why: |-
+    Proposed by wave 27 and carried unruled for four waves, which is itself the argument: it was never one decision but the shape three of them took. `tools.Docker` was a required-tool list the core asserted on a runtime's behalf, closed by `ToolRequirer` rather than by renaming the field (D-014). `<PRODUCT>_COMPOSE_PROJECT` was a variable the core hook ABI promised, moved to `HookVarSupplier` (D-020). The project a deployment runs under was a value the manager compared as typed, moved to `OptionResolver` (D-024). Each was reached independently and each landed on the same mechanism, so the row records a practice already followed rather than one being introduced. `ASSUMED` and not `LOCKED`: it is a default for how to answer the next such question, and a runtime dimension nobody has met yet may want a required method instead — §6's counter is what makes that visible rather than free. Consequence: every instance costs an optional capability, and §6 now counts those, so following this row is what moves the escape hatch toward firing. Added by execution 2026-08-17 — see .telltale/logs/wave-27.md (D-014), and .telltale/logs/wave-28.md (D-020) and .telltale/logs/wave-30.md (D-024) for the instances.
+- id: 15
+  grade: LOCKED
+  text: |-
+    Per-runtime settings are an opaque `options` map; the adapter validates them
+  why: |-
+    §4.1 gave a runtime a file list and nothing else, and decision 10 removed the per-runtime *key name*. What went with it, unnoticed, was `project` — so `runtimes:` gave a vendor no way to name one while `ApplyDefaults` supplied it from the deprecated block anyway (D-016). A map the manager bounds in shape and never reads is the only form that survives a second runtime: `project` is Compose's grouping primitive and Quadlet's equivalent question has a different name, so a typed field would put one runtime's vocabulary in the shape both share. Consequence: an unknown key can only be refused by the adapter, from `Validate`, and a manifest surface exists that the manager cannot check the meaning of. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-28.md (D-018).
+- id: 16
+  grade: LOCKED
+  text: |-
+    The installation records the options it was created with, and a release that changes them is refused
+  why: |-
+    These name durable things: measured, `--project-name alpha` resolves a volume called `alpha_data` and `beta` resolves `beta_data`. A changed project is not a reconfiguration, it is a deployment pointed at storage nothing has written to, with the operator's data still on the disk and nothing referring to it — and no other check would notice, since the backup that follows captures the new empty volumes and `doctor` reports them covered. Every option is treated as durable because only the adapter knows which are. Consequence: installation schema 9 → 10, a refusal on a path that has never had one, and an installation created before the field adopts what it is running on its next converge rather than being refused for a baseline nobody wrote. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-28.md (D-019).
+- id: 17
+  grade: LOCKED
+  text: |-
+    `<PRODUCT>_COMPOSE_PROJECT` is supplied by the runtime, not promised by the core hook ABI
+  why: |-
+    §2.2 called it the expensive leak and P1's inventory named the shape of the fix: *"the variable stays for Compose installations and is absent under another runtime, which makes it a runtime-supplied variable rather than a core one"*. Renaming it was never available — the name is what every vendor hook already writes. Consequence: the hook ABI is two lists rather than one, `docs-check` gained a gate for the second so it does not become the undocumented surface RFC 0007 §13 found the Compose interpolation set in, and a hook that needs the variable should test for it. Byte-identical for every installation that exists today, since all of them are Compose. Added by execution 2026-08-16, accepted the same day — see .telltale/logs/wave-28.md (D-020).
+- id: 18
+  grade: LOCKED
+  text: |-
+    `runtime:` stops being read in 0.4.0, and the deprecation warns at `release verify`, `init` and `update` only
+  why: |-
+    Decision 9 accepted "two spellings to maintain until a named removal release" and named none, so the cost ran with no clock on it and no signal to a vendor that one was running (D-017). A field cannot be deprecated by the `api_version` mechanism, which is a map keyed by value: a field is deprecated by being written at all, which only the manifest can answer. The three surfaces are the moments somebody can act — a vendor before publishing, an operator while choosing a bundle. Refused: a `doctor` check, because every installation that exists runs a `runtime:` bundle, so it would warn on every machine, permanently, about a file the operator did not write and cannot change. Consequence: an operator who runs neither `init` nor `update` before 0.4.0 is never warned, bounded by 0.4.0 refusing at `update` rather than breaking a running deployment. Added by execution 2026-08-17, accepted the same day — see .telltale/logs/wave-29.md (D-021).
+- id: 19
+  grade: LOCKED
+  text: |-
+    `morzer release new` writes `runtimes:` and stamps the `min_manager_version` it needs
+  why: |-
+    The scaffold emitted `runtime:` until this wave, so every bundle authored from the documented starting point was born on the spelling the manager was about to stop reading — a project that warns about a field its own scaffold writes has deprecated nothing. The floor beside it is not bookkeeping: `runtimes:` is an unknown field to every released manager and strict decoding refuses the whole manifest over one, so without it the vendor's customer is told about a typo rather than an upgrade requirement, which is the conversion 0018 decision 1 exists to perform. Consequence: a bundle scaffolded today cannot be installed by any released manager, because the manager it declares is not released — and the floor exposed that a build between tags understates its own version, which had to be fixed before the binary would accept its own output (.telltale/logs/wave-29.md (D-023)). Added by execution 2026-08-17, accepted the same day — see .telltale/logs/wave-29.md (D-022).
+- id: 20
+  grade: LOCKED
+  text: |-
+    The option comparison runs on the values the runtime resolves, not the ones the manifest declares
+  why: |-
+    Decision 16 refuses a release that changes a recorded option, and it compared declared maps. Declared is not what the runtime reads: an installation created with no `project` is already running under its product name, so a release writing that name out in full renames nothing, and the manager refused it and told the vendor to restore a value that was never doing any work (.telltale/logs/wave-28.md, R-4). Only the adapter can tell those apart — knowing that `project` falls back to the product is exactly what decision 7 keeps out of these layers — so it is asked, through `ports.OptionResolver`. Refused: recording the *effective* options instead, which pins the namespace against an adapter later changing its defaults but costs installation schema 11, a migration that cannot run where the state package lives because it has no adapter to ask, and a change to what `installation describe` publishes. Consequence: the recorded baseline stays as declared, so a future change to an adapter's default silently moves both sides of the comparison with it; and the port gains its 8th optional capability, which is what prompted §6's amendment. Added by execution 2026-08-17, accepted the same day — see .telltale/logs/wave-30.md (D-024).
+- id: 21
+  grade: LOCKED
+  text: |-
+    The `EnvironmentFile` **carrying parameters** is referenced without the `-` prefix
+  why: |-
+    Measured on the host and again in each of four boots of the venue (§12 item 4). With the file absent, `EnvironmentFile=` fails the unit before the process runs (`Failed to load environment files`, `Result=resources`); `EnvironmentFile=-` **starts it, reports success, and runs with the parameter empty** -- observed as `B_PORT=[]` on a unit systemd marked active. This is systemd's behaviour rather than a design choice, so what is being decided is only which of the two failure modes this project accepts: one that refuses, or one that lies. Scoped to the *parameter* file deliberately: `-` stays legitimate for a genuinely optional file, such as an operator override drop-in, and an unscoped ban would forbid a pattern nothing here objects to. LOCKED because the alternative lets a product run on an empty parameter while systemd reports the unit started successfully -- that unit-level signal is what was measured, and whether anything downstream notices depends on something validating the parameter, which nothing here guarantees -- and because the ordering that exposes it is a race -- a deployment can boot correctly for months before the once it does not, so this can survive every test anybody thought to run. Added by execution 2026-08-18 -- see .telltale/logs/wave-33.md (D-038).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    A unit that reads the parameter file must not start before the file exists; **how that is achieved is P3's to settle**
+  why: |-
+    The invariant the measurement establishes, stated without the mechanism it was observed through. Ordering the reader behind whatever renders the file is one way, and the one the venue tested (`After=`+`Requires=`, which worked); a generator that emits its own ordering, rendering earlier in the boot, or Quadlet inlining values rather than referencing a file at all are others. **Not** `RequiresMountsFor=`, which the first draft of this row listed and review caught: it adds dependencies on the *mount units* covering a path (systemd.unit(5)), so it guarantees `/run` is mounted and says nothing about whether anything has written into it -- the tmpfs is already there when the race runs, and it survives intact. This row deliberately does not choose. A spike that has built no adapter is the worst-placed thing to foreclose the design of one, and the first draft of this row did exactly that -- it locked a mechanism inferred from a fixture rather than a constraint derived from a measurement. ASSUMED rather than LOCKED for the same reason: it is load-bearing for P3 and expected to be satisfied, not to be defended. Consequence: Compose satisfies it for free, because its product unit's `ExecStart` *is* `apply --startup`, so rendering and starting are one process; Quadlet's units are started by systemd directly and satisfy it by construction or not at all. Added by execution 2026-08-19 -- see .telltale/logs/wave-33.md (D-042). Answered by row 28, 2026-11-13.
+- id: 23
+  grade: LOCKED
+  text: |-
+    `runtime:` stops being read in **0.3.0**, not 0.4.0, and this withdraws a compatibility promise rather than moving a date
+  why: |-
+    **Supersedes row 18, which stays in this table and stays LOCKED for the window it governed.** Row 18 named 0.4.0 so a vendor had one release in which both spellings worked. Measured 2026-08-19: **no released manager reads `runtimes:`** -- `git show v0.2.0:internal/domain/manifest.go` has no `Runtimes` field, and the spelling exists only in unreleased `main`. So the window row 18 was buying does not exist and never did: 0.1.0-0.2.0 read only the old spelling, 0.3.0 would read only the new, and no version reads both. A vendor cannot write one bundle that works across the upgrade either way. What is being given up is therefore the *promise*, which three released binaries still make at `release verify`, `init` and `update`; the grace period it promised was already void. Priced rather than assumed: 11 amd64 downloads and 0 arm64 across three releases, read from the GitHub release assets on 2026-08-19. Consequence: `runtime:` is refused rather than deleted from the struct -- the manifest is strict-decoded (`yaml.Strict()`, `yaml.DisallowUnknownField()`), so deleting the field would answer a vendor with "unknown field runtime" instead of naming the migration. `DeprecatedFields` keeps its machinery and loses its only member. Added by execution 2026-08-19 -- see .telltale/logs/wave-34.md (D-052).
+- id: 24
+  grade: ASSUMED
+  text: "`Installation.Providers` is removed"
+  why: |-
+    Row 11 refused to record the runtime there and described the field it was refusing: declared, serialised, zero writers, zero readers, two contradictory documented meanings. Measured 2026-08-21 it was documented **four** ways -- `describe.go` "declared by the release manifest", a repair test "from the flags", `sandbox_test.go` "which adapters to use", and RFC 0027 §12.1's exclusion as the release's to declare -- and the only reference in the tree was a test fixture. Row 11 worked around the field; this removes it, which is that row's own argument carried to its end. A serialised field nothing reads and nobody agrees about is one an older manager can find, recognise, and act on wrongly. `Manifest.Providers` is a different field of the same type, is read and defaulted, and stays; the `Providers` type is now embedded by one struct rather than by two, one of which meant nothing. Consequence: an installation written before this still carries `providers:` on disk, ignored rather than migrated away -- row 25 is why that is safe and what would make it unsafe. ASSUMED rather than LOCKED: restoring the field would invalidate no other work, it would only be a bad idea again. Added by execution 2026-08-21 -- see .telltale/logs/wave-36.md (unlisted, 2026-08-21T08:30:48Z).
+- id: 25
+  grade: ASSUMED
+  text: |-
+    An installation schema bump is for the **read** path, so dropping a field nothing reads is not a schema change
+  why: |-
+    Row 11 established the half needed then -- "the bump is for the *read* path, which none of 5-8 were" -- against a field being *added*. Removal is the other direction and does not bump: an older manager meeting state written without `providers` finds the zero value it was already ignoring, and one meeting state that still carries the key ignores it, because installation state is decoded with a plain `json.Unmarshal` (`internal/infra/state/state.go:66`) and not a strict decoder. Measured 2026-08-21: `schemagen` regenerates all four published schemas byte-identical, so nothing a vendor or an operator reads moved. **Consequence, and it inverts this row rather than qualifying it:** the rule holds *because* the decoder is permissive. If installation state is ever strict-decoded the way the manifest already is (`yaml.Strict()`, `yaml.DisallowUnknownField()`), a state file carrying a field the struct has dropped stops parsing, removal becomes a breaking read change, and this row is wrong -- whoever tightens that decoder owns it. ASSUMED so the first case that really does need a bump can depart and log it rather than halt. Added by execution 2026-08-21 -- see .telltale/logs/wave-36.md (unlisted, 2026-08-21T08:31:02Z).
+- id: 26
+  grade: LOCKED
+  text: |-
+    For a rootless installation, the manager runs as the rootless user: its state and its render directory in that user's own directories (row 30 names them), and the Supervisor's units as user units
+  why: |-
+    Row 2 makes rootless the tested configuration, and everything the manager owns assumed root: units in `/etc/systemd/system` (`internal/adapters/supervisor/systemd/systemd.go:36`), `RunDir` at `/run/<product>` (`internal/domain/paths.go:64`), and secrets rendered root-owned `0700` beneath it (`internal/lifecycle/ops/apply.go:420`). A rootless container sees its user as root, so a root-owned `0700` secret is unreadable to it, and the RFC never said which user the manager is. One user per installation keeps row 6's split as two user-scope managers. Rejected: a root manager that drives the user's Podman across the boundary (`systemctl --user -M <user>@`, `runuser`). That puts a privilege boundary inside every runtime call, and every file it renders for a container has to change owner. Consequence: this reaches row 6, `domain.Paths`, and the check that refuses a manager binary another user could replace (#345). LOCKED because the paths, the units and the ownership rules built on it would all be undone with it. Ruled by the author 2026-11-13: as recommended -- see .telltale/logs/quadlet-adapter.md (G1).
+- id: 27
+  grade: ASSUMED
+  text: |-
+    A parameter reaches a Quadlet unit field as `${<PRODUCT>_PARAM_<NAME>}`, which systemd expands from the parameter file. The adapter references that file from a drop-in it writes
+  why: |-
+    §4.3 delivers parameters to the container through an `EnvironmentFile`. A port parameter also has to reach `PublishPort=`. Compose gets one there by interpolating its environment (RFC 0007 decision 4), and Quadlet interpolates nothing. Measured 2026-11-12 and 2026-11-13: Quadlet passes `${VAR}` into `ExecStart`, and systemd expands it from a `[Service] EnvironmentFile=` carried by a `<unit>.container.d/` drop-in. A container published its port from the file, and with the file absent the start failed (row 21). The adapter writes the drop-in, so a vendor's unit never names a manager path, and the names are the ABI §4.3 already declares. Rejected: rendering the unit files as Go templates over `.Parameters`. That is a second interpolation syntax, and the vendor's files would differ between the bundle and the machine. Row 29 says which file the drop-in names. Ruled by the author 2026-11-13: as recommended -- see .telltale/logs/quadlet-adapter.md (G2, spike item 1).
+- id: 28
+  grade: ASSUMED
+  text: |-
+    Row 22's mechanism: the units the adapter installs carry no `[Install]` section, and the manager's product unit (`apply --startup`) renders the parameter file and then starts them
+  why: |-
+    Row 22 left the mechanism to P3. This orders the units by construction, as Compose is ordered: only the manager starts a unit, and the manager renders first. Measured 2026-11-13: a generated unit with no `[Install]` reports `generated`, and it starts only when something starts it. The adapter refuses a vendor's unit that has an `[Install]` section, rather than removing the section, because removing it would silently change what the vendor wrote. Rejected: a render unit, with `After=`+`Requires=` on it. The venue measured that it works, but it adds a unit whose only job is the ordering. What a missing `[Install]` does not exclude: a unit outside the installation that names one of these units in `Requires=`, `Wants=` or `BindsTo=` pulls it in whenever that unit starts, at boot included. The manager cannot refuse a unit it did not write. Such a start fails loudly, because the parameter file does not exist until the render (row 21), and no container runs on missing values. `apply --startup` then starts the unit as usual. The adapter resets a failed unit before it starts it, so a start limit that early pulls ran into does not refuse that start. The docs say a unit outside a product orders against the manager's product unit, never against the product's own units. The render unit would turn the failed start into a wait, at the cost of the extra unit. This row keeps the ruling and records the case. Ruled by the author 2026-11-13: as recommended -- see .telltale/logs/quadlet-adapter.md (G3, and "Review of #355").
+- id: 29
+  grade: ASSUMED
+  text: |-
+    Under Quadlet, `Start` recreates a stopped container from the unchanged unit and the values it was created with, and that meets `Stop`'s contract
+  why: |-
+    `Stop` "has to be reversible by Start without recreating anything", and `Start` must "put back exactly what was stopped" (`internal/ports/runtime.go:62-79`). Quadlet's stop removes the container (`ExecStop=podman rm -v -f -i`), and a start runs a new one. Measured 2026-11-13: the restarted container had a new ID and the same port, and a file written in the first container's writable layer was gone. The hazard the contract names is drift. Nothing drifts if neither the unit nor the values change between the two calls. No `daemon-reload` runs between them, which pins the unit. systemd rereads the parameter file at every start (measured: a changed file published a changed port with no reload), so the drop-in of row 27 names the adapter's own copy of the file, which only `Up` writes. Consequences: (1) the runtime contract suite gains a case that rewrites the rendered parameter file between `Stop` and `Start` and expects the values from before, for both adapters; (2) the docs say a container's writable layer does not survive a stop; (3) the adapter's `Validate` refuses an anonymous volume, because a stop deletes it with its data (measured: `Volume=/anon` was gone after a stop, and a named volume survived), which `Stop`'s contract and the cold backup capture forbid; (4) the build restates the port's comments on `Stop` and `Start` (`internal/ports/runtime.go:62-79`). Read literally, they promise that the same container comes back, which Quadlet cannot keep. Restated, they promise what this row protects: the definition and the values the containers were created with, and every declared volume, but not a container's writable layer. Rejected: pause and unpause. That keeps the container, but a cold capture then reads storage under a frozen process, which is crash-consistent rather than stopped. Also rejected: counting `Start` as a stub, which fires §6. §6 asks for this verdict before sunk effort argues for the abstraction, so it is recorded before the adapter is built. Ruled by the author 2026-11-13: as recommended -- see .telltale/logs/quadlet-adapter.md (G4; spike items 3 and 5, and the correction and spike 2 under "Rulings").
+- id: 30
+  grade: LOCKED
+  text: |-
+    A user installation is laid out as one tree, `$XDG_DATA_HOME/morzer` (by default `~/.local/share/morzer`), with `etc/<product>`, `var/lib/<product>` and `opt/<product>` inside it as `--root` lays them out. Its render directory is `$XDG_RUNTIME_DIR/morzer/<product>`
+  why: |-
+    One tree reuses the relocation `--root` already performs (`domain.PathsUnder`). It also keeps the shape `--config .../etc/<product>/installation.yaml` that the units pass (`internal/cli/root.go`, `pathsFromConfig`), so a unit names a user installation exactly as it names a system one, and one directory holds the whole installation. Both places are namespaced under `morzer` because a product's name is any lowercase name. `$XDG_RUNTIME_DIR` on the development host already holds `containers`, `libpod`, `systemd`, `gnupg` and `pulse`, and a product called `systemd` would have landed in systemd's own directory. The render directory is the one directory outside the tree, because it must be a tmpfs: decrypted secrets live there and nowhere else (`domain.Paths.RunDir`), and `$XDG_RUNTIME_DIR` is the user's tmpfs. Rejected: per-product XDG directories (`~/.config/<product>`, `~/.local/share/<product>`, `$XDG_RUNTIME_DIR/<product>`). They collide as above, and `--config` would need a second shape. LOCKED because installations already on disk would have to be moved if it changed. Ruled by the author 2026-11-13: as recommended -- see .telltale/logs/quadlet-adapter.md (H1).
+- id: 31
+  grade: ASSUMED
+  text: |-
+    The layout a command manages follows who runs it. Root, including under `sudo`, manages the system layout. Anyone else manages the user layout when it holds an installation, or when the command is `init`, and otherwise the system layout as before
+  why: |-
+    This changes nothing for an operator with no user installation: a non-root `morzer status` still reads the system layout, and still says to re-run it as root. `--root` and `--config` still name a layout explicitly, and they win. Rejected: a global `--user` flag, as `systemctl --user` has. Every command on a user installation, and every unit, would have to pass it, and a command that forgot it would manage the other layout. Ruled by the author 2026-11-13: as recommended -- see .telltale/logs/quadlet-adapter.md (H2).
+- id: 32
+  grade: ASSUMED
+  text: |-
+    The user layout follows the user, not the runtime, so a Compose installation can live in it too, on a daemon that is the user's own, as an untested configuration
+  why: |-
+    Row 7 forbids a branch on runtime kind above the adapters. Refusing Compose in the user layout would need such a branch, or a new optional capability that §6 counts. Compose works there wherever the user's `docker` reaches a daemon: rootless Docker, or a user in the `docker` group. The docs say this is not a tested configuration, and row 2 makes rootless Podman the tested one. **The daemon has to be the user's own**, which `docker info` reports by listing `name=rootless` among its security options. A system daemon reached through the `docker` group is refused at `init` and reported by `doctor`. Otherwise a user installation and a system installation of the same product would select the same Compose project on that one daemon, and share its containers and named volumes. Row 20 runs an installation with no declared `project` under its product's name, and row 16 compares options only within one installation. The check belongs to the Compose adapter, so no layer above it branches on the runtime. Ruled by the author 2026-11-13: as recommended, and narrowed to the user's own daemon the same day, in review -- see .telltale/logs/quadlet-adapter.md (H3, and "Review of #355").
+- id: 33
+  grade: ASSUMED
+  text: |-
+    A command that would manage the user layout is refused while `$XDG_RUNTIME_DIR` is unset or not absolute, with a hint naming `/run/user/<uid>`
+  why: |-
+    The render directory holds decrypted secrets, and row 30 puts it on the user's runtime directory, a tmpfs. Without one there is nowhere to render, and nothing falls back to a directory on disk, which would leave the secrets there. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U1).
+- id: 34
+  grade: ASSUMED
+  text: |-
+    A user installation's units drop `After=` and `Wants=network-online.target` and keep `After=` and `Requires=docker.service`, which in the user scope names the user's rootless daemon. The product unit is `WantedBy=default.target`, and the timers stay `WantedBy=timers.target`
+  why: |-
+    A user manager has no `network-online.target`, so ordering on it means nothing there. In the user scope `docker.service` is the unit `dockerd-rootless-setuptool.sh` installs, and row 32 requires that daemon. Row 44 later lets the runtime name that unit. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U3).
+- id: 35
+  grade: ASSUMED
+  text: |-
+    `morzer ls` lists the layout row 31 picks, and says which layout that is, in its text and as `layout` in its JSON
+  why: |-
+    Row 31 decides which layout a command manages and says nothing of `ls`, which is how a user other than root finds their installations. Saying which layout was listed keeps an empty list from reading as an empty machine. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U4).
+- id: 36
+  grade: ASSUMED
+  text: |-
+    The user layout exists on Linux only. On a Mac every command keeps the system layout
+  why: |-
+    RFC 0055 runs the manager as root on a Mac and leaves a per-user installation undesigned, and macOS sets no `$XDG_RUNTIME_DIR` for row 33 to require. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U5).
+- id: 37
+  grade: ASSUMED
+  text: |-
+    A user installation's units carry `Environment=XDG_DATA_HOME`, naming the data home they were written for
+  why: |-
+    A unit names its tree by path, and the manager tells the user tree from a `--root` layout by comparing the path with `$XDG_DATA_HOME/morzer`. A user manager rarely carries a data home set in a shell profile, so without it the unit would read the tree as a `--root` layout and render secrets under it, on disk. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U6).
+- id: 38
+  grade: ASSUMED
+  text: |-
+    Whose engine a Compose installation runs on is asked through an optional capability, `ports.EngineScopeProber`, which the Compose adapter answers from `docker info`, in the shape of `FileSharingProber`
+  why: |-
+    Row 32 makes the daemon check the Compose adapter's, and nothing above the adapters can reach a check the port does not name. For §6 it is forced by row 32, not by the second adapter. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U7).
+- id: 39
+  grade: ASSUMED
+  text: |-
+    For a user layout the manager-binary checks run, and ask whether anyone but root and the user the units run as could replace the binary. A user installation's self-update hint installs a manager for the user and runs `init --repair` with it, and names no `sudo`. The system layout's hint asks about root alone
+  why: |-
+    The checks ran only where the layout's root is empty, so a user layout skipped them, though row 26 has the user's units run that binary. The system layout's hint suggests `sudo`, which runs the binary as root, so root is the only owner it can ask about. For a user installation that hint sent root into the user's tree, to lock and journal it and leave root's files there, so it suggests no `sudo` at all. Added by execution 2026-11-25, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U9, refined in "Self-audit of the P3a build").
+- id: 40
+  grade: ASSUMED
+  text: |-
+    Every command of a user installation that takes the deployment lock asks whose the engine is once it holds the lock, just before it changes anything, and `exec`, which takes no lock, asks too. A probe that cannot run, or does not answer in time, does not refuse
+  why: |-
+    Row 32 says a Compose user installation needs the user's own daemon, and a command that reached the system's daemon would change the system's installation of the same product. Asked before the lock, a command that waited behind another ran on whatever daemon the context named by the time it held it. A probe that does not run goes ahead, because refusing on it would refuse `config set`, and `init` with no release, while the daemon is down; the command that needs the engine then fails on its own. A probe that times out counts as one that did not run, so a daemon too slow for the probe that then answers the command is not asked about. That is a risk accepted, not a case shown safe: the author ruled it on 2026-11-26, against refusing every command while the daemon is slow or down. The check is `refuseForeignEngine` (`internal/lifecycle/ops/engine_scope.go`), through row 38's capability. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U10, attempt 2, and "After #435").
+- id: 41
+  grade: ASSUMED
+  text: |-
+    A root is the user's tree when it resolves to the same directory as `$XDG_DATA_HOME/morzer`. Each side is resolved through its nearest existing ancestor, a link's target component by component as the kernel resolves it, at most 40 links deep, with a trailing slash kept as an empty name. An absolute `$XDG_DATA_HOME` is honoured with `HOME` unset, and a user layout with no absolute config home for its units is refused
+  why: |-
+    Row 30 places the tree at `$XDG_DATA_HOME/morzer` and does not say how a path names it. Compared as spelled, a `--config` through a symlink read the tree as a tree of its own, with its secrets on disk. Four attempts each found a link the comparison still missed, and the log keeps them. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U11, attempts 1 to 5).
+- id: 42
+  grade: ASSUMED
+  text: |-
+    Unit paths and `Environment=` values are written as one systemd word each, unchanged when nothing in them is special. A manager path with a quote, a backslash or a control character is refused at render
+  why: |-
+    A user unit carries paths from the user's home, where a space or a `%` is the user's to choose. systemd refuses such an executable path however it is quoted (`systemd-analyze --user verify`: "Executable path contains special characters"). Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md (U12).
+- id: 43
+  grade: ASSUMED
+  text: |-
+    A rootless runtime needs a lingering account, and `doctor` warns a user installation whose account does not linger
+  why: |-
+    `systemd-logind` stops a user's manager at the last logout unless the account lingers, so nothing is alive at boot to start the units. Such a machine installs, converges and passes every other check, and then does not come back after a reboot. §11 names one rootless precondition and not this one. Added by execution 2026-08-16, accepted 2026-11-27 -- see .telltale/logs/wave-25.md (D-006).
+- id: 44
+  grade: ASSUMED
+  text: |-
+    The runtime names the unit its engine runs as through an optional capability, `ports.EngineUnitNamer`, and the Supervisor requires and orders after that unit only when there is one
+  why: |-
+    The product unit and the backup service required `docker.service` whatever the runtime, so the Supervisor stated which runtime the machine uses, and a Quadlet installation's product unit would never start. Compose answers `docker.service`, so its units render as before. For §6 it is the first addition the second adapter forced. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The P3b build").
+- id: 45
+  grade: ASSUMED
+  text: |-
+    Row 28's units, their drop-ins and row 29's parameter copy live in `$XDG_RUNTIME_DIR/containers/systemd/morzer/<product>/`
+  why: |-
+    Quadlet reads that directory for a rootless user, and the adapter finds it through the variable Quadlet reads, so `RuntimeConfig` gains no field. A reboot clears it, so nothing an earlier boot left can start before `apply --startup` has rendered and installed it again. A unit outside the installation that requires one of these finds no unit at boot, rather than one that fails on a missing parameter file. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The adapter").
+- id: 46
+  grade: ASSUMED
+  text: |-
+    The adapter's drop-in sets `SuccessExitStatus=143` on every container unit
+  why: |-
+    A container that ends on a stop's SIGTERM exits 143, and systemd counts that as a failure. Every `Stop`, the cold backup's included, left the unit failed and the user's manager degraded. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The adapter").
+- id: 47
+  grade: ASSUMED
+  text: |-
+    A one-shot runs as a transient copy of its service's unit, with a container and a `k8s-file` log of its own. The adapter reads stdout and stderr back from that log, line by line in the order they arrived, and the exit status from a file the copy's `ExecStopPost=` writes from `$SERVICE_RESULT`, `$EXIT_CODE` and `$EXIT_STATUS`
+  why: |-
+    `RunOneShot` needs stdout apart from stderr, because facts are read from stdout alone, and a passthrough container's output under a Quadlet unit reached neither the unit's stdout nor the journal. systemd unloads a oneshot that succeeded, so its status cannot be read back from the unit. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The adapter", and "Review of #441").
+- id: 48
+  grade: ASSUMED
+  text: |-
+    Before the first `Up`, a one-shot installs the bundle, parameters included. After it, a one-shot writes only the bundle's volumes and networks, and leaves the running services' definitions and values as `Up` left them
+  why: |-
+    The first apply's migration runs before anything is installed, when its unit's volumes and networks do not exist. After the first `Up`, rewriting the services' files would change what row 29's `Start` restores. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The adapter").
+- id: 49
+  grade: ASSUMED
+  text: |-
+    Beside row 29, an `Up` with services named also recreates any running service outside them whose definition the new files change. A stopped service outside them comes back with the new files
+  why: |-
+    `Up` writes every service's files and the shared parameter copy, so a running service left alone would come back from its next `Start` with what no `Up` started. `config set` names only the services a parameter's declaration says it affects. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("Review of #441").
+- id: 50
+  grade: ASSUMED
+  text: |-
+    A release declaring one runtime installs with it. One declaring several needs `init --runtime <name>`, naming a runtime it declares, and is refused without it. Nothing is probed. A runtime with no adapter on this host is refused at `init`, before anything is created
+  why: |-
+    **Supersedes row 12, which stays in this table.** Row 12 refused such a release until P3 brought the second adapter, and said it would expire then. With Compose and Quadlet both wired, the manager knows which runtimes it drives from the adapters themselves. The runtime stays fixed for the installation's life (row 3), and a repair keeps it. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The wiring", G5, and "Review of #442").
+- id: 51
+  grade: ASSUMED
+  text: |-
+    The composition root wires every adapter this host can run, Compose first, and each command uses the one the installation in hand records, chosen from its state when the command is wired. `ls` chooses per row. `init` and `installation import` choose once they learn the runtime. Root is offered no runtime beside the incumbent
+  why: |-
+    Every operation read one wired runtime, so `ls` asked it about every installation on the machine, and `init` and `import` learn the runtime only after the root has wired. A Quadlet installation runs as the user who owns it (row 26), so root has none to drive. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The wiring", and "Review of #442").
+- id: 52
+  grade: ASSUMED
+  text: |-
+    With several runtimes wired and no installation, `doctor` reports each runtime's tools as warnings that name the runtime, and one fatal check passes when some runtime has every tool it needs
+  why: |-
+    Checked as fatal, a host with Docker and no Podman, or the reverse, would fail checks for a runtime it may never use. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The wiring").
+- id: 53
+  grade: ASSUMED
+  text: |-
+    `BundleReader.ReadBundle` is given the product: `ReadBundle(product, root, files)`
+  why: |-
+    A Quadlet file's service is its name without the product's prefix (row 59), and a product name may hold a dash, so the prefix cannot be found from the files alone. It changes an existing capability's signature and adds none, so §6's count of additions the second adapter forced stays at one (row 44). Ruled by the author 2026-11-26 -- see .telltale/logs/quadlet-adapter.md ("The wiring").
+- id: 54
+  grade: ASSUMED
+  text: |-
+    The release commands read a bundle's files with an adapter of every runtime the build has, on any host and as any user, and drive nothing with them. `release verify` checks each runtime the release declares, and each problem names its runtime
+  why: |-
+    Read with only the adapters this host drives, a Mac, or root in a build container, skipped Quadlet's files, though reading them runs nothing. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("The wiring", and "Review of #442").
+- id: 55
+  grade: ASSUMED
+  text: |-
+    `init` reads the manifest of the release it is given before it creates anything, from this machine or the network, into the command's download cache. A plan does not fetch, and a manifest that does not read is left to the steps
+  why: |-
+    A remote release's runtime, and so the engine to ask about, was known only once a step had staged it, so a refusal meant to come before anything was created came from inside a step. The download cache means the staging step downloads nothing more. Added by execution 2026-11-26, accepted 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("Review of #442").
+- id: 56
+  grade: ASSUMED
+  text: |-
+    A Quadlet installation loads a bundle's images through the manager's loopback registry, as Compose does, with `--tls-verify=false` on that pull alone, never on `Pull` and never in a field another call reaches. The `oci:` transport stays unused until its digest fidelity is measured
+  why: |-
+    Podman, unlike Docker, does not exempt loopback from TLS (§12 item 6), so the ingest needs the flag. On `Pull` it would turn the verification off against a real registry. The pull still checks every blob against its digest. Added by execution 2026-08-16 and 2026-11-27, accepted 2026-11-27 -- see .telltale/logs/wave-25.md (D-001) and .telltale/logs/quadlet-adapter.md ("Image ingest and the registry probe").
+- id: 57
+  grade: ASSUMED
+  text: |-
+    The Quadlet adapter probes a registry with `podman manifest inspect`. A served single image's manifest counts as reachable, a denied or unauthorized answer as missing credentials with `podman login` as the remedy, and `manifest unknown` as an unpublished digest. Anything else is reported in Podman's words
+  why: |-
+    The command fetches the manifest alone, and asks the registry even when the image is in the store. It reads only lists, so a digest pinned to one image's manifest fails after the registry has served it. An endpoint's 404 also says "not found" and says nothing about the digest. A manifest list the user made under the same name is read from the store, which no flag skips; the manager makes no lists. Added by execution 2026-11-27, accepted the same day -- see .telltale/logs/quadlet-adapter.md ("Image ingest and the registry probe", and "Review of #443").
+- id: 58
+  grade: ASSUMED
+  text: |-
+    A check that reports a runtime's failure takes its remedy from the runtime's error, and says nothing runtime-specific of its own
+  why: |-
+    `network.registry` named `docker login` whatever the runtime, which told a Quadlet installation to log in with a tool it does not use. Added by execution 2026-11-27, accepted the same day -- see .telltale/logs/quadlet-adapter.md ("Image ingest and the registry probe").
+- id: 59
+  grade: ASSUMED
+  text: |-
+    Every file in `runtimes.quadlet.files` is named `<product>-<service>.<kind>`, and the service is the name without the prefix. `Validate` refuses a file without the prefix, a `ContainerName=`, `VolumeName=` or `NetworkName=` that does not start with it, and a named `Volume=` source that is neither a bundle `.volume` file nor prefixed
+  why: |-
+    Unit names are global in the user's manager, and container, volume and network names in the user's Podman. Compose keeps installations apart with the project (row 20), and Quadlet has nothing like it, so two products that both ship `web.container` would replace each other's unit. The manifest's references to services mean the same under both runtimes, and the vendor's files reach the machine unchanged. Rejected: renaming the files on install, for row 27's reason against templating, and refusing a collision, which keeps two vendors off one account. Ruled by the author 2026-11-26 -- see .telltale/logs/quadlet-adapter.md (Q1).
+- id: 60
+  grade: ASSUMED
+  text: |-
+    A `.container` with `[Service] Type=oneshot` is one `Up` never starts. `RunOneShot` runs any `.container`
+  why: |-
+    Compose keeps a one-shot out of `up` with a profile, and Quadlet has no profiles, while `Up` is given no manifest. `Type=oneshot` is systemd's own word for a unit that runs to completion, and Quadlet keeps it. `RunOneShot` runs any `.container`, as `compose run` runs any service. Rejected: an adapter option listing the one-shots, a second place to say what the unit already says. Ruled by the author 2026-11-26 -- see .telltale/logs/quadlet-adapter.md (Q2).
+- id: 61
+  grade: ASSUMED
+  text: |-
+    The Quadlet adapter removes `CONTAINER_HOST` and `CONTAINER_CONNECTION` from the commands it runs, so it drives the Podman its units run on
+  why: |-
+    With `CONTAINER_HOST` set, every `podman` command goes to that service, while systemd runs the units with the local Podman. Refusing the variable was the alternative; dropping it matches what the units do. Not built when this row was written. Ruled by the author 2026-11-27 -- see .telltale/logs/quadlet-adapter.md ("Review of #443", and "Rulings on the P3b reconciliation").
+- id: 62
+  grade: ASSUMED
+  text: |-
+    Every drop-in the Quadlet adapter writes, a one-shot copy's included, carries `UnsetEnvironment=CONTAINER_HOST CONTAINER_CONNECTION`
+  why: |-
+    Row 61 drops the two variables from the adapter's commands because systemd runs the units on the local Podman. A unit runs Podman with the environment of the user's systemd manager, so a manager holding `CONTAINER_HOST` would run the units on that service while the adapter drove the local Podman. Measured: `podman image exists` under `systemd-run --user --setenv=CONTAINER_HOST=tcp://127.0.0.1:1` exits 125, and 0 with the two variables unset. Unset in the units, they leave row 61's reason true of both sides. Built in #447. Ruled by the author 2026-11-28 -- see .telltale/logs/quadlet-adapter.md ("Review of #447", and "Rulings after #447").
+- id: 63
+  grade: ASSUMED
+  text: |-
+    The Quadlet adapter passes `CONTAINERS_CONF`, `CONTAINERS_STORAGE_CONF` and `CONTAINERS_REGISTRIES_CONF` through. It neither drops them nor passes an allow-list, and "Running on Podman" says to leave them unset or set them for the user's systemd manager too
+  why: |-
+    Row 61's reason reaches these. Set in a shell, each points the adapter's Podman at a configuration, a store or registries that the units' Podman does not read. Measured: a `CONTAINERS_CONF` naming a remote engine made `podman image exists` fail. `CONTAINER_HOST` has no reading under which a rootless Quadlet unit should honour it, but each of these is a configuration a user may set for their manager on purpose, and dropping it would override that. Reopened by a user who meets the mismatch. The fix then is to take these variables from the manager's environment (`systemctl --user show-environment`), not to drop them. Ruled by the author 2026-11-28 -- see .telltale/logs/quadlet-adapter.md ("Row 61, CONTAINER_HOST", and "Rulings after #447").
+- id: 64
+  grade: ASSUMED
+  text: |-
+    The quadlet runtime needs Podman 5.3 or later. `init` refuses it on an older Podman, and `doctor` reports the version against that floor. The acceptance stage runs where Podman meets it
+  why: |-
+    Rows 27 and 45 rest on what Quadlet gained late: drop-ins in Podman 5.0, and in 5.3 a rootless Quadlet that reads `$XDG_RUNTIME_DIR/containers/systemd` and takes a variable in `PublishPort=` (Podman's `cmd/quadlet/main.go` and `pkg/systemd/quadlet/quadlet.go` at each tag). The first acceptance run, on Ubuntu 24.04's Podman 4.9.3, failed at the generator. Serving 4.9.3 meant reversing rows 27 and 45. The stage runs on `ubuntu-latest`, which is Ubuntu 26.04 with Podman 5.7.0. On a host with an older Podman, a release that also declares Compose installs with `--runtime compose`. Ruled by the author 2026-11-28 -- see .telltale/logs/quadlet-acceptance.md (D-2, attempt 1, and "Ruling on the halt"). Built in #450.
+- id: 65
+  grade: ASSUMED
+  text: |-
+    A runtime names the oldest version of a tool it requires through an optional capability, `ports.ToolFloorer`, and the Quadlet adapter holds `podman` to `>=5.3.0`. `init`, every command that takes the deployment lock, and `exec` refuse a tool below its runtime's floor before anything changes, where row 40 asks about the engine. A missing tool, or a version probe that fails, is not refused there. `doctor` reports the floor as `runtime.tool-floor` with an installation, and holds each runtime's tools to it without one
+  why: |-
+    Row 64 needs a floor, and `ToolRequirer` names a tool without a version. Compose names no floor, so the capability is optional. Changing `ToolRequirer`'s signature instead would have added nothing for §6, as row 53 did, and would have said the same about the port. For §6 it is the second addition the second adapter forced, after row 44: the floor is a fact about the second adapter's tool, and Compose never needed one. Added by execution 2026-11-28, accepted 2026-11-28 -- see .telltale/logs/quadlet-podman-floor.md (the first entry, and "Correction") and .telltale/specs/0023-runtimes-beyond-compose/phases/p5.yaml ("Rulings").
+- id: 66
+  grade: ASSUMED
+  text: |-
+    A refusal from the Quadlet generator is reported by its `converting "<file>": <reason>` lines, the refused unit's alone when one is named, and by its first line only when it logs none
+  why: |-
+    The generator logs every file it loads before any reason, on Podman 6.1.1 as in 4.9.3's source, so a refusal reported by its first line named a file and no reason. Measured: a unit with `ExposeHostPort=${X}` gave six lines, the reason fifth. Built in #450. Added by execution 2026-11-28, accepted 2026-11-28 -- see .telltale/logs/quadlet-podman-floor.md (the second entry) and .telltale/specs/0023-runtimes-beyond-compose/phases/p5.yaml ("Rulings").
+- id: 67
+  grade: ASSUMED
+  text: |-
+    A release declaring one runtime that runs on this platform installs with it. One declaring several that run on this platform needs `init --runtime <name>` (RFC 0084 decision 2)
+  why: |-
+    **Refines row 50, which stays in this table.** Row 50 counts every runtime a release declares. RFC 0084 §5.2, ruled by its author, counts only those that run on this platform, so a release declaring Compose narrowed to Linux and launchd installs on either platform with neither named. Built in #663 (`internal/lifecycle/ops/init.go:1753-1812`). Added by execution 2026-12-09, accepted 2026-12-10 -- see .telltale/specs/0084-one-release-for-several-platforms-runtimes-narrowed-to-platforms-and-data-per-runtime/logs/rfc-0084.md (RFC 0023 decision 50, entry at 2026-12-09T23:40:00Z).
+- id: 68
+  grade: ASSUMED
+  text: |-
+    A registry probe asks for a pinned reference by its digest alone, `repo@sha256:…`, dropping a tag pinned beside it. A reference with no digest is probed as written
+  why: |-
+    **Refines row 57, which stays in this table.** Row 57 says nothing of the reference's form. Measured against a local registry whose tag was pushed twice: Docker 29.9.3's `docker manifest inspect repo:tag@<first digest>` fails once the tag has moved on, and Podman 6.2.0's refuses any reference with both a tag and a digest, so on Quadlet a release pinning `tag@digest` warned on every run (#711). `repo@<digest>` passes on both, and pulls are unaffected. Both adapters probe `domain.DigestRef(ref)`. Built in #714 (`internal/domain/image.go:198`, `internal/adapters/runtime/quadlet/images.go:69`, `internal/adapters/runtime/compose/compose.go:1284`). Added by execution 2026-12-11, accepted 2026-12-12 -- see .telltale/logs/issue-711.md (decision 57, entry at 2026-12-11T21:25:00Z).
+- id: 69
+  grade: ASSUMED
+  text: |-
+    Under Quadlet, `Status` reports a one-off run's container that may still hold a volume (`ServiceState.OccupiesVolume`) under the run's service, as Compose reports a running one-off, and leaves out the copy of the unit a run installs, which is no service. A run is told by the name `RunOneShot` gives it: the unit's file name, `-run-`, and eight hex digits
+  why: |-
+    Row 47's copy of a unit is a `.container` file in the unit directory, which the adapter reads as one of the bundle's units, and a morzer killed mid-run leaves it there, since only the run's cleanup removes it. `Status` reported that copy as a service of its own, which once its run had ended failed the next start as #700's leftover container did under Compose, and never reported the run's container, so a restore could write a volume it held (#704). A run's row carries `OneOff`, since `Stop` and `Start` do not reach it and a cold capture cannot stop it. A run that ended holds nothing and is left out, as Compose's are since #700, and a service whose own `ContainerName=` has a run's shape stays its service. Built in #717 (`internal/adapters/runtime/quadlet/status.go:93`, `:142`, `:148-154`, `internal/adapters/runtime/quadlet/units.go:276-286`, `internal/adapters/runtime/quadlet/oneshot.go:73`, `internal/ports/runtime.go:474-477`). Added by execution 2026-12-12, accepted 2026-12-12 -- see .telltale/logs/issue-704.md (the unlisted entry at 2026-12-12T09:40:00Z).
+- id: 70
+  grade: ASSUMED
+  text: |-
+    `Validate` also refuses a `.container` named as a one-off run's copy of another `.container` in the bundle: that file's name without `.container`, then `-run-` and eight hex digits
+  why: |-
+    **Refines row 59, which stays in this table.** Row 59 lists the names `Validate` refuses. A run of the other unit installs its copy under that name, so the run would replace the file and its cleanup delete it, and row 69 leaves a file so named out of the services. A name of that shape with no such file beside it, or with a suffix other than eight hex digits, is accepted as before. Built in #717 (`internal/adapters/runtime/quadlet/units.go:223-231`, `internal/adapters/runtime/quadlet/oneshot.go:73`). Added by execution 2026-12-12, accepted 2026-12-12 -- see .telltale/logs/issue-704.md (decision 59, entry at 2026-12-12T10:30:00Z).

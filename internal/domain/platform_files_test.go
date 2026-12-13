@@ -66,7 +66,7 @@ func TestAFilesEntryDecodesFromAPathOrAMapping(t *testing.T) {
 
 // `release show --json` is read by other people's scripts, so a plain path
 // stays the string it always was, and only a restricted entry is an object
-// (logs/rfc-0080.md, the JSON shape of a files entry).
+// (.telltale/specs/0080-values-a-release-reads-about-its-host-and-runtime-and-files-per-platform/logs/rfc-0080.md, the JSON shape of a files entry).
 func TestAFilesEntryIsPublishedAsItWasWritten(t *testing.T) {
 	out, err := json.Marshal(RuntimeDecl{Files: []RuntimeFile{{File: "compose.yaml"}, restricted("killswitch.yaml", PlatformLinux)}})
 	require.NoError(t, err)

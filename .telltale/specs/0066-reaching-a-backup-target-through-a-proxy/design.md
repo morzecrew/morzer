@@ -1,0 +1,302 @@
+# RFC 0066 — Reaching a backup target through a proxy
+
+- **Status:** ✅ Complete — P1 built 2026-11-30. Decisions 19–23 record what
+  the plan and the build settled, and 24–32 what the review of #472 added,
+  from [.telltale/specs/0066-reaching-a-backup-target-through-a-proxy/phases/p1.yaml](phases/p1.yaml).
+  ~~📝 Draft —~~ Amended 2026-11-30 after #465 was updated: a target
+  may name several proxies, tried in order, and the fleet row says which one
+  carried the last fetch (§5.8, §5.9, decisions 13–18, ~~recommended for the
+  author's ruling~~ accepted as recommended when the author merged #469 on
+  2026-11-30). Proposed 2026-11-30 from #465, and ruled by the author the
+  same day: decisions 1–7 as recommended. ~~One PR builds it.~~
+- **Scope:** A proxy a backup target is reached through, and one for
+  `sync.target`, so that every request to an `s3://` target goes through it
+  and the object store never sees the machine's address. That covers the
+  reachability check, push, prune, list, verify, fetch, fleet rows, facts,
+  attestations and the desired-state fetch. Contract changes: one field on a
+  backup target's configuration and one setting, an installation schema
+  change, and a field on `ports.TargetRef`. No change to what is stored on a
+  target, to `file://` or `ssh://` targets, or to anything else the manager
+  connects to.
+- **Related:** [`internal/adapters/target/s3/s3.go`](../../../internal/adapters/target/s3/s3.go)
+  (`sharedTransport`, `client`);
+  [`internal/ports/target.go`](../../../internal/ports/target.go) (`TargetRef`);
+  [`internal/lifecycle/ops/targets.go`](../../../internal/lifecycle/ops/targets.go)
+  (`resolveTarget`, `targetsFor`, `TargetAdd`);
+  [`internal/lifecycle/ops/sync.go`](../../../internal/lifecycle/ops/sync.go)
+  (`fetchDesiredState`);
+  [`internal/domain/installation.go`](../../../internal/domain/installation.go)
+  (`BackupTargetConfig`, `SyncConfig`);
+  [`internal/cli/commands.go`](../../../internal/cli/commands.go) (`remoteRead`);
+  [0062](../0062-backups-of-each-installation-under-a-prefix-of-its-own/design.md)
+  (`prefix_only`, the last setting added to a target);
+  [0057](../0057-desired-state-an-installation-pulls-and-applies-to-itself/design.md)
+  (`sync.target`).
+- **Discussion:** #465.
+- **Origin:** a fleet whose object store is its control plane, where every
+  relay polls its documents every 15 minutes and must not be linkable by the
+  store's operator (#465).
+
+---
+
+## 1. Summary
+
+A backup target, and `sync.target`, can name a proxy:
+
+```sh
+morzer backup target add s3://bucket/backups/relay1 --credentials sync_target \
+    --proxy socks5h://127.0.0.1:1080
+morzer config set sync.proxy=socks5h://127.0.0.1:1080
+```
+
+Every request to that target goes through the proxy, and the store sees the
+proxy's exit address. A target may name several proxies, tried in order, so
+a second independent path carries the traffic when the first is down
+(§5.8). When none answers, the operation fails and names each one. Nothing falls back to connecting directly, and the process's
+`HTTPS_PROXY` and `NO_PROXY` never decide the route to a target that names a
+proxy.
+
+## 2. Motivation
+
+Every request to a backup target goes straight from the machine to the
+object store: `backup target add`'s check, push and prune, `fleet publish`,
+and the desired-state fetch from `sync.target`. The store therefore sees each
+machine's source address at every sync interval, and with it which machines
+share a bucket, whatever the objects hold. Encrypting the objects doesn't
+help with that.
+
+In #465 the store is a fleet's control plane, and its relays exist so that
+their addresses stay unknown to the party they hide from. Such a machine
+already runs a tunnel to a trusted machine and can expose a local proxy into
+it. morzer needs to use that proxy, for this target and nothing else, and
+never route around it.
+
+## 3. Current state
+
+- **The S3 transport.** `sharedTransport` builds the client's transport from
+  `minio.DefaultTransport` (`s3.go:238-250`), which takes the proxy from the
+  environment. So `HTTPS_PROXY` in morzer's environment works by accident. It
+  is undocumented, `sudo` resets it for the CLI, the timers' units carry none,
+  and it applies to everything the process connects to, OCI registries and
+  notification webhooks included. A `NO_PROXY` that matches the store's host
+  quietly sends the requests direct.
+- **How a target is resolved.** `resolveTarget` turns a configured target into
+  a `ports.TargetRef` with its credentials (`targets.go:51-64`). The
+  desired-state fetch builds one from `sync.target` and `sync.credentials`
+  through the same function (`sync.go:233`), so the sync target is read
+  through the same adapter as a backup target.
+- **A target's configuration.** `BackupTargetConfig` holds `url`,
+  `credentials` and `prefix_only` (`installation.go:763-779`), and the
+  installation schema is at 24 (`installation.go:133`). `sync.target` and
+  `sync.credentials` are settings (`settings.go:446`, `settings.go:465`).
+- **A target named on the command line.** Every command that reads a target
+  takes `--target`, `--credentials-file`, `--installation` and
+  `--prefix-only` through one binder (`commands.go:1117`).
+- **Go's transport.** With a proxy URL set, `net/http` supports `http`,
+  `https`, `socks5` and `socks5h`, and treats `socks5` as `socks5h`: names are
+  resolved by the proxy (`net/http/transport.go:121-123`).
+
+## 4. Goals / Non-goals
+
+**Goals**
+
+- A machine can reach its targets so that the store sees only a proxy's
+  address, with no name lookup for the store made locally.
+- The route is part of the target's configuration: the same for the CLI under
+  `sudo`, for the timers, and on a rebuilt machine.
+- A proxy that is down fails the operation. It is never routed around.
+
+**Non-goals**
+
+- A proxy for anything else the manager connects to: registries, manager
+  updates, notification webhooks.
+- `ssh://` targets in this RFC (§8).
+- Hiding a machine's traffic from its own network. The proxy is the
+  operator's; this RFC only uses it.
+
+## 5. Design
+
+### 5.1 Where the proxy is set
+
+A backup target's configuration gains `proxy`, set by `backup target add
+--proxy <url>`, shown by `backup target list`, and carried by the export, so a
+rebuilt machine reads its targets as the lost one did.
+`InstallationSchemaVersion` moves to 25. `sync.proxy` is a setting beside
+`sync.credentials`, for the desired-state fetch.
+
+### 5.2 Schemes
+
+`http://` (CONNECT), `socks5://` and `socks5h://`. Go resolves names through
+the proxy for both SOCKS forms, so the store's name is not looked up locally;
+the docs recommend `socks5h`, which says so. `https://` proxies and anything
+else are refused when the target is added or the setting is set.
+
+The store's endpoint must use TLS when a proxy is set. Through a proxy, a
+plain `http://` endpoint lets the proxy read every request, and answer a
+write it never forwarded with a success the client cannot tell from the
+store's. Over TLS the proxy only carries bytes it cannot read or forge. So a
+target, or `sync.target`, whose credentials name an `http://` endpoint is
+refused with a proxy, when it is added and when it is read.
+
+### 5.3 Proxy credentials
+
+`--proxy-credentials <secret>`, and `sync.proxy_credentials`, name a secret
+holding `user:password`. A proxy URL with credentials in it is refused: the
+URL is stored in the installation's plain state and shown by `backup target
+list`. A proxy on loopback, the case in #465, usually needs none.
+
+### 5.4 The route
+
+`ports.TargetRef` gains `Proxy`, beside `Credentials`, because the adapter
+reads it. `resolveTarget` copies it from the configuration, so every reader,
+writer and check that resolves a target gets it, the sync fetch included. The
+`s3://` adapter builds a transport per proxy whose `Proxy` function returns
+that URL and nothing else. It never reads the environment, so neither
+`HTTPS_PROXY` nor `NO_PROXY` changes the route. A target with no proxy keeps
+today's transport.
+
+A request the proxy refuses, or cannot be made because the proxy does not
+answer, fails with a message naming the proxy and the target. It is never
+retried without it.
+
+### 5.5 Targets named on the command line
+
+Every command that takes `--target` takes `--proxy` and `--proxy-credentials`,
+through the binder that already gives it `--prefix-only`, for a target no
+installation records. A configured target matched by its URL uses its stored
+proxy, as it does its credentials. Without `--target`, `--proxy` is refused.
+
+`--proxy-credentials` names a secret, and a machine with no installation has
+no secret store: `installation import --from-backup` runs before one exists.
+There, the document `--credentials-file` reads, the target's own credentials,
+may also carry `proxy_username` and `proxy_password`, and `--proxy` uses them.
+The file is read once and never stored, as it is today.
+
+### 5.6 Other schemes
+
+`--proxy` on a `file://` or `ssh://` target is refused when the target is
+added, naming the scheme.
+
+### 5.7 `doctor`
+
+`backup.target-reachable` and `backup.target-freshness` reach each target
+through its proxy. When the proxy is the failure, the check says so and names
+it.
+
+### 5.8 Several proxies, tried in order
+
+`--proxy` may be given more than once, and `sync.proxy` takes a
+comma-separated list. A target's configuration holds the list, `proxies`, in
+the order given:
+
+```sh
+morzer backup target add s3://bucket/backups/relay1 --credentials sync_target \
+    --proxy socks5h://127.0.0.1:1080 --proxy socks5h://127.0.0.1:1081
+morzer config set sync.proxy=socks5h://127.0.0.1:1080,socks5h://127.0.0.1:1081
+```
+
+Each new connection to the store tries the proxies in that order and keeps
+the first that carries it. The next one is tried only on a failure before
+any request reaches the store:
+- the proxy can't be reached, or refuses;
+- its handshake fails;
+- it can't connect to the store;
+- the TLS handshake with the store through it fails.
+
+A request that was sent is never replayed through another proxy, so a write
+is never sent twice. A connection that is already open stays in the pool
+and is reused, whichever proxy carries it.
+
+When every proxy fails, the operation fails, naming each proxy and why it
+failed. It never falls back to connecting directly. Recovery is manual, as
+#465 says: the operator repairs one path, such as the machine's tunnel, and
+the next request goes through it. Until then, sync reports the target as
+unreachable and `doctor` names each proxy.
+
+Proxy credentials pair with proxies by position. `--proxy-credentials` may be
+given once per `--proxy`. `sync.proxy_credentials` is a comma-separated list
+aligned with `sync.proxy`, where an empty entry means that proxy needs none.
+On a machine with no installation, the login in the `--credentials-file`
+document applies to every `--proxy` on that command.
+
+### 5.9 Which proxy answered
+
+`--verbose` names the proxy that carried each operation's connections. That
+is a local view, so it shows the proxy's URL.
+
+The fleet row's `sync.last_fetch` gains `proxy`: the 1-based index, in the
+configured order, of the proxy that carried the last desired-state fetch.
+It's absent when no proxy is set. The address is never published, since a
+row is plaintext on the target. The row is strict about its fields, so this
+moves `FleetSchemaVersion` to 5 (`fleet.go:20-39`, `fleet.go:548`). As for
+every field added to a row, an authority reading the fleet is upgraded first.
+
+## 6. Tests
+
+- **The setting.** `--proxy` is recorded, listed, exported and imported. It
+  is refused with an unsupported scheme, with credentials in the URL, on a
+  `file://` or `ssh://` target, beside an `http://` endpoint, and without
+  `--target` on a reader. The
+  23 → 24 → 25 migration loads an older installation. Red today: the flag is
+  unknown.
+- **Through a real proxy.** A docker test runs RustFS, over TLS, behind a
+  SOCKS5 proxy and behind an HTTP CONNECT proxy, on a network where the test process
+  cannot reach RustFS directly. Push, list, verify, fetch, prune, a fleet row,
+  an attestation and the desired-state fetch all succeed through the proxy.
+- **Fail closed.** With the proxy stopped, each of those fails and names the
+  proxy, and no request reaches RustFS directly, even with `NO_PROXY` set to
+  match it.
+- **No local lookup.** With `socks5h://`, the store's host name is resolved by
+  the proxy. The test gives it a name only the proxy's network can resolve.
+- **Environment ignored.** With `HTTPS_PROXY` pointing elsewhere, a target
+  with a proxy uses its own, and one without keeps today's behaviour.
+- **Several proxies.** With the first stopped and the second up, every
+  operation goes through the second. With both stopped, each operation fails
+  and names both. A write whose request reached the store through one proxy
+  is not sent again through the next, even if that proxy dies before the
+  answer comes back.
+- **Which one answered.** `--verbose` names the proxy. The fleet row's
+  `sync.last_fetch.proxy` holds its index, the row holds no proxy address,
+  and a schema 4 reader refuses a schema 5 row.
+
+## 7. Docs
+
+- `reference/backup-targets.md`: `--proxy`, `--proxy-credentials`, the
+  schemes, fail-closed, and what the store still sees.
+- `reference/desired-state.md`: `sync.proxy` and `sync.proxy_credentials`,
+  as lists.
+- `reference/fleet.md`: `sync.last_fetch.proxy` and row schema 5.
+- `reference/objects-on-a-target.md`: a note that the route does not change
+  the objects.
+- `CHANGELOG.md`: `### Added`.
+
+## 8. Out of scope
+
+- `ssh://` through a proxy, which needs a SOCKS dialer for the SSH client: a
+  later phase if a fleet asks for it.
+- One process-wide proxy setting. The point is a route per target.
+- `https://` proxies, until a fleet needs one.
+
+## 9. Risks
+
+- **A proxy that misreports success.** Over TLS, a proxy that answers but
+  does not forward fails each request as an unreachable store would, and
+  nothing is lost. Over plain `http://` it could forge a success, which is
+  why §5.2 refuses that combination.
+- **A target added without the proxy by mistake.** Its requests go direct,
+  as they do today. `backup target list` shows the proxy for each target so
+  the difference is visible.
+- **Timeouts.** A proxy adds a hop. The bounds that exist (the probe's
+  `--timeout`, the transport's response-header timeout) apply unchanged.
+
+## 10. Unresolved questions
+
+None. Each was ruled, or is an `ASSUMED` row the build may depart from.
+
+## 11. Decisions
+
+The decision rows are in [decisions.yaml](decisions.yaml).
+
+## 12. Phasing
+
+- **P1 — a proxy per `s3://` target and for `sync.target`, with several proxies tried in order.** Decisions 1–18. ✅ Built 2026-11-30; decisions 19–23 record what the build settled.

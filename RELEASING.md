@@ -3,7 +3,7 @@
 The steps a maintainer takes to publish a manager release. Two keys sign it:
 the minisign key, which the release workflow holds, and the post-quantum root,
 which never enters CI and signs on a machine with no network
-([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md),
+([RFC 0078](.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/design.md),
 decision 14).
 
 1. Merge the release pull request, which cuts `CHANGELOG.md`'s `Unreleased`

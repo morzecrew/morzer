@@ -3,7 +3,7 @@
 #
 # The first phase, acceptance.sh under `just acceptance-record`, left an
 # installation whose jobs launchd runs, and a backup it made due. This checks
-# what the restart did with them (RFC 0055 decision 9, logs/macos-host.md):
+# what the restart did with them (RFC 0055 decision 9, .telltale/logs/macos-host.md):
 #
 #   the boot job ran during this boot and last exited 0
 #   the journal holds an apply begun after the boot, which succeeded
@@ -81,7 +81,7 @@ step "the boot job ran during this boot and last exited 0"
 # job waits for each caught-up job before it exits, so it may still be running.
 # A run before Docker Desktop answers exits 7, and launchd starts the job again
 # after its ThrottleInterval, showing it as spawn scheduled until then
-# (logs/macos-host.md, decision 8, 2026-11-17T22:15:08Z).
+# (.telltale/logs/macos-host.md, decision 8, 2026-11-17T22:15:08Z).
 for _ in $(seq 1 120); do
 	case "$(print "${BOOT_JOB}" state)" in
 	running | "spawn scheduled") sleep 5 ;;

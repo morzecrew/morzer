@@ -852,7 +852,7 @@ var settings = map[string]setting{
 // read under the old key refused (RFC 0069 decision 6) and the intervals the
 // old key set (RFC 0070 decision 12) all go. The same authority with a key
 // added or taken away keeps its watermark, and its next read is judged afresh
-// (logs/rfc-0078.md, PR 6).
+// (.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/logs/rfc-0078.md, PR 6).
 func repinAuthority(s *domain.SyncConfig, keys domain.AuthorityKeys) {
 	switch {
 	case keys.KeyID() != s.Authority.KeyID():
@@ -1663,7 +1663,7 @@ func (d *Deps) unitParams(ctx context.Context, inst domain.Installation) ports.U
 
 		// Each calendar timer's spread fits its schedule: no more than a
 		// third of the shortest gap between runs, so a five-minute
-		// schedule is not pushed fifteen minutes (logs/timer-delay.md).
+		// schedule is not pushed fifteen minutes (.telltale/logs/timer-delay.md).
 		BackupPeriod: d.schedulePeriod(ctx, inst.Policy.BackupSchedule),
 		FleetPeriod:  d.schedulePeriod(ctx, inst.Policy.FleetSchedule),
 		DoctorPeriod: d.schedulePeriod(ctx, inst.Policy.DoctorSchedule),
@@ -1790,7 +1790,7 @@ func (d *Deps) reconcileUnitsAfterConverge(ctx context.Context) {
 func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error {
 	// A Mac's sync tick leaves a document's timer change to the next
 	// command run outside it, marked pending meanwhile
-	// (logs/rfc-0070-intervals.md, U4).
+	// (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md, U4).
 	if d.unitsDeferred(ctx, inst) {
 		return nil
 	}

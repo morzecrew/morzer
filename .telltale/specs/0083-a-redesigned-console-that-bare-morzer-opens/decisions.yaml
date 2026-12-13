@@ -1,0 +1,74 @@
+# telltale: the graded decision rows of spec 0083. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 83
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    **Bare `morzer` opens the console only on an interactive terminal, and does exactly what it does today everywhere else:** help on stdout with exit 0, or under `--json` the usage-error envelope with exit 2. The choice is made before the root's setup runs, so a bad persistent flag value still gets today's help. "Interactive" is `morzer tui`'s own test: not `--json`, a rich run, input that is a terminal. Stdout is an API: anything that runs bare `morzer` through a pipe, a unit, CI or `--json` must see no change. Reversing this later breaks whoever adopted bare `morzer`. Supersedes RFC 0073 decision 1's "no change to how morzer is invoked".
+- id: 2
+  grade: LOCKED
+  text: |-
+    **The console acts only by handing the terminal to an existing command, reviewed by that command's `--dry-run`; it has no write path of its own.** RFC 0073 decisions 4, 13, 14, 31 and 41–45 carry over unchanged. The lock, the journal and every gate stay in the command, and the CLI stays the contract.
+- id: 3
+  grade: LOCKED
+  text: |-
+    **No plaintext secret and no trust decision in the console, the setup screen included.** RFC 0073 decision 10, restated because §5.6 brings `init` into the console. The setup form asks nothing secret and generates no key. A secret `init` cannot generate is set afterwards with `secret set`, which reads it in its own process. Trusting a shipped signing key stays `init`'s act (decision 17).
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **Port to Bubble Tea v2, bubbles v2, Lip Gloss v2, huh v2 and teatest v2 first, alone, with no visible change.** The port and the redesign are reviewed apart, and the redesign builds on overlays, viewport search and the mouse API v2 provides. Supersedes RFC 0073 decision 2.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    **Panels are drawn by the console's own components from typed reports, not by the CLI's registered views.** Shared formatting lives in `internal/ui`. Supersedes RFC 0073 decisions 20 and 29, and decision 28, whose hints named CLI flags. The cost is two renderings of one report, held together by shared fixtures (T4).
+- id: 6
+  grade: ASSUMED
+  text: |-
+    **One focus ring; movement keys move the pane with focus; the wheel scrolls the pane under the pointer; `J`/`K` scroll the preview without moving focus.** On a wide terminal the table keeps focus by default, so moving down the table changes the preview, as today.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **Views are tabs: Installations, Services, Releases, Backups, Operations, Fleet.** State views may span the machine's installations. Runtime views follow the selection, which keeps RFC 0073 decision 6.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    **ctrl+p opens an actions palette that shows each action's exact argv, and `:` jumps between views.** Only allowlisted actions run from the palette; any other is offered as "copy the command". Supersedes RFC 0073 decision 18's "no command palette"; its "no automatic mutation, no bulk operation" stands.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    **The running-operation strip reads the journal and the lock, and draws a percentage only where the journal records progress.** It is a read, so it shows unattended operations too. Live output from a handed-over command stays out of scope (§8).
+- id: 10
+  grade: ASSUMED
+  text: |-
+    **The theme's roles take gh-dash-modelled values, with a light variant and the ASCII fallback; no theme configuration.** Supersedes RFC 0073 decision 9's "the existing theme", and keeps its "no new configuration". Body text meets 4.5:1.
+- id: 11
+  grade: OPEN
+  text: |-
+    **Which commands the allowlist gains.** Lean: `init` and `installation import` only, which is what setup needs, each reviewed by its `--dry-run`. `secret set` (for the secrets `init` leaves unset), the rebuild's `update <bundle>` and `restore`, and `start`, `stop`, `apply` and `config set` wait for an operator's need, each as its own row; until then each is offered as a command to copy.
+- id: 12
+  grade: OPEN
+  text: |-
+    **Root.** Lean: the console never elevates itself. When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts after the hand-over. The alternative is to refuse and ask the operator to rerun `sudo morzer`. That is simpler, but it runs the whole console, reads included, as root.
+- id: 13
+  grade: OPEN
+  text: |-
+    **Is the mouse on by default?** Lean: on. The wheel and clicks are half of "scrolling works", and shift-select is the common escape hatch. Off would need a key to turn it on, which few would find.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    **The console stays in `internal/ui/tty`, split into a file per view and per shell part.** RFC 0073 decision 19 stands. The setup screen receives `InitOptions` handling and the command-line renderer as functions from `internal/cli`, as the reads are passed today.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    **The setup screen's command line comes from the function the CLI wizard uses to print its command line.** One renderer, so the console and the wizard cannot disagree (T7). P4 first adds `--runtime` to it, which it leaves out today (`init_wizard.go:418-484`).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    **`morzer tui` stays, as the explicit spelling, with today's refusals.** A script or a doc that names it keeps working, and it is the way to get a refusal rather than help when the console cannot draw.
+- id: 17
+  grade: OPEN
+  text: |-
+    **How the trust decision for a shipped key stays in `init` after the hand-over.** Today `init` asks it only through the wizard, which a full argv skips, and the wizard binds the answer to the bundle with `ApprovedKey`. Lean: P4 makes `init` ask the trust question itself whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer as the wizard does; the console hands over without `--signing-key`, and the question is asked in `init`'s own process. The alternative: the review shows the key from `init --dry-run`, and the run carries it as `--signing-key`. That binds the run to the reviewed key, but the act of trusting it moves into the console's review, against decision 3.

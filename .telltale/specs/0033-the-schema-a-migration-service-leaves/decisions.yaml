@@ -1,0 +1,26 @@
+# telltale: the graded decision rows of spec 0033. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 33
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    **The mechanism.** Record `database_schema_produces` when a `runtime-service` step succeeded and no step reported a schema (§5.1). No contract change, and it makes RFC 0018 decision 18's claim true for the record. A wrong declaration lands where today already is: the schema checks treat an unknown schema as compatible. The alternatives in §5 measure instead of trusting, at the cost of a port, an ABI addition and a vendor wrapper, and stay rejected unless a declaration proves wrong in practice. Was `OPEN`; ruled 2026-10-26.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    A schema a step reported always wins over the declaration, and among reports the last one wins, as today. The declaration fills a gap and never corrects a measurement.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Exit 2 from a service counts as success for this purpose. "Nothing to do" means the database is already at what this release produces.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    `release verify` warns, and never refuses, when a manifest migrates with a `runtime-service` step and declares no `database_schema_produces`. Without the declaration decision 1 records nothing, and the vendor's CI is where the bundle can still change. A refusal would fail bundles that install today (§8). Was `OPEN`; ruled 2026-10-26.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    *(2026-10-26, shipped with #143's fix)* A converge that reports no schema keeps the recorded one only when it re-records the current release, which covers `apply`, boot and the converge inside `rollback` (RFC 0001 decision 14). An update records what it reported, 0 when nothing did: a new release's migrations may have moved the schema, and the old value would claim one `AssessRollback` reads as safe to return to.

@@ -100,7 +100,7 @@ func TestNetworkAttachmentsAgainstARealCompose(t *testing.T) {
 
 // A `compose run` of the project on a network the start would re-create keeps
 // it in use, as Compose's own re-create stops no run: it is reported as the
-// project's one-off run, to be waited for (logs/quadlet-network.md, round 2).
+// project's one-off run, to be waited for (.telltale/logs/quadlet-network.md, round 2).
 func TestNetworkAttachmentsReportsARunOfTheProject(t *testing.T) {
 	rt, cfg := networkChangeProject(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -258,7 +258,7 @@ volumes:
 
 // A service gate shares no network with cannot fail the change naming gate:
 // the dry run names only the services linked to gate, so on Compose 5.7 it
-// still names egress, which edge shares (logs/network-shared.md, F4).
+// still names egress, which edge shares (.telltale/logs/network-shared.md, F4).
 func TestAChangeNamingOneServiceGetsPastAServiceItIsNotLinkedTo(t *testing.T) {
 	dockerlab.Require(t)
 	dockerlab.Pull(t, dockerlab.ImageBusybox)

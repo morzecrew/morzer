@@ -1,0 +1,65 @@
+# telltale: the graded decision rows of spec 0028. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 28
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A per-installation Ed25519 signing key, minted at `init`, living on the machine
+  why: |-
+    §2. A key that lets a machine speak for itself may live on that machine; 0004 decision 8 is about a key that speaks for others, and stands.
+- id: 2
+  grade: LOCKED
+  text: minisign format, prehashed mode
+  why: |-
+    §5.2. `minisign -Vm` is a command this project already teaches, so verification needs no new tool and no `morzer`.
+- id: 3
+  grade: LOCKED
+  text: No passphrase
+  why: |-
+    §5.2. A passphrase for an unattended signer is a passphrase stored beside the key.
+- id: 4
+  grade: LOCKED
+  text: |-
+    The private key never leaves the machine — not in the export, not in a backup
+  why: |-
+    An export travels to a bucket (0017); a signing key inside one signs as the machine for whoever finds it.
+- id: 5
+  grade: LOCKED
+  text: "A rebuilt machine is a new signer; the public predecessor is recorded"
+  why: |-
+    §5.3. The alternative — carrying the private key — contradicts decision 4, and pretending the signer is unchanged is the silent version of the same thing.
+- id: 6
+  grade: LOCKED
+  text: The public key lives in installation state, schema 6
+  why: |-
+    §5.4. It has to reach `status`, the export and a fleet row without any of them opening a key file.
+- id: 7
+  grade: LOCKED
+  text: Losing the signing key is not recoverable and that is acceptable
+  why: |-
+    Old signatures stay verifiable; only new ones are lost. A recovery path would add a second secret to protect for a much smaller loss than the age identity's.
+- id: 8
+  grade: ASSUMED
+  text: "The key is minted for every installation, including `--mode dev`"
+  why: |-
+    Uniformity beats a conditional nobody remembers; a sandbox that cannot sign would be a sandbox whose artifacts differ in shape from production's. Reversed if a consumer finds a reason a sandbox must be unable to sign.
+- id: 9
+  grade: LOCKED
+  text: "The 5→6 migration bumps the number and mints nothing"
+  why: |-
+    §5.6, measured: `migrateInstallation` is a pure value-to-value function and every migration in it is a comment plus a bump. Making it able to write a key file would make loading state a thing that can write to disk. The consequence this decision accepts, and that consumers must handle: `signing.public_key` may legitimately be empty.
+- id: 10
+  grade: LOCKED
+  text: |-
+    A signature verifying against a retired key is a distinct verification outcome
+  why: |-
+    §5.3. Folding it into "valid" means a rotation after a suspected compromise still accepts whatever the old key signs, which is the one case rotation exists for.
+- id: 11
+  grade: LOCKED
+  text: |-
+    That outcome is provenance only; the RFC does not try to reject a retired-key signature by date
+  why: |-
+    §5.3. The date comes from the artifact and the artifact is what a forger writes, so the rule would stop only an attacker who forgot to set a timestamp — a defence in appearance and not in fact, which is the failure §2 exists to avoid. The consequence is stated instead: rotation protects the future and nothing here protects the past. *Reopens if* an authenticated chronology arrives — a countersignature from off the machine, or a transparency log — at which point the rejection rule becomes implementable rather than decorative.

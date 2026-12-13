@@ -44,7 +44,7 @@ func TestEachCallNamesTheSystemDomain(t *testing.T) {
 }
 
 // launchd answers some states with a code alone: a label still booting out
-// refuses a bootstrap with 5 (logs/rfc-0074.md, the third spike).
+// refuses a bootstrap with 5 (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the third spike).
 func TestAFailureKeepsItsExitCode(t *testing.T) {
 	r := fakes.NewScripted().OnExit("bootstrap", 5, "Bootstrap failed: 5: Input/output error\nmore")
 	err := launchctl.New(r, launchctl.Path).Bootstrap(ctx, "/x.plist")

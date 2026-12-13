@@ -7,7 +7,7 @@
 // `systemctl --user` and `podman`:
 //   - every file is named `<product>-<name>.<kind>`, so an installation's
 //     units, containers, volumes and networks are its own
-//     (logs/quadlet-adapter.md, Q1);
+//     (.telltale/logs/quadlet-adapter.md, Q1);
 //   - a `.container` with `Type=oneshot` is one Up never starts (Q2);
 //   - the drop-in references the adapter's own copy of the parameters, which
 //     only Up writes, so Stop and Start bring back the values a service was
@@ -128,7 +128,7 @@ func (r *Runtime) Platforms() []domain.Platform { return []domain.Platform{domai
 
 // EnvFileLine writes the value as it is: Podman's --env-file, which Quadlet
 // makes of EnvironmentFile= under [Container], takes the rest of the line
-// literally, quotes and backslashes included (logs/rfc-0064-p1.md, step 0).
+// literally, quotes and backslashes included (.telltale/specs/0064-a-secret-delivered-as-an-environment-variable/phases/p1.yaml, step 0).
 func (r *Runtime) EnvFileLine(variable, value string) string { return variable + "=" + value }
 
 // RequiredTools are Podman, which runs the containers, and systemctl, which

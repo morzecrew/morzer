@@ -1,0 +1,67 @@
+# telltale: the graded decision rows of spec 0032. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 32
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A secret's declaration may carry `owner`, a numeric uid or `uid:gid`, applied to its rendered file; absent means the manager's own uid, as today
+  why: |-
+    It is a published schema field that bundles will write. Changing its meaning later changes who can read credentials on machines already running.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    One owner per secret; two users need two declarations with the same value
+  why: |-
+    The smallest shape, and a list rendered as copies can still be added later as a second accepted shape without breaking this one. Ruled by the author 2026-10-17.
+- id: 3
+  grade: ASSUMED
+  text: "Numeric only; a name is refused with a hint"
+  why: |-
+    A name resolves through the host's user database, and the user that matters is the image's.
+- id: 4
+  grade: ASSUMED
+  text: "The file stays `0400` and the directory `0700` and root's"
+  why: |-
+    §2.1: the directory does not take part in the container's read and still keeps host users out. The owner changes who reads the file, not how many.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The owner is set on the temp file before the rename, in `WriteFileIn`, on every render
+  why: |-
+    The file never exists at its final name with the wrong owner, and all four `Render` callers keep the owner without a caller change.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    A manager that cannot give the file away (`EPERM`) refuses to render that secret; it never falls back to owning it
+  why: |-
+    The fallback renders and verifies cleanly and fails later, inside a container, as `Permission denied`.
+- id: 7
+  grade: ASSUMED
+  text: "`Verify` checks the owner beside the mode, and `RenderedFile` carries it"
+  why: |-
+    The mode is verified rather than assumed for the same reason, and the owner is now part of the same security property.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A schema using `owner` needs `compatibility.min_manager_version` ≥ `SecretOwnerMinManagerVersion`, checked in `LoadSecretSchema`
+  why: |-
+    The mechanism of [0018](../0018-the-pre-1-0-manifest-surface/design.md) decision 1, used the way the migrate list uses it: an older manager says it is too old instead of calling `owner` an unknown field.
+- id: 9
+  grade: ASSUMED
+  text: "`SecretOwnerMinManagerVersion` is `0.6.0`"
+  why: |-
+    The release that ships this. 0.5.0 shipped without it, and a new schema field is a minor release before 1.0. The build's CHANGELOG entry names it. Was `OPEN`. Ruled by the author 2026-10-20.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A darwin manager refuses every declared `owner` before the chown, whatever its privilege, naming [0029](../0029-macos-as-a-development-host/design.md)
+  why: |-
+    What Docker Desktop shows a container for a file given to another uid is unmeasured. Without the privilege, decision 6 already refuses. Run as root, the chown succeeds, and the render can fail the way decision 6's fallback does: cleanly on the host, refused in the container. Consequence accepted: a bundle using `owner` does not apply on macOS. 0029's Docker Desktop spike reopens the row. Was `OPEN`. Ruled by the author 2026-10-20.
+- id: 11
+  grade: ASSUMED
+  text: User-namespace remapping and rootless Docker are documented, not handled
+  why: |-
+    Handling them means reading the daemon's uid map, a dependency this manager does not have.

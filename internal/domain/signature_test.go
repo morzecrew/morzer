@@ -101,7 +101,7 @@ func TestAnMLDSAKeyIDIsItsSuiteAndBytesHashed(t *testing.T) {
 
 // A fingerprint is the whole digest the ID is cut from, so one key's two
 // values cannot disagree, and the 64 digits are what an operator compares
-// out of band (RFC 0078 decision 12; logs/rfc-0078.md, P2).
+// out of band (RFC 0078 decision 12; .telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/logs/rfc-0078.md, P2).
 func TestAKeyFingerprintIsTheWholeDigestItsIDIsCutFrom(t *testing.T) {
 	key, err := domain.ParsePublicKey(typed(domain.SuiteMLDSA65, keyBytes(1952, 7)))
 	require.NoError(t, err)

@@ -13,7 +13,7 @@ import (
 // newSupervisor is supervisor_darwin.go's counterpart: systemd's units, the
 // user's own for a user installation (RFC 0023 row 26). Those carry the data
 // home this command resolved, so they resolve the same tree
-// (logs/quadlet-adapter.md, U6).
+// (.telltale/logs/quadlet-adapter.md, U6).
 func newSupervisor(runner exec.Runner, paths domain.Paths) ports.Supervisor {
 	if !paths.UserLayout() {
 		return systemd.New(runner)

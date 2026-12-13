@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Tools per runtime (#697, logs/issue-697.md): a release pins the tools its
+// Tools per runtime (#697, .telltale/logs/issue-697.md): a release pins the tools its
 // Compose installations were tested with, and its launchd installations are
 // not asked for them.
 

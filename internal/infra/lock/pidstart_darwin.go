@@ -12,7 +12,7 @@ import "golang.org/x/sys/unix"
 // Every lock would then look stale and the next operation would steal it: two
 // deployments against one installation, which is the single thing this guard
 // exists to prevent. A record is read only on the host that wrote it, so the
-// two platforms' units never meet (logs/macos-host.md).
+// two platforms' units never meet (.telltale/logs/macos-host.md).
 //
 // Zero when it cannot be read -- a PID that has already gone. Callers treat
 // zero as "unknown" and fall back.

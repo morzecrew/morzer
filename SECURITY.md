@@ -87,7 +87,7 @@ before. Each release from 0.26.0 on carries them, made with the root on a
 machine with no network: the root never enters CI, and
 [`RELEASING.md`](RELEASING.md) has the step. The root is learned now, while
 minisign still holds, so that a later release can require it
-([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md),
+([RFC 0078](.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/design.md),
 decision 4).
 
 Its fingerprint, which `morzer version` prints as `pq root`:
@@ -163,13 +163,13 @@ does not: that document is desired state, and a signing key is machine identity.
 Beside it, `init` mints an ML-DSA-65 key at
 `/etc/<product>/signing/identity.mldsa65.key`, under the same permissions, and
 records its public half as `signing.pq_key`
-([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)
+([RFC 0078](.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/design.md)
 P3). A machine made before 0.26 has none until its keys are rotated, which
 `morzer doctor` names. The two keys rotate together, and a rebuilt machine
 mints both.
 
 This does not reverse the rule that keeps release signing off deployment hosts
-([RFC 0004](rfcs/0004-distribution-and-verification.md) decision 8). That rule
+([RFC 0004](.telltale/specs/0004-distribution-and-verification/design.md) decision 8). That rule
 protects a *vendor's* key, whose signatures every customer trusts. This one
 speaks for one installation, to whoever reads that installation's artifacts, and
 a host holding a key that can impersonate only itself has given nothing away.
@@ -201,7 +201,7 @@ validity. Collapsing the two would make rotation useless.
 ### Rotation protects the future and repairs nothing
 
 `morzer installation rotate-signing-key` replaces the key
-([RFC 0028](rfcs/0028-the-machines-signing-identity.md) P2). It mints a new
+([RFC 0028](.telltale/specs/0028-the-machines-signing-identity/design.md) P2). It mints a new
 one, records the old public key under `signing.previous_keys` with
 `reason: rotation`, and then moves the new key into place, so the old private
 key is gone and its signatures still verify — as *signed by a predecessor*,
@@ -220,7 +220,7 @@ from the artifact, and the artifact is what the forger writes.
 An operator who still vouches for particular artifacts re-signs those. The rest
 stay suspect. Closing this properly needs a chronology an attacker cannot write
 — a countersignature from off the machine, or a transparency log — and neither
-is built. See [RFC 0028](rfcs/0028-the-machines-signing-identity.md).
+is built. See [RFC 0028](.telltale/specs/0028-the-machines-signing-identity/design.md).
 
 ## What is not
 
@@ -244,7 +244,7 @@ Stated here rather than discovered during an incident:
   passes `--allow-older`, and a channel is refused a release older than one it
   already delivered, until a `rollback` or an `--allow-older` install lowers
   that memory to the release it installed. A vendor who publishes a signed
-  channel index ([RFC 0037](rfcs/0037-freshness-of-a-signed-release.md)) closes
+  channel index ([RFC 0037](.telltale/specs/0037-freshness-of-a-signed-release/design.md)) closes
   the rest for a machine that pins their key: a channel held on an old release
   shows as an index that expires, or one naming another release than the tag
   serves. What remains is a channel without an index, a machine with no pinned
@@ -277,7 +277,7 @@ Stated here rather than discovered during an incident:
   is present rather than that it checks out.
 - Every signature that is required is a classical one. A product bundle and a
   channel index may carry ML-DSA signatures beside minisign's
-  ([RFC 0078](rfcs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations.md)),
+  ([RFC 0078](.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/design.md)),
   and a manager refuses one that does not verify against a post-quantum key it
   trusts; but a key of that suite is trusted only if an operator adds one,
   `--require-signature` still means a minisign signature, the manager's own
@@ -318,7 +318,7 @@ be current.
   first install. The credential is sent only to the authority it names, over
   TLS, and never across a redirect to another host or port; a refusal names
   the secret, never the value. A password in a URL still works, with a warning.
-  See [RFC 0038](rfcs/0038-credentials-for-https-bundle-sources.md).
+  See [RFC 0038](.telltale/specs/0038-credentials-for-https-bundle-sources/design.md).
 
 - **An attestation did not say a release's signature was verified**
   (closed 2026-10-29). Signatures are checked when a release is staged, and no
@@ -353,7 +353,7 @@ be current.
   re-encrypts what changed, and `doctor`'s
   `secrets.ephemeral-storage` check warns when rendered secrets are not on
   memory-backed storage. See
-  [RFC 0003](rfcs/0003-secrets-recovery-and-onboarding.md).
+  [RFC 0003](.telltale/specs/0003-secrets-recovery-and-onboarding/design.md).
 
 - **A password in a bundle URL reached the journal** (closed 2026-10-29).
   `update` journalled its reference as typed, so `morzer update

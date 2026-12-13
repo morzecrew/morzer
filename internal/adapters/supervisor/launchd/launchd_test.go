@@ -99,7 +99,7 @@ func TestEachJobRendersAsItsGoldenFile(t *testing.T) {
 }
 
 // One job per systemd service, the timer's schedule in it, for every
-// combination of the switches that add one (logs/macos-host.md).
+// combination of the switches that add one (.telltale/logs/macos-host.md).
 func TestTheJobsAreSystemdsServices(t *testing.T) {
 	for name, p := range map[string]ports.UnitParams{
 		"none":    {Product: "demo", SkipBackupTimer: true},

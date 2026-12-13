@@ -68,7 +68,7 @@ type InitSource struct {
 }
 
 // NewInitSource builds `init`'s credential for the server release names. The
-// secret is named after the server when secret is empty (logs/https-credentials.md).
+// secret is named after the server when secret is empty (.telltale/logs/https-credentials.md).
 func NewInitSource(release string, auth domain.SourceAuth, secret, value, file string) (*InitSource, error) {
 	// Read as the source will read it, so every https reference it fetches
 	// takes the flag, whatever the scheme's case or the space around it.

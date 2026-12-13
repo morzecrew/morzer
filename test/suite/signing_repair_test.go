@@ -16,7 +16,7 @@ import (
 
 // A key `init --repair` replaces is kept as retired with `reason: repair`, so
 // what it signed still verifies as this installation's predecessor (the
-// author's ruling of 2026-12-11; logs/repair-retires-key.md).
+// author's ruling of 2026-12-11; .telltale/logs/repair-retires-key.md).
 
 // A lost minisign key: the repair mints a new one, and the recorded one is
 // retired rather than forgotten, so the statement it signed still verifies.

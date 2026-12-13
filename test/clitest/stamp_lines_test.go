@@ -12,7 +12,7 @@ import (
 // A launchd job's plist sets MORZER_STAMP_LINES, and every line of its log then
 // names its time: a log record in its own field, so a JSON record stays one
 // parseable line, and every other line on stdout and stderr as a prefix
-// (logs/macos-host.md). Unset, nothing changes.
+// (.telltale/logs/macos-host.md). Unset, nothing changes.
 func TestALineNamesItsTimeWhereNothingElseDoes(t *testing.T) {
 	stamp := regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ `)
 	// init runs steps, so --verbose logs a record for each.

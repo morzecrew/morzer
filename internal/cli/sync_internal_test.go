@@ -70,7 +70,7 @@ func TestSyncStatusPrintsTheRefusalsText(t *testing.T) {
 
 // Each interval a timer reads is printed with where it came from once a
 // document may set it, and as before on a machine where none may (RFC 0070
-// decision 10, logs/rfc-0070-intervals.md U6).
+// decision 10, .telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md U6).
 func TestSyncStatusPrintsTheIntervalsInForceAndTheirSource(t *testing.T) {
 	var out strings.Builder
 	renderSyncStatus(t, &out, ops.SyncStatusReport{

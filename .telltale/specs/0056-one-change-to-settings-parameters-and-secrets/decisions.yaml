@@ -1,0 +1,94 @@
+# telltale: the graded decision rows of spec 0056. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 56
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A change to settings, parameters and secrets is one `config` engine operation under the deployment lock. It records once, renders once, converges once and health-checks once, and a failed step undoes every value in it. This is the point of the design, and the desired-state work builds on it. Consequence: a step that cannot be undone cannot join the operation.
+- id: 2
+  grade: LOCKED
+  text: |-
+    The document comes from stdin only. There is no path argument, no URL and no fetch. A secret value never reaches argv, as `secret set` already guarantees, and nothing here touches RFC 0027 decision 5.
+- id: 3
+  grade: LOCKED
+  text: |-
+    The document is a change, not a desired state. It names only what changes, may carry secret values, is not produced by `installation describe`, and is not round-tripped. RFC 0027 decisions 2 and 3 stand unchanged.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    The document has `settings`, `parameters` and `secrets` maps and an `unset` block of three lists. It is decoded strictly. A scalar is taken as its source text and parsed by its own type. A secret value loses exactly one trailing newline, as a piped `secret set` value does. The whole document is bounded at 1 MiB (§5.1).
+- id: 5
+  grade: ASSUMED
+  text: |-
+    Validation runs before the lock and again under it, and reports every problem at once. A secret the release does not declare is refused, unlike `secret set`. So are an empty secret value and the removal of a required secret without `--force`, as `secret set` and `secret remove` refuse them (§5.2).
+- id: 6
+  grade: ASSUMED
+  text: |-
+    What is touched (§5.3): a profile change runs `apply`'s steps behind a restore point. Otherwise, while running, the union of every running service on a domain change, the parameters' declared services and the secrets' dependents is kept to what `startedServices` lists after the change, and re-created. A change of secrets alone restarts. While stopped, or before anything is created, nothing is converged.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    A secret is put back by name, with its previous value and `changed_at`, through a new `SecretStore.Restore`. A name that was absent is removed. It is not a byte restore of the encrypted file, which would undo a concurrent `secret set` of another name (§5.5).
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The release's health checks run after the converge, and their failure undoes the change. `config set` today relies on `up --wait` alone.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    The re-create's undo puts back the secrets, the rendered secret files and the configuration files before it re-creates with the previous installation. The engine undoes the failed step first, as `stepRecreateServices` already handles for configuration files (#239). The secret stage's own undo also renders the files again, since `apply`'s render-secrets undo never puts them back. On a profile change the stage comes after the restore point, so its undo runs before the restore point brings the old services up (§5.4).
+- id: 10
+  grade: ASSUMED
+  text: |-
+    `--dry-run` prints the steps and the configuration diff. A secret appears by name with `set` or `removed`, never a value, a length or a fingerprint.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    The journal record names every changed name by section in its flags, never a value. The operation files the `config` statement `config set` files, with the v3 predicate unchanged, so secret names are in the journal and not the attestation (§5.6). It sends one notification.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    A setting that changes the supervisor's units reconciles them after the operation succeeds, as `SetSettings` does. A failure there is reported, not undone.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    The command is `config apply`, because it is a `config` operation and reads as one. Rejected: `config change`, and an `apply` flag, which RFC 0027 decision 3 reserves for a desired state. Risk: read as `morzer apply` (§9). Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    `config set` of a parameter becomes a one-name caller of this operation, as P2, and with it `config unset` of a parameter and `config edit`. That gives one implementation, and `config set` gains the health checks of decision 8. It also makes `config set` slower by the time the checks take. `config set` of a setting keeps `SetSettings`, which is deliberately not an engine operation for a setting that reaches no service (§5.7). Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    `secret set`, `generate`, `rotate` and `edit` do not become callers, for now. They would take the deployment lock, wait behind an update, be refused while an operation is unfinished, and become journalled. That changes when a credential can be rotated during an incident. Revisit if the desired-state design needs secret changes journalled. Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    A killed manager leaves an unfinished record that `gateUnfinished` holds, as every operation does. Whole-or-nothing covers a failed step, not a kill, because undo state lives in memory and persisting it would put secret values on disk (§9).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    Containers that exist with none running, and no stop record, are a case §5.3 does not cover. `config apply` converges only when something runs, as `config set` does, and renders the secret files whenever any container exists, as `secret set` does, so a container that comes back reads the new files. Added by execution 2026-11-10 — see .telltale/logs/config-apply.md (decision 6, 2026-11-10T15:25:04Z).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    The `config` statement of decision 11 is filed only when the operation rendered the configuration, as `SetSettings` files it, since the statement digests that render. A change of secrets alone, or of settings that reach no service, files none. Added by execution 2026-11-10 — see .telltale/logs/config-apply.md (decision 11, 2026-11-10T15:25:04Z).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    `unset.secrets` may name a secret the release does not declare when one is stored, as `config unset` may name a stale parameter, so a document can clean up after a release that dropped a secret. A name neither declared nor stored is refused as a typo. Added by execution 2026-11-10 — see .telltale/logs/config-apply.md (decision 5, 2026-11-10T15:25:04Z).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    `config apply` refuses a terminal on stdin, with a hint to pipe or redirect the document: a document is not typed at a prompt, and reading would wait for an end of file nobody sends. Added by execution 2026-11-10 — see .telltale/logs/config-apply.md (unlisted, 2026-11-10T15:25:04Z).
+- id: 21
+  grade: ASSUMED
+  text: |-
+    `config apply`'s reference is in `parameters.md` beside `config set`, with a how-to in `changing-configuration.md`, where §7 named `commands.md`: `commands.md` documents no config command. It gets no row in `commands.md`'s completion table, which lists commands that take arguments. Added by execution 2026-11-10 — see .telltale/logs/config-apply.md (unlisted, 2026-11-10T15:49:06Z, and its correction, 2026-11-10T15:50:01Z).
+- id: 22
+  grade: ASSUMED
+  text: |-
+    While containers exist, removing a required secret fails even with `--force`: `load-secrets` refuses a release missing one, and the change is undone, because the borrowed step compensates here where `apply` aborts. `--force` removes one before anything is created. Decision 5's `--force` holds only for that case. Added by execution 2026-11-10 — see .telltale/logs/config-apply.md (Review, 2026-11-10).

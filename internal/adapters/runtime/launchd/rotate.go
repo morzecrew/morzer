@@ -29,7 +29,7 @@ var _ ports.LogRotator = (*Runtime)(nil)
 // older generations moving up one and the oldest dropped, then truncated in
 // place: launchd opens it to append, so the service's next write lands at the
 // new end, where a renamed log would be the one it goes on writing
-// (logs/rfc-0074.md, #661). Lines written between the copy and the truncate
+// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, #661). Lines written between the copy and the truncate
 // are lost.
 func (r *Runtime) RotateLogs(ctx context.Context, cfg ports.RuntimeConfig) ([]string, error) {
 	m := r.manager(cfg)

@@ -93,6 +93,6 @@ configuration targets a manifest declares — so nothing touches the real `/etc`
 | [Explanation](explanation/architecture.md) | Why it is shaped this way |
 
 Design records for work that has not shipped live in
-[`rfcs/`](https://github.com/morzecrew/morzer/tree/main/rfcs), not here — they
+[`.telltale/specs/`](https://github.com/morzecrew/morzer/tree/main/.telltale/specs), not here — they
 carry statuses that change, and mixing draft designs into documentation of
 shipped behaviour would make both harder to trust.

@@ -1,0 +1,59 @@
+# telltale: the graded decision rows of spec 0026. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 26
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    Push-only. The managed machine runs no listener and accepts no inbound connection
+  why: |-
+    The decision the whole RFC exists to preserve; everything else is negotiable.
+- id: 2
+  grade: LOCKED
+  text: |-
+    *(Amended by RFC 0057 decision 12: the reader still cannot act, and `state publish` is a new writer whose documents each machine applies to itself.)* The reader cannot act
+  why: |-
+    No `fleet update`, no `fleet exec`, no fan-out. If you want to update ten machines you run ten `morzer update`s over ssh, and the fact that this is tedious is load-bearing: it keeps the destructive path per-machine, per-decision, and locally journalled.
+- id: 3
+  grade: LOCKED
+  text: "Reuses 0009's target registry unchanged"
+  why: |-
+    Extracting `ports.ObjectStore` if and only if a fourth method is needed (0025 decision 5).
+- id: 4
+  grade: LOCKED
+  text: Rows carry their problems
+  why: |-
+    §3.4. A view that drops what it cannot read reports health it did not observe.
+- id: 5
+  grade: LOCKED
+  text: Absence requires a roster, and the absence of a roster is reported
+  why: |-
+    §3.3. A partial table presented as complete is the failure mode of every fleet view.
+- id: 6
+  grade: LOCKED
+  text: Verification failure is a visible row, not an exclusion
+  why: |-
+    §3.4. Whatever authenticates a row, a row that fails to authenticate is displayed carrying its problem.
+- id: "6a"
+  grade: LOCKED
+  text: What signs a row
+  why: |-
+    [0028](../0028-the-machines-signing-identity/design.md)'s per-installation minisign key, over the object's bytes as published — see §3.6.
+- id: "6b"
+  grade: LOCKED
+  text: "The reader's trust anchor is the roster, never the row"
+  why: |-
+    §3.6. A row carrying the key that verifies it is a row that verifies itself, and the attacker §9 names — another machine with write access to the shared bucket — holds a valid key of its own. It would replace the row *and* the key, and the signature would check out. The roster decision 5 already requires is where a public key is bound to an installation id; a row signed by anything else is displayed carrying that problem, per decision 4.
+- id: 7
+  grade: LOCKED
+  text: Dev-mode drops fleet targets, via a single generalised drop list
+  why: |-
+    §3.5, and §10.1 measured that no such list exists yet — so this decision creates it.
+- id: 8
+  grade: LOCKED
+  text: |-
+    *(Amended by RFC 0057 decision 12: the row gains the `sync` block and `age_recipient`. RFC 0061 decision 15 departs from it too, for the backup push record, and amendment A17 (§11) for the release digest cache, on the author's ruling of 2026-12-12; see `.telltale/logs/issue-724.md`, RFC 0026 D-8, attempt 2.)* No new state
+  why: |-
+    The published object is derived entirely from what `status`/`ls` already compute. §10.2 confirms `ls` needs no Docker call, so a publisher can report the case where the runtime is the problem. If publishing needs the manager to record something new, that is a signal the payload is too big.

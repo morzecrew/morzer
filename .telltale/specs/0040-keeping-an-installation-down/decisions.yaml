@@ -1,0 +1,86 @@
+# telltale: the graded decision rows of spec 0040. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 40
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    `stop` calls `Runtime.Stop` on the whole project and never `Down`; no flag of `stop` or `start` reaches `DownOptions.Volumes`. The point of the command over a hand-typed `docker compose` is that the volumes are out of reach.
+- id: 2
+  grade: ASSUMED
+  text: |-
+    The stop is a record in installation state, written before the runtime call; boot (`apply --startup`) and the update timer read it. Units stay enabled (RFC 0030 decision 1), and `/run` is not used because a reboot clears it. `start` runs `apply` for the current release, not `Runtime.Start`, and clears the record only once that has converged, so a failed `start` keeps the automatic paths out. It does not install a release staged during the stop.
+- id: 3
+  grade: LOCKED
+  text: |-
+    **Plain `apply`, `update`, `rollback` and `restore` while stopped.** Recommended: `apply`, `update` and `rollback` are refused with exit 2 and a hint to `start` (each converges and waits for health, which a stopped product cannot pass); `restore` runs and leaves the product stopped, ending with a hint to `start`, because restoring during a maintenance window is the natural use. Alternative: all four refused, which keeps restore simple and makes the operator `start` a product whose data is about to be replaced. Was `OPEN`; ruled by the author 2026-10-30: as recommended. `apply`, `update` and `rollback` are refused with exit 2 and a hint to `start`; `restore` runs and leaves the product stopped.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    **The scheduled backup while stopped.** Recommended: the timer's run is skipped with a journalled notice naming the stop, and an explicit `morzer backup` runs whatever the hooks can do. A hook that runs inside a stopped service would fail every night of a long window, and a scheduled run that reported success with half its components would be worse. Alternative: run it, and let cold volume capture (the most consistent copy) succeed while hook-based components fail and notify. Was `OPEN`; ruled by the author 2026-10-30: as recommended. The timer's run is skipped with a journalled notice, and an explicit `morzer backup` runs.
+- id: 5
+  grade: LOCKED
+  text: |-
+    **`task run` while stopped.** `RunOneShot` starts the task's dependencies and leaves them running (`compose.go:464-473`), so a task would bring part of the stack up. Recommended: refused with a hint to `start`, in P1. Alternatives: run it and stop the dependencies it started afterwards; or run it and leave them up. Was `OPEN`; ruled by the author 2026-10-30: refused with exit 2 and a hint to `start`, as decision 3 refuses `apply`.
+- id: 6
+  grade: LOCKED
+  text: |-
+    **The installation schema.** Recommended: 13 → 14, with a forward migration that adds no record, so a 0.10 manager refuses a stopped machine's state instead of dropping the record and starting the product at boot. Alternative: no bump, accepting that a downgrade starts a stopped product. Was `OPEN`; ruled by the author 2026-10-30: as recommended, 13 → 14.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    **A long stop.** Recommended: `doctor` reports the stop as information whatever its age; no threshold. Alternative: warn after a stop older than a configurable age, as a stale backup warns. Was `OPEN`; ruled by the author 2026-10-30: as recommended, information whatever its age; decision 12 also shows the stop in `ls`.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    `stop` and `start` are top-level commands and new operation types, journalled and notified like `apply`. `--reason` is optional, single-line and scrubbed of known secret values. A `stop` with no release installed or before the first `apply` is refused.
+- id: 9
+  grade: ASSUMED
+  text: |-
+    While stopped, the update timer stages and never installs, whatever `auto_apply` says, and reports it as the `auto_apply`-off outcome does: success, with the reason.
+- id: 10
+  grade: ASSUMED
+  text: |-
+    `doctor`'s `runtime.services` reports a recorded stop as information and skips the health probe; a runtime that cannot be asked still fails it, as since #186. `status` shows the stop above the services and in `--json`.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    This refines RFC 0021 decision 8 for `stop` and `start` only: they are the mutating commands #214 supplied the evidence for. `restart` stays out.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    **`ls` shows a stopped installation as stopped, with the time it stopped**, in its table and in `--json`. `ls` already reads each installation's state without asking Docker, and the record carries the time (§5). Part of P1. Ruled by the author 2026-10-30, with decision 7.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* The backup unit runs `backup --unattended`, as the update unit runs `update --unattended`, and only an unattended backup is skipped while stopped, so decision 4 can tell the timer's run from an operator's. A unit written by an older manager has no flag and backs up as before until the next `apply` or `start` rewrites it. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (unlisted, attempt 1, 19:01). *(Refined by decision 20.)*
+- id: 14
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* While stopped, `config set` and the secret commands store the change, and secrets render as they do today, but nothing is re-created or restarted; the output says the change takes effect at `start`, which runs `apply`. §5.3 left them out, and each would otherwise bring a stopped product back up. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (unlisted, attempt 1, 19:02).
+- id: 15
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* `installation import` drops the stop record. It describes the old machine's runtime, and the new machine starts with the `apply` the operator runs after the import. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (unlisted, attempt 1, 19:03).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* `stop` and `start` resume with `--resume`, as `apply` does, and the unfinished-operation gate names `morzer stop --resume` or `morzer start --resume` for their unfinished records. Without it an interrupted `stop` left a record the gate refused to drive over. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (unlisted, attempt 1, 19:20).
+- id: 17
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* `init --repair` carries the stop; only `morzer start` clears one. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (unlisted, attempt 1, 19:22).
+- id: 18
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* `stop` on a stopped product keeps the first stop's record, stops the services again and says it was already stopped, so the time `status` shows is when the product went down. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (unlisted, attempt 1, 19:24).
+- id: 19
+  grade: ASSUMED
+  text: |-
+    *(2026-10-30, from the build; accepted 2026-10-31)* **Refines decision 4.** The skipped scheduled backup exits 0 and says so in the unit's journal, as the update timer's staged outcome does; it writes no operation record, which for a run that did nothing would be the only one of its kind. See [.telltale/logs/stop-and-start.md](../../logs/stop-and-start.md) (decision 4, attempt 1).
+- id: 20
+  grade: ASSUMED
+  text: |-
+    *(2026-12-06, from #580; ruled by the author 2026-12-06 as the issue leaned)* **Refines decision 13.** Nothing rewrote a stopped product's units: `apply` and `update` refuse while stopped, `start` ends the stop, and `self-update` only replaces the binary. A product stopped before its manager learned a unit change kept the old units for the whole stop, through every manager version it passed, and its backup timer ran `backup` without `--unattended` every night (#565 fixed that symptom alone). So a `stop` that succeeds rewrites the units under the lock, as a converge does, with the templates of the manager running it; it starts none of the product's services, since `InstallUnits` starts only a timer it creates, and no timer's run starts the product while it is stopped (decisions 4 and 19 skip the backup; the update only stages). And `doctor`'s `system.units` compares each installed unit with what this manager writes, naming one that differs whatever left it: a manager replaced during the stop, a package, a hand edit. Not chosen: `self-update` rewriting each installation's units through the new binary, a second process and a second failure point, worth it only if managers installed during long stops prove common.

@@ -1,0 +1,244 @@
+# telltale: the graded decision rows of spec 0057. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 57
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    Pull only. Nothing on a managed machine listens, and nothing outside it acts on it. This keeps RFC 0026 decision 1's reason (no listener, no inbound connection), while the machine now also reads its own documents.
+- id: 2
+  grade: ASSUMED
+  text: Documents are per installation, with merge semantics and explicit unset.
+- id: 3
+  grade: LOCKED
+  text: |-
+    Encrypt to the machine's age recipient; sign the ciphertext with minisign; check the signature before decrypting.
+- id: 4
+  grade: LOCKED
+  text: |-
+    The authority key is pinned locally (`sync.authority`) and never changed by a document.
+- id: 5
+  grade: LOCKED
+  text: |-
+    A release declares `managed` names, and absent means none. morzer forbids trust, update, sync, policy, recipient and target settings regardless.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Locally, `config set` on a managed name warns while sync is enabled, and names the authority as the place to change it; `--force` proceeds.
+- id: 7
+  grade: LOCKED
+  text: |-
+    Every change of several names is one operation, RFC 0056's `config apply`. Restarts and re-creations cover active services only. The local form reads stdin (RFC 0056 decision 2). `config set` of a parameter is a caller and the `secret` commands are not (RFC 0056 decisions 14 and 15).
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The fleet row carries `age_recipient` and the `sync` outcome; `doctor` warns on expiry and a target unreachable too long.
+- id: 9
+  grade: ASSUMED
+  text: "Defaults: interval 15 minutes with jitter; validity 7 days."
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A release may name a task whose output becomes the machine's facts, encrypted to the authority's recipient and signed with the machine key. They are published beside the row (decision 14).
+- id: 11
+  grade: LOCKED
+  text: |-
+    This reverses RFC 0027 decision 5 (`LOCKED`: no pull, no watch, no schedule) for documents signed by a locally pinned authority key. Its gate is the pinned key, the release's `managed` list and the health checks, as 0016's gate is for updates. Reversing this back withdraws sync from every installation that relies on it. Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 12
+  grade: LOCKED
+  text: |-
+    This amends RFC 0026 decisions 2 and 8 (both `LOCKED`). The reader, `fleet ls`, still cannot act. `state publish` is a new writer whose documents each machine applies to itself, within its release's `managed` names, behind its own health checks. The row gains the `sync` block and `age_recipient`, which are new state. fleet.md's "What this will never do" is restated: a writer may propose values, and only the machine applies them. Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 13
+  grade: LOCKED
+  text: |-
+    The authority trusts a machine's key, and so its recipient, only from the roster (`--expect`), keeping RFC 0026 decision 6b (`LOCKED`). `state publish` refuses an installation the roster does not list or a row that does not verify against its key, and a rebuilt machine's new key enters the roster out of band. Rejected: the draft's first-sight pinning, under which a bucket writer holding a valid key of its own could pose as a new installation and receive shared secrets (§5.4). Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    Facts are a separate signed object beside the row, `fleet/<product>/<id>/facts.age` with its `.minisig`, written with the same write-only credential. fleet.md's "the row never carries" stands for the row and is restated as "never in plaintext" for the bucket. Rejected: the draft's `facts` field in the row, which RFC 0026 decision 8 and fleet.md rule out. Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    A sync's statement names the document's serial, digest and authority key id in a `desired_state` block of a v4 predicate, present only on a sync's statement. The v3 predicate refuses a field it does not name (`attestation.go:39-44`), so RFC 0025 defines v4. Was `OPEN`; ruled by the author 2026-11-10: as recommended.
+- id: 16
+  grade: ASSUMED
+  text: |-
+    `installation import --mode dev` drops `sync.*` with the backup and notify targets, through `SandboxDrops` (RFC 0026 decision 7). The rule is reach: a sandbox keeps production's installation id and would read production's documents prefix.
+- id: 17
+  grade: ASSUMED
+  text: |-
+    `sync.target` takes its own credential, read-only with listing, and scoped to `state/<product>/<installation-id>/`. The fleet credential stays write-only (`fleet.md:78-82`).
+- id: 18
+  grade: OPEN
+  text: |-
+    Is a timestamp serial enough, or should the authority keep a counter per installation? Timestamps need no state on the authority's side, but two authority machines could issue out of order. Answered by row 33.
+- id: 19
+  grade: OPEN
+  text: |-
+    Per-group documents (§5.12): leave for later, or design the layout to allow `state/<product>/groups/<name>/` now? Answered by row 34.
+- id: 20
+  grade: OPEN
+  text: |-
+    The document size limit, given text parameters such as a device list of thousands of lines. Assumed: 1 MiB after decryption, RFC 0056's bound for a change document. A `text` parameter is bounded at 64 KiB on its own (RFC 0054 decision 4), so a large list is a secret, bounded at 1 MiB. Answered by row 35.
+- id: 21
+  grade: OPEN
+  text: |-
+    Should `installation.domains` be manageable at all? It re-creates every service and may change certificates; it's useful for dotdash's relays, but heavy. Answered by row 36.
+- id: 22
+  grade: OPEN
+  text: |-
+    Should a refused serial block newer serials whose changes include the refused one, or should every newer serial be tried? The draft tries every newer serial. Answered by row 37.
+- id: 23
+  grade: ASSUMED
+  text: |-
+    A refusal in the fleet row carries the step, a class and the names involved, never the error's text, which can quote a parameter value. The row's rule that it never carries a parameter value, a hostname or a secret stands, and the leak test covers the `sync` block. The full message stays in the local journal.
+- id: 24
+  grade: ASSUMED
+  text: |-
+    Each document is cumulative: every value the authority manages for the installation and every name it wants unset, every time. A machine applies only the newest and may miss any before it, so a delta document would lose a change published before it (§5.2).
+- id: 25
+  grade: ASSUMED
+  text: |-
+    The applied serial is written in the operation's record step, in the same installation write as the settings and parameters, for every document, and its undo restores the previous serial. A change and its serial commit together, so a crash cannot leave a change in force under an older watermark that a replay could pass (§5.2).
+- id: 26
+  grade: ASSUMED
+  text: |-
+    A document is a pair named by its serial, `<serial>.age` and `<serial>.age.minisig`, written once, ciphertext first and signature last. A machine applies the highest serial with both objects, and a pair whose name and trusted comment disagree is refused. A publish cut off part way leaves the previous document in force, where two replaced objects would leave a mismatched pair until the authority republished (§5.3).
+- id: 27
+  grade: ASSUMED
+  text: |-
+    The applied and refused serials are stored with the authority key id that signed them, and changing `sync.authority` clears them in the same journalled change. A compromised key's very high serial cannot outlive it and lock out the new authority (§5.5).
+- id: 28
+  grade: ASSUMED
+  text: |-
+    Facts are used only when their signature verifies against the roster's key for the installation and their digest is the `facts_digest` the newest verified fleet row names. An older signed pair put back by a bucket writer, or facts a writer encrypted to the authority's recipient, are refused. `state facts` checks both before it decrypts or prints anything (§5.10).
+- id: 29
+  grade: ASSUMED
+  text: |-
+    Decision 6, departed: while sync is enabled, a local `config set` or `config apply` naming a managed parameter or setting is refused, naming the authority's key id, unless `--force`. `--force` means something only if the change does not proceed without it. The `secret` commands are unchanged (RFC 0056 decision 15). Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 6, 2026-11-10T18:41:36Z).
+- id: 30
+  grade: ASSUMED
+  text: |-
+    Decision 8, as built: a cycle publishes the fleet row to the installation's backup targets when its outcome is news, a document applied or refused or a result unlike the last, and a cycle that recorded nothing publishes none. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 8, 2026-11-10T19:31:00Z).
+- id: 31
+  grade: ASSUMED
+  text: |-
+    Decision 14, the timing it leaves open: the machine keeps the signed facts locally once the task has run, and every row publish, the hourly one and a sync's, writes the facts pair before the row that names its digest. One write path keeps the row in step with the facts it vouches for. Added by execution 2026-11-11 — see .telltale/logs/desired-state-sync.md (decision 14, 2026-11-11T09:49:44Z).
+- id: 32
+  grade: ASSUMED
+  text: |-
+    Decision 15, as built: every statement is v4, and its `desired_state` block carries the document's serial, digest and `authority_key_id` on a sync's statement only, with `schemas/morzer-attestation-v4.json` beside v3's. RFC 0025 row 11 records it. A sync's operation files its statement whenever it ran, whether it failed or changed only secrets. The statement's outcome says whether the document was applied, and the rendered digest is left out when nothing was rendered (RFC 0056 row 18). Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 15, 2026-11-10T17:57:07Z and 2026-11-10T18:21:54Z).
+- id: 33
+  grade: ASSUMED
+  text: |-
+    Decision 18, ruled by the author 2026-11-10 as recommended: a serial is a timestamp in milliseconds by default, and `state publish --serial` takes one from an authority that keeps counters. Decision 27 bounds an authority whose serials run ahead. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 18, 2026-11-10T17:57:07Z).
+- id: 34
+  grade: ASSUMED
+  text: |-
+    Decision 19, ruled by the author 2026-11-10 as recommended: documents are per installation only. Per-group documents (§5.12) are a later design, and a group prefix can be added beside this layout without moving it. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 19, 2026-11-10T17:57:07Z).
+- id: 35
+  grade: ASSUMED
+  text: |-
+    Decision 20, ruled by the author 2026-11-10 as recommended, for now: `state publish` refuses a ciphertext over `MaxObjectBytes`, 1 MiB, the most a machine reads, so a document's plaintext is bounded a little under RFC 0056's 1 MiB. A larger object under the prefix is not a document: a machine reports its pair as `bad-signature`, and the next publish removes it. Added by execution 2026-11-10 and 2026-11-11 — see .telltale/logs/desired-state-sync.md (decision 20, 2026-11-10T17:57:07Z and 2026-11-11T04:09:02Z).
+- id: 36
+  grade: ASSUMED
+  text: |-
+    Decision 21, ruled by the author 2026-11-10 as recommended: `installation.domains` is manageable. The settings a release may make manageable are a fixed list in morzer, `installation.profile` and `installation.domains`. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 21, 2026-11-10T17:57:07Z).
+- id: 37
+  grade: ASSUMED
+  text: |-
+    Decision 22, ruled by the author 2026-11-10 as recommended: a refused serial blocks nothing newer, since documents are cumulative. Every serial newer than both the last applied and the last refused is tried, and one below either is a replay, so withdrawing a refused pair lets no older document through. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 22, 2026-11-10T17:57:07Z and 2026-11-10T20:05:11Z).
+- id: 38
+  grade: ASSUMED
+  text: |-
+    Decision 23, departed: a refusal's full message, redacted of secret values, is kept in installation state beside the refused serial, with the operation id when one ran. A document refused before its operation runs has no journal record to keep it in. The fleet row never carries it. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (decision 23, 2026-11-10T18:41:36Z).
+- id: 39
+  grade: ASSUMED
+  text: |-
+    Decision 26, departed: `state publish` counts only complete pairs the authority's key signed, whose signed comment names them, both to compare its serial with and to keep the newest three, since a name is anybody's who can write to the bucket. It removes every other complete pair at any serial, and a lone object only below the serial just published. Each pair loses its signature before its ciphertext, so a pair half removed is not a document, and a failed removal is reported, never a failed publish. Added by execution 2026-11-10 and 2026-11-11 — see .telltale/logs/desired-state-sync.md (decision 26, 2026-11-10T20:59:59Z and 2026-11-11T03:45:01Z).
+- id: 40
+  grade: ASSUMED
+  text: |-
+    Decision 28, extended: facts are offered only while `sync.recipient` is the recipient they were encrypted to, and changing or clearing it clears them. A target that refuses the facts gets no new row. Refreshes run one at a time, and commit only if the recipient and the release they ran with are still the installation's. Added by execution 2026-11-11 — see .telltale/logs/desired-state-sync.md (decision 28, 2026-11-11T11:02:08Z).
+- id: 41
+  grade: ASSUMED
+  text: |-
+    A release that declares `managed` or `published` needs a `min_manager_version` of at least the manager that ships the field, checked by `release verify`. The manifest is decoded strictly, so an older manager refuses the field rather than ignoring it as §5.6 says. Agreed by the author before the build. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T17:57:07Z).
+- id: 42
+  grade: ASSUMED
+  text: |-
+    `sync.credentials` names the secret holding the sync target's credential document, as `backup target add --credentials` does. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T17:57:07Z).
+- id: 43
+  grade: ASSUMED
+  text: |-
+    `morzer state key generate` writes an unencrypted minisign key for the authority, and `--key` takes that key or one from `minisign -G -W`. The minisign adapter refuses a passphrase-encrypted key. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T17:57:07Z).
+- id: 44
+  grade: ASSUMED
+  text: |-
+    Only a serial whose signature verified is recorded as refused. A pair that fails its signature, or whose signed comment names another installation or serial, is recorded in `last_fetch` and moves no watermark: its serial is anybody's who can write to the bucket. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T18:41:36Z).
+- id: 45
+  grade: ASSUMED
+  text: |-
+    `sync now` is refused while `sync.enabled` is false, with the settings that turn it on as the hint. The switch is the operator's way to stop documents applying. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T18:41:36Z).
+- id: 46
+  grade: ASSUMED
+  text: |-
+    The machine lists `state/<product>/<id>` and reads only keys directly under `state/<product>/<id>/`, since a listing prefix may not end in a slash. A scoped read credential's policy names that prefix. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T18:41:36Z).
+- id: 47
+  grade: ASSUMED
+  text: |-
+    `sync.recipient`, `init --sync-recipient` and the row's `facts_digest` ship with facts in P5, as §12 phases the setting, not with the machine side, where the setting would do nothing. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T19:04:41Z).
+- id: 48
+  grade: ASSUMED
+  text: |-
+    Before the operation runs, only a document's own invalid content refuses it. A failure of the machine's own, such as a secret store it cannot read or an age identity missing, unreadable or malformed, refuses nothing: the cycle fails, exits non-zero, and the next tick tries again. Only a ciphertext the machine's identity does not match is refused as undecryptable. A refused serial is never tried again, so the authority would otherwise have to republish. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T19:31:00Z and 2026-11-10T20:05:11Z).
+- id: 49
+  grade: ASSUMED
+  text: |-
+    A sync target that cannot be resolved, such as one whose credential secret is missing, is recorded as unreachable, so `doctor`'s warning covers it. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T19:31:00Z).
+- id: 50
+  grade: ASSUMED
+  text: |-
+    `state publish --file` takes a change document without the envelope. The command writes the envelope, and checks the file as a change document and the whole document as a machine will read it, before anything is encrypted. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T20:59:59Z).
+- id: 51
+  grade: ASSUMED
+  text: |-
+    `state publish` refuses a serial not newer than the newest pair it counts (row 39), and one already on the target, either of which a machine would refuse as a replay. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T20:59:59Z).
+- id: 52
+  grade: ASSUMED
+  text: |-
+    `state publish --recipient <age1...>`, repeatable, encrypts to further recipients beside the machine, such as the authority's own. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T20:59:59Z).
+- id: 53
+  grade: ASSUMED
+  text: |-
+    §6's P4 acceptance-rig cases run as docker-tagged suite tests against a real object store, locally and in CI's container job. The cases that need two products, a rebuilt machine or facts stay with the acceptance rig. Added by execution 2026-11-10 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-10T20:59:59Z).
+- id: 54
+  grade: ASSUMED
+  text: |-
+    The facts task runs after a successful apply, start, update, rollback, restore or configuration change (`config apply`, `config set`, a setting that converges, and a sync) that changed something, and after nothing else. A backup, a task, a stop or a change that finds nothing to change leaves the facts as they were. `init` promises to start nothing and a task may start the services it needs, so the first apply or start makes the facts. Added by execution 2026-11-11 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-11T09:49:44Z and 2026-11-11T10:52:25Z).
+- id: 55
+  grade: ASSUMED
+  text: |-
+    The facts run is a task operation, journalled and attested and not notified, which would double what notify targets receive. A failed run's `facts_problem` is a class: the exit status, output over 64 KiB, or a run that could not start, never the output or an error's text. Added by execution 2026-11-11 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-11T09:49:44Z).
+- id: 56
+  grade: ASSUMED
+  text: |-
+    A facts run that finds the deployment lock held gives way and records nothing, and the next operation runs the task again. Waiting would queue a timer's tick behind another operation, which an unattended tick never does. Added by execution 2026-11-11 — see .telltale/logs/desired-state-sync.md (unlisted, 2026-11-11T10:13:45Z).
+- id: 57
+  grade: ASSUMED
+  text: |-
+    Row 53, departed: the cases §6 left for the acceptance rig, which need two products, a rebuilt machine or facts, run as suite tests, the two-product case against a real object store. None depends on what the runtime does, and the suite can land one tick inside another operation. The acceptance rig keeps its one-installation scenario. Added by execution 2026-11-11 — see .telltale/logs/desired-state-rig.md (decision 53, 2026-11-11T13:16:45Z).
+- id: 58
+  grade: ASSUMED
+  text: |-
+    A rebuilt machine signs with a new key (RFC 0028 §5.3), so `state publish` refuses its row until the roster names that key, which arrives out of band (decision 13). The next publish then encrypts to the recipient the new row names. Added by execution 2026-11-11 — see .telltale/logs/desired-state-rig.md (unlisted, 2026-11-11T13:27:12Z).
+- id: 59
+  grade: ASSUMED
+  text: |-
+    Decision 31, departed: an object-store publish skips the facts pair when the row already on the target, read and accepted for ordering, names the same digest under the same row schema and was published in the same UTC hour, so the first publish of each hour sends it. A forced publish, an unchecked read and a git target always send it. At a one-minute fleet interval decision 31 sent 4.4 MB and 2,880 PUTs a day per target, for bytes that change only when a facts run does (#721). #721's rule, to skip when the row there names the same digest and is under an hour old, would never send them again once it held, since each skipping publish leaves a row a minute old; with the hour, facts deleted by hand stay missing at most until the next one. A row names facts only once they were written whole beside it (decision 28's order). A publish whose read of the row failed, as a write-only credential's does, and one whose schema differs send them as before, and a git target writes them in every commit, since each commit is parentless (`internal/lifecycle/ops/fleet_publish.go:226`, `:356`). Added by execution 2026-12-12 in #738, accepted 2026-12-12 — see .telltale/logs/issue-721.md (decision 31, 2026-12-12T02:46:24Z).
+- id: 60
+  grade: ASSUMED
+  text: |-
+    A machine reads a desired-state document whose plaintext is a zstd frame as the frame's content, held to 1 MiB with the window it asks for, and any other plaintext as it is. One that opens as zstd and does not decompress within the bound is refused as invalid. Authorities write compressed documents only to machines whose manager reads them. zstd's magic, `28 b5 2f fd`, opens no YAML document, since 0xb5 starts no character in UTF-8, so every document written before reads as it did. The bound is decision 20's, after decryption, whatever the frame declares. A refused document is refused at `parse`, as one that does not parse is, and its row says so. This ships the reader alone: `state publish` still encrypts the plaintext as it is, and no authority compresses a document before a release after the one carrying this reader, under RFC 0076 decision 2, as #734 did for #722 and #723. #726 stays open for the writer (`internal/lifecycle/ops/change_document.go:120`, `:147`; `internal/lifecycle/ops/state.go:261`). Added by execution 2026-12-12 in #748, accepted 2026-12-13 — see .telltale/logs/issue-726-parts-2-3.md (unlisted, 2026-12-12T20:54:30Z; RFC 0076 decision 2, 2026-12-12T20:55:00Z, resolved).

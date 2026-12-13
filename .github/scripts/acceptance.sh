@@ -431,7 +431,7 @@ step "release verify"
 # containers are gone, or is refused for nothing (RFC 0059 decision 10). Docker
 # Desktop binds a published port in its own process, not in a VM's kernel, and
 # RFC 0059 §8 left whether the probe agrees there to this run on a Mac
-# (logs/macos-host.md). On Linux it repeats what RFC 0059 §13 measured.
+# (.telltale/logs/macos-host.md). On Linux it repeats what RFC 0059 §13 measured.
 #
 # Before the scenario's own install, while the demo project is free: the probe's
 # release is the same bundle, and so the same Compose project.
@@ -958,7 +958,7 @@ done
 # say, and is reported as one below.
 if [ -z "${orphan}" ] && [ "${OS}" = Darwin ] && [ -n "${cli_seen}" ] && [ -z "${offset_seen}" ]; then
 	# Said rather than dropped: with no offset nothing tells where the stream
-	# is, so there is no part-way to stop it at (logs/macos-host.md).
+	# is, so there is no part-way to stop it at (.telltale/logs/macos-host.md).
 	info "SKIPPED: lsof gave no offset for the docker CLI's stdin, so the restore could not be stopped part-way"
 	wait "${restore_pid}" || fail "the restore failed"
 else
@@ -1805,7 +1805,7 @@ step "tearing the air-gapped deployment down"
 docker compose -p demo down --remove-orphans >/dev/null 2>&1 || true
 
 # ----------------------------------------------------------------------------
-# The restart, on a Mac (RFC 0055 decision 9, logs/macos-host.md)
+# The restart, on a Mac (RFC 0055 decision 9, .telltale/logs/macos-host.md)
 #
 # A run by hand cannot carry on through a restart, so `just acceptance-record`
 # makes its record in two phases, and this is the end of the first. It leaves
@@ -1851,7 +1851,7 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	info "jobs: $(for f in "${DAEMONS}"/dev.morzer.demo*.plist; do basename "${f}" .plist; done | tr '\n' ' ')"
 
 	# A run by hand cannot count on the Mac being off over a scheduled time
-	# (logs/macos-host.md). So the backup runs daily at a time that passed two
+	# (.telltale/logs/macos-host.md). So the backup runs daily at a time that passed two
 	# minutes ago, and its job's plist is dated a day back: a job with no stamp
 	# counts from its plist, so the first boot finds the backup due and the
 	# catch-up runs it, as one missed while the Mac was off.

@@ -89,7 +89,7 @@ func TestTheProbeListsWhatItReadsAndWritesWhatItWrites(t *testing.T) {
 
 // busybox's ls stats each entry it lists, and through Docker Desktop's file
 // sharing an entry the engine's user cannot open does not exist, as a Mac
-// measured (logs/macos-host.md, 2026-11-18T21:21:47Z). So ls fails in each directory
+// measured (.telltale/logs/macos-host.md, 2026-11-18T21:21:47Z). So ls fails in each directory
 // that holds one of root's, which a container lists all the same. The ls
 // on the PATH here does what that one did; GNU's stats nothing it lists.
 func TestTheProbeListsADirectoryHoldingAnEntryAContainerCannotOpen(t *testing.T) {
