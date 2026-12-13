@@ -6,8 +6,9 @@ body:
     attributes:
       value: |
         Check the specs in [`.telltale/specs/`](../blob/main/.telltale/specs) first — several
-        capabilities are already designed and scheduled, and the RFC will say
-        what was decided and what was deliberately excluded.
+        capabilities are already designed and scheduled. Each spec's `design.md`
+        says what was decided and what was deliberately left out, and its
+        `decisions.yaml` holds the graded rows.
 
   - type: textarea
     id: problem
