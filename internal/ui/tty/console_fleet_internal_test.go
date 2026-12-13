@@ -22,7 +22,19 @@ func fleetRow(product, id string, sig ops.FleetSignature, running int) ops.Fleet
 	}
 }
 
-// lineOf is the one line of the panel naming what, which must exist.
+// tableLine is the table's part of the one screen line naming what.
+func tableLine(t *testing.T, view, what string) string {
+	t.Helper()
+	for _, l := range strings.Split(view, "\n") {
+		if left, _, _ := strings.Cut(l, "││"); strings.Contains(left, what) {
+			return left
+		}
+	}
+	require.Failf(t, "no row names it", "%q is not in:\n%s", what, view)
+	return ""
+}
+
+// lineOf is the one line of the screen naming what, which must exist.
 func lineOf(t *testing.T, view, what string) string {
 	t.Helper()
 	for _, l := range strings.Split(view, "\n") {
@@ -35,11 +47,11 @@ func lineOf(t *testing.T, view, what string) string {
 }
 
 // T16: a missing, stale, unsigned, forged or unreadable row is never drawn as
-// a healthy one. The panel is `fleet ls`'s view, so each says what it is.
+// a healthy one. Each cell is `fleet ls`'s, so each says what it is.
 func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	m := newTestConsole(t, 160, 60, nil)
 	listed(m, entries("demo"), nil)
-	press(m, "0")
+	press(m, "6")
 	assert.Contains(t, shown(m), "not read: r reads the fleet's rows off this installation's targets",
 		"opening the panel reads nothing (decision 15)")
 	m.readPanel(panelFleet)
@@ -62,27 +74,34 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	}, nil)
 
 	view := shown(m)
-	assert.Contains(t, lineOf(t, view, "alpha"), "2/2 up")
-	assert.Contains(t, lineOf(t, view, "wiki"), "(stale)", "a stale row says so beside its health")
-	for _, what := range []string{"edge", "inst_01DDD", "inst_01EEE", "inst_01FFF"} {
-		assert.NotContains(t, lineOf(t, view, what), "up", what)
+	assert.Contains(t, tableLine(t, view, "alpha"), "2/2 up")
+	assert.Contains(t, tableLine(t, view, "wiki"), "(stale)", "a stale row says so beside its health")
+	// The rest by their rows, whose names a narrow column may cut.
+	for _, r := range m.listRows(int(viewFleet)) {
+		if r.label == "alpha" || r.label == "wiki" {
+			continue
+		}
+		assert.Equal(t, levelFail, r.level, r.label)
+		assert.NotContains(t, stripped(r.cells[2]), "up", r.label)
 	}
-	assert.Contains(t, view, "signed by a key the roster does not bind to this installation")
-	assert.Contains(t, view, "the row will not parse")
+	assert.Len(t, m.listRows(int(viewFleet)), 6)
+	// Each row's problem in full where the cursor shows it.
+	for _, row := range []ops.FleetRowStatus{forged, broken} {
+		m.nav.list(int(viewFleet)).key = row.Key
+		assert.Contains(t, previewText(m), row.Problem)
+	}
 
-	// A panel narrow enough to hide the published column, and the stale mark
-	// with it: the mark moves beside the health.
+	// A narrow terminal gives the health less room, and the stale mark
+	// still stands beside it.
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 60})
-	view = shown(m)
-	require.Contains(t, view, "published hidden", "100 columns no longer hides the published column")
-	assert.Contains(t, lineOf(t, view, "wiki"), "(stale) 2/2 up", "a narrow panel dropped the stale mark")
+	assert.Contains(t, tableLine(t, shown(m), "wiki"), "(stale)", "a narrow table dropped the stale mark")
 }
 
 // Without a roster the panel says it can authenticate nothing, on every read.
 func TestAFleetPanelWithNoRosterSaysItCannotAuthenticate(t *testing.T) {
 	m := newTestConsole(t, 160, 60, nil)
 	listed(m, entries("demo"), nil)
-	press(m, "0")
+	press(m, "6")
 	m.readPanel(panelFleet)
 	row := fleetRow("demo", "inst_01AAAAAAAAAAAAAAAAAAAAAAAA", ops.FleetSigned, 2)
 	answer(m, panelFleet, ops.FleetReport{

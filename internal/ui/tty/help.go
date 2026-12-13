@@ -1,0 +1,220 @@
+package tty
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+	"github.com/morzecrew/morzer/internal/ui/views"
+)
+
+// badge is a tab's count of what needs a look in it, by its symbol: `✗1`
+// failed, `!1` warned, `↑2` updates ready, `⠹1` running (§5.3).
+type badge struct {
+	kind level
+	n    int
+}
+
+func (b badge) symbol(sym theme.ConsoleSymbols) string {
+	switch b.kind {
+	case levelFail:
+		return sym.Fail
+	case levelWarn:
+		return sym.Warn
+	case levelUpdate:
+		return sym.Update
+	}
+	return sym.Active
+}
+
+func (b badge) style(p *theme.Console) func(string) string {
+	switch b.kind {
+	case levelFail:
+		return p.Fail
+	case levelWarn:
+		return p.Warn
+	}
+	return p.Accent
+}
+
+// tabCounts is a view's count, -1 where none is cheap, and its badges.
+func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
+	var badges []badge
+	add := func(kind level, n int) {
+		if n > 0 {
+			badges = append(badges, badge{kind, n})
+		}
+	}
+	sums := m.summaries()
+	switch v {
+	case viewInstallations:
+		if m.inventory.value == nil {
+			return -1, nil
+		}
+		levels := map[level]int{}
+		for _, r := range m.installationRows() {
+			levels[r.level]++
+		}
+		add(levelFail, levels[levelFail])
+		add(levelWarn, levels[levelWarn])
+		return len(m.entries), badges
+	case viewServices:
+		s, ok := m.status()
+		if !ok {
+			return -1, nil
+		}
+		failed := 0
+		for _, svc := range s.Services {
+			if ui.ServiceCondition(svc, s.Stopped != nil) == ui.ConditionFailed {
+				failed++
+			}
+		}
+		add(levelFail, failed)
+		return len(s.Services), badges
+	case viewReleases:
+		staged := 0
+		for _, s := range sums.values {
+			if s.Staged != nil {
+				staged++
+			}
+		}
+		add(levelUpdate, staged)
+		return -1, badges
+	case viewBackups:
+		refs, ok := m.peek(panelKey{m.selected, panelBackups}).value.([]ports.BackupRef)
+		if !ok {
+			return -1, nil
+		}
+		return len(refs), nil
+	case viewOperations:
+		running, held := 0, 0
+		for _, s := range sums.values {
+			if s.Running != nil {
+				running++
+			}
+			held += len(s.NeedsAttention)
+		}
+		add(levelFail, held)
+		add(levelRunning, running)
+		return -1, badges
+	case viewFleet:
+		r, ok := m.peek(panelKey{m.selected, panelFleet}).value.(ops.FleetReport)
+		if !ok {
+			return -1, nil
+		}
+		failed := 0
+		for _, row := range views.FleetOf(r).Rows {
+			if fleetLevel(row) == levelFail {
+				failed++
+			}
+		}
+		add(levelFail, failed)
+		return len(r.Rows), badges
+	}
+	return -1, nil
+}
+
+// helpGroup is one group of the ? overlay.
+type helpGroup struct {
+	name     string
+	bindings []key.Binding
+}
+
+func (m *consoleModel) helpGroups() []helpGroup {
+	km := m.keys()
+	return []helpGroup{
+		{"Move", []key.Binding{km.move, km.page, km.half, km.ends, km.focus, km.open, km.back, km.scroll, km.tabs}},
+		{"Find", []key.Binding{km.filter, km.next, km.sort, km.views, km.help, km.quit}},
+		{"Act on the selection", []key.Binding{km.refresh, km.logs, km.doctor, km.act}},
+	}
+}
+
+// helpLines are the overlay's lines: every binding, found by name or by what
+// it does, then every symbol beside its ASCII form, then the mouse (§5.4).
+func (m *consoleModel) helpLines() []string {
+	p, g := m.palette, m.g()
+	find := strings.ToLower(m.nav.typed)
+	var lines []string
+	if m.nav.input == inputHelp {
+		lines = append(lines, p.Accent("/ ")+p.Text(clean(m.nav.typed))+p.Accent(g.input))
+	} else {
+		lines = append(lines, p.Faint("/ find a key by name or by what it does"))
+	}
+	for _, grp := range m.helpGroups() {
+		var rows []string
+		for _, b := range grp.bindings {
+			h := b.Help()
+			if !b.Enabled() || (find != "" && !strings.Contains(strings.ToLower(h.Key+" "+h.Desc), find)) {
+				continue
+			}
+			rows = append(rows, "  "+p.Accent(fmt.Sprintf("%-16s", h.Key))+p.Text(h.Desc))
+		}
+		if len(rows) > 0 {
+			lines = append(append(lines, "", p.Bold(grp.name)), rows...)
+		}
+	}
+	if find != "" {
+		return lines
+	}
+	sym := p.Symbols
+	ascii := theme.ASCIIConsoleSymbols
+	symbols := []struct{ u, a, what string }{
+		{sym.OK, ascii.OK, "healthy, done"}, {sym.Fail, ascii.Fail, "failed"}, {sym.Warn, ascii.Warn, "needs a look"},
+		{sym.Update, ascii.Update, "update ready"}, {p.Spinner[2%len(p.Spinner)], "|", "running"},
+		{sym.Active, ascii.Active, "current step"}, {sym.Pending, ascii.Pending, "pending, stopped"},
+		{sym.Skipped, ascii.Skipped, "skipped"}, {sym.Compensated, ascii.Compensated, "rolled back"},
+		{sym.Up, ascii.Up, "up: a service, a fresh read"}, {sym.Down, ascii.Down, "not running"},
+	}
+	lines = append(lines, "", p.Bold("Symbols"))
+	for _, s := range symbols {
+		if p.Unicode {
+			lines = append(lines, fmt.Sprintf("  %s  %s  %s", s.u, p.Secondary(s.a), p.Text(s.what)))
+		} else {
+			lines = append(lines, fmt.Sprintf("  %s  %s", s.a, p.Text(s.what)))
+		}
+	}
+	return append(lines, "", p.Bold("Mouse"),
+		"  "+p.Text("a click picks a pane and a row; the wheel scrolls what is under it"),
+		"  "+p.Text("shift+drag selects text, as the mouse is the console's"),
+		"", p.Secondary("Every read changes nothing. a hands a command the terminal, after"),
+		p.Secondary("its own --dry-run; the command takes the lock and journals."))
+}
+
+// helpBox is the overlay's pane.
+func (m *consoleModel) helpBox() rect {
+	w := min(m.width-4, 76)
+	h := min(m.height-2, len(m.helpLines())+2)
+	return rect{(m.width - w) / 2, (m.height - h) / 2, w, h}
+}
+
+// overlay draws the help over the console, dimmed beneath it.
+func (m *consoleModel) overlay(screen []string, r rect) []string {
+	p := m.palette
+	lines := m.helpLines()
+	// The search line stays; the rest scrolls, never past its end.
+	rows := max(1, r.h-3)
+	m.nav.helpAt = max(0, min(m.nav.helpAt, len(lines)-1-rows))
+	footer := "esc closes"
+	if len(lines)-1 > rows {
+		footer = "j/k scroll " + m.g().dot + " " + footer
+	}
+	box := m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), footer)
+	out := make([]string, len(screen))
+	for i, line := range screen {
+		plain := ansi.Strip(line)
+		if i < r.y || i >= r.y+r.h {
+			out[i] = p.Faint(plain)
+			continue
+		}
+		left := ansi.Cut(plain, 0, r.x)
+		right := ansi.Cut(plain, r.x+r.w, m.width)
+		out[i] = p.Faint(left) + box[i-r.y] + p.Faint(right)
+	}
+	return out
+}

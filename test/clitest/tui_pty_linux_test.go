@@ -10,12 +10,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -49,28 +51,26 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 
 	console := openConsole(t, r.Root)
 	console.waitFor(t, demoID)
-	for _, key := range []string{"2", "3", "4", "1"} {
-		console.press(t, key)
+	// The preview's tabs on sight: services, releases, backups, history,
+	// configuration and sync, then the logs and doctor, each asked for
+	// (T11).
+	for _, want := range []string{"nothing installed, or nothing running", "current", "", "", "log_level", "15m0s"} {
+		console.press(t, "]")
+		if want != "" {
+			console.waitFor(t, want)
+		}
 	}
-	console.waitFor(t, "newest first")
-	// P2's: services, configuration and sync on sight, then the logs and
-	// doctor, each asked for (T11).
-	for key, want := range map[string]string{"5": "nothing is running", "8": "@@ ", "9": "interval:    15m0s"} {
-		console.press(t, key)
-		console.waitFor(t, want)
-	}
-	// Tall enough for the whole configuration panel: the drift, the
-	// parameters and the settings.
-	console.waitFor(t, "log_level", "SETTING")
-	console.press(t, "6")
-	console.press(t, "r")
+	console.waitFor(t, "Settings")
+	console.press(t, "l")
 	console.waitFor(t, "no lines in the log")
-	console.press(t, "7")
-	console.press(t, "r")
-	console.await(t, time.Minute, "not run here: release.update-available")
+	console.press(t, "d")
+	console.await(t, time.Minute, "release.update-available")
 	console.press(t, "1")
 	console.press(t, "j")
-	console.press(t, "\r")
+	// The tab stays as the cursor moves: doctor, then sync, then the
+	// overview, which names the installation.
+	console.press(t, "]")
+	console.press(t, "]")
 	console.waitFor(t, sandboxID)
 
 	assert.NotContains(t, console.quit(t), consoleCanary)
@@ -132,16 +132,16 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	r := withoutARelease(t)
 	console := openConsole(t, r.Root)
-	console.waitFor(t, "1 Overview")
-	console.press(t, "3")
+	console.waitFor(t, "Overview")
+	console.press(t, "4")
 	console.waitFor(t, "could not read: no release is installed")
 
 	installRelease(t, r)
 	console.press(t, "r")
-	console.waitFor(t, "no backups")
+	console.waitFor(t, "no backup taken yet")
 	backupTaken(t, r, "console-backup")
 	console.press(t, "1")
-	console.waitFor(t, "console-backup (1h0m0s ago)")
+	console.waitFor(t, "Backup  console-backup")
 	console.quit(t)
 }
 
@@ -157,7 +157,7 @@ func TestAStateThatWouldNotLoadIsWiredAgainWhenItDoes(t *testing.T) {
 	console := openConsole(t, r.Root)
 	console.waitFor(t, "could not read")
 	require.NoError(t, os.Rename(file+".away", file))
-	console.waitFor(t, "console-backup (1h0m0s ago)")
+	console.waitFor(t, "Backup  console-backup")
 	console.quit(t)
 }
 
@@ -221,9 +221,34 @@ func openConsoleReading(t *testing.T, in io.Reader, root string, args ...string)
 // openConsoleSized is openConsoleReading on a terminal cols wide.
 func openConsoleSized(t *testing.T, in io.Reader, cols uint16, root string, args ...string) *consoleRun {
 	t.Helper()
+	return onTerminal(t, terminalRun{in: in, cols: cols}, append(append([]string{"--root", root}, args...), "tui")...)
+}
+
+// terminalRun is how onTerminal runs morzer: on a terminal cols wide (120
+// when zero), with keys read from in and output written to out when either
+// is set, the terminal otherwise, and env set over a terminal an operator
+// has.
+type terminalRun struct {
+	in   io.Reader
+	out  io.Writer
+	cols uint16
+	env  map[string]string
+}
+
+// onTerminal runs morzer with argv as typed at a terminal.
+func onTerminal(t *testing.T, run terminalRun, argv ...string) *consoleRun {
+	t.Helper()
 	master, slave := openPTY(t)
+	in, out := run.in, run.out
 	if in == nil {
 		in = slave
+	}
+	if out == nil {
+		out = slave
+	}
+	cols := run.cols
+	if cols == 0 {
+		cols = 120
 	}
 	require.NoError(t, unix.IoctlSetWinsize(int(slave.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 120, Col: cols}))
 
@@ -233,6 +258,9 @@ func openConsoleSized(t *testing.T, in io.Reader, cols uint16, root string, args
 	t.Setenv("COLUMNS", "")
 	t.Setenv("INVOCATION_ID", "")
 	require.NoError(t, os.Unsetenv("INVOCATION_ID"))
+	for k, v := range run.env {
+		t.Setenv(k, v)
+	}
 
 	c := &consoleRun{master: master, done: make(chan int, 1)}
 	go func() {
@@ -247,10 +275,9 @@ func openConsoleSized(t *testing.T, in io.Reader, cols uint16, root string, args
 			}
 		}
 	}()
-	argv := append(append([]string{"--root", root}, args...), "tui")
 	go func() {
 		c.done <- cli.ExecuteWith(context.Background(), cli.BuildInfo{Version: "test"}, argv,
-			ui.Streams{Out: slave, Err: slave, In: in})
+			ui.Streams{Out: out, Err: slave, In: in})
 	}()
 	return c
 }
@@ -260,6 +287,22 @@ func (c *consoleRun) output() string {
 	defer c.mu.Unlock()
 	return c.out.String()
 }
+
+// drawn says out holds every one of want: as bytes, or as the text a terminal
+// shows, its styles and cursor moves taken out and its spaces run together,
+// since the console styles a key apart from what it does and Bubble Tea moves
+// the cursor over a run of blanks.
+func drawn(out string, want []string) bool {
+	text := spaces.ReplaceAllString(ansi.Strip(cursorMove.ReplaceAllString(out, " ")), " ")
+	for _, w := range want {
+		if !strings.Contains(out, w) && !strings.Contains(text, spaces.ReplaceAllString(w, " ")) {
+			return false
+		}
+	}
+	return true
+}
+
+var spaces = regexp.MustCompile(` +`)
 
 func (c *consoleRun) waitFor(t *testing.T, want ...string) {
 	t.Helper()
@@ -275,12 +318,7 @@ func (c *consoleRun) waitForNew(t *testing.T, want ...string) {
 	c.mu.Unlock()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		out := c.output()[from:]
-		found := true
-		for _, w := range want {
-			found = found && strings.Contains(out, w)
-		}
-		if found {
+		if drawn(c.output()[from:], want) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -293,12 +331,7 @@ func (c *consoleRun) await(t *testing.T, within time.Duration, want ...string) {
 	t.Helper()
 	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
-		out := c.output()
-		found := true
-		for _, w := range want {
-			found = found && strings.Contains(out, w)
-		}
-		if found {
+		if drawn(c.output(), want) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)

@@ -23,7 +23,7 @@ type Console struct {
 
 	text, bold, secondary, faint, accent, brand lipgloss.Style
 	ok, warn, fail, border, rule                lipgloss.Style
-	ground, selected                            color.Color
+	ground, selected, textColor                 color.Color
 }
 
 // ConsoleSymbols are the console's state markers: the step list's, and the
@@ -131,7 +131,7 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.border, c.rule = fg(RoleBorder), fg(RoleRule)
 	c.bold = c.text.Bold(true)
 	c.brand = c.accent.Bold(true)
-	c.ground, c.selected = pick(RoleGround), pick(RoleSelected)
+	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
 	return c
 }
 
@@ -152,6 +152,10 @@ func (c *Console) Rule(s string) string      { return c.rule.Render(s) }
 // row's. Nil when colour is off, or the ground on a 16-colour terminal.
 func (c *Console) Ground() color.Color   { return c.ground }
 func (c *Console) Selected() color.Color { return c.selected }
+
+// TextColor is the text role's colour, the foreground a painted ground is
+// drawn with. Nil when colour is off.
+func (c *Console) TextColor() color.Color { return c.textColor }
 
 // Brand is the header's first word: `▬ ▬ morzer`, the letter M in Morse and
 // the name, in the accent with the name bold (decision 21). Under ASCII it is

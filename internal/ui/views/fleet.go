@@ -154,13 +154,13 @@ func fleetDoc(d *ui.Doc, v Fleet) *ui.Doc {
 	rows := make([][]string, 0, len(v.Rows))
 	for _, r := range v.Rows {
 		cells := []string{
-			fleetName(r),
-			fleetVersion(r),
-			fleetHealth(r),
-			fleetPublished(r),
-			fleetDrift(r),
-			fleetBackup(r),
-			fleetSignature(r),
+			FleetNameCell(r),
+			FleetVersionCell(r),
+			FleetHealthCell(r),
+			FleetPublishedCell(r),
+			FleetDriftCell(r),
+			FleetBackupCell(r),
+			FleetSignatureCell(r),
 		}
 		if multi {
 			cells = append(cells, r.Target)
@@ -202,7 +202,7 @@ func fleetDoc(d *ui.Doc, v Fleet) *ui.Doc {
 	var problems [][]string
 	for _, r := range v.Rows {
 		if r.Problem != "" {
-			problems = append(problems, []string{fleetName(r), r.Problem})
+			problems = append(problems, []string{FleetNameCell(r), r.Problem})
 		}
 		// A note rather than a problem, and deliberately not counted as
 		// one: a roster covering three of twelve machines is a legitimate
@@ -211,18 +211,18 @@ func fleetDoc(d *ui.Doc, v Fleet) *ui.Doc {
 		// -- an unexpected row is a machine somebody forgot to add, or
 		// one somebody added to the bucket.
 		if v.Expected > 0 && !r.Expected {
-			problems = append(problems, []string{fleetName(r),
+			problems = append(problems, []string{FleetNameCell(r),
 				"the roster does not name this installation"})
 		}
 		if r.Row != nil {
 			if p := r.Row.Health.Problem; p != "" {
-				problems = append(problems, []string{fleetName(r), "health: " + p})
+				problems = append(problems, []string{FleetNameCell(r), "health: " + p})
 			}
 			if p := r.Row.Drift.Problem; p != "" {
-				problems = append(problems, []string{fleetName(r), "drift: " + p})
+				problems = append(problems, []string{FleetNameCell(r), "drift: " + p})
 			}
 			if b := r.Row.Backup; b != nil && b.Problem != "" {
-				problems = append(problems, []string{fleetName(r), "backup: " + b.Problem})
+				problems = append(problems, []string{FleetNameCell(r), "backup: " + b.Problem})
 			}
 		}
 	}
@@ -258,13 +258,13 @@ func fleetDoc(d *ui.Doc, v Fleet) *ui.Doc {
 	return d
 }
 
-// fleetName is what an operator scans down the left-hand column.
+// FleetNameCell is what an operator scans down the left-hand column.
 //
 // The product, and the installation id only when the row could not be read --
 // there the id is the only handle on which machine this is, and it is worth the
 // width. A production row is named by its product because that is what somebody
 // is looking for.
-func fleetName(r FleetRow) string {
+func FleetNameCell(r FleetRow) string {
 	switch {
 	case r.Product == "":
 		return r.Key
@@ -280,7 +280,8 @@ func fleetName(r FleetRow) string {
 	}
 }
 
-func fleetVersion(r FleetRow) string {
+// FleetVersionCell is the release the row reports, or why there is none.
+func FleetVersionCell(r FleetRow) string {
 	switch {
 	case r.Row == nil:
 		return "—"
@@ -291,13 +292,13 @@ func fleetVersion(r FleetRow) string {
 	}
 }
 
-// fleetHealth renders the running count, or why there is none.
+// FleetHealthCell renders the running count, or why there is none.
 //
 // The distinction the pointer in the payload exists for: "0/3" is a deployment
 // that is down, and "not checked" is a machine whose runtime did not answer.
 // Rendering both as "0/0" would make the second look like the first, which is
 // the whole reason the count is nil-able.
-func fleetHealth(r FleetRow) string {
+func FleetHealthCell(r FleetRow) string {
 	if r.Row == nil {
 		return "—"
 	}
@@ -316,7 +317,8 @@ func fleetHealth(r FleetRow) string {
 	return out
 }
 
-func fleetPublished(r FleetRow) string {
+// FleetPublishedCell is how old the row is, marked when it is stale.
+func FleetPublishedCell(r FleetRow) string {
 	switch {
 	case r.Age == "":
 		return "—"
@@ -338,13 +340,13 @@ func fleetAbsent(v Fleet) int {
 	return n
 }
 
-// fleetSignature renders what the reader established.
+// FleetSignatureCell renders what the reader established.
 //
 // An absent row gets a dash rather than `unsigned`: there is no row, so there
 // is nothing that could have been signed, and printing the ordinary state of a
 // machine with no key next to an installation that has vanished would be the
 // most reassuring possible spelling of the most alarming line in the table.
-func fleetSignature(r FleetRow) string {
+func FleetSignatureCell(r FleetRow) string {
 	if r.Absent {
 		return "—"
 	}
@@ -354,8 +356,7 @@ func fleetSignature(r FleetRow) string {
 	return r.Signature
 }
 
-// fleetDrift renders the count, never a diff -- there is none to render.
-// fleetBackup renders the row's backup block in one column (RFC 0061 §5.4):
+// FleetBackupCell renders the row's backup block in one column (RFC 0061 §5.4):
 // how long ago the furthest-behind target took a backup, `behind` when that is
 // older than the newest backup, `none left` when nothing is on every target,
 // and `elsewhere` for a machine backed up at the storage layer.
@@ -363,7 +364,7 @@ func fleetSignature(r FleetRow) string {
 // `unknown` rather than `none left` when a read failed: the push record may be
 // what could not be read, and `none left` would then be a claim nobody
 // checked. A row from a manager before schema 4 has no block, and shows `—`.
-func fleetBackup(r FleetRow) string {
+func FleetBackupCell(r FleetRow) string {
 	if r.Row == nil || r.Row.Backup == nil {
 		return "—"
 	}
@@ -387,7 +388,8 @@ func fleetBackup(r FleetRow) string {
 	return out
 }
 
-func fleetDrift(r FleetRow) string {
+// FleetDriftCell renders the count, never a diff -- there is none to render.
+func FleetDriftCell(r FleetRow) string {
 	if r.Row == nil {
 		return "—"
 	}
