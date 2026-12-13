@@ -17,6 +17,7 @@ package theme
 import (
 	"image/color"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -81,6 +82,13 @@ type Theme struct {
 	// work that only matters when styled.
 	Colour bool
 
+	// styles are resolved when the first one draws, as Lip Gloss v1
+	// resolved an adaptive colour, so a run that draws none never asks the
+	// terminal about its background.
+	styles func() *styles
+}
+
+type styles struct {
 	ok        lipgloss.Style
 	fail      lipgloss.Style
 	warn      lipgloss.Style
@@ -104,36 +112,69 @@ func New(colour, unicode bool) *Theme {
 		t.Symbols, t.Spinner = UnicodeSymbols, UnicodeSpinner
 	}
 
-	if !colour {
-		// Every style is the identity function. The views do not branch
-		// on colour; they always call the style and the style decides,
-		// which is what keeps a monochrome path from rotting unnoticed.
-		return t
-	}
-
-	// Adaptive pairs, so the same theme reads on a light or dark
-	// background without the operator configuring anything.
-	t.ok = lipgloss.NewStyle().Foreground(adaptive("28", "42"))
-	t.fail = lipgloss.NewStyle().Foreground(adaptive("160", "203"))
-	t.warn = lipgloss.NewStyle().Foreground(adaptive("130", "214"))
-	t.active = lipgloss.NewStyle().Foreground(adaptive("26", "39"))
-	t.dim = lipgloss.NewStyle().Foreground(adaptive("247", "243"))
-	t.bold = lipgloss.NewStyle().Bold(true)
-	t.detail = lipgloss.NewStyle().Foreground(adaptive("245", "245"))
-	t.added = lipgloss.NewStyle().Foreground(adaptive("28", "42"))
-	t.removed = lipgloss.NewStyle().Foreground(adaptive("160", "203"))
-	t.highlight = lipgloss.NewStyle().Bold(true).Foreground(adaptive("26", "39"))
+	t.styles = sync.OnceValue(func() *styles {
+		if !colour {
+			// Every style is the identity function. The views do not
+			// branch on colour; they always call the style and the style
+			// decides, which is what keeps a monochrome path from rotting
+			// unnoticed.
+			return &styles{}
+		}
+		// Adaptive pairs, so the same theme reads on a light or dark
+		// background without the operator configuring anything.
+		return &styles{
+			ok:        lipgloss.NewStyle().Foreground(adaptive("28", "42")),
+			fail:      lipgloss.NewStyle().Foreground(adaptive("160", "203")),
+			warn:      lipgloss.NewStyle().Foreground(adaptive("130", "214")),
+			active:    lipgloss.NewStyle().Foreground(adaptive("26", "39")),
+			dim:       lipgloss.NewStyle().Foreground(adaptive("247", "243")),
+			bold:      lipgloss.NewStyle().Bold(true),
+			detail:    lipgloss.NewStyle().Foreground(adaptive("245", "245")),
+			added:     lipgloss.NewStyle().Foreground(adaptive("28", "42")),
+			removed:   lipgloss.NewStyle().Foreground(adaptive("160", "203")),
+			highlight: lipgloss.NewStyle().Bold(true).Foreground(adaptive("26", "39")),
+		}
+	})
 	return t
 }
 
-// terminal is what the first colour theme reads about the terminal on stdout:
+// terminal is what the first colour drawn reads about the terminal on stdout:
 // whether its background is dark, and how many colours it draws. Read once and
 // only when colour is on, so a run without colour never queries the terminal.
-// The question is asked and answered on stdout, as Lip Gloss v1 asked it, so a
-// piped stdin neither hides the answer nor has its bytes read.
 var terminal = sync.OnceValues(func() (bool, colorprofile.Profile) {
-	return lipgloss.HasDarkBackground(os.Stdout, os.Stdout), colorprofile.Detect(os.Stdout, os.Environ())
+	return darkBackground(os.Stdout, os.Getenv, foreground), colorprofile.Detect(os.Stdout, os.Environ())
 })
+
+// darkBackground asks the terminal on f for its background as termenv asked it
+// for Lip Gloss v1: on f, so a piped stdin neither hides the answer nor has its
+// bytes read; never under screen, tmux or dumb, which cannot answer for the
+// terminal behind them; and only from the terminal's foreground process group,
+// because asking puts the terminal in raw mode, and a background job doing that
+// is stopped by SIGTTOU. When it cannot ask, COLORFGBG says, and with nothing
+// said the background is dark.
+func darkBackground(f *os.File, getenv func(string) string, inForeground func(*os.File) bool) bool {
+	term := getenv("TERM")
+	quiet := strings.HasPrefix(term, "screen") || strings.HasPrefix(term, "tmux") || strings.HasPrefix(term, "dumb")
+	if !quiet && inForeground(f) {
+		return lipgloss.HasDarkBackground(f, f)
+	}
+	return colorFGBGDark(getenv("COLORFGBG"))
+}
+
+// colorFGBGDark reads COLORFGBG ("15;0": foreground, then background) as
+// termenv did: the background's ANSI colour is dark when its lightness is under
+// a half, which of the sixteen is 0 to 6. Unset or unreadable, it is black.
+func colorFGBGDark(v string) bool {
+	parts := strings.Split(v, ";")
+	if len(parts) < 2 {
+		return true
+	}
+	bg, err := strconv.Atoi(parts[len(parts)-1])
+	if err != nil {
+		return true
+	}
+	return bg >= 0 && bg <= 6
+}
 
 // adaptive is one of two 256-colour indexes, by the terminal's background,
 // converted to the colours the terminal draws: Lip Gloss v2 no longer
@@ -166,16 +207,16 @@ var sixteen = map[string]string{
 // Style accessors. Each is the identity when colour is off, so callers never
 // branch.
 
-func (t *Theme) OK(s string) string        { return t.ok.Render(s) }
-func (t *Theme) Fail(s string) string      { return t.fail.Render(s) }
-func (t *Theme) Warn(s string) string      { return t.warn.Render(s) }
-func (t *Theme) Active(s string) string    { return t.active.Render(s) }
-func (t *Theme) Dim(s string) string       { return t.dim.Render(s) }
-func (t *Theme) Bold(s string) string      { return t.bold.Render(s) }
-func (t *Theme) Detail(s string) string    { return t.detail.Render(s) }
-func (t *Theme) Added(s string) string     { return t.added.Render(s) }
-func (t *Theme) Removed(s string) string   { return t.removed.Render(s) }
-func (t *Theme) Highlight(s string) string { return t.highlight.Render(s) }
+func (t *Theme) OK(s string) string        { return t.styles().ok.Render(s) }
+func (t *Theme) Fail(s string) string      { return t.styles().fail.Render(s) }
+func (t *Theme) Warn(s string) string      { return t.styles().warn.Render(s) }
+func (t *Theme) Active(s string) string    { return t.styles().active.Render(s) }
+func (t *Theme) Dim(s string) string       { return t.styles().dim.Render(s) }
+func (t *Theme) Bold(s string) string      { return t.styles().bold.Render(s) }
+func (t *Theme) Detail(s string) string    { return t.styles().detail.Render(s) }
+func (t *Theme) Added(s string) string     { return t.styles().added.Render(s) }
+func (t *Theme) Removed(s string) string   { return t.styles().removed.Render(s) }
+func (t *Theme) Highlight(s string) string { return t.styles().highlight.Render(s) }
 
 // Unicode reports whether the terminal can be expected to render the symbols
 // above.

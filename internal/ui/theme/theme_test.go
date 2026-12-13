@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"os"
 	"testing"
 
 	"github.com/charmbracelet/colorprofile"
@@ -104,4 +105,51 @@ func TestASixteenColourTerminalKeepsTheColoursItHad(t *testing.T) {
 	assert.Equal(t, ansi.BrightBlack, resolve("247", "243", false, colorprofile.ANSI), "the light dim")
 	assert.Equal(t, ansi.IndexedColor(214), resolve("130", "214", true, colorprofile.ANSI256))
 	assert.Nil(t, resolve("130", "214", true, colorprofile.NoTTY))
+}
+
+func TestTheBackgroundIsAskedOnlyWhereAskingIsSafe(t *testing.T) {
+	// Not a terminal at all, so whatever is asked, nothing can answer: what
+	// matters is which path is taken, and that the guards keep the query
+	// away from a background job and a multiplexer (RFC 0083 P1 review).
+	f, err := os.CreateTemp(t.TempDir(), "out")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = f.Close() })
+	asked := false
+	inForeground := func(*os.File) bool { asked = true; return false }
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+	assert.True(t, darkBackground(f, env(map[string]string{"TERM": "xterm"}), inForeground),
+		"in the background with nothing said, the background is dark")
+	assert.True(t, asked)
+	assert.False(t, darkBackground(f, env(map[string]string{"TERM": "xterm", "COLORFGBG": "0;15"}), inForeground),
+		"COLORFGBG says light")
+
+	asked = false
+	for _, term := range []string{"screen-256color", "tmux", "dumb"} {
+		assert.False(t, darkBackground(f, env(map[string]string{"TERM": term, "COLORFGBG": "0;7"}), inForeground), term)
+	}
+	assert.False(t, asked, "a multiplexer or a dumb terminal is never asked")
+}
+
+func TestCOLORFGBGIsReadAsTermenvReadIt(t *testing.T) {
+	for v, dark := range map[string]bool{
+		"": true, "15": true, "15;0": true, "15;6": true, "0;7": false, "0;8": false,
+		"0;15": false, "7;default;0": true, "0;x": true,
+	} {
+		assert.Equal(t, dark, colorFGBGDark(v), "%q", v)
+	}
+}
+
+func TestAThemeAsksNothingUntilItDraws(t *testing.T) {
+	// Lip Gloss v1 asked when it first drew an adaptive colour; a theme
+	// built for a run that draws none must not ask either.
+	asked := 0
+	was := terminal
+	terminal = func() (bool, colorprofile.Profile) { asked++; return true, colorprofile.ANSI256 }
+	t.Cleanup(func() { terminal = was })
+
+	th := New(true, true)
+	assert.Zero(t, asked, "building the theme asked the terminal")
+	assert.NotEqual(t, "x", th.OK("x"))
+	assert.Positive(t, asked)
 }
