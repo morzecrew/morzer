@@ -4472,6 +4472,10 @@ sops in the run. It is ok only for hybrid recipients and a probe that passed.</p
 </thead>
 <tbody>
 <tr>
+<td><code>network.routing</code></td>
+<td>Says, on every run, that no container can route the Mac's traffic: a container's network is its engine VM's. It never fails or warns; see <a href="../../explanation/platforms/#nothing-routes-the-mac">Nothing routes the Mac</a>.</td>
+</tr>
+<tr>
 <td><code>secrets.disk-encryption</code></td>
 <td>Fails while FileVault is off, with <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> set or not: the age identity, and any decrypted secret, is readable by anyone with the disk. If the disk left your hands while it was off, rotate the identity and every secret.</td>
 </tr>
@@ -4795,13 +4799,18 @@ kept line by line and printed ending in a newline. As with <code>exec</code>, th
 it says so; with <code>--json</code>, <code>truncated</code> is true and both streams are in the
 envelope whatever the flags. From Compose 2.36 on, Compose's own progress for
 the services the task starts first is not part of it. The live view tails it
-while it runs, and <code>--verbose</code> prints it as it arrives. Without either flag, a
-task that fails shows the last 10 lines of its stderr, and one that succeeds
-shows nothing of its own. The invocation exits with the
+while it runs, and <code>--verbose</code> prints it as it arrives. Quadlet and launchd
+read it back only once the task ends, so under them <code>--verbose</code> prints none of
+it. Without <code>--output</code>, a task that fails shows the last 10 lines of its
+stderr unless <code>--verbose</code> printed them, and one that succeeds shows nothing of
+its own. A task that runs out of time fails the same way, with what it printed
+until then, and has no exit code of its own: <code>--json</code> gives <code>exit_code</code> as
+<code>null</code>. The invocation exits with the
 task's own exit code. A non-zero exit fails the operation: it is <code>failed</code>, with
 nothing rolled back and nothing flagged, since the task's effects are the
 vendor's. Its error names the exit code and quotes none of the output, which the
-journal does not keep.</p>
+journal does not keep. A task that runs out of time has no exit code, and the
+invocation exits with the manager's own for the timeout.</p>
 <p>A task killed mid-run, by the kernel's out-of-memory killer or by systemd once a
 stop has timed out, leaves its record <code>running</code>, and that record holds back
 every later operation. The manager's own <a href="../desired-state/#facts">facts</a> run is
