@@ -7,7 +7,7 @@ Title: <gitmoji> <type>[scope][!]: <description>   (gitmoji-conventional)
 <!-- What changed and why, in 2–4 sentences. -->
 
 Closes #
-Spec: <!-- .telltale/specs/NNNN-… and phase (pN), or "none — reason it's small enough to skip" -->
+Spec: <!-- .telltale/specs/NNNN-…, with its phase (pN) when one is running, or "none — reason it's small enough to skip" -->
 
 ## Type
 
