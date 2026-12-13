@@ -25,8 +25,11 @@ type keptFile struct {
 	Absent bool
 }
 
-// importTouches is every file `installation import` writes or removes, and
-// the keys it keeps rather than writes.
+// importTouches is every file `installation import` writes or removes before
+// install-units, and the keys it keeps rather than writes. Not the boot
+// directory install-units rewrites: the release these tests import over
+// declares no boot step, so it has none, and
+// TestAFailedInstallPutsBackTheBootFilesItRewrote puts that step's files back.
 func importTouches(p domain.Paths) []string {
 	return []string{
 		p.InstallationFile(), p.InstallationState(),
