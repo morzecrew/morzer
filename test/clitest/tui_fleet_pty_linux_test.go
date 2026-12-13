@@ -43,7 +43,10 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 	// The list drawn first: a key before it has no row to move.
 	console.waitFor(t, "Fleet", "2 of 2")
 	console.press(t, "k")
-	console.waitForNew(t, id)
+	// The preview's head, not its id: the two ids were made a second apart,
+	// so they begin alike, and the renderer writes only the cells that
+	// change.
+	console.waitForNew(t, "demo  embedded")
 	console.press(t, "6")
 	console.waitForNew(t, "not read: r reads the fleet's rows off this installation's targets")
 	console.press(t, "r")
