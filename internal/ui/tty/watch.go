@@ -64,6 +64,7 @@ type WatchOptions[T any] struct {
 // they are commands. A dashboard that could mutate the deployment would be a
 // participant, which is the one thing the UI layer is not.
 func Watch[T any](ctx context.Context, opts WatchOptions[T]) error {
+	opts.Theme.Resolve()
 	model := newWatchModel(ctx, opts)
 	program := tea.NewProgram(model,
 		tea.WithOutput(opts.Output),

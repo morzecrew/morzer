@@ -30,3 +30,57 @@ entries:
   at: "2026-12-13T14:08:06Z"
   note: |-
     Correcting p1#2: v1 read the background when the first adaptive colour was rendered; theme.New now reads it when the first colour theme is built, which for a command at a colour terminal is the same run, a moment earlier. The query goes out and is read on stdout, as v1's termenv did, so a piped stdin is never read and does not hide a light background.
+- n: 5
+  at: "2026-12-13T16:08:07Z"
+  note: |-
+    Correction to p1#2 and p1#4: the detection was not the same as v1's. termenv asked only from the terminal's foreground process group, never under TERM screen*, tmux* or dumb*, and fell back to COLORFGBG; lipgloss.HasDarkBackground has none of those guards, so `morzer version &` at a terminal was stopped by SIGTTOU on #769's build. Fixed on branch spec-0083-p1-review: theme.go's darkBackground restores the three guards and COLORFGBG, and the styles resolve when the first one draws, as v1 resolved an adaptive colour. Pinned by test/clitest/background_tty_linux_test.go (STOPPED before the fix, DONE after) and the theme's unit tests.
+- n: 6
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-13T16:08:07Z"
+  attempt: 1
+  claim: |-
+    v1 chose the colour profile with termenv's rules, which give no colour to TERM=screen, tmux, vt100 or rxvt-unicode; colorprofile.Detect gives them 16 or 256 colours and runs `tmux info` under tmux, and Bubble Tea v2 already downsamples every program's output by the same detection
+  evidence: internal/ui/theme/theme.go:139-141
+  action: departed
+  proposal: |-
+    ASSUMED: The theme takes its colour profile from colorprofile.Detect on stdout, the detection Bubble Tea v2 applies to its own output, so the CLI and the console agree on one terminal. A terminal termenv drew without colour (TERM=screen, tmux, vt100, rxvt-unicode) is drawn in the colours it reports.
+  options:
+  - |-
+    reproduce termenv's TERM rules in the theme: v1's exact output, but the theme and Bubble Tea's own downsampling would disagree on the same terminal
+  - colorprofile.Detect
+  lean: colorprofile.Detect
+- n: 7
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-13T16:08:07Z"
+  attempt: 1
+  claim: |-
+    v1's step-view progress bar chose its colours with termenv.ColorProfile() on stdout, which ignores NO_COLOR, so the bar kept its gradient under NO_COLOR; v2 downsamples the bar with the program's output, which follows NO_COLOR, and blends the gradient in Lab rather than Luv, shifting mid-bar colours by 2 to 4 RGB units
+  evidence: internal/ui/tty/model.go:124-128
+  action: departed
+  proposal: |-
+    ASSUMED: Under NO_COLOR the step view's progress bar is drawn without colour, as every other role is; the gradient's mid-bar colours are Lab blends.
+  options:
+  - |-
+    force the bar's colours past NO_COLOR: v1's look, against §5.7's fallbacks
+  - let v2 drop them under NO_COLOR
+  lean: let v2 drop them under NO_COLOR
+- n: 8
+  at: "2026-12-13T16:08:07Z"
+  note: |-
+    The sixteen-entry table in theme.go keeps each of the eleven 256-colour indexes on the 16-colour slot termenv v0.16.0 chose for it, because colorprofile maps by another distance and drew 214, the dark warning, in red. Checked against termenv's table entry by entry.
+- n: 9
+  at: "2026-12-13T16:08:07Z"
+  note: |-
+    Tests changed for v2's renderer, named here as §5.2 asks: .github/scripts/console-drive.py text() and test/clitest/tui_fleet_pty_linux_test.go read a cursor move (ESC[nC as n spaces, ESC[..G and ESC[..H as one space) as the gap it draws, because v2 writes cursor moves where v1 wrote runs of spaces. A move to a column or a position becomes one space, so two cells it separates still read as two words.
+- n: 10
+  at: "2026-12-13T16:08:07Z"
+  note: |-
+    Pre-existing, not changed by P1: the step view's progress bar draws fixed hex colours (#5A56E0 to #EE6FF8) outside the theme, and keeps them under --no-color, against §5.7's 'roles are still the only way a view picks a colour'. P1 carries colours unchanged and P2 leaves the step view alone; it is owed a change of its own.
+- n: 11
+  at: "2026-12-13T16:08:16Z"
+  review: |-
+    12 findings: 3 fixed (background query guards and COLORFGBG, query on first draw, colorprofile a direct requirement; p1#5), 5 logged (p1#6-10), 4 already logged (p1#1-3)
