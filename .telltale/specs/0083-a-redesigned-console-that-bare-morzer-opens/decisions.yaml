@@ -45,17 +45,59 @@ decisions:
   text: |-
     **The theme's roles take gh-dash-modelled values, with a light variant and the ASCII fallback; no theme configuration.** Supersedes RFC 0073 decision 9's "the existing theme", and keeps its "no new configuration". Body text meets 4.5:1.
 - id: 11
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    **Which commands the allowlist gains.** Lean: `init` and `installation import` only, which is what setup needs, each reviewed by its `--dry-run`. `secret set` (for the secrets `init` leaves unset), the rebuild's `update <bundle>` and `restore`, and `start`, `stop`, `apply` and `config set` wait for an operator's need, each as its own row; until then each is offered as a command to copy.
+    **The allowlist gains `init` and `installation import` only, each reviewed by its `--dry-run`.** That is what setup needs. `secret set` (for the secrets `init` leaves unset), the rebuild's `update <bundle>` and `restore`, and `start`, `stop`, `apply` and `config set` wait for an operator's need, each as its own row; until then each is offered as a command to copy.
+  history:
+  - at: "2026-12-13T13:48:03Z"
+    field: text
+    was: |-
+      **Which commands the allowlist gains.** Lean: `init` and `installation import` only, which is what setup needs, each reviewed by its `--dry-run`. `secret set` (for the secrets `init` leaves unset), the rebuild's `update <bundle>` and `restore`, and `start`, `stop`, `apply` and `config set` wait for an operator's need, each as its own row; until then each is offered as a command to copy.
+    why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T13:48:04Z"
+    field: grade
+    was: OPEN
+    why: Ruled by the owner 2026-12-13 as leaned.
 - id: 12
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    **Root.** Lean: the console never elevates itself. When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts after the hand-over. The alternative is to refuse and ask the operator to rerun `sudo morzer`. That is simpler, but it runs the whole console, reads included, as root.
+    **Root: the console never elevates itself.** When it is not root and a command needs root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. `sudo` is added only where the tree the command acts on is the same under root: an installation listed from the system tree, a setup under the console's `--root`, or anything on a Mac, which has only the system tree. On Linux, a setup without `--root` carries no `sudo`: the tree follows the effective user, so it runs as the console's user and sets up in that user's own tree, which the review names. A setup in the system tree starts from `sudo morzer`. Refusing every root command and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
+  history:
+  - at: "2026-12-13T13:48:03Z"
+    field: text
+    was: |-
+      **Root.** Lean: the console never elevates itself. When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts after the hand-over. The alternative is to refuse and ask the operator to rerun `sudo morzer`. That is simpler, but it runs the whole console, reads included, as root.
+    why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T13:48:04Z"
+    field: grade
+    was: OPEN
+    why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T14:00:03Z"
+    field: text
+    was: |-
+      **Root: the console never elevates itself.** When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. Refusing and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
+    why: |-
+      Review of #767: under sudo, a setup from a non-root console would land in the system tree, not the user tree the operator was shown, because the tree follows the effective user (internal/cli/layout_linux.go:19).
+  - at: "2026-12-13T14:00:33Z"
+    field: text
+    was: |-
+      **Root: the console never elevates itself.** When it is not root and a command acts on the system tree, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. A command acts on the system tree when its installation was listed from that tree, or on a Mac, which has no other. On Linux, `init` and `installation import` from a non-root console carry no `sudo`: the tree follows the effective user, so they set up in that user's own tree, which the review names. A setup in the system tree starts from `sudo morzer`. Refusing every root command and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
+    why: |-
+      A setup under an explicit --root sets up in the same tree as root, so it may carry sudo; only the effective-user default may not.
 - id: 13
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    **Is the mouse on by default?** Lean: on. The wheel and clicks are half of "scrolling works", and shift-select is the common escape hatch. Off would need a key to turn it on, which few would find.
+    **The mouse is on by default.** The wheel and clicks are half of "scrolling works", and shift+drag selects text in most terminals, which the `?` overlay says. Off by default was declined: it would need a key to turn it on, which few would find.
+  history:
+  - at: "2026-12-13T13:48:04Z"
+    field: text
+    was: |-
+      **Is the mouse on by default?** Lean: on. The wheel and clicks are half of "scrolling works", and shift-select is the common escape hatch. Off would need a key to turn it on, which few would find.
+    why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T13:48:04Z"
+    field: grade
+    was: OPEN
+    why: Ruled by the owner 2026-12-13 as leaned.
 - id: 14
   grade: ASSUMED
   text: |-
@@ -69,9 +111,25 @@ decisions:
   text: |-
     **`morzer tui` stays, as the explicit spelling, with today's refusals.** A script or a doc that names it keeps working, and it is the way to get a refusal rather than help when the console cannot draw.
 - id: 17
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    **How the trust decision for a shipped key stays in `init` after the hand-over.** Today `init` asks it only through the wizard, which a full argv skips, and the wizard binds the answer to the bundle with `ApprovedKey`. Lean: P4 makes `init` ask the trust question itself whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer as the wizard does; the console hands over without `--signing-key`, and the question is asked in `init`'s own process. The alternative: the review shows the key from `init --dry-run`, and the run carries it as `--signing-key`. That binds the run to the reviewed key, but the act of trusting it moves into the console's review, against decision 3.
+    **`init` asks the trust question for a shipped key itself.** P4 makes `init` ask it whenever its wizard could ask (input and error streams are terminals, and none of `--yes`, `--json` or `--quiet` is given) and it would trust a shipped key without `--signing-key`, binding the answer to the bundle as the wizard's `ApprovedKey` does. Where it cannot ask, it trusts the shipped key on first use, as it does today. The console hands over without `--signing-key`, so the question is asked in `init`'s own process. Carrying the reviewed key as `--signing-key` was declined: the act of trusting would move into the console's review, against decision 3.
+  history:
+  - at: "2026-12-13T13:48:04Z"
+    field: text
+    was: |-
+      **How the trust decision for a shipped key stays in `init` after the hand-over.** Today `init` asks it only through the wizard, which a full argv skips, and the wizard binds the answer to the bundle with `ApprovedKey`. Lean: P4 makes `init` ask the trust question itself whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer as the wizard does; the console hands over without `--signing-key`, and the question is asked in `init`'s own process. The alternative: the review shows the key from `init --dry-run`, and the run carries it as `--signing-key`. That binds the run to the reviewed key, but the act of trusting it moves into the console's review, against decision 3.
+    why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T13:48:04Z"
+    field: grade
+    was: OPEN
+    why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T14:00:03Z"
+    field: text
+    was: |-
+      **`init` asks the trust question for a shipped key itself.** P4 makes `init` ask it whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer to the bundle as the wizard's `ApprovedKey` does. The console hands over without `--signing-key`, so the question is asked in `init`'s own process. Carrying the reviewed key as `--signing-key` was declined: the act of trusting would move into the console's review, against decision 3.
+    why: |-
+      Review of #767: the wizard asks nothing under --json or --quiet (internal/cli/init_wizard.go:41), and the question must not either.
 - id: 18
   grade: ASSUMED
   text: |-
