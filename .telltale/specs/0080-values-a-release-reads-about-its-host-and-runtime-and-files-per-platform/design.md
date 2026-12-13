@@ -1,6 +1,6 @@
 # RFC 0080 — Values a release reads about its host and runtime, and files per platform
 
-- **Status:** 📝 Draft — design ruled, P2 **not scheduled**. Proposed
+- **Status:** 🚧 In progress — design ruled, P2 **not scheduled**. Proposed
   2026-12-05 for #528 and ruled by the author the same day: decisions 1–7,
   each its lean. Rows 14 to 20 were proposed by review of #553 and ruled
   as leaned. P1 shipped in #620, which RFC 0074's P2 waited for. Decisions

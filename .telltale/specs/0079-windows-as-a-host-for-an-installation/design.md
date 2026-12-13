@@ -1,6 +1,6 @@
 # RFC 0079 — Windows as a host for an installation
 
-- **Status:** 📝 Draft — design ruled, **not scheduled**. Proposed
+- **Status:** ✅ Accepted, not built yet — design ruled, **not scheduled**. Proposed
   2026-12-05 for #534 and ruled by the author the same day: decisions 1 and
   3–14, each its lean. Decision 2 is `LOCKED`. Rows from 24 on were proposed
   by review of #554 and ruled as leaned. Nothing is built. Spikes S1–S5

@@ -1,6 +1,6 @@
 # RFC 0076 — A cryptographic policy per purpose, and the order post-quantum changes land in
 
-- **Status:** 📝 Draft — design ruled; P1 and P2 shipped, and the rest is
+- **Status:** ✅ Complete — design ruled; P1 and P2 shipped, and the rest is
   0077's and 0078's. Proposed 2026-12-05 and ruled by the author the same
   day: rows 6, 8, 9, 11, 12 and 14, each its lean. P1 shipped in #632. Rows
   16–26 record what its build added, from [.telltale/specs/0076-a-cryptographic-policy-per-purpose-and-the-order-post-quantum-changes-land-in/logs/rfc-0076.md](logs/rfc-0076.md),
