@@ -3471,6 +3471,13 @@
 <p>Every command is <code>morzer &lt;command&gt; [flags]</code>. The two command groups with their
 own subcommands live on their own pages:
 <a href="../secret-commands/"><code>secret</code></a> and <a href="../release-commands/"><code>release</code></a>.</p>
+<p><code>morzer</code> with no command opens <a href="../../operating/the-console/">the console</a>, as
+<a href="#tui"><code>tui</code></a> does, when it runs at an interactive terminal: not under
+<code>--json</code>, <code>--plain</code>, <code>CI</code> or <code>TERM=dumb</code>, and with its input and output a
+terminal. Anywhere else it prints its help on stdout and exits 0, and under
+<code>--json</code> it answers with the usage error <code>"morzer" requires a subcommand</code> and
+exits 2, as it did before the console. <code>morzer --help</code> prints the help
+everywhere, a terminal included.</p>
 <p><a href="../">Every command</a> is the generated list of all of them with the page
 that documents each — start there when you know a command exists and not where
 it is written up.</p>
@@ -4240,14 +4247,16 @@ in a loop — a <code>--watch</code> left in a unit file would otherwise fill a 
 thousands of copies of the same output. For scripts, poll <code>morzer status --json</code>
 instead.</p>
 <h2 id="tui">tui<a class="headerlink" href="#tui" title="Permanent link">&para;</a></h2>
-<p>Opens a console that lists every installation on the machine and shows the
-selected one's status, releases, backups, history, services, configuration and
-sync, each read again on its own and marked with when it was read, and its logs,
-<code>doctor</code> and the fleet's rows on its targets when asked for with <code>r</code>. Its
-<code>doctor</code> leaves out the checks that reach the release source, a backup target or
-the manager feed, and names them. The fleet panel reads the installation's own
-targets as <code>fleet ls</code> with no target does, and verifies rows against the roster
-<code>--expect</code> names, its one flag; <code>--product</code> or <code>--config</code> selects the
+<p>Opens the console that <code>morzer</code> with no command opens at a terminal. It lists
+every installation on the machine and their services, releases, backups,
+operations and fleet rows, in six views, and previews the selected one's
+status, services, releases, backups, history, configuration, <code>doctor</code> and
+sync, each read again on its own and marked with when it was read. Its logs,
+<code>doctor</code> and the fleet's rows are read only when asked for. Its <code>doctor</code>
+leaves out the checks that reach the release source, a backup target or the
+manager feed, and names them. The fleet view reads the installation's own
+targets as <code>fleet ls</code> with no target does, and verifies rows against the
+roster <code>--expect</code> names, its one flag; <code>--product</code> or <code>--config</code> selects the
 installation shown first. See <a href="../../operating/the-console/">The console</a>.</p>
 <p>Its reads take no lock and write nothing. <code>a</code> runs a backup, a restart, an
 update to a release the installation holds or a rollback to one it kept, after

@@ -1012,10 +1012,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-fleet-panel" class="md-nav__link">
+  <a href="#the-fleet-view" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The fleet panel
+        The fleet view
       </span>
     </span>
   </a>
@@ -2454,10 +2454,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-fleet-panel" class="md-nav__link">
+  <a href="#the-fleet-view" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The fleet panel
+        The fleet view
       </span>
     </span>
   </a>
@@ -2558,19 +2558,25 @@
 
 
 <h1 id="watching-a-machine-from-one-screen">Watching a machine from one screen<a class="headerlink" href="#watching-a-machine-from-one-screen" title="Permanent link">&para;</a></h1>
-<p><code>morzer tui</code> opens a console that lists the installations on this machine and
-shows the one selected: its status, the releases it holds, its local backups,
-its history, its services, its configuration and its sync, and, when you ask,
-its logs, <code>doctor</code> and the fleet's rows on its targets. It is the same reports the commands print, drawn side by
-side and read again on their own. From it you can also run a backup, a restart,
-an update or a rollback, which it hands to the command itself.</p>
-<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>tui
-morzer<span class="w"> </span>--product<span class="w"> </span>wiki<span class="w"> </span>tui<span class="w">   </span><span class="c1"># start on wiki</span>
-morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w">   </span><span class="c1"># verify the fleet panel's rows</span>
+<p><code>morzer</code> on its own, typed at a terminal, opens a console that lists the
+installations on this machine and shows the one selected: its status, its
+services, the releases it holds, its local backups, its history, its
+configuration and its sync, and, when you ask, its logs, <code>doctor</code> and the
+fleet's rows on its targets. It is the same reports the commands print, drawn
+side by side and read again on their own. From it you can also run a backup, a
+restart, an update or a rollback, which it hands to the command itself.</p>
+<div class="highlight"><pre><span></span><code>morzer
+morzer<span class="w"> </span>--product<span class="w"> </span>wiki<span class="w">       </span><span class="c1"># start on wiki</span>
+morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w">   </span><span class="c1"># verify the fleet view's rows</span>
 </code></pre></div>
-<p>It needs an interactive terminal. Under <code>--json</code>, <code>--plain</code>, <code>CI</code> or
-<code>TERM=dumb</code> it is refused, and the commands in the table below are the text it
-would have shown. <code>NO_COLOR</code> turns colour off and nothing else.</p>
+<p><code>morzer tui</code> opens the same console. The two differ only where the console
+cannot be drawn: under <code>--json</code>, <code>--plain</code>, <code>CI</code> or <code>TERM=dumb</code>, or with input
+or output that is not a terminal, <code>morzer</code> prints its help as it always has,
+and <code>morzer tui</code> is refused, with the commands in the tables below as the text
+it would have shown. <code>morzer --help</code> is help everywhere. <code>NO_COLOR</code> turns
+colour off and nothing else.</p>
+<p>On a machine with no installation yet, the console says so and names
+<code>morzer init</code>.</p>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h2>
 <p>It changes nothing itself: its reads take no lock and write nothing. The one
 way it changes an installation is by running a command for you, with <code>a</code>
@@ -2578,97 +2584,141 @@ way it changes an installation is by running a command for you, with <code>a</co
 lock and is journaled as it is when typed. Leave the console open while an
 update runs in another terminal; it shows the lock holder and the operation as
 they happen.</p>
-<p>No secret is shown, in any panel. The logs are scrubbed of the installation's
+<p>No secret is shown, anywhere in it. The logs are scrubbed of the installation's
 secret values as <code>morzer logs</code> scrubs them, and when those values cannot be
-read the panel shows no log at all and says so; <code>morzer logs</code> shows it with a
+read the console shows no log at all and says so; <code>morzer logs</code> shows it with a
 warning.</p>
 <p>Nothing it reads reaches off the machine through the release source or the
-manager feed, and only the fleet panel, when you press <code>r</code> on it, reads a backup
+manager feed, and only the fleet view, when you press <code>r</code> on it, reads a backup
 target or the git sync repository. Its <code>doctor</code> therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
 it leaves out the file-sharing probe too, which writes a file in the data
 directory. <code>morzer doctor</code> runs all of them.</p>
 <h2 id="reading-the-screen">Reading the screen<a class="headerlink" href="#reading-the-screen" title="Permanent link">&para;</a></h2>
-<p>The list on the left is every installation the machine holds, read from their
-state files alone, so it answers while Docker is down. An installation whose
-state will not load is marked <code>✗ unreadable</code>; a directory that could not be
-opened is marked <code>? skipped</code>. Opened with <code>--config</code>, the list holds that
-installation alone.</p>
-<p>The panel on the right is the selected installation:</p>
+<p>The header names the views, with a count on those that have one, and the
+machine: its host name, its system and this <code>morzer</code>'s version. The digits
+<code>1</code> to <code>6</code> choose a view:</p>
 <table>
 <thead>
 <tr>
 <th>Key</th>
-<th>Panel</th>
+<th>View</th>
+<th>Lists</th>
 <th>The same as</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>1</code></td>
+<td>Installations</td>
+<td>every installation on the machine, and the selected one's preview</td>
+<td><code>morzer ls</code></td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Services</td>
+<td>the selected installation's services</td>
+<td><code>morzer ps</code></td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>Releases</td>
+<td>every release each installation holds: current, staged or kept</td>
+<td><code>morzer release list</code></td>
+</tr>
+<tr>
+<td><code>4</code></td>
+<td>Backups</td>
+<td>the selected installation's local backups</td>
+<td><code>morzer backup list</code></td>
+</tr>
+<tr>
+<td><code>5</code></td>
+<td>Operations</td>
+<td>the journal of every installation, newest first</td>
+<td><code>morzer history</code></td>
+</tr>
+<tr>
+<td><code>6</code></td>
+<td>Fleet</td>
+<td>the rows on the selected installation's targets, when you press <code>r</code></td>
+<td><code>morzer fleet ls</code>, with <code>tui</code>'s <code>--expect</code></td>
+</tr>
+</tbody>
+</table>
+<p>The installations list is read from the installations' state files alone, so
+it answers while Docker is down. Each row has a symbol, and its last column
+says in a few words what needs you, if anything: a held operation, a failed
+service or operation, a problem, a running operation or an update ready. An
+installation whose state will not load says <code>unreadable</code> there, and a
+directory that could not be opened says <code>skipped</code>. The health of the
+services is read for the selected installation only, so other rows show <code>—</code>
+in its place. <code>s</code> sorts the list by what needs you first, by name or by the
+newest operation. Opened with <code>--config</code>, the list holds that installation
+alone. Below it, the operations pane is the machine's journal, with what is
+running now and its steps at the top.</p>
+<p>On the right, the preview is the selected installation, in tabs that <code>[</code> and
+<code>]</code> move between:</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>The same as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
 <td>Overview</td>
 <td><code>morzer status</code></td>
 </tr>
 <tr>
-<td><code>2</code></td>
-<td>Releases</td>
-<td><code>morzer release list</code></td>
-</tr>
-<tr>
-<td><code>3</code></td>
-<td>Backups</td>
-<td><code>morzer backup list</code></td>
-</tr>
-<tr>
-<td><code>4</code></td>
-<td>History</td>
-<td><code>morzer history</code></td>
-</tr>
-<tr>
-<td><code>5</code></td>
 <td>Services</td>
 <td><code>morzer ps</code></td>
 </tr>
 <tr>
-<td><code>6</code></td>
-<td>Logs</td>
-<td><code>morzer logs --tail 100</code>, when you press <code>r</code></td>
+<td>Releases</td>
+<td><code>morzer release list</code></td>
 </tr>
 <tr>
-<td><code>7</code></td>
-<td>Doctor</td>
-<td><code>morzer doctor</code>, less what reaches off the machine, when you press <code>r</code></td>
+<td>Backups</td>
+<td><code>morzer backup list</code></td>
 </tr>
 <tr>
-<td><code>8</code></td>
+<td>History</td>
+<td><code>morzer history</code></td>
+</tr>
+<tr>
 <td>Config</td>
 <td><code>morzer config diff</code>, <code>config list</code> and <code>config settings</code></td>
 </tr>
 <tr>
-<td><code>9</code></td>
+<td>Doctor</td>
+<td><code>morzer doctor</code>, less what reaches off the machine, when you press <code>d</code></td>
+</tr>
+<tr>
 <td>Sync</td>
 <td><code>morzer sync status</code></td>
 </tr>
-<tr>
-<td><code>0</code></td>
-<td>Fleet</td>
-<td><code>morzer fleet ls</code>, with <code>tui</code>'s <code>--expect</code>, when you press <code>r</code></td>
-</tr>
 </tbody>
 </table>
-<p>Every panel says when it was read. The status is read every two seconds; the
-list and the other panels every ten, and only the one on screen. The logs,
-<code>doctor</code> and the fleet are read only when you press <code>r</code> with their panel on
-screen: opening the panel, the clock and choosing another installation never
-run them, and the panel keeps the time of the run you asked for. <code>doctor</code> is
-given seven minutes, since a release's own checks may take five, the fleet two,
-and the other reads ten seconds. A read that
-fails leaves the previous one on screen, marked <code>stale</code> with the error, so a
-daemon that stops answering never looks like a deployment that is fine. A panel
-that has never been read says <code>reading…</code>, never an empty table.</p>
-<h2 id="the-fleet-panel">The fleet panel<a class="headerlink" href="#the-fleet-panel" title="Permanent link">&para;</a></h2>
-<p>The fleet panel is <a href="../../reference/fleet/#reading"><code>morzer fleet ls</code></a> with no
+<p><code>l</code> opens the selected installation's logs, <code>morzer logs --tail 100</code>, or, in
+the services view, those of the service under the cursor, <code>morzer logs &lt;service&gt;
+--tail 100</code>: the last hundred lines of that service, each replica's under its
+own prefix. Both are read when you press it. A one-off run's output is not in
+its service's log, so its row offers none.</p>
+<p>Every pane says when it was read. The status is read every two seconds; the
+lists and the other tabs every ten, and only those on screen. The logs,
+<code>doctor</code> and the fleet are read only when you ask: <code>l</code>, <code>d</code>, or <code>r</code> with the
+fleet on screen. Opening them, the clock and choosing another installation
+never run them, and each keeps the time of the run you asked for. <code>doctor</code> is
+given seven minutes, since a release's own checks may take five, the fleet
+two, and the other reads ten seconds. A read that fails leaves the previous
+one on screen, with the error and when it was read, so a daemon that stops
+answering never looks like a deployment that is fine. A list that has never
+been read says <code>reading…</code>, never that it is empty.</p>
+<h2 id="the-fleet-view">The fleet view<a class="headerlink" href="#the-fleet-view" title="Permanent link">&para;</a></h2>
+<p>The fleet view is <a href="../../reference/fleet/#reading"><code>morzer fleet ls</code></a> with no
 target: the rows on the selected installation's own backup targets, each read
 with the credentials stored for it, or, when it has a git
 <a href="../../reference/desired-state/#in-a-git-repository"><code>sync.target</code></a>, which takes
@@ -2678,7 +2728,7 @@ binds to its installation, so give the console one with <code>--expect</code>, a
 would give it to <code>fleet ls</code>:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml
 </code></pre></div>
-<p>Without a roster the panel says on every read that it can authenticate no row
+<p>Without a roster the view says on every read that it can authenticate no row
 and cannot show an installation that never published. With one, a row that is
 unsigned, signed by another key, unreadable or older than a day says so, and an
 installation the roster names that published nothing is a row saying it is
@@ -2696,7 +2746,7 @@ and <code>--config</code> or <code>--product</code>, and no <code>--yes</code>, 
 <code>--wait</code>. It takes the lock, journals, prompts and refuses as it does typed, and
 <code>Ctrl+C</code> reaches it, not the console. When it ends, its output stays on the
 normal screen until you press <code>Enter</code>; the console then comes back, says how the
-command ended, and reads its panels again. The console's own exit is about the
+command ended, and reads what it shows again. The console's own exit is about the
 console, never the command's.</p>
 <p>Just before the hand-over the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
@@ -2717,23 +2767,59 @@ review away.</p>
 <tbody>
 <tr>
 <td><code>↑</code> <code>↓</code>, <code>j</code> <code>k</code></td>
-<td>Move in the list, or scroll the panel</td>
+<td>Move one line in the focused pane</td>
 </tr>
 <tr>
-<td><code>Tab</code></td>
-<td>Move focus between the list and the panel; the focused one's heading is marked <code>▸</code></td>
+<td><code>PgDn</code> <code>PgUp</code>, <code>Ctrl+D</code> <code>Ctrl+U</code></td>
+<td>Move a page, or half of one</td>
+</tr>
+<tr>
+<td><code>g</code> <code>G</code></td>
+<td>Go to the top or the bottom</td>
+</tr>
+<tr>
+<td><code>Tab</code>, <code>Shift+Tab</code></td>
+<td>Move focus to the next or previous pane; the focused one's border is drawn brighter and its title marked <code>▸</code></td>
 </tr>
 <tr>
 <td><code>Enter</code></td>
-<td>Show the installation under the cursor</td>
+<td>Open what is under the cursor: an installation's services, a service's logs, an operation in the operations view</td>
 </tr>
 <tr>
-<td><code>1</code>–<code>9</code>, <code>0</code></td>
-<td>Overview, releases, backups, history, services, logs, doctor, configuration, sync, fleet</td>
+<td><code>Esc</code></td>
+<td>Go back along the breadcrumb on the second row</td>
+</tr>
+<tr>
+<td><code>J</code> <code>K</code></td>
+<td>Scroll the preview while the list keeps the focus</td>
+</tr>
+<tr>
+<td><code>[</code> <code>]</code>, <code>←</code> <code>→</code></td>
+<td>The preview's tabs</td>
+</tr>
+<tr>
+<td><code>/</code></td>
+<td>Filter the focused list, or search the preview; <code>n</code> <code>N</code> go to the next and previous match</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>Sort by what needs you, by name or by age</td>
+</tr>
+<tr>
+<td><code>1</code>–<code>6</code></td>
+<td>The six views</td>
 </tr>
 <tr>
 <td><code>r</code></td>
-<td>Read what is on screen again; on the logs, doctor and fleet panels, the one key that reads them</td>
+<td>Read everything on screen again now; on the logs, doctor and fleet, the key that reads them</td>
+</tr>
+<tr>
+<td><code>l</code></td>
+<td>Logs</td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>Run <code>doctor</code></td>
 </tr>
 <tr>
 <td><code>a</code></td>
@@ -2741,11 +2827,7 @@ review away.</p>
 </tr>
 <tr>
 <td><code>?</code></td>
-<td>Help</td>
-</tr>
-<tr>
-<td><code>Esc</code></td>
-<td>Close the help, or go back on a narrow terminal</td>
+<td>Every key, with <code>/</code> to find one by what it does, and what each symbol means</td>
 </tr>
 <tr>
 <td><code>q</code>, <code>Ctrl+C</code></td>
@@ -2753,9 +2835,16 @@ review away.</p>
 </tr>
 </tbody>
 </table>
-<p>From 100 columns the list and the panel sit side by side; below that the console
-shows one at a time, and <code>Enter</code> and <code>Esc</code> move between them. It needs at least
-60 by 16.</p>
+<p>A click picks a pane and a row, or a view or a tab by its name; the wheel
+scrolls what is under it. The mouse is the console's while it runs, so select
+text with <code>Shift</code> held, as in other full-screen programs.</p>
+<p>From 110 columns the list and the preview sit side by side; below that the
+console shows one pane at a time, <code>Enter</code> opens the preview and <code>Esc</code> comes
+back. It needs at least 60 by 16.</p>
+<p>The console draws on the terminal's own background. To try it on its own
+dark or light ground instead, set <code>MORZER_CONSOLE_GROUND=paint</code>. This is an
+experiment, to see how the palette reads in different terminals, and may
+change or go away.</p>
 
 
 
