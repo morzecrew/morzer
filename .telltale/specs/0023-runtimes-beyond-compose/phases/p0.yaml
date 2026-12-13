@@ -50,3 +50,13 @@ entries:
   - |-
     c: keep it; recovery is backup, init without the options, restore. Reaches launchd installations at 0.25.0 or before whose release declares launchd options
   lean: a
+- n: 5
+  decision: 16
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T13:38:52Z"
+  attempt: 1
+  claim: |-
+    Options recorded for a runtime that takes none (launchd, Quadlet: ports.OptionlessRuntime) are cleared once under the deployment lock with a warning naming them, and count against no release in checkRuntimeOptions; options a runtime reads are still recorded and compared.
+  evidence: internal/lifecycle/ops/ops.go:1491
+  action: decided
