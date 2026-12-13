@@ -1,0 +1,426 @@
+# telltale: the log of phase 2 of spec 0083: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 83
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-13T15:48:58Z"
+  plan: |-
+    P2: the shell, the focus model, native views and the look (§5.3, §5.4, §5.7), and bare morzer (§5.1) with a screen naming morzer init on a machine with none. Gate T1, T2a, T3, T4, T8, T11.
+    Files:
+    - internal/cli/root.go, tui.go: bare morzer decides before cobra's setup whether it is interactive, by tui's own test; interactive runs the console, anything else today's help/exit 0 or the --json usage envelope/exit 2; a console path whose setup fails falls back to today's help (T1) (rows 1, 16).
+    - internal/cli/tui.go: reads gain a per-row state read (profile, last operation and last backup from the journal, update ready from the release cache), never the runtime (row 7, RFC 0073 d6).
+    - internal/ui (format.go): sizes, durations, relative times and health symbols once, used by the console and by the CLI views that format the same things, byte-identical for the CLI (row 5).
+    - internal/ui/theme: console roles with §5.7's dark and light values (rows 10, 19), the brand role (21), the update-ready and pip symbols with ASCII forms (20), and a contrast table test (T11).
+    - internal/ui/tty: console.go split (row 14): shell.go (header, tabs with badges, row two filter/sort/breadcrumb, status bar, wide/narrow layout), focus.go (one ring, key.Binding keymap shared with hints and help, mouse on, row 13), pane.go (rounded border, title and footer in the border, viewport scroll), table.go (selectable, sortable, filterable rows), view_installations.go, view_services.go, view_releases.go, view_backups.go, view_operations.go, view_fleet.go, preview.go (per-installation tabs), help.go (? overlay with find), empty.go (no installation: names morzer init). console_act.go keeps RFC 0073's a menu, review and hand-over unchanged until P3 (row 2).
+    - tests: T1 entry matrix (test/clitest), T2a, T3 per pane wide and narrow (teatest v2), T4 mapping on the CLI's golden report fixtures, T8 no-write proof kept, T11.
+    - docs: the console's operating page, the root command reference, CHANGELOG Changed with an Operators may notice line (§7; get-started waits for P4's setup).
+    Decisions the spec does not settle, each decided and logged below (none hard to undo): per-row table columns under RFC 0073 d6; who started an operation, which the journal does not record; where Doctor, Sync, Logs and Config go; whether the CLI takes the console palette; whether the ground is painted; which state views span the machine; what the host strip can read. Load-bearing among them: the per-row columns and the CLI palette; two, under the gate.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T15:49:27Z"
+  attempt: 1
+  claim: |-
+    §5.3's table draws health pips and the last backup for every installation, but the inventory carries neither and the status read that has them polls the runtime and the backup engine, which RFC 0073 decision 6 (kept by row 7) allows for the selected installation only
+  evidence: internal/cli/tui.go:175-192
+  action: decided
+  proposal: |-
+    ASSUMED: The installations table reads state alone for every row: the profile, the release with → when the release cache holds a newer one, the last backup's age and the last operation from the journal, and a stop. Health pips and the backup's size come from the selected installation's status read and are drawn on its row only; other rows draw a faint —. RFC 0073 decision 6 stands.
+  options:
+  - |-
+    poll each installation's status for its row: the sketch everywhere, a runtime and backup-engine read per installation per tick, against RFC 0073 decision 6
+  - state alone for every row, health and size on the selected row only
+  lean: state alone for every row, health and size on the selected row only
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T15:49:27Z"
+  attempt: 1
+  claim: |-
+    §5.3 says each journal entry names who started it, timer or you, but the journal record has no initiator and the spec allows no state schema change
+  evidence: internal/domain/operation.go:153-173
+  action: decided
+  proposal: |-
+    ASSUMED: The operations pane does not say who started an operation. The journal records no initiator, and adding one is a schema change this RFC excludes.
+  options:
+  - "add an initiator to the journal: a state schema change, outside this RFC"
+  - "infer it from a timer's schedule: a guess drawn as fact"
+  - leave it out
+  lean: leave it out
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T15:49:27Z"
+  attempt: 1
+  claim: |-
+    §5.3's six view tabs and the preview's tabs (Overview, Services, Releases, Backups, History, Config) leave today's Doctor and Sync panels with no place, and Logs only as a drill-in
+  evidence: internal/ui/tty/console.go:84-105
+  action: decided
+  proposal: |-
+    ASSUMED: The preview's tabs are Overview, Services, Releases, Backups, History, Config, Doctor and Sync. Doctor and Fleet still read only on request, as today. Logs is a service's drill-in and l. Every panel today's console has stays reachable.
+  options:
+  - |-
+    drop Doctor and Sync until P3's :doc and palette: a loss for whoever uses them now
+  - add them as preview tabs
+  lean: add them as preview tabs
+- n: 5
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T15:49:37Z"
+  attempt: 1
+  claim: |-
+    Decision 10 gives the theme's roles new values, but the CLI draws every command with the same roles, while the Scope keeps the CLI's behaviour and §8 leaves the brand outside the console to a change of its own
+  evidence: internal/cli/render.go:102-108
+  action: departed
+  proposal: |-
+    ASSUMED: The palette of decisions 10 and 19 is the console's: console roles in internal/ui/theme. The CLI's roles keep their colours until a change of their own, as §8 leaves the brand.
+  options:
+  - |-
+    the CLI takes the palette too: every command's colours change in this phase, which §7's docs do not announce
+  - "the console's roles only"
+  lean: "the console's roles only"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T15:49:37Z"
+  attempt: 1
+  claim: |-
+    §5.7 gives a ground colour and measures each role against it, but does not say whether the console paints it
+  evidence: |-
+    .telltale/specs/0083-a-redesigned-console-that-bare-morzer-opens/design.md:552-565
+  action: decided
+  proposal: |-
+    ASSUMED: The console does not paint the ground. It draws on the terminal's own background, choosing the dark or light variant from the terminal's report, and paints only the selected row and the dim behind an overlay.
+  options:
+  - |-
+    paint the ground in every cell: the drawing on any terminal, but a frame of another colour shows wherever the terminal's own background does
+  - "draw on the terminal's background"
+  lean: "draw on the terminal's background"
+- n: 7
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T15:49:37Z"
+  attempt: 1
+  claim: |-
+    Row 7 says state views may span the machine's installations, but a backup listing asks the backup engine, which may be a remote target, once per installation
+  evidence: internal/cli/tui.go:202-211
+  action: departed
+  proposal: |-
+    ASSUMED: Operations and Releases span the machine's installations, with an installation column, each read from that installation's state. Backups follows the selection, as Services and Logs do, because its listing asks the backup engine.
+  options:
+  - |-
+    every state view spans the machine: a backup listing per installation per refresh, possibly remote
+  - "every view follows the selection: no machine-wide view at all"
+  - Operations and Releases span, Backups follows the selection
+  lean: Operations and Releases span, Backups follows the selection
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T15:49:37Z"
+  attempt: 1
+  claim: |-
+    §5.3's host strip names the host, OS, engine and morzer's version, and the console's reads carry none of them; the engine's version is a runtime read
+  evidence: internal/ui/tty/console.go:28-44
+  action: decided
+  proposal: |-
+    ASSUMED: The host strip reads the host name and the OS from the machine and morzer's version from the build. It names the engine only when the selected installation's status read carries it, and leaves out what it cannot read.
+  options:
+  - |-
+    ask the engine for its version: a runtime read each refresh, outside the selection's
+  - "the machine's own facts, and the engine only from the selection's status"
+  lean: "the machine's own facts, and the engine only from the selection's status"
+- n: 9
+  at: "2026-12-13T15:53:34Z"
+  note: |-
+    The owner accepted p2#2-8 as proposed on 2026-12-13. Recorded as rows when the phase is done: row add --from p2#2, #3, #4, #6, #8; row 10 amended --from p2#5; row 7 amended --from p2#7.
+- n: 10
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T15:54:12Z"
+  attempt: 1
+  claim: |-
+    The owner wants the painted ground switchable in this first redesigned console, to see how it looks and behaves in different terminals, where p2#6 left it unpainted and row 10 allows no theme configuration
+  evidence: |-
+    .telltale/specs/0083-a-redesigned-console-that-bare-morzer-opens/design.md:552-565
+  action: departed
+  proposal: |-
+    ASSUMED: The console paints §5.7's ground (dark #171728, light #F7F7FB) in every cell only when MORZER_CONSOLE_GROUND=paint; unset, or any other value, it draws on the terminal's own background. The variable is a trial, read once at start, named in the console's operating page as experimental, and is removed, or its choice made the default, once the trial settles it. Supersedes p2#6.
+  options:
+  - |-
+    a hidden --paint-ground flag: a public surface on a command line, kept in scripts
+  - |-
+    a key in the console that toggles it: easiest to compare, a binding to remove later
+  - an environment variable, read once
+  lean: an environment variable, read once
+- n: 11
+  at: "2026-12-13T16:01:28Z"
+  note: |-
+    p2#10's paint is the terminal's own background, set with Bubble Tea v2's View.BackgroundColor (OSC 11) and put back when the console exits or hands the terminal over, rather than a colour written into every cell: it covers the padding around the grid too, and a terminal that ignores OSC 11 shows exactly the behaviour the trial is meant to find. The foreground is set to the text role with it, so unstyled text keeps its contrast.
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T16:14:19Z"
+  attempt: 1
+  claim: |-
+    §5.3 gives the preview eight tabs (p2#4) and §5.4 binds no key to move between them, while 1 to 6 are the views
+  evidence: |-
+    .telltale/specs/0083-a-redesigned-console-that-bare-morzer-opens/design.md:343-383
+  action: decided
+  proposal: |-
+    ASSUMED: [ and ] (and ← and →) move between the preview's tabs, and a click on a tab opens it; d opens Doctor and l the logs directly. The ? overlay lists them under Move.
+  options:
+  - |-
+    Tab cycles the preview's tabs: Tab already moves focus between panes (§5.4)
+  - "h and l: l is the logs (§5.4)"
+  - "[ and ], ← and →"
+  lean: "[ and ], ← and →"
+- n: 13
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T16:14:19Z"
+  attempt: 1
+  claim: |-
+    §5.4 has Enter drill in, an installation then a service then its logs, while §5.3's narrow layout has Enter open the preview at full width; on a wide terminal the preview is already shown
+  evidence: |-
+    .telltale/specs/0083-a-redesigned-console-that-bare-morzer-opens/design.md:332-341
+  action: decided
+  proposal: |-
+    ASSUMED: Enter drills one level: an installation opens the Services view on it, a service its log, a journal entry the Operations view on it. On a narrow terminal the first Enter shows the row's preview at full width, and the next drills. Esc pops one level along the breadcrumb, then closes the preview, then hands focus back to the list.
+  options:
+  - |-
+    Enter only focuses the preview on a wide terminal: drilling into a service would need another key
+  - drill one level, narrow terminals first opening the preview
+  lean: drill one level, narrow terminals first opening the preview
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T16:23:43Z"
+  attempt: 1
+  claim: |-
+    §5.3's host strip names the engine and its version, which only running docker or podman can tell; the strip is read once before the console draws, and a stopped daemon makes docker version wait
+  evidence: internal/infra/tools/registry.go:47-54
+  action: decided
+  proposal: |-
+    ASSUMED: the console's host strip is the hostname, the OS from /etc/os-release (ID and VERSION_ID; macos on a Mac) and morzer's version; the engine is left out until a read that never waits on a daemon can name it
+  options:
+  - |-
+    run the engine's version probe at start: the console opens up to the probe's timeout late when the daemon is down
+  - |-
+    probe in the background and fill the strip in: a header that changes under the operator for one fact
+  - "leave the engine out: no wait, one fact fewer than §5.3 draws"
+  lean: "leave the engine out: no wait, one fact fewer than §5.3 draws"
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T16:28:59Z"
+  attempt: 1
+  claim: |-
+    §5.3's failure strip offers enter why, but Enter on the list is the drill-in p2#13 set, and the strip already prints the error in full
+  evidence: internal/ui/tty/shell.go:334-347
+  action: decided
+  proposal: |-
+    ASSUMED: the failure strip names the error, the last good read and r retry; the why, the error's hint where it carries one, is printed under the error in the pane that shows the failed read, with no key of its own
+  options:
+  - |-
+    Enter opens the why while the strip shows: Enter stops drilling whenever any read has failed
+  - "a key of its own for the why: one more key to learn for one line of text"
+  - "the hint printed under the error in the pane: no key, always on screen"
+  lean: "the hint printed under the error in the pane: no key, always on screen"
+- n: 16
+  at: "2026-12-13T16:54:51Z"
+  note: |-
+    Deliberately not applied in P2's docs: §7's palette and `:` on the console page, and get-started's first command. The palette lands in P3 and setup in P4; each phase documents what it ships. The CHANGELOG's Operators may notice line sits in the Changed entry, since the release's own preamble is written when 0.26.0 is cut.
+- n: 17
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    row 5 puts health symbols in internal/ui once, but morzer status picks its mark with svc.Running(), so a running service whose health is starting is ✓ in the CLI and ? in the console
+  evidence: internal/ui/views/status.go:125
+  action: departed
+  proposal: |-
+    ASSUMED: The console marks a service with ui.ServiceCondition, which never draws starting or unknown health as up (T4). morzer status keeps its own mark until a change of its own adopts ServiceCondition, since adopting it changes what status prints for a starting service.
+  options:
+  - |-
+    adopt ServiceCondition in morzer status now: a visible CLI change and golden updates inside a console phase
+  - "keep the CLI's mark and name the gap"
+  lean: "keep the CLI's mark and name the gap"
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    §5.7's symbol table has no mark for health not known yet (starting, or a row not read), which T4 forbids drawing as up
+  evidence: internal/ui/tty/view_installations.go:212
+  action: decided
+  proposal: |-
+    ASSUMED: Health not known yet, and a row not read yet, are drawn ? (ASCII ?), in the warn role for health and the secondary role for an unread row. It is not a theme symbol; the help's symbol list names it.
+  options:
+  - |-
+    a new theme symbol: one more role for a mark RFC 0073's console already drew as a literal
+  - "the ? literal, listed in the help"
+  lean: "the ? literal, listed in the help"
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    §5.3 marks a failed read in the strip, the pane footers and the status bar, but the strip and the status bar can speak for one read, and the console has a dozen
+  evidence: internal/ui/tty/shell.go:377
+  action: decided
+  proposal: |-
+    ASSUMED: The failure strip and the status bar speak for the inventory and the selected installation's status. Any other failed read (rows, journal, releases, backups, config, sync, fleet) is marked in its own pane: its footer says as of, and its body says not current with the error.
+  options:
+  - "count every failed read in the status bar: one number that names no read"
+  - |-
+    the strip and bar for the two reads every screen depends on; each pane for its own
+  lean: |-
+    the strip and bar for the two reads every screen depends on; each pane for its own
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    §5.7 chooses the light variant from Bubble Tea v2's background-colour report, but that report arrives after the first frame, which would be drawn in the wrong palette
+  evidence: internal/ui/theme/theme.go:135
+  action: decided
+  proposal: |-
+    ASSUMED: The light or dark variant is chosen once, before the program starts, by the theme's own probe (P1's Theme.Resolve), the same answer the CLI uses. The console handles no BackgroundColorMsg.
+  options:
+  - |-
+    BackgroundColorMsg: a first frame in the dark palette on a light terminal, then a redraw
+  - "the theme's probe before the program starts"
+  lean: "the theme's probe before the program starts"
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    §5.1 says bare morzer falls back to help rather than refuse, but is silent on a console that starts and then fails, as on --product naming no installation
+  evidence: internal/cli/tui.go:44
+  action: decided
+  proposal: |-
+    ASSUMED: Bare morzer falls back to help only when setup fails before the console's command starts (a bad persistent flag value). Once the console's command runs, its errors stand as tui's do: morzer --product typo at a terminal says no such installation, not help.
+  options:
+  - "help for any failure: a typo in --product answered with the full help"
+  - "help only before the console's command starts"
+  lean: "help only before the console's command starts"
+- n: 22
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    row 5 says shared formatting lives in internal/ui, but sizes already live once in domain.ByteSize and the fleet's cells in the CLI's views
+  evidence: internal/ui/views/fleet.go:267-301
+  action: departed
+  proposal: |-
+    ASSUMED: Each format lives once, where it already lived: sizes in domain.ByteSize, the fleet's cells in views (FleetNameCell and siblings, exported for the console), durations, ages and service conditions in internal/ui. A format only the console draws, as today 15:04, stays in the console.
+  options:
+  - |-
+    move every format into internal/ui: churn in domain and views for no second copy
+  - one place each, where it already was
+  lean: one place each, where it already was
+- n: 23
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    §5.3 lists the journal by day, counts a doctor failure as attention and badges the Backups tab, but day headers are not selectable rows, doctor runs only when asked, and no read says a backup needs a look
+  evidence: internal/ui/tty/view_operations.go:113
+  action: decided
+  proposal: |-
+    ASSUMED: Each journal row says its own day (today 15:04, yesterday 09:12, or the date), with no day headers. A row's verdict leaves doctor out, since doctor runs only when asked. The Backups tab has no badge in P2.
+  options:
+  - "day headers: rows the cursor, a click and the wheel would have to skip"
+  - |-
+    doctor in the verdict: a verdict that changes only after someone presses d
+  - the day on each row, no doctor in the verdict, no Backups badge
+  lean: the day on each row, no doctor in the verdict, no Backups badge
+- n: 24
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-13T17:10:39Z"
+  attempt: 1
+  claim: |-
+    row 10's palette is hex values, which a 16-colour terminal maps unpredictably
+  evidence: internal/ui/theme/console.go:81
+  action: departed
+  proposal: |-
+    ASSUMED: On a 16-colour terminal each role takes an ANSI slot, text is left at the terminal's default, and no ground is painted.
+  options:
+  - "let the terminal round the hex values: roles that may collide"
+  - a mapping by ANSI slot
+  lean: a mapping by ANSI slot
+- n: 25
+  at: "2026-12-13T17:10:39Z"
+  note: |-
+    Deliberately not in P2: row 18's R, and §5.4's u, b and c. Each runs a command through the confirm overlay P3 builds; until then RFC 0073's a menu runs them (row 2), as the plan said. Also left for later: the preview's signature, size, sparkline and log tail, and a separate installation column in the Operations view, whose OPERATION cell names the installation.
+- n: 26
+  at: "2026-12-13T17:10:39Z"
+  note: |-
+    Checked for row 7 and RFC 0073 decision 6: the machine-wide row reads wire a scope per installation, once, and wiring builds adapters without launching or contacting anything (Docker Desktop's settle is returned, not called). ops.Summarize reads state alone: test/suite TestTheConsolesRowReadsTheJournal runs it with a runtime and a backup engine that panic if called.
+- n: 27
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T17:11:11Z"
+  attempt: 1
+  claim: |-
+    bare morzer opens the console only at an interactive terminal; a pipe either way, --plain, CI=1, TERM=dumb and a bad --log-format give help at exit 0 byte for byte as --help, --json the usage envelope at exit 2, and tui keeps its refusals
+  evidence: |-
+    `go test ./test/clitest/ -run TestBareMorzer -count=1` ok github.com/morzecrew/morzer/test/clitest 2.197s
+  action: decided
+- n: 28
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T17:11:11Z"
+  attempt: 1
+  claim: |-
+    the console still acts only through RFC 0073's a menu, which hands the terminal to the command after its --dry-run; P2 added no write path, and the hand-over tests pass on the new shell
+  evidence: |-
+    `go test ./test/clitest/ -run "TestTheConsoleHandsAnAction|TestCtrlCDuringAHandOver" -count=1` ok github.com/morzecrew/morzer/test/clitest 15.979s
+  action: decided
+- n: 29
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T17:11:11Z"
+  attempt: 1
+  claim: |-
+    no plaintext secret is drawn: the configuration report arrives redacted and is drawn as it arrives, and the log tail is scrubbed or not shown as before
+  evidence: |-
+    `go test ./test/suite/ -run TestTheConsolesLogTailIsScrubbedOrNotShown -count=1` ok github.com/morzecrew/morzer/test/suite 0.012s
+  action: decided
+- n: 30
+  at: "2026-12-13T17:11:40Z"
+  review: "24 findings: 6 fixed, 9 logged (p2#17-25), 9 already logged"
