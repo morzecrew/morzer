@@ -152,12 +152,12 @@ func (m *consoleModel) copyLine(line string) tea.Cmd {
 	return tea.SetClipboard(line)
 }
 
-// paletteLines are the palette's lines: the filter, the rows, and the row
-// under the cursor spelled out.
+// paletteLines are the palette's lines, for a box high rows tall: the
+// filter, the rows, and the row under the cursor spelled out.
 //
 // It is the filter line, one line a row, and what follows them, apart: the
 // rows scroll, and the filter and the selected command's details stay.
-func (m *consoleModel) paletteLines(width int) (head, lines, tail []string) {
+func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string) {
 	p, g, a := m.palette, m.g(), m.acting
 	head = []string{p.Accent("> ") + p.Text(clean(a.typed)) + p.Accent(g.input)}
 	rows := m.paletteShown()
@@ -204,14 +204,28 @@ func (m *consoleModel) paletteLines(width int) (head, lines, tail []string) {
 				tail = append(tail, p.Text(l))
 			}
 		}
-		for _, l := range ui.Wrap(r.does, width) {
-			if r.does != "" {
-				tail = append(tail, p.Secondary(l))
-			}
+		var does, after []string
+		if r.does != "" {
+			does = ui.Wrap(r.does, width)
 		}
 		if r.kind == paletteCopy {
-			tail = append(tail, p.Warn(p.Symbols.Warn+" not run from the console: enter or tab copies it"))
+			after = append(after, p.Warn(p.Symbols.Warn+" not run from the console: enter or tab copies it"))
 		}
+		if a.note != "" {
+			after = append(after, p.OK(p.Symbols.OK+" "+clean(a.note)))
+		}
+		// The description gives way, marked, to one row, the command and
+		// what is said of it: the review shows it whole.
+		if room := max(0, high-len(head)-1-len(tail)-len(after)); len(does) > room {
+			does = does[:room]
+			if room > 0 {
+				does[room-1] = ui.Truncate(does[room-1], width-ui.Width(g.more), "") + g.more
+			}
+		}
+		for _, l := range does {
+			tail = append(tail, p.Secondary(l))
+		}
+		return head, lines, append(tail, after...)
 	}
 	if a.note != "" {
 		tail = append(tail, p.OK(p.Symbols.OK+" "+clean(a.note)))

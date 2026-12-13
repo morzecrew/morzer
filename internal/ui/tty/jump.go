@@ -142,14 +142,15 @@ func (m *consoleModel) stripLine() string {
 				step = " " + g.dot + " " + clean(st.ID)
 			}
 		}
-		line := m.symbol(levelRunning) + " " + p.Text(string(rec.Type)+" "+clean(product)) +
-			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()), false))
+		stale := ""
 		if read.err != nil || all.errs[product] != nil {
 			// Kept from a read before the last, which failed: it may
-			// have ended since.
-			line += p.Warn(" " + g.dot + " not current")
+			// have ended since. Said first, since the strip is cut to
+			// the terminal and what follows grows with the name.
+			stale = p.Warn("not current " + g.dot + " ")
 		}
-		parts = append(parts, line)
+		parts = append(parts, m.symbol(levelRunning)+" "+stale+p.Text(string(rec.Type)+" "+clean(product))+
+			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()), false)))
 	}
 	if st, ok := m.status(); ok && st.LockHeldBy != nil && !running[m.selected] {
 		l := st.LockHeldBy

@@ -275,7 +275,7 @@ func TestALongDryRunIsReadWholeOrNotPassed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "envelope.json")
 	require.NoError(t, os.WriteFile(path, []byte(long+"\n"), 0o600))
 
-	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "cat " + path}, nil)
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", path}, nil)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, []tty.ReviewStep{{ID: "render-configuration", Description: "render", WillRun: true}}, review.Steps,
@@ -286,7 +286,7 @@ func TestALongDryRunIsReadWholeOrNotPassed(t *testing.T) {
 
 	huge := filepath.Join(t.TempDir(), "huge.json")
 	require.NoError(t, os.WriteFile(huge, []byte(strings.Repeat(" ", consoleEnvelopeLimit)+long), 0o600))
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "cat " + huge}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", huge}, nil)
 	require.NoError(t, err)
 	assert.False(t, review.Passed, "a dry run the console could not read whole does not pass")
 	assert.Contains(t, review.Plan, "run it typed")

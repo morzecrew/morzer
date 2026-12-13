@@ -251,15 +251,24 @@ func TestTheBarFitsALongPhaseBesideShortOnes(t *testing.T) {
 		{ID: "health-checks", WillRun: true},
 	}
 	took := []time.Duration{50 * time.Second, time.Second, time.Second}
-	for _, width := range []int{74, 40, 26} {
-		var lines []string
-		require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, width) }, "width %d", width)
-		require.Len(t, lines, 5)
-		bar := ansi.Strip(lines[2])
-		assert.Equal(t, max(3*8, width-2), ui.Width(bar), "width %d", width)
-		for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
-			assert.NotEmpty(t, run)
-		}
+	for _, tc := range []struct {
+		name  string
+		width int
+	}{
+		{name: "74 columns", width: 74},
+		{name: "40 columns", width: 40},
+		{name: "26 columns", width: 26},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var lines []string
+			require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, tc.width) })
+			require.Len(t, lines, 5)
+			bar := ansi.Strip(lines[2])
+			assert.Equal(t, max(3*8, tc.width-2), ui.Width(bar))
+			for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
+				assert.NotEmpty(t, run)
+			}
+		})
 	}
 }
 
@@ -393,5 +402,45 @@ func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 	assert.Contains(t, view, "$ morzer --product=demo restart -- svc09")
 	assert.Contains(t, view, "re-creates svc09")
 	assert.Contains(t, view, "restart svc09")
+	assertFits(t, m)
+}
+
+// The strip is cut to the terminal, not wrapped: "not current" comes before
+// what grows with the installation's name and step, so it stays in view.
+func TestAStaleRunningOperationSaysSoOnANarrowStrip(t *testing.T) {
+	name := strings.Repeat("w", 63)
+	m := newTestConsole(t, 80, 24, nil)
+	listed(m, entries(name), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{name: {Product: name, Running: &domain.OperationRecord{
+		ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusRunning, StartedAt: at(time.Minute),
+		Steps: []domain.StepRecord{{ID: "pull-images", Status: domain.StepRunning}},
+	}}}, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{name: errors.New("state is locked")})
+	lines := strings.Split(shown(m), "\n")
+	require.Len(t, lines, 24)
+	assert.Contains(t, lines[len(lines)-2], "not current")
+}
+
+// A command whose description is longer than the palette has room for keeps
+// its line and what it says of it whole; the description is cut, marked,
+// and read whole in the review.
+func TestALongDescriptionIsCutAndTheCommandKept(t *testing.T) {
+	var names []string
+	for i := range 40 {
+		names = append(names, fmt.Sprintf("svc%09d", i+1))
+	}
+	every := ConsoleAction{Label: "restart every service", Args: []string{"restart"}, CopyOnly: true,
+		Line: "morzer --product=demo restart", Does: "re-creates " + strings.Join(names, ", ") + ": every one is down while it is re-created"}
+	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup, every}})
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
+	press(m, "a")
+	press(m, "down")
+	view := shown(m)
+	assert.Contains(t, view, "restart every service", "the selected row")
+	assert.Contains(t, view, "$ morzer --product=demo restart", "the command, whole")
+	assert.Contains(t, view, "enter or tab copies it", "what it says of the command")
+	assert.Contains(t, view, "svc000000001")
+	assert.NotContains(t, view, "every one is down", "the description is cut")
+	assert.Contains(t, view, "…")
 	assertFits(t, m)
 }
