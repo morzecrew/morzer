@@ -443,3 +443,27 @@ func TestOptionsRecordedForARuntimeThatTakesNoneAreClearedOnce(t *testing.T) {
 	assert.Equal(t, "myapp", after.RuntimeOptions["project"], "a runtime that reads its options keeps them")
 	assert.Len(t, *seen, 1)
 }
+
+// An installation from before schema 10 records no options, and update derives
+// its baseline from the running release. For a runtime that takes none, what
+// that release declared is not recorded either (RFC 0023 decision 16).
+func TestARuntimeThatTakesNoOptionsRecordsNoneDerived(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	for _, dir := range paths.ManagedDirs() {
+		require.NoError(t, os.MkdirAll(dir.Path, os.FileMode(dir.Mode)))
+	}
+	d, seen := warned(t)
+	d.Paths, d.State, d.Runtime = paths, state.New(paths), optionless{fakes.NewRuntime()}
+
+	inst := recorded(nil)
+	inst.Runtime = "launchd"
+	require.NoError(t, d.State.SaveInstallation(ctx, inst))
+
+	require.NoError(t, d.persistRuntimeBaseline(ctx, map[string]string{"keep_alive": "true"}))
+	after, err := d.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, after.RuntimeOptions, "recorded, as none")
+	assert.Empty(t, after.RuntimeOptions)
+	assert.Empty(t, *seen, "nothing was recorded, so nothing was cleared")
+}

@@ -1501,6 +1501,10 @@ func (d *Deps) persistRuntimeBaseline(ctx context.Context, baseline map[string]s
 	if inst.RuntimeOptions != nil {
 		return nil
 	}
+	if d.takesNoOptions() {
+		// What the running release declared for it is no baseline either.
+		baseline = map[string]string{}
+	}
 	inst.RuntimeOptions = baseline
 	return d.saveInstallation(ctx, inst)
 }
