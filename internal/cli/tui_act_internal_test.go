@@ -50,7 +50,7 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 		{"update to 1.3.0", "update", "--to=1.3.0"},
 		{"rollback to 1.1.0", "rollback", "--to=1.1.0"},
 	}, labels)
-	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- "a b; rm -rf $HOME"`, got[2].Line,
+	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- 'a b; rm -rf $HOME'`, got[2].Line,
 		"shown as a shell would need it, though no shell runs it")
 	assert.Equal(t, "re-creates web; -x, a b; rm -rf $HOME keep serving, unless one shares a network the restart must re-create",
 		got[3].Does, "what keeps serving is not promised: a shared network the restart re-creates takes its services along")

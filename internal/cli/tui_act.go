@@ -257,10 +257,9 @@ func copyOnly(status ops.Status, services []ports.ServiceState, scope []string) 
 func commandLine(scope, args []string) string {
 	words := []string{"morzer"}
 	for _, w := range append(slices.Clip(scope), args...) {
-		if w == "" || strings.ContainsFunc(w, func(r rune) bool { return !strconv.IsPrint(r) || strings.ContainsRune(" \t\"'\\$`;&|<>()*?[]{}!#~", r) }) {
-			w = strconv.Quote(w)
-		}
-		words = append(words, w)
+		// As the wizard's printed line quotes: pasted into a shell, it is
+		// this argv.
+		words = append(words, domain.ShellQuote(w))
 	}
 	return strings.Join(words, " ")
 }
