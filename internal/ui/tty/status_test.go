@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
@@ -80,13 +80,17 @@ func TestWatchKeepsTheLastGoodStatusWhenARefreshFails(t *testing.T) {
 		return strings.Contains(stripANSI(string(b)), "cannot reach the docker daemon")
 	}, teatest.WithDuration(5*time.Second))
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 
 	// Asserted on the final frame, not on the accumulated output: the
 	// stream still holds the earlier frame that did show the release, so
 	// searching it would pass even if the view had blanked itself.
-	frame := stripANSI(tm.FinalModel(t).View())
+	final := tm.FinalModel(t).View()
+	if !final.AltScreen {
+		t.Error("the dashboard must draw on the alternate screen")
+	}
+	frame := stripANSI(final.Content)
 	if !strings.Contains(frame, "cannot reach the docker daemon") {
 		t.Errorf("the failure is not on screen:\n%s", frame)
 	}
@@ -107,7 +111,7 @@ func TestWatchQuitsOnQ(t *testing.T) {
 		return strings.Contains(stripANSI(string(b)), "demo")
 	}, teatest.WithDuration(5*time.Second))
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
 
@@ -169,7 +173,7 @@ func TestAStatusWatchNeverGivesUp(t *testing.T) {
 	}, teatest.WithDuration(5*time.Second))
 
 	// Still up after several failed reads. The operator ends it.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 
 	final := tm.FinalModel(t)
@@ -210,7 +214,7 @@ func TestTheFirstFetchIsGuardedLikeEveryOther(t *testing.T) {
 		return strings.Contains(stripANSI(string(b)), "1.3.0")
 	}, teatest.WithDuration(5*time.Second))
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	tm.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 
 	if n := overlapped.Load(); n != 0 {

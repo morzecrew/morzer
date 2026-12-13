@@ -15,9 +15,13 @@
 package theme
 
 import (
+	"image/color"
+	"os"
 	"strings"
+	"sync"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // Symbols are the state markers a step list draws.
@@ -109,18 +113,54 @@ func New(colour, unicode bool) *Theme {
 
 	// Adaptive pairs, so the same theme reads on a light or dark
 	// background without the operator configuring anything.
-	t.ok = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "28", Dark: "42"})
-	t.fail = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "160", Dark: "203"})
-	t.warn = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "130", Dark: "214"})
-	t.active = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "26", Dark: "39"})
-	t.dim = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "247", Dark: "243"})
+	t.ok = lipgloss.NewStyle().Foreground(adaptive("28", "42"))
+	t.fail = lipgloss.NewStyle().Foreground(adaptive("160", "203"))
+	t.warn = lipgloss.NewStyle().Foreground(adaptive("130", "214"))
+	t.active = lipgloss.NewStyle().Foreground(adaptive("26", "39"))
+	t.dim = lipgloss.NewStyle().Foreground(adaptive("247", "243"))
 	t.bold = lipgloss.NewStyle().Bold(true)
-	t.detail = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "245", Dark: "245"})
-	t.added = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "28", Dark: "42"})
-	t.removed = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "160", Dark: "203"})
-	t.highlight = lipgloss.NewStyle().Bold(true).
-		Foreground(lipgloss.AdaptiveColor{Light: "26", Dark: "39"})
+	t.detail = lipgloss.NewStyle().Foreground(adaptive("245", "245"))
+	t.added = lipgloss.NewStyle().Foreground(adaptive("28", "42"))
+	t.removed = lipgloss.NewStyle().Foreground(adaptive("160", "203"))
+	t.highlight = lipgloss.NewStyle().Bold(true).Foreground(adaptive("26", "39"))
 	return t
+}
+
+// terminal is what the first colour theme reads about the terminal on stdout:
+// whether its background is dark, and how many colours it draws. Read once and
+// only when colour is on, so a run without colour never queries the terminal.
+// The question is asked and answered on stdout, as Lip Gloss v1 asked it, so a
+// piped stdin neither hides the answer nor has its bytes read.
+var terminal = sync.OnceValues(func() (bool, colorprofile.Profile) {
+	return lipgloss.HasDarkBackground(os.Stdout, os.Stdout), colorprofile.Detect(os.Stdout, os.Environ())
+})
+
+// adaptive is one of two 256-colour indexes, by the terminal's background,
+// converted to the colours the terminal draws: Lip Gloss v2 no longer
+// downsamples in Render, so a 16-colour terminal would otherwise be sent
+// 256-colour sequences.
+func adaptive(light, dark string) color.Color {
+	isDark, profile := terminal()
+	return resolve(light, dark, isDark, profile)
+}
+
+func resolve(light, dark string, isDark bool, profile colorprofile.Profile) color.Color {
+	c := light
+	if isDark {
+		c = dark
+	}
+	if s, ok := sixteen[c]; ok && profile == colorprofile.ANSI {
+		c = s
+	}
+	return profile.Convert(lipgloss.Color(c))
+}
+
+// sixteen is each colour above as Lip Gloss v1 drew it on a 16-colour
+// terminal. v2 converts by another distance, and draws 214, the dark warning,
+// in the red of a failure.
+var sixteen = map[string]string{
+	"28": "2", "42": "10", "160": "9", "203": "9", "130": "9", "214": "11",
+	"26": "12", "39": "12", "247": "8", "243": "8", "245": "8",
 }
 
 // Style accessors. Each is the identity when colour is off, so callers never

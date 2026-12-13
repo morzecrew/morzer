@@ -1,0 +1,32 @@
+# telltale: the log of phase 1 of spec 0083: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 83
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-13T13:42:49Z"
+  plan: |-
+    P1: port to Bubble Tea v2 with no visible change (§5.2, row 4; T10 + just ci).
+    Files:
+    - go.mod/go.sum: charm.land/bubbletea/v2 v2.3.0, bubbles/v2 v2.2.2, lipgloss/v2 v2.1.1, huh/v2 v2.0.3, x/exp/teatest/v2 (pseudo-version, as v1's was); drop the v1 modules; bump x/ansi to what v2 needs (row 4).
+    - .golangci.yml: depguard's Lip Gloss rule names charm.land/lipgloss/v2 (§3: Lip Gloss stays only in theme and tty).
+    - internal/ui/theme/theme.go: lipgloss.AdaptiveColor -> lipgloss/v2/compat.AdaptiveColor, the upgrade guide's drop-in, so light/dark is still read from the terminal as v1 did; colours stay the same 256-colour indexes (§5.2 'colours carried across unchanged'). Outside a Bubble Tea program v2 no longer downsamples in Render, so theme.New converts each colour to the detected profile (compat.Profile), keeping 16-colour and no-colour terminals as today.
+    - internal/ui/tty/{console,console_act,model,run,watch}.go: tea.KeyMsg -> tea.KeyPressMsg (String() keys unchanged; key types via Code), View() returns tea.View carrying AltScreen (console) and no mouse (mouse is P2, row 13), program options that moved into the View, spinner/progress from bubbles/v2, tea.Exec kept for the hand-over.
+    - internal/cli/init_wizard.go(+test): huh v2 forms, same questions, same printed command line.
+    - internal/release/notes.go, internal/ui/measure.go: x/ansi import kept; only API drift fixed.
+    - tests: console/run/watch/tty/status tests on teatest v2; a golden or byte assertion that pinned a v1 renderer detail changes only where v2's renderer differs, each named in the PR (§5.2).
+    Rows: 4 governs all of it; 13 (mouse) stays off in P1; 21/18/19/20 are P2.
+    Not settled by the spec, decided here (none load-bearing): versions are the latest v2 releases rather than §2's v2.2.0, a fact of its date; adaptive colours through compat rather than BackgroundColorMsg, which is P2's light variant (§5.7); downsampling by converting in theme.New rather than wrapping every output writer, because theme is the one place colours are chosen (§3).
+- n: 2
+  at: "2026-12-13T13:49:44Z"
+  note: |-
+    Departed from the plan's compat.AdaptiveColor: lipgloss/v2/compat queries the terminal's background in its package init, so every morzer command, scripts at a terminal included, would send OSC 11 at startup; v1 queried only when an adaptive colour was first rendered. theme.New resolves light/dark and the colour profile once, lazily, on the first colour theme (lipgloss.HasDarkBackground and colorprofile.Detect on stdout, as v1's default renderer read), and converts each colour to that profile. Same colours, same detection point as v1.
+- n: 3
+  at: "2026-12-13T14:06:19Z"
+  note: |-
+    Two Bubble Tea v2 changes reached run.go. Program.Quit is a no-op before Run starts (v1 queued it), so show now sends tea.Quit(); an operation that ended before its view started left the view running forever (TestWorkRunsEvenWhenTheDisplayCannotStart hung). v2 draws nothing at 0x0 on a writer that is not a terminal, so the view's program starts at the model's own 80x24, which a terminal's real size replaces. One behaviour moved: v1 failed a program whose first write failed, so plain output took over at once; v2 keeps the first write error and returns it from Run when the program ends, so a view on a dead terminal hands over at its operation's end. Both draw to the same dead terminal, so nothing an operator can see changes.
+- n: 4
+  at: "2026-12-13T14:08:06Z"
+  note: |-
+    Correcting p1#2: v1 read the background when the first adaptive colour was rendered; theme.New now reads it when the first colour theme is built, which for a command at a colour terminal is the same run, a moment earlier. The query goes out and is read on stdout, as v1's termenv did, so a piped stdin is never read and does not hide a light background.

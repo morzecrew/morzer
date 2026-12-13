@@ -77,13 +77,13 @@ linters:
             - "**/internal/**"
             - "!**/internal/ui/**"
           deny:
-            - pkg: github.com/charmbracelet/bubbletea
+            - pkg: charm.land/bubbletea/v2
               desc: >-
                 the terminal program lives in internal/ui/tty. Drive it with
                 tty.Run, or publish an event and let the presenters render it.
-            - pkg: github.com/charmbracelet/bubbles
+            - pkg: charm.land/bubbles/v2
               desc: terminal widgets belong to internal/ui.
-            - pkg: github.com/charmbracelet/lipgloss
+            - pkg: charm.land/lipgloss/v2
               desc: >-
                 styling belongs to internal/ui/theme, which is also what makes
                 --no-color and the ASCII fallback work everywhere at once.
@@ -104,7 +104,7 @@ linters:
             - "!**/internal/ui/theme/**"
             - "!**/internal/ui/tty/**"
           deny:
-            - pkg: github.com/charmbracelet/lipgloss
+            - pkg: charm.land/lipgloss/v2
               desc: >-
                 a view calls a theme role or none. The roles are in
                 internal/ui/theme, they carry a symbol as well as a colour, and

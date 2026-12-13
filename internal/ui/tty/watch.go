@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/theme"
@@ -68,7 +68,6 @@ func Watch[T any](ctx context.Context, opts WatchOptions[T]) error {
 	program := tea.NewProgram(model,
 		tea.WithOutput(opts.Output),
 		tea.WithInput(opts.Input),
-		tea.WithAltScreen(),
 		// Unlike an operation's view, this one is bound to the context:
 		// there is no work in flight that a torn-down display could
 		// orphan, so Ctrl-C should simply end it.
@@ -176,7 +175,7 @@ func (m *watchModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "esc", "ctrl+c":
 			return m, tea.Quit
@@ -227,7 +226,14 @@ func (m *watchModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *watchModel[T]) View() string {
+// View is the dashboard's frame, drawn on the alternate screen.
+func (m *watchModel[T]) View() tea.View {
+	v := tea.NewView(m.content())
+	v.AltScreen = true
+	return v
+}
+
+func (m *watchModel[T]) content() string {
 	t := m.theme
 	subject := m.subject
 	if subject == "" {

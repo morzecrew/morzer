@@ -3,6 +3,8 @@ package theme
 import (
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -90,4 +92,16 @@ func TestSymbolSetsShareAWidth(t *testing.T) {
 			assert.Equal(t, 1, len([]rune(f)), "spinner frame %q is not one cell", f)
 		}
 	}
+}
+
+// A 16-colour terminal draws the colours Lip Gloss v1 drew there: a warning
+// stays yellow, apart from a failure's red, and the other profiles are
+// converted as before.
+func TestASixteenColourTerminalKeepsTheColoursItHad(t *testing.T) {
+	assert.Equal(t, ansi.BrightYellow, resolve("130", "214", true, colorprofile.ANSI), "the dark warning")
+	assert.Equal(t, ansi.BrightRed, resolve("130", "214", false, colorprofile.ANSI), "the light warning")
+	assert.Equal(t, ansi.BrightRed, resolve("160", "203", true, colorprofile.ANSI), "the dark failure")
+	assert.Equal(t, ansi.BrightBlack, resolve("247", "243", false, colorprofile.ANSI), "the light dim")
+	assert.Equal(t, ansi.IndexedColor(214), resolve("130", "214", true, colorprofile.ANSI256))
+	assert.Nil(t, resolve("130", "214", true, colorprofile.NoTTY))
 }

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,7 +49,9 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 	console.press(t, "r")
 	console.waitForNew(t, "the roster expects this installation; no target holds a row",
 		"it is not a fleet row")
-	shown := console.output()
+	// Bubble Tea v2 moves the cursor over a blank run instead of writing
+	// spaces, so a move reads as the gap it leaves.
+	shown := ansi.Strip(cursorMove.ReplaceAllString(console.output(), " "))
 	assert.Regexp(t, `demo +1\.2\.0 .*verified`, shown, "the published row is verified against the roster")
 	for _, id := range []string{absent, broken} {
 		assert.Regexp(t, id+` +— +— +— `, shown, "a row with no verified report shows no health")
@@ -55,3 +59,6 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 	console.quit(t)
 	assert.Equal(t, before, treeOf(t, r.Root), "reading the fleet changed an installation's files")
 }
+
+// cursorMove is a cursor movement: forward, to a column, or to a position.
+var cursorMove = regexp.MustCompile(`\x1b\[[0-9;]*[CGH]`)
