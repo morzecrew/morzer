@@ -121,13 +121,13 @@ func TestEquivalentCommandReproducesTheRun(t *testing.T) {
 
 	for _, want := range []string{
 		"morzer init",
-		"--product demo",
-		"--release ./bundle",
-		"--profile embedded",
-		"--domain demo.example",
-		"--domain www.demo.example",
-		"--recovery-recipient age1abc",
-		"--signing-key RWQabc",
+		"--product=demo",
+		"--release=./bundle",
+		"--profile=embedded",
+		"--domain=demo.example",
+		"--domain=www.demo.example",
+		"--recovery-recipient=age1abc",
+		"--signing-key=RWQabc",
 		"--require-signature",
 	} {
 		assert.Contains(t, got, want)
@@ -165,7 +165,7 @@ func TestEquivalentCommandCarriesModeDryRunAndTheDiskOverride(t *testing.T) {
 		AllowUnencryptedDisk: true,
 		Options:              ops.Options{DryRun: true},
 	})
-	assert.Contains(t, got, "--mode dev")
+	assert.Contains(t, got, "--mode=dev")
 	assert.Contains(t, got, "--allow-unencrypted-disk")
 	assert.Contains(t, got, "--dry-run")
 }
@@ -184,8 +184,8 @@ func TestEquivalentCommandCarriesTheParametersAndTheRepairFlag(t *testing.T) {
 		Repair:        true,
 	})
 
-	assert.Contains(t, got, "--set http_port=8443")
-	assert.Contains(t, got, "--set log_level=debug")
+	assert.Contains(t, got, "--set=http_port=8443")
+	assert.Contains(t, got, "--set=log_level=debug")
 	assert.Contains(t, got, "--repair")
 
 	// Sorted: this goes into a provisioning script, and a command that
@@ -201,10 +201,10 @@ func TestEquivalentCommandQuotesWhatAShellWouldMangle(t *testing.T) {
 
 	// A systemd OnCalendar expression contains a glob and a space. Pasted
 	// unquoted it becomes several arguments and a filename expansion.
-	assert.Contains(t, got, `--backup-schedule '*-*-* 02:00:00'`)
+	assert.Contains(t, got, `'--backup-schedule=*-*-* 02:00:00'`)
 
 	// And the common case stays readable enough to copy by eye.
-	assert.Contains(t, got, "--product demo")
+	assert.Contains(t, got, "--product=demo")
 }
 
 func TestSplitDomainsIgnoresSpacingAndEmpties(t *testing.T) {
@@ -245,8 +245,8 @@ func TestEquivalentCommandPrintsTheFileAValueCameFrom(t *testing.T) {
 		ParameterFiles: map[string]string{"rules": "/srv/rules.txt"},
 	})
 
-	assert.Contains(t, got, "--set-file rules=/srv/rules.txt")
-	assert.Contains(t, got, "--set http_port=9000")
+	assert.Contains(t, got, "--set-file=rules=/srv/rules.txt")
+	assert.Contains(t, got, "--set=http_port=9000")
 	assert.NotContains(t, got, "a\nb")
 }
 
@@ -257,7 +257,7 @@ func TestEquivalentCommandCarriesWhatToFollow(t *testing.T) {
 	got := EquivalentCommand(ops.InitOptions{
 		Product: "demo", SyncTarget: "s3://acme-state/demo", SyncAuthority: "RWQkey", SyncRecipient: "age1key",
 	})
-	assert.Contains(t, got, "--sync-target s3://acme-state/demo")
-	assert.Contains(t, got, "--sync-authority RWQkey")
-	assert.Contains(t, got, "--sync-recipient age1key")
+	assert.Contains(t, got, "--sync-target=s3://acme-state/demo")
+	assert.Contains(t, got, "--sync-authority=RWQkey")
+	assert.Contains(t, got, "--sync-recipient=age1key")
 }

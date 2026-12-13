@@ -207,10 +207,10 @@ same result:
 ```text
 equivalent to:
   morzer init \
-      --product demo \
-      --profile embedded \
-      --domain demo.example \
-      --recovery-recipient age1vm6ncva…
+      --product=demo \
+      --profile=embedded \
+      --domain=demo.example \
+      --recovery-recipient=age1vm6ncva…
 ```
 
 Put that in your provisioning script and you never need the wizard again, which
@@ -218,7 +218,11 @@ is the point of printing it.
 
 It never runs with `--yes`, `--json` or `--quiet`, without a terminal, or when
 the command line already answers everything. A CI job, a systemd unit and a
-scripted install all take the flags exactly as given.
+scripted install all take the flags exactly as given. One question is still
+asked at a terminal when the flags answer everything else: whether to trust
+the key the release ships, where `init` would trust it. The
+[console's setup](../operating/the-console.md#setting-up-an-installation)
+relies on that, since it hands `init` a full command line.
 
 ### The key a release ships
 

@@ -118,3 +118,52 @@ func TestTheWizardAsksBeforeTrustingTheKeyAReleaseShips(t *testing.T) {
 		assert.NotContains(t, shown.String(), "Trust the signing key")
 	})
 }
+
+// Decision 17 (spec 0083): an init whose command line answers everything,
+// as the console's setup hands over, still asks before trusting the key a
+// release ships, wherever it could ask; where it cannot, it trusts it on first
+// use, as before.
+func TestInitAsksTheTrustQuestionWhenTheWizardDoesNotRun(t *testing.T) {
+	bundle, id := keyShippingBundle(t)
+	full := ops.InitOptions{Product: "demo", ReleasePath: bundle, NoRecoveryKey: true}
+
+	app, shown := wizardApp(t, "y")
+	app.Deps.Verifier = verify.NewChain(checksum.New(), minisign.New())
+	got, err := askTrustNow(context.Background(), app, full)
+	require.NoError(t, err)
+	assert.Contains(t, shown.String(), "Trust the signing key this release ships, "+id)
+	require.NotNil(t, got.ApprovedKey, "the answer is bound to the bundle it was asked about")
+	assert.Equal(t, id, got.ApprovedKey.ID)
+
+	app, shown = wizardApp(t, "n")
+	app.Deps.Verifier = verify.NewChain(checksum.New(), minisign.New())
+	got, err = askTrustNow(context.Background(), app, full)
+	require.NoError(t, err)
+	assert.True(t, got.SignatureNotRequired)
+	assert.Contains(t, shown.String(), "Trust the signing key")
+
+	for name, set := range map[string]func(*App){
+		"--yes":         func(a *App) { a.Flags.yes = true },
+		"no terminal":   func(*App) {},
+		"--signing-key": func(*App) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, shown := wizardApp(t, "n")
+			app.Deps.Verifier = verify.NewChain(checksum.New(), minisign.New())
+			set(app)
+			opts := full
+			if name == "--signing-key" {
+				opts.SigningKeys = []string{"RWQabc"}
+				got, err := askTrustNow(context.Background(), app, opts)
+				require.NoError(t, err)
+				assert.Nil(t, got.ApprovedKey)
+				assert.NotContains(t, shown.String(), "Trust the signing key", "a key given is not asked about")
+				return
+			}
+			got, err := askTrust(context.Background(), app, opts)
+			require.NoError(t, err)
+			assert.Equal(t, opts, got, "nothing asked, nothing changed")
+			assert.Empty(t, shown.String())
+		})
+	}
+}
