@@ -42,9 +42,13 @@ func TestABackgroundJobAtATerminalIsNeverStopped(t *testing.T) {
 	require.NoError(t, os.WriteFile(job, []byte(backgroundJob), 0o600))
 
 	cmd := exec.Command("script", "-qec", "bash --norc "+job+" "+self, os.DevNull)
-	// In colour, which is what asks the terminal.
+	// In colour, which is what asks the terminal: without what turns colour
+	// off, or says the run is CI's or a systemd service's, as a hosted
+	// runner's is.
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); name != "NO_COLOR" && name != "CLICOLOR" && name != "CI" {
+		switch name, _, _ := strings.Cut(kv, "="); name {
+		case "NO_COLOR", "CLICOLOR", "CI", "INVOCATION_ID":
+		default:
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
