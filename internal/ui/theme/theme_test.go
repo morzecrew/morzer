@@ -124,19 +124,33 @@ func TestTheBackgroundIsAskedOnlyWhereAskingIsSafe(t *testing.T) {
 	assert.False(t, darkBackground(f, env(map[string]string{"TERM": "xterm", "COLORFGBG": "0;15"}), inForeground),
 		"COLORFGBG says light")
 
-	asked = false
 	for _, term := range []string{"screen-256color", "tmux", "dumb"} {
-		assert.False(t, darkBackground(f, env(map[string]string{"TERM": term, "COLORFGBG": "0;7"}), inForeground), term)
+		t.Run(term, func(t *testing.T) {
+			asked = false
+			assert.False(t, darkBackground(f, env(map[string]string{"TERM": term, "COLORFGBG": "0;7"}), inForeground))
+			assert.False(t, asked, "a multiplexer or a dumb terminal is never asked")
+		})
 	}
-	assert.False(t, asked, "a multiplexer or a dumb terminal is never asked")
 }
 
 func TestCOLORFGBGIsReadAsTermenvReadIt(t *testing.T) {
-	for v, dark := range map[string]bool{
-		"": true, "15": true, "15;0": true, "15;6": true, "0;7": false, "0;8": false,
-		"0;15": false, "7;default;0": true, "0;x": true,
+	for _, tc := range []struct {
+		name, value string
+		dark        bool
+	}{
+		{"unset", "", true},
+		{"foreground only", "15", true},
+		{"black", "15;0", true},
+		{"cyan", "15;6", true},
+		{"white", "0;7", false},
+		{"grey", "0;8", false},
+		{"bright white", "0;15", false},
+		{"three fields", "7;default;0", true},
+		{"not a number", "0;x", true},
 	} {
-		assert.Equal(t, dark, colorFGBGDark(v), "%q", v)
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.dark, colorFGBGDark(tc.value), "%q", tc.value)
+		})
 	}
 }
 
@@ -152,4 +166,24 @@ func TestAThemeAsksNothingUntilItDraws(t *testing.T) {
 	assert.Zero(t, asked, "building the theme asked the terminal")
 	assert.NotEqual(t, "x", th.OK("x"))
 	assert.Positive(t, asked)
+
+	// A live view asks before its program reads the terminal's input,
+	// which would otherwise take the answer; its draws ask nothing more.
+	asked = 0
+	early := New(true, true)
+	early.Resolve()
+	resolved := asked
+	assert.Positive(t, resolved)
+	early.Bold("x")
+	early.OK("x")
+	assert.Equal(t, resolved, asked, "a draw after Resolve asked the terminal")
+}
+
+func TestTheZeroThemeDrawsEveryStringAsItIs(t *testing.T) {
+	var th Theme
+	assert.Equal(t, "x", th.OK("x"))
+	assert.Equal(t, "x", th.Highlight("x"))
+	th.Resolve()
+	var none *Theme
+	none.Resolve()
 }

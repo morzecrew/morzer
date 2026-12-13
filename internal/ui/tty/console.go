@@ -118,6 +118,7 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	// has the terminal, and outside that ends the program on SIGINT and
 	// SIGTERM itself.
 	run := context.WithoutCancel(ctx)
+	opts.Theme.Resolve()
 	model := newConsoleModel(run, opts)
 	defer model.cancel()
 	program := tea.NewProgram(model,

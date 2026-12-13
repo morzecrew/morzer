@@ -207,16 +207,37 @@ var sixteen = map[string]string{
 // Style accessors. Each is the identity when colour is off, so callers never
 // branch.
 
-func (t *Theme) OK(s string) string        { return t.styles().ok.Render(s) }
-func (t *Theme) Fail(s string) string      { return t.styles().fail.Render(s) }
-func (t *Theme) Warn(s string) string      { return t.styles().warn.Render(s) }
-func (t *Theme) Active(s string) string    { return t.styles().active.Render(s) }
-func (t *Theme) Dim(s string) string       { return t.styles().dim.Render(s) }
-func (t *Theme) Bold(s string) string      { return t.styles().bold.Render(s) }
-func (t *Theme) Detail(s string) string    { return t.styles().detail.Render(s) }
-func (t *Theme) Added(s string) string     { return t.styles().added.Render(s) }
-func (t *Theme) Removed(s string) string   { return t.styles().removed.Render(s) }
-func (t *Theme) Highlight(s string) string { return t.styles().highlight.Render(s) }
+// unstyled is the styles of a theme that has none, the zero Theme's: every
+// string drawn as it is.
+var unstyled = &styles{}
+
+// style is the theme's styles, resolved at the first draw.
+func (t *Theme) style() *styles {
+	if t.styles == nil {
+		return unstyled
+	}
+	return t.styles()
+}
+
+// Resolve asks the terminal what the theme draws with now, rather than at its
+// first draw. A program that reads the terminal's input calls it before it
+// starts: once it reads, it would take the terminal's answer for a key.
+func (t *Theme) Resolve() {
+	if t != nil {
+		t.style()
+	}
+}
+
+func (t *Theme) OK(s string) string        { return t.style().ok.Render(s) }
+func (t *Theme) Fail(s string) string      { return t.style().fail.Render(s) }
+func (t *Theme) Warn(s string) string      { return t.style().warn.Render(s) }
+func (t *Theme) Active(s string) string    { return t.style().active.Render(s) }
+func (t *Theme) Dim(s string) string       { return t.style().dim.Render(s) }
+func (t *Theme) Bold(s string) string      { return t.style().bold.Render(s) }
+func (t *Theme) Detail(s string) string    { return t.style().detail.Render(s) }
+func (t *Theme) Added(s string) string     { return t.style().added.Render(s) }
+func (t *Theme) Removed(s string) string   { return t.style().removed.Render(s) }
+func (t *Theme) Highlight(s string) string { return t.style().highlight.Render(s) }
 
 // Unicode reports whether the terminal can be expected to render the symbols
 // above.

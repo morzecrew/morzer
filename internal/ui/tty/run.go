@@ -116,6 +116,7 @@ func show(opts Options, q *queue, handOver func(error)) {
 		failed atomic.Bool
 	)
 	start := func() {
+		opts.Theme.Resolve()
 		p := tea.NewProgram(
 			New(opts.Theme, opts.OnCancel),
 			tea.WithOutput(opts.Output),
