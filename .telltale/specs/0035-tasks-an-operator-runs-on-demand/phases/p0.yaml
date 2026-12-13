@@ -50,3 +50,7 @@ entries:
   - |-
     keep 0 and add a field saying it did not exit: every consumer reading exit_code alone still reads success
   lean: "null"
+- n: 5
+  at: "2026-12-13T04:31:04Z"
+  note: |-
+    p0#4: a run that ends without exiting keeps its TaskRun when it printed nothing too (internal/lifecycle/ops/task.go run-task step), so task run --json gives data with exit_code null rather than no data.

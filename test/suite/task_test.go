@@ -223,6 +223,18 @@ func TestATaskThatTimesOutKeepsWhatItPrinted(t *testing.T) {
 	assert.Contains(t, string(payload), `"exit_code":null`, "--json said the task exited 0")
 }
 
+// One that printed nothing before it ran out of time is still a run with no
+// exit code, and --json says so rather than leaving the payload out.
+func TestATaskThatTimesOutSilentlyStillHasNoExitCode(t *testing.T) {
+	h := taskHarness(t, "", reindexTask)
+	h.Deps.Runtime = timesOut{Runtime: h.Runtime, printed: ports.ExitResult{ExitCode: -1}}
+
+	result, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+	require.ErrorContains(t, err, "timed out")
+	assert.Equal(t, ops.TaskRun{Task: "reindex", Service: "app"}, result.Data,
+		"a run that printed nothing before it timed out left no payload")
+}
+
 // "Nothing to do" is the migration ABI's, and nothing reads it from a task.
 func TestExitTwoFailsATask(t *testing.T) {
 	h := taskHarness(t, "", reindexTask)

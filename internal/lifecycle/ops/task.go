@@ -417,13 +417,12 @@ func stepRunTask(
 				// keeps what it printed until then for the operator, as
 				// one that exits does (RFC 0035 decision 21). Its exit
 				// code is not the task's, so none is kept, and the error
-				// stays the manager's.
-				if res.Stdout != "" || res.Stderr != "" {
-					st.Set(keyTaskRun, TaskRun{
-						Task: opts.Name, Service: task.Service,
-						Stdout: res.Stdout, Stderr: res.Stderr, Truncated: res.Truncated,
-					})
-				}
+				// stays the manager's. Kept when it printed nothing too,
+				// so --json still says it has no exit code.
+				st.Set(keyTaskRun, TaskRun{
+					Task: opts.Name, Service: task.Service,
+					Stdout: res.Stdout, Stderr: res.Stderr, Truncated: res.Truncated,
+				})
 				return err
 			}
 			st.Set(keyTaskRun, TaskRun{
