@@ -59,7 +59,7 @@ The redesign has four parts:
   through RFC 0073's review and hand-over, now drawn as an overlay.
 - **A first-run screen:** on a machine with no installation, it fills
   `init`'s options in the console and hands the terminal to the
-  `sudo morzer init …` it built. No secret is typed into the console.
+  `morzer init …` it built. No secret is typed into the console.
 
 `morzer tui` stays as the explicit spelling.
 
@@ -446,10 +446,14 @@ at the end of this section.
   drawn only for steps whose journal entry records progress. None does
   today, so the strip shows the step.
 - **Root.** The console runs as whoever started it and never elevates
-  itself. When the selected installation's commands need root and the
-  console is not running as root, the command shown in the review starts
-  with `sudo`. sudo's own prompt asks for the password on the normal
-  screen, after the hand-over. This is decision 12.
+  itself. When a command needs root and the console is not running as
+  root, the command shown in the review starts with `sudo`. sudo's own
+  prompt asks for the password on the normal screen, after the
+  hand-over. `sudo` goes only where the tree the command acts on is the
+  same under root: an installation listed from the system tree, a setup
+  under the console's `--root`, anything on a Mac. On Linux the default
+  tree follows the effective user, so a setup without `--root` runs as
+  the console's user, in that user's tree. This is decision 12.
 
 ### 5.6 First run and setup
 
@@ -531,8 +535,9 @@ at the end of this section.
 - **Review and run.** Each tab's command is reviewed by its own
   `--dry-run`: `init --dry-run` for the new and fleet tabs, and
   `installation import --dry-run` for the rebuild tabs, each with the
-  built argv. Run hands the terminal to that command under `sudo`. When
-  it ends, the console reopens on the new installation.
+  built argv. Run hands the terminal to that command, under `sudo` only
+  where decision 12 puts it. When it ends, the console reopens on the
+  new installation.
 - **The allowlist** gains `init` and `installation import`, each
   reviewed by its `--dry-run`. That is decision 11's lean; no other
   command is added by this RFC.

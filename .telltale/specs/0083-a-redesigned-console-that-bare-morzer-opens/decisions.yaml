@@ -61,7 +61,7 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    **Root: the console never elevates itself.** When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. Refusing and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
+    **Root: the console never elevates itself.** When it is not root and a command needs root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. `sudo` is added only where the tree the command acts on is the same under root: an installation listed from the system tree, a setup under the console's `--root`, or anything on a Mac, which has only the system tree. On Linux, a setup without `--root` carries no `sudo`: the tree follows the effective user, so it runs as the console's user and sets up in that user's own tree, which the review names. A setup in the system tree starts from `sudo morzer`. Refusing every root command and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
   history:
   - at: "2026-12-13T13:48:03Z"
     field: text
@@ -72,6 +72,18 @@ decisions:
     field: grade
     was: OPEN
     why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T14:00:03Z"
+    field: text
+    was: |-
+      **Root: the console never elevates itself.** When it is not root and the selected installation's commands need root, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. Refusing and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
+    why: |-
+      Review of #767: under sudo, a setup from a non-root console would land in the system tree, not the user tree the operator was shown, because the tree follows the effective user (internal/cli/layout_linux.go:19).
+  - at: "2026-12-13T14:00:33Z"
+    field: text
+    was: |-
+      **Root: the console never elevates itself.** When it is not root and a command acts on the system tree, the reviewed command starts with `sudo`, shown in the review, and sudo prompts on the normal screen after the hand-over. A command acts on the system tree when its installation was listed from that tree, or on a Mac, which has no other. On Linux, `init` and `installation import` from a non-root console carry no `sudo`: the tree follows the effective user, so they set up in that user's own tree, which the review names. A setup in the system tree starts from `sudo morzer`. Refusing every root command and asking the operator to rerun `sudo morzer` was declined: it would run the whole console, reads included, as root.
+    why: |-
+      A setup under an explicit --root sets up in the same tree as root, so it may carry sudo; only the effective-user default may not.
 - id: 13
   grade: ASSUMED
   text: |-
@@ -101,7 +113,7 @@ decisions:
 - id: 17
   grade: ASSUMED
   text: |-
-    **`init` asks the trust question for a shipped key itself.** P4 makes `init` ask it whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer to the bundle as the wizard's `ApprovedKey` does. The console hands over without `--signing-key`, so the question is asked in `init`'s own process. Carrying the reviewed key as `--signing-key` was declined: the act of trusting would move into the console's review, against decision 3.
+    **`init` asks the trust question for a shipped key itself.** P4 makes `init` ask it whenever its wizard could ask (input and error streams are terminals, and none of `--yes`, `--json` or `--quiet` is given) and it would trust a shipped key without `--signing-key`, binding the answer to the bundle as the wizard's `ApprovedKey` does. Where it cannot ask, it trusts the shipped key on first use, as it does today. The console hands over without `--signing-key`, so the question is asked in `init`'s own process. Carrying the reviewed key as `--signing-key` was declined: the act of trusting would move into the console's review, against decision 3.
   history:
   - at: "2026-12-13T13:48:04Z"
     field: text
@@ -112,6 +124,12 @@ decisions:
     field: grade
     was: OPEN
     why: Ruled by the owner 2026-12-13 as leaned.
+  - at: "2026-12-13T14:00:03Z"
+    field: text
+    was: |-
+      **`init` asks the trust question for a shipped key itself.** P4 makes `init` ask it whenever it would trust a shipped key at an interactive terminal without `--yes` or `--signing-key`, binding the answer to the bundle as the wizard's `ApprovedKey` does. The console hands over without `--signing-key`, so the question is asked in `init`'s own process. Carrying the reviewed key as `--signing-key` was declined: the act of trusting would move into the console's review, against decision 3.
+    why: |-
+      Review of #767: the wizard asks nothing under --json or --quiet (internal/cli/init_wizard.go:41), and the question must not either.
 - id: 18
   grade: ASSUMED
   text: |-
