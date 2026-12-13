@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,10 @@ import (
 
 // consolePlanLimit bounds the dry run's output the console keeps.
 const consolePlanLimit = 64 << 10
+
+// consoleEnvelopeLimit is how much of a dry run's --json envelope the console
+// reads: JSON cut short does not parse, so it is read whole or not used.
+const consoleEnvelopeLimit = 8 << 20
 
 func (c *consoleScopes) act() tty.ConsoleAct {
 	exe, err := os.Executable()
@@ -197,7 +202,14 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		add("restart "+name, "restart", "--", name)
 		out[len(out)-1].Service = name
 		if others := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == name }); len(others) > 0 {
-			out[len(out)-1].Does = "re-creates " + name + " only; " + strings.Join(others, ", ") + " keep serving"
+			// Not a promise: a network the restart must re-create takes
+			// every service on it along (compose networks.go, widen).
+			verb := " keep serving"
+			if len(others) == 1 {
+				verb = " keeps serving"
+			}
+			out[len(out)-1].Does = "re-creates " + name + "; " + strings.Join(others, ", ") + verb +
+				", unless one shares a network the restart must re-create"
 		} else {
 			out[len(out)-1].Does = "re-creates " + name
 		}
@@ -346,18 +358,27 @@ func delegated(exe string, scope, args []string, sudo bool) *exec.Cmd {
 func dryRun(ctx context.Context, exe string, scope, args []string) (tty.ConsoleReview, error) {
 	argv := append(append(slices.Clip(scope), "--dry-run", "--json", "--verbose"), args...)
 	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // as delegated
-	out, errs := &capped{limit: consolePlanLimit}, &capped{limit: consolePlanLimit}
+	out, errs := &capped{limit: consoleEnvelopeLimit}, &capped{limit: consolePlanLimit}
 	cmd.Stdout, cmd.Stderr = out, errs
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case err == nil, errors.As(err, &exit) && ctx.Err() == nil:
-		review, ok := reviewOf(out.buf.Bytes())
-		if !ok {
-			review.Plan = out.String()
+		if out.cut {
+			// Not read whole, so not reviewed: its steps and its end
+			// are what was cut.
+			return tty.ConsoleReview{Plan: fmt.Sprintf("the dry run printed more than the console reads, %d MiB; "+
+				"run it typed to see it\n", consoleEnvelopeLimit>>20) + errs.String()}, nil
 		}
-		review.Plan += errs.String()
+		review, ok := reviewOf(out.buf.Bytes())
+		stderr := errs.String()
+		if !ok {
+			review.Plan = out.buf.String()
+		} else {
+			stderr = besideEnvelope(stderr)
+		}
+		review.Plan = shownPlan(review.Plan) + stderr
 		review.Passed = err == nil
 		return review, nil
 	case ctx.Err() != nil:
@@ -395,6 +416,36 @@ func reviewOf(stdout []byte) (review tty.ConsoleReview, ok bool) {
 	}
 	review.Plan = printed.String()
 	return review, true
+}
+
+// besideEnvelope is what a dry run wrote to standard error that its envelope
+// does not carry. --verbose streams each event there as JSONL, with its log
+// line: the envelope holds the events, and the review shows them once.
+func besideEnvelope(stderr string) string {
+	var kept strings.Builder
+	for line := range strings.SplitAfterSeq(stderr, "\n") {
+		t := strings.TrimSpace(line)
+		if logLine.MatchString(t) || strings.HasPrefix(t, "{") && json.Valid([]byte(t)) {
+			continue
+		}
+		kept.WriteString(line)
+	}
+	return kept.String()
+}
+
+var logLine = regexp.MustCompile(`^(time=\S+ )?level=(DEBUG|INFO|WARN|ERROR) msg=`)
+
+// shownPlan is a review's text as the console draws it: its first 64 KiB, to
+// the end of a line, and a word that the rest was cut.
+func shownPlan(text string) string {
+	if len(text) <= consolePlanLimit {
+		return text
+	}
+	text = text[:consolePlanLimit]
+	if i := strings.LastIndexByte(text, '\n'); i > 0 {
+		text = text[:i]
+	}
+	return text + "\n… (cut at 64 KiB)\n"
 }
 
 // capped keeps the first limit bytes written to it and says so if it cut.

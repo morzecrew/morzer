@@ -197,8 +197,9 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 	if a.product != "" {
 		title += " for " + clean(a.product)
 	}
+	var head, tail []string
 	if a.stage == actMenu {
-		lines = m.paletteLines(inner)
+		head, lines, tail = m.paletteLines(inner)
 	} else {
 		title = "Review: " + clean(a.product)
 		if a.setup {
@@ -210,19 +211,23 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 			footer = "y runs it, with the terminal" + dot + footer
 		}
 	}
-	h := min(m.height-2, len(lines)+2)
+	h := min(m.height-2, len(head)+len(lines)+len(tail)+2)
 	rows := max(1, h-2)
-	if a.stage != actMenu {
+	if a.stage == actMenu {
+		// The rows scroll around the cursor; the filter line and the
+		// selected command's details stay in view.
+		if room := max(1, rows-len(head)-len(tail)); len(lines) > room {
+			first := max(0, min(a.cursor+1-room, len(lines)-room))
+			lines = lines[first : first+room]
+		}
+		lines = append(append(head, lines...), tail...)
+	} else {
 		// The review scrolls, never past its end.
 		a.scroll = max(0, min(a.scroll, len(lines)-rows))
 		lines = lines[a.scroll:]
 		if len(lines) > rows {
 			footer = "j/k scroll " + m.g().dot + " " + footer
 		}
-	} else if len(lines) > rows {
-		// The filter line stays; the rows around the cursor show.
-		first := max(0, min(a.cursor+1-(rows-4), len(lines)-rows))
-		lines = append(lines[:1:1], lines[1+first:]...)
 	}
 	return m.overlayBox(screen, rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, m.box(rect{0, 0, w, h}, title, true, lines, footer))
 }

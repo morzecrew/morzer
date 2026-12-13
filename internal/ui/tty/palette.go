@@ -154,9 +154,12 @@ func (m *consoleModel) copyLine(line string) tea.Cmd {
 
 // paletteLines are the palette's lines: the filter, the rows, and the row
 // under the cursor spelled out.
-func (m *consoleModel) paletteLines(width int) []string {
+//
+// It is the filter line, one line a row, and what follows them, apart: the
+// rows scroll, and the filter and the selected command's details stay.
+func (m *consoleModel) paletteLines(width int) (head, lines, tail []string) {
 	p, g, a := m.palette, m.g(), m.acting
-	lines := []string{p.Accent("> ") + p.Text(clean(a.typed)) + p.Accent(g.input)}
+	head = []string{p.Accent("> ") + p.Text(clean(a.typed)) + p.Accent(g.input)}
 	rows := m.paletteShown()
 	a.cursor = max(0, min(a.cursor, len(rows)-1))
 	labelW := 0
@@ -186,34 +189,34 @@ func (m *consoleModel) paletteLines(width int) []string {
 	}
 	switch {
 	case !a.read:
-		lines = append(lines, p.Secondary("  reading what may be done"+g.more))
+		tail = append(tail, p.Secondary("  reading what may be done"+g.more))
 	case a.err != nil:
-		lines = append(lines, p.Fail("  "+p.Symbols.Fail+" cannot list the commands: "+clean(oneLine(a.err.Error()))))
+		tail = append(tail, p.Fail("  "+p.Symbols.Fail+" cannot list the commands: "+clean(oneLine(a.err.Error()))))
 	case len(rows) == 0:
-		lines = append(lines, p.Secondary("  nothing matches"))
+		tail = append(tail, p.Secondary("  nothing matches"))
 	}
-	lines = append(lines, "")
+	tail = append(tail, "")
 	if a.cursor < len(rows) {
 		r := rows[a.cursor]
 		// Whole, wrapped: a command cut short is not the one it runs.
 		for _, l := range ui.Wrap("$ "+r.line, width) {
 			if r.line != "" {
-				lines = append(lines, p.Text(l))
+				tail = append(tail, p.Text(l))
 			}
 		}
 		for _, l := range ui.Wrap(r.does, width) {
 			if r.does != "" {
-				lines = append(lines, p.Secondary(l))
+				tail = append(tail, p.Secondary(l))
 			}
 		}
 		if r.kind == paletteCopy {
-			lines = append(lines, p.Warn(p.Symbols.Warn+" not run from the console: enter or tab copies it"))
+			tail = append(tail, p.Warn(p.Symbols.Warn+" not run from the console: enter or tab copies it"))
 		}
 	}
 	if a.note != "" {
-		lines = append(lines, p.OK(p.Symbols.OK+" "+clean(a.note)))
+		tail = append(tail, p.OK(p.Symbols.OK+" "+clean(a.note)))
 	}
-	return lines
+	return head, lines, tail
 }
 
 // actionCost is what an action costs, where the journal says: a restart's

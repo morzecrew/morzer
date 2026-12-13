@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,6 +52,8 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 	}, labels)
 	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- 'a b; rm -rf $HOME'`, got[2].Line,
 		"shown as a shell would need it, though no shell runs it")
+	assert.Equal(t, "re-creates web; -x, a b; rm -rf $HOME keep serving, unless one shares a network the restart must re-create",
+		got[3].Does, "what keeps serving is not promised: a shared network the restart re-creates takes its services along")
 
 	assert.Empty(t, actionsFor(ops.Status{}, services, releases, scope), "nothing installed, nothing to do")
 }
@@ -217,7 +220,7 @@ func TestTheReviewIsTheCommandsOwnDryRun(t *testing.T) {
 	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "head -c 70000 /dev/zero | tr '\\0' x"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, consolePlanLimit, strings.Count(review.Plan, "x"))
-	assert.True(t, strings.HasSuffix(review.Plan, "(cut at 64 KiB)"))
+	assert.True(t, strings.HasSuffix(review.Plan, "x\n… (cut at 64 KiB)\n"), "the note on a line of its own")
 }
 
 // The review reads as the dry run typed: its events as the command prints
@@ -232,7 +235,12 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 		{"id": "pre-update-backup", "description": "back up first", "will_run": true},
 		{"id": "render-configuration", "description": "render", "will_run": true, "diff": "-a=1\n+a=2"},
 		{"id": "pull-images", "description": "pull", "will_run": false, "reason": "already present"}]}]}`
-	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; echo 'noticed' >&2"}, nil)
+	// --verbose streams each event to standard error as JSONL, beside its
+	// log line: the envelope carries them, and they are not shown twice.
+	streamed := `level=INFO msg=check kind=check check_id=tools.docker check_status=ok` + "\n" +
+		`{"kind":"check","level":"info","check":{"id":"tools.docker","status":"ok"}}`
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; " +
+		"printf '%s\\n' '" + streamed + "' >&2; echo 'noticed' >&2"}, nil)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, "warning: the release notes name a breaking change\n"+
@@ -255,6 +263,33 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, review.Passed)
 	assert.Equal(t, "\nerror: the deployment lock is held\nhint:  wait for update op_1\n", review.Plan)
+}
+
+// An envelope longer than the console shows is read whole: its steps come
+// with it and its text is cut where it is drawn. One longer than it reads is
+// not a review that passes.
+func TestALongDryRunIsReadWholeOrNotPassed(t *testing.T) {
+	diff := strings.Repeat(`+line of a long configuration diff\n`, 4000) // ~140 KiB
+	long := `{"ok": true, "events": [{"kind": "plan", "plan": [` +
+		`{"id": "render-configuration", "description": "render", "will_run": true, "diff": "` + diff + `"}]}]}`
+	path := filepath.Join(t.TempDir(), "envelope.json")
+	require.NoError(t, os.WriteFile(path, []byte(long+"\n"), 0o600))
+
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "cat " + path}, nil)
+	require.NoError(t, err)
+	assert.True(t, review.Passed)
+	assert.Equal(t, []tty.ReviewStep{{ID: "render-configuration", Description: "render", WillRun: true}}, review.Steps,
+		"the steps of an envelope longer than the console shows")
+	assert.NotContains(t, review.Plan, `"ok"`, "the envelope is read, not shown")
+	assert.LessOrEqual(t, len(review.Plan), consolePlanLimit+200)
+	assert.Contains(t, review.Plan, "cut at 64 KiB")
+
+	huge := filepath.Join(t.TempDir(), "huge.json")
+	require.NoError(t, os.WriteFile(huge, []byte(strings.Repeat(" ", consoleEnvelopeLimit)+long), 0o600))
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "cat " + huge}, nil)
+	require.NoError(t, err)
+	assert.False(t, review.Passed, "a dry run the console could not read whole does not pass")
+	assert.Contains(t, review.Plan, "run it typed")
 }
 
 // The command names the installation as the console was opened on it.

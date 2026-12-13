@@ -133,14 +133,20 @@ func (m *consoleModel) reviewLines(width int) []string {
 				cost = p.Secondary(about(took[i]))
 			}
 		}
-		text := p.Text(ui.Truncate(l, width-ui.Width(cost)-1, g.more))
 		if cost == "" {
 			for _, w := range ui.Wrap(l, width) {
 				lines = append(lines, p.Text(w))
 			}
 			continue
 		}
-		lines = append(lines, text+strings.Repeat(" ", max(1, width-ui.Width(text)-ui.Width(cost)))+cost)
+		// Wrapped whole, as an untimed line is, its time beside the first.
+		for i, w := range ui.Wrap(l, width-ui.Width(cost)-1) {
+			text := p.Text(w)
+			if i == 0 {
+				text += strings.Repeat(" ", max(1, width-ui.Width(text)-ui.Width(cost))) + cost
+			}
+			lines = append(lines, text)
+		}
 	}
 	lines = append(lines, m.phaseBar(r.Steps, took, known, width)...)
 	lines = append(lines, m.reviewSafety(r)...)
@@ -199,13 +205,17 @@ func (m *consoleModel) phaseBar(steps []ReviewStep, took []time.Duration, known 
 	}
 	barW := max(len(shown)*8, width-2)
 	widths := make([]int, len(shown))
+	// Each phase has room first, and the rest goes by time: what one long
+	// phase takes cannot leave the last a negative width.
+	const least = 4
+	rest := barW - least*len(shown)
 	used := 0
 	for i, ph := range shown {
 		switch {
 		case i == len(shown)-1:
 			widths[i] = barW - used
 		case allTimed:
-			widths[i] = max(4, int(int64(barW)*int64(total[ph])/int64(sum)))
+			widths[i] = least + int(int64(rest)*int64(total[ph])/int64(sum))
 		default:
 			// Without every time, the phases are drawn alike: a width
 			// would be a guess.
@@ -251,7 +261,10 @@ func (m *consoleModel) reviewSafety(r ConsoleReview) []string {
 	st, ok := m.status()
 	ok = ok && !r.Action.Setup
 	if ok && st.CurrentRelease != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
-		safe = append(safe, p.OK(sym.OK)+" "+p.Text("it can roll back to "+st.CurrentRelease.Version.String()))
+		// Kept to return to, not a promise: rollback refuses past a
+		// migration the new release says cannot be undone.
+		safe = append(safe, p.OK(sym.OK)+" "+p.Text("it keeps "+st.CurrentRelease.Version.String()+
+			" to roll back to, if the migrations can be undone"))
 	}
 	if ok {
 		if l := st.LockHeldBy; l != nil {

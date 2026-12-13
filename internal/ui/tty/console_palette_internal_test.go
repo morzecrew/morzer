@@ -1,17 +1,21 @@
 package tty
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
 )
 
 var (
@@ -235,4 +239,159 @@ func TestARunningOperationIsSaidOnEveryView(t *testing.T) {
 		require.Len(t, lines, 30, viewNames[v])
 		assert.Contains(t, lines[len(lines)-2], "update demo · pull-images · 1:00", viewNames[v])
 	}
+}
+
+// A phase far longer than the others leaves each of them room, and the bar
+// its width: a last phase given what the first left drew a negative width.
+func TestTheBarFitsALongPhaseBesideShortOnes(t *testing.T) {
+	m := newTestConsole(t, 80, 24, nil)
+	steps := []ReviewStep{
+		{ID: "preflight", WillRun: true},
+		{ID: "recreate-services", WillRun: true},
+		{ID: "health-checks", WillRun: true},
+	}
+	took := []time.Duration{50 * time.Second, time.Second, time.Second}
+	for _, width := range []int{74, 40, 26} {
+		var lines []string
+		require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, width) }, "width %d", width)
+		require.Len(t, lines, 5)
+		bar := ansi.Strip(lines[2])
+		assert.Equal(t, max(3*8, width-2), ui.Width(bar), "width %d", width)
+		for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
+			assert.NotEmpty(t, run)
+		}
+	}
+}
+
+// An update's review names the release it keeps to return to, and does not
+// promise a rollback a migration may refuse.
+func TestAnUpdatesReviewDoesNotPromiseTheRollback(t *testing.T) {
+	update := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}, Line: "morzer --product=demo update --to=1.3.0"}
+	f := &fakeAct{actions: []ConsoleAction{update}, review: ConsoleReview{Passed: true}}
+	m := actingConsole(t, f)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	v, err := domain.ParseVersion("1.2.0")
+	require.NoError(t, err)
+	answer(m, panelStatus, ops.Status{Product: "demo", CurrentRelease: &domain.ReleaseRecord{Version: v}}, nil)
+	press(m, "a")
+	press(m, "enter")
+	view := shown(m)
+	assert.Contains(t, view, "it keeps 1.2.0 to roll back to, if the migrations can be undone")
+	assert.NotContains(t, view, "it can roll back to")
+}
+
+// The bar forgets a miss once it is opened again or its text completed; an
+// installation named as an alias is reached by `installation <name>`; and
+// :cfg opens the preview where the console shows one pane.
+func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo", "svc"), nil)
+	typeIn := func(s string) {
+		for _, r := range s {
+			m.key(string(r))
+		}
+	}
+	m.key(":")
+	typeIn("x")
+	m.key("enter")
+	require.Contains(t, shown(m), "nothing is called that")
+	m.key("esc")
+	m.key(":")
+	assert.NotContains(t, shown(m), "nothing is called that", "a new bar says no old miss")
+	typeIn("x")
+	m.key("enter")
+	m.key("backspace")
+	typeIn("fl")
+	m.key("tab")
+	assert.Equal(t, "fleet", m.nav.typed)
+	assert.NotContains(t, shown(m), "nothing is called that", "completed text is not the text that missed")
+	m.key("esc")
+
+	m.key(":")
+	typeIn("svc")
+	m.key("enter")
+	assert.Equal(t, viewServices, m.nav.view, "the alias keeps its view")
+	m.key(":")
+	typeIn("installation sv")
+	m.key("tab")
+	assert.Equal(t, "installation svc", m.nav.typed)
+	m.key("enter")
+	assert.Equal(t, inputNone, m.nav.input)
+	assert.Equal(t, "svc", m.selected, "the installation named as an alias is reached")
+
+	narrow := newTestConsole(t, 80, 24, nil)
+	listed(narrow, entries("demo"), nil)
+	narrow.key(":")
+	for _, r := range "cfg" {
+		narrow.key(string(r))
+	}
+	narrow.key("enter")
+	assert.Equal(t, tabConfig, narrow.nav.tab)
+	assert.True(t, narrow.nav.opened, "one pane at a time: the preview is the one shown")
+}
+
+// The strip keeps an operation it last read as running beside a read that
+// failed, and says it is not current: the operation may have ended.
+func TestTheStripSaysARunningOperationItCouldNotReadAgainIsNotCurrent(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo"), nil)
+	running := ops.Summary{Product: "demo", Running: &domain.OperationRecord{ID: "op_u", Type: domain.OpTypeUpdate,
+		Status: domain.StatusRunning, StartedAt: at(0)}}
+	machine(m, panelSummaries, map[string]ops.Summary{"demo": running}, nil)
+	require.Contains(t, m.stripLine(), "update demo")
+	assert.NotContains(t, m.stripLine(), "not current")
+
+	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{"demo": errors.New("state is locked")})
+	assert.Contains(t, m.stripLine(), "update demo", "kept, as a panel keeps its last good value")
+	assert.Contains(t, m.stripLine(), "not current")
+
+	k := panelKey{"", panelSummaries}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, err: errors.New("cannot list"), at: consoleClock})
+	assert.Contains(t, m.stripLine(), "not current", "a read of no installation at all is not current either")
+}
+
+// A timed step's line wraps as an untimed one does, its time beside the
+// first line: none of what the dry run printed is cut.
+func TestATimedPlanLineWrapsWhole(t *testing.T) {
+	long := "render the secrets into /run/demo/secrets for the services that read them at start, end-of-line-word"
+	f := &fakeAct{actions: []ConsoleAction{restartWeb}, review: ConsoleReview{Passed: true,
+		Plan:  "  + [1/1] " + long + "\n",
+		Steps: []ReviewStep{{ID: "render-secrets", Description: long, WillRun: true}}}}
+	m := servicesConsole(t, f)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, StartedAt: at(time.Hour),
+			Steps: []domain.StepRecord{{ID: "render-secrets", Status: domain.StepSucceeded, DurationMS: 3000}}},
+	}}}, nil)
+	press(m, "a")
+	press(m, "enter")
+	view := shown(m)
+	assert.Contains(t, view, "end-of-line-word", "the end of a timed line is not cut")
+	assert.Regexp(t, `\+ \[1/1\] render the secrets.* +~3 s`, view, "the time beside its first line")
+}
+
+// A palette longer than the overlay scrolls its rows and keeps the filter
+// and the selected command's details in view.
+func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
+	actions := []ConsoleAction{backup}
+	for i := range 14 {
+		name := fmt.Sprintf("svc%02d", i)
+		actions = append(actions, ConsoleAction{Label: "restart " + name, Args: []string{"restart", "--", name},
+			Line: "morzer --product=demo restart -- " + name, Service: name, Does: "re-creates " + name})
+	}
+	f := &fakeAct{actions: actions}
+	m := actingConsole(t, f)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	press(m, "a")
+	view := shown(m)
+	assert.Contains(t, view, "$ morzer --product=demo backup", "the selected command, whole")
+	assert.Contains(t, view, "> ", "the filter line")
+	for range 10 {
+		press(m, "down")
+	}
+	view = shown(m)
+	assert.Contains(t, view, "$ morzer --product=demo restart -- svc09")
+	assert.Contains(t, view, "re-creates svc09")
+	assert.Contains(t, view, "restart svc09")
+	assertFits(t, m)
 }
