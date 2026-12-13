@@ -1994,6 +1994,11 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 			// The scope is the caller's: see initSteps and
 			// importSteps for why they differ. The release's boot
 			// steps are among the units (RFC 0075 §5.5).
+			kept, err := d.keepBootFiles()
+			if err != nil {
+				return err
+			}
+			st.Set(keyKeptBootFiles, kept)
 			units, err := d.installUnits(ctx, inst, scope)
 			if err != nil {
 				return err
@@ -2006,9 +2011,12 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 			// Only an install that completed. One that failed has
 			// already undone its own changes, and removing every managed
 			// unit after it took the ones a repair had found installed,
-			// the product's service among them.
+			// the product's service among them. The boot files it
+			// rewrote go back with them, so the steps it found read
+			// what they read before: under `init --repair` and `import
+			// --force` they are a live installation's (#759).
 			if _, done := st.Get(keyUnitsInstalled); !done || d.Supervisor == nil {
-				return nil
+				return d.restoreBootFiles(engine.MustGet[replacedFiles](st, keyKeptBootFiles))
 			}
 			if err := d.Supervisor.RemoveUnits(ctx, d.Supervisor.ManagedUnitNames(product)); err != nil {
 				return err
@@ -2021,6 +2029,9 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 // keyUnitsInstalled says install-units completed, so its compensator has
 // something of its own to undo.
 const keyUnitsInstalled = "units-installed"
+
+// keyKeptBootFiles is the boot directory as install-units found it.
+const keyKeptBootFiles = "boot-files-kept"
 
 // refuseKeysNoRequiredSignatureTakes refuses signing keys that could satisfy no
 // required signature. A required signature is a minisign one until RFC 0078's

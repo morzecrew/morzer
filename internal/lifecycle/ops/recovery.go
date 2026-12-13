@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -534,6 +536,9 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		Description: "import installation " + export.Installation.ID,
 		Steps:       importSteps(d, export, opts, recoveryStore, suite),
 		Flags:       importFlags(opts),
+		// No --resume continues an import (prior is nil below), and the
+		// files its steps keep to put back live only in this process (#759).
+		CompensateInterrupted: true,
 	}
 
 	var result engine.Result
@@ -839,12 +844,13 @@ func importSteps(
 	if opts.LowerFloor != "" {
 		steps = append(steps, stepMoveIdentityAside(d, suite))
 	}
-	steps = append(steps,
-		// In the suite of the export's set, so the set adopted is one
-		// suite (RFC 0077 decision 17).
-		stepCreateIdentity(d, suite),
-		stepAdoptSecretState(d, export, opts, recoveryStore),
-	)
+	// In the suite of the export's set, so the set adopted is one suite
+	// (RFC 0077 decision 17). Its failure puts back what the steps before
+	// it replaced, as any other of the import's does (#763); init's aborts.
+	// The step still has no undo, so no rollback touches the identity.
+	identity := stepCreateIdentity(d, suite)
+	identity.OnFailure = engine.Compensate
+	steps = append(steps, identity, stepAdoptSecretState(d, export, opts, recoveryStore))
 	if opts.InstallUnits {
 		// EnableNew, not init's EnableAll. On the fresh host an import
 		// is for, every unit is new and both enable the lot; over an
@@ -861,13 +867,15 @@ func importSteps(
 // own, never `.previous`, which a migrated installation may still hold, and
 // nothing deletes it; doctor reports it. The move passes the point of no
 // return: the record and ciphertext it opened are already replaced, so no
-// step moves it back, and running the import again finishes it.
+// step moves it back, and running the import again finishes it. A failure
+// before the move puts back what the steps before it replaced (#763); the
+// step has no undo of its own.
 func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
 	return engine.Step{
 		ID:          "move-identity-aside",
 		Description: "move the machine identity of another suite aside",
 		Idempotent:  true,
-		OnFailure:   engine.Abort,
+		OnFailure:   engine.Compensate,
 		Timeout:     time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
 			key, err := d.Secrets.IdentityPublicKey(ctx)
@@ -904,6 +912,62 @@ func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
 	}
 }
 
+// replacedFiles is what a step found at the paths it is about to write or
+// remove: each file's bytes and mode, or nil where there was none. Under
+// `import --force` those files are the live installation's, so the step's undo
+// puts them back rather than removing them (#759). Held in the operation's
+// state, which nothing writes anywhere, so no copy of them lands on disk.
+type replacedFiles map[string]*replacedFile
+
+type replacedFile struct {
+	data []byte
+	mode fs.FileMode
+}
+
+// keepReplaced reads what is at paths before a step replaces it.
+func keepReplaced(paths ...string) (replacedFiles, error) {
+	kept := make(replacedFiles, len(paths))
+	for _, path := range paths {
+		data, err := os.ReadFile(path) //nolint:gosec // one of the installation's own files
+		if errors.Is(err, fs.ErrNotExist) {
+			kept[path] = nil
+			continue
+		}
+		if err != nil {
+			return nil, domain.InstallationError(err, "cannot read %s before replacing it", path)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, domain.InstallationError(err, "cannot read %s before replacing it", path)
+		}
+		kept[path] = &replacedFile{data: data, mode: info.Mode().Perm()}
+	}
+	return kept, nil
+}
+
+// restore puts back every file as it was found, and removes one that was not
+// there, as a step on a host with no installation always did.
+func (k replacedFiles) restore() error {
+	var errs []error
+	for _, path := range slices.Sorted(maps.Keys(k)) {
+		if f := k[path]; f != nil {
+			errs = append(errs, atomicfs.WriteFile(path, f.data, f.mode))
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, domain.InstallationError(err, "cannot remove %s", path))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// keyReplacedRecord and keyReplacedSecretState are what write-installation
+// and restore-secret-state found, for their undo.
+const (
+	keyReplacedRecord      = "import-replaced-record"
+	keyReplacedSecretState = "import-replaced-secret-state"
+)
+
 // stepWriteImportedInstallation writes the exported installation verbatim.
 func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) engine.Step {
 	return engine.Step{
@@ -913,6 +977,12 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 		OnFailure:   engine.Compensate,
 		Timeout:     time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
+			kept, err := keepReplaced(d.Paths.InstallationFile(), d.Paths.InstallationState(),
+				d.Paths.ChannelMarksFile(), d.Paths.ChannelIndexesFile(), d.Paths.BackupPushesFile())
+			if err != nil {
+				return err
+			}
+			st.Set(keyReplacedRecord, kept)
 			inst := export.Installation
 			// The key this machine holds, minted by the step before.
 			// Import cleared the predecessor's (SucceedSigning), so
@@ -928,7 +998,7 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 			if err := d.State.SaveInstallation(ctx, inst); err != nil {
 				return err
 			}
-			inst, err := d.State.LoadInstallation(ctx)
+			inst, err = d.State.LoadInstallation(ctx)
 			if err != nil {
 				return err
 			}
@@ -974,20 +1044,17 @@ func stepWriteImportedInstallation(d *Deps, export domain.InstallationExport) en
 			return d.State.SaveInstallation(ctx, inst)
 		},
 		Compensate: func(ctx context.Context, st *engine.State) error {
-			_ = os.Remove(d.Paths.InstallationFile())
-			_ = os.Remove(d.Paths.InstallationState())
-			_ = os.Remove(d.Paths.ChannelMarksFile())
-			_ = os.Remove(d.Paths.ChannelIndexesFile())
-			return nil
+			return engine.MustGet[replacedFiles](st, keyReplacedRecord).restore()
 		},
 	}
 }
 
 // stepRestoreSecretState writes the exported ciphertext into place.
 //
-// Compensating by deleting it is safe in a way that deleting secret state
-// almost never is: the export still holds every byte, so the worst case is
-// running the import again.
+// Undone by putting back what it replaced: the secret state of the
+// installation --force replaces, with the recipients' roles beside it, which
+// adopt-secret-state rewrites (sopsage's annotationsPath). On a host with no
+// installation there was none, and the export still holds every byte.
 func stepRestoreSecretState(d *Deps, export domain.InstallationExport) engine.Step {
 	return engine.Step{
 		ID:          "restore-secret-state",
@@ -1000,6 +1067,12 @@ func stepRestoreSecretState(d *Deps, export domain.InstallationExport) engine.St
 			if err != nil {
 				return err
 			}
+			kept, err := keepReplaced(d.Paths.SecretsFile(),
+				filepath.Join(filepath.Dir(d.Paths.SecretsFile()), "secrets.recipients.yaml"))
+			if err != nil {
+				return err
+			}
+			st.Set(keyReplacedSecretState, kept)
 			if err := store.ImportState(ctx, []byte(export.Secrets.State)); err != nil {
 				return err
 			}
@@ -1007,8 +1080,7 @@ func stepRestoreSecretState(d *Deps, export domain.InstallationExport) engine.St
 			return nil
 		},
 		Compensate: func(ctx context.Context, st *engine.State) error {
-			_ = os.Remove(d.Paths.SecretsFile())
-			return nil
+			return engine.MustGet[replacedFiles](st, keyReplacedSecretState).restore()
 		},
 	}
 }
