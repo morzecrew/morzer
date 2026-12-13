@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -167,6 +168,58 @@ func TestAnInterruptedForcedImportLeavesTheInstallationItWouldReplace(t *testing
 	assert.Equal(t, before, snapshotFiles(t, importTouches(live.Paths)))
 	_, err = live.Secrets.Load(context.Background())
 	assert.NoError(t, err, "the live installation cannot read its own secret state")
+}
+
+// noIdentityWritten is a secret store that cannot write this machine's key,
+// as over an age directory it cannot write to.
+type noIdentityWritten struct{ *sopsage.Store }
+
+func (noIdentityWritten) EnsureIdentity(context.Context, string) (string, error) {
+	return "", domain.SecretsError(nil, "the identity cannot be written")
+}
+
+// The same when an identity step fails with an ordinary error, before any
+// identity moved (#763): create-identity, where the live installation's key is
+// missing, and move-identity-aside, refused by an identity already kept under
+// the name it would move this one to.
+func TestAForcedImportThatFailsAtAnIdentityStepLeavesTheInstallationAsItWas(t *testing.T) {
+	requireSOPS(t)
+	for _, tc := range []struct {
+		step    string
+		arrange func(t *testing.T, live *machine, opts *ops.ImportOptions)
+	}{
+		{"create-identity", func(t *testing.T, live *machine, _ *ops.ImportOptions) {
+			require.NoError(t, os.Remove(live.Paths.AgeIdentityFile()))
+			live.Deps.Secrets = noIdentityWritten{live.Secrets}
+		}},
+		{"move-identity-aside", func(t *testing.T, live *machine, opts *ops.ImportOptions) {
+			identity := live.Paths.AgeIdentityFile()
+			require.NoError(t, os.Remove(identity))
+			placeHybridIdentity(t, identity)
+			now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+			live.Deps.Now = func() time.Time { return now }
+			kept := identity + ".lowered-" + now.Format("20060102T150405Z")
+			require.NoError(t, os.WriteFile(kept, []byte("an identity kept before\n"), 0o400))
+			opts.LowerFloor = "secrets"
+		}},
+	} {
+		t.Run(tc.step, func(t *testing.T) {
+			ctx := context.Background()
+			live, opts := forcedImportOverALiveInstallation(t)
+			tc.arrange(t, live, &opts)
+			before := snapshotFiles(t, importTouches(live.Paths))
+
+			_, err := ops.Import(ctx, live.Deps, opts)
+			require.Error(t, err)
+			assert.ErrorContains(t, err, `at step "`+tc.step+`"`)
+			assert.Equal(t, domain.ExitCompensated, domain.ExitCode(err))
+
+			assert.Equal(t, before, snapshotFiles(t, importTouches(live.Paths)))
+			exists, err := live.Deps.State.InstallationExists(ctx)
+			require.NoError(t, err)
+			assert.True(t, exists, "a failed import left no installation")
+		})
+	}
 }
 
 // On a host with no installation, a failed import leaves nothing of the

@@ -844,12 +844,13 @@ func importSteps(
 	if opts.LowerFloor != "" {
 		steps = append(steps, stepMoveIdentityAside(d, suite))
 	}
-	steps = append(steps,
-		// In the suite of the export's set, so the set adopted is one
-		// suite (RFC 0077 decision 17).
-		stepCreateIdentity(d, suite),
-		stepAdoptSecretState(d, export, opts, recoveryStore),
-	)
+	// In the suite of the export's set, so the set adopted is one suite
+	// (RFC 0077 decision 17). Its failure puts back what the steps before
+	// it replaced, as any other of the import's does (#763); init's aborts.
+	// The step still has no undo, so no rollback touches the identity.
+	identity := stepCreateIdentity(d, suite)
+	identity.OnFailure = engine.Compensate
+	steps = append(steps, identity, stepAdoptSecretState(d, export, opts, recoveryStore))
 	if opts.InstallUnits {
 		// EnableNew, not init's EnableAll. On the fresh host an import
 		// is for, every unit is new and both enable the lot; over an
@@ -866,13 +867,15 @@ func importSteps(
 // own, never `.previous`, which a migrated installation may still hold, and
 // nothing deletes it; doctor reports it. The move passes the point of no
 // return: the record and ciphertext it opened are already replaced, so no
-// step moves it back, and running the import again finishes it.
+// step moves it back, and running the import again finishes it. A failure
+// before the move puts back what the steps before it replaced (#763); the
+// step has no undo of its own.
 func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
 	return engine.Step{
 		ID:          "move-identity-aside",
 		Description: "move the machine identity of another suite aside",
 		Idempotent:  true,
-		OnFailure:   engine.Abort,
+		OnFailure:   engine.Compensate,
 		Timeout:     time.Minute,
 		Execute: func(ctx context.Context, st *engine.State) error {
 			key, err := d.Secrets.IdentityPublicKey(ctx)
