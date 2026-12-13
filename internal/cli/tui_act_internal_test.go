@@ -222,7 +222,8 @@ func TestTheReviewIsTheCommandsOwnDryRun(t *testing.T) {
 
 // The review reads as the dry run typed: its events as the command prints
 // them off a terminal, its refusal as printError writes it, then its standard
-// error. The plan's step ids come with it, for the console to time.
+// error. The plan's step ids come with it, for the console to time. The
+// envelope is written with printf: a Mac's sh echo turns its \n into a newline.
 func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 	planned := `{"ok": true, "events": [
 		{"kind": "message", "level": "warn", "message": "the release notes name a breaking change"},
@@ -231,7 +232,7 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 		{"id": "pre-update-backup", "description": "back up first", "will_run": true},
 		{"id": "render-configuration", "description": "render", "will_run": true, "diff": "-a=1\n+a=2"},
 		{"id": "pull-images", "description": "pull", "will_run": false, "reason": "already present"}]}]}`
-	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "echo '" + planned + "'; echo 'noticed' >&2"}, nil)
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; echo 'noticed' >&2"}, nil)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, "warning: the release notes name a breaking change\n"+
@@ -250,7 +251,7 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 	}, review.Steps)
 
 	refused := `{"ok": false, "error": {"code": "LOCK_HELD", "message": "the deployment lock is held", "hint": "wait for update op_1"}}`
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "echo '" + refused + "'; exit 1"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + refused + "'; exit 1"}, nil)
 	require.NoError(t, err)
 	assert.False(t, review.Passed)
 	assert.Equal(t, "\nerror: the deployment lock is held\nhint:  wait for update op_1\n", review.Plan)
