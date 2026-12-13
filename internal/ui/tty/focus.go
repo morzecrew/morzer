@@ -299,7 +299,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case matches(k, km.palette):
 		return m.openAct()
 	case matches(k, km.jump):
-		m.nav.input, m.nav.typed = inputJump, ""
+		m.nav.input, m.nav.typed, m.nav.jumpMiss = inputJump, "", ""
 	case matches(k, km.restart):
 		return m.restartService()
 
@@ -399,8 +399,8 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 		n.input = inputNone
 		return nil
 	case "tab":
-		if n.input == inputJump {
-			n.typed = m.complete(n.typed)
+		if c := m.complete(n.typed); n.input == inputJump && c != n.typed {
+			n.typed, n.jumpMiss = c, ""
 		}
 		return nil
 	case "backspace":

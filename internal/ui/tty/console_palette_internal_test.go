@@ -277,3 +277,53 @@ func TestAnUpdatesReviewDoesNotPromiseTheRollback(t *testing.T) {
 	assert.Contains(t, view, "it keeps 1.2.0 to roll back to, if the migrations can be undone")
 	assert.NotContains(t, view, "it can roll back to")
 }
+
+// The bar forgets a miss once it is opened again or its text completed; an
+// installation named as an alias is reached by `installation <name>`; and
+// :cfg opens the preview where the console shows one pane.
+func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	listed(m, entries("demo", "svc"), nil)
+	typeIn := func(s string) {
+		for _, r := range s {
+			m.key(string(r))
+		}
+	}
+	m.key(":")
+	typeIn("x")
+	m.key("enter")
+	require.Contains(t, shown(m), "nothing is called that")
+	m.key("esc")
+	m.key(":")
+	assert.NotContains(t, shown(m), "nothing is called that", "a new bar says no old miss")
+	typeIn("x")
+	m.key("enter")
+	m.key("backspace")
+	typeIn("fl")
+	m.key("tab")
+	assert.Equal(t, "fleet", m.nav.typed)
+	assert.NotContains(t, shown(m), "nothing is called that", "completed text is not the text that missed")
+	m.key("esc")
+
+	m.key(":")
+	typeIn("svc")
+	m.key("enter")
+	assert.Equal(t, viewServices, m.nav.view, "the alias keeps its view")
+	m.key(":")
+	typeIn("installation sv")
+	m.key("tab")
+	assert.Equal(t, "installation svc", m.nav.typed)
+	m.key("enter")
+	assert.Equal(t, inputNone, m.nav.input)
+	assert.Equal(t, "svc", m.selected, "the installation named as an alias is reached")
+
+	narrow := newTestConsole(t, 80, 24, nil)
+	listed(narrow, entries("demo"), nil)
+	narrow.key(":")
+	for _, r := range "cfg" {
+		narrow.key(string(r))
+	}
+	narrow.key("enter")
+	assert.Equal(t, tabConfig, narrow.nav.tab)
+	assert.True(t, narrow.nav.opened, "one pane at a time: the preview is the one shown")
+}

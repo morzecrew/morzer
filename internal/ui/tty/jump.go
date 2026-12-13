@@ -34,6 +34,11 @@ func (m *consoleModel) jumpNames() []jumpName {
 	for _, e := range m.entries {
 		out = append(out, jumpName{strings.ToLower(e.Product), "installation " + e.Product})
 	}
+	// Whole, for an installation named as a view or an alias is: typed
+	// alone, that name is the view's.
+	for _, e := range m.entries {
+		out = append(out, jumpName{"installation " + strings.ToLower(e.Product), "installation " + e.Product})
+	}
 	return out
 }
 
@@ -58,6 +63,14 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 				to = append(to, n.to)
 			}
 		}
+		if exact && len(to) > 1 {
+			// A view's name or alias typed whole is the view's.
+			if views := slices.DeleteFunc(slices.Clone(to), func(t string) bool {
+				return strings.HasPrefix(t, "installation ")
+			}); len(views) > 0 {
+				to = views
+			}
+		}
 		if len(to) > 0 {
 			break
 		}
@@ -75,6 +88,10 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 	case "config":
 		m.jumpTo(viewInstallations)
 		m.nav.tab, m.nav.preview = tabConfig, 0
+		if !m.wide() {
+			// One pane at a time: the tab is the preview's.
+			m.nav.opened = true
+		}
 		return m.readVisible(false), ""
 	}
 	if product, ok := strings.CutPrefix(to[0], "installation "); ok {

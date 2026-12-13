@@ -190,7 +190,8 @@ a stray key never throws a review away.
 `:` jumps to a view by name or by alias (`:inst`, `:svc`, `:rel`, `:bak`,
 `:ops`, `:fleet`), to the Doctor and Config tabs with `:doc` and `:cfg`, or to
 an installation by its name. `Tab` completes the name. A name typed whole wins;
-otherwise what you typed must begin only one of them.
+otherwise what you typed must begin only one of them. An installation with the
+name of a view or an alias is reached as `:installation <name>`.
 
 ## Keys
 
