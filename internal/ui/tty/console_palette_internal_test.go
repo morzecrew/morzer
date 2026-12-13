@@ -405,3 +405,19 @@ func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 	assertFits(t, m)
 }
 
+// The strip is cut to the terminal, not wrapped: "not current" comes before
+// what grows with the installation's name and step, so it stays in view.
+func TestAStaleRunningOperationSaysSoOnANarrowStrip(t *testing.T) {
+	name := strings.Repeat("w", 63)
+	m := newTestConsole(t, 80, 24, nil)
+	listed(m, entries(name), nil)
+	machine(m, panelSummaries, map[string]ops.Summary{name: {Product: name, Running: &domain.OperationRecord{
+		ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusRunning, StartedAt: at(time.Minute),
+		Steps: []domain.StepRecord{{ID: "pull-images", Status: domain.StepRunning}},
+	}}}, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{name: errors.New("state is locked")})
+	lines := strings.Split(shown(m), "\n")
+	require.Len(t, lines, 24)
+	assert.Contains(t, lines[len(lines)-2], "not current")
+}
+
