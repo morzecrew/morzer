@@ -3289,7 +3289,11 @@ an installation id will confuse every backup either of them takes.</p>
 </div>
 <h4 id="refusals">Refusals<a class="headerlink" href="#refusals" title="Permanent link">&para;</a></h4>
 <ul>
-<li>An existing installation is not replaced without <code>--force</code>.</li>
+<li>An existing installation is not replaced without <code>--force</code>. With it, an
+  import that fails, or that a signal or <code>--timeout</code> stops, puts that
+  installation back as it found it: its record, state, channel marks, secret
+  state and boot steps' environment files. The one exception is a stop after
+  an identity was moved aside, below.</li>
 <li>An export from a newer manager, whose installation record has a schema this
   manager does not read, is refused, exit <code>9</code>. A hybrid installation's export
   carries its <code>crypto</code> floor in that record, so no manager that predates the
