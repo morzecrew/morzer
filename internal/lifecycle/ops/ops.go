@@ -1728,23 +1728,30 @@ func (d *Deps) readSelection(rel domain.Release, inst domain.Installation, profi
 	return rel.Selection(inst.RuntimeName(), profiles, "")
 }
 
+// refuseUndrivenRuntime refuses an installation whose runtime this manager
+// cannot drive (decision 5), never quietly driving it with the adapter that
+// happens to be wired. Without this the recorded runtime is a label -- `init`
+// would store "quadlet", every later operation would hand `.container` files
+// to Compose, and the deployment would fail somewhere far away from the
+// sentence explaining why.
+func (d *Deps) refuseUndrivenRuntime(inst domain.Installation) error {
+	if have, ok := d.drivesRuntime(inst); !ok {
+		return domain.InstallationError(nil,
+			"this installation runs on the %s runtime and this manager is configured for %s",
+			inst.RuntimeName(), have).
+			WithHint("the runtime is fixed when an installation is created and does not " +
+				"transition; a manager built for a different runtime cannot operate it")
+	}
+	return nil
+}
+
 func (d *Deps) runtimeConfig(rel domain.Release, inst domain.Installation, profiles []string) (ports.RuntimeConfig, error) {
 	if len(profiles) == 0 {
 		profiles = inst.Profiles
 	}
 
-	// Decision 5: an installation whose runtime this manager cannot drive is
-	// refused, never quietly driven with the adapter that happens to be
-	// wired. Without this the recorded runtime is a label -- `init` would
-	// store "quadlet", every later operation would hand `.container` files
-	// to Compose, and the deployment would fail somewhere far away from the
-	// sentence explaining why.
-	if have, ok := d.drivesRuntime(inst); !ok {
-		return ports.RuntimeConfig{}, domain.InstallationError(nil,
-			"this installation runs on the %s runtime and this manager is configured for %s",
-			inst.RuntimeName(), have).
-			WithHint("the runtime is fixed when an installation is created and does not " +
-				"transition; a manager built for a different runtime cannot operate it")
+	if err := d.refuseUndrivenRuntime(inst); err != nil {
+		return ports.RuntimeConfig{}, err
 	}
 
 	// In layering order, which is what `<PRODUCT>_PROFILE` joins. Checked

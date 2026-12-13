@@ -202,6 +202,17 @@ func TestValidateTouchesNothing(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrValidation)
 }
 
+// The runtime takes no options, and only the adapter can refuse a key it does
+// not know (RFC 0023 decision 15).
+func TestValidateRefusesEveryOption(t *testing.T) {
+	h := newHost(t)
+	h.cfg.Options = map[string]string{"project": "x", "label": "y"}
+	_, err := h.r.Validate(ctx, h.cfg)
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.ErrorContains(t, err, "runtimes.launchd.options sets label, project, and the launchd runtime takes no options")
+	assert.Empty(t, h.f.took())
+}
+
 // A service of an image whose payload is not on the host is refused, naming
 // what pulls it; nothing is fetched.
 func TestAnImageWithNoPayloadIsRefused(t *testing.T) {

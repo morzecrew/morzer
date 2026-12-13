@@ -95,3 +95,12 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-11-04, from #264; accepted 2026-11-04)* **Refines decision 6.** After a one-shot run with `Remove`, the run's own on-demand dependencies are removed by name once they exit 0. Those are the service's `depends_on` closure, as `compose config <service>` resolves it, less the services the configuration starts. A dependency that failed stays for `docker compose logs`, any other service's container is left alone, and a removal that fails is logged and does not change the run's result. See [.telltale/logs/task-cleanup.md](../../logs/task-cleanup.md) (unlisted, attempt 2, 16:38, which narrowed attempt 1's).
+declined:
+- from: p0#1
+  at: "2026-12-13T01:36:54Z"
+  why: |-
+    The row stands: a failure's stderr tail is dropped only when --verbose printed streamed output, so Quadlet and launchd, which stream none, show it (cli/task.go finishTask).
+- from: p0#2
+  at: "2026-12-13T01:36:54Z"
+  why: |-
+    The row stands: a task that ends without exiting, out of time say, keeps what it printed, and the CLI shows its stderr tail and --json carries the streams (ops/task.go, cli/task.go).

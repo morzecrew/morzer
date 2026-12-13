@@ -86,19 +86,65 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 // installUnits renders the installation's units, its steps' among them, writes
 // each step's environment file, and installs the units. The files go first, so
 // a unit never names one that is not there.
-func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, map[string][]byte, error) {
+//
+// Then the step units the applied release and profiles no longer declare go,
+// and their environment files after them (§5.8): here, so `init --repair` and
+// `installation import`, which can change both, rewrite the set as the
+// reconciliation does (decision 16). Only once the units are computed, so a
+// release that cannot be read fails before a unit goes (decision 51), and only
+// once the install has succeeded, so a failed one has removed nothing a
+// selection put back still declares.
+func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, error) {
 	params, envFiles, err := d.bootUnitParams(ctx, inst)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	units, err := d.Supervisor.Units(params)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := d.writeBootFiles(inst, envFiles); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return units, envFiles, d.Supervisor.InstallUnits(ctx, units, scope)
+	if err := d.Supervisor.InstallUnits(ctx, units, scope); err != nil {
+		return nil, err
+	}
+	d.pruneStepUnits(ctx, units, envFiles)
+	return units, nil
+}
+
+// pruneStepUnits removes the step units by their prefix, which only this
+// installation's steps carry (decision 5), that are not among units, then the
+// environment files no step in envFiles wants. A failure is warned rather than
+// returned: the install has succeeded, and install-units' compensator relies
+// on nothing failing after it, since undoing a completed install removes every
+// unit a repair found. doctor's boot.steps names a unit whose file is left,
+// and a repair removes it. One systemd still holds as failed once its file is
+// gone is found by neither, since both read the files, so each warning carries
+// the remedy the error names.
+func (d *Deps) pruneStepUnits(ctx context.Context, units []ports.Unit, envFiles map[string][]byte) {
+	said := func(err error) string {
+		e := domain.AsError(err)
+		if e.Hint == "" {
+			return e.Message
+		}
+		return e.Message + "; " + e.Hint
+	}
+	present, err := d.stepUnitsPresent(ctx)
+	if err != nil {
+		d.warnf("the step units no step declares were not removed: cannot list them: %s", said(err))
+		return
+	}
+	stale := slices.DeleteFunc(present, func(name string) bool {
+		return slices.ContainsFunc(units, func(u ports.Unit) bool { return u.Name == name })
+	})
+	if err := d.removeStepUnits(ctx, stale); err != nil {
+		d.warnf("removing %s, which no step declares: %s", strings.Join(stale, ", "), said(err))
+		return
+	}
+	if err := d.pruneBootFiles(envFiles); err != nil {
+		d.warnf("the environment files no step declares were not removed: %s", said(err))
+	}
 }
 
 // writeBootFiles writes each step's environment file, 0600 and replaced by
@@ -198,6 +244,13 @@ func (d *Deps) stepUnitName(step string) string {
 
 // stepWaitPoll is how often a wait for a running step asks again.
 const stepWaitPoll = time.Second
+
+// stepRemovalBudget is the longest removing one release's step units can
+// take: waitWhileActivating, then each unit stopped in turn. A stage's steps
+// take at most half its total to stop, their undo and the SIGTERM after it,
+// since the total counts their start as much again.
+var stepRemovalBudget = 2*domain.MaxBootTimeout +
+	time.Duration(len(domain.BootStages))*domain.MaxBootStageTotal/2
 
 // waitWhileActivating waits until none of the units is activating, at most
 // twice the step ceiling: a unit removed because no declared step wants it

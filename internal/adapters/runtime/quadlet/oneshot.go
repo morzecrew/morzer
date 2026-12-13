@@ -97,8 +97,13 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		timeout = opts.Timeout + time.Minute
 	}
 	_, runErr := r.systemctlUser(ctx, timeout, "start", unit)
-	if ctx.Err() != nil {
-		return ports.ExitResult{}, domain.Interrupted("the one-shot %s was cancelled", service)
+	cancelled := ctx.Err() != nil
+	if cancelled {
+		// A run cancelled part way, by its deadline say, keeps what it
+		// printed until then (RFC 0035 decision 21). Read once the unit
+		// is stopped, as cleanUp would stop it anyway, so nothing writes
+		// the log while it is read.
+		_, _ = r.systemctlUser(context.WithoutCancel(ctx), time.Minute, "stop", unit)
 	}
 
 	out := ports.ExitResult{Duration: time.Since(started)}
@@ -108,6 +113,9 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	out.Stdout = exec.Redact(r.redact, out.Stdout)
 	out.Stderr = exec.Redact(r.redact, out.Stderr)
 	out.Output = exec.Redact(r.redact, out.Output)
+	if cancelled {
+		return out, domain.Interrupted("the one-shot %s was cancelled", service)
+	}
 
 	states, err := r.unitStates(ctx, []string{unit})
 	if err != nil {

@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -101,7 +102,7 @@ func TestATaskRunsItsCommandInAOneShotOfItsService(t *testing.T) {
 	assert.Equal(t, "task", run.Env["DEMO_OPERATION_TYPE"])
 	assert.NotContains(t, run.Env, "DEMO_DATA_DIR", "a container was handed a host path")
 
-	assert.Equal(t, ops.TaskRun{Task: "seed", Service: "app", Stdout: "seeded 40 rows"}, result.Data,
+	assert.Equal(t, ops.TaskRun{Task: "seed", Service: "app", ExitCode: new(0), Stdout: "seeded 40 rows"}, result.Data,
 		"the output never reached the caller")
 
 	recs := taskRecords(t, h)
@@ -185,8 +186,53 @@ func TestAFailedTaskFailsTheOperationAndKeepsItsOutputOutOfTheJournal(t *testing
 	// Failed, not compensated and not flagged: nothing the manager did can
 	// be undone and nothing a person must clear (RFC 0035 decision 9).
 	assert.Equal(t, domain.StatusFailed, result.Record.Status)
-	assert.Equal(t, ops.TaskRun{Task: "reindex", Service: "app", ExitCode: 3, Stdout: "indexed 12 of 40"},
+	assert.Equal(t, ops.TaskRun{Task: "reindex", Service: "app", ExitCode: new(3), Stdout: "indexed 12 of 40"},
 		result.Data, "a failed task's output and exit code were lost")
+}
+
+// timesOut is a runtime whose one-shot runs out of time after it printed: the
+// runtime returns what it captured with the error, as the adapters do.
+type timesOut struct {
+	*fakes.Runtime
+	printed ports.ExitResult
+}
+
+func (r timesOut) RunOneShot(context.Context, ports.RuntimeConfig, string, ports.RunOptions) (ports.ExitResult, error) {
+	return r.printed, domain.RuntimeError(context.DeadlineExceeded, "docker compose run timed out after 2m0s")
+}
+
+// A task that runs out of time keeps what it printed until then, for the
+// failure's tail, --output and --json, as one that exits does (RFC 0035
+// decision 21). It has no exit code of its own: the runtime's, a signal's, is
+// not the task's.
+func TestATaskThatTimesOutKeepsWhatItPrinted(t *testing.T) {
+	h := taskHarness(t, "", reindexTask)
+	h.Deps.Runtime = timesOut{Runtime: h.Runtime, printed: ports.ExitResult{
+		ExitCode: -1, Stdout: "indexed 12 of 40", Stderr: "waiting for the index lock", Truncated: true,
+	}}
+
+	result, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timed out")
+	assert.Equal(t, ops.TaskRun{
+		Task: "reindex", Service: "app",
+		Stdout: "indexed 12 of 40", Stderr: "waiting for the index lock", Truncated: true,
+	}, result.Data, "what the task printed before it ran out of time was lost")
+	payload, err := json.Marshal(result.Data)
+	require.NoError(t, err)
+	assert.Contains(t, string(payload), `"exit_code":null`, "--json said the task exited 0")
+}
+
+// One that printed nothing before it ran out of time is still a run with no
+// exit code, and --json says so rather than leaving the payload out.
+func TestATaskThatTimesOutSilentlyStillHasNoExitCode(t *testing.T) {
+	h := taskHarness(t, "", reindexTask)
+	h.Deps.Runtime = timesOut{Runtime: h.Runtime, printed: ports.ExitResult{ExitCode: -1}}
+
+	result, err := ops.RunTask(context.Background(), h.Deps, ops.TaskOptions{Name: "reindex"})
+	require.ErrorContains(t, err, "timed out")
+	assert.Equal(t, ops.TaskRun{Task: "reindex", Service: "app"}, result.Data,
+		"a run that printed nothing before it timed out left no payload")
 }
 
 // "Nothing to do" is the migration ABI's, and nothing reads it from a task.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,4 +39,17 @@ func TestInstallUnitsCompensationTakesTheStepUnitsAndTheirFiles(t *testing.T) {
 	assert.NotContains(t, supervisor.Installed, "demo.boot-x.service")
 	assert.Contains(t, supervisor.Installed, "demo-boot.boot-x.service", "another installation's step went too")
 	assert.NoDirExists(t, d.Paths.BootDir())
+}
+
+// install-units stops, one after the other, each step unit the selection no
+// longer declares, after waiting out one still starting. A valid release's
+// steps take at most half of each stage's total to stop, their undo and the
+// SIGTERM after it, and the install keeps the two minutes it had.
+func TestInstallUnitsOutlastsTheStepsItStops(t *testing.T) {
+	stops := 2 * domain.MaxBootTimeout
+	for range domain.BootStages {
+		stops += domain.MaxBootStageTotal / 2
+	}
+	step := stepInstallUnits(&Deps{}, "demo", ports.EnableAll)
+	assert.GreaterOrEqual(t, step.Timeout, 2*time.Minute+stops)
 }

@@ -19,3 +19,15 @@ entries:
 - n: 2
   at: "2026-12-13T00:59:32Z"
   audit: "3 LOCKED rows: 2 hold, 0 not built, 0 superseded, 1 contradict (p0#1)"
+- n: 3
+  at: "2026-12-13T03:39:20Z"
+  note: |-
+    Decision 1 (p0#1): the statements a Mac's doctor makes now show in the default, folded view too. A passing result that states a weaker guarantee is marked Stated (internal/events/event.go), and internal/ui/views/doctor.go shows it as a group with a finding does; the status stays ok, so neither the exit code nor --json changes.
+- n: 4
+  at: "2026-12-13T03:41:07Z"
+  note: |-
+    Decision 1 (p0#1): the routing statement moved from system.platform, which a doctor registers only once the release reads, to a check of its own, network.routing (internal/lifecycle/ops/doctor.go checkMacRouting), registered on every Mac run whether or not the release can be read. system.platform says only the platform again, in doctor and in apply.
+- n: 5
+  at: "2026-12-13T04:27:20Z"
+  note: |-
+    Decision 1 (p0#4): network.routing is now registered before the installation is loaded (internal/lifecycle/ops/doctor.go doctorChecks), so a Mac's doctor says it also when the installation's state cannot be read, and when there is none.
