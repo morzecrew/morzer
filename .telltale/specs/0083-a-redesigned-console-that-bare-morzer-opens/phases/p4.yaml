@@ -1,0 +1,361 @@
+# telltale: the log of phase 4 of spec 0083: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 83
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-13T19:57:19Z"
+  plan: |-
+    P4: the setup screen (§5.6), the runtime in the shared command line, init and installation import on the allowlist; row 17's trust question in init. Exit gate T2b, T7, T8, T9b; rows 11 and 17 (ruled).
+
+    Files:
+    - internal/cli/init_wizard.go: one initArgs(opts) token list, which EquivalentCommand prints and setup runs; it gains --runtime (T7 renders quadlet). The wizard's shipped-key question moves into a helper both paths use. Rows 17, 3.
+    - internal/cli/commands.go (init): where the wizard does not run but could ask (terminal streams, no --yes, --json or --quiet) and init would trust a shipped key without --signing-key, init asks that one question and binds the answer to the bundle (ApprovedKey). Row 17.
+    - internal/cli/tui_setup.go (new): the setup controller. It reads the host's runtimes and engines, and a local bundle's profiles and runtimes. It re-runs init's read-only checks by id. Review builds the argv from the allowlist alone (init, installation import) with the console's --root and the new --product, never --config, and runs its --dry-run --json --verbose as P3's review (row 49). Hand-over as P3, sudo per rows 12 and 48. No setup under --config. Rows 2, 11, 12.
+    - internal/ui/tty/setup.go (new): the setup screen. Tabs: New, Rebuild from export, Rebuild from backup, Join a fleet. A step rail (Release, Product, Profile, Runtime, Domain, Recovery key, Review) of embedded huh v2 fields, kept in memory only. The command line grows beside the form, and the checks show by id. It reviews and hands over through P3's overlay, then opens on the new installation. After init it lists the secrets still unset, each with its morzer secret set <name> line to copy; after import it lists update <bundle> and restore to copy. It replaces the no-installation screen, and the palette gains 'Set up another installation'. Rows 3, 11.
+    - internal/ui/tty: the preview keeps unset secrets as attention.
+    - Tests: T2b (model and pty: no installation opens setup, and nothing is written until a reviewed command runs); T7 golden argv = EquivalentCommand, quadlet among them, --root and the product, no --config, no secret input or key generation in the form; T8 (test/suite's no-write proof extended to setup); T9b (pty, Docker lane: hand-over to init and to import returns on the new installation; init asks the trust question).
+    - Docs: the-console.md setup section; commands.md init (the trust question) and installation import; CHANGELOG.
+
+    Decisions the spec does not settle:
+    1. Argv form. T7 wants the setup argv equal to the line the wizard prints, and RFC 0073 d43 wants --flag=value. Lean: EquivalentCommand prints --flag=value tokens from initArgs, so the two are one string. The wizard's printed line changes form, not meaning. Load-bearing.
+    2. Live checks. Lean: init's tool checks for the chosen runtime (the runtime's tools and sops), the same ids init runs, through an ops read. The sops hybrid probe, the disk-encryption refusal and anything that writes stay in the reviewed init. Load-bearing.
+    3. Secrets still unset after init: Status carries none. Lean: a console read of the installation's required secrets with no value (names only, through the store the log scrubbing already reads), listed on setup after init and kept as attention in the preview until set. morzer status is unchanged. Load-bearing.
+    4. Rebuild-from-backup fields. Lean: the identity path, an optional backup id, and optional --target and --credentials-file paths. Proxies stay the CLI's.
+    5. The release step. Lean: a path or URL, as init --release takes. Profiles and runtimes are listed only from a local bundle, as the wizard reads only a local one.
+    6. Opening on the new installation. Lean: after the hand-back the console lists again and selects the installation that was not there before, whichever command made it.
+    7. Sudo for setup. Lean: with --root, or on a Mac, sudo when the console is not root and cannot write the nearest existing ancestor of the new installation's var directory. On Linux without --root, never (row 12).
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    T7 has the setup argv equal the line the wizard prints, which writes --flag 'value', while RFC 0073 decision 43 has the console's argv carry values as --flag=value
+  evidence: internal/cli/init_wizard.go:430-509
+  action: decided
+  proposal: |-
+    ASSUMED: One initArgs(InitOptions) token list in --flag=value form is both what setup runs, after the console's --root, and what the wizard prints after 'morzer init', each token shell-quoted. The printed line changes form from --flag value to --flag=value, not meaning.
+  options:
+  - |-
+    two renderings compared by parsing: the wizard's line kept, T7 compares parsed options
+  - "one --flag=value token list for both: T7 is string equality"
+  lean: "one --flag=value token list for both: T7 is string equality"
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    §5.6 re-runs init's preflight checks that only read as the answers change, and names none
+  evidence: internal/lifecycle/ops/init.go:1692-1705
+  action: decided
+  proposal: |-
+    ASSUMED: As the answers change the setup screen re-runs init's tool checks for the chosen runtime (its tools and sops), by the ids init gives them, through an ops read. The sops hybrid probe, the disk-encryption refusal and anything that writes run only in the reviewed init.
+  options:
+  - "every preflight check init runs: some write a probe"
+  - "init's tool checks only: they read"
+  lean: "init's tool checks only: they read"
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    §5.6 lists the secrets init leaves unset after init and keeps them as attention, but status reports none and init only warns
+  evidence: internal/lifecycle/ops/init.go:1619-1625
+  action: decided
+  proposal: |-
+    ASSUMED: The console reads, for the selected installation, the names of the secrets its release requires that have no value, through the secret store it already reads to scrub logs, never a value. Setup lists them after init, each with morzer secret set <name> to copy, and the preview keeps them as attention until set. morzer status is unchanged.
+  options:
+  - "add them to ops.Status: changes morzer status and its --json"
+  - a console read of names only
+  lean: a console read of names only
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    §5.6's rebuild from a backup names --from-backup --identity and none of the flags that say where the backup is
+  evidence: internal/cli/installation.go:244-260
+  action: decided
+  proposal: |-
+    ASSUMED: The rebuild-from-backup tab asks for the recovery identity's path, an optional backup id, and optional --target and --credentials-file paths. Proxies are the CLI's: their line is offered to copy.
+  options:
+  - every import flag in the form
+  - "identity, id, target and credentials file; proxies copied"
+  lean: "identity, id, target and credentials file; proxies copied"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    the setup form's release step lists profiles and runtimes, which the wizard reads only from a local bundle
+  evidence: internal/cli/init_wizard.go:380-399
+  action: decided
+  proposal: |-
+    ASSUMED: The release step takes a path or URL, as init --release does. Profiles and runtimes are listed from a local bundle only; for a URL they are typed, and init checks them.
+  options:
+  - "fetch a remote bundle to list them: a download before any review"
+  - local bundle only
+  lean: local bundle only
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    §5.6 reopens the console on the new installation after the hand-over, and import's product is known only once the export or backup is read
+  evidence: internal/ui/tty/console_act.go
+  action: decided
+  proposal: |-
+    ASSUMED: After a setup command's hand-back the console lists the installations again and selects the one that was not listed before it, whichever command made it; with none new, the selection stays.
+  options:
+  - |-
+    the command names it: init's product is answered, import's is read by the dry run
+  - the installation new since the hand-over
+  lean: the installation new since the hand-over
+- n: 8
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T20:02:23Z"
+  attempt: 1
+  claim: |-
+    row 12 adds sudo to a setup under --root or on a Mac where it needs root, and an installation that does not exist yet has no var directory to test as row 48 does
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: A setup command starts with sudo when the console is not root, on Linux only under --root and on a Mac always, and the console's user cannot write the nearest existing ancestor of the new installation's var directory. On Linux without --root it never does.
+  options:
+  - "sudo for every setup under --root: needless where the root is the user's"
+  - "the nearest existing ancestor's write access"
+  lean: "the nearest existing ancestor's write access"
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-13T20:03:01Z"
+  attempt: 1
+  claim: |-
+    the console's command lines quote with Go's double quotes, so a copied line holding $, a backtick or a backslash is not the argv it names once pasted into a shell; the wizard's line quotes for the shell
+  evidence: internal/cli/tui_act.go:246-255
+  action: decided
+  proposal: |-
+    ASSUMED: Every command line the console shows or copies quotes each word as the wizard's printed line does (domain.ShellQuote: single quotes where a word needs any), so pasting it into a POSIX shell gives the argv the console would run.
+  options:
+  - "keep strconv.Quote: readable, wrong when pasted"
+  - "domain.ShellQuote: the shell's quoting, as the wizard's"
+  lean: "domain.ShellQuote: the shell's quoting, as the wizard's"
+- n: 10
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-13T20:31:33Z"
+  attempt: 1
+  claim: |-
+    the setup form asks nothing secret and generates no key: recovery is a public key or none, the rebuild tabs take the identity's path, and trusting a shipped key is init's own question after the hand-over
+  evidence: |-
+    `go test ./internal/ui/tty -run TestTheSetupFormAsksForNoSecret -count=1 -v` --- PASS: TestTheSetupFormAsksForNoSecret (0.81s)
+  action: decided
+- n: 11
+  decision: 11
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-13T20:31:34Z"
+  attempt: 1
+  claim: |-
+    setup runs init and installation import only, with no --config or --root of its own; secret set, update <bundle> and restore are offered to copy
+  evidence: |-
+    `go test ./internal/cli -run "TestSetupRunsOnlyInitAndImport|TestASetupIsVoidedByAMachineThatChanged" -count=1 -v` --- PASS: TestSetupRunsOnlyInitAndImport (0.00s) --- PASS: TestASetupIsVoidedByAMachineThatChanged (0.00s)
+  action: decided
+- n: 12
+  decision: 17
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-13T20:31:34Z"
+  attempt: 1
+  claim: |-
+    init asks the shipped-key question itself where its wizard could ask and does not run, and the console's hand-over to init is asked it on the terminal
+  evidence: |-
+    `go test ./internal/cli -run TestInitAsksTheTrustQuestionWhenTheWizardDoesNotRun -count=1 -v` --- PASS: TestInitAsksTheTrustQuestionWhenTheWizardDoesNotRun (0.00s)
+  action: decided
+- n: 13
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:31:57Z"
+  attempt: 1
+  claim: |-
+    §5.6 sketches each runtime as '✓ podman 5.4 found, rootful' or 'macOS only · not this machine', which needs an engine read per runtime beyond init's tool checks
+  evidence: internal/ui/tty/setup.go:354-376
+  action: decided
+  proposal: |-
+    ASSUMED: The setup form's runtime step marks each runtime '(found)', or '(not found: <problem>)' with the problem init's tool checks for that runtime report. It shows no engine version or rootful mode.
+  options:
+  - |-
+    the engine's version and mode, as sketched: a docker or podman info read per runtime as the form opens
+  - "found or not, with the tool check's own problem: the read init runs"
+  lean: "found or not, with the tool check's own problem: the read init runs"
+- n: 14
+  at: "2026-12-13T20:31:57Z"
+  note: |-
+    Followed §5.6 on the shipped key without a separate read: the review is init's own --dry-run, whose plan names the key a local bundle ships ('trust the key it ships, <id> (<key>)', internal/lifecycle/ops/init.go:373-386), so the console adds no release verify read of its own.
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    §5.6 has the Join tab run init with the sync flags, and --sync-authority names the keys desired-state documents must be signed with: a trust decision decision 3 keeps out of the console
+  evidence: internal/cli/commands.go:325-326
+  action: decided
+  proposal: |-
+    ASSUMED: The Join a fleet tab passes --sync-target and --sync-recipient only. The authority's signing keys are set after, typed: morzer config set sync.authority <keys>, which the tab names. Sync stays off until sync.enabled is set.
+  options:
+  - |-
+    the authority field on the form: a trust anchor typed into the console, against decision 3
+  - leave it to config set sync.authority, typed after
+  lean: leave it to config set sync.authority, typed after
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    §5.6 has the setup argv always carry the selected runtime, but a release that is not a local bundle names no runtimes the console can read
+  evidence: internal/ui/tty/setup.go:370-377
+  action: decided
+  proposal: |-
+    ASSUMED: For a local bundle the runtime step offers the bundle's runtimes only, a found one chosen first, and the argv carries --runtime. For a release the console cannot read it offers 'as the release names it' first, which passes no --runtime, beside every runtime the manager drives.
+  options:
+  - |-
+    always a runtime: one the release may not declare, refused by the dry run
+  - "no --runtime where the release is unread: init picks as typed"
+  lean: "no --runtime where the release is unread: init picks as typed"
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    §5.6 has the setup screen list the secrets init leaves unset after init, but on success the console opens on the new installation and closes setup
+  evidence: internal/ui/tty/setup.go:570-590
+  action: decided
+  proposal: |-
+    ASSUMED: After a setup, the palette that opens on the new installation lists secret set -- <name> to copy for each unset secret, and its overview keeps them as not set yet. The setup screen does not list them.
+  options:
+  - "keep setup open with the list: a second screen for one installation"
+  - "the new installation's palette and overview"
+  lean: "the new installation's palette and overview"
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    §5.4 has every pane scroll and ? list every key, and is silent on the setup screen, a form drawn instead of the panes
+  evidence: internal/ui/tty/setup.go:411-450
+  action: decided
+  proposal: |-
+    ASSUMED: The setup screen is a form, not a pane: it does not scroll, and is fitted to the terminal with the command and checks below it when narrow, where they may be cut. Its hints are its own keys, and ?, ctrl+p and : go to the form's fields as typed. T3 does not cover it.
+  options:
+  - "help, palette and : over the form: keys a field must take as text"
+  - "the form's keys only, shown in its hints"
+  lean: "the form's keys only, shown in its hints"
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    §5.6's step rail shows each step's answer once given; the answers are long paths and keys, and the command beside the form already shows every one
+  evidence: internal/ui/tty/setup.go:645-670
+  action: decided
+  proposal: |-
+    ASSUMED: The step rail names the steps, the current one marked; the answers show in the command line beside the form.
+  options:
+  - "answers in the rail: paths and keys truncated to fit one line"
+  - names in the rail, answers in the command
+  lean: names in the rail, answers in the command
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    RFC 0073's voiding compares the installation reviewed, and a setup reviews none: §5.6 is silent on what voids a setup review
+  evidence: internal/cli/tui_setup.go:192-215
+  action: decided
+  proposal: |-
+    ASSUMED: A setup review is voided when the machine's installations (product and path) changed since it, when its command is no longer one setup offers, or when its sudo need changed. Nothing runs, and the console says which.
+  options:
+  - "no voiding: init and import refuse an existing installation themselves"
+  - "the machine's installations, the allowlist and sudo"
+  lean: "the machine's installations, the allowlist and sudo"
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: irreducible
+  at: "2026-12-13T20:46:10Z"
+  attempt: 1
+  claim: |-
+    T9b names the Docker lane and the sudo path decision 12 gives a setup, and the runners have neither a password-less sudo nor a terminal for it
+  evidence: test/clitest/tui_setup_pty_linux_test.go:50-120
+  action: decided
+  proposal: |-
+    ASSUMED: T9b runs in the plain lane against the stand-in docker, as the console's other hand-over tests do; sudo is proven by unit tests of the line built, not by a run under sudo.
+  options:
+  - "a root CI lane for the sudo hand-over: a runner with password-less sudo"
+  - plain lane, sudo by unit test
+  lean: plain lane, sudo by unit test
+- n: 22
+  decision: 46
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-13T20:46:17Z"
+  attempt: 1
+  claim: |-
+    row 46 lists the only copy-only rows, while row 11 has secret set, the rebuild's update <bundle> and restore offered to copy until each earns a row
+  evidence: internal/cli/tui_act.go:120-138
+  action: departed
+  proposal: |-
+    ASSUMED: The palette offers as commands to copy, never run: restore of the newest backup, restart of every service, stop and start; secret set -- <name> for each secret the release requires and the installation has no value for; and, for an installation with no current release, update <bundle> and restore (row 11). Every other command stays the CLI's.
+  options:
+  - "keep row 46's list: row 11's copies would not show"
+  - "row 46 widened by row 11's copies"
+  lean: "row 46 widened by row 11's copies"
+- n: 23
+  decision: 13
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-13T20:46:17Z"
+  attempt: 1
+  claim: |-
+    the setup screen drops clicks and the wheel: its fields are huh's, which take keys, and a click on the screen behind them would act on what it cannot see
+  evidence: internal/ui/tty/console.go:535-545
+  action: departed
+  proposal: |-
+    ASSUMED: The setup screen takes no mouse input; its tabs and fields are moved with keys. The mouse works again when it closes.
+  options:
+  - "clickable tabs and fields: huh v2 fields have no mouse handling"
+  - keys only on the setup screen
+  lean: keys only on the setup screen
+- n: 24
+  at: "2026-12-13T20:46:31Z"
+  review: "25 findings: 9 fixed, 8 logged (p4#15-23), 8 already logged"
