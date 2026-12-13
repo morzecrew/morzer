@@ -676,6 +676,18 @@ type OptionResolver interface {
 	ResolveOptions(cfg RuntimeConfig) map[string]string
 }
 
+// OptionlessRuntime is a runtime that reads no options: its Validate refuses
+// any (RFC 0023 decision 15). Options an installation recorded for it were
+// never read, so the manager compares none against a release, and clears them
+// once under the lock with a warning naming them (decision 16).
+//
+// Optional and type-asserted like the capabilities around it. A runtime that
+// does not implement it reads its options, and they are compared.
+type OptionlessRuntime interface {
+	// TakesNoOptions marks the runtime; it is never called.
+	TakesNoOptions()
+}
+
 // ImageIngester loads the images a bundle carries into the local image store.
 //
 // Optional and type-asserted, like the capabilities above, and for a sharper

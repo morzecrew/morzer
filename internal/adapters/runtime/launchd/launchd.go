@@ -43,9 +43,10 @@ var rules = nativeplan.Rules{
 }
 
 var (
-	_ ports.Runtime       = (*Runtime)(nil)
-	_ ports.BundleReader  = (*Runtime)(nil)
-	_ ports.PlatformNamer = (*Runtime)(nil)
+	_ ports.Runtime           = (*Runtime)(nil)
+	_ ports.BundleReader      = (*Runtime)(nil)
+	_ ports.PlatformNamer     = (*Runtime)(nil)
+	_ ports.OptionlessRuntime = (*Runtime)(nil)
 )
 
 // DaemonDir is where launchd reads the plists it loads at boot.
@@ -103,6 +104,9 @@ func New(opts ...Option) *Runtime {
 }
 
 func (r *Runtime) Name() string { return Name }
+
+// TakesNoOptions marks launchd as reading no options: Validate refuses any.
+func (r *Runtime) TakesNoOptions() {}
 
 // Platforms is macOS alone.
 func (r *Runtime) Platforms() []domain.Platform { return []domain.Platform{domain.PlatformDarwin} }

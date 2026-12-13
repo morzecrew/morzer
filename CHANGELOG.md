@@ -164,6 +164,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A launchd or Quadlet installation whose release declared runtime options
+  when it was created can be updated again. Neither runtime reads options, so
+  the next `apply`, `update` or `rollback` clears the recorded ones, with a
+  warning naming them. Before, every release was refused: one that kept the
+  options failed validation, and one that dropped them was refused as a change
+  to what the installation was created with (#764).
+
 - `release verify` reads each selection of profiles an installation can make,
   not every profile at once, so two that never deploy together no longer
   refuse a release, and a defect only one selection has is refused.

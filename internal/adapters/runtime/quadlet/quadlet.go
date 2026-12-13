@@ -117,10 +117,14 @@ var (
 
 	_ ports.DefinitionDrifter = (*Runtime)(nil)
 	_ ports.ToolFloorer       = (*Runtime)(nil)
+	_ ports.OptionlessRuntime = (*Runtime)(nil)
 )
 
 // Name is the key a manifest declares this runtime under.
 func (r *Runtime) Name() string { return Name }
+
+// TakesNoOptions marks Quadlet as reading no options: checkBundle refuses any.
+func (r *Runtime) TakesNoOptions() {}
 
 // Platforms is Linux alone: Quadlet is systemd's, and only the Linux manager
 // carries the adapter (runtimes_linux.go in internal/cli).
