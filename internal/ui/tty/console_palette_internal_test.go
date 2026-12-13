@@ -2,6 +2,7 @@ package tty
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -367,4 +368,30 @@ func TestATimedPlanLineWrapsWhole(t *testing.T) {
 	view := shown(m)
 	assert.Contains(t, view, "end-of-line-word", "the end of a timed line is not cut")
 	assert.Regexp(t, `\+ \[1/1\] render the secrets.* +~3 s`, view, "the time beside its first line")
+}
+
+// A palette longer than the overlay scrolls its rows and keeps the filter
+// and the selected command's details in view.
+func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
+	actions := []ConsoleAction{backup}
+	for i := range 14 {
+		name := fmt.Sprintf("svc%02d", i)
+		actions = append(actions, ConsoleAction{Label: "restart " + name, Args: []string{"restart", "--", name},
+			Line: "morzer --product=demo restart -- " + name, Service: name, Does: "re-creates " + name})
+	}
+	f := &fakeAct{actions: actions}
+	m := actingConsole(t, f)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	press(m, "a")
+	view := shown(m)
+	assert.Contains(t, view, "$ morzer --product=demo backup", "the selected command, whole")
+	assert.Contains(t, view, "> ", "the filter line")
+	for range 10 {
+		press(m, "down")
+	}
+	view = shown(m)
+	assert.Contains(t, view, "$ morzer --product=demo restart -- svc09")
+	assert.Contains(t, view, "re-creates svc09")
+	assert.Contains(t, view, "restart svc09")
+	assertFits(t, m)
 }
