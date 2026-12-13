@@ -607,7 +607,7 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 		value any
 	}{
 		{"doctor", func(m *consoleModel) { m.nav.tab = tabDoctor }, panelDoctor, "not run: d or r runs doctor here", ops.DoctorReport{}},
-		{"logs", func(m *consoleModel) { m.key("2"); m.nav.logs = true }, panelLogs, "not read: l reads the end of the log", "app | ready"},
+		{"logs", func(m *consoleModel) { m.key("2"); m.nav.logs = true }, panelLogs, "not read: l reads the end of the log", logTail{text: "app | ready"}},
 		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "not read: r reads the fleet's rows off this installation's targets", ops.FleetReport{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -677,7 +677,7 @@ func TestEachTabIsReadThroughItsOwnRead(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
 	asked := map[panelKind]string{}
-	m.reads.Logs = func(_ context.Context, p string) (string, error) {
+	m.reads.Logs = func(_ context.Context, p, _ string) (string, error) {
 		asked[panelLogs] = p
 		return "app-1  | up", nil
 	}
@@ -694,7 +694,7 @@ func TestEachTabIsReadThroughItsOwnRead(t *testing.T) {
 		return ops.SyncStatusReport{Target: "s3://acme-state/demo"}, nil
 	}
 	want := map[panelKind]any{
-		panelLogs:   "app-1  | up",
+		panelLogs:   logTail{text: "app-1  | up"},
 		panelDoctor: ops.DoctorReport{NotRun: []string{"manager.version"}},
 		panelConfig: ConsoleConfig{Drift: ops.ConfigDiffReport{Release: "2.4.0"}},
 		panelSync:   ops.SyncStatusReport{Target: "s3://acme-state/demo"},

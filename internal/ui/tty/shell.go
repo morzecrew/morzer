@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -254,18 +255,20 @@ func (m *consoleModel) tabLabel(v viewKind, label string, tight bool) string {
 // tabLabels are the view tabs, each with a count where a count is cheap and a
 // badge for what needs a look in it. A narrow terminal drops the counts.
 //
-// They are drawn as the first of three that fits: the names padded, the short
-// names padded, the short names alone, before anything is cut off the right.
+// They are drawn as the first of four that fits: the names padded, the short
+// names padded, the short names alone, then without their badges, before
+// anything is cut off the right: every view stays named.
 func (m *consoleModel) tabLabels() [viewCount]string {
 	brand := ui.Width(m.palette.Brand() + " " + m.g().sep)
 	var out [viewCount]string
-	for i, mode := range [][2]bool{{false, false}, {true, false}, {true, true}} {
+	fits := [][3]bool{{false, false, true}, {true, false, true}, {true, true, true}, {true, true, false}}
+	for i, mode := range fits {
 		width := brand
-		for v, label := range m.labels(mode[0]) {
+		for v, label := range m.labels(mode[0], mode[2]) {
 			out[v] = m.tabLabel(viewKind(v), label, mode[1])
 			width += 1 + ui.Width(out[v])
 		}
-		if width <= m.width || i == 2 {
+		if width <= m.width || i == len(fits)-1 {
 			break
 		}
 	}
@@ -275,7 +278,7 @@ func (m *consoleModel) tabLabels() [viewCount]string {
 // shortNames are the views' names where the header has no room for them.
 var shortNames = [viewCount]string{"Installs", "Services", "Releases", "Backups", "Ops", "Fleet"}
 
-func (m *consoleModel) labels(short bool) [viewCount]string {
+func (m *consoleModel) labels(short, badged bool) [viewCount]string {
 	p, sym := m.palette, m.palette.Symbols
 	var out [viewCount]string
 	wide := m.wide()
@@ -291,7 +294,9 @@ func (m *consoleModel) labels(short bool) [viewCount]string {
 			name += fmt.Sprintf(" %d", count)
 		}
 		for _, b := range badges {
-			name += " " + b.style(p)(b.symbol(sym)+fmt.Sprint(b.n))
+			if badged {
+				name += " " + b.style(p)(b.symbol(sym)+fmt.Sprint(b.n))
+			}
 		}
 		out[v] = name
 	}
@@ -338,8 +343,13 @@ func (m *consoleModel) secondRow() string {
 	if n.search != "" && n.input == inputNone && m.previewShown() {
 		hits := m.searchHits()
 		where := "no match"
-		if len(hits) > 0 {
-			where = fmt.Sprintf("match %d of %d %s n/N", n.match+1, len(hits), g.dot)
+		switch i := slices.Index(hits, n.preview); {
+		case i >= 0:
+			where = fmt.Sprintf("match %d of %d %s n/N", i+1, len(hits), g.dot)
+		case len(hits) == 1:
+			where = "1 match " + g.dot + " n/N"
+		case len(hits) > 0:
+			where = fmt.Sprintf("%d matches %s n/N", len(hits), g.dot)
 		}
 		left += p.Secondary("   /" + clean(n.search) + "  " + where)
 	}
@@ -524,7 +534,7 @@ func (m *consoleModel) freshness(o *observation, keys string) string {
 	var s string
 	switch {
 	case o.value == nil && o.err != nil:
-		s = "not read: " + oneLine(o.err.Error())
+		s = "not read: " + clean(oneLine(o.err.Error()))
 	case o.value == nil && o.pending:
 		s = "reading" + g.more
 	case o.value == nil:

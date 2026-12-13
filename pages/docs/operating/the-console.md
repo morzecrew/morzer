@@ -93,9 +93,11 @@ On the right, the preview is the selected installation, in tabs that `[` and
 | Doctor | `morzer doctor`, less what reaches off the machine, when you press `d` |
 | Sync | `morzer sync status` |
 
-`l` opens the selected installation's logs, or, in the services view, those of
-the service under the cursor: `morzer logs --tail 100`, read when you press
-it.
+`l` opens the selected installation's logs, `morzer logs --tail 100`, or, in
+the services view, those of the service under the cursor, `morzer logs <service>
+--tail 100`: the last hundred lines of that service, each replica's under its
+own prefix. Both are read when you press it. A one-off run's output is not in
+its service's log, so its row offers none.
 
 Every pane says when it was read. The status is read every two seconds; the
 lists and the other tabs every ten, and only those on screen. The logs,

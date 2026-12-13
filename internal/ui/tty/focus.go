@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -124,7 +125,6 @@ type navigation struct {
 	// filter is each list's, by list.
 	filter map[int]string
 	search string
-	match  int
 	// sorts is each list's order, by list, once s has changed it.
 	sorts map[int]sortKind
 }
@@ -254,6 +254,9 @@ func (m *consoleModel) key(k string) tea.Cmd {
 			m.nav.helpAt--
 		case matches(k, km.page), matches(k, km.half):
 			step := m.helpBox().h - 2
+			if matches(k, km.half) {
+				step = max(1, step/2)
+			}
 			if matches(k, km.pageUp) || matches(k, km.halfUp) {
 				step = -step
 			}
@@ -349,7 +352,7 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 		return nil
 	case "enter":
 		if n.input == inputSearch {
-			n.search, n.match = n.typed, 0
+			n.search = n.typed
 			m.jumpMatch(0)
 		}
 		n.input = inputNone
@@ -495,7 +498,13 @@ func (m *consoleModel) enter() tea.Cmd {
 		m.push(row.label)
 		n.opened, n.preview = true, 0
 		if focus == paneOps {
-			m.nav.list(int(viewOperations)).key = row.key
+			// The operation, in the Operations view, as Enter shows it on
+			// a wide terminal; Esc comes back to the journal pane.
+			m.setView(viewOperations)
+			n.opened = true
+			l := n.list(int(viewOperations))
+			l.key, l.follow = row.key, true
+			return m.readVisible(false)
 		}
 		return nil
 	}
@@ -524,13 +533,22 @@ func (m *consoleModel) enter() tea.Cmd {
 		n.opened = false
 		return tea.Batch(m.selectProduct(row.product), m.readVisible(false))
 	case n.view == viewServices && !n.logs:
-		row, ok := m.currentRow(int(viewServices))
-		if !ok {
-			return nil
-		}
-		return m.showLogs(row.label, row.label)
+		return m.openServiceLog()
 	}
 	return nil
+}
+
+// openServiceLog reads the log of the service under the cursor: every
+// replica's lines, each under its own prefix. A one-off run has none there.
+func (m *consoleModel) openServiceLog() tea.Cmd {
+	row, ok := m.currentRow(int(viewServices))
+	if !ok {
+		return nil
+	}
+	if svc, ok := m.cursorService(); ok && svc.OneOff {
+		return nil
+	}
+	return m.showLogs(row.label, row.label)
 }
 
 // push remembers where the operator is before drilling into item.
@@ -578,8 +596,8 @@ func (m *consoleModel) showLogs(service, item string) tea.Cmd {
 
 func (m *consoleModel) openLogs() tea.Cmd {
 	if m.nav.view == viewServices && !m.nav.logs {
-		if row, ok := m.currentRow(int(viewServices)); ok {
-			return m.showLogs(row.label, row.label)
+		if _, ok := m.currentRow(int(viewServices)); ok {
+			return m.openServiceLog()
 		}
 	}
 	if m.nav.logs {
@@ -615,6 +633,9 @@ func (m *consoleModel) switchTab(step int) tea.Cmd {
 
 // request asks for a read made only on request, when the terminal can show
 // it. With every place held by a read already out, it says why nothing ran.
+// errReadsOut is a request refused for want of a free slot.
+var errReadsOut = fmt.Errorf("%d reads are out; r again once one returns", consoleMaxRead)
+
 func (m *consoleModel) request(kind panelKind) tea.Cmd {
 	if m.selected == "" || !m.fits() {
 		return nil
@@ -622,9 +643,14 @@ func (m *consoleModel) request(kind panelKind) tea.Cmd {
 	cmd := m.readPanel(kind)
 	switch o := m.observation(panelKey{m.selected, kind}); {
 	case cmd != nil:
-		o.err = nil // what the last request met is not this one's
+		// A refusal was not a read, and is not this one's. A read that
+		// failed is kept until one succeeds, so a report kept from before
+		// it is still drawn as not current while the retry runs.
+		if o.value == nil || errors.Is(o.err, errReadsOut) {
+			o.err = nil
+		}
 	case !o.pending:
-		o.err = fmt.Errorf("%d reads are out; r again once one returns", consoleMaxRead)
+		o.err = errReadsOut
 	}
 	return cmd
 }
@@ -645,7 +671,7 @@ func (m *consoleModel) requestShown() (panelKind, bool) {
 	switch {
 	case m.nav.view == viewInstallations && m.nav.tab == tabDoctor && m.previewShown():
 		return panelDoctor, true
-	case m.nav.view == viewServices && m.nav.logs:
+	case m.nav.view == viewServices && m.nav.logs && m.previewShown():
 		return panelLogs, true
 	case m.nav.view == viewFleet:
 		return panelFleet, true
@@ -671,15 +697,28 @@ func (m *consoleModel) shownReads() []panelKind {
 	return nil
 }
 
-// jumpMatch moves the preview to the next or previous line holding the search.
+// jumpMatch moves the preview to the next line holding the search after the
+// one it is on, the previous one before it, or with step 0 the first. The
+// match drawn is the hit the preview is on, so a change of tab or of what the
+// preview shows cannot leave the count pointing past its hits.
 func (m *consoleModel) jumpMatch(step int) {
 	hits := m.searchHits()
 	if len(hits) == 0 {
 		return
 	}
-	m.nav.match = ((m.nav.match+step)%len(hits) + len(hits)) % len(hits)
-	m.nav.preview = hits[m.nav.match]
-	m.scrollPreview(0)
+	at, i := m.nav.preview, 0
+	switch {
+	case step > 0:
+		if i, _ = slices.BinarySearch(hits, at+1); i == len(hits) {
+			i = 0
+		}
+	case step < 0:
+		i, _ = slices.BinarySearch(hits, at)
+		if i--; i < 0 {
+			i = len(hits) - 1
+		}
+	}
+	m.nav.preview = hits[i]
 }
 
 // searchHits are the preview's lines holding the search, case aside.

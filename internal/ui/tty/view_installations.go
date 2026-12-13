@@ -51,8 +51,11 @@ func (in installation) verdict(now time.Time) (level, string) {
 		return levelFail, "unreadable: " + e.Problem
 	case e.Skipped:
 		return levelWarn, "skipped: not read as an installation"
-	case in.summaryErr != nil:
+	case in.summaryErr != nil && s == nil:
 		return levelFail, "cannot read its state: " + in.summaryErr.Error()
+	case in.summaryErr != nil:
+		// Its cells are the last good read's; the verdict says so.
+		return levelWarn, "not current: " + in.summaryErr.Error()
 	case s != nil && len(s.NeedsAttention) > 0:
 		rec := s.NeedsAttention[0]
 		return levelFail, fmt.Sprintf("%s held, needs you", rec.Type)
@@ -213,25 +216,38 @@ func (m *consoleModel) pip(c ui.Condition) string {
 }
 
 // backupCell is the last backup's age, from the journal for every row, and
-// its size from the selected installation's status.
+// for the selected installation its size from its status: where the status's
+// backup is the one the journal names or a newer one. A backup the journal saw
+// finish after the status was read keeps the journal's age, with no size.
 func (m *consoleModel) backupCell(in installation) string {
 	p, g := m.palette, m.g()
-	if st := in.status; st != nil && st.LastBackup != nil {
+	var journal time.Time
+	if s := in.summary; s != nil && s.LastBackup != nil {
+		journal = s.LastBackup.StartedAt.Time
+		if !s.LastBackup.FinishedAt.IsZero() {
+			journal = s.LastBackup.FinishedAt.Time
+		}
+	}
+	if st := in.status; st != nil && st.LastBackup != nil && !st.LastBackup.At.Before(in.journalBackupStart()) {
 		out := ui.Age(m.now().Sub(st.LastBackup.At.Time))
 		if st.LastBackup.Size > 0 {
 			out += " " + g.dot + " " + domain.ByteSize(st.LastBackup.Size).String()
 		}
 		return p.Text(out)
 	}
-	s := in.summary
-	if s == nil || s.LastBackup == nil {
+	if journal.IsZero() {
 		return m.none()
 	}
-	at := s.LastBackup.FinishedAt
-	if at.IsZero() {
-		at = s.LastBackup.StartedAt
+	return p.Text(ui.Age(m.now().Sub(journal)))
+}
+
+// journalBackupStart is when the newest backup the journal names started:
+// a stored backup at or after it is that one or a newer one.
+func (in installation) journalBackupStart() time.Time {
+	if s := in.summary; s != nil && s.LastBackup != nil {
+		return s.LastBackup.StartedAt.Time
 	}
-	return p.Text(ui.Age(m.now().Sub(at.Time)))
+	return time.Time{}
 }
 
 // installationsTable is the Installations view's table, what it says with

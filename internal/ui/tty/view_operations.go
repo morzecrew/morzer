@@ -165,6 +165,8 @@ func (m *consoleModel) opsPane(r rect) []string {
 		body = append(body, m.state(o, "reading"+m.g().more)...)
 	case len(m.unread(paneOps)) > 0:
 		// Not empty: what could not be read is named above.
+	case len(m.allRows(opsList)) > 0:
+		body = append(body, m.palette.Secondary("no row matches the filter"))
 	default:
 		body = append(body, m.palette.Secondary("nothing in the journal"))
 	}

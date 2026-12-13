@@ -30,9 +30,9 @@ type ConsoleReads struct {
 	Releases func(context.Context, string) ([]ops.ReleaseEntry, error)
 	Backups  func(context.Context, string) ([]ports.BackupRef, error)
 	History  func(context.Context, string) (ops.History, error)
-	// Logs is the end of each service's log, bounded and scrubbed. Read
-	// only on request, as Doctor is.
-	Logs   func(context.Context, string) (string, error)
+	// Logs is the end of one service's log, or each service's with the
+	// service "", bounded and scrubbed. Read only on request, as Doctor is.
+	Logs   func(ctx context.Context, product, service string) (string, error)
 	Doctor func(context.Context, string) (ops.DoctorReport, error)
 	Config func(context.Context, string) (ConsoleConfig, error)
 	Sync   func(context.Context, string) (ops.SyncStatusReport, error)
@@ -161,9 +161,30 @@ type panelKey struct {
 
 // perInstallation is a machine read: one answer, or one error, for each
 // installation the inventory listed when it was asked.
+// logTail is the end of the log of a service, or of every service.
+type logTail struct {
+	service, text string
+}
+
 type perInstallation[T any] struct {
 	values map[string]T
 	errs   map[string]error
+}
+
+// over is p with what before read of each installation p could not read:
+// kept with p's error, which says it is not current, as a panel keeps its
+// last good value beside a failed read.
+func (p perInstallation[T]) over(before any) any {
+	b, ok := before.(perInstallation[T])
+	if !ok {
+		return p
+	}
+	for name := range p.errs {
+		if v, ok := b.values[name]; ok {
+			p.values[name] = v
+		}
+	}
+	return p
 }
 
 type consoleModel struct {
@@ -313,7 +334,7 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 		return nil
 	}
 	k := panelKey{m.selected, kind}
-	ctx, gen, reads := m.selCtx, m.gen, m.reads
+	ctx, gen, reads, service := m.selCtx, m.gen, m.reads, m.nav.service
 	bound := consoleTimeout
 	switch kind {
 	case panelDoctor:
@@ -338,7 +359,11 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 		case panelHistory:
 			v, err = reads.History(c, k.product)
 		case panelLogs:
-			v, err = reads.Logs(c, k.product)
+			// The runtime picks the service's lines before it takes
+			// their end, so a quiet service's are not crowded out.
+			var text string
+			text, err = reads.Logs(c, k.product, service)
+			v = logTail{service: service, text: text}
 		case panelDoctor:
 			v, err = reads.Doctor(c, k.product)
 		case panelConfig:
@@ -385,7 +410,9 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 		case panelAllHistory:
 			v = readEach(c, products, reads.History)
 		}
-		return panelMsg{slot: slot, key: k, value: v, err: c.Err(), at: time.Now()}
+		// Out of time, the installations read are kept, and readEach
+		// gives each it did not reach the deadline as its error.
+		return panelMsg{slot: slot, key: k, value: v, at: time.Now()}
 	})
 }
 
@@ -545,6 +572,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s, ok := msg.value.(ops.Status); ok {
 			m.sameInstallation(msg.key.product, s.InstallationID)
 			o = m.observation(msg.key)
+		}
+		if read, ok := msg.value.(interface{ over(any) any }); ok {
+			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
 		return m, nil

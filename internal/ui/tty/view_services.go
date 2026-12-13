@@ -74,11 +74,12 @@ func (m *consoleModel) serviceLines(width int) []string {
 				break
 			}
 		}
-	} else if row, ok := m.currentRow(int(viewServices)); ok && !m.nav.logs {
-		for _, svc := range s.Services {
-			if serviceKey(svc) == row.key {
-				lines = m.serviceFacts(svc, s.Stopped != nil)
-			}
+	} else if svc, ok := m.cursorService(); ok && !m.nav.logs {
+		lines = m.serviceFacts(svc, s.Stopped != nil)
+		if svc.OneOff {
+			// Its container is not the service's, whose log the
+			// runtime reads.
+			return append(lines, "", p.Secondary("a one-off run's output is not in its service's log"))
 		}
 	}
 	if !m.nav.logs {
@@ -89,32 +90,39 @@ func (m *consoleModel) serviceLines(width int) []string {
 		title = "Logs, every service"
 	}
 	lines = append(lines, "", p.Bold(title))
-	o := m.peek(panelKey{m.selected, panelLogs})
-	if st := m.state(o, "not read: l reads the end of the log"); st != nil {
+	o := *m.peek(panelKey{m.selected, panelLogs})
+	tail, _ := o.value.(logTail)
+	if o.value != nil && tail.service != m.nav.service {
+		// Another service's log is not this one's, kept or not.
+		o.value = nil
+	}
+	if st := m.state(&o, "not read: l reads the end of the log"); st != nil {
 		lines = append(lines, st...)
 	}
-	text, _ := o.value.(string)
-	if o.value != nil && strings.TrimSpace(text) == "" {
+	if o.value != nil && strings.TrimSpace(tail.text) == "" {
 		return append(lines, p.Secondary("no lines in the log"))
 	}
-	for _, l := range strings.Split(strings.TrimRight(clean(text), "\n"), "\n") {
-		if m.nav.service == "" || logOf(l, m.nav.service) {
+	if o.value != nil {
+		for _, l := range strings.Split(strings.TrimRight(clean(tail.text), "\n"), "\n") {
 			lines = append(lines, p.Text(l))
 		}
 	}
 	return lines
 }
 
-// logOf says a log line is the service's: Compose's prefix, `web-1  | …`, or
-// a line carrying no prefix at all.
-func logOf(line, service string) bool {
-	prefix, _, found := strings.Cut(line, "|")
-	if !found {
-		return true
+// cursorService is the service under the Services list's cursor.
+func (m *consoleModel) cursorService() (ports.ServiceState, bool) {
+	row, ok := m.currentRow(int(viewServices))
+	if !ok {
+		return ports.ServiceState{}, false
 	}
-	prefix = strings.TrimSpace(prefix)
-	return prefix == service || strings.HasPrefix(prefix, service+"-") || strings.HasSuffix(prefix, "-"+service) ||
-		strings.Contains(prefix, "-"+service+"-")
+	s, _ := m.status()
+	for _, svc := range s.Services {
+		if serviceKey(svc) == row.key {
+			return svc, true
+		}
+	}
+	return ports.ServiceState{}, false
 }
 
 func (m *consoleModel) serviceFacts(svc ports.ServiceState, stopped bool) []string {

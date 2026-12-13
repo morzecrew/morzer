@@ -299,12 +299,16 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			}
 			return ops.ListHistory(ctx, s.deps, defaultHistoryLimit)
 		},
-		Logs: func(ctx context.Context, product string) (string, error) {
+		Logs: func(ctx context.Context, product, service string) (string, error) {
 			s, err := c.scope(ctx, product, false)
 			if err != nil {
 				return "", err
 			}
-			return ops.LogTail(ctx, s.deps, defaultLogTail)
+			var services []string
+			if service != "" {
+				services = []string{service}
+			}
+			return ops.LogTail(ctx, s.deps, defaultLogTail, services...)
 		},
 		Doctor: func(ctx context.Context, product string) (ops.DoctorReport, error) {
 			s, err := c.scope(ctx, product, false)

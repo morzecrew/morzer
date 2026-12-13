@@ -149,7 +149,9 @@ func (m *consoleModel) helpLines() []string {
 		var rows []string
 		for _, b := range grp.bindings {
 			h := b.Help()
-			if !b.Enabled() || (find != "" && !strings.Contains(strings.ToLower(h.Key+" "+h.Desc), find)) {
+			// Found by every key it answers to, as Home is under g G.
+			said := strings.ToLower(h.Key + " " + strings.Join(b.Keys(), " ") + " " + h.Desc)
+			if !b.Enabled() || (find != "" && !strings.Contains(said, find)) {
 				continue
 			}
 			rows = append(rows, "  "+p.Accent(fmt.Sprintf("%-16s", h.Key))+p.Text(h.Desc))

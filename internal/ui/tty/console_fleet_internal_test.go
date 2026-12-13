@@ -10,6 +10,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui/views"
 )
 
 func fleetRow(product, id string, sig ops.FleetSignature, running int) ops.FleetRowStatus {
@@ -87,7 +88,7 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	assert.Len(t, m.listRows(int(viewFleet)), 6)
 	// Each row's problem in full where the cursor shows it.
 	for _, row := range []ops.FleetRowStatus{forged, broken} {
-		m.nav.list(int(viewFleet)).key = row.Key
+		m.nav.list(int(viewFleet)).key = fleetKey(views.FleetRow{Target: row.Target, Key: row.Key})
 		assert.Contains(t, previewText(m), row.Problem)
 	}
 

@@ -286,6 +286,8 @@ func (m *consoleModel) tablePane(r rect) []string {
 		body = m.state(o, "reading"+m.g().more)
 	case len(m.unread(paneTable)) > 0:
 		// Not empty: what could not be read is named above.
+	case len(m.allRows(int(m.nav.view))) > 0:
+		body = []string{m.palette.Secondary("no row matches the filter")}
 	default:
 		body = []string{m.palette.Secondary(empty)}
 	}

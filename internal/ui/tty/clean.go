@@ -56,8 +56,12 @@ func c1Len(s string, r rune) int {
 	switch r {
 	case 0x9b:
 		for j := 0; j < len(s); j++ {
-			if s[j] >= 0x40 && s[j] <= 0x7e {
+			switch {
+			case s[j] >= 0x40 && s[j] <= 0x7e:
 				return j + 1
+			case s[j] < 0x20 || s[j] == 0x7f:
+				// Cut short by a control, which is cleaned on its own.
+				return j
 			}
 		}
 		return len(s)

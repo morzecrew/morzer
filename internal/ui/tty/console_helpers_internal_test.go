@@ -38,7 +38,7 @@ func fakeReads() ConsoleReads {
 		Releases: func(context.Context, string) ([]ops.ReleaseEntry, error) { return nil, nil },
 		Backups:  func(context.Context, string) ([]ports.BackupRef, error) { return nil, nil },
 		History:  func(context.Context, string) (ops.History, error) { return ops.History{}, nil },
-		Logs:     func(context.Context, string) (string, error) { return "", nil },
+		Logs:     func(context.Context, string, string) (string, error) { return "", nil },
 		Doctor:   func(context.Context, string) (ops.DoctorReport, error) { return ops.DoctorReport{}, nil },
 		Config:   func(context.Context, string) (ConsoleConfig, error) { return ConsoleConfig{}, nil },
 		Sync:     func(context.Context, string) (ops.SyncStatusReport, error) { return ops.SyncStatusReport{}, nil },
@@ -96,7 +96,7 @@ func assertFits(t *testing.T, m *consoleModel) {
 	lines := strings.Split(m.View().Content, "\n")
 	assert.Len(t, lines, m.height)
 	for i, line := range lines {
-		assert.LessOrEqual(t, ui.Width(line), m.width, "row %d: %q", i, ansi.Strip(line))
+		assert.Equal(t, m.width, ui.Width(line), "row %d: %q", i, ansi.Strip(line))
 	}
 }
 

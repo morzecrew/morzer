@@ -27,9 +27,37 @@ func fleetLevel(r views.FleetRow) level {
 	case r.Stale:
 		return levelWarn
 	case r.Signature == string(ops.FleetVerified):
-		return levelOK
+		// The signature says who wrote the row, not that what it says
+		// is well: the health decides, and health not known is not OK.
+		return fleetHealthLevel(r)
 	}
 	return levelUnknown
+}
+
+func fleetHealthLevel(r views.FleetRow) level {
+	if r.Row == nil {
+		return levelUnknown
+	}
+	h := r.Row.Health
+	switch {
+	case h.Problem != "", h.Attention > 0:
+		return levelFail
+	case h.Running == nil || h.Services == nil:
+		return levelUnknown
+	case *h.Running < *h.Services:
+		return levelWarn
+	}
+	return levelOK
+}
+
+// fleetKey is a row's identity: one key can be on two targets, each its own
+// row.
+func fleetKey(r views.FleetRow) string {
+	key := r.Key
+	if key == "" {
+		key = r.InstallationID
+	}
+	return r.Target + "\x00" + key
 }
 
 func (m *consoleModel) fleetColumns() []column {
@@ -55,12 +83,8 @@ func (m *consoleModel) fleetRows() []row {
 			// that the health is old.
 			health = "(stale) " + health
 		}
-		key := r.Key
-		if key == "" {
-			key = r.InstallationID
-		}
 		rows = append(rows, row{
-			key: key, product: m.selected, label: views.FleetNameCell(r), level: lvl,
+			key: fleetKey(r), product: m.selected, label: views.FleetNameCell(r), level: lvl,
 			cells: []string{
 				p.Text(clean(views.FleetNameCell(r))), p.Text(clean(views.FleetVersionCell(r))), m.tone(lvl)(clean(health)),
 				p.Secondary(clean(views.FleetPublishedCell(r))), p.Secondary(clean(views.FleetSignatureCell(r))),
@@ -106,11 +130,7 @@ func (m *consoleModel) fleetLines() []string {
 	p := m.palette
 	f, _ := m.fleetReport()
 	for _, r := range f.Rows {
-		key := r.Key
-		if key == "" {
-			key = r.InstallationID
-		}
-		if key != row.key {
+		if fleetKey(r) != row.key {
 			continue
 		}
 		lvl := fleetLevel(r)
@@ -129,6 +149,9 @@ func (m *consoleModel) fleetLines() []string {
 		add("signature", views.FleetSignatureCell(r))
 		add("backup", views.FleetBackupCell(r))
 		add("drift", views.FleetDriftCell(r))
+		if r.Row != nil && r.Row.Health.Problem != "" {
+			lines = append(lines, "", p.Fail(p.Symbols.Fail+" health: "+clean(oneLine(r.Row.Health.Problem))))
+		}
 		if r.Problem != "" {
 			lines = append(lines, "", p.Fail(p.Symbols.Fail+" "+clean(oneLine(r.Problem))))
 		}

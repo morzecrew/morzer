@@ -453,8 +453,13 @@ func (m *consoleModel) configLines(c ConsoleConfig) []string {
 	p, sym := m.palette, m.palette.Symbols
 	d := c.Drift
 	lines := []string{p.Bold("Drift")}
-	if len(d.Drift) == 0 && len(d.Unreadable) == 0 && len(d.Services) == 0 {
+	switch {
+	case len(d.Drift) > 0 || len(d.Unreadable) > 0 || len(d.Services) > 0:
+	case d.ServicesCompared:
 		lines = append(lines, p.OK(sym.OK)+" "+p.Text("no drift"))
+	default:
+		// The files only: the summary below says why the services were not.
+		lines = append(lines, p.Warn(sym.Warn)+" "+p.Text("no drift in the files; the services were not compared"))
 	}
 	for _, t := range d.Drift {
 		lines = append(lines, p.Fail(sym.Fail)+" "+p.Text(clean(t.Target))+p.Secondary("  drifted"))
