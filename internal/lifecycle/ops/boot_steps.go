@@ -87,12 +87,16 @@ func (d *Deps) bootUnitParams(ctx context.Context, inst domain.Installation) (po
 // each step's environment file, and installs the units. The files go first, so
 // a unit never names one that is not there.
 //
-// Then the step units by their prefix, which only this installation's steps
-// carry (decision 5): whatever the applied release and profiles no longer
-// declare goes, and its environment file after it (§5.8). Here, so `init
-// --repair` and `installation import`, which can change both, rewrite the set
-// as the reconciliation does (decision 16). Only once the units are computed,
-// so a release that cannot be read fails before a unit goes (decision 51).
+// Before the install, the step units by their prefix, which only this
+// installation's steps carry (decision 5): whatever the applied release and
+// profiles no longer declare goes, and its environment file after it (§5.8).
+// Here, so `init --repair` and `installation import`, which can change both,
+// rewrite the set as the reconciliation does (decision 16). Only once the units
+// are computed, so a release that cannot be read fails before a unit goes
+// (decision 51). And before the install, so the install is the last thing that
+// can fail: install-units' compensator relies on a failed install having
+// undone its own changes, and a failure after it would leave the units with no
+// installation recorded.
 func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope ports.EnableScope) ([]ports.Unit, error) {
 	params, envFiles, err := d.bootUnitParams(ctx, inst)
 	if err != nil {
@@ -105,9 +109,6 @@ func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope
 	if err := d.writeBootFiles(inst, envFiles); err != nil {
 		return nil, err
 	}
-	if err := d.Supervisor.InstallUnits(ctx, units, scope); err != nil {
-		return nil, err
-	}
 	present, err := d.stepUnitsPresent(ctx)
 	if err != nil {
 		return nil, err
@@ -118,7 +119,10 @@ func (d *Deps) installUnits(ctx context.Context, inst domain.Installation, scope
 	if err := d.removeStepUnits(ctx, stale); err != nil {
 		return nil, err
 	}
-	return units, d.pruneBootFiles(envFiles)
+	if err := d.pruneBootFiles(envFiles); err != nil {
+		return nil, err
+	}
+	return units, d.Supervisor.InstallUnits(ctx, units, scope)
 }
 
 // writeBootFiles writes each step's environment file, 0600 and replaced by

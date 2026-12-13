@@ -211,6 +211,25 @@ func TestARepairThatCannotReadTheReleaseKeepsItsStepUnits(t *testing.T) {
 	assert.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
 }
 
+// The stale step units go before the units are installed, so an init that
+// cannot list them fails with nothing installed: after the install, its
+// compensator would not run, since a failed install-units undoes its own
+// changes, and the units would stay with no installation recorded.
+func TestAnInitThatCannotListTheStepUnitsInstallsNothing(t *testing.T) {
+	h := newHarness(t)
+	h.setHookEnv()
+	realIdentity(t, h)
+	h.Supervisor.Present = true
+	h.Supervisor.Fail["BootStepUnits"] = errors.New("the unit directory is unreadable")
+	h.Deps.Supervisor = h.Supervisor
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", NoRecoveryKey: true, InstallUnits: true,
+	})
+	require.ErrorContains(t, err, "the unit directory is unreadable")
+	assert.Empty(t, h.Supervisor.Installed, "a failed init left units installed")
+}
+
 func removedNames(h *harness) []string {
 	var out []string
 	for _, r := range h.Supervisor.Removed {
