@@ -2,7 +2,6 @@ package tty
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +23,10 @@ type installation struct {
 func (m *consoleModel) installations() []installation {
 	sums := m.summaries()
 	status, ok := m.status()
+	// A status kept after a failed read is drawn in the preview, as of when
+	// it was read; the row, whose footer speaks for the inventory, draws
+	// none of it as current (§5.3 Freshness).
+	ok = ok && m.peek(panelKey{m.selected, panelStatus}).err == nil
 	out := make([]installation, 0, len(m.entries))
 	for _, e := range m.entries {
 		in := installation{entry: e, summaryErr: sums.errs[e.Product]}
@@ -144,19 +147,6 @@ func (m *consoleModel) installationRows() []row {
 		}
 		r.cells = []string{name, m.profileCell(in), m.releaseCell(in), m.healthCell(in), m.backupCell(in), m.tone(lvl)(clean(oneLine(needs)))}
 		rows = append(rows, r)
-	}
-	switch m.nav.sort {
-	case sortName:
-		slices.SortStableFunc(rows, func(a, b row) int { return strings.Compare(a.key, b.key) })
-	case sortAge:
-		slices.SortStableFunc(rows, func(a, b row) int { return b.when.Compare(a.when) })
-	default:
-		slices.SortStableFunc(rows, func(a, b row) int {
-			if a.level != b.level {
-				return int(a.level) - int(b.level)
-			}
-			return strings.Compare(a.key, b.key)
-		})
 	}
 	return rows
 }

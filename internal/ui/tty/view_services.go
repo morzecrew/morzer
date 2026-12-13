@@ -33,11 +33,20 @@ func (m *consoleModel) serviceRows() []row {
 	for _, svc := range s.Services {
 		lvl := conditionLevel(ui.ServiceCondition(svc, s.Stopped != nil))
 		rows = append(rows, row{
-			key: svc.Name, product: s.Product, label: svc.Name, level: lvl,
+			key: serviceKey(svc), product: s.Product, label: svc.Name, level: lvl,
 			cells: []string{p.Text(clean(svc.Name)), m.tone(lvl)(clean(ui.ServiceStateText(svc))), p.Secondary(clean(svc.Image)), p.Secondary(clean(svc.Status))},
 		})
 	}
 	return rows
+}
+
+// serviceKey is a service's row: its container, since two replicas of one
+// service are two rows with one name.
+func serviceKey(svc ports.ServiceState) string {
+	if svc.Container != "" {
+		return svc.Container
+	}
+	return svc.Name
 }
 
 func (m *consoleModel) servicesTable() ([]column, string, *observation) {
@@ -61,7 +70,7 @@ func (m *consoleModel) serviceLines(width int) []string {
 		}
 	} else if row, ok := m.currentRow(int(viewServices)); ok && !m.nav.logs {
 		for _, svc := range s.Services {
-			if svc.Name == row.key {
+			if serviceKey(svc) == row.key {
 				lines = m.serviceFacts(svc, s.Stopped != nil)
 			}
 		}

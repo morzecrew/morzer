@@ -141,7 +141,9 @@ func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	console.waitFor(t, "no backup taken yet")
 	backupTaken(t, r, "console-backup")
 	console.press(t, "1")
-	console.waitFor(t, "Backup  console-backup")
+	// The overview's line, which only the status read names; Bubble Tea
+	// redraws only what changed, so "Backup" is not written again beside it.
+	console.waitForNew(t, "console-backup · 1 h ago")
 	console.quit(t)
 }
 
@@ -157,7 +159,7 @@ func TestAStateThatWouldNotLoadIsWiredAgainWhenItDoes(t *testing.T) {
 	console := openConsole(t, r.Root)
 	console.waitFor(t, "could not read")
 	require.NoError(t, os.Rename(file+".away", file))
-	console.waitFor(t, "Backup  console-backup")
+	console.waitFor(t, "console-backup · 1 h ago")
 	console.quit(t)
 }
 

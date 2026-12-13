@@ -227,5 +227,5 @@ func (m *consoleModel) stepMark(s domain.StepStatus) string {
 	case domain.StepCompensated:
 		return p.Warn(sym.Compensated)
 	}
-	return p.Faint(sym.Pending)
+	return p.Secondary(sym.Pending)
 }

@@ -1,9 +1,11 @@
 package tty
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
@@ -213,6 +216,33 @@ func TestSortCyclesAttentionNameAndAge(t *testing.T) {
 	assert.Contains(t, shown(m), "sort attention")
 }
 
+// Every list sorts, each on its own: a services list keeps the report's
+// order until s puts a failed service first.
+func TestSortWorksOnEveryListAndEachKeepsItsOwn(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "app", State: "running", Health: ports.HealthHealthy},
+		{Name: "worker", State: "exited", ExitCode: 1},
+	}}, nil)
+	m.key("2")
+	order := func() string {
+		var keys []string
+		for _, r := range m.listRows(int(viewServices)) {
+			keys = append(keys, r.label)
+		}
+		return strings.Join(keys, ",")
+	}
+	assert.Equal(t, "app,worker", order(), "as the report lists them")
+	assert.NotContains(t, shown(m), "sort ")
+	m.key("s")
+	assert.Equal(t, "worker,app", order(), "a failure first")
+	assert.Contains(t, shown(m), "sort attention")
+	m.key("1")
+	assert.Equal(t, sortAttention, m.sortOf(int(viewInstallations)))
+	assert.Equal(t, sortAge, m.sortOf(opsList), "the journal keeps its own")
+}
+
 func TestHelpFindsAKeyByWhatItDoes(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
@@ -253,4 +283,122 @@ func TestTheLookHoldsWithoutUnicodeOrColour(t *testing.T) {
 	v := plain.View().Content
 	assert.NotContains(t, v, "\x1b[")
 	assert.True(t, strings.HasPrefix(v, "▬ ▬ morzer │"))
+}
+
+// §5.3 Freshness: a status kept after a failed read is never drawn on the
+// selected row as current.
+func TestTheRowDrawsNoHealthFromAFailedStatusRead(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+		{Name: "web", State: "running", Health: ports.HealthHealthy},
+	}}, nil)
+	health := func() string { return stripped(m.listRows(int(viewInstallations))[0].cells[3]) }
+	assert.Equal(t, "●", health())
+
+	answer(m, panelStatus, nil, errors.New("daemon gone"))
+	assert.NotContains(t, health(), "●", "the kept pip is drawn as current")
+	assert.Contains(t, previewText(m), "● web", "the preview keeps it")
+	assert.Contains(t, shown(m), "· not current", "as of when it was read")
+}
+
+// T3, for every pane at a wide and a narrow size: the movement keys reach
+// both ends of the list and a page at a time, the wheel scrolls the pane
+// under it without moving the selection, and a click lands on the row drawn
+// under it.
+func TestEveryListMovesScrollsAndTakesClicks(t *testing.T) {
+	journal := make([]domain.OperationRecord, 40)
+	backups := make([]ports.BackupRef, 40)
+	services := make([]ports.ServiceState, 40)
+	for i := range 40 {
+		journal[i] = domain.OperationRecord{ID: fmt.Sprintf("op_%02d", i), Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Duration(i) * time.Minute)}
+		backups[i] = ports.BackupRef{ID: fmt.Sprintf("bkp_%02d", i), At: at(time.Duration(i) * time.Hour)}
+		services[i] = ports.ServiceState{Name: fmt.Sprintf("svc%02d", i), State: "running", Health: ports.HealthHealthy}
+	}
+	lists := []struct {
+		name string
+		id   int
+		pane paneKind
+		open func(m *consoleModel)
+	}{
+		{"installations", int(viewInstallations), paneTable, func(*consoleModel) {}},
+		{"operations pane", opsList, paneOps, func(m *consoleModel) { m.key("tab") }},
+		{"services", int(viewServices), paneTable, func(m *consoleModel) { m.key("2") }},
+		{"backups", int(viewBackups), paneTable, func(m *consoleModel) { m.key("4") }},
+		{"operations", int(viewOperations), paneTable, func(m *consoleModel) { m.key("5") }},
+	}
+	for _, size := range [][2]int{{140, 30}, {80, 24}} {
+		for _, l := range lists {
+			t.Run(fmt.Sprintf("%s/%dx%d", l.name, size[0], size[1]), func(t *testing.T) {
+				m := newTestConsole(t, size[0], size[1], nil)
+				listed(m, manyEntries(40), nil)
+				answer(m, panelStatus, ops.Status{Product: "p01", InstallationID: "inst_p01", Services: services}, nil)
+				answer(m, panelBackups, backups, nil)
+				machine(m, panelAllHistory, map[string]ops.History{"p01": {Operations: journal}}, nil)
+				l.open(m)
+				require.Equal(t, l.pane, m.focused())
+				rows := m.listRows(l.id)
+				require.Len(t, rows, 40)
+				page := m.paneRows(l.pane)
+
+				m.key("G")
+				assert.Equal(t, rows[39].key, cursorKey(m, l.id), "the last row can be reached")
+				assertFits(t, m)
+				m.key("g")
+				assert.Equal(t, rows[0].key, cursorKey(m, l.id))
+				m.key("pgdown")
+				assert.Equal(t, rows[page].key, cursorKey(m, l.id), "a page down")
+				m.key("ctrl+u")
+				assert.Equal(t, rows[page-max(1, page/2)].key, cursorKey(m, l.id), "half a page up")
+				m.key("g")
+
+				r := m.layout().rect(l.pane)
+				wheel(m, r.x+2, r.y+3, tea.MouseWheelDown)
+				assert.Equal(t, 3, m.nav.list(l.id).offset, "the wheel scrolls the pane under it")
+				assert.Equal(t, rows[0].key, cursorKey(m, l.id), "and moves no selection")
+
+				// The border, what the pane says above its table, its
+				// header, then the rows from the offset.
+				click(m, r.x+4, r.y+2+len(m.listHead(l.pane))+1)
+				assert.Equal(t, rows[3+1].key, cursorKey(m, l.id), "a click lands on the row under it")
+				assert.Equal(t, l.pane, m.focused())
+			})
+		}
+	}
+}
+
+// T3: the preview's own keys, with the preview focused, wide and narrow.
+func TestThePreviewMovesByItsKeysWhenFocused(t *testing.T) {
+	problems := make([]string, 80)
+	for i := range problems {
+		problems[i] = fmt.Sprintf("problem %02d", i)
+	}
+	for _, size := range [][2]int{{140, 30}, {80, 24}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := newTestConsole(t, size[0], size[1], nil)
+			listed(m, entries("demo"), nil)
+			answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Problems: problems}, nil)
+			if size[0] >= consoleWide {
+				m.key("tab")
+				m.key("tab")
+			} else {
+				m.key("enter")
+			}
+			require.Equal(t, panePreview, m.focused())
+			last := len(m.previewLines(m.previewWidth())) - m.paneRows(panePreview)
+
+			m.key("j")
+			assert.Equal(t, 1, m.nav.preview)
+			m.key("pgdown")
+			assert.Equal(t, 1+m.paneRows(panePreview), m.nav.preview)
+			m.key("G")
+			assert.Equal(t, last, m.nav.preview, "the last line can be reached")
+			assert.Contains(t, shown(m), "inst_demo")
+			m.key("k")
+			assert.Equal(t, last-1, m.nav.preview)
+			m.key("g")
+			assert.Zero(t, m.nav.preview)
+			assertFits(t, m)
+		})
+	}
 }

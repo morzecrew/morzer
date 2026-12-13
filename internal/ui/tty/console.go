@@ -514,7 +514,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.entries = msg.entries
 		var cmds []tea.Cmd
 		if !m.chosen && len(m.entries) > 0 {
-			rows := m.installationRows()
+			rows := m.allRows(int(viewInstallations))
 			cmds = append(cmds, m.selectProduct(rows[0].product))
 		}
 		// What the rows show is read for the installations listed now.

@@ -92,6 +92,9 @@ const (
 	sortName
 	sortAge
 	sortCount
+	// sortAsRead is a list's order before s is pressed on it, where the
+	// report's own order is the list's.
+	sortAsRead sortKind = -1
 )
 
 var sortNames = [sortCount]string{"attention", "name", "age"}
@@ -122,14 +125,15 @@ type navigation struct {
 	filter map[int]string
 	search string
 	match  int
-	sort   sortKind
+	// sorts is each list's order, by list, once s has changed it.
+	sorts map[int]sortKind
 }
 
 // opsList is the operations pane's list, beside each view's own.
 const opsList = int(viewCount)
 
 func newNavigation() navigation {
-	return navigation{lists: map[int]*listState{}, filter: map[int]string{}}
+	return navigation{lists: map[int]*listState{}, filter: map[int]string{}, sorts: map[int]sortKind{}}
 }
 
 func (n *navigation) list(id int) *listState {
@@ -144,44 +148,91 @@ func (n *navigation) list(id int) *listState {
 // keyMap is every binding, so the status bar and the ? overlay are built from
 // the keys themselves and cannot drift from them (§5.4).
 type keyMap struct {
-	move, page, half, ends, focus, open, back, scroll, tabs key.Binding
-	filter, next, sort, views, help, quit                   key.Binding
-	refresh, logs, doctor, act                              key.Binding
+	move, page, half, ends, focus, open, back, scroll, tabs binding
+	filter, next, sort, views, help, quit                   binding
+	refresh, logs, doctor, act                              binding
+
+	// One direction each: what a key is matched against. Each pair above,
+	// which the help and the hints name, is the union of two of these.
+	up, down, pageUp, pageDown, halfUp, halfDown, top, bottom   binding
+	nextPane, prevPane, scrollDown, scrollUp, tabLeft, tabRight binding
+	nextMatch, prevMatch                                        binding
+}
+
+// binding is a key.Binding and its keys as the status bar names them, where
+// the help's are too long; both are defined with the keys they match, so the
+// hints, the help and what a key does cannot drift (§5.4).
+type binding struct {
+	key.Binding
+	short string
+}
+
+func (b binding) hint() string {
+	if b.short != "" {
+		return b.short
+	}
+	return b.Help().Key
+}
+
+func newBinding(keys ...string) binding {
+	return binding{Binding: key.NewBinding(key.WithKeys(keys...))}
+}
+
+// pair is a and b's keys as one binding, with the help's keys and words.
+func pair(a, b binding, keys, what, short string) binding {
+	return binding{
+		Binding: key.NewBinding(key.WithKeys(append(a.Keys(), b.Keys()...)...), key.WithHelp(keys, what)),
+		short:   short,
+	}
+}
+
+func help(b binding, keys, what, short string) binding {
+	b.SetHelp(keys, what)
+	b.short = short
+	return b
 }
 
 func (m *consoleModel) keys() keyMap {
-	arrows, lr := "↑ ↓ j k", "[ ] ← →"
+	arrows, lr, short := "↑ ↓ j k", "[ ] ← →", "↑↓"
 	if !m.palette.Unicode {
-		arrows, lr = "up down j k", "[ ] left right"
+		arrows, lr, short = "up down j k", "[ ] left right", "j/k"
 	}
 	km := keyMap{
-		move:    key.NewBinding(key.WithKeys("up", "k", "down", "j"), key.WithHelp(arrows, "one line")),
-		page:    key.NewBinding(key.WithKeys("pgdown", "pgup"), key.WithHelp("PgDn PgUp", "a page")),
-		half:    key.NewBinding(key.WithKeys("ctrl+d", "ctrl+u"), key.WithHelp("ctrl+d ctrl+u", "half a page")),
-		ends:    key.NewBinding(key.WithKeys("g", "G", "home", "end"), key.WithHelp("g G", "top and bottom")),
-		focus:   key.NewBinding(key.WithKeys("tab", "shift+tab"), key.WithHelp("tab shift+tab", "next and previous pane")),
-		open:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
-		back:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back along the breadcrumb")),
-		scroll:  key.NewBinding(key.WithKeys("J", "K"), key.WithHelp("J K", "scroll the preview")),
-		tabs:    key.NewBinding(key.WithKeys("[", "]", "left", "right"), key.WithHelp(lr, "the preview's tabs")),
-		filter:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter this list, or search the preview")),
-		next:    key.NewBinding(key.WithKeys("n", "N"), key.WithHelp("n N", "next and previous match")),
-		sort:    key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sort by attention, name or age")),
-		views:   key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6"), key.WithHelp("1 to 6", "the six views")),
-		help:    key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "this list")),
-		quit:    key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
-		refresh: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "read everything again now")),
-		logs:    key.NewBinding(key.WithKeys("l"), key.WithHelp("l", "logs")),
-		doctor:  key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "run doctor")),
-		act:     key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "update, roll back, back up or restart, reviewed first")),
+		up: newBinding("up", "k"), down: newBinding("down", "j"),
+		pageUp: newBinding("pgup"), pageDown: newBinding("pgdown"),
+		halfUp: newBinding("ctrl+u"), halfDown: newBinding("ctrl+d"),
+		top: newBinding("g", "home"), bottom: newBinding("G", "end"),
+		nextPane: newBinding("tab"), prevPane: newBinding("shift+tab"),
+		scrollDown: newBinding("J"), scrollUp: newBinding("K"),
+		tabLeft: newBinding("[", "left"), tabRight: newBinding("]", "right"),
+		nextMatch: newBinding("n"), prevMatch: newBinding("N"),
 	}
+	km.move = pair(km.up, km.down, arrows, "one line", short)
+	km.page = pair(km.pageDown, km.pageUp, "PgDn PgUp", "a page", "")
+	km.half = pair(km.halfDown, km.halfUp, "ctrl+d ctrl+u", "half a page", "")
+	km.ends = pair(km.top, km.bottom, "g G", "top and bottom", "")
+	km.focus = pair(km.nextPane, km.prevPane, "tab shift+tab", "next and previous pane", "tab")
+	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the preview", "J/K")
+	km.tabs = pair(km.tabLeft, km.tabRight, lr, "the preview's tabs", "[ ]")
+	km.next = pair(km.nextMatch, km.prevMatch, "n N", "next and previous match", "")
+	km.open = help(newBinding("enter"), "enter", "open", "")
+	km.back = help(newBinding("esc"), "esc", "back along the breadcrumb", "")
+	km.filter = help(newBinding("/"), "/", "filter this list, or search the preview", "")
+	km.sort = help(newBinding("s"), "s", "sort by attention, name or age", "")
+	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), "1 to 6", "the six views", "")
+	km.help = help(newBinding("?"), "?", "this list", "")
+	km.quit = help(newBinding("q", "ctrl+c"), "q", "quit", "")
+	km.refresh = help(newBinding("r"), "r", "read everything again now", "")
+	km.logs = help(newBinding("l"), "l", "logs", "")
+	km.doctor = help(newBinding("d"), "d", "run doctor", "")
+	km.act = help(newBinding("a"), "a", "update, roll back, back up or restart, reviewed first", "")
 	if m.act.Offer == nil {
 		km.act.SetEnabled(false)
 	}
 	return km
 }
 
-func matches(k string, b key.Binding) bool { return b.Enabled() && slices.Contains(b.Keys(), k) }
+func matches(k string, b binding) bool { return b.Enabled() && slices.Contains(b.Keys(), k) }
 
 func (m *consoleModel) key(k string) tea.Cmd {
 	if m.acting != nil {
@@ -193,17 +244,17 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	km := m.keys()
 	if m.nav.help {
 		switch {
-		case k == "esc", matches(k, km.help):
+		case matches(k, km.back), matches(k, km.help):
 			m.nav.help = false
 		case matches(k, km.filter):
 			m.nav.input, m.nav.typed, m.nav.helpAt = inputHelp, "", 0
-		case k == "down" || k == "j":
+		case matches(k, km.down):
 			m.nav.helpAt++
-		case k == "up" || k == "k":
+		case matches(k, km.up):
 			m.nav.helpAt--
 		case matches(k, km.page), matches(k, km.half):
 			step := m.helpBox().h - 2
-			if k == "pgup" || k == "ctrl+u" {
+			if matches(k, km.pageUp) || matches(k, km.halfUp) {
 				step = -step
 			}
 			m.nav.helpAt += step
@@ -223,37 +274,37 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		m.nav.crumbs, m.nav.opened, m.nav.logs, m.nav.service = nil, false, false, ""
 		m.setView(viewKind(k[0] - '1'))
 		return m.readVisible(false)
-	case k == "tab":
+	case matches(k, km.nextPane):
 		m.cycleFocus(1)
-	case k == "shift+tab":
+	case matches(k, km.prevPane):
 		m.cycleFocus(-1)
-	case k == "up" || k == "k":
+	case matches(k, km.up):
 		return m.move(-1)
-	case k == "down" || k == "j":
+	case matches(k, km.down):
 		return m.move(1)
-	case k == "pgdown":
+	case matches(k, km.pageDown):
 		return m.move(m.paneRows(m.focused()))
-	case k == "pgup":
+	case matches(k, km.pageUp):
 		return m.move(-m.paneRows(m.focused()))
-	case k == "ctrl+d":
+	case matches(k, km.halfDown):
 		return m.move(max(1, m.paneRows(m.focused())/2))
-	case k == "ctrl+u":
+	case matches(k, km.halfUp):
 		return m.move(-max(1, m.paneRows(m.focused())/2))
-	case k == "g" || k == "home":
+	case matches(k, km.top):
 		return m.move(-1 << 20)
-	case k == "G" || k == "end":
+	case matches(k, km.bottom):
 		return m.move(1 << 20)
-	case k == "J":
+	case matches(k, km.scrollDown):
 		m.scrollPreview(1)
-	case k == "K":
+	case matches(k, km.scrollUp):
 		m.scrollPreview(-1)
 	case matches(k, km.open):
 		return m.enter()
 	case matches(k, km.back):
 		m.back()
-	case k == "[" || k == "left":
+	case matches(k, km.tabLeft):
 		return m.switchTab(-1)
-	case k == "]" || k == "right":
+	case matches(k, km.tabRight):
 		return m.switchTab(1)
 	case matches(k, km.filter):
 		m.nav.typed = ""
@@ -261,14 +312,13 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		if m.focused() == panePreview {
 			m.nav.input = inputSearch
 		}
-	case k == "n":
+	case matches(k, km.nextMatch):
 		m.jumpMatch(1)
-	case k == "N":
+	case matches(k, km.prevMatch):
 		m.jumpMatch(-1)
 	case matches(k, km.sort):
-		if m.nav.view == viewInstallations {
-			m.nav.sort = (m.nav.sort + 1) % sortCount
-		}
+		id := m.focusedList()
+		m.nav.sorts[id] = (m.sortOf(id) + 1) % sortCount // as read, then attention
 	case matches(k, km.refresh):
 		return m.refresh()
 	case matches(k, km.logs):
@@ -449,7 +499,7 @@ func (m *consoleModel) enter() tea.Cmd {
 		if !ok {
 			return nil
 		}
-		return m.showLogs(row.key, row.label)
+		return m.showLogs(row.label, row.label)
 	}
 	return nil
 }
@@ -500,7 +550,7 @@ func (m *consoleModel) showLogs(service, item string) tea.Cmd {
 func (m *consoleModel) openLogs() tea.Cmd {
 	if m.nav.view == viewServices && !m.nav.logs {
 		if row, ok := m.currentRow(int(viewServices)); ok {
-			return m.showLogs(row.key, row.label)
+			return m.showLogs(row.label, row.label)
 		}
 	}
 	if m.nav.logs {

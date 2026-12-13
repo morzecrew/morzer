@@ -20,6 +20,7 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
+	"github.com/morzecrew/morzer/internal/ui/uitest"
 )
 
 // RFC 0073 §6's model tests, carried over to RFC 0083's shell: what is read,
@@ -528,37 +529,42 @@ func TestAnErrorOverSeveralLinesStaysOnItsRow(t *testing.T) {
 	assert.Contains(t, shown(m), "first line second line")
 }
 
-// T4: each view's rows from its typed report.
+// T4: each view's rows from its typed report, on the reports the CLI's golden
+// tests render (uitest). Unknown health is never drawn as healthy.
 func TestUnknownHealthIsNeverDrawnHealthy(t *testing.T) {
+	services := report[[]ports.ServiceState](t, uitest.InspectReports(), "services")
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("demo"), nil)
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
-		{Name: "web", State: "running", Health: ports.HealthHealthy},
-		{Name: "api", State: "running", Health: ports.HealthStarting},
-		{Name: "cache", State: "running", Health: ports.HealthUnknown},
-		{Name: "jobs", State: "created"},
-		{Name: "db", State: "running", Health: ports.HealthUnhealthy},
-	}}, nil)
-	assert.Contains(t, lineOf(t, shown(m), "demo  "), "●???✗")
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: services}, nil)
+
+	// app, its starting replica, db with no healthcheck, cache unhealthy,
+	// worker exited.
+	assert.Contains(t, lineOf(t, shown(m), "demo  "), "●?●✗✗")
 	m.key("2")
 	s := shown(m)
-	assert.Contains(t, lineOf(t, s, "web "), "✓ web")
-	for _, svc := range []string{"api", "cache", "jobs"} {
-		assert.Contains(t, lineOf(t, s, svc+" "), "? "+svc, "%s is not known to be healthy", svc)
-	}
-	assert.Contains(t, lineOf(t, s, "db "), "✗ db")
+	assert.Contains(t, s, "? app", "the starting replica is not known to be healthy")
+	assert.Contains(t, lineOf(t, s, "cache "), "✗ cache")
+	assert.Contains(t, lineOf(t, s, "worker "), "✗ worker")
+	// Two replicas of one service are two rows, and the preview is the one
+	// under the cursor.
+	assert.Contains(t, previewText(m), "demo-app-1")
+	assert.NotContains(t, previewText(m), "starting")
+	m.key("j")
+	assert.Contains(t, previewText(m), "demo-app-2")
+	assert.Contains(t, previewText(m), "starting")
 }
 
 // T4: an empty report is drawn differently from an unreadable one.
 func TestAnEmptyReportIsNotAnUnreadableOne(t *testing.T) {
+	empty := report[[]ports.ServiceState](t, uitest.InspectReports(), "services-empty")
 	for _, tc := range []struct {
 		name, key string
 		kind      panelKind
 		empty     any
 		says      string
 	}{
-		{"services", "2", panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, "no services: nothing installed, or nothing running"},
-		{"backups", "4", panelBackups, []ports.BackupRef{}, "no backup taken yet"},
+		{"services", "2", panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: empty}, "no services: nothing installed, or nothing running"},
+		{"backups", "4", panelBackups, report[[]ports.BackupRef](t, uitest.ListReports(), "backups-empty"), "no backup taken yet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTestConsole(t, 140, 30, nil)
@@ -578,15 +584,18 @@ func TestAnEmptyReportIsNotAnUnreadableOne(t *testing.T) {
 }
 
 // T4: a redacted field stays redacted. The reports arrive redacted, and the
-// console draws them as they arrive.
+// console draws them as they arrive: the CLI's configuration report, with a
+// parameter a secret holds.
 func TestARedactedFieldStaysRedacted(t *testing.T) {
 	m := newTestConsole(t, 160, 50, nil)
 	listed(m, entries("demo"), nil)
 	m.nav.tab = tabConfig
-	answer(m, panelConfig, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{
-		{Name: "smtp_password", Value: "(redacted)", Source: "secret"},
-	}}}, nil)
-	assert.Contains(t, lineOf(t, shown(m), "smtp_password"), "smtp_password = (redacted)")
+	cfg := uitest.ConfigReport()
+	cfg.Parameters = append(cfg.Parameters, ops.ConfigEntry{Name: "smtp_password", Value: "(redacted)", Source: "secret"})
+	answer(m, panelConfig, ConsoleConfig{Parameters: cfg}, nil)
+	s := shown(m)
+	assert.Contains(t, lineOf(t, s, "smtp_password"), "smtp_password = (redacted)")
+	assert.Contains(t, lineOf(t, s, "http_port"), "8080")
 }
 
 func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {

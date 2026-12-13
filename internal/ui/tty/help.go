@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/bubbles/v2/key"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
@@ -123,15 +122,15 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 // helpGroup is one group of the ? overlay.
 type helpGroup struct {
 	name     string
-	bindings []key.Binding
+	bindings []binding
 }
 
 func (m *consoleModel) helpGroups() []helpGroup {
 	km := m.keys()
 	return []helpGroup{
-		{"Move", []key.Binding{km.move, km.page, km.half, km.ends, km.focus, km.open, km.back, km.scroll, km.tabs}},
-		{"Find", []key.Binding{km.filter, km.next, km.sort, km.views, km.help, km.quit}},
-		{"Act on the selection", []key.Binding{km.refresh, km.logs, km.doctor, km.act}},
+		{"Move", []binding{km.move, km.page, km.half, km.ends, km.focus, km.open, km.back, km.scroll, km.tabs}},
+		{"Find", []binding{km.filter, km.next, km.sort, km.views, km.help, km.quit}},
+		{"Act on the selection", []binding{km.refresh, km.logs, km.doctor, km.act}},
 	}
 }
 
@@ -144,7 +143,7 @@ func (m *consoleModel) helpLines() []string {
 	if m.nav.input == inputHelp {
 		lines = append(lines, p.Accent("/ ")+p.Text(clean(m.nav.typed))+p.Accent(g.input))
 	} else {
-		lines = append(lines, p.Faint("/ find a key by name or by what it does"))
+		lines = append(lines, p.Secondary("/ find a key by name or by what it does"))
 	}
 	for _, grp := range m.helpGroups() {
 		var rows []string
@@ -170,6 +169,7 @@ func (m *consoleModel) helpLines() []string {
 		{sym.Active, ascii.Active, "current step"}, {sym.Pending, ascii.Pending, "pending, stopped"},
 		{sym.Skipped, ascii.Skipped, "skipped"}, {sym.Compensated, ascii.Compensated, "rolled back"},
 		{sym.Up, ascii.Up, "up: a service, a fresh read"}, {sym.Down, ascii.Down, "not running"},
+		{"?", "?", "not known yet: health starting, or not read"},
 	}
 	lines = append(lines, "", p.Bold("Symbols"))
 	for _, s := range symbols {

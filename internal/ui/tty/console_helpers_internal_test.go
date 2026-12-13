@@ -9,12 +9,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/theme"
+	"github.com/morzecrew/morzer/internal/ui/uitest"
 	_ "github.com/morzecrew/morzer/internal/ui/views" // the registered views the panes draw with
 )
 
@@ -105,3 +107,18 @@ func previewText(m *consoleModel) string {
 }
 
 func at(d time.Duration) domain.Time { return domain.Time{Time: consoleClock.Add(-d)} }
+
+// report is the named one of the CLI's golden reports.
+func report[T any](t *testing.T, reports []uitest.Report, name string) T {
+	t.Helper()
+	for _, r := range reports {
+		if r.Name == name {
+			v, ok := r.Value.(T)
+			require.True(t, ok, "report %q is a %T", name, r.Value)
+			return v
+		}
+	}
+	t.Fatalf("no report named %q", name)
+	var zero T
+	return zero
+}

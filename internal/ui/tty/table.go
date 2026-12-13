@@ -116,7 +116,31 @@ func (m *consoleModel) allRows(id int) []row {
 	case int(viewFleet):
 		rows = m.fleetRows()
 	}
+	switch m.sortOf(id) {
+	case sortName:
+		slices.SortStableFunc(rows, func(a, b row) int { return strings.Compare(a.label+"\x00"+a.key, b.label+"\x00"+b.key) })
+	case sortAge:
+		slices.SortStableFunc(rows, func(a, b row) int { return b.when.Compare(a.when) })
+	case sortAttention:
+		slices.SortStableFunc(rows, func(a, b row) int { return int(a.level) - int(b.level) })
+	}
 	return rows
+}
+
+// sortOf is a list's order: the one s chose, or the list's own. The
+// installations list puts what needs you first, the journal and the backups
+// are newest first, and the other lists keep the order their report gives.
+func (m *consoleModel) sortOf(id int) sortKind {
+	if k, ok := m.nav.sorts[id]; ok {
+		return k
+	}
+	switch id {
+	case int(viewInstallations):
+		return sortAttention
+	case int(viewOperations), opsList, int(viewBackups):
+		return sortAge
+	}
+	return sortAsRead
 }
 
 func (m *consoleModel) listName(id int) string {

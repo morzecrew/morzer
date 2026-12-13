@@ -333,7 +333,7 @@ func (m *consoleModel) secondRow() string {
 	case n.filter[m.focusedList()] != "":
 		left = p.Accent("/ ") + p.Text(clean(n.filter[m.focusedList()])) + p.Secondary("   / changes it")
 	default:
-		left = p.Faint("/ filter " + strings.ToLower(m.listName(m.focusedList())))
+		left = p.Secondary("/ filter " + strings.ToLower(m.listName(m.focusedList())))
 	}
 	if n.search != "" && n.input == inputNone && m.previewShown() {
 		hits := m.searchHits()
@@ -345,8 +345,8 @@ func (m *consoleModel) secondRow() string {
 	}
 	shown, total := m.listCounts()
 	right := p.Secondary(fmt.Sprintf("%d of %d", shown, total))
-	if n.view == viewInstallations {
-		right = p.Secondary("sort "+sortNames[n.sort]+" "+g.dot+" ") + right
+	if k := m.sortOf(m.focusedList()); k != sortAsRead {
+		right = p.Secondary("sort "+sortNames[k]+" "+g.dot+" ") + right
 	}
 	gap := m.width - ui.Width(left) - ui.Width(right) - 1
 	if gap < 2 {
@@ -431,31 +431,27 @@ func (m *consoleModel) hints() string {
 		return p.Secondary(" j/k move " + m.g().dot + " esc close")
 	}
 	shown := []struct{ keys, what string }{}
-	bind := func(keys, what string) { shown = append(shown, struct{ keys, what string }{keys, what}) }
-	arrows := "↑↓"
-	if !p.Unicode {
-		arrows = "j/k"
-	}
+	bind := func(b binding, what string) { shown = append(shown, struct{ keys, what string }{b.hint(), what}) }
 	switch {
 	case m.empty():
-		bind(km.quit.Help().Key, "quit")
+		bind(km.quit, "quit")
 	case m.focused() == panePreview:
-		bind("J/K", "scroll")
+		bind(km.scroll, "scroll")
 		if m.nav.view == viewInstallations {
-			bind("[ ]", "tab")
+			bind(km.tabs, "tab")
 		}
-		bind("/", "search")
-		bind("esc", "back")
+		bind(km.filter, "search")
+		bind(km.back, "back")
 	default:
-		bind(arrows, "move")
-		bind(km.open.Help().Key, "open")
-		bind("tab", "next pane")
-		bind(km.filter.Help().Key, "filter")
+		bind(km.move, "move")
+		bind(km.open, "open")
+		bind(km.focus, "next pane")
+		bind(km.filter, "filter")
 	}
 	if km.act.Enabled() && m.selected != "" {
-		bind(km.act.Help().Key, "act")
+		bind(km.act, "act")
 	}
-	bind(km.help.Help().Key, "all keys")
+	bind(km.help, "all keys")
 	var b strings.Builder
 	for _, s := range shown {
 		b.WriteString(" " + p.Accent(s.keys) + " " + p.Secondary(s.what) + " ")
