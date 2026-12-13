@@ -280,7 +280,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after the start at boot, and, while the engine is Docker Desktop, that
   nothing converges until a login. It says these and that no schedule is
   spread on every run, also when a job is wrong or `doctor` runs without
-  root, where it used to say only what was wrong.
+  root, where it used to say only what was wrong. A `doctor` that cannot tell
+  which engine runs, without root or before `init`, says what Docker Desktop
+  would mean.
 
 - `init --repair` and `installation import` remove each boot step's unit and
   environment file that the release and profiles they leave in force no

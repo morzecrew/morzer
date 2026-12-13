@@ -2370,7 +2370,13 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 		said := "each schedule runs at the time it names, with no spread; " +
 			"a job has no time limit and no order after the start at boot"
 		if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
-			if cli, err := d.EngineCLI(ctx); err == nil && cli.DesktopVersion != "" {
+			// Settling the CLI is what tells Docker Desktop from another
+			// engine, and it needs root and the directory `init` makes, so
+			// a doctor that cannot settle it says what Desktop would mean.
+			switch cli, err := d.EngineCLI(ctx); {
+			case err != nil:
+				said += "; with Docker Desktop, nothing converges until a login, since it starts at one"
+			case cli.DesktopVersion != "":
 				said += "; nothing converges until a login, since Docker Desktop starts at one"
 			}
 		}

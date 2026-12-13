@@ -200,6 +200,18 @@ func TestAMacsDoctorStatesWhatAMacDoesWithout(t *testing.T) {
 	assert.Contains(t, jobs.Message, "demo-backup.timer")
 	assert.True(t, strings.HasSuffix(jobs.Message,
 		"; "+macGuarantees+"; nothing converges until a login, since Docker Desktop starts at one"), jobs.Message)
+
+	// A doctor that cannot settle the engine's CLI, run without root or
+	// before `init` made its directory, cannot tell Docker Desktop from
+	// another engine, and says what Docker Desktop would mean.
+	h.Deps.EngineCLI = func(context.Context) (ports.EngineCLI, error) {
+		return ports.EngineCLI{}, domain.Preflight(errors.New("permission denied"),
+			"the docker CLI root runs is kept in /var/lib/demo/manager, which `init` creates")
+	}
+	jobs = doctorCheck(t, h, "system.units")
+	assert.True(t, strings.HasSuffix(jobs.Message,
+		"; "+macGuarantees+"; with Docker Desktop, nothing converges until a login, since it starts at one"),
+		jobs.Message)
 }
 
 // operatorMeanwhile is a notifier that, once the start at boot has finished
