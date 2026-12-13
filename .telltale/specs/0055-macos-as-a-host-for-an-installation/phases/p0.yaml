@@ -19,3 +19,7 @@ entries:
 - n: 2
   at: "2026-12-13T00:59:32Z"
   audit: "3 LOCKED rows: 2 hold, 0 not built, 0 superseded, 1 contradict (p0#1)"
+- n: 3
+  at: "2026-12-13T03:39:20Z"
+  note: |-
+    Decision 1 (p0#1): the statements a Mac's doctor makes now show in the default, folded view too. A passing result that states a weaker guarantee is marked Stated (internal/events/event.go), and internal/ui/views/doctor.go shows it as a group with a finding does; the status stays ok, so neither the exit code nor --json changes.

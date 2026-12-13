@@ -210,7 +210,9 @@ func Platform(req domain.Requirements, platform string) Check {
 			// A weaker guarantee a Mac gives, stated on every run
 			// rather than left implicit (RFC 0055 decision 1, §5.7).
 			if platform == "darwin" {
-				return OK("darwin: a container's network is its engine VM's, so no container can route this Mac's traffic")
+				said := OK("darwin: a container's network is its engine VM's, so no container can route this Mac's traffic")
+				said.Stated = true
+				return said
 			}
 			return OK("%s", platform)
 		},

@@ -2616,7 +2616,9 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				return preflight.Warn(remedy, "%s", said)
 			}
 			if mac {
-				return preflight.OK("all jobs installed and enabled; %s", macDoesWithout(ctx))
+				said := preflight.OK("all jobs installed and enabled; %s", macDoesWithout(ctx))
+				said.Stated = true
+				return said
 			}
 			return preflight.OK("all units loaded")
 		},

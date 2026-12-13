@@ -76,7 +76,8 @@ func doctorDoc(d *ui.Doc, report ops.DoctorReport, verbose bool) *ui.Doc {
 	for _, group := range groups {
 		interesting := make([]events.CheckResult, 0, len(group.Results))
 		for _, res := range group.Results {
-			if verbose || res.Status != events.CheckOK {
+			// A stated result passes and still has something to say.
+			if verbose || res.Status != events.CheckOK || res.Stated {
 				interesting = append(interesting, res)
 			}
 		}

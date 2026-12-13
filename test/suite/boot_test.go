@@ -1,6 +1,7 @@
 package suite
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -14,6 +15,9 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+	_ "github.com/morzecrew/morzer/internal/ui/views"
 )
 
 // A Mac's boot job is started again every 30 seconds until it succeeds, and
@@ -212,6 +216,29 @@ func TestAMacsDoctorStatesWhatAMacDoesWithout(t *testing.T) {
 	assert.True(t, strings.HasSuffix(jobs.Message,
 		"; "+macGuarantees+"; with Docker Desktop, nothing converges until a login, since it starts at one"),
 		jobs.Message)
+}
+
+// And on every run means without --verbose: the report as `doctor` draws it
+// by default, which folds each group whose checks all pass into one line,
+// still shows what a Mac does without.
+func TestAMacsDoctorShowsWhatAMacDoesWithoutUnasked(t *testing.T) {
+	h := darwinInstalled(t)
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(context.Background(), units, ports.EnableAll))
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, ui.Render(&out, ui.ModeRich, theme.New(false, true), report))
+	assert.Contains(t, out.String(), "no container can route this Mac's traffic")
+	assert.Contains(t, out.String(), "each schedule runs at the time it names")
+	for _, r := range report.Results {
+		if r.ID == "system.platform" || r.ID == "system.units" {
+			assert.Equal(t, events.CheckOK, r.Status, "%s: stating a guarantee is not a finding", r.ID)
+		}
+	}
 }
 
 // operatorMeanwhile is a notifier that, once the start at boot has finished
