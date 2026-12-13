@@ -261,6 +261,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used to take down a project of the same name through the runtime it does
   drive.
 
+- A launchd installation refuses a release that sets `runtimes.launchd.options`
+  and names each key, since the launchd runtime takes none. They used to be
+  accepted and ignored.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid

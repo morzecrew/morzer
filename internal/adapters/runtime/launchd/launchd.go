@@ -11,10 +11,12 @@ package launchd
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strings"
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -161,6 +163,14 @@ func (r *Runtime) plan(cfg ports.RuntimeConfig) (nativeplan.Plan, error) {
 // pulled does not refuse, and a service's user or group is refused only when
 // it is missing and its name is not one the adapter creates (decision 19).
 func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.Rendered, error) {
+	// The manager bounds the options' shape and never reads them, so a key
+	// this runtime does not know is refused here or nowhere (RFC 0023
+	// decision 15). It knows none.
+	if len(cfg.Options) > 0 {
+		return ports.Rendered{}, domain.ValidationError(nil,
+			"runtimes.launchd.options sets %s, and the launchd runtime takes no options",
+			strings.Join(slices.Sorted(maps.Keys(cfg.Options)), ", "))
+	}
 	p, err := r.plan(cfg)
 	if err != nil {
 		return ports.Rendered{}, err
