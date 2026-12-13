@@ -272,9 +272,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An `installation import --force` that fails leaves the installation it
   would have replaced as it found it: its record, state, channel marks and
   indexes, push record, secret state and the recipients' roles. It used to
-  delete the record and the secret state, leaving no installation. When it
-  fails at installing the units, it and `init --repair` also put back the
-  boot steps' environment files, which they used to leave rewritten.
+  delete the record and the secret state, leaving no installation. One
+  stopped by a signal or its `--timeout` puts them back too, and still exits
+  `130`; it used to leave them half replaced. When it fails at installing the
+  units, it and `init --repair` also put back the boot steps' environment
+  files, which they used to leave rewritten.
 
 ## [0.25.0] - 2026-12-11
 

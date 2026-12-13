@@ -536,6 +536,9 @@ func Import(ctx context.Context, d *Deps, opts ImportOptions) (Result, error) {
 		Description: "import installation " + export.Installation.ID,
 		Steps:       importSteps(d, export, opts, recoveryStore, suite),
 		Flags:       importFlags(opts),
+		// No --resume continues an import (prior is nil below), and the
+		// files its steps keep to put back live only in this process (#759).
+		CompensateInterrupted: true,
 	}
 
 	var result engine.Result

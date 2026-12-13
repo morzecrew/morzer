@@ -25,3 +25,21 @@ entries:
   - |-
     one keep step before write-installation that restores everything last: leaves the steps' own undo removing live files, then writes them back after
   lean: "each step keeps what it replaces in the operation's state"
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-13T03:31:35Z"
+  attempt: 1
+  claim: |-
+    No row says what an installation import --force that a signal or its --timeout stops leaves before the identity move. The engine journals an interruption without compensating (engine.go:443), so the files the import's steps kept in memory to put back went with the process, and no --resume continues an import: it passes the engine no prior record (recovery.go:553). Raised by the review of PR #760
+  evidence: internal/lifecycle/engine/engine.go:362-375
+  action: decided
+  proposal: |-
+    ASSUMED: An import stopped by a signal or its --timeout before the identity move is rolled back as a failed one is: the operation sets the engine's CompensateInterrupted, its steps put back what they replaced, the journal records it compensated, and it still exits 130. Past the move it ends interrupted and running it again finishes it, as decision 22 has it. A crash, SIGKILL or a power cut, rolls nothing back and leaves the record running, which holds every other operation, as for every operation the engine runs.
+  options:
+  - |-
+    keep the replaced files on disk beside the originals, 0600, restored by rename and removed by a run that succeeds: survives a crash too, but writes copies of the secret state and the recipients' roles to clean up, needs a rerun to tell its own copies from a half-import and doctor to report leftovers, and after a crash no compensation runs, for any operation, to use them
+  - |-
+    make import resumable: its steps would have to rebuild what they kept from disk, the same copies
+  lean: compensate an interrupted import in process

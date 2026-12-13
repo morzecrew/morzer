@@ -14,6 +14,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -127,6 +128,41 @@ func TestAForcedImportThatFailsToAdoptTheSecretStateLeavesItAsItWas(t *testing.T
 
 	assert.Equal(t, before, snapshotFiles(t, importTouches(live.Paths)))
 	_, err = live.Secrets.Load(ctx)
+	assert.NoError(t, err, "the live installation cannot read its own secret state")
+}
+
+// interruptedAtInstallUnits is the operator's Ctrl-C, landing while
+// install-units writes the units: the last step, so every step before it has
+// something to undo.
+type interruptedAtInstallUnits struct {
+	*fakes.Supervisor
+	interrupt context.CancelFunc
+}
+
+func (s interruptedAtInstallUnits) InstallUnits(ctx context.Context, _ []ports.Unit, _ ports.EnableScope) error {
+	s.interrupt()
+	return ctx.Err()
+}
+
+// The same when the import is interrupted, by a signal or its --timeout: no
+// --resume continues an import, so what it replaced is put back rather than
+// left half-imported, and it still exits as interrupted.
+func TestAnInterruptedForcedImportLeavesTheInstallationItWouldReplace(t *testing.T) {
+	requireSOPS(t)
+	live, opts := forcedImportOverALiveInstallation(t)
+	before := snapshotFiles(t, importTouches(live.Paths))
+
+	ctx, interrupt := context.WithCancel(context.Background())
+	defer interrupt()
+	supervisor := fakes.NewSupervisor()
+	supervisor.Present = true
+	live.Deps.Supervisor = interruptedAtInstallUnits{supervisor, interrupt}
+	_, err := ops.Import(ctx, live.Deps, opts)
+	require.ErrorContains(t, err, `cancelled during step "install-units"`)
+	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+
+	assert.Equal(t, before, snapshotFiles(t, importTouches(live.Paths)))
+	_, err = live.Secrets.Load(context.Background())
 	assert.NoError(t, err, "the live installation cannot read its own secret state")
 }
 

@@ -248,9 +248,10 @@ its key would make the rebuild ceremonial.
 #### Refusals
 
 - An existing installation is not replaced without `--force`. With it, an
-  import that fails puts that installation back as it found it: its record,
-  state, channel marks, secret state and boot steps' environment files. The
-  one exception is a failure after an identity was moved aside, below.
+  import that fails, or that a signal or `--timeout` stops, puts that
+  installation back as it found it: its record, state, channel marks, secret
+  state and boot steps' environment files. The one exception is a stop after
+  an identity was moved aside, below.
 - An export from a newer manager, whose installation record has a schema this
   manager does not read, is refused, exit `9`. A hybrid installation's export
   carries its `crypto` floor in that record, so no manager that predates the

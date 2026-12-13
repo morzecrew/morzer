@@ -530,6 +530,49 @@ func TestOperationTimeoutBecomesInterruption(t *testing.T) {
 	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
 }
 
+// An operation no --resume continues rolls an interruption back, by a signal
+// or its --timeout, whatever the stopped step's policy: an import, whose steps
+// keep what they replace in memory only (#759). Past a point of no return it
+// stays interrupted, and running it again finishes it (RFC 0077 decision 22).
+func TestAnOperationThatCompensatesInterruptionsRollsBackUpToThePointOfNoReturn(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		noReturn bool
+		want     domain.OperationStatus
+		undone   []string
+	}{
+		{"before the point", false, domain.StatusCompensated, []string{"stopped", "before"}},
+		{"past the point", true, domain.StatusInterrupted, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eng, _, _ := newEngine()
+			tr := &tracker{}
+			pivot := step(tr, "pivot", false, false)
+			pivot.OnFailure = Abort
+			pivot.Execute = func(ctx context.Context, st *State) error {
+				if tc.noReturn {
+					st.PassPointOfNoReturn("the identity was moved aside")
+				}
+				return nil
+			}
+			stopped := step(tr, "stopped", false, true)
+			stopped.OnFailure = Abort
+			stopped.Execute = func(ctx context.Context, st *State) error {
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			op := operation(step(tr, "before", false, true), pivot, stopped)
+			op.CompensateInterrupted = true
+
+			result, err := eng.Run(context.Background(), op, Options{Timeout: 10 * time.Millisecond})
+			require.Error(t, err)
+			assert.Equal(t, tc.want, result.Record.Status)
+			assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+			assert.Equal(t, tc.undone, tr.compensated)
+		})
+	}
+}
+
 // TestFaultInjectionAtEveryStep is the suite the spec calls the one that
 // matters most: the step engine's value is entirely in what happens when
 // something breaks, so every step of a representative operation is failed in

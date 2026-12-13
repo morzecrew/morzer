@@ -29,6 +29,12 @@ type Operation struct {
 
 	// Flags records consequential operator choices, e.g. skip-backup.
 	Flags map[string]string
+
+	// CompensateInterrupted rolls an interruption back as a failure of a
+	// Compensate step is, for an operation no --resume continues: left
+	// interrupted, what its steps kept to undo themselves goes with the
+	// process. Past a point of no return it stays interrupted.
+	CompensateInterrupted bool
 }
 
 // Options configures one run.
@@ -362,6 +368,9 @@ func (e *Engine) handleFailure(
 	// what compensation cannot take back as surely as one that finished.
 	if noReturnIdx < 0 && failedIdx >= 0 && failedIdx < len(op.Steps) && st.pointOfNoReturn() != "" {
 		noReturnIdx = failedIdx
+	}
+	if interrupted && op.CompensateInterrupted && noReturnIdx < 0 {
+		interrupted, policy = false, Compensate
 	}
 
 	// A step that declared itself unrepairable is the case that needs a
