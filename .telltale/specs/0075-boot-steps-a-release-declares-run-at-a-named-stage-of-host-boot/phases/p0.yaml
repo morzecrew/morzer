@@ -1,0 +1,34 @@
+# telltale: the audit log of spec 0075: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 75
+phase: 0
+entries:
+- n: 1
+  decision: 16
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T01:03:09Z"
+  attempt: 1
+  claim: |-
+    installation remove on a machine where systemd is not running leaves every unit, step units included, on disk with a warning and goes on to remove the releases; writeUnits skips the same way (settings.go:1811-1813).
+  evidence: internal/lifecycle/ops/remove.go:604
+  action: halted
+  proposal: |-
+    installation remove and a failed init remove every step unit, except where systemd is not running: there the units are left in place and named, since nothing can stop or disable them.
+- n: 2
+  decision: 16
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T01:03:09Z"
+  attempt: 1
+  claim: |-
+    init --repair and installation import only write the units the new state declares and never prune step units it does not, and nothing reconciles after them, though repair can make another release current (init.go:1438) or keep or change the selected profiles; a step the old release or selection declared stays on disk and runs at boot until the next apply or config set.
+  evidence: internal/lifecycle/ops/init.go:1995
+  action: halted
+  proposal: |-
+    Whatever changes the applied release or the selected profiles, init --repair and installation import included, rewrites the set: what is declared is written, and what is not is removed.
+- n: 3
+  at: "2026-12-13T01:03:09Z"
+  audit: |-
+    7 LOCKED rows: 6 hold, 0 not built, 0 superseded, 1 contradict (p0#1, p0#2)

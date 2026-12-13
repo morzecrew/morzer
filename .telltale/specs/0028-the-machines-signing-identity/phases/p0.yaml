@@ -1,0 +1,21 @@
+# telltale: the audit log of spec 0028: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 28
+phase: 0
+entries:
+- n: 1
+  decision: 7
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T00:54:19Z"
+  attempt: 1
+  claim: |-
+    doctor's remedy for a missing signing key tells the operator to restore the key file from a backup, though row 4 keeps it out of every backup the manager makes.
+  evidence: internal/lifecycle/ops/doctor.go:730
+  action: halted
+  proposal: |-
+    Losing the signing key is not recoverable by the manager and that is acceptable; doctor still points at a copy the operator may have kept outside the manager's backups, and at init --repair.
+- n: 2
+  at: "2026-12-13T00:54:33Z"
+  audit: "10 LOCKED rows: 9 hold, 0 not built, 0 superseded, 1 contradict (p0#1)"

@@ -1,0 +1,21 @@
+# telltale: the audit log of spec 0055: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 55
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T00:59:32Z"
+  attempt: 1
+  claim: |-
+    doctor on a Mac does not state three weaker guarantees: that no container can route the Mac's traffic (the platform check says only OK and the platform), that nothing converges until a login while the engine is Docker Desktop, and that jobs have no time limit or order; platforms.md:13 says doctor reports each of them.
+  evidence: internal/lifecycle/preflight/preflight.go:210
+  action: halted
+  proposal: |-
+    macOS is a supported host for an installation that runs unattended (superseding RFC 0029 decisions 1, 4 and 6). Each weaker guarantee is stated in the docs; doctor states those it checks on the machine: secrets on disk, FileVault, owner not enforced, the Docker Desktop version, no spread and a held start at boot.
+- n: 2
+  at: "2026-12-13T00:59:32Z"
+  audit: "3 LOCKED rows: 2 hold, 0 not built, 0 superseded, 1 contradict (p0#1)"

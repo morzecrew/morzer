@@ -1,0 +1,10 @@
+# telltale: the audit log of spec 0032: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 32
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-13T00:54:33Z"
+  audit: |-
+    1 LOCKED row: 1 holds (its Mac case set aside by spec 0055), 0 not built, 0 superseded, 0 contradict
