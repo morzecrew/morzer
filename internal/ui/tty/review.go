@@ -133,14 +133,20 @@ func (m *consoleModel) reviewLines(width int) []string {
 				cost = p.Secondary(about(took[i]))
 			}
 		}
-		text := p.Text(ui.Truncate(l, width-ui.Width(cost)-1, g.more))
 		if cost == "" {
 			for _, w := range ui.Wrap(l, width) {
 				lines = append(lines, p.Text(w))
 			}
 			continue
 		}
-		lines = append(lines, text+strings.Repeat(" ", max(1, width-ui.Width(text)-ui.Width(cost)))+cost)
+		// Wrapped whole, as an untimed line is, its time beside the first.
+		for i, w := range ui.Wrap(l, width-ui.Width(cost)-1) {
+			text := p.Text(w)
+			if i == 0 {
+				text += strings.Repeat(" ", max(1, width-ui.Width(text)-ui.Width(cost))) + cost
+			}
+			lines = append(lines, text)
+		}
 	}
 	lines = append(lines, m.phaseBar(r.Steps, took, known, width)...)
 	lines = append(lines, m.reviewSafety(r)...)

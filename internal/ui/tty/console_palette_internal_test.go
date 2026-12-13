@@ -348,3 +348,23 @@ func TestTheStripSaysARunningOperationItCouldNotReadAgainIsNotCurrent(t *testing
 	m.Update(panelMsg{slot: m.observation(k).slot, key: k, err: errors.New("cannot list"), at: consoleClock})
 	assert.Contains(t, m.stripLine(), "not current", "a read of no installation at all is not current either")
 }
+
+// A timed step's line wraps as an untimed one does, its time beside the
+// first line: none of what the dry run printed is cut.
+func TestATimedPlanLineWrapsWhole(t *testing.T) {
+	long := "render the secrets into /run/demo/secrets for the services that read them at start, end-of-line-word"
+	f := &fakeAct{actions: []ConsoleAction{restartWeb}, review: ConsoleReview{Passed: true,
+		Plan:  "  + [1/1] " + long + "\n",
+		Steps: []ReviewStep{{ID: "render-secrets", Description: long, WillRun: true}}}}
+	m := servicesConsole(t, f)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, StartedAt: at(time.Hour),
+			Steps: []domain.StepRecord{{ID: "render-secrets", Status: domain.StepSucceeded, DurationMS: 3000}}},
+	}}}, nil)
+	press(m, "a")
+	press(m, "enter")
+	view := shown(m)
+	assert.Contains(t, view, "end-of-line-word", "the end of a timed line is not cut")
+	assert.Regexp(t, `\+ \[1/1\] render the secrets.* +~3 s`, view, "the time beside its first line")
+}
