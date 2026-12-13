@@ -251,15 +251,24 @@ func TestTheBarFitsALongPhaseBesideShortOnes(t *testing.T) {
 		{ID: "health-checks", WillRun: true},
 	}
 	took := []time.Duration{50 * time.Second, time.Second, time.Second}
-	for _, width := range []int{74, 40, 26} {
-		var lines []string
-		require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, width) }, "width %d", width)
-		require.Len(t, lines, 5)
-		bar := ansi.Strip(lines[2])
-		assert.Equal(t, max(3*8, width-2), ui.Width(bar), "width %d", width)
-		for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
-			assert.NotEmpty(t, run)
-		}
+	for _, tc := range []struct {
+		name  string
+		width int
+	}{
+		{name: "74 columns", width: 74},
+		{name: "40 columns", width: 40},
+		{name: "26 columns", width: 26},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var lines []string
+			require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, tc.width) })
+			require.Len(t, lines, 5)
+			bar := ansi.Strip(lines[2])
+			assert.Equal(t, max(3*8, tc.width-2), ui.Width(bar))
+			for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
+				assert.NotEmpty(t, run)
+			}
+		})
 	}
 }
 
@@ -395,3 +404,4 @@ func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 	assert.Contains(t, view, "restart svc09")
 	assertFits(t, m)
 }
+
