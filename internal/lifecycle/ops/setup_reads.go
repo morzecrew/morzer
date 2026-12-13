@@ -37,7 +37,15 @@ func RuntimesFound(ctx context.Context, d *Deps) []RuntimeFound {
 	var out []RuntimeFound
 	for _, r := range d.EveryRuntime() {
 		f := RuntimeFound{Name: r.Name(), Found: true}
-		for _, res := range preflight.NewRunner(nil).Run(ctx, d.runtimeToolChecksFor(r)).Results {
+		checks := d.runtimeToolChecksFor(r)
+		results := preflight.NewRunner(nil).Run(ctx, checks).Results
+		if len(results) < len(checks) {
+			// The read was cut short before its checks ran.
+			f.Found, f.Problem = false, "not checked: "+context.Cause(ctx).Error()
+			out = append(out, f)
+			continue
+		}
+		for _, res := range results {
 			if res.Status == events.CheckFail {
 				f.Found, f.Problem = false, res.Message
 				break

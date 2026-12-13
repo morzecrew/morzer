@@ -95,3 +95,19 @@ func TestDoctorHoldsAToolToItsRuntimesFloor(t *testing.T) {
 	_, ok := (&Deps{Runtime: fakes.NewRuntime(), Tools: tools.NewRegistry(toolAt{"0.16.0"})}).checkToolFloors()
 	assert.False(t, ok, "a runtime with no floor gets no check")
 }
+
+// Setup's runtime read, cut short before a runtime's checks ran (spec 0083
+// p4#13): the runtime is not found, and says it was not checked, rather than
+// found for want of a failure.
+func TestARuntimeReadCutShortFindsNothingItDidNotCheck(t *testing.T) {
+	found := RuntimesFound(t.Context(), flooredDeps("0.18.4"))
+	require.Len(t, found, 1)
+	assert.True(t, found[0].Found)
+
+	cut, cancel := context.WithCancel(t.Context())
+	cancel()
+	found = RuntimesFound(cut, flooredDeps("0.18.4"))
+	require.Len(t, found, 1)
+	assert.False(t, found[0].Found)
+	assert.Contains(t, found[0].Problem, "not checked")
+}
