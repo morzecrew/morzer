@@ -194,8 +194,14 @@ func copyPolicy(p Policy) Policy {
 	return p
 }
 
+// copyNotify also strips a password from each target URL. `notify target add`
+// refuses one, but a target written by hand before it did may carry one, and
+// this document is made to be committed: RFC 0027 decision 2.
 func copyNotify(n NotifyConfig) NotifyConfig {
 	n.Targets = append([]NotifyTargetConfig(nil), n.Targets...)
+	for i := range n.Targets {
+		n.Targets[i].URL = RedactURLCredentials(n.Targets[i].URL)
+	}
 	return n
 }
 

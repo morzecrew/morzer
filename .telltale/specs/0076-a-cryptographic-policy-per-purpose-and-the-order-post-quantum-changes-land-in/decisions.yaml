@@ -120,3 +120,12 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-12-10, from RFC 0077 P3's build; see `.telltale/specs/0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients/logs/rfc-0077.md`, RFC 0077 decision 8, entry at 2026-12-09T20:47:54Z; recorded as proposed on the author's ruling, 2026-12-10)* **Refines decision 11: `crypto.secrets` records when the state moved, not until when the old keys matter.** Decision 11 has morzer record which legacy keys an installation still holds for old backups and until when. The section holds `mode`, `since` and `recovery_proved`, as §5.3's example does (`crypto.go:36-48`). An old key matters while a backup taken before `since` is retained, which `doctor` reads from the backups, since a stored date would go stale when the retention policy changes or a backup is pruned (RFC 0077 decision 49).
+declined:
+- from: p0#1
+  at: "2026-12-13T01:29:28Z"
+  why: |-
+    The row stands: under the hybrid floor doctor's crypto.secrets fails on keys below the floor or a failed sops probe and warns on evidence it could not gather, never ok (doctor_crypto.go).
+- from: p0#2
+  at: "2026-12-13T01:29:28Z"
+  why: |-
+    The row stands: CheckStorage refuses any component encryption outside the closed set, compressed or not, wherever components are read (ports/backup.go).

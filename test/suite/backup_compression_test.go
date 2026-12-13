@@ -569,7 +569,7 @@ func TestARecordThisManagerCannotReadIsRefusedByName(t *testing.T) {
 		// it does not know is not staged at all, so it must not pass either.
 		"zstd inside an encryption this manager does not know": {
 			edit: func(c *ports.ComponentRecord) { c.Encryption = "rot13" },
-			want: "not encrypted with age",
+			want: `encrypted with "rot13"`,
 		},
 		"zstd without a logical size": {
 			edit: func(c *ports.ComponentRecord) { c.LogicalSize = nil },
@@ -596,6 +596,34 @@ func TestARecordThisManagerCannotReadIsRefusedByName(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+// An uncompressed record under an encryption this manager does not know is
+// refused as well, by name. stage decrypts age alone, so the record was left
+// out of the restore, or read in place as plaintext when nothing else was age
+// (RFC 0076 §5.1, 3: unknown format is not plaintext).
+func TestAnUncompressedRecordUnderAnUnknownEncryptionIsRefused(t *testing.T) {
+	ctx := context.Background()
+	f := newCompressionFixture(t)
+	ref, _ := f.backup(t)
+	downgradeToSchemaFour(t, ref.Path, f.identity, f.public)
+	rewriteBackupManifest(t, ref.Path, func(m *ports.BackupManifest) {
+		editRecord(m, "database.sql.age", func(c *ports.ComponentRecord) { c.Encryption = "rot13" })
+	})
+
+	err := f.restore(t, ref)
+	require.Error(t, err, "restore read a record under an encryption it does not know")
+	assert.ErrorIs(t, err, domain.ErrValidation)
+	assert.Contains(t, err.Error(), `database component database.sql.age as encrypted with "rot13"`)
+	f.assertNothingRestored(t, ref)
+
+	err = f.engine.Verify(ctx, ref)
+	require.Error(t, err, "verify passed a record a restore refuses")
+	assert.Contains(t, err.Error(), `"rot13"`)
+
+	err = f.engine.CheckStagingSpace(ctx, ref, ports.RestoreOptions{Part: ports.RestoreHook})
+	require.Error(t, err, "the staging check passed a record a restore refuses")
+	assert.Contains(t, err.Error(), `"rot13"`)
 }
 
 // A damaged record on a component the restore excludes does not take away the
