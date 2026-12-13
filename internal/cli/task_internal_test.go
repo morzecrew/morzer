@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -189,6 +190,28 @@ func TestVerboseCountsOnlyTheTaskStderrItPrinted(t *testing.T) {
 	seen.saw(events.StepOutput("", "", "boom"))
 	if !seen.printed("warn\nboom\n") {
 		t.Error("stderr --verbose printed as it arrived would be shown again")
+	}
+}
+
+// A task prints what it likes: a line runs to the runner's 4 MiB, and lines
+// keep streaming past the 256 KiB it keeps. What --verbose remembers of them
+// to compare one line at the end stays small however long they are.
+func TestVerboseRemembersLittleOfLongLines(t *testing.T) {
+	var seen verboseLines
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range 64 {
+		seen.saw(events.StepOutput("", "", strings.Repeat(string(rune('a'+i%26)), 1<<20)))
+	}
+	seen.saw(events.StepOutput("", "", "boom"))
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if grew := int64(after.HeapAlloc) - int64(before.HeapAlloc); grew > 16<<20 {
+		t.Errorf("64 lines of 1 MiB kept %d MiB", grew>>20)
+	}
+	if !seen.printed("warn\nboom\n") {
+		t.Error("the last line printed was forgotten")
 	}
 }
 

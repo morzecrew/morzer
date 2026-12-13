@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"hash/maphash"
 	"slices"
 	"strings"
 	"sync"
@@ -97,8 +98,12 @@ func newTaskRunCommand(app *App) *cobra.Command {
 			}
 			opts := ops.TaskOptions{Options: app.operationOptions(), Name: args[0], Args: args[1:], Inputs: given}
 			var run ops.TaskRun
+			// Only --verbose prints the lines, so only it needs them.
 			var printed verboseLines
-			unsubscribe := app.bus.SubscribeFunc(printed.saw)
+			unsubscribe := func() {}
+			if app.Flags.verbose {
+				unsubscribe = app.bus.SubscribeFunc(printed.saw)
+			}
 			err = app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				res, err := ops.RunTask(ctx, app.Deps, opts)
 				run, _ = res.Data.(ops.TaskRun)
@@ -145,13 +150,17 @@ const taskFailureTailLines = 10
 // likes, and a line pushed out only shows the end of stderr twice.
 const verboseLinesKept = 1000
 
+// verboseSeed hashes the lines verboseLines remembers.
+var verboseSeed = maphash.MakeSeed()
+
 // verboseLines is the last lines --verbose had to print while a task ran, from
 // the runner's goroutines as they arrive. Not every one is the task's: under
 // Quadlet, Podman's pulls and systemctl stream, and the task's own output is
-// read back once it ends.
+// read back once it ends. Each is kept as its hash, so a line of the runner's
+// 4 MiB costs what a short one does.
 type verboseLines struct {
 	mu    sync.Mutex
-	lines []string
+	lines []uint64
 }
 
 func (v *verboseLines) saw(e events.Event) {
@@ -160,7 +169,7 @@ func (v *verboseLines) saw(e events.Event) {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.lines = append(v.lines, e.Message)
+	v.lines = append(v.lines, maphash.String(verboseSeed, e.Message))
 	if len(v.lines) > verboseLinesKept {
 		v.lines = v.lines[len(v.lines)-verboseLinesKept:]
 	}
@@ -173,7 +182,7 @@ func (v *verboseLines) printed(stderr string) bool {
 	last := strings.TrimRight(lastLinesOf(stderr, 1), "\n")
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return last != "" && slices.Contains(v.lines, last)
+	return last != "" && slices.Contains(v.lines, maphash.String(verboseSeed, last))
 }
 
 // finishTask passes on what the task printed, when asked, and decides the exit.
