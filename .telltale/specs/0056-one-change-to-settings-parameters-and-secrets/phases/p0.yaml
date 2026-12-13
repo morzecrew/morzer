@@ -1,0 +1,34 @@
+# telltale: the audit log of spec 0056: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 56
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T00:59:32Z"
+  attempt: 1
+  claim: |-
+    In config apply's profile-change path every Abort step of apply is switched to Compensate except record-state, and the engine undoes nothing on an Abort, so a failed record-state leaves the recorded profile, parameters, settings and staged secrets in place.
+  evidence: internal/lifecycle/ops/settings.go:1542
+  action: halted
+  proposal: |-
+    A change to settings, parameters and secrets is one config engine operation under the deployment lock, and a failed step undoes every value in it, except that a profile change on a running product keeps apply's record-state step, whose failure undoes nothing.
+- n: 2
+  decision: 1
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T00:59:32Z"
+  attempt: 1
+  claim: |-
+    The same profile-change path runs apply's migrate step, which is deliberately not compensable (RequiresInterventionOnFailure), so a step that cannot be undone joins the config operation.
+  evidence: internal/lifecycle/ops/apply.go:1057
+  action: halted
+  proposal: |-
+    A step that cannot be undone cannot join the operation, except the release's migrations when a profile change converges a running product, whose failure asks for a human.
+- n: 3
+  at: "2026-12-13T00:59:32Z"
+  audit: |-
+    3 LOCKED rows: 2 hold, 0 not built, 0 superseded, 1 contradict (p0#1, p0#2)

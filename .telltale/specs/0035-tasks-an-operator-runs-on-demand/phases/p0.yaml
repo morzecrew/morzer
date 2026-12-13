@@ -1,0 +1,34 @@
+# telltale: the audit log of spec 0035: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 35
+phase: 0
+entries:
+- n: 1
+  decision: 21
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T00:54:19Z"
+  attempt: 1
+  claim: |-
+    On Quadlet and launchd the task's output is read from a file after the run (and on a Mac the output sink is dropped), so --verbose prints no task line live; the CLI still drops the failure tail under --verbose, so a failed task run with --verbose shows none of its stderr.
+  evidence: internal/cli/task.go:155
+  action: halted
+  proposal: |-
+    --verbose prints the task's streams as they arrive where the runtime streams them (Compose); on Quadlet and launchd, which read the output after the run, --verbose prints none, and a failed task shows the last 10 lines of its stderr unless --verbose was given.
+- n: 2
+  decision: 21
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T00:54:19Z"
+  attempt: 1
+  claim: |-
+    A task that times out returns the runtime's error before the run is recorded, so it shows no stderr tail, prints nothing under --output, and carries no streams in the --json envelope.
+  evidence: internal/lifecycle/ops/task.go:414
+  action: halted
+  proposal: |-
+    A task that exits non-zero shows the last 10 lines of its stderr unless --verbose already printed them; a task that times out shows none of its output, and --json carries the streams only of a task that exited.
+- n: 3
+  at: "2026-12-13T00:54:33Z"
+  audit: |-
+    1 LOCKED row: 0 hold, 0 not built, 0 superseded, 1 contradict (p0#1, p0#2)

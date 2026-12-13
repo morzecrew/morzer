@@ -1,0 +1,34 @@
+# telltale: the audit log of spec 0076: rows the code contradicted when audited outside any phase
+# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the
+# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.
+spec: 76
+phase: 0
+entries:
+- n: 1
+  decision: 3
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T01:07:02Z"
+  attempt: 1
+  claim: |-
+    doctor's crypto.secrets check returns OK under the hybrid floor when the keys found or the sops probe read unknown or failed, and when every key found is age-x25519; only a mixed set warns, and the comment at :27-28 still says unknown is no problem because no crypto section exists.
+  evidence: internal/lifecycle/ops/doctor_crypto.go:191
+  action: halted
+  proposal: |-
+    Unknown is not plaintext or pass, except in doctor's crypto.secrets report, which passes a hybrid floor whose keys or probe it could not establish.
+- n: 2
+  decision: 3
+  grade: LOCKED
+  class: drift
+  at: "2026-12-13T01:07:02Z"
+  attempt: 1
+  claim: |-
+    A backup component that is not compressed and records an encryption other than age is skipped by stage and then read in place as plaintext; CheckStorage checks the encryption only of compressed components, though ports/backup.go:405-406 says an unknown value is refused, never read as plaintext.
+  evidence: internal/adapters/backup/hookbackup/backup.go:1211
+  action: halted
+  proposal: |-
+    Unknown format is not plaintext, except an uncompressed backup component whose recorded encryption this manager does not know, which a restore reads as written.
+- n: 3
+  at: "2026-12-13T01:07:02Z"
+  audit: |-
+    4 LOCKED rows: 3 hold, 0 not built, 0 superseded, 1 contradict (p0#1, p0#2); row 4's trust side waits on 0078 P4
