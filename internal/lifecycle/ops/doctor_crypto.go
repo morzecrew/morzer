@@ -24,10 +24,12 @@ import (
 // console's doctor runs them too, and names counts, kinds, suites and key ids,
 // never a whole key.
 //
-// Until a crypto section exists every purpose is in its lowest mode, which
-// requires nothing, so `unknown` is reported and is no problem. The one
-// warning is a secret state whose keys are of more than one suite: it opens
-// through its classical keys alone (RFC 0077 decision 1).
+// A purpose with no crypto section is in its lowest mode, which requires
+// nothing, so `unknown` is reported and is no problem there. Its one warning
+// is a secret state whose keys are of more than one suite: it opens through
+// its classical keys alone (RFC 0077 decision 1). A secrets floor of hybrid
+// requires its evidence: keys below it or a failed probe fail, and evidence
+// that could not be gathered warns, never ok (RFC 0076 §5.1, 5).
 
 // unconfigured is the configured column before the crypto section exists.
 const unconfigured = "compatible (no crypto section)"
@@ -173,9 +175,10 @@ func (d *Deps) backupsBefore(ctx context.Context, since domain.Time) (int, error
 // cryptoChecks are the report's checks. probed is what secrets.sops-hybrid
 // found earlier in the same run, read when crypto.secrets runs.
 func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult) []preflight.Check {
-	return []preflight.Check{
+	checks := []preflight.Check{
 		cryptoCheck("secrets", "what protects the secret state", func(ctx context.Context) events.CheckResult {
-			found, mixed := d.secretsFound(ctx)
+			recipients, err := d.Secrets.Recipients(ctx)
+			found, mixed := secretsFound(recipients, err)
 			configured, proved := unconfigured, "recovery proved not recorded"
 			if s := inst.Crypto; s != nil && s.Secrets != nil {
 				configured = string(s.SecretsMode())
@@ -184,6 +187,23 @@ func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult
 				}
 			}
 			msg := columns(configured, found, probeVerified(*probed), proved)
+			// The floor requires its evidence, so `unknown` is not `pass`
+			// (RFC 0076 §5.1, 5): a key below it or a failed probe fails,
+			// as the migration refuses either (RFC 0077 §5.3), and what
+			// could not be read warns, as this file grades every read.
+			if inst.Crypto.SecretsMode() == domain.CryptoHybrid {
+				switch {
+				case err == nil && !allOfSuite(recipients, agecrypt.SuiteHybrid):
+					return preflight.Fail("the floor is hybrid, so every key must be "+string(agecrypt.SuiteHybrid)+
+						": `morzer secret recipients list` names each", "%s", msg)
+				case probed.Status != "" && probed.Status != events.CheckOK:
+					return preflight.Fail(fmt.Sprintf("install sops %s or later, the version hybrid age keys are tested with", sopsFloor),
+						"%s", msg)
+				case err != nil || probed.Status == "":
+					return preflight.Warn("", "%s", msg)
+				}
+				return preflight.OK("%s", msg)
+			}
 			if mixed {
 				return preflight.Warn("keep keys of one suite: remove the others with `morzer secret recipients remove`",
 					"%s", msg)
@@ -207,6 +227,10 @@ func (d *Deps) cryptoChecks(inst domain.Installation, probed *events.CheckResult
 			return preflight.OK("%s", columns(unconfigured, keyList(inst.Sync.Authority), authorityVerified(inst.Sync)))
 		}),
 	}
+	// crypto.secrets is fatal so a hybrid floor's failure is not reported as
+	// a warning; with no floor it never fails.
+	checks[0].Fatal = true
+	return checks
 }
 
 func cryptoCheck(purpose, description string, run func(context.Context) events.CheckResult) preflight.Check {
@@ -219,9 +243,9 @@ func columns(configured, found, verified string, more ...string) string {
 }
 
 // secretsFound counts the header's keys by kind and by suite, and says whether
-// they parse to more than one suite. Kinds are as Recipients gives them.
-func (d *Deps) secretsFound(ctx context.Context) (string, bool) {
-	recipients, err := d.Secrets.Recipients(ctx)
+// they parse to more than one suite. Kinds are as Recipients gives them, and
+// err is what Recipients returned with them.
+func secretsFound(recipients []ports.Recipient, err error) (string, bool) {
 	if err != nil {
 		return fmt.Sprintf("unknown (cannot read the recipients: %s)", domain.AsError(err).Message), false
 	}

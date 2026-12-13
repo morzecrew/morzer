@@ -610,6 +610,11 @@ opens through its X25519 keys alone, so the hybrid keys beside them protect
 nothing. The remedy is to keep keys of one suite, with
 [`secret recipients remove`](secret-commands.md#secret-recipients-remove).
 
+Configured `hybrid`, `crypto.secrets` requires its evidence. It fails while
+any recipient is not `age-mlkem768x25519`, or while `secrets.sops-hybrid`
+failed. It warns while the recipients cannot be read, or while nothing probed
+sops in the run. It is ok only for hybrid recipients and a probe that passed.
+
 ### On a Mac
 
 A Mac adds these checks, for what is weaker there (see
