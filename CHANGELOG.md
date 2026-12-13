@@ -256,6 +256,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Docker Compose writes NUL bytes before it. The record used to have no `ts`,
   and its text started with the NULs and the time (#743).
 
+- `installation remove` refuses an installation on a runtime this manager does
+  not drive before it removes anything, whether or not its release can be
+  read. It used to remove the units first and refuse at the take-down, or,
+  with a release it could not read, take down a project of the same name
+  through the runtime it does drive.
+
+- A launchd installation refuses a release that sets `runtimes.launchd.options`
+  and names each key, since the launchd runtime takes none. They used to be
+  accepted and ignored.
+
+- `task run --verbose` shows the last 10 lines of a failed task's stderr on
+  Quadlet and launchd, which print nothing as it arrives. It used to show
+  none of it.
+
+- A task that runs out of time or is interrupted, on any runtime, shows the
+  last 10 lines of its stderr, and `--output` and `--json` give what it
+  printed until then. All of it used to be lost. Its `--json` `exit_code` is
+  `null`, since it has none of its own.
+
+- `doctor` on a Mac states three weaker guarantees it left unsaid, as the
+  Platforms page says it does. A new check, `network.routing`, says no
+  container can route the Mac's traffic, also when the release or the
+  installation cannot be read. `system.units` says a job has no time limit and no order
+  after the start at boot, and, while the engine is Docker Desktop, that
+  nothing converges until a login. It says these and that no schedule is
+  spread on every run, also when a job is wrong or `doctor` runs without
+  root, where it used to say only what was wrong, and without `--verbose`,
+  which every other passing check needs. A `doctor` that cannot tell
+  which engine runs, without root or before `init`, says what Docker Desktop
+  would mean.
+
+- `init --repair` and `installation import` remove each boot step's unit and
+  environment file that the release and profiles they leave in force no
+  longer declare. Such a step used to stay and run at every boot, and the
+  repair `doctor`'s `system.boot-steps` names for it did not clear it. They
+  remove it once the units are installed, so one whose install fails removes
+  none, and a unit they cannot remove is a warning, which `doctor` names, as
+  it is for `config set`, which used to fail on it. Each step they stop gets
+  as long as its release's limits allow, where all of them shared two
+  minutes with the install.
 - `installation describe` no longer writes the password of a notify target
   whose `url` carries one. The document keeps the URL and its username.
 

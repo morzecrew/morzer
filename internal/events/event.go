@@ -221,6 +221,11 @@ type CheckResult struct {
 	Message     string      `json:"message,omitempty"`
 	Remedy      string      `json:"remedy,omitempty"`
 
+	// Stated marks a passing result whose message the folded doctor view
+	// shows anyway: a guarantee weaker on a Mac, which RFC 0055 decision 1
+	// names on every run. Left out of --json, which carries every message.
+	Stated bool `json:"-"`
+
 	Duration time.Duration `json:"-"`
 }
 

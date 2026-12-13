@@ -188,3 +188,8 @@ decisions:
   grade: ASSUMED
   text: |-
     A calendar time a clock change repeats counts at either instant, and one it skips did not happen; a leap day's schedule is looked for eight years back. Proposed by P2's execution and ruled by the author 2026-11-18 at the close-out; see .telltale/logs/macos-host.md (UNLISTED, 2026-11-18T08:58:32Z).
+declined:
+- from: p0#1
+  at: "2026-12-13T01:36:54Z"
+  why: |-
+    The row stands: doctor on a Mac now states that no container can route the Mac's traffic, that a job has no time limit and no order, and, under Docker Desktop, that nothing converges until a login (preflight.go Platform, doctor.go checkUnits).

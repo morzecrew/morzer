@@ -170,6 +170,106 @@ func TestAProfileChangeAddsOneStepAndRemovesAnother(t *testing.T) {
 	assert.Contains(t, removedNames(h), "demo.boot-killswitch.service")
 }
 
+// A repair that changes the selection rewrites the step units as `config set`
+// does: the step the new selection does not declare goes, unit and environment
+// file, rather than running at every boot with nothing reconciling it
+// (decision 16).
+func TestARepairThatChangesTheProfilesRemovesTheStepItNoLongerDeclares(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	require.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"demo.boot-modules.service"}, stepUnits(h))
+	assert.NoFileExists(t, h.Paths.BootEnvFile("killswitch"))
+	assert.FileExists(t, h.Paths.BootEnvFile("modules"))
+}
+
+// A repair that cannot read the applied release removes no step unit: the
+// damaged release keeps the units it had, and the repair fails (decision 51).
+func TestARepairThatCannotReadTheReleaseKeepsItsStepUnits(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	require.NoError(t, os.Remove(filepath.Join(h.Release.Root, "manifest.yaml")))
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `at step "install-units"`)
+	assert.Contains(t, err.Error(), "no manifest at")
+	assert.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+}
+
+// A repair whose install fails puts back the selection it replaced, and the
+// step that selection declares keeps its unit and its environment file: the
+// stale step units go only once the install has succeeded, so nothing fails
+// after it and a failed one has removed nothing (decision 16).
+func TestARepairWhoseInstallFailsKeepsTheStepItWouldHaveDropped(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["InstallUnits"] = errors.New("the units cannot be written")
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.ErrorContains(t, err, `at step "install-units"`)
+	assert.Equal(t, []string{"demo.boot-killswitch.service", "demo.boot-modules.service"}, stepUnits(h))
+	assert.FileExists(t, h.Paths.BootEnvFile("killswitch"))
+}
+
+// The stale step units go after the install, so a listing that fails then is
+// warned rather than failing an install that has already succeeded: doctor's
+// boot.steps names a unit left behind, and a repair removes it.
+func TestAStepListingThatFailsAfterTheInstallWarns(t *testing.T) {
+	h := newHarness(t)
+	h.setHookEnv()
+	realIdentity(t, h)
+	h.Supervisor.Present = true
+	h.Supervisor.Fail["BootStepUnits"] = errors.New("the unit directory is unreadable")
+	h.Deps.Supervisor = h.Supervisor
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", NoRecoveryKey: true, InstallUnits: true,
+	})
+	require.NoError(t, err)
+	assert.Contains(t, h.Supervisor.Installed, "demo.service")
+	assert.Contains(t, bootWarnings(h), "the unit directory is unreadable")
+}
+
+// A step unit systemd still holds as failed once its file is gone is found by
+// no later listing, which reads the files, so the warning carries the way out
+// the supervisor names.
+func TestAStepUnitLeftFailedIsWarnedWithItsRemedy(t *testing.T) {
+	requireSOPS(t)
+	h := withSteps(t, "demo", twoBootSteps)
+	realIdentity(t, h)
+	applyBaseline(t, h)
+	h.Supervisor.Fail["RemoveUnits"] = domain.Internal(nil,
+		"removed demo.boot-killswitch.service, which systemd still holds as failed").
+		WithHint("`systemctl reset-failed demo.boot-killswitch.service` unloads it")
+
+	_, err := ops.Init(context.Background(), h.Deps, ops.InitOptions{
+		Product: "demo", Repair: true, NoRecoveryKey: true, InstallUnits: true,
+		Profiles: []string{"external-db"},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, bootWarnings(h), "`systemctl reset-failed demo.boot-killswitch.service` unloads it")
+}
+
 func removedNames(h *harness) []string {
 	var out []string
 	for _, r := range h.Supervisor.Removed {

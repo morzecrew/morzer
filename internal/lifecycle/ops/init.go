@@ -1968,7 +1968,9 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 		Description: description,
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,
-		Timeout:     2 * time.Minute,
+		// The install, then the step units the selection no longer
+		// declares, stopped one after the other.
+		Timeout: 2*time.Minute + stepRemovalBudget,
 		Check: func(ctx context.Context, st *engine.State) (bool, error) {
 			if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
 				// No systemd is not an error: containers and
@@ -1992,7 +1994,7 @@ func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.S
 			// The scope is the caller's: see initSteps and
 			// importSteps for why they differ. The release's boot
 			// steps are among the units (RFC 0075 §5.5).
-			units, _, err := d.installUnits(ctx, inst, scope)
+			units, err := d.installUnits(ctx, inst, scope)
 			if err != nil {
 				return err
 			}

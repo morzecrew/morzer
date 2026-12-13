@@ -1,8 +1,12 @@
 package suite
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +17,9 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
+	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+	_ "github.com/morzecrew/morzer/internal/ui/views"
 )
 
 // A Mac's boot job is started again every 30 seconds until it succeeds, and
@@ -127,6 +134,11 @@ func TestAnExitTwelveAtBootHoldsEveryLaterStartUntilAnOperatorApplies(t *testing
 	assert.NotContains(t, res.Summary, "held", "an exit 12 on Linux held a start at boot")
 }
 
+// macGuarantees is what a Mac's launchd jobs do without, which system.units
+// states on every run (RFC 0055 decision 1).
+const macGuarantees = "each schedule runs at the time it names, with no spread; " +
+	"a job has no time limit and no order after the start at boot"
+
 // A Mac's doctor reads its jobs as root, and says what root alone can read
 // rather than calling the jobs missing.
 func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
@@ -136,7 +148,7 @@ func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
 
 	mac := doctorCheck(t, h, "system.units")
 	assert.Equal(t, events.CheckWarn, mac.Status)
-	assert.Equal(t, "launchd's jobs can be read only as root", mac.Message)
+	assert.Equal(t, "launchd's jobs can be read only as root; "+macGuarantees, mac.Message)
 	assert.Equal(t, "run `sudo morzer doctor`", mac.Remedy)
 
 	h.Deps.Platform = "linux"
@@ -151,9 +163,116 @@ func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
 	h.Deps.Platform = "darwin"
 	mac = doctorCheck(t, h, "system.units")
 	assert.Equal(t, events.CheckOK, mac.Status, mac.Message)
-	assert.Equal(t, "all jobs installed and enabled; each schedule runs at the time it names, with no spread", mac.Message)
+	assert.Equal(t, "all jobs installed and enabled; "+macGuarantees, mac.Message)
 	h.Deps.Platform = "linux"
 	assert.Equal(t, "all units loaded", doctorCheck(t, h, "system.units").Message)
+}
+
+// A Mac's doctor states on every run the guarantees a Mac gives that are
+// weaker than Linux's (RFC 0055 decision 1): no container routes the Mac's
+// traffic, and while the engine is Docker Desktop nothing converges until a
+// login.
+func TestAMacsDoctorStatesWhatAMacDoesWithout(t *testing.T) {
+	h := darwinInstalled(t)
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(context.Background(), units, ports.EnableAll))
+
+	routing := doctorCheck(t, h, "network.routing")
+	assert.Equal(t, events.CheckOK, routing.Status, routing.Message)
+	assert.Equal(t, "a container's network is its engine VM's, so no container can route this Mac's traffic",
+		routing.Message)
+
+	jobs := doctorCheck(t, h, "system.units")
+	assert.NotContains(t, jobs.Message, "login", "an engine that is not Docker Desktop was said to wait for one")
+	h.Deps.EngineCLI = func(context.Context) (ports.EngineCLI, error) {
+		return ports.EngineCLI{Path: "/var/lib/demo/manager/docker/bin/docker", DesktopVersion: "4.44.1"}, nil
+	}
+	jobs = doctorCheck(t, h, "system.units")
+	assert.Equal(t, events.CheckOK, jobs.Status, jobs.Message)
+	assert.Contains(t, jobs.Message, "; nothing converges until a login, since Docker Desktop starts at one")
+
+	h.Deps.Platform = "linux"
+	assert.Equal(t, "linux", doctorCheck(t, h, "system.platform").Message)
+	assert.Equal(t, "all units loaded", doctorCheck(t, h, "system.units").Message)
+
+	// And when a job is wrong, after what is wrong with it: a warning is
+	// a run too.
+	h.Deps.Platform = "darwin"
+	delete(h.Supervisor.Installed, "demo-backup.timer")
+	jobs = doctorCheck(t, h, "system.units")
+	assert.Equal(t, events.CheckWarn, jobs.Status, jobs.Message)
+	assert.Contains(t, jobs.Message, "demo-backup.timer")
+	assert.True(t, strings.HasSuffix(jobs.Message,
+		"; "+macGuarantees+"; nothing converges until a login, since Docker Desktop starts at one"), jobs.Message)
+
+	// A doctor that cannot settle the engine's CLI, run without root or
+	// before `init` made its directory, cannot tell Docker Desktop from
+	// another engine, and says what Docker Desktop would mean.
+	h.Deps.EngineCLI = func(context.Context) (ports.EngineCLI, error) {
+		return ports.EngineCLI{}, domain.Preflight(errors.New("permission denied"),
+			"the docker CLI root runs is kept in /var/lib/demo/manager, which `init` creates")
+	}
+	jobs = doctorCheck(t, h, "system.units")
+	assert.True(t, strings.HasSuffix(jobs.Message,
+		"; "+macGuarantees+"; with Docker Desktop, nothing converges until a login, since it starts at one"),
+		jobs.Message)
+}
+
+// And on every run means without --verbose: the report as `doctor` draws it
+// by default, which folds each group whose checks all pass into one line,
+// still shows what a Mac does without.
+func TestAMacsDoctorShowsWhatAMacDoesWithoutUnasked(t *testing.T) {
+	h := darwinInstalled(t)
+	h.Deps.Supervisor = h.Supervisor
+	units, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
+	require.NoError(t, err)
+	require.NoError(t, h.Supervisor.InstallUnits(context.Background(), units, ports.EnableAll))
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, ui.Render(&out, ui.ModeRich, theme.New(false, true), report))
+	assert.Contains(t, out.String(), "no container can route this Mac's traffic")
+	assert.Contains(t, out.String(), "each schedule runs at the time it names")
+	for _, r := range report.Results {
+		if r.ID == "network.routing" || r.ID == "system.units" {
+			assert.Equal(t, events.CheckOK, r.Status, "%s: stating a guarantee is not a finding", r.ID)
+		}
+	}
+}
+
+// What a container can route is the Mac's, not the release's, so a doctor
+// that cannot read the release still says it.
+func TestAMacsDoctorStatesWhatAContainerRoutesWithoutTheRelease(t *testing.T) {
+	h := darwinInstalled(t)
+	require.NoError(t, os.RemoveAll(h.Release.Root))
+
+	report, err := ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	stated := slices.IndexFunc(report.Results, func(r events.CheckResult) bool {
+		return strings.Contains(r.Message, "no container can route this Mac's traffic")
+	})
+	require.NotEqual(t, -1, stated, "a doctor that cannot read the release left the routing unsaid")
+	assert.Equal(t, events.CheckOK, report.Results[stated].Status)
+
+	h.Deps.Platform = "linux"
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(report.Results, func(r events.CheckResult) bool {
+		return strings.Contains(r.Message, "route")
+	}), "Linux was told what a Mac does without")
+
+	// Nor the installation's: one whose state cannot be read is still on
+	// this Mac.
+	h.Deps.Platform = "darwin"
+	require.NoError(t, os.WriteFile(h.Deps.Paths.InstallationState(), []byte("{not json"), 0o600))
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(report.Results, func(r events.CheckResult) bool {
+		return strings.Contains(r.Message, "no container can route this Mac's traffic")
+	}), "a doctor that cannot read the installation left the routing unsaid")
 }
 
 // operatorMeanwhile is a notifier that, once the start at boot has finished

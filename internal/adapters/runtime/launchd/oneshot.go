@@ -90,7 +90,11 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	}
 	props, err := r.waitRun(ctx, m.ctl.Print, label, what, opts.Timeout)
 	if err != nil {
-		return ports.ExitResult{}, err
+		// A run stopped part way, out of time or cancelled, keeps what it
+		// printed until then (RFC 0035 decision 21). Read once launchd has
+		// stopped it, as the deferred bootout would anyway, so nothing
+		// writes the streams while they are read.
+		_ = m.bootout(context.WithoutCancel(ctx), label, what, def.StopTimeout)
 	}
 
 	out := ports.ExitResult{Duration: time.Since(started)}
@@ -110,6 +114,9 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	out.Stdout = exec.Redact(r.redact, out.Stdout)
 	out.Stderr = exec.Redact(r.redact, out.Stderr)
 	out.Output = exec.Redact(r.redact, out.Output)
+	if err != nil {
+		return out, err
+	}
 
 	// A program launchd could not start is not a run that failed: an
 	// unsigned binary, a missing user or working directory read alike.

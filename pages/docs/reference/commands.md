@@ -622,6 +622,7 @@ A Mac adds these checks, for what is weaker there (see
 
 | Check | What it means |
 | --- | --- |
+| `network.routing` | Says, on every run, that no container can route the Mac's traffic: a container's network is its engine VM's. It never fails or warns; see [Nothing routes the Mac](../explanation/platforms.md#nothing-routes-the-mac). |
 | `secrets.disk-encryption` | Fails while FileVault is off, with [`secrets.allow_unencrypted_disk`](parameters.md#installation-settings-are-not-parameters) set or not: the age identity, and any decrypted secret, is readable by anyone with the disk. If the disk left your hands while it was off, rotate the identity and every secret. |
 | `storage.run-directory` | Fails while an account other than root can write `/var/run`, where the run directory sits. Such an account could move the run directory aside and redirect where root writes decrypted secrets. `/var/run` is writable by its group, so take the accounts it names out of that group. |
 | `runtime.cli` | Under Compose, says which `docker` CLI root runs: a copy of Docker Desktop's, signed by Docker, or one on `PATH` that only root can replace. Fails while root has neither to run. Warns when the docker config root reads names a credential helper someone else could replace: the manager leaves it out, and `docker login` run as root with that config stores the credential where the manager reads it. `sudo` keeps `HOME`, so that config is the one in your home directory, and the remedy names it and the `--config` to log in with. |
@@ -888,13 +889,18 @@ kept line by line and printed ending in a newline. As with `exec`, the first
 it says so; with `--json`, `truncated` is true and both streams are in the
 envelope whatever the flags. From Compose 2.36 on, Compose's own progress for
 the services the task starts first is not part of it. The live view tails it
-while it runs, and `--verbose` prints it as it arrives. Without either flag, a
-task that fails shows the last 10 lines of its stderr, and one that succeeds
-shows nothing of its own. The invocation exits with the
+while it runs, and `--verbose` prints it as it arrives. Quadlet and launchd
+read it back only once the task ends, so under them `--verbose` prints none of
+it. Without `--output`, a task that fails shows the last 10 lines of its
+stderr unless `--verbose` printed them, and one that succeeds shows nothing of
+its own. A task that runs out of time fails the same way, with what it printed
+until then, and has no exit code of its own: `--json` gives `exit_code` as
+`null`. The invocation exits with the
 task's own exit code. A non-zero exit fails the operation: it is `failed`, with
 nothing rolled back and nothing flagged, since the task's effects are the
 vendor's. Its error names the exit code and quotes none of the output, which the
-journal does not keep.
+journal does not keep. A task that runs out of time has no exit code, and the
+invocation exits with the manager's own for the timeout.
 
 A task killed mid-run, by the kernel's out-of-memory killer or by systemd once a
 stop has timed out, leaves its record `running`, and that record holds back

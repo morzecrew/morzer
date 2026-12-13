@@ -247,14 +247,11 @@ func (f *fakeLaunchd) dscl(argv []string) (exec.Result, error) {
 var plistPath = regexp.MustCompile(`<key>(StandardOutPath|StandardErrorPath)</key>\s*<string>([^<]*)</string>`)
 
 func (f *fakeLaunchd) runTask(label string, job *fakeJob) {
-	switch {
-	case f.task.spawnFails:
+	if f.task.spawnFails {
 		job.running, job.jobState, job.lastExit = false, "spawn failed", "78: EX_CONFIG"
 		return
-	case f.task.hangs:
-		job.runs, job.jobState = job.runs+1, "running"
-		return
 	}
+	// A run that never ends may print first.
 	for _, m := range plistPath.FindAllStringSubmatch(f.plists[label], -1) {
 		body := f.task.stdout
 		if m[1] == "StandardErrorPath" {
@@ -264,6 +261,10 @@ func (f *fakeLaunchd) runTask(label string, job *fakeJob) {
 			_, _ = fh.WriteString(body)
 			_ = fh.Close()
 		}
+	}
+	if f.task.hangs {
+		job.runs, job.jobState = job.runs+1, "running"
+		return
 	}
 	job.running, job.runs, job.jobState, job.lastExit = false, job.runs+1, "exited", f.task.exit
 }

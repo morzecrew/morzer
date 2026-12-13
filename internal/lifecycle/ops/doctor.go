@@ -216,6 +216,10 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	if d.StateFor != nil {
 		checks = append(checks, d.checkMachineInstallations(), d.checkMachinePorts())
 	}
+	// The Mac's, so said whether or not the installation reads.
+	if d.platform() == "darwin" {
+		checks = append(checks, checkMacRouting())
+	}
 
 	inst, instErr := d.loadInstallation(ctx)
 	if instErr != nil {
@@ -1413,6 +1417,23 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 	}
 }
 
+// checkMacRouting states a weaker guarantee a Mac gives on every run rather
+// than leaving it implicit (RFC 0055 decision 1, §5.7). It is the Mac's, not
+// the release's or the installation's, so a doctor that cannot read either
+// still says it.
+func checkMacRouting() preflight.Check {
+	return preflight.Check{
+		ID:          "network.routing",
+		Category:    preflight.CategoryNetwork,
+		Description: "what a container's network can route",
+		Run: func(context.Context) events.CheckResult {
+			said := preflight.OK("a container's network is its engine VM's, so no container can route this Mac's traffic")
+			said.Stated = true
+			return said
+		},
+	}
+}
+
 // checkDiskEncryption fails while the disk under the rendered secrets and the
 // age identity is not encrypted, whether or not secrets.allow_unencrypted_disk
 // lets them render there (RFC 0055 decision 5): whoever has the disk and the
@@ -2363,6 +2384,25 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 	if mac {
 		description, inspect = "launchd jobs are installed and enabled", "`launchctl print system/<job>`"
 	}
+	// What a Mac's jobs do without, stated on every run whatever else the
+	// check finds (decision 1): launchd has no RandomizedDelaySec, no time
+	// limit and no order between jobs, and Docker Desktop starts at a login.
+	macDoesWithout := func(ctx context.Context) string {
+		said := "each schedule runs at the time it names, with no spread; " +
+			"a job has no time limit and no order after the start at boot"
+		if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
+			// Settling the CLI is what tells Docker Desktop from another
+			// engine, and it needs root and the directory `init` makes, so
+			// a doctor that cannot settle it says what Desktop would mean.
+			switch cli, err := d.EngineCLI(ctx); {
+			case err != nil:
+				said += "; with Docker Desktop, nothing converges until a login, since it starts at one"
+			case cli.DesktopVersion != "":
+				said += "; nothing converges until a login, since Docker Desktop starts at one"
+			}
+		}
+		return said
+	}
 	return preflight.Check{
 		ID:          "system.units",
 		Category:    preflight.CategorySystem,
@@ -2373,7 +2413,8 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				// Only root reads and loads a Mac's system jobs, so
 				// not being able to ask is not the same as having none.
 				if mac {
-					return preflight.Warn("run `sudo morzer doctor`", "launchd's jobs can be read only as root")
+					return preflight.Warn("run `sudo morzer doctor`",
+						"launchd's jobs can be read only as root; %s", macDoesWithout(ctx))
 				}
 				return preflight.OK("systemd is not in use on this host")
 			}
@@ -2589,12 +2630,16 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 						remedy = "run `morzer stop` again, which rewrites them and keeps the product down"
 					}
 				}
-				return preflight.Warn(remedy, "%s", strings.Join(problems, "; "))
+				said := strings.Join(problems, "; ")
+				if mac {
+					said += "; " + macDoesWithout(ctx)
+				}
+				return preflight.Warn(remedy, "%s", said)
 			}
-			// launchd has no RandomizedDelaySec, and decision 1 has the
-			// spread a Mac does without stated.
 			if mac {
-				return preflight.OK("all jobs installed and enabled; each schedule runs at the time it names, with no spread")
+				said := preflight.OK("all jobs installed and enabled; %s", macDoesWithout(ctx))
+				said.Stated = true
+				return said
 			}
 			return preflight.OK("all units loaded")
 		},

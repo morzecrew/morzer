@@ -3,11 +3,15 @@ package cli
 import (
 	"context"
 	"fmt"
+	"hash/maphash"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
@@ -94,12 +98,19 @@ func newTaskRunCommand(app *App) *cobra.Command {
 			}
 			opts := ops.TaskOptions{Options: app.operationOptions(), Name: args[0], Args: args[1:], Inputs: given}
 			var run ops.TaskRun
+			// Only --verbose prints the lines, so only it needs them.
+			var printed verboseLines
+			unsubscribe := func() {}
+			if app.Flags.verbose {
+				unsubscribe = app.bus.SubscribeFunc(printed.saw)
+			}
 			err = app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				res, err := ops.RunTask(ctx, app.Deps, opts)
 				run, _ = res.Data.(ops.TaskRun)
 				return res, err
 			})
-			return app.finishTask(run, err, output)
+			unsubscribe()
+			return app.finishTask(run, err, output, printed.printed(run.Stderr))
 		},
 	}
 	cmd.Flags().BoolVar(&output, "output", false,
@@ -135,15 +146,56 @@ func parseTaskInputs(values []string) (map[string]string, error) {
 // the runtime's own bound on what an operator watching the run read last.
 const taskFailureTailLines = 10
 
+// verboseLinesKept bounds what verboseLines remembers: a task prints what it
+// likes, and a line pushed out only shows the end of stderr twice.
+const verboseLinesKept = 1000
+
+// verboseSeed hashes the lines verboseLines remembers.
+var verboseSeed = maphash.MakeSeed()
+
+// verboseLines is the last lines --verbose had to print while a task ran, from
+// the runner's goroutines as they arrive. Not every one is the task's: under
+// Quadlet, Podman's pulls and systemctl stream, and the task's own output is
+// read back once it ends. Each is kept as its hash, so a line of the runner's
+// 4 MiB costs what a short one does.
+type verboseLines struct {
+	mu    sync.Mutex
+	lines []uint64
+}
+
+func (v *verboseLines) saw(e events.Event) {
+	if e.Kind != events.KindStepOutput {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.lines = append(v.lines, maphash.String(verboseSeed, e.Message))
+	if len(v.lines) > verboseLinesKept {
+		v.lines = v.lines[len(v.lines)-verboseLinesKept:]
+	}
+}
+
+// printed says whether --verbose printed the end of stderr: its last line is
+// among the lines it printed. The runner redacts a line before it streams it
+// and before it keeps it, so the two read alike.
+func (v *verboseLines) printed(stderr string) bool {
+	last := strings.TrimRight(lastLinesOf(stderr, 1), "\n")
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return last != "" && slices.Contains(v.lines, maphash.String(verboseSeed, last))
+}
+
 // finishTask passes on what the task printed, when asked, and decides the exit.
 //
 // After the operation and never during it: the live view owns the terminal
 // while one runs, and plain mode's stderr is the step narration. Unasked, only
-// a failure's last stderr lines, and not under --verbose, which printed them as
-// they arrived (RFC 0035 decision 21). With --json the output is already in
-// the envelope.
-func (a *App) finishTask(run ops.TaskRun, err error, output bool) error {
-	failed := err != nil && run.ExitCode != 0
+// a failure's last stderr lines, a run that timed out included, and not when
+// --verbose printed them as they arrived (RFC 0035 decision 21). streamed says
+// it did: under Compose they stream, and Quadlet and launchd read them back
+// after the run, so --verbose has none of them to print. With --json the
+// output is already in the envelope.
+func (a *App) finishTask(run ops.TaskRun, err error, output, streamed bool) error {
+	failed := err != nil && run.ExitCode != nil && *run.ExitCode != 0
 	switch {
 	case a.json != nil:
 	case output:
@@ -152,7 +204,7 @@ func (a *App) finishTask(run ops.TaskRun, err error, output bool) error {
 		if run.Truncated {
 			a.warnOutputCut("the task's", "")
 		}
-	case failed && !a.Flags.verbose:
+	case err != nil && (!a.Flags.verbose || !streamed):
 		fmt.Fprint(a.Stream.Err, endLine(lastLinesOf(run.Stderr, taskFailureTailLines)))
 		if run.Truncated {
 			a.warnOutputCut("the task's", "")
@@ -161,7 +213,7 @@ func (a *App) finishTask(run ops.TaskRun, err error, output bool) error {
 	// The task's own status, as exec's (decision 12). The step's error
 	// is already on the screen, and the task's own words follow it.
 	if failed {
-		return exitStatus{code: run.ExitCode, cause: domain.AsError(err)}
+		return exitStatus{code: *run.ExitCode, cause: domain.AsError(err)}
 	}
 	return err
 }
