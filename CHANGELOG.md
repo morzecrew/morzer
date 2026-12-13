@@ -264,6 +264,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sops probe failed, and warns while it cannot read the recipients or nothing
   probed sops. It used to report ok, and only warned for a mixed set.
 
+- `restore`, `backup verify` and a backup fetched from a target refuse a
+  component whose `encryption` is neither absent nor `age`, naming the
+  component and the value. An uncompressed one used to be left out of the
+  restore, or read as plaintext.
+
 ## [0.25.0] - 2026-12-11
 
 An installation on X25519 keys can move its secret state to hybrid
