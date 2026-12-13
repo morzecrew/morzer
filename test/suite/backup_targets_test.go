@@ -1617,6 +1617,8 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 	}
 	unread := compressed(logical(1 << 20))
 	unread.Compression = "lz4"
+	unknownEncryption := component(arrived)
+	unknownEncryption.Encryption = "rot13"
 
 	for name, tc := range map[string]struct {
 		listed []ports.ComponentRecord
@@ -1714,6 +1716,16 @@ func TestAFetchRefusesABackupThatChangedWhileItWasBeingFetched(t *testing.T) {
 				Components: []ports.ComponentRecord{unread},
 			},
 			refuse: "does not read",
+		},
+		// Uncompressed, so only the encryption says what the stored bytes
+		// are, and a value no manager writes is not read as plaintext.
+		"both readings record an encryption this manager does not read": {
+			listed: []ports.ComponentRecord{unknownEncryption},
+			staged: ports.BackupManifest{
+				SchemaVersion: 2, ID: id,
+				Components: []ports.ComponentRecord{unknownEncryption},
+			},
+			refuse: `encrypted with "rot13"`,
 		},
 		// A manifest naming another backup, promoted under this id, would
 		// make `restore --backup` read a header describing something else.

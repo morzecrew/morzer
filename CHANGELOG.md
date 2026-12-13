@@ -286,6 +286,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   environment file that the release and profiles they leave in force no
   longer declare. Such a step used to stay and run at every boot, and the
   repair `doctor`'s `system.boot-steps` names for it did not clear it.
+- `installation describe` no longer writes the password of a notify target
+  whose `url` carries one. The document keeps the URL and its username.
+
+- On an installation whose secrets floor is `hybrid`, `doctor`'s
+  `crypto.secrets` fails while any recipient is not a hybrid key, or while the
+  sops probe failed, and warns while it cannot read the recipients or nothing
+  probed sops. It used to report ok, and only warned for a mixed set.
+
+- `restore`, `backup verify` and a backup fetched from a target refuse a
+  component whose `encryption` is neither absent nor `age`, naming the
+  component and the value. An uncompressed one used to be left out of the
+  restore, or read as plaintext.
 
 ## [0.25.0] - 2026-12-11
 

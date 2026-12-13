@@ -19,9 +19,10 @@ import (
 )
 
 // The §5.4 report (RFC 0076 P1): what protects each purpose, in doctor, read
-// from local state. Every purpose is `compatible` until a crypto section
-// exists, so nothing is required, and the report's one non-ok outcome is a
-// secret state whose keys are of more than one suite.
+// from local state. A purpose is `compatible` until a crypto section exists,
+// so nothing is required, and there the report's one non-ok outcome is a
+// secret state whose keys are of more than one suite. A hybrid secrets floor
+// requires its evidence.
 
 // cryptoIDs are the report's checks, in the order doctor runs them.
 var cryptoIDs = []string{"crypto.secrets", "crypto.release", "crypto.manager", "crypto.machine", "crypto.authority"}
@@ -186,6 +187,79 @@ func TestTheCryptoReportReadsTheSopsProbe(t *testing.T) {
 	assert.Equal(t, events.CheckOK, check.Status, check.Message)
 	assert.Contains(t, check.Message, "; verified failed: sops did not decrypt through a hybrid identity: boom;")
 	assert.Equal(t, 2, runs)
+}
+
+// Under a hybrid floor the report judges its evidence (RFC 0076 §5.1, 5):
+// keys that do not meet the floor, or a probe that failed, fail; evidence it
+// could not gather warns. Only hybrid keys and a probe that passed are ok.
+func TestTheCryptoReportHoldsTheSecretStateToAHybridFloor(t *testing.T) {
+	verified := ports.SOPSProbe{Verified: true}
+	failed := ports.SOPSProbe{Problem: "sops did not decrypt through a hybrid identity: boom"}
+	hybridKeys := func(t *testing.T, h *harness) {
+		h.Secrets.SetMachineRecipient(ageKey(t, agecrypt.SuiteHybrid))
+		require.NoError(t, h.Secrets.AddRecipient(context.Background(),
+			ports.Recipient{PublicKey: ageKey(t, agecrypt.SuiteHybrid), Kind: ports.RecipientRecovery}))
+	}
+
+	for name, tc := range map[string]struct {
+		setup func(*testing.T, *harness)
+		probe *ports.SOPSProbe
+		want  events.CheckStatus
+	}{
+		"hybrid keys, probe passed": {setup: hybridKeys, probe: &verified, want: events.CheckOK},
+		"classical keys": {
+			setup: func(t *testing.T, h *harness) {
+				require.NoError(t, h.Secrets.AddRecipient(context.Background(),
+					ports.Recipient{PublicKey: ageKey(t, agecrypt.SuiteX25519), Kind: ports.RecipientRecovery}))
+			},
+			probe: &verified, want: events.CheckFail,
+		},
+		"mixed keys": {
+			setup: func(t *testing.T, h *harness) {
+				h.Deps.Secrets = headerStore{h.Secrets, []ports.Recipient{
+					{PublicKey: ageKey(t, agecrypt.SuiteX25519), Kind: ports.RecipientMachine},
+					{PublicKey: ageKey(t, agecrypt.SuiteHybrid), Kind: ports.RecipientRecovery},
+				}}
+			},
+			want: events.CheckFail,
+		},
+		"a key it cannot parse": {
+			setup: func(t *testing.T, h *harness) {
+				h.Deps.Secrets = headerStore{h.Secrets, []ports.Recipient{
+					{PublicKey: ageKey(t, agecrypt.SuiteHybrid), Kind: ports.RecipientMachine},
+					{PublicKey: "age1pq1" + strings.Repeat("q", 60), Kind: ports.RecipientRecovery},
+				}}
+			},
+			want: events.CheckFail,
+		},
+		"hybrid keys, probe failed":   {setup: hybridKeys, probe: &failed, want: events.CheckFail},
+		"hybrid keys, nothing probed": {setup: hybridKeys, want: events.CheckWarn},
+		"recipients unreadable": {
+			setup: func(t *testing.T, h *harness) {
+				h.Secrets.Fail["Recipients"] = domain.SecretsError(errors.New("boom"), "the secret state is unreadable")
+			},
+			probe: &verified, want: events.CheckWarn,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.install()
+			saveInstallation(t, h, func(i *domain.Installation) {
+				i.Crypto = &domain.Crypto{Secrets: &domain.CryptoSecrets{
+					Mode: domain.CryptoHybrid, Since: domain.NewTime(h.Deps.Now()),
+				}}
+			})
+			tc.setup(t, h)
+			if tc.probe != nil {
+				runs := 0
+				h.Deps.Secrets = probingStore{h.Secrets, *tc.probe, &runs}
+			}
+
+			check := doctorCheck(t, h, "crypto.secrets")
+			assert.Equal(t, tc.want, check.Status, check.Message)
+			assert.True(t, strings.HasPrefix(check.Message, "configured hybrid;"), check.Message)
+		})
+	}
 }
 
 func TestTheCryptoReportNamesTheReleaseKeys(t *testing.T) {

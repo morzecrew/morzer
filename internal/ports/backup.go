@@ -280,11 +280,12 @@ func (m BackupManifest) CheckVolumeRecords() error {
 }
 
 // CheckStorage refuses a manifest that records a component the way no manager
-// writes one (RFC 0081 decision 2): a compression outside the closed set,
-// compression outside age encryption, or compression with no logical size or one
-// no restore can bound. include selects the components the caller reads, as
-// the filter verifyComponents takes does; nil reads them all, which is what
-// `backup verify`, and so the step before every restore, asks for.
+// writes one (RFC 0081 decision 2): an encryption outside the closed set, a
+// compression outside it, compression outside age encryption, or compression
+// with no logical size or one no restore can bound. include selects the
+// components the caller reads, as the filter verifyComponents takes does; nil
+// reads them all, which is what `backup verify`, and so the step before every
+// restore, asks for.
 //
 // Here rather than in the engine because every keyless reader of a manifest
 // owes the same answer, the fetch's own verifier included.
@@ -295,14 +296,18 @@ func (m BackupManifest) CheckStorage(include func(Component) bool) error {
 		}
 		var problem string
 		switch {
+		// stage decrypts age alone and skips any other value, so such a
+		// record would restore as though it were not in the backup, or be
+		// read in place as plaintext: unknown format is not plaintext (RFC
+		// 0076 decision 3).
+		case c.Encryption != EncryptionNone && c.Encryption != EncryptionAge:
+			problem = fmt.Sprintf("records the %s component %s as encrypted with %q, which this manager does not read",
+				c.Component, c.Path, c.Encryption)
 		case c.Compression == CompressionNone:
 			continue
 		case c.Compression != CompressionZstd:
 			problem = fmt.Sprintf("records %s compressed as %q, which this manager does not read",
 				c.Path, c.Compression)
-		// Not only "none": stage reads age alone and skips any other value,
-		// so a compressed record under an encryption it does not know would
-		// restore as though the component were not in the backup.
 		case c.Encryption != EncryptionAge:
 			problem = fmt.Sprintf("records %s as compressed but not encrypted with age, and a "+
 				"manager only ever compresses inside age", c.Path)
