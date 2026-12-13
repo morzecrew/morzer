@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/jsonout"
@@ -171,6 +172,23 @@ func TestVerboseShowsAFailureWhatItDidNotStream(t *testing.T) {
 	_ = app.finishTask(run, failed, false, false)
 	if out.Len() != 0 || errOut.String() != "boom\n" {
 		t.Errorf("want the end of stderr alone: stdout %q, stderr %q", out.String(), errOut.String())
+	}
+}
+
+// Under Quadlet the task's own output is read back once it ends, while
+// Podman's pulls and systemctl stream as they run: --verbose printed lines,
+// none of them the task's, and a failure still shows the end of its stderr.
+// Under Compose the task's stderr streams with the rest, and is not shown
+// twice.
+func TestVerboseCountsOnlyTheTaskStderrItPrinted(t *testing.T) {
+	var seen verboseLines
+	seen.saw(events.StepOutput("", "", "Trying to pull docker.io/library/demo:1.0..."))
+	if seen.printed("warn\nboom\n") {
+		t.Error("a pull's progress was taken for the task's stderr")
+	}
+	seen.saw(events.StepOutput("", "", "boom"))
+	if !seen.printed("warn\nboom\n") {
+		t.Error("stderr --verbose printed as it arrived would be shown again")
 	}
 }
 

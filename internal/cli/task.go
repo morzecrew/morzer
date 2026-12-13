@@ -3,8 +3,9 @@ package cli
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -96,21 +97,15 @@ func newTaskRunCommand(app *App) *cobra.Command {
 			}
 			opts := ops.TaskOptions{Options: app.operationOptions(), Name: args[0], Args: args[1:], Inputs: given}
 			var run ops.TaskRun
-			// Whether --verbose had any output to print. From the
-			// runner's goroutines, as the lines arrive.
-			var streamed atomic.Bool
-			unsubscribe := app.bus.SubscribeFunc(func(e events.Event) {
-				if e.Kind == events.KindStepOutput {
-					streamed.Store(true)
-				}
-			})
+			var printed verboseLines
+			unsubscribe := app.bus.SubscribeFunc(printed.saw)
 			err = app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				res, err := ops.RunTask(ctx, app.Deps, opts)
 				run, _ = res.Data.(ops.TaskRun)
 				return res, err
 			})
 			unsubscribe()
-			return app.finishTask(run, err, output, streamed.Load())
+			return app.finishTask(run, err, output, printed.printed(run.Stderr))
 		},
 	}
 	cmd.Flags().BoolVar(&output, "output", false,
@@ -146,14 +141,49 @@ func parseTaskInputs(values []string) (map[string]string, error) {
 // the runtime's own bound on what an operator watching the run read last.
 const taskFailureTailLines = 10
 
+// verboseLinesKept bounds what verboseLines remembers: a task prints what it
+// likes, and a line pushed out only shows the end of stderr twice.
+const verboseLinesKept = 1000
+
+// verboseLines is the last lines --verbose had to print while a task ran, from
+// the runner's goroutines as they arrive. Not every one is the task's: under
+// Quadlet, Podman's pulls and systemctl stream, and the task's own output is
+// read back once it ends.
+type verboseLines struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (v *verboseLines) saw(e events.Event) {
+	if e.Kind != events.KindStepOutput {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.lines = append(v.lines, e.Message)
+	if len(v.lines) > verboseLinesKept {
+		v.lines = v.lines[len(v.lines)-verboseLinesKept:]
+	}
+}
+
+// printed says whether --verbose printed the end of stderr: its last line is
+// among the lines it printed. The runner redacts a line before it streams it
+// and before it keeps it, so the two read alike.
+func (v *verboseLines) printed(stderr string) bool {
+	last := strings.TrimRight(lastLinesOf(stderr, 1), "\n")
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return last != "" && slices.Contains(v.lines, last)
+}
+
 // finishTask passes on what the task printed, when asked, and decides the exit.
 //
 // After the operation and never during it: the live view owns the terminal
 // while one runs, and plain mode's stderr is the step narration. Unasked, only
 // a failure's last stderr lines, a run that timed out included, and not when
 // --verbose printed them as they arrived (RFC 0035 decision 21). streamed says
-// the runtime sent any output to be printed: Quadlet and launchd read it back
-// after the run, so --verbose has nothing of theirs to print. With --json the
+// it did: under Compose they stream, and Quadlet and launchd read them back
+// after the run, so --verbose has none of them to print. With --json the
 // output is already in the envelope.
 func (a *App) finishTask(run ops.TaskRun, err error, output, streamed bool) error {
 	failed := err != nil && run.ExitCode != 0
