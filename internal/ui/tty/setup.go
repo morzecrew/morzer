@@ -565,17 +565,19 @@ func (m *consoleModel) reopenForm() tea.Cmd {
 
 // setupMade is the list read after a setup command finished: the console
 // opens on the installation that was not listed before it (p4#7), with its
-// commands, among them what is left to do. With none new, the selection
-// stays.
+// commands, among them what is left to do. Of several new ones, made
+// meanwhile by something else or listed late, the one the answers named.
+// With none new, the selection stays.
 func (m *consoleModel) setupMade() tea.Cmd {
 	s := m.settingUp
 	m.settingUp, m.setupKept = nil, nil
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
-	for _, r := range m.allRows(int(viewInstallations)) {
-		if s.before[r.product] {
-			continue
-		}
+	rows := slices.DeleteFunc(m.allRows(int(viewInstallations)), func(r row) bool { return s.before[r.product] })
+	if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(s.fields.product) }); i > 0 {
+		rows[0] = rows[i]
+	}
+	for _, r := range rows {
 		cmds = append(cmds, m.selectProduct(r.product))
 		m.setView(viewInstallations)
 		l := m.nav.list(int(viewInstallations))

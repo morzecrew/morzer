@@ -167,7 +167,9 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	press(m, "y")
 	require.Len(t, f.handed, 1)
 	m.Update(handedBackMsg{label: "set up demo"})
-	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("demo"), at: consoleClock})
+	// "another" was made meanwhile, by something else: what setup made is
+	// the one named in its answers.
+	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("another", "demo"), at: consoleClock})
 	assert.Nil(t, m.settingUp)
 	assert.Equal(t, "demo", m.selected, "the console opens on the installation made")
 	require.NotNil(t, m.acting, "with its commands, among them what is left to do")
