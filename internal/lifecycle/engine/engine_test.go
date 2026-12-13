@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -534,6 +535,9 @@ func TestOperationTimeoutBecomesInterruption(t *testing.T) {
 // or its --timeout, whatever the stopped step's policy: an import, whose steps
 // keep what they replace in memory only (#759). Past a point of no return it
 // stays interrupted, and running it again finishes it (RFC 0077 decision 22).
+//
+// In a synctest bubble the deadline passes only once every goroutine blocks,
+// which is in "stopped": a slow scheduler cannot move it between steps.
 func TestAnOperationThatCompensatesInterruptionsRollsBackUpToThePointOfNoReturn(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -545,30 +549,32 @@ func TestAnOperationThatCompensatesInterruptionsRollsBackUpToThePointOfNoReturn(
 		{"past the point", true, domain.StatusInterrupted, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			eng, _, _ := newEngine()
-			tr := &tracker{}
-			pivot := step(tr, "pivot", false, false)
-			pivot.OnFailure = Abort
-			pivot.Execute = func(ctx context.Context, st *State) error {
-				if tc.noReturn {
-					st.PassPointOfNoReturn("the identity was moved aside")
+			synctest.Test(t, func(t *testing.T) {
+				eng, _, _ := newEngine()
+				tr := &tracker{}
+				pivot := step(tr, "pivot", false, false)
+				pivot.OnFailure = Abort
+				pivot.Execute = func(ctx context.Context, st *State) error {
+					if tc.noReturn {
+						st.PassPointOfNoReturn("the identity was moved aside")
+					}
+					return nil
 				}
-				return nil
-			}
-			stopped := step(tr, "stopped", false, true)
-			stopped.OnFailure = Abort
-			stopped.Execute = func(ctx context.Context, st *State) error {
-				<-ctx.Done()
-				return ctx.Err()
-			}
-			op := operation(step(tr, "before", false, true), pivot, stopped)
-			op.CompensateInterrupted = true
+				stopped := step(tr, "stopped", false, true)
+				stopped.OnFailure = Abort
+				stopped.Execute = func(ctx context.Context, st *State) error {
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				op := operation(step(tr, "before", false, true), pivot, stopped)
+				op.CompensateInterrupted = true
 
-			result, err := eng.Run(context.Background(), op, Options{Timeout: 10 * time.Millisecond})
-			require.Error(t, err)
-			assert.Equal(t, tc.want, result.Record.Status)
-			assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
-			assert.Equal(t, tc.undone, tr.compensated)
+				result, err := eng.Run(context.Background(), op, Options{Timeout: 10 * time.Millisecond})
+				require.Error(t, err)
+				assert.Equal(t, tc.want, result.Record.Status)
+				assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+				assert.Equal(t, tc.undone, tr.compensated)
+			})
 		})
 	}
 }
