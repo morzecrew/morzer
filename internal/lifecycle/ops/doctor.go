@@ -216,6 +216,10 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	if d.StateFor != nil {
 		checks = append(checks, d.checkMachineInstallations(), d.checkMachinePorts())
 	}
+	// The Mac's, so said whether or not the installation reads.
+	if d.platform() == "darwin" {
+		checks = append(checks, checkMacRouting())
+	}
 
 	inst, instErr := d.loadInstallation(ctx)
 	if instErr != nil {
@@ -264,9 +268,6 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 	}
 	if d.DiskEncrypted != nil {
 		checks = append(checks, d.checkDiskEncryption(inst))
-	}
-	if d.platform() == "darwin" {
-		checks = append(checks, checkMacRouting())
 	}
 	if d.RunDirWriters != nil {
 		checks = append(checks, d.checkRunDirParent())
@@ -1418,7 +1419,8 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 
 // checkMacRouting states a weaker guarantee a Mac gives on every run rather
 // than leaving it implicit (RFC 0055 decision 1, §5.7). It is the Mac's, not
-// the release's, so a doctor that cannot read the release still says it.
+// the release's or the installation's, so a doctor that cannot read either
+// still says it.
 func checkMacRouting() preflight.Check {
 	return preflight.Check{
 		ID:          "network.routing",

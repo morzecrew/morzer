@@ -263,6 +263,16 @@ func TestAMacsDoctorStatesWhatAContainerRoutesWithoutTheRelease(t *testing.T) {
 	assert.False(t, slices.ContainsFunc(report.Results, func(r events.CheckResult) bool {
 		return strings.Contains(r.Message, "route")
 	}), "Linux was told what a Mac does without")
+
+	// Nor the installation's: one whose state cannot be read is still on
+	// this Mac.
+	h.Deps.Platform = "darwin"
+	require.NoError(t, os.WriteFile(h.Deps.Paths.InstallationState(), []byte("{not json"), 0o600))
+	report, err = ops.Doctor(context.Background(), h.Deps)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(report.Results, func(r events.CheckResult) bool {
+		return strings.Contains(r.Message, "no container can route this Mac's traffic")
+	}), "a doctor that cannot read the installation left the routing unsaid")
 }
 
 // operatorMeanwhile is a notifier that, once the start at boot has finished

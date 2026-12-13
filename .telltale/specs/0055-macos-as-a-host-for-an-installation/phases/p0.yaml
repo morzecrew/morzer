@@ -27,3 +27,7 @@ entries:
   at: "2026-12-13T03:41:07Z"
   note: |-
     Decision 1 (p0#1): the routing statement moved from system.platform, which a doctor registers only once the release reads, to a check of its own, network.routing (internal/lifecycle/ops/doctor.go checkMacRouting), registered on every Mac run whether or not the release can be read. system.platform says only the platform again, in doctor and in apply.
+- n: 5
+  at: "2026-12-13T04:27:20Z"
+  note: |-
+    Decision 1 (p0#4): network.routing is now registered before the installation is loaded (internal/lifecycle/ops/doctor.go doctorChecks), so a Mac's doctor says it also when the installation's state cannot be read, and when there is none.
