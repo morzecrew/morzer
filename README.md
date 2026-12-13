@@ -1,10 +1,18 @@
-# morzer
+<p align="center">
+  <a href="https://morzecrew.github.io/morzer/">
+    <img src=".github/assets/morzer-banner.png" alt="morzer">
+  </a>
+</p>
+
+<div align="center">
 
 [![CI](https://github.com/morzecrew/morzer/actions/workflows/ci.yml/badge.svg)](https://github.com/morzecrew/morzer/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/github/morzecrew/morzer/graph/badge.svg)](https://codecov.io/github/morzecrew/morzer)
 [![Docs](https://img.shields.io/badge/docs-morzecrew.github.io-blue)](https://morzecrew.github.io/morzer/)
 [![Go](https://img.shields.io/badge/go-1.27%2B-00ADD8)](go.mod)
 [![Licence](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
+
+</div>
 
 A CLI that manages the lifecycle of a self-hosted product on a single Linux
 machine running Docker Compose: install, configure, update, roll back, back up,

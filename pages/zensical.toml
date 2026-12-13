@@ -106,11 +106,14 @@ nav = [
 # Development
 
 dev_addr = "localhost:8046"
+extra_css = ["stylesheets/extra.css"]
 
 # ....................... #
 # Theme
 
 [project.theme]
+logo = "assets/morzer.svg"
+favicon = "assets/morzer.svg"
 features = [
     "search.highlight",
     "navigation.footer",
@@ -134,15 +137,15 @@ repo = "fontawesome/brands/github"
 scheme = "default"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
-primary = "blue grey"
-accent = "amber"
+primary = "custom"
+accent = "custom"
 
 [[project.theme.palette]]
 scheme = "slate"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to light mode"
-primary = "blue grey"
-accent = "amber"
+primary = "custom"
+accent = "custom"
 
 # ....................... #
 # Extensions
