@@ -85,7 +85,9 @@ morzer release archive ./my-product
 `release key generate` writes a new ML-DSA-65 key, readable only by you, and
 prints its public half as one line beginning `mldsa65:`. Publish that line
 beside your minisign key; your users trust it with `release trust add`, as they
-trust the minisign one.
+trust the minisign one. From then on, sign every release with it: an
+installation that requires a signature and trusts the key refuses a release
+without one.
 
 `release sign` writes `PQSUMS`, a second checksum list, and `PQSUMS.sigs`, the
 ML-DSA signatures over it, then writes `SHA256SUMS` again so it lists both, and

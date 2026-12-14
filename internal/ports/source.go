@@ -403,16 +403,17 @@ type Expectation struct {
 	// Required makes a missing signature an error. It comes from
 	// installation policy (require_signature), or from a vendor's
 	// --signing-key on a build machine, never from the bundle -- a bundle
-	// asserting it needs no signature would defeat the check. From an
-	// installation it means a minisign signature (RFC 0078 D3).
+	// asserting it needs no signature would defeat the check. It means a
+	// signature of each suite a key is given of: minisign's, and ML-DSA's
+	// where a key of it is trusted (RFC 0078 D3 and D11, #776).
 	Required bool
 
 	// Authoring marks a check a vendor asked for on a build machine, where
 	// Required comes from their --signing-key rather than from an
-	// installation. There, a signature of each suite the keys name is
-	// required, and a suite they name no key of has no opinion (RFC 0078
-	// D11); otherwise it changes only the wording of a refusal, as there
-	// is no require_signature there to point at.
+	// installation. It changes only the wording of a refusal, as there is
+	// no require_signature there to point at, and the minisign verifier's
+	// reading of a --signing-key that names no minisign key: no opinion of
+	// that suite (RFC 0078 D11).
 	Authoring bool
 }
 

@@ -15,8 +15,10 @@ import (
 	"context"
 	"crypto/mldsa"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 
 	"github.com/morzecrew/morzer/internal/adapters/verify"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -47,9 +49,10 @@ func (v *Verifier) Verify(ctx context.Context, bundle ports.BundlePath, expect p
 }
 
 // VerifyCoverage is Verify, reporting what it found for each ML-DSA suite.
-// An absent PQSUMS.sigs changes nothing (RFC 0078 §5.4) unless a vendor named
-// a key of the suite with --signing-key (D11); a present one is decided by
-// domain.JudgeSignatureSet (D2).
+// An absent PQSUMS.sigs changes nothing (RFC 0078 §5.4) unless a signature is
+// required and a key of the suite is trusted: named by a vendor with
+// --signing-key (D11), or by an installation that requires a signature
+// (#776). A present one is decided by domain.JudgeSignatureSet (D2).
 func (v *Verifier) VerifyCoverage(_ context.Context, bundle ports.BundlePath, expect ports.Expectation) ([]domain.SuiteCoverage, error) {
 	trusted, err := domain.ParseTrustedKeys(expect.PublicKeys)
 	if err != nil {
@@ -87,8 +90,29 @@ func (v *Verifier) VerifyCoverage(_ context.Context, bundle ports.BundlePath, ex
 		}
 		results = CheckSet(manifest, domain.PurposeRelease, entries, trusted)
 	}
-	return domain.JudgeSignatureSet(ports.PQSignatureFileName, domain.PurposeRelease,
+	coverage, err := domain.JudgeSignatureSet(ports.PQSignatureFileName, domain.PurposeRelease,
 		entries, trusted, results, expect.Required && expect.Authoring)
+	if err != nil || !expect.Required || expect.Authoring {
+		return coverage, err
+	}
+	// An installation that requires a signature requires one of each suite
+	// it trusts a key of, or whoever forges minisign's strips this one (#776).
+	for _, c := range coverage {
+		if c.Result != domain.CoverageAbsent ||
+			!slices.ContainsFunc(trusted, func(k domain.PublicKey) bool { return k.Suite == c.Suite }) {
+			continue
+		}
+		missing := "there is no " + ports.PQSignatureFileName
+		if entries != nil {
+			missing = fmt.Sprintf("%s carries no %s signature", ports.PQSignatureFileName, c.Suite)
+		}
+		return nil, domain.ValidationError(nil,
+			"a signature is required and a %s release key is trusted, but %s", c.Suite, missing).
+			WithHint("the release was not signed with that key, or its signature was removed: do not install it. "+
+				"If the vendor no longer signs with a %s key, remove it with `morzer release trust remove <key>`, "+
+				"or leave it out of --signing-key", c.Suite)
+	}
+	return coverage, nil
 }
 
 // Judges says which keys CheckKey is asked about: ML-DSA's (RFC 0078 D3).

@@ -156,7 +156,7 @@ func assertCoverage(t *testing.T, field any, results, keyIDs map[string]string) 
 
 func TestReleaseTrustTakesTypedKeys(t *testing.T) {
 	sk, mk := minisignKeypair(t)
-	_, pk := pqKeypair(t, 1)
+	pq, pk := pqKeypair(t, 1)
 
 	t.Run("an ML-DSA key is stored typed, a minisign one bare", func(t *testing.T) {
 		r := clitest.NewInstalled(t)
@@ -181,6 +181,11 @@ func TestReleaseTrustTakesTypedKeys(t *testing.T) {
 
 	t.Run("init stores a minisign key named with its suite bare", func(t *testing.T) {
 		r := clitest.New(t)
+		signBundle(t, sk, r.Bundle)
+		// A required signature is one of each suite a key is given of (#776).
+		r.Run(initArgs(r, "--signing-key", "minisign-ed25519:"+mk, "--signing-key", pk)...).Failed().
+			OutputContains("a mldsa65 release key is trusted", "there is no PQSUMS.sigs")
+		signPQ(t, pq, r.Bundle)
 		signBundle(t, sk, r.Bundle)
 		r.Run(initArgs(r, "--signing-key", "minisign-ed25519:"+mk, "--signing-key", pk)...).ExitCode(0)
 		keys, ok := r.Run("--json", "release", "trust", "list").ExitCode(0).Field("data.keys").([]any)
