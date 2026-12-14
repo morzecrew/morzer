@@ -1,0 +1,380 @@
+# telltale: the graded decision rows of spec 0085. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 85
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/console_act.go
+  history:
+  - at: "2026-12-14T20:28:43Z"
+    field: text
+    was: |-
+      The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (see the row on the child's argv), and the terminal is handed over only to sudo -v.
+    why: |-
+      review of #791: init asks its trust question only on a terminal (internal/cli/init_wizard.go:307), so setup keeps the hand-over; approved by the owner 2026-12-14
+- id: 2
+  grade: LOCKED
+  text: |-
+    No password, plaintext secret or trust decision is typed into the console. sudo asks for its password on the terminal the console hands to sudo -v, and the console never reads it. Keeps spec 0083 row 3.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/console_act.go
+- id: 3
+  grade: ASSUMED
+  text: |-
+    A rail pane on the left, titled Installations, lists 'All installations' first, then each installation as two lines (its mark and name; one line of its state), then '+ set up another'. The rail's choice is the console's scope.
+  paths:
+  - "internal/ui/tty/**"
+- id: 4
+  grade: ASSUMED
+  text: |-
+    Every tab shows the rail's scope. One installation: Overview, Services, Releases, Backups, Activity, Fleet, on keys 1 to 6. All installations: Overview, Services, Releases, Backups, Activity, on keys 1 to 5. Supersedes spec 0083 rows 7 and 29.
+  paths:
+  - "internal/ui/tty/**"
+- id: 5
+  grade: ASSUMED
+  text: |-
+    esc on any tab, with no overlay open, chooses All installations in the rail.
+  paths:
+  - "internal/ui/tty/**"
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Under the tabs, one line of buttons acts on the tab and its chosen row. A button is its label and its key on the button ground; the tab's main action is on the accent ground; a click or the key presses it; '⋯ More ctrl+p' is always last. A button with no subject (no staged release, no service) is not drawn.
+  paths:
+  - "internal/ui/tty/**"
+- id: 7
+  grade: ASSUMED
+  text: |-
+    u presses the chosen row's next step: update to a staged release, stage what the channel points at (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+  paths:
+  - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T20:25:45Z"
+    field: text
+    was: |-
+      u presses the chosen row's next step: update to a staged release, download the channel's newest (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+    why: |-
+      review of #791 found it against the code: update --stage fetches the channel's target, not the version update --check reports
+- id: 8
+  grade: ASSUMED
+  text: |-
+    The a key is removed. ctrl+p lists every command, in three groups: the installation in scope, Go to, Everything. Supersedes the a binding spec 0083 row 8 added (internal/ui/tty/focus.go:236).
+  paths:
+  - internal/ui/tty/focus.go
+  - internal/ui/tty/palette.go
+- id: 9
+  grade: ASSUMED
+  text: |-
+    The review draws three buttons: '▸ <action> enter' (primary, drawn only when the review passed), 'Copy command c' and 'Cancel esc'. tab and the left and right arrows move between them; a click presses one; y still runs a passed review.
+  paths:
+  - internal/ui/tty/review.go
+  - internal/ui/tty/console_act.go
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A passed review's command runs as the console's child, argv '<exe> <scope…> --json --verbose <args…>', standard input /dev/null. Its standard error is read line by line as the JSONL event stream; its standard output is read at exit as the envelope. Replaces the tea.Exec hand-over at internal/ui/tty/console_act.go:345.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/console_act.go
+- id: 11
+  grade: ASSUMED
+  text: |-
+    The child's standard output and standard error are files the console creates, mode 0600, in os.TempDir(), named morzer-run-*.json and morzer-run-*.jsonl, read as they grow; never pipes, because a Go program exits on a write to a broken pipe on fd 1 or 2. The console removes both once the run has ended and it has read them.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/console_act.go
+- id: 12
+  grade: ASSUMED
+  text: |-
+    When a command needs root (spec 0083 row 48) the console runs 'sudo -n true'. If that fails it hands the terminal to 'sudo -v' alone and comes back; then the child is 'sudo -n <exe> …'. A failed sudo -v ends the action with sudo's own message and runs nothing.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/console_act.go
+- id: 13
+  grade: ASSUMED
+  text: |-
+    'step N of M' counts the reviewed plan's step ids in order: N is the plan index of the latest step.started id, M the plan's length. A step the plan did not list is drawn but not counted.
+  paths:
+  - "internal/ui/tty/**"
+- id: 14
+  grade: ASSUMED
+  text: |-
+    The run panel draws a title by state (⠹ Updating, ✓ Updated, ✗ Update failed, then '· <installation>'), a status line, and a bar of finished steps out of the plan. Each step is ✓ with its duration, ⠹ with its step.progress as ▰▱ cells and 'N of M <unit>', · pending, or ✗ with its error. Beside the steps: the last step.output lines while it runs, the envelope's result when done, the envelope's error and hint when failed.
+  paths:
+  - "internal/ui/tty/**"
+- id: 15
+  grade: ASSUMED
+  text: |-
+    The run panel's buttons: while running 'Hide h' and 'Copy log y'; done 'Close enter' (primary), 'Read the log l', 'Copy log y'; failed 'Read the log l' (primary), 'Copy error y', 'Close esc'. No button stops a run, and the console never signals a running child.
+  paths:
+  - "internal/ui/tty/**"
+- id: 16
+  grade: ASSUMED
+  text: |-
+    h hides the run panel and the console is usable again. While hidden, the header's right side reads '⠹ <installation> · <action> N of M · m:ss  o open', the installation's rail row reads '⠹ <action>ing · N of M', and Activity lists the run first. o, or a click on the chip, opens the panel. A hidden run that ends turns the chip to ✓ or ✗ until it is opened.
+  paths:
+  - "internal/ui/tty/**"
+- id: 17
+  grade: ASSUMED
+  text: |-
+    One run at a time. While a run goes, a write button is drawn in the faint role and, pressed, says 'one at a time: <running label>'. Reads go on.
+  paths:
+  - "internal/ui/tty/**"
+- id: 18
+  grade: ASSUMED
+  text: |-
+    The child runs in its own process group (Setpgid), keeping the console's controlling terminal, so sudo -n finds the credentials sudo -v cached for this terminal and the console's signals do not reach it. Not setsid: sudo keys cached credentials by terminal, so a child with no terminal would fail every root command. P2 spikes a terminal hang-up on Linux and macOS before relying on it.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/console_act.go
+  history:
+  - at: "2026-12-14T20:07:00Z"
+    field: grade
+    was: OPEN
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: options
+    was:
+    - |-
+      Setpgid: its own process group with the controlling terminal kept, so sudo -n finds the credentials sudo -v cached for this terminal; a hang-up reaches only the terminal's foreground group
+    - |-
+      Setsid: its own session with no terminal; survives a hang-up, but sudo keys cached credentials by terminal, so sudo -n fails for every root command
+    - |-
+      a helper process between the console and the child that ignores SIGHUP and SIGPIPE: survives both, one more process to ship and test
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: lean
+    was: |-
+      Setpgid: its own process group with the controlling terminal kept, so sudo -n finds the credentials sudo -v cached for this terminal; a hang-up reaches only the terminal's foreground group
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: text
+    was: How the child outlives the console and its terminal.
+    why: states the value the lean chose
+- id: 19
+  grade: ASSUMED
+  text: |-
+    q while a run goes asks, with the buttons 'Wait enter' and 'Leave it running q'. Wait keeps the console open until the run ends; Leave it running exits the console and the child goes on.
+  paths:
+  - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T20:07:00Z"
+    field: grade
+    was: OPEN
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: options
+    was:
+    - |-
+      ask, with 'Wait enter' and 'Leave it running q'; leaving exits and the child goes on
+    - refuse to quit until the run ends
+    - |-
+      quit at once, leaving the child running, and print one line on the terminal naming it
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: lean
+    was: |-
+      ask, with 'Wait enter' and 'Leave it running q'; leaving exits and the child goes on
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: text
+    was: What q does while a run goes.
+    why: states the value the lean chose
+- id: 20
+  grade: ASSUMED
+  text: |-
+    Behind an overlay every cell is drawn stripped of its colour in a new Shade role: dark #34354F, light #D0D1E0. Under NO_COLOR and on a 16-colour terminal the screen behind an overlay is blank. Replaces the Faint role overlayBox uses (internal/ui/tty/help.go:218).
+  paths:
+  - internal/ui/tty/help.go
+  - internal/ui/tty/shell.go
+  - internal/ui/tty/console_theme.go
+- id: 21
+  grade: ASSUMED
+  text: |-
+    In the palette a left click on a row runs it as enter does, the wheel scrolls it, and a click outside it closes it as esc does. In the review and the run panel a click presses a button. Narrows internal/ui/tty/focus.go:847, which drops every click while an overlay is open.
+  paths:
+  - internal/ui/tty/focus.go
+  - internal/ui/tty/palette.go
+- id: 22
+  grade: ASSUMED
+  text: |-
+    '+ set up another' opens the setup form in the right pane, the rail beside it, with its four tabs: New, Rebuild from an export, Rebuild from a backup, Join a fleet. ctrl+p, ? and the mouse work there. Supersedes spec 0083 row 71 and closes issue #790.
+  paths:
+  - internal/ui/tty/setup.go
+  - internal/ui/tty/console.go
+- id: 23
+  grade: ASSUMED
+  text: |-
+    The header reads '▬ ▬ morzer  │  <host> · <os> · v<version>': the version is v and the number, with no 'morzer' before it.
+  paths:
+  - internal/ui/tty/shell.go
+- id: 24
+  grade: ASSUMED
+  text: |-
+    A line in the console says what the reader acts on; no line explains how morzer works. The status bar lists keys and their verbs only.
+  paths:
+  - "internal/ui/tty/**"
+- id: 25
+  grade: ASSUMED
+  text: |-
+    ? lists the keys in six groups: Move, Act on the row, Read, Find, While it runs, Anywhere.
+  paths:
+  - internal/ui/tty/help.go
+- id: 26
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Overview is a matrix with one row per installation (NAME, RELEASE, READY TO INSTALL, SERVICES, HEALTH, LAST BACKUP, INSTALLED), then 'Needs you' with one line and one button per item, then every installation's activity by day. The matrix reads what the rail reads (spec 0083 row 24) plus each installation's service states.
+  paths:
+  - "internal/ui/tty/**"
+- id: 27
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Services lists each installation's services under its name, read while the tab is open on the schedule Services polls on today.
+  paths:
+  - "internal/ui/tty/**"
+- id: 28
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Backups lists one row per installation from its status (its newest backup and that backup's age). Opening a row reads that installation's backups from its backup engine then, as spec 0073 decision 7 has it.
+  paths:
+  - "internal/ui/tty/**"
+- id: 29
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Releases lists morzer first, then one row per installation: RUNS, STAGED, NEWEST FOUND, KEPT and the row's button. NEWEST FOUND is what the last update --check in this console found, '—' before one. c runs update --check for every installation, one after another.
+  paths:
+  - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T20:25:46Z"
+    field: text
+    was: |-
+      With All installations chosen, Releases lists morzer first, then one row per installation: RUNS, STAGED, NEWEST IN CHANNEL, KEPT and the row's button. NEWEST IN CHANNEL is what the last check in this console found, '—' before one. c runs update --check for every installation, one after another.
+    why: |-
+      review of #791 found it against the code: update --check reports the highest compatible repository version, not the channel's target
+- id: 30
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Activity is every installation's journal merged by time with an INSTALLATION column, the filter chips all, running, updates, backups and failed, and a running run first.
+  paths:
+  - "internal/ui/tty/**"
+- id: 31
+  grade: ASSUMED
+  text: |-
+    Fleet is a tab of one installation only, its rows read only when asked (f), as spec 0073 decision 15 has it.
+  paths:
+  - internal/ui/tty/view_fleet.go
+- id: 32
+  grade: ASSUMED
+  text: |-
+    The allowlist gains update --stage, update --check, backup verify <backup-id>, restore --backup=<id> --force --confirm=<id typed> for the chosen backup (row 37), and self-update. update --check and backup verify change nothing and run without a review; the others run after a review of their own --dry-run. Refines spec 0083 rows 11, 46, 50 and 70 and amends spec 0073 row 43 for restore alone; stop, start and restart of every service stay commands to copy.
+  paths:
+  - internal/cli/tui_act.go
+  history:
+  - at: "2026-12-14T20:25:46Z"
+    field: text
+    was: |-
+      The allowlist gains update --stage, update --check, verify <backup-id>, restore --backup=<id> for the chosen backup, and self-update. update --check and verify change nothing and run without a review; the others run after a review of their own --dry-run. Refines spec 0083 rows 11, 46 and 70: restore of a chosen backup becomes runnable; stop, start and restart of every service stay commands to copy.
+    why: |-
+      review of #791 found it against the code: verify is a backup subcommand (internal/cli/commands.go:1060), and restore refuses without --force and --confirm (internal/lifecycle/ops/backup.go:730-741)
+- id: 33
+  grade: ASSUMED
+  text: |-
+    update --stage and update --check run in place like any other command, and their panel ends with what they found: the staged version, or 'up to date'.
+  paths:
+  - "internal/ui/tty/**"
+- id: 34
+  grade: ASSUMED
+  text: |-
+    At start, in the background, the console runs 'version --check --json' once, never on a timer. A newer manager shows as '↑ <version>' beside the header's version, as a morzer row first in All installations' Releases, and as a Needs you item. A failed check draws nothing.
+  paths:
+  - internal/cli/tui.go
+  - internal/ui/tty/shell.go
+- id: 35
+  grade: ASSUMED
+  text: |-
+    'Restart into <version>' re-executes the console with syscall.Exec of os.Executable(), the same argv, and MORZER_CONSOLE_RESUME=<scope>/<tab>, which the new console reads once, unsets, and opens on. The variable is undocumented and internal to the console.
+  paths:
+  - internal/cli/tui.go
+  - internal/ui/tty/run.go
+  history:
+  - at: "2026-12-14T20:07:00Z"
+    field: grade
+    was: OPEN
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: options
+    was:
+    - |-
+      syscall.Exec of os.Executable() with the same argv and MORZER_CONSOLE_RESUME=<scope>/<tab>, read once and unset: it comes back on the same screen; an undocumented variable to keep working
+    - |-
+      syscall.Exec with the same argv only: it opens on All installations, Overview; no new surface
+    - "quit and print 'morzer <version> is in place: run morzer'"
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: lean
+    was: |-
+      syscall.Exec of os.Executable() with the same argv and MORZER_CONSOLE_RESUME=<scope>/<tab>, read once and unset: it comes back on the same screen; an undocumented variable to keep working
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: text
+    was: |-
+      How the console restarts into the binary a self-update put in place, when the reader presses 'Restart into <version>'.
+    why: states the value the lean chose
+- id: 36
+  grade: ASSUMED
+  text: |-
+    'Later' after a self-update keeps this console on the old binary, with 'restart for <version>' beside the header's version.
+  paths:
+  - internal/ui/tty/shell.go
+- id: 37
+  grade: ASSUMED
+  text: |-
+    Restore of the chosen backup opens a field, 'type <installation id> to restore over it', before its review. The console adds --force --confirm=<what was typed> to the dry run and to the run, and does not compare what was typed itself: restore checks it (internal/lifecycle/ops/backup.go:737), so a wrong id fails the review.
+  paths:
+  - internal/cli/tui_act.go
+  - "internal/ui/tty/**"
+- id: 38
+  grade: ASSUMED
+  text: |-
+    A release update --check found and not here is listed as 'newest found: <v>' with the button '↓ Download <channel> u', naming the channel, not the version: update --check reports the highest compatible version in the repository (internal/lifecycle/ops/check.go:149-179) and update --stage fetches what the channel tag points at (internal/lifecycle/ops/channel.go:164-171), which may be older. What it staged shows as its own row when it ends.
+  paths:
+  - internal/cli/tui_act.go
+  - "internal/ui/tty/**"
+- id: 39
+  grade: ASSUMED
+  text: |-
+    self-update's review runs its dry run as 'sudo -n <exe> self-update --dry-run --json --verbose' when the console's user cannot write the binary's directory, after the sudo -n true and sudo -v steps of row 12. Its dry run checks that directory before it returns (internal/lifecycle/ops/self_update.go:145-148). Every other dry run stays without sudo (spec 0083 row 45).
+  paths:
+  - internal/cli/tui_act.go
+- id: 40
+  grade: ASSUMED
+  text: |-
+    self-update emits step.started and step.finished, kinds update already emits, for: download, check the signed checksums, run it once, hold every installation's lock, put it in place, record it on each installation. Its --json --verbose output gains those events; no event kind is added.
+  paths:
+  - internal/lifecycle/ops/self_update.go
+- id: 41
+  grade: ASSUMED
+  text: |-
+    A command whose stream carries no step events (update --check, backup verify) is drawn as one step: the spinner and its elapsed time while it runs, then the envelope's result.
+  paths:
+  - "internal/ui/tty/**"
+- id: 42
+  grade: ASSUMED
+  text: |-
+    init and installation import keep spec 0083's hand-over of the terminal and do not run in place (row 1). init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/setup.go
+  history:
+  - at: "2026-12-14T20:28:50Z"
+    field: text
+    was: |-
+      Narrows row 1's 'handed over only to sudo -v', pending the owner's amendment of that LOCKED row: init and installation import keep spec 0083's hand-over of the terminal and do not run in place. init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
+    why: row 1 now names the setup commands itself
