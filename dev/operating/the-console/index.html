@@ -2731,8 +2731,9 @@ far along it is.</p>
 <p><code>l</code> opens the selected installation's logs, <code>morzer logs --tail 100</code>, or, in
 the services view, those of the service under the cursor, <code>morzer logs &lt;service&gt;
 --tail 100</code>: the last hundred lines of that service, each replica's under its
-own prefix. Both are read when you press it. A one-off run's output is not in
-its service's log, so its row offers none.</p>
+own prefix. Both are read when you press it. With a service's log open,
+moving to another service in the list shows that service's log instead. A
+one-off run's output is not in its service's log, so its row offers none.</p>
 <p>Every pane says when it was read. The status is read every two seconds; the
 lists and the other tabs every ten, and only those on screen. The logs,
 <code>doctor</code> and the fleet are read only when you ask: <code>l</code>, <code>d</code>, or <code>r</code> with the
