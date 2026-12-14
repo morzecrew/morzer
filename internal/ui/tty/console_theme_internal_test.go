@@ -187,6 +187,31 @@ func TestAThemeIsSavedOffTheUpdateLoopAndTheLastChoiceKept(t *testing.T) {
 	assert.Contains(t, flat(m), "theme: light, kept for the next run")
 }
 
+// A save that lands late says what came of it only where its choice is
+// still the note: a copy since, or another palette, keeps its own.
+func TestALateSaveLeavesNewerFeedbackAlone(t *testing.T) {
+	m := themedConsole(t, colorprofile.TrueColor, nil, func(theme.ConsoleTheme) error { return nil })
+	m.key("ctrl+p")
+	choose := func(th theme.ConsoleTheme) tea.Cmd {
+		m.acting.typed, m.acting.cursor = "", 0
+		for _, r := range "theme: " + string(th) {
+			m.key(string(r))
+		}
+		return m.key("enter")
+	}
+	save := choose(theme.ThemeDark)
+	m.copyLine("morzer status")
+	m.Update(save())
+	assert.Contains(t, flat(m), "copied: morzer status")
+	assert.NotContains(t, flat(m), "theme: dark, kept")
+
+	save = choose(theme.ThemeLight)
+	m.key("esc")
+	m.key("ctrl+p")
+	m.Update(save())
+	assert.Empty(t, m.acting.note, "a palette opened since was not asked")
+}
+
 // The palette's note says what the theme draws now: a truecolor reply that
 // lifts the sixteen-colour fallback lifts it from the note too.
 func TestATruecolorReplyLiftsTheFallbackFromThePalettesNote(t *testing.T) {

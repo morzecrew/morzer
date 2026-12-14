@@ -111,10 +111,12 @@ type acting struct {
 	// typed is the palette's filter, note what it last did: a copy, or a
 	// theme; noteWarn when it did less than was asked. themeNote when the
 	// note is a theme's, which the palette follows with why the theme is not
-	// painted, as the terminal is now.
+	// painted, as the terminal is now; themeN is the choice it is about, the
+	// only one whose save may replace it.
 	typed, note string
 	noteWarn    bool
 	themeNote   bool
+	themeN      int64
 	// want is the command a key asked for (R): its review opens as
 	// soon as the commands are read, if exactly one is offered; otherwise
 	// the palette opens filtered by wantFilter.

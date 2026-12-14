@@ -65,10 +65,10 @@ func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	m.repaint()
 	n := m.choices.Add(1)
 	if m.saveTheme == nil {
-		m.themeNoted(fmt.Sprintf("theme: %s for this session only", t), true)
+		m.themeNoted(n, fmt.Sprintf("theme: %s for this session only", t), true)
 		return nil
 	}
-	m.themeNoted("theme: "+string(t), false)
+	m.themeNoted(n, "theme: "+string(t), false)
 	save := m.saveTheme
 	return func() tea.Msg {
 		m.saving.Lock()
@@ -80,22 +80,24 @@ func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	}
 }
 
-// themeSaved says in the palette whether the theme chosen last was kept.
+// themeSaved says whether a theme was kept, where the palette's note is
+// still that choice's: a later choice, a copy, or a palette opened since
+// keeps its own.
 func (m *consoleModel) themeSaved(msg themeSavedMsg) {
-	if msg.n != m.choices.Load() {
+	if a := m.acting; a == nil || !a.themeNote || a.themeN != msg.n {
 		return
 	}
 	if msg.err != nil {
-		m.themeNoted(fmt.Sprintf("theme: %s for this session only: %s", msg.theme, oneLine(msg.err.Error())), true)
+		m.themeNoted(msg.n, fmt.Sprintf("theme: %s for this session only: %s", msg.theme, oneLine(msg.err.Error())), true)
 		return
 	}
-	m.themeNoted(fmt.Sprintf("theme: %s, kept for the next run", msg.theme), false)
+	m.themeNoted(msg.n, fmt.Sprintf("theme: %s, kept for the next run", msg.theme), false)
 }
 
-// themeNoted puts a theme's note in the palette, if it is open.
-func (m *consoleModel) themeNoted(note string, warn bool) {
+// themeNoted puts the note of the n-th choice in the palette, if it is open.
+func (m *consoleModel) themeNoted(n int64, note string, warn bool) {
 	if a := m.acting; a != nil {
-		a.note, a.noteWarn, a.themeNote = note, warn, true
+		a.note, a.noteWarn, a.themeNote, a.themeN = note, warn, true, n
 	}
 }
 
