@@ -209,6 +209,20 @@ func TestAnUpForOneServiceEnablesOnlyWhatItStarts(t *testing.T) {
 	}, h.up(t), "the next Up for every service still enables what the stop disabled")
 }
 
+// An Up that names a service the release does not define is refused before
+// it enables anything the stop disabled (#775).
+func TestARefusedUpKeepsWhatTheStopDisabled(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	require.ErrorContains(t, h.r.Up(ctx, h.cfg, ports.UpOptions{Services: []string{"killswitch", "typo"}}),
+		`no service "typo"`)
+	assert.Empty(t, h.f.took())
+	assert.True(t, h.f.disabled[Label("demo", "killswitch")])
+	assert.Contains(t, h.up(t), "enable system/dev.morzer.demo.killswitch", "the stop's record is kept")
+}
+
 // The stop records a label before it disables it, so one whose disable never
 // happened is enabled by the next Up, which is already so, and nothing is
 // left held that no one disabled (#775).

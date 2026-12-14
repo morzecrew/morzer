@@ -213,7 +213,11 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err := r.identities(ctx, cfg.Product, p, true); err != nil {
 		return err
 	}
-	// `morzer start` is an apply: what its stop disabled is brought back.
+	// `morzer start` is an apply: what its stop disabled is brought back,
+	// once nothing Converge refuses is left to refuse.
+	if _, err := p.Refusals(cfg, r.locate(cfg), opts.Services); err != nil {
+		return err
+	}
 	m := r.manager(cfg)
 	if err := m.enableStopped(ctx, p.Scope(opts.Services)); err != nil {
 		return err
