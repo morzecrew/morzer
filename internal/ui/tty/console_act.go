@@ -108,8 +108,10 @@ type acting struct {
 	scroll  int
 	review  ConsoleReview
 	stop    context.CancelFunc
-	// typed is the palette's filter, note what it last did: a copy.
+	// typed is the palette's filter, note what it last did: a copy, or a
+	// theme; noteWarn when it did less than was asked.
 	typed, note string
+	noteWarn    bool
 	// want is the command a key asked for (R): its review opens as
 	// soon as the commands are read, if exactly one is offered; otherwise
 	// the palette opens filtered by wantFilter.
@@ -303,7 +305,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			a.typed = a.wantFilter
 		}
 		if a.onActions {
-			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind >= paletteRun })
+			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteRun || r.kind == paletteCopy })
 			a.cursor = max(0, a.cursor)
 		}
 	case reviewMsg:

@@ -67,7 +67,7 @@ func (m *consoleModel) previewShown() bool {
 
 func (m *consoleModel) layout() layout {
 	top := 2
-	if m.failure() != "" {
+	if m.headStrip() != "" {
 		top = 3
 	}
 	l := layout{top: top}
@@ -123,7 +123,7 @@ func (m *consoleModel) View() tea.View {
 		// The host strip has no room in the header (§5.3).
 		v.WindowTitle = clean(m.hostStrip())
 	}
-	if m.paint && m.palette.Ground() != nil {
+	if m.palette.Painted {
 		v.BackgroundColor = m.palette.Ground()
 		v.ForegroundColor = m.palette.TextColor()
 	}
@@ -148,7 +148,7 @@ func (m *consoleModel) content() string {
 		// Nothing to switch between or filter yet (§5.6).
 		screen = []string{m.withHost(p.Brand() + " " + p.Border(m.g().sep) + " " + p.Secondary("no installation on this machine yet")), ""}
 	}
-	if s := m.failure(); s != "" {
+	if s := m.headStrip(); s != "" {
 		screen = append(screen, s)
 	}
 	bodyH := m.height - lay.top - m.bottom()
@@ -450,6 +450,16 @@ func (m *consoleModel) failure() string {
 	}
 	return p.Fail(m.palette.Symbols.Fail+" can't read "+what) + "  " + p.Text(clean(oneLine(o.err.Error()))) +
 		"   " + p.Secondary(shown) + "   " + p.Accent("r") + p.Secondary(" retry")
+}
+
+// headStrip is the row under the header: a read that failed, else what the
+// console has to say of its theme, until the operator's next key or click.
+func (m *consoleModel) headStrip() string {
+	if s := m.failure(); s != "" || m.notice == "" {
+		return s
+	}
+	p := m.palette
+	return p.Warn(p.Symbols.Warn+" "+clean(m.notice)) + "   " + p.Secondary("ctrl+p theme")
 }
 
 // failedRead is the read the strip and the status bar speak for: the

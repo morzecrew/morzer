@@ -139,7 +139,8 @@ answers now: an old row is marked stale, not offline.
 ## Running a command from it
 
 `Ctrl+P` opens the palette: the views, the reads the console runs when you ask
-(`doctor`, the logs, the fleet), and the commands for the installation shown.
+(`doctor`, the logs, the fleet), the commands for the installation shown, and
+the console's [theme](#its-theme).
 Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
 shows the command as it runs, starting with the console's own `--root` and
 `--config` or `--product`, what it costs where the journal says (a restart's
@@ -255,7 +256,7 @@ setup.
 | `[` `]`, `←` `→` | The preview's tabs |
 | `/` | Filter the focused list, or search the preview; `n` `N` go to the next and previous match |
 | `:` | Go to a view or an installation by name |
-| `Ctrl+P` | The palette: every view, read and command, each with what it runs |
+| `Ctrl+P` | The palette: every view, read and command, each with what it runs, and the [theme](#its-theme) |
 | `s` | Sort by what needs you, by name or by age |
 | `1`–`6` | The six views |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
@@ -274,7 +275,30 @@ From 110 columns the list and the preview sit side by side; below that the
 console shows one pane at a time, `Enter` opens the preview and `Esc` comes
 back. It needs at least 60 by 16.
 
-The console draws on the terminal's own background. To try it on its own
-dark or light ground instead, set `MORZER_CONSOLE_GROUND=paint`. This is an
-experiment, to see how the palette reads in different terminals, and may
-change or go away.
+## Its theme
+
+The console draws on the terminal's own background, in a dark or light palette
+to suit it. To have it paint a background of its own, type `theme` in the
+palette (`Ctrl+P`) and pick one:
+
+| Theme | What it draws on |
+| --- | --- |
+| `system` | The terminal's own background. The default |
+| `dark` | A dark background of its own, whatever the terminal's |
+| `light` | A light background of its own, whatever the terminal's |
+
+The console changes at once, with the palette left open to try another, and
+keeps the theme for every later run in a file
+beside the installations it lists: `/etc/morzer-console.yaml` as root,
+`$XDG_DATA_HOME/morzer/etc/morzer-console.yaml` as
+[your own user](running-as-your-own-user.md), or the same file under `--root`.
+It holds one line, `theme: dark`. Where the console cannot write it, the theme
+holds until you quit, and the palette says why.
+
+`dark` and `light` need 256 colours. On a 16-colour terminal, or with colour
+off, the console draws as `system` does, and says so under the header.
+
+When the environment does not say the terminal takes 24-bit colour, the
+console asks the terminal itself. `sudo` drops `COLORTERM`, which is what says
+it. A terminal that answers is drawn in the palette's own colours; one that
+does not, in the nearest of 256.

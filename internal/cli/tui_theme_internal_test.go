@@ -1,0 +1,80 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+)
+
+// The console's theme is kept in a file beside the installations'
+// directories, which the inventory passes over: it lists directories only.
+func TestTheConsoleThemeIsKeptBesideTheInstallations(t *testing.T) {
+	root := t.TempDir()
+	path := consoleThemeFile(root)
+	assert.Equal(t, filepath.Join(root, "etc", "morzer-console.yaml"), path)
+	assert.Equal(t, "/etc/morzer-console.yaml", consoleThemeFile(""))
+	require.Error(t, domain.ValidateProductName(filepath.Base(path)), "no product's directory can be named so")
+
+	th, err := loadConsoleTheme(path)
+	require.NoError(t, err)
+	assert.Equal(t, theme.ThemeSystem, th, "none saved")
+
+	require.NoError(t, saveConsoleTheme(path, theme.ThemeLight))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "theme: light\n", string(data))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o644), info.Mode().Perm(), "every user's console reads it")
+
+	th, err = loadConsoleTheme(path)
+	require.NoError(t, err)
+	assert.Equal(t, theme.ThemeLight, th)
+
+	inv, err := ops.DiscoverProducts(root)
+	require.NoError(t, err)
+	assert.Empty(t, inv.Products)
+	assert.Empty(t, inv.Undecidable)
+}
+
+func TestASavedThemeThatIsNoneOfTheThreeIsSaid(t *testing.T) {
+	path := consoleThemeFile(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	for content, want := range map[string]string{
+		"theme: drak\n":  path + ` says theme "drak"; it takes system, dark or light`,
+		"theme: [dark\n": path + " is not YAML",
+	} {
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+		th, err := loadConsoleTheme(path)
+		assert.Equal(t, theme.ThemeSystem, th, content)
+		require.Error(t, err, content)
+		assert.Equal(t, want, err.Error())
+	}
+
+	require.NoError(t, os.WriteFile(path, []byte("# kept by the console\n"), 0o644))
+	th, err := loadConsoleTheme(path)
+	require.NoError(t, err, "no theme in it is system")
+	assert.Equal(t, theme.ThemeSystem, th)
+}
+
+func TestAThemeThisUserCannotWriteSaysSo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the mode")
+	}
+	root := t.TempDir()
+	etc := filepath.Join(root, "etc")
+	require.NoError(t, os.Mkdir(etc, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(etc, 0o755) })
+
+	path := consoleThemeFile(root)
+	err := saveConsoleTheme(path, theme.ThemeDark)
+	require.Error(t, err)
+	assert.Equal(t, "this user cannot write "+path, err.Error())
+}

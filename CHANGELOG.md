@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The console has a theme: `system`, the default, draws on the terminal's own
+  background, and `dark` and `light` paint one of the console's own. Type
+  `theme` in the `Ctrl+P` palette to choose; the console changes at once and
+  keeps the choice in `/etc/morzer-console.yaml` (in
+  `$XDG_DATA_HOME/morzer/etc` for your own user, or under `--root`). `dark`
+  and `light` need 256 colours; with fewer, the console draws as `system` and
+  says so.
+
+### Removed
+
+- `MORZER_CONSOLE_GROUND`, the trial of a painted console background. The
+  `dark` and `light` themes replace it.
+
+### Fixed
+
+- Under `sudo`, the console drew in the nearest of 256 colours on a terminal
+  that takes 24-bit colour, because `sudo` drops `COLORTERM`. It now asks the
+  terminal, and draws in the palette's own colours when the terminal says it
+  takes them.
+
 ## [0.26.0] - 2026-12-14
 
 Bare `morzer` at a terminal opens a redesigned console: six views of the
