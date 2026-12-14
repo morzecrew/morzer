@@ -1,6 +1,11 @@
 # RFC 0083 — A redesigned console that bare morzer opens
 
-- **Status:** 🚧 In progress — proposed by the author 2026-12-06. The direction
+- **Status:** ✅ Complete — shipped 2026-12-13 and 2026-12-14, all four
+  phases: P1 the port to Bubble Tea v2 (#769, #770), P2 the console bare
+  `morzer` opens (#771), P3 the palette and the reviewed hand-over (#772),
+  P4 the setup screen (#773). Rows 72 to 75 record what review of P4
+  changed; #777 tracks an import's sudo check (row 75). Proposed by the
+  author 2026-12-06. The direction
   (a command console in the manner of k9s, laid out and coloured like
   gh-dash) and the four screens sketched for it were agreed by the author
   the same day. The `OPEN` rows were ruled as leaned on 2026-12-13. The
