@@ -514,7 +514,7 @@ func (m *consoleModel) move(step int) tea.Cmd {
 	if id == int(viewInstallations) {
 		return m.selectProduct(rows[i].product)
 	}
-	return nil
+	return m.followLog()
 }
 
 // keepOnScreen is the first row to draw so that row i shows in rows rows.
@@ -597,6 +597,28 @@ func (m *consoleModel) openServiceLog() tea.Cmd {
 		return nil
 	}
 	return m.showLogs(row.label, row.label)
+}
+
+// followLog shows the log of the service under the Services list's cursor
+// when another service's log is shown: the preview follows the table, and
+// the breadcrumb names the service shown. Every service's log stays as it is.
+func (m *consoleModel) followLog() tea.Cmd {
+	n := &m.nav
+	if n.view != viewServices || !n.logs || n.service == "" {
+		return nil
+	}
+	row, ok := m.currentRow(int(viewServices))
+	if !ok || row.label == n.service {
+		return nil
+	}
+	if k := len(n.crumbs) - 1; k >= 0 && n.crumbs[k].item == n.service {
+		n.crumbs[k].item = row.label
+	}
+	n.service, n.preview = row.label, 0
+	if svc, ok := m.cursorService(); ok && svc.OneOff {
+		return nil
+	}
+	return m.request(panelLogs)
 }
 
 // drillToOperation opens the Operations view on the operation key. A filter
@@ -860,7 +882,7 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		if id == int(viewInstallations) {
 			return m.selectProduct(rows[i].product)
 		}
-		return nil
+		return m.followLog()
 	}
 	return nil
 }
