@@ -15,10 +15,13 @@
   instead of handing over the terminal. The console gains views across
   every installation, a way to download a release and to check for one,
   and morzer's own update with a restart into the new binary. Touches
-  `internal/ui/tty` and `internal/cli/tui*.go` only. No state schema,
-  manifest field, exit code, event or `--json` output changes. The
-  allowlist grows by `update --stage`, `update --check`, `verify`,
-  `restore --backup=<id>` and `self-update`.
+  `internal/ui/tty` and `internal/cli/tui*.go`, and makes `self-update`
+  emit step events of the kinds `update` already emits, so its
+  `--json --verbose` output gains them. No state schema, manifest field,
+  exit code or event kind changes. The allowlist grows by
+  `update --stage`, `update --check`, `backup verify`,
+  `restore --backup=<id> --force --confirm=<id typed>` and `self-update`.
+  Setup keeps its hand-over.
 - **Related:** [Spec 0083](../0083-a-redesigned-console-that-bare-morzer-opens/design.md)
   (the console this rebuilds: §9 lists the rows this supersedes),
   [Spec 0073](../0073-an-interactive-operator-console/design.md) (decision 7,
@@ -203,8 +206,8 @@ it. `ctrl+p` is always last, as `⋯ More ctrl+p`.
 |---|---|
 | Overview (one) | `↑ Update to <staged> u` (when one is staged), `Back up now b`, `Roll back to <previous> z`, `Restart <service> R` (one service) |
 | Services | `Restart <service> R`, `Full log l`, `Copy image y` |
-| Releases | per row: `↓ Download <v> u` (newest in the channel, not here), `↑ Update to <v> u` (staged), `Roll back to <v> u` (older, kept); always `Check for updates c` |
-| Backups | `Back up now b`, `Restore this backup… e`, `Verify v`, `Copy id y` |
+| Releases | per row: `↓ Download <channel> u` (a newer release found, not here), `↑ Update to <v> u` (staged), `Roll back to <v> u` (older, kept); always `Check for updates c` |
+| Backups | `Back up now b`, `Restore this backup… e`, `Verify v` (`backup verify <id>`), `Copy id y` |
 | Activity | `Read its log l`, `Copy y`, and `Open the run o` on a running entry |
 | Fleet | `Read the rows again f`, `Copy row y` |
 
@@ -229,6 +232,14 @@ Enter on the primary button runs it (§5.4). `y` keeps working. A review
 that did not pass has no primary button. Voiding rules stay (0083 row 68,
 `tui_act.go::voided`).
 
+Restore asks first. `restore` refuses without `--force` and a
+`--confirm` equal to the installation id, dry run included
+(`backup.go:730-741`). So `Restore this backup… e` opens a field,
+`type <installation id> to restore over it`, before the review. The
+console then adds `--force --confirm=<what was typed>` to the dry run and
+to the run. It does not compare what was typed; the CLI does, and a wrong
+id fails the review.
+
 ### 5.4 Runs in place
 
 The reviewed command runs as a child of the console:
@@ -245,6 +256,15 @@ the result and the error.
 Both are files the console creates, not pipes. A Go program exits on a
 write to a broken pipe on file descriptor 1 or 2, so a pipe would kill the
 child midway the moment the console exits. A file outlives the console.
+
+Setup is the exception: `init` and `installation import` keep 0083's
+hand-over of the terminal. `init` asks the trust question for a shipped
+key on the terminal (0083 row 17), and under `--json` it asks nothing and
+trusts on first use (`init_wizard.go:307-310`).
+
+A command whose stream carries no step events (`update --check`, for one)
+is drawn as one step: the spinner and its elapsed time, then the
+envelope's result.
 
 The run panel, over the dimmed screen:
 
@@ -291,7 +311,10 @@ needs root (0083 row 48):
 3. Back in the console, it starts `sudo -n <exe> …` as the child, in a
    process group of its own so the console's signals do not reach it.
 
-The review's dry run still runs without sudo (0083 row 45).
+The review's dry run still runs without sudo (0083 row 45), except
+`self-update`'s. Its dry run checks that it can write the binary's
+directory before it returns (`self_update.go:145-148`), so when the
+console's user cannot, the dry run runs as `sudo -n` after steps 1 and 2.
 
 ### 5.6 Every installation at once
 
@@ -305,7 +328,7 @@ With "All installations" chosen:
 - **Services**: services grouped under their installation, with the
   chosen service's detail and log on the right.
 - **Releases**: one row per installation, morzer first: RUNS, STAGED,
-  NEWEST IN CHANNEL, KEPT, and the row's button. `c` checks every
+  NEWEST FOUND, KEPT, and the row's button. `c` checks every
   installation.
 - **Backups**: one row per installation from what status already reads
   (newest backup, its age, `! none since`). A row opens with `→` or a
@@ -317,11 +340,17 @@ With "All installations" chosen:
 
 ### 5.7 Releases: download and check
 
-One installation's Releases lists, newest first: the channel's newest when
-it is not here (`↓ Download`, `update --stage`), a staged release
-(`↑ Update`, the review of `update --to=<v>`), the current, the previous
-(`Roll back`), and the kept older ones. `c` runs `update --check`. The
-pane's footer names when the channel was last checked.
+One installation's Releases lists, newest first: the newest release the
+last check found, when it is not here; a staged release (`↑ Update`, the
+review of `update --to=<v>`); the current; the previous (`Roll back`); and
+the kept older ones. `c` runs `update --check`. The pane's footer names
+when it last ran.
+
+The download button names the channel, not a version:
+`↓ Download stable u`. `update --check` reports the highest compatible
+version in the repository (`check.go:149-179`), while `update --stage`
+fetches what the channel tag points at (`channel.go:164-171`), which may be
+older. What it staged shows as its own row when it ends.
 
 `update --stage` and `update --check` change no installed release; they
 run in place like any write, without a review step's plan to show, and
@@ -335,9 +364,10 @@ A newer manager shows as `↑ 0.27.0` beside the header's version, a
 item. A failed check shows nothing.
 
 `Update morzer` reviews `self-update --dry-run`, then runs `self-update`
-in place like any write (§5.4), its steps: download, check the signed
-checksums, run it once, hold every installation's lock, put it in place,
-record it on each installation. When it ends, the panel offers
+in place like any write (§5.4). Today `self-update` emits no step events
+(`self_update.go`); P4 makes it emit `step.started` and `step.finished`
+for download, check the signed checksums, run it once, hold every
+installation's lock, put it in place, and record it on each installation. When it ends, the panel offers
 `[↻ Restart into 0.27.0 enter]` and `[Later esc]`. Restart re-executes the
 console from the same path (row 35). Later keeps this console
 open on the old binary, with `restart for 0.27.0` beside the version.
@@ -424,7 +454,10 @@ GitHub check.
 The decision rows are in [decisions.yaml](decisions.yaml). They supersede
 spec 0083's rows 2 (hand-over only), 7 (the six views), 8 (in part: `a`),
 29 (Releases and Operations span the machine) and 71 (no mouse on setup),
-and refine 46 and 70 (restore of a chosen backup becomes runnable).
+and refine 45 (self-update's dry run may run under sudo), 46, 50 and 70
+(restore of a chosen backup becomes runnable, with `--force` and the
+typed `--confirm`). They also amend spec 0073 row 43, the allowlist's
+"no `--force`", for that one action.
 
 ## 10. Phasing
 
@@ -435,4 +468,4 @@ and refine 46 and 70 (restore of a chosen backup becomes runnable).
   `sudo` spike that row 18 relies on.
 - **P3 — Every installation at once.** §5.6.
 - **P4 — Downloads, checks and morzer's own update.** §5.7, §5.8, the
-  allowlist additions, re-exec.
+  allowlist additions, the step events `self-update` emits, re-exec.

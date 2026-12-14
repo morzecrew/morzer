@@ -45,9 +45,16 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    u presses the chosen row's next step: update to a staged release, download the channel's newest (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+    u presses the chosen row's next step: update to a staged release, stage what the channel points at (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T20:25:45Z"
+    field: text
+    was: |-
+      u presses the chosen row's next step: update to a staged release, download the channel's newest (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+    why: |-
+      review of #791 found it against the code: update --stage fetches the channel's target, not the version update --check reports
 - id: 8
   grade: ASSUMED
   text: |-
@@ -234,9 +241,16 @@ decisions:
 - id: 29
   grade: ASSUMED
   text: |-
-    With All installations chosen, Releases lists morzer first, then one row per installation: RUNS, STAGED, NEWEST IN CHANNEL, KEPT and the row's button. NEWEST IN CHANNEL is what the last check in this console found, '—' before one. c runs update --check for every installation, one after another.
+    With All installations chosen, Releases lists morzer first, then one row per installation: RUNS, STAGED, NEWEST FOUND, KEPT and the row's button. NEWEST FOUND is what the last update --check in this console found, '—' before one. c runs update --check for every installation, one after another.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T20:25:46Z"
+    field: text
+    was: |-
+      With All installations chosen, Releases lists morzer first, then one row per installation: RUNS, STAGED, NEWEST IN CHANNEL, KEPT and the row's button. NEWEST IN CHANNEL is what the last check in this console found, '—' before one. c runs update --check for every installation, one after another.
+    why: |-
+      review of #791 found it against the code: update --check reports the highest compatible repository version, not the channel's target
 - id: 30
   grade: ASSUMED
   text: |-
@@ -252,9 +266,16 @@ decisions:
 - id: 32
   grade: ASSUMED
   text: |-
-    The allowlist gains update --stage, update --check, verify <backup-id>, restore --backup=<id> for the chosen backup, and self-update. update --check and verify change nothing and run without a review; the others run after a review of their own --dry-run. Refines spec 0083 rows 11, 46 and 70: restore of a chosen backup becomes runnable; stop, start and restart of every service stay commands to copy.
+    The allowlist gains update --stage, update --check, backup verify <backup-id>, restore --backup=<id> --force --confirm=<id typed> for the chosen backup (row 37), and self-update. update --check and backup verify change nothing and run without a review; the others run after a review of their own --dry-run. Refines spec 0083 rows 11, 46, 50 and 70 and amends spec 0073 row 43 for restore alone; stop, start and restart of every service stay commands to copy.
   paths:
   - internal/cli/tui_act.go
+  history:
+  - at: "2026-12-14T20:25:46Z"
+    field: text
+    was: |-
+      The allowlist gains update --stage, update --check, verify <backup-id>, restore --backup=<id> for the chosen backup, and self-update. update --check and verify change nothing and run without a review; the others run after a review of their own --dry-run. Refines spec 0083 rows 11, 46 and 70: restore of a chosen backup becomes runnable; stop, start and restart of every service stay commands to copy.
+    why: |-
+      review of #791 found it against the code: verify is a backup subcommand (internal/cli/commands.go:1060), and restore refuses without --force and --confirm (internal/lifecycle/ops/backup.go:730-741)
 - id: 33
   grade: ASSUMED
   text: |-
@@ -305,3 +326,42 @@ decisions:
     'Later' after a self-update keeps this console on the old binary, with 'restart for <version>' beside the header's version.
   paths:
   - internal/ui/tty/shell.go
+- id: 37
+  grade: ASSUMED
+  text: |-
+    Restore of the chosen backup opens a field, 'type <installation id> to restore over it', before its review. The console adds --force --confirm=<what was typed> to the dry run and to the run, and does not compare what was typed itself: restore checks it (internal/lifecycle/ops/backup.go:737), so a wrong id fails the review.
+  paths:
+  - internal/cli/tui_act.go
+  - "internal/ui/tty/**"
+- id: 38
+  grade: ASSUMED
+  text: |-
+    A release update --check found and not here is listed as 'newest found: <v>' with the button '↓ Download <channel> u', naming the channel, not the version: update --check reports the highest compatible version in the repository (internal/lifecycle/ops/check.go:149-179) and update --stage fetches what the channel tag points at (internal/lifecycle/ops/channel.go:164-171), which may be older. What it staged shows as its own row when it ends.
+  paths:
+  - internal/cli/tui_act.go
+  - "internal/ui/tty/**"
+- id: 39
+  grade: ASSUMED
+  text: |-
+    self-update's review runs its dry run as 'sudo -n <exe> self-update --dry-run --json --verbose' when the console's user cannot write the binary's directory, after the sudo -n true and sudo -v steps of row 12. Its dry run checks that directory before it returns (internal/lifecycle/ops/self_update.go:145-148). Every other dry run stays without sudo (spec 0083 row 45).
+  paths:
+  - internal/cli/tui_act.go
+- id: 40
+  grade: ASSUMED
+  text: |-
+    self-update emits step.started and step.finished, kinds update already emits, for: download, check the signed checksums, run it once, hold every installation's lock, put it in place, record it on each installation. Its --json --verbose output gains those events; no event kind is added.
+  paths:
+  - internal/lifecycle/ops/self_update.go
+- id: 41
+  grade: ASSUMED
+  text: |-
+    A command whose stream carries no step events (update --check, backup verify) is drawn as one step: the spinner and its elapsed time while it runs, then the envelope's result.
+  paths:
+  - "internal/ui/tty/**"
+- id: 42
+  grade: ASSUMED
+  text: |-
+    Narrows row 1's 'handed over only to sudo -v', pending the owner's amendment of that LOCKED row: init and installation import keep spec 0083's hand-over of the terminal and do not run in place. init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/setup.go
