@@ -475,8 +475,15 @@ decisions:
 - id: 84
   grade: ASSUMED
   text: |-
-    When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, in the nearest of 256.
+    When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, at the profile its environment gives: the nearest of 256 colours on ANSI256, of 16 on ANSI.
   from: p0#13
+  history:
+  - at: "2026-12-14T16:28:02Z"
+    field: text
+    was: |-
+      When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, in the nearest of 256.
+    why: |-
+      The row said a terminal that does not answer is drawn in the nearest of 256; one whose environment gives 16 colours stays at 16 (theme.NewConsole maps to the profile it is given).
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"

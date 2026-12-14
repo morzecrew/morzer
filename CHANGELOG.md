@@ -10,10 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The console has a theme: `system`, the default, draws on the terminal's
-  background; `dark` and `light` paint the console's own. Type `theme` in
-  `Ctrl+P` to choose: it applies at once and is kept in
-  `/etc/morzer-console.yaml`. `dark` and `light` need 256 colours; with fewer,
-  the console draws as `system` and says so.
+  background; `dark` and `light` paint the console's own, given 256 colours.
+  Type `theme` in `Ctrl+P` to choose: it applies at once and is kept in
+  `/etc/morzer-console.yaml`, or in `$XDG_DATA_HOME/morzer/etc` for a user's
+  own installations.
 
 ### Changed
 
