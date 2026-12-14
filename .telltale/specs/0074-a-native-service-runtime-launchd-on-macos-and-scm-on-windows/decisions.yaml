@@ -352,3 +352,8 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-12-13, from #749; see `.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074-decision-84.md`, decision 48's entry at 2026-12-12T21:14:38Z; recorded as proposed on the author's ruling, 2026-12-13)* **Refines decision 48: `release verify` validates a native runtime's files for each selection decision 86 reads.** A defect that only one real selection has passes verify only past decision 86's cap, and is refused there by the adapter's `Validate`, at validate-runtime, before any service is touched. Decision 48's note on decision 84 is answered by decision 86. Decision 48 read the files merged with every profile's and left to deploy a defect only one selection has; read per selection, verify refuses it itself.
+- id: 88
+  grade: ASSUMED
+  text: |-
+    Refines decisions 27 and 70. Before it disables a label, the launchd runtime's Stop records it in the service's record beside its plist (stop_disabled), only where the label was not already disabled. An Up first enables each label so recorded, then clears the record, so a morzer start, or an apply after a boot that stopped the services, starts what morzer's stop disabled. A label disabled without the record is the operator's and stays held.
+  from: p0#2
