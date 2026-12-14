@@ -2881,7 +2881,9 @@ morzer<span class="w"> </span>release<span class="w"> </span>archive<span class=
 <p><code>release key generate</code> writes a new ML-DSA-65 key, readable only by you, and
 prints its public half as one line beginning <code>mldsa65:</code>. Publish that line
 beside your minisign key; your users trust it with <code>release trust add</code>, as they
-trust the minisign one.</p>
+trust the minisign one. From then on, sign every release with it: an
+installation that requires a signature and trusts the key refuses a release
+without one.</p>
 <p><code>release sign</code> writes <code>PQSUMS</code>, a second checksum list, and <code>PQSUMS.sigs</code>, the
 ML-DSA signatures over it, then writes <code>SHA256SUMS</code> again so it lists both, and
 signs that with minisign when you give it the minisign key. A manager before

@@ -4745,7 +4745,7 @@ it.</p>
 <tr>
 <td>Absent</td>
 <td>Installs</td>
-<td>Installs</td>
+<td>Refused where a signature is required; installs otherwise</td>
 </tr>
 <tr>
 <td>A signature by a trusted key verifies</td>
@@ -4767,9 +4767,13 @@ it.</p>
 <p><a href="#release-verify"><code>release verify</code></a> and <code>push</code> are stricter about their own
 <code>--signing-key</code>: a key of a suite the bundle carries no signature of is
 refused, so a vendor's CI fails when the post-quantum step did not run.</p>
-<p>A required signature is a minisign one until a later release requires both:
-<code>--require-signature</code>, <code>update.auto_apply</code> and <code>sync.allow_release</code> need a
-trusted minisign key, <code>init</code> refuses a required signature given only ML-DSA
+<p>A required signature is a minisign one, and one of each other suite the
+installation trusts a key of. With an ML-DSA key trusted, <code>init</code> and <code>update</code>
+refuse a bundle that has no <code>PQSUMS.sigs</code>, or no signature of that key's suite
+in it, which is what a forger of the minisign signature would leave. If the
+vendor no longer signs with ML-DSA, remove the key with <code>release trust remove</code>.
+<code>--require-signature</code>, <code>update.auto_apply</code> and <code>sync.allow_release</code> still need
+a trusted minisign key, <code>init</code> refuses a required signature given only ML-DSA
 keys, and <code>release trust remove</code> keeps the last minisign key.</p>
 <h2 id="release-ingest">release ingest<a class="headerlink" href="#release-ingest" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>ingest
