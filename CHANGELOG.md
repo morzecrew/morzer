@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the console, with a service's log open, moving to another service in the
+  Services list shows that service's log, where it went on showing the first.
+
 - The console ends on a SIGTERM or SIGINT sent while it starts. One that
   arrived in its first moments was lost, and the console ran on until killed.
 

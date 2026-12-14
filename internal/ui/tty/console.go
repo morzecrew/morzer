@@ -665,6 +665,12 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if tail, ok := msg.value.(logTail); ok && m.nav.logs && tail.service != m.nav.service && msg.key.product == m.selected {
+			// Another service's log, asked for before the cursor moved
+			// on: read or failed, it is not the one shown, which is read
+			// now that its slot is free.
+			return m, m.request(panelLogs)
+		}
 		if msg.err != nil {
 			o.err = msg.err
 			return m, nil
@@ -677,11 +683,6 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
-		if tail, ok := msg.value.(logTail); ok && m.nav.logs && tail.service != m.nav.service && msg.key.product == m.selected {
-			// Another service's log was asked for while this one was
-			// out, and is read now that its slot is free.
-			return m, m.request(panelLogs)
-		}
 		return m, nil
 
 	default:
