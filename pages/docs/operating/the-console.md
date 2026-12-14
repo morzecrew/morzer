@@ -231,8 +231,10 @@ runs.
 At the last answer the command's own `--dry-run` is reviewed, as a command
 from the palette is, and `y` hands it the terminal. It runs with `sudo` where
 the console is not root and cannot write the directory the installation would
-be made in. It does not run if an installation appeared or went since the
-review. When it ends and you press `Enter`, the console opens on the
+be made in: for an import, that of the product its dry run names, so the
+review's line can start with `sudo` where the form's did not. It does not run
+if an installation appeared or went since the review, or if whether it needs
+`sudo` changed. When it ends and you press `Enter`, the console opens on the
 installation it made. After an import, its palette offers the update and the
 restore that come next, to copy.
 

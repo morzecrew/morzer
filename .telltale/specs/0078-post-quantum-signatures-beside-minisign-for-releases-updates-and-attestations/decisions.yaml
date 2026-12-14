@@ -412,3 +412,13 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-12-12, from #734, for #723; see `.telltale/logs/fleet-row-identity.md`, the build, the unlisted entry at 2026-12-12T14:15:00Z; recorded as proposed on the author's ruling, 2026-12-12)* **A row that states a heartbeat is stale only once it is older than both the reader's threshold and the heartbeat. A heartbeat that does not parse as a duration of at least `MinFleetInterval` is not read.** #723 has readers judge staleness by `published_at` plus the heartbeat rather than by the fleet interval, but no reader judges by the interval: `fleet ls` and `state facts` call a row stale past a threshold the reader picks, a day by default. A heartbeat longer than that threshold would mark a healthy machine stale between its heartbeats; a shorter one changes nothing (`internal/domain/fleet.go:1130-1143`, `internal/lifecycle/ops/fleet_list.go:50`).
+- id: 103
+  grade: ASSUMED
+  text: |-
+    Refines decision 48. A fleet row of schema 9 also carries sync.authority_keys: one {suite, key_id} per suite sync.authority pins, suite as the key's type (minisign-ed25519, mldsa65) and key_id as PublicKey.ID, never the key. Display only, like signing_keys: authority_key_id still names the minisign key, a row for an authority reading 8 or less leaves it out, and a reader keeps the first entry of each suite it knows, its id bounded. Schema 9 because no released manager writes 9 and a 0.25 reader ignores a field it does not know; no new schema.
+  from: p0#2
+- id: 104
+  grade: ASSUMED
+  text: |-
+    Refines decisions 24 and 33 for a product bundle. Where an installation requires a signature (require_signature, or init's --signing-key) and trusts a key of an ML-DSA suite, init and update refuse a bundle with no signature of that suite that verifies against a trusted key: 'a signature is required and a <suite> release key is trusted, but there is no PQSUMS.sigs' (or '... but PQSUMS.sigs carries no <suite> signature'), exit as a validation error, the hint naming release trust remove. With require_signature off, or no ML-DSA key trusted, an absent set changes nothing. The channel index and the release.require_pq setting of decision 10 are unchanged.
+  from: p0#3

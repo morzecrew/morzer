@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row and beside its facts. An authority that states less, or nothing, gets
   schema 8 and no `.sigs`. `fleet ls` and `state facts` check them.
 
+- A schema 9 fleet row lists each suite `sync.authority` pins in the `sync`
+  block's `authority_keys`, by suite and key id and never the key. An
+  authority that signs with ML-DSA beside minisign can find the machines that
+  still check minisign alone (#774).
+
 - `schemas/morzer-attestation-v5.json` ships beside the earlier schemas.
 
 - `installation rotate-signing-key --abandon` ends a rotation that cannot
@@ -211,6 +216,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again once its ML-DSA key is removed with `release trust remove` (#776).
 
 ### Fixed
+
+- `morzer start` on a launchd installation starts its services again. Before,
+  it read the labels `morzer stop` had disabled as held by the operator,
+  started nothing, and rolled back once its health checks timed out. A label
+  you disabled yourself before the stop stays disabled (#775).
 
 - A launchd or Quadlet installation whose release declared runtime options
   when it was created can be updated again. Neither runtime reads options, so

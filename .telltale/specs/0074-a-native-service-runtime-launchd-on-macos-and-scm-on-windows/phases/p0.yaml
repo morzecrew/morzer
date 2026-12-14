@@ -7,3 +7,22 @@ entries:
 - n: 1
   at: "2026-12-13T00:59:42Z"
   audit: "1 LOCKED row: 1 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: 70
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T01:21:49Z"
+  attempt: 1
+  claim: |-
+    morzer start is an apply that runs while the stop record says stopped, so its Up meets the labels morzer's stop disabled and holds them as the operator's; it starts nothing (#775)
+  evidence: internal/lifecycle/ops/stop.go:206-208
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decisions 27 and 70. Before it disables a label, the launchd runtime's Stop records it in the service's record beside its plist (stop_disabled), only where the label was not already disabled. An Up first enables each label so recorded, then clears the record, so a morzer start, or an apply after a boot that stopped the services, starts what morzer's stop disabled. A label disabled without the record is the operator's and stays held.
+  options:
+  - |-
+    enable every disabled label while the stop record says stopped (decision 27 as written): a hold the operator set before the stop is lost, and a stop at boot (boot_check) leaves no stop record
+  - |-
+    a stop_disabled mark in the service's record, written before the disable: survives a reboot, a crash between the two costs an enable of an enabled label
+  lean: |-
+    a stop_disabled mark in the service's record, written before the disable: survives a reboot, a crash between the two costs an enable of an enabled label

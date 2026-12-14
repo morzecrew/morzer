@@ -78,24 +78,9 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 		waitCtx, cancel = context.WithTimeout(ctx, opts.WaitTimeout)
 		defer cancel()
 	}
-	if len(cfg.EnvFiles) > 0 && !p.rules.EnvSecrets {
-		return domain.ValidationError(nil, "the services %s take a secret as an environment variable, "+
-			"which this runtime cannot deliver", domain.JoinAnd(slices.Sorted(maps.Keys(cfg.EnvFiles)))).
-			WithHint("deliver the secret as a file; a service definition is readable by every local user")
-	}
-	defs, err := p.Resolve(cfg, locate)
+	defs, err := p.Refusals(cfg, locate, opts.Services)
 	if err != nil {
 		return err
-	}
-	for _, s := range opts.Services {
-		svc, ok := p.Services[s]
-		if !ok {
-			return domain.Usage("the release defines no service %q", s)
-		}
-		if svc.OneShot {
-			return domain.Usage("service %q is a one-shot task, which a task or an operation runs and "+
-				"nothing starts", s)
-		}
 	}
 	installed, err := m.Installed(ctx)
 	if err != nil {
@@ -116,7 +101,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 			slices.ContainsFunc(p.Services[name].DependsOn, func(d string) bool { return held[d] })
 	}
 
-	scope := p.scope(opts.Services)
+	scope := p.Scope(opts.Services)
 	ready := map[string]bool{}
 	for _, name := range p.start {
 		if !scope[name] {
@@ -242,10 +227,38 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
-// scope is the services an `Up` limited to names converges: those, and what
+// Refusals is what Converge refuses before it calls the manager: an `env`
+// secret the adapter cannot deliver, a definition that does not resolve, and
+// a service named that the plan does not define or only runs as a task. It
+// gives the resolved definitions. An adapter that changes anything before
+// Converge asks it first, so a refused Up changes nothing.
+func (p Plan) Refusals(cfg ports.RuntimeConfig, locate Locate, names []string) (map[string]Definition, error) {
+	if len(cfg.EnvFiles) > 0 && !p.rules.EnvSecrets {
+		return nil, domain.ValidationError(nil, "the services %s take a secret as an environment variable, "+
+			"which this runtime cannot deliver", domain.JoinAnd(slices.Sorted(maps.Keys(cfg.EnvFiles)))).
+			WithHint("deliver the secret as a file; a service definition is readable by every local user")
+	}
+	defs, err := p.Resolve(cfg, locate)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range names {
+		svc, ok := p.Services[s]
+		if !ok {
+			return nil, domain.Usage("the release defines no service %q", s)
+		}
+		if svc.OneShot {
+			return nil, domain.Usage("service %q is a one-shot task, which a task or an operation runs and "+
+				"nothing starts", s)
+		}
+	}
+	return defs, nil
+}
+
+// Scope is the services an `Up` limited to names converges: those, and what
 // they depend on, as Compose starts a service's dependencies. No names is
 // every service.
-func (p Plan) scope(names []string) map[string]bool {
+func (p Plan) Scope(names []string) map[string]bool {
 	in := map[string]bool{}
 	if len(names) == 0 {
 		for _, s := range p.start {
@@ -309,7 +322,7 @@ func (p Plan) Prepare(ctx context.Context, m Manager, health ports.HealthWaiter,
 	if err != nil {
 		return err
 	}
-	scope := p.scope(deps)
+	scope := p.Scope(deps)
 	for _, i := range installed {
 		if i.Held && scope[i.Service] {
 			return domain.ValidationError(nil, "service %q, which %q depends on, is stopped, so it was not run",

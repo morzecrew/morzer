@@ -188,6 +188,62 @@ func TestASetupIsVoidedByAMachineThatChanged(t *testing.T) {
 	assert.ErrorContains(t, err, "is not a setup the console offers")
 }
 
+// #777: an import's answers do not name its product, its dry run does. Where
+// the shared var directory is the console user's but the imported product's
+// is root's, the review's line starts with sudo, and the hand-over runs it so;
+// a product directory that became writable since voids the review (row 68).
+func TestAnImportsSudoIsHeldToTheProductItsReviewNames(t *testing.T) {
+	uid, w := effectiveUID, writable
+	t.Cleanup(func() { effectiveUID, writable = uid, w })
+	root := t.TempDir()
+	machine := &ops.Deps{
+		Paths:    domain.PathsUnder(root, "morzer"),
+		StateFor: func(p domain.Paths) ports.StateStore { return state.New(p) },
+	}
+	app := &App{}
+	app.Flags.root = root
+	c := &consoleScopes{app: app, machine: machine}
+	left := machine.Paths.For("wiki").VarDir
+	require.NoError(t, os.MkdirAll(left, 0o750))
+	effectiveUID = func() int { return 1000 }
+	writable = func(dir string) bool { return dir != left }
+
+	action, err := setupAction(tty.SetupAnswers{Kind: tty.SetupExport, Export: "/srv/wiki.export", Identity: "/root/recovery.key"},
+		c.rootArgs(), machine.Paths)
+	require.NoError(t, err)
+	require.False(t, action.Sudo, "the shared var directory is the console user's")
+
+	envelope := filepath.Join(root, "envelope.json")
+	require.NoError(t, os.WriteFile(envelope, []byte(`{"ok":true,"command":"installation import",`+
+		`"data":{"installation_id":"inst_1","product":"wiki"},"exit_code":0}`), 0o600))
+	exe := filepath.Join(root, "morzer")
+	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\ncat '"+envelope+"'\n"), 0o700)) //nolint:gosec // a stand-in executable
+	review, err := c.reviewSetup(context.Background(), exe, action)
+	require.NoError(t, err)
+	require.True(t, review.Passed)
+	assert.Equal(t, "wiki", review.Product)
+	assert.True(t, review.Action.Sudo, "wiki's var directory is root's")
+	assert.Equal(t, "sudo "+action.Line, review.Action.Line)
+
+	cmd, err := c.handOverSetup(context.Background(), exe, review)
+	require.NoError(t, err)
+	handed, ok := cmd.(*handOver)
+	require.True(t, ok)
+	assert.Equal(t, append([]string{"sudo", exe, "--root=" + root}, action.Args...), handed.cmd.Args)
+
+	writable = func(string) bool { return true }
+	_, err = c.handOverSetup(context.Background(), exe, review)
+	assert.ErrorContains(t, err, "not the one reviewed")
+
+	// A result that is not an object, or a name init would refuse, names
+	// no product: the check stays on the shared var directory.
+	listed, ok := reviewOf([]byte(`{"ok":true,"data":["wiki"]}`))
+	require.True(t, ok)
+	assert.Empty(t, listed.Product)
+	assert.Empty(t, setupProduct(action.Args, "../etc"))
+	assert.Equal(t, "demo", setupProduct([]string{"init", "--product=demo"}, "wiki"), "init's own product wins")
+}
+
 // The runtime step offers the runtimes the release runs on this machine's
 // platform (RFC 0084 runs_on), and every one it declares where none does,
 // for init's review to say why.

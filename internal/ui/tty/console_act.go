@@ -72,6 +72,9 @@ type ConsoleReview struct {
 	Passed bool
 	// Identity is the installation as it was read for the review.
 	Identity string
+	// Product is the product the dry run's result names, where the
+	// command's words do not: an import's, read from its export or backup.
+	Product string
 }
 
 // ReviewStep is one step of a dry run's plan.
