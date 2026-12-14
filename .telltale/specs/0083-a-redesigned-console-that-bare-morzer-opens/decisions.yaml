@@ -413,8 +413,15 @@ decisions:
 - id: 73
   grade: ASSUMED
   text: |-
-    Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none and the selection stays. Either way the Installations filter is cleared so the selection shows.
+    Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none of them, so the selection stays, or, on a machine that had no installation, the first row listed is selected as on opening. Only when it selects a new installation does it clear the Installations filter, so that installation shows.
   from: p4#27
+  history:
+  - at: "2026-12-14T01:26:47Z"
+    field: text
+    was: |-
+      Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none and the selection stays. Either way the Installations filter is cleared so the selection shows.
+    why: |-
+      The filter is cleared only when a new installation is selected (internal/ui/tty/setup.go:616-624), and a machine with no installation before gets the opening selection of the first row (internal/ui/tty/console.go:597-600).
 - id: 74
   grade: ASSUMED
   text: |-
