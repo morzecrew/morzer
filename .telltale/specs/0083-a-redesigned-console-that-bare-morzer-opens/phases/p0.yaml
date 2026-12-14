@@ -135,3 +135,7 @@ entries:
   - "drop any prefix: replicas would no longer be told apart"
   - drop it when every line carries the same one
   lean: drop it when every line carries the same one
+- n: 10
+  at: "2026-12-14T15:01:48Z"
+  note: |-
+    Row 81 (p0#9), as built since review: with one container listed, the -N prefix dropped is that container's own (app-1 of demo-app-1); a log whose lines name another replica, one status no longer lists, keeps its prefixes. With no container listed, any one -N is dropped when every line carries it.

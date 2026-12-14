@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -367,10 +366,35 @@ func TestAOneShotsLogIsReadBackStreamByStream(t *testing.T) {
 // Each line of an entry of several lines is framed, as compose's and
 // launchd's are, so none reads as another container's or loses its source.
 func TestEveryLineOfAJournalEntryNamesItsContainer(t *testing.T) {
-	e := journalEntry{Message: json.RawMessage(`"one\ntwo\n"`), Container: "systemd-demo-web", Realtime: "1764171873100000"}
-	assert.Equal(t, "systemd-demo-web | one\nsystemd-demo-web | two", e.framed(false))
-	assert.Equal(t, "systemd-demo-web | 2025-11-26T15:44:33.1Z one\nsystemd-demo-web | 2025-11-26T15:44:33.1Z two", e.framed(true))
+	if os.Geteuid() == 0 {
+		t.Skip("the adapter refuses root")
+	}
+	base := t.TempDir()
+	dir := filepath.Join(base, "containers", "systemd", "morzer", "demo")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "demo-web.container"), []byte(web), 0o600))
+	entry := `{"MESSAGE":"one\ntwo\n","CONTAINER_NAME":"systemd-demo-web","__REALTIME_TIMESTAMP":"1764171873100000"}` + "\n"
+	r := &Runtime{runtimeDir: base, journalctl: "journalctl", runner: journalRun(entry)}
+	read := func(timestamps bool) string {
+		rc, err := r.Logs(context.Background(), ports.RuntimeConfig{Product: "demo"}, ports.LogOptions{Timestamps: timestamps})
+		require.NoError(t, err)
+		got, err := io.ReadAll(rc)
+		require.NoError(t, err)
+		return string(got)
+	}
+	assert.Equal(t, "systemd-demo-web | one\nsystemd-demo-web | two\n", read(false))
+	assert.Equal(t, "systemd-demo-web | 2025-11-26T15:44:33.1Z one\nsystemd-demo-web | 2025-11-26T15:44:33.1Z two\n", read(true))
 }
+
+// journalRun is a runner whose journalctl prints the entries it holds.
+type journalRun string
+
+func (j journalRun) Run(_ context.Context, c exec.Command) (exec.Result, error) {
+	_, err := io.WriteString(c.Stdout, string(j))
+	return exec.Result{}, err
+}
+
+func (journalRun) Look(name string) (string, error) { return name, nil }
 
 // `release verify` reads the files where no Podman is installed. The product
 // is given, so a product whose name holds a dash still has its services told

@@ -151,9 +151,18 @@ func unprefixed(service string, containers, lines []string) []string {
 	if service == "" || len(containers) > 1 {
 		return lines
 	}
-	names := []string{regexp.QuoteMeta(service) + `(?:-[0-9]+)?`}
+	names := []string{regexp.QuoteMeta(service)}
+	if len(containers) == 0 {
+		// No container to say which replica is the service's: any one.
+		names[0] += `(?:-[0-9]+)?`
+	}
 	for _, c := range containers {
 		names = append(names, regexp.QuoteMeta(c))
+		// Compose's prefix is the container's name less the project's:
+		// app-1 of demo-app-1. Another replica's, app-2, is not this one's.
+		if i := strings.LastIndex(c, "-"+service+"-"); i >= 0 {
+			names = append(names, regexp.QuoteMeta(c[i+1:]))
+		}
 	}
 	re := regexp.MustCompile(`^(?:` + strings.Join(names, "|") + `) *\|`)
 	prefix := ""
