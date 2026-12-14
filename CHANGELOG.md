@@ -208,6 +208,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   15 seconds at most in all, and shows `healthy` or `unhealthy` where it showed
   `unknown`. An unhealthy service counts as down, as under Compose (#737).
 
+### Security
+
+- Where a signature is required and an ML-DSA release key trusted, `init` and
+  `update` refuse a release without an ML-DSA signature, which they installed
+  on minisign's alone. A vendor's releases signed only with minisign install
+  again once its ML-DSA key is removed with `release trust remove` (#776).
+
 ### Fixed
 
 - `morzer start` on a launchd installation starts its services again. Before,

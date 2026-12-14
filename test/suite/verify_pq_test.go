@@ -278,6 +278,12 @@ func TestTheTwoManifestsMustAgree(t *testing.T) {
 			require.NoError(t, os.Remove(filepath.Join(dir, ports.PQSignatureFileName)))
 			mk := resign(t, dir)
 			cov, err := productionChain().VerifyCoverage(ctx, ports.BundlePath(dir), expectations(mk, pk)[mode])
+			if mode == "both" {
+				// Unless a signature is required and an ML-DSA key trusted (#776).
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "there is no PQSUMS.sigs")
+				return
+			}
 			require.NoError(t, err)
 			assert.Contains(t, cov, domain.SuiteCoverage{Suite: domain.SuiteMLDSA65, Result: domain.CoverageAbsent})
 		})

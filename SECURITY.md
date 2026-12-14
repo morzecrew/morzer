@@ -275,12 +275,15 @@ Stated here rather than discovered during an incident:
   that was never written or that somebody removed. `morzer fleet ls --expect`
   is what answers both, and without it the `signature` column says a signature
   is present rather than that it checks out.
-- Every signature that is required is a classical one. A product bundle and a
-  channel index may carry ML-DSA signatures beside minisign's
+- Every signature that is required is a classical one, unless an operator
+  trusts a post-quantum key. A product bundle and a channel index may carry
+  ML-DSA signatures beside minisign's
   ([RFC 0078](.telltale/specs/0078-post-quantum-signatures-beside-minisign-for-releases-updates-and-attestations/design.md)),
   and a manager refuses one that does not verify against a post-quantum key it
-  trusts; but a key of that suite is trusted only if an operator adds one,
-  `--require-signature` still means a minisign signature, the manager's own
+  trusts. An installation that requires a signature and trusts an ML-DSA key
+  also refuses a product bundle without a signature of that key's suite. But a
+  key of that suite is trusted only if an operator adds one, a channel index is
+  still accepted without ML-DSA signatures, the manager's own
   releases need only `morzer.pub`'s signature, those with post-quantum
   signatures are checked against a root nothing requires yet, and attestations, fleet
   rows, facts, support archives and desired-state documents are signed with

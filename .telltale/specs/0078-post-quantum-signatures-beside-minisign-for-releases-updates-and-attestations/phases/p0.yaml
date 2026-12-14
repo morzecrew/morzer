@@ -26,3 +26,28 @@ entries:
     schema 10, read now and written by a later release: reported a release later
   - "a new schema 11: readers must ship first, reported two releases later"
   lean: "schema 9, written now: 0.25 readers ignore the field; reported from 0.26"
+- n: 3
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T03:36:20Z"
+  attempt: 1
+  claim: |-
+    an installation that requires a signature and trusts an ML-DSA key installed a release whose PQSUMS.sigs was removed, on minisign alone, so whoever forges minisign's signature strips the post-quantum one (#776)
+  evidence: internal/adapters/verify/mldsa/mldsa.go:93-115
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decisions 24 and 33 for a product bundle. Where an installation requires a signature (require_signature, or init's --signing-key) and trusts a key of an ML-DSA suite, init and update refuse a bundle with no signature of that suite that verifies against a trusted key: 'a signature is required and a <suite> release key is trusted, but there is no PQSUMS.sigs' (or '... but PQSUMS.sigs carries no <suite> signature'), exit as a validation error, the hint naming release trust remove. With require_signature off, or no ML-DSA key trusted, an absent set changes nothing. The channel index and the release.require_pq setting of decision 10 are unchanged.
+  options:
+  - |-
+    every trusted ML-DSA key requires its suite, require_signature or not: refuses a checksum-only install that --require-signature=false asks for
+  - |-
+    a per-key release trust add --require: a second switch beside require_signature, and the default leaves the strip open
+  - |-
+    require_signature requires each suite a trusted key names: the switch operators already set
+  lean: |-
+    require_signature requires each suite a trusted key names: the switch operators already set
+- n: 4
+  at: "2026-12-14T03:36:24Z"
+  note: |-
+    p0#3 re-logs the proposal first written on this branch as p0#2, which collided with #780's p0#2 when main was merged in; the text, evidence and options are unchanged.

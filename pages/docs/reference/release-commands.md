@@ -1095,7 +1095,7 @@ An installation trusts an ML-DSA key as `mldsa65:<base64>` or
 
 | `PQSUMS.sigs` | No trusted key of its suite | A trusted key of its suite |
 | --- | --- | --- |
-| Absent | Installs | Installs |
+| Absent | Installs | Refused where a signature is required; installs otherwise |
 | A signature by a trusted key verifies | — | Installs |
 | None verifies | Installs, reported `unverified` | Refused |
 | Malformed | Refused | Refused |
@@ -1104,9 +1104,13 @@ An installation trusts an ML-DSA key as `mldsa65:<base64>` or
 `--signing-key`: a key of a suite the bundle carries no signature of is
 refused, so a vendor's CI fails when the post-quantum step did not run.
 
-A required signature is a minisign one until a later release requires both:
-`--require-signature`, `update.auto_apply` and `sync.allow_release` need a
-trusted minisign key, `init` refuses a required signature given only ML-DSA
+A required signature is a minisign one, and one of each other suite the
+installation trusts a key of. With an ML-DSA key trusted, `init` and `update`
+refuse a bundle that has no `PQSUMS.sigs`, or no signature of that key's suite
+in it, which is what a forger of the minisign signature would leave. If the
+vendor no longer signs with ML-DSA, remove the key with `release trust remove`.
+`--require-signature`, `update.auto_apply` and `sync.allow_release` still need
+a trusted minisign key, `init` refuses a required signature given only ML-DSA
 keys, and `release trust remove` keeps the last minisign key.
 
 ## release ingest
