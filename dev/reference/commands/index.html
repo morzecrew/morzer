@@ -3885,16 +3885,20 @@ options the flags do, and prints the command line that would have produced the
 same result:</p>
 <div class="highlight"><pre><span></span><code>equivalent to:
   morzer init \
-      --product demo \
-      --profile embedded \
-      --domain demo.example \
-      --recovery-recipient age1vm6ncva…
+      --product=demo \
+      --profile=embedded \
+      --domain=demo.example \
+      --recovery-recipient=age1vm6ncva…
 </code></pre></div>
 <p>Put that in your provisioning script and you never need the wizard again, which
 is the point of printing it.</p>
 <p>It never runs with <code>--yes</code>, <code>--json</code> or <code>--quiet</code>, without a terminal, or when
 the command line already answers everything. A CI job, a systemd unit and a
-scripted install all take the flags exactly as given.</p>
+scripted install all take the flags exactly as given. One question is still
+asked at a terminal when the flags answer everything else: whether to trust
+the key the release ships, where <code>init</code> would trust it. The
+<a href="../../operating/the-console/#setting-up-an-installation">console's setup</a>
+relies on that, since it hands <code>init</code> a full command line.</p>
 <h3 id="the-key-a-release-ships">The key a release ships<a class="headerlink" href="#the-key-a-release-ships" title="Permanent link">&para;</a></h3>
 <p>A vendor can ship its public key in the release, as <code>minisign.pub</code>. Given no
 <code>--signing-key</code>, <code>init</code> checks the release's signature against that key and

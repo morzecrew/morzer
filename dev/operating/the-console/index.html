@@ -1034,6 +1034,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#setting-up-an-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Setting up an installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keys" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2476,6 +2487,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#setting-up-an-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Setting up an installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#keys" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2575,8 +2597,8 @@ or output that is not a terminal, <code>morzer</code> prints its help as it alwa
 and <code>morzer tui</code> is refused, with the commands in the tables below as the text
 it would have shown. <code>morzer --help</code> is help everywhere. <code>NO_COLOR</code> turns
 colour off and nothing else.</p>
-<p>On a machine with no installation yet, the console says so and names
-<code>morzer init</code>.</p>
+<p>On a machine with no installation yet, the console opens on
+<a href="#setting-up-an-installation">setting one up</a>.</p>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h2>
 <p>It changes nothing itself: its reads take no lock and write nothing. The one
 way it changes an installation is by running a command for you, from
@@ -2757,7 +2779,13 @@ that stops more than one service has a key. The palette also lists restoring
 the newest backup, restarting every service, <code>stop</code> and <code>start</code>, but only as
 their command, to copy and type: the console does not run them, and the restore
 it offers needs <code>--force --confirm</code> and the installation id added by you.
-Removal, secrets, self-update and sync are not in it; type those.</p>
+Removal, secrets, self-update and sync are not in it; type those. Two
+exceptions are copied, not run. For each secret the release requires and the
+installation has no value for, there is <code>secret set -- &lt;name&gt;</code>, which asks for
+the value in its own process; the installation's overview lists those secrets
+as not set yet until they are. An installation with no current release, as
+<code>installation import</code> leaves one, offers <code>update &lt;bundle&gt;</code> to install one and
+<code>restore</code> for its data.</p>
 <p>Choosing one runs the command's own <code>--dry-run</code> and shows over the console what
 it prints, as you would see it typed, with how long each step took in the last
 run of the same command beside the line that numbers it. Where every step can
@@ -2789,6 +2817,59 @@ a stray key never throws a review away.</p>
 an installation by its name. <code>Tab</code> completes the name. A name typed whole wins;
 otherwise what you typed must begin only one of them. An installation with the
 name of a view or an alias is reached as <code>:installation &lt;name&gt;</code>.</p>
+<h2 id="setting-up-an-installation">Setting up an installation<a class="headerlink" href="#setting-up-an-installation" title="Permanent link">&para;</a></h2>
+<p>On a machine with no installation, the console opens on its setup screen;
+elsewhere the palette's "set up another installation" opens it. Four tabs,
+chosen with <code>←</code> <code>→</code> or <code>1</code> to <code>4</code>, are the four ways to start:</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New</td>
+<td><code>init</code>, with the release, product, profile, runtime, domains and recovery key you give</td>
+</tr>
+<tr>
+<td>Rebuild from an export</td>
+<td><code>installation import --identity=&lt;file&gt; -- &lt;export&gt;</code></td>
+</tr>
+<tr>
+<td>Rebuild from a backup</td>
+<td><code>installation import --from-backup --identity=&lt;file&gt;</code>, with a backup id, <code>--target</code> and <code>--credentials-file</code> if you give them</td>
+</tr>
+<tr>
+<td>Join a fleet</td>
+<td><code>init</code>, with the fleet repository and the authority's recipient. The authority's signing keys are not set here: type <code>morzer config set sync.authority=&lt;its public keys&gt;</code> once the installation exists, as <a href="../managing-from-elsewhere/">Managing from elsewhere</a> shows</td>
+</tr>
+</tbody>
+</table>
+<p><code>Enter</code> starts the tab's questions, one at a time, with the steps named above
+them. Beside them the command grows as you answer: the same line <code>morzer
+init</code> prints after its own questions, with the console's <code>--root</code> in front.
+For a bundle on this machine the profile and runtime are chosen from what it
+declares, each runtime marked found or not here. Under the command, <code>init</code>'s
+checks of the tools the runtime needs run again as the answers change, by
+their ids, and only read. Your answers stay while the console runs, if you
+leave the screen and come back, and are never written.</p>
+<p>Nothing secret is asked. The recovery key is a public key you already have,
+or none: to make one, run <code>morzer secret recipients generate-recovery-key
+&lt;path&gt;</code> in another terminal, ideally on another machine. The rebuild tabs ask
+for the path of the recovery identity file and never read it. Whether to
+trust the signing key a release ships is <code>init</code>'s own question, asked when it
+runs.</p>
+<p>At the last answer the command's own <code>--dry-run</code> is reviewed, as a command
+from the palette is, and <code>y</code> hands it the terminal. It runs with <code>sudo</code> where
+the console is not root and cannot write the directory the installation would
+be made in. It does not run if an installation appeared or went since the
+review. When it ends and you press <code>Enter</code>, the console opens on the
+installation it made. After an import, its palette offers the update and the
+restore that come next, to copy.</p>
+<p>A console opened with <code>--config</code> shows that installation alone and offers no
+setup.</p>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
