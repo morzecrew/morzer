@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One service's log in the console drops the `name | ` prefix every line of it
   carried; a service with several replicas keeps theirs.
 
+### Fixed
+
+- `morzer logs` on Quadlet names the container on every line of a message
+  that spans several, where the lines after the first had no prefix and read
+  as nobody's.
+
 ## [0.26.0] - 2026-12-14
 
 Bare `morzer` at a terminal opens a redesigned console: six views of the

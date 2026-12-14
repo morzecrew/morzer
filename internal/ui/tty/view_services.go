@@ -141,9 +141,10 @@ func (m *consoleModel) serviceLines(width int) []string {
 // unprefixed drops the prefix the runtime puts on each line of one service's
 // log (compose's `name-1  | `, launchd's `name | `, Quadlet's container name,
 // `systemd-demo-web | `) when every line carries the same one. Replicas keep
-// theirs, which tell them apart, and so does every service's log (service "").
+// theirs, which tell them apart, even when the lines read are one replica's,
+// and so does every service's log (service "").
 func unprefixed(service string, containers, lines []string) []string {
-	if service == "" {
+	if service == "" || len(containers) > 1 {
 		return lines
 	}
 	names := []string{regexp.QuoteMeta(service) + `(?:-[0-9]+)?`}

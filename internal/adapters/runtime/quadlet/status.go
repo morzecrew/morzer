@@ -356,14 +356,24 @@ func (r *Runtime) Logs(ctx context.Context, cfg ports.RuntimeConfig, opts ports.
 		if json.Unmarshal([]byte(line), &e) != nil || e.Container == "" {
 			return "", false
 		}
-		text := strings.TrimRight(e.text(), "\n")
-		if opts.Timestamps {
-			if us, err := strconv.ParseInt(e.Realtime, 10, 64); err == nil {
-				text = time.UnixMicro(us).UTC().Format(time.RFC3339Nano) + " " + text
-			}
-		}
-		return e.Container + " | " + text, true
+		return e.framed(opts.Timestamps), true
 	})
+}
+
+// framed is the entry as a log reads it: the container's name, and its time
+// when asked, before each of its lines, as compose and launchd frame theirs.
+func (e journalEntry) framed(timestamps bool) string {
+	prefix := e.Container + " | "
+	if timestamps {
+		if us, err := strconv.ParseInt(e.Realtime, 10, 64); err == nil {
+			prefix += time.UnixMicro(us).UTC().Format(time.RFC3339Nano) + " "
+		}
+	}
+	lines := strings.Split(strings.TrimRight(e.text(), "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = prefix + l
+	}
+	return strings.Join(lines, "\n")
 }
 
 // stream runs a command and returns its output, each line passed through

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -361,6 +362,14 @@ func TestAOneShotsLogIsReadBackStreamByStream(t *testing.T) {
 
 	stdout, _, _, _ = readRunLog(filepath.Join(t.TempDir(), "absent.log"))
 	assert.Empty(t, stdout, "a one-shot that wrote nothing has nothing to read")
+}
+
+// Each line of an entry of several lines is framed, as compose's and
+// launchd's are, so none reads as another container's or loses its source.
+func TestEveryLineOfAJournalEntryNamesItsContainer(t *testing.T) {
+	e := journalEntry{Message: json.RawMessage(`"one\ntwo\n"`), Container: "systemd-demo-web", Realtime: "1764171873100000"}
+	assert.Equal(t, "systemd-demo-web | one\nsystemd-demo-web | two", e.framed(false))
+	assert.Equal(t, "systemd-demo-web | 2025-11-26T15:44:33.1Z one\nsystemd-demo-web | 2025-11-26T15:44:33.1Z two", e.framed(true))
 }
 
 // `release verify` reads the files where no Podman is installed. The product

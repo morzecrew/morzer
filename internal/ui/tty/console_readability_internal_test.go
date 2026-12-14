@@ -132,6 +132,8 @@ func TestOneServicesLogDropsItsOwnPrefix(t *testing.T) {
 	assert.Equal(t, []string{"up"}, unprefixed("web", []string{"systemd-demo-web"}, []string{"systemd-demo-web | up"}), "Quadlet's, by its container")
 	two := []string{"systemd-demo-web | up", "systemd-demo-web-2 | up"}
 	assert.Equal(t, two, unprefixed("web", []string{"systemd-demo-web", "systemd-demo-web-2"}, two), "two containers of one service")
+	one := []string{"app-2  | event"}
+	assert.Equal(t, one, unprefixed("app", []string{"demo-app-1", "demo-app-2"}, one), "one replica's lines, of a service with two")
 
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("demo"), nil)
