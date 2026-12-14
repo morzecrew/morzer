@@ -211,7 +211,7 @@ is recovered with.
 | `signing_key` | the public half, for comparing a fingerprint by eye |
 | `signing_keys` | the public half of each key the machine signs with, one per suite, typed, beside `signing_key`'s minisign line; display only, like it. A reader keeps each that parses as a key, the first of its suite, and drops the rest. Schema 9 |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster). Read whole up to 1,959 bytes, a hybrid post-quantum key's length, which needs [schema 8](#the-authoritys-schema); 0.24 left a hybrid machine key out rather than cut it |
-| `sync` | whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; absent when no sync target or authority is configured |
+| `sync` | whether sync is enabled, the authority's key id, `authority_keys`, each suite [`sync.authority`](desired-state.md) pins with its `suite` and `key_id`, never the key (schema 9), the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, an unfinished operation that held the run back, or a run that did not start for another reason |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
@@ -221,7 +221,7 @@ is recovered with.
 | `heartbeat` | the longest the machine leaves an unchanged row on a target, as a duration such as `15m0s`; a reader calls the row stale only once it is older than this too. Schema 10 |
 | `published_at` | when this row was written |
 
-Rows are schema 9, which added `signing_keys`, written only for an authority
+Rows are schema 9, which added `signing_keys` and the `sync` block's `authority_keys`, written only for an authority
 that [states it](#the-authoritys-schema). This manager also reads schema 10,
 which adds `identity_digest` and `heartbeat`; a later release writes it. Schema 8 added the `backup` block's
 `attestations` and widened `age_recipient` from 300 bytes to 1,959, a hybrid
@@ -250,7 +250,7 @@ as a machine whose authority says nothing always does, and `sync status` and
 | --- | --- | --- |
 | 7 | `fleet_interval`, `sync.intervals` | `sync.hint_interval` |
 | 8 | an `age_recipient` longer than 300 bytes, a hybrid key | `backup.attestations` |
-| 9 | nothing; written only for an authority that states 9 | `signing_keys` |
+| 9 | nothing; written only for an authority that states 9 | `signing_keys`, `sync.authority_keys` |
 
 Schema 9 goes further: a machine writes it, and the `.sigs` beside its row and
 its facts, only for an authority whose document states 9 or later. One that

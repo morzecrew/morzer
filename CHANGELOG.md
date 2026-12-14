@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row and beside its facts. An authority that states less, or nothing, gets
   schema 8 and no `.sigs`. `fleet ls` and `state facts` check them.
 
+- A schema 9 fleet row lists each suite `sync.authority` pins in the `sync`
+  block's `authority_keys`, by suite and key id and never the key. An
+  authority that signs with ML-DSA beside minisign can find the machines that
+  still check minisign alone (#774).
+
 - `schemas/morzer-attestation-v5.json` ships beside the earlier schemas.
 
 - `installation rotate-signing-key --abandon` ends a rotation that cannot

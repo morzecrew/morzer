@@ -8,3 +8,21 @@ entries:
   at: "2026-12-13T01:03:20Z"
   audit: |-
     4 LOCKED rows: 4 hold, 0 not built, 0 superseded, 0 contradict (row 2's per-purpose required modes are P4, not built yet)
+- n: 2
+  decision: 48
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T01:22:24Z"
+  attempt: 1
+  claim: |-
+    a schema 9 row names only the authority's minisign key id, so an authority signing with both suites cannot tell which machines pin its ML-DSA-65 key (#774)
+  evidence: internal/domain/fleet.go:206-225
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 48. A fleet row of schema 9 also carries sync.authority_keys: one {suite, key_id} per suite sync.authority pins, suite as the key's type (minisign-ed25519, mldsa65) and key_id as PublicKey.ID, never the key. Display only, like signing_keys: authority_key_id still names the minisign key, a row for an authority reading 8 or less leaves it out, and a reader keeps the first entry of each suite it knows, its id bounded. Schema 9 because no released manager writes 9 and a 0.25 reader ignores a field it does not know; no new schema.
+  options:
+  - "schema 9, written now: 0.25 readers ignore the field; reported from 0.26"
+  - |-
+    schema 10, read now and written by a later release: reported a release later
+  - "a new schema 11: readers must ship first, reported two releases later"
+  lean: "schema 9, written now: 0.25 readers ignore the field; reported from 0.26"

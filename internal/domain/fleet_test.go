@@ -431,3 +431,23 @@ func TestBoundingCannotMakeAHeartbeatOfText(t *testing.T) {
 	assert.False(t, row.Bounded().Stale(now, 24*time.Hour))
 	assert.Equal(t, "48h0m0s", row.Bounded().Heartbeat)
 }
+
+// A row read back keeps the first of each suite it knows in
+// `sync.authority_keys`, its key id bounded, and drops the rest (#774).
+func TestARowBoundsTheSuitesItsAuthorityIsPinnedBy(t *testing.T) {
+	row := domain.FleetRow{
+		Schema: 9, Product: "demo", InstallationID: "op_1", PublishedAt: at("2026-08-13T10:00:00Z"),
+		Sync: &domain.FleetSync{AuthorityKeys: []domain.FleetAuthorityKey{
+			{Suite: "minisign-ed25519", KeyID: "E7620F1842B4E81F"},
+			{Suite: "mldsa65", KeyID: "0123\u001b[2J"},
+			{Suite: "mldsa65", KeyID: "second"},
+			{Suite: "rot13", KeyID: "x"},
+		}},
+	}
+	require.NoError(t, row.Validate())
+	got := row.Bounded().Sync.AuthorityKeys
+	require.Len(t, got, 2)
+	assert.Equal(t, domain.FleetAuthorityKey{Suite: "minisign-ed25519", KeyID: "E7620F1842B4E81F"}, got[0])
+	assert.Equal(t, "mldsa65", got[1].Suite)
+	assert.NotContains(t, got[1].KeyID, "\u001b")
+}
