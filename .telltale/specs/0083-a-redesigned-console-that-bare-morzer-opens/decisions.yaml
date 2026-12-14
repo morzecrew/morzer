@@ -432,6 +432,11 @@ decisions:
   text: |-
     Refines decision 60 for an import. The setup screen holds an import's sudo check to the shared var directory (machine.For("")), since the product is unknown before the import runs; a root-owned var/lib/<product> left behind is missed. Issue #777 tracks holding it to the product's own directory.
   from: p4#29
+- id: 76
+  grade: ASSUMED
+  text: |-
+    Supersedes row 75 (#778), refining decision 60 for an import. The review reads the product from the import dry run's result (data.product, from the export or the backup) and holds the sudo check to that product's var directory; the review's line starts with sudo where it needs root, even where the form's did not, and the hand-over asks again of the same product, so a changed need voids the review (decision 68). With no product in the result, or one init would refuse, the check stays on the shared var directory.
+  from: p0#2
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"
