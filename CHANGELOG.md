@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the console, with a service's log open, moving to another service in the
+  Services list shows that service's log, where it went on showing the first.
+
 - `morzer logs` on Quadlet names the container on every line of a message
   that spans several, where the lines after the first had no prefix and read
   as nobody's.

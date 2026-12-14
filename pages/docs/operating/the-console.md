@@ -101,7 +101,8 @@ On the right, the preview is the selected installation, in tabs that `[` and
 the services view, those of the service under the cursor, `morzer logs <service>
 --tail 100`: the last hundred lines of that service, each replica's under its
 own prefix; a service with one replica shows its lines without one. Both are
-read when you press it. A one-off run's output is not in
+read when you press it. With a service's log open, moving to another service
+in the list shows that service's log instead. A one-off run's output is not in
 its service's log, so its row offers none.
 
 The status is read every two seconds; the lists and the other tabs every ten,

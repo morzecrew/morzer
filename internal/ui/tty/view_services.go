@@ -94,6 +94,10 @@ func (m *consoleModel) serviceLines(width int) []string {
 		for _, svc := range s.Services {
 			if svc.Name == m.nav.service && (key == "" || serviceKey(svc) == key) {
 				lines = m.serviceFacts(svc, s.Stopped != nil)
+				if svc.OneOff {
+					// The cursor followed to it with a log open.
+					return append(lines, "", p.Secondary("a one-off run's output is not in its service's log"))
+				}
 				break
 			}
 		}

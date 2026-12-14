@@ -27,14 +27,37 @@ entries:
   - the product the import dry run names
   lean: the product the import dry run names
 - n: 3
+  decision: 33
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-14T12:02:55Z"
+  attempt: 1
+  claim: |-
+    with a service's log open, moving the Services list's cursor, by key or click, left the preview on the service the log was opened from, where §5.4 has moving down the table change the preview
+  evidence: internal/ui/tty/focus.go:602-622
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 33. With a service's log open, moving the Services list's cursor to another service, by key or by click, shows that service's facts and its log, read then, and the breadcrumb names it. Every service's log (opened with l outside the list) stays as it is. On a one-off run's row the preview shows its facts and says its output is not in its service's log. Esc pops to where the log was opened from.
+  options:
+  - |-
+    keep the log on the service it was opened from, and hold the cursor there: the list cannot be browsed with a log open
+  - |-
+    close the log when the cursor moves: every move costs an enter to read the next log
+  - the log follows the cursor
+  lean: the log follows the cursor
+- n: 4
+  at: "2026-12-14T12:37:03Z"
+  note: |-
+    p0#3's proposal also covers a filter that moves the Services list's cursor, and Esc out of it: the log follows there too. A log landing for a service other than the one shown, read or failed, is dropped and the one shown read. On a one-off run's row no log is read, by r, l or a landing, and from there the service's own row reads its log (the log follows the row, not the name).
+- n: 5
   decision: 10
   grade: ASSUMED
   class: spec-gap
-  at: "2026-12-14T12:30:33Z"
+  at: "2026-12-14T14:03:02Z"
   attempt: 1
   claim: |-
     the status bar drew each key in the accent and what it does in the secondary role, as bright as the panes, and pane footers carried keys in the secondary role: operators read the footer as visual noise
-  evidence: internal/ui/tty/shell.go:539-543
+  evidence: internal/ui/tty/shell.go:538-543
   action: departed
   proposal: |-
     ASSUMED: Refines decision 10 and §5.7's use of faint. A key hint, in the status bar or a pane's footer, draws the key in the secondary role and what it does in faint. Faint carries the hints because they repeat the ? overlay, which lists every key at full contrast; a hint is never the only place a key is named. Overlay footers (the palette, the review, ?) keep the secondary role.
@@ -44,15 +67,15 @@ entries:
     the whole footer in faint: a key under 4.5:1 is then the only place it is shown while ? is closed
   - key secondary, what it does faint
   lean: key secondary, what it does faint
-- n: 4
+- n: 6
   decision: unlisted
   grade: UNLISTED
   class: spec-gap
-  at: "2026-12-14T12:30:33Z"
+  at: "2026-12-14T14:03:02Z"
   attempt: 1
   claim: |-
     §5.3 has the status bar and every pane's footer say read N s ago; on the 2 s status read the bar alternated between read just now and read 1 s ago, and the same age showed in up to four places
-  evidence: internal/ui/tty/shell.go:503-538
+  evidence: internal/ui/tty/shell.go:665-690
   action: decided
   proposal: |-
     ASSUMED: Refines §5.3's freshness and RFC 0073 decision 7. A polled read on schedule says no time: its pane's footer shows only its keys, and the status bar shows a steady ● and r refresh. A polled read older than twice its interval (the selected status's 2 s, every other read's 10 s) with no read out for it is late: its footer says as of 15:04:05, and the status bar, for the reads decision 38 has it speak for, says as of 15:04:05, both in the warn role. A failed read keeps its wording (as of 15:04:05 · not current; ✗ read failed). A read made only on request (logs, doctor, fleet) says read at 15:04:05 and never grows late.
@@ -62,11 +85,11 @@ entries:
   - "an age only in the status bar: still ticks"
   - say a time only when late, failed or asked for
   lean: say a time only when late, failed or asked for
-- n: 5
+- n: 7
   decision: unlisted
   grade: UNLISTED
   class: spec-gap
-  at: "2026-12-14T12:30:33Z"
+  at: "2026-12-14T14:03:02Z"
   attempt: 1
   claim: |-
     pane footers repeated keys the status bar shows (enter opens, enter its log, r reads), and the operations pane said journal · 5 for all, which operators could not read
@@ -78,15 +101,15 @@ entries:
   - "keep both, as built: the same key named twice on one screen"
   - "only keys of its own in a pane's footer"
   lean: "only keys of its own in a pane's footer"
-- n: 6
+- n: 8
   decision: unlisted
   grade: UNLISTED
   class: discovery
-  at: "2026-12-14T12:30:33Z"
+  at: "2026-12-14T14:03:02Z"
   attempt: 1
   claim: |-
     a launchd installation's services have no image, so the services table drew an empty IMAGE column, and a compose service's image filled its cell with an @sha256 digest truncated mid-way
-  evidence: internal/ui/tty/view_services.go:28-63
+  evidence: internal/ui/tty/view_services.go:28-60
   action: decided
   proposal: |-
     ASSUMED: The services table draws a service's image as its reference up to @ (name and tag), and no IMAGE column when no service in the table has an image. The service's preview keeps the full reference, digest included.
@@ -95,18 +118,18 @@ entries:
     truncate the full reference, as built: the tag is often cut, the digest never readable
   - name and tag in the table, the reference in the preview
   lean: name and tag in the table, the reference in the preview
-- n: 7
+- n: 9
   decision: unlisted
   grade: UNLISTED
   class: discovery
-  at: "2026-12-14T12:30:33Z"
+  at: "2026-12-14T14:03:02Z"
   attempt: 1
   claim: |-
     one service's log repeated the runtime's prefix (compose's killswitch-1  | , launchd's killswitch | ) on every line, so long lines wrapped and the name the pane title already gives took a third of the width
-  evidence: internal/ui/tty/view_services.go:141-169
+  evidence: internal/ui/tty/view_services.go:145-226
   action: decided
   proposal: |-
-    ASSUMED: A single service's log drops the prefix the runtime puts on its lines (the service's name, an optional -N, spaces, |) when every non-empty line carries the same one. A service with several replicas keeps its prefixes, which tell the replicas apart, and so does every service's log.
+    ASSUMED: A single service's log drops the prefix the runtime puts on its lines when every non-empty line carries the same one: the service's name with an optional -N (compose's killswitch-1  | , launchd's killswitch | ), or the name of the service's one container (Quadlet's systemd-demo-web | ), then spaces and |. A service that status lists with more than one container keeps its prefixes, even when the lines read are one replica's, and so does every service's log.
   options:
   - keep every prefix, as built
   - "drop any prefix: replicas would no longer be told apart"
