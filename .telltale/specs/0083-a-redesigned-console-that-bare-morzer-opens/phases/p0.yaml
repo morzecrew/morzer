@@ -8,3 +8,21 @@ entries:
   at: "2026-12-13T00:59:53Z"
   audit: |-
     3 LOCKED rows: 2 hold, 1 not built, 0 superseded, 0 contradict (row 3's setup screen not built yet)
+- n: 2
+  decision: 60
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T01:22:07Z"
+  attempt: 1
+  claim: |-
+    an import's answers do not name its product, so its sudo was held to the shared var directory and missed a root-owned var/lib/<product>; its dry run's result names the product
+  evidence: internal/cli/tui_setup.go:174-237
+  action: departed
+  proposal: |-
+    ASSUMED: Supersedes row 75 (#778), refining decision 60 for an import. The review reads the product from the import dry run's result (data.product, from the export or the backup) and holds the sudo check to that product's var directory; the review's line starts with sudo where it needs root, even where the form's did not, and the hand-over asks again of the same product, so a changed need voids the review (decision 68). With no product in the result, or one init would refuse, the check stays on the shared var directory.
+  options:
+  - |-
+    read the export's product in the form: exports only, since a backup's product needs the recovery identity the console never reads
+  - "sudo for every import in the system tree: asks root where none is needed"
+  - the product the import dry run names
+  lean: the product the import dry run names

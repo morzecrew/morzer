@@ -392,12 +392,20 @@ func dryRun(ctx context.Context, exe string, scope, args []string) (tty.ConsoleR
 // steps. ok is false for output that is not one.
 func reviewOf(stdout []byte) (review tty.ConsoleReview, ok bool) {
 	var env struct {
-		OK     *bool          `json:"ok"`
-		Error  *domain.Error  `json:"error"`
-		Events []events.Event `json:"events"`
+		OK     *bool           `json:"ok"`
+		Error  *domain.Error   `json:"error"`
+		Events []events.Event  `json:"events"`
+		Data   json.RawMessage `json:"data"`
 	}
 	if json.Unmarshal(stdout, &env) != nil || env.OK == nil {
 		return tty.ConsoleReview{}, false
+	}
+	// A result that is not an object names no product.
+	var data struct {
+		Product string `json:"product"`
+	}
+	if json.Unmarshal(env.Data, &data) == nil {
+		review.Product = data.Product
 	}
 	var printed strings.Builder
 	p := plain.New(&printed, false)
