@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -131,20 +132,51 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	// the command owns it: the signal that cancels the root must not end the
 	// console under it. Bubble Tea ignores signals while a command has the
 	// terminal, and outside that ends the program on SIGINT and SIGTERM
-	// itself.
+	// itself, once it listens: one the root caught before then, or caught
+	// alongside, ends it through endOnSignal.
+	if ctx.Err() != nil {
+		// Caught before anything was drawn.
+		return nil
+	}
 	run := context.WithoutCancel(ctx)
 	opts.Theme.Resolve()
 	model := newConsoleModel(run, opts)
+	model.root = ctx
 	defer model.cancel()
 	program := tea.NewProgram(model,
 		tea.WithOutput(opts.Output),
 		tea.WithInput(opts.Input),
 		tea.WithContext(run),
 	)
+	done := make(chan struct{})
+	defer close(done)
+	// Send, not Quit: Quit is dropped before Run starts, and the root may be
+	// cancelled before then. A Send waits for Run, or for it to end.
+	go endOnSignal(ctx, done, model.commandOwnsSignal, func() { program.Send(tea.Quit()) })
 	if _, err := program.Run(); err != nil && ctx.Err() == nil {
 		return err
 	}
 	return nil
+}
+
+// endOnSignal ends the console when the root is cancelled, by a SIGINT or
+// SIGTERM it caught, unless that came while a command had the terminal: a
+// Ctrl+C there reaches the root too, and is the command's to answer.
+func endOnSignal(ctx context.Context, done <-chan struct{}, commands func() bool, quit func()) {
+	select {
+	case <-ctx.Done():
+		if !commands() {
+			quit()
+		}
+	case <-done:
+	}
+}
+
+// commandOwnsSignal says the root's cancellation came while a command had
+// the terminal. It answers the same once the command is done, because the
+// watcher may look only after the console has the terminal back.
+func (m *consoleModel) commandOwnsSignal() bool {
+	return m.handing.Load() || m.signalled.Load()
 }
 
 // observation is what one read knows: its last good reading and when it was
@@ -219,8 +251,14 @@ type consoleModel struct {
 	chosen   bool
 	gen      int
 	// handovers counts commands handed the terminal: a read asked for
-	// before one is dropped when it lands, and read again.
+	// before one is dropped when it lands, and read again. handing is set
+	// while one has it, and signalled once the root was cancelled while one
+	// had it; both are read off the update loop by endOnSignal. root is the
+	// context the console is cut from.
 	handovers int
+	handing   atomic.Bool
+	signalled atomic.Bool
+	root      context.Context
 	selCtx    context.Context
 	selStop   context.CancelFunc
 
