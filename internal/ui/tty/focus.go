@@ -116,9 +116,11 @@ type navigation struct {
 	// opened is the preview at full width on a narrow terminal.
 	opened bool
 	// service is the service drilled into, and logs its log shown; a log
-	// with no service is every service's.
+	// with no service is every service's. logRow is the row of the Services
+	// list the log was opened on or followed to.
 	service string
 	logs    bool
+	logRow  string
 	crumbs  []crumb
 
 	help bool
@@ -382,7 +384,7 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 			}
 		}
 		n.input, n.typed = inputNone, ""
-		return nil
+		return m.followLog()
 	case "enter":
 		if n.input == inputJump {
 			// Read before jump clears the bar's text.
@@ -430,8 +432,12 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 }
 
 // followCursor selects the installation a filter left under the cursor, so
-// the preview and a are the row the list shows.
+// the preview and a are the row the list shows, and in the Services list
+// moves a service's log open to the service left there.
 func (m *consoleModel) followCursor() tea.Cmd {
+	if m.focusedList() == int(viewServices) {
+		return m.followLog()
+	}
 	if m.focusedList() != int(viewInstallations) {
 		return nil
 	}
@@ -596,7 +602,9 @@ func (m *consoleModel) openServiceLog() tea.Cmd {
 	if svc, ok := m.cursorService(); ok && svc.OneOff {
 		return nil
 	}
-	return m.showLogs(row.label, row.label)
+	cmd := m.showLogs(row.label, row.label)
+	m.nav.logRow = row.key
+	return cmd
 }
 
 // followLog shows the log of the service under the Services list's cursor
@@ -608,17 +616,25 @@ func (m *consoleModel) followLog() tea.Cmd {
 		return nil
 	}
 	row, ok := m.currentRow(int(viewServices))
-	if !ok || row.label == n.service {
+	if !ok || row.key == n.logRow {
 		return nil
 	}
 	if k := len(n.crumbs) - 1; k >= 0 && n.crumbs[k].item == n.service {
 		n.crumbs[k].item = row.label
 	}
-	n.service, n.preview = row.label, 0
-	if svc, ok := m.cursorService(); ok && svc.OneOff {
-		return nil
-	}
+	n.service, n.logRow, n.preview = row.label, row.key, 0
 	return m.request(panelLogs)
+}
+
+// oneOffShown is a one-off run's row in a service's log: its output is not in
+// that log, so no log is read for it.
+func (m *consoleModel) oneOffShown() bool {
+	n := &m.nav
+	if n.view != viewServices || !n.logs || n.service == "" {
+		return false
+	}
+	svc, ok := m.cursorService()
+	return ok && svc.OneOff && svc.Name == n.service
 }
 
 // drillToOperation opens the Operations view on the operation key. A filter
@@ -724,7 +740,7 @@ func (m *consoleModel) switchTab(step int) tea.Cmd {
 var errReadsOut = fmt.Errorf("%d reads are out; r again once one returns", consoleMaxRead)
 
 func (m *consoleModel) request(kind panelKind) tea.Cmd {
-	if m.selected == "" || !m.fits() {
+	if m.selected == "" || !m.fits() || kind == panelLogs && m.oneOffShown() {
 		return nil
 	}
 	cmd := m.readPanel(kind)

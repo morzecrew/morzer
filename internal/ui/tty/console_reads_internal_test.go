@@ -406,6 +406,124 @@ func TestALogFollowsTheCursorToAnotherService(t *testing.T) {
 	assert.False(t, m.nav.logs, "esc leaves the log, wherever it followed")
 }
 
+// pump runs what cmd asks for and lands every read it starts, the reads that
+// lands asks for too. The deadline each read also sets only ticks, and is
+// left to tick.
+func pump(m *consoleModel, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	got := make(chan tea.Msg, 1)
+	go func() { got <- cmd() }()
+	select {
+	case msg := <-got:
+		switch msg := msg.(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				pump(m, c)
+			}
+		case panelMsg:
+			_, next := m.Update(msg)
+			pump(m, next)
+		}
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// followConsole is a console with killswitch's log open and the list
+// focused, its logs read by a fake that records each service asked for.
+func followConsole(t *testing.T, services []ports.ServiceState, logs func(service string) (string, error)) (*consoleModel, *[]string, tea.Cmd) {
+	t.Helper()
+	m := newTestConsole(t, 140, 30, nil)
+	listed(m, entries("demo"), nil)
+	asked := &[]string{}
+	m.reads.Logs = func(_ context.Context, _, service string) (string, error) {
+		*asked = append(*asked, service)
+		return logs(service)
+	}
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: services}, nil)
+	m.key("2")
+	// The view's reads the test never runs hold no place among the four.
+	clear(m.slots)
+	open := m.key("enter")
+	m.key("tab")
+	return m, asked, open
+}
+
+func lineOfLog(service string) (string, error) { return service + " says hello\n", nil }
+
+// The log the cursor moves to is the one read and shown, by key or by click.
+func TestALogFollowedIsTheOneRead(t *testing.T) {
+	m, asked, open := followConsole(t, []ports.ServiceState{
+		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
+		{Name: "xray", Container: "demo-xray-1", State: "running"},
+	}, lineOfLog)
+	pump(m, open)
+	pump(m, m.key("down"))
+	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
+	assert.Contains(t, previewText(m), "xray says hello")
+
+	r := m.layout().rect(paneTable)
+	_, cmd := m.Update(tea.MouseClickMsg{X: r.x + 4, Y: r.y + 2 + len(m.listHead(paneTable)), Button: tea.MouseLeft})
+	pump(m, cmd)
+	assert.Equal(t, []string{"killswitch", "xray", "killswitch"}, *asked)
+	assert.Contains(t, previewText(m), "killswitch says hello")
+}
+
+// A log asked for while the one before it is out is read when that one lands,
+// whether it read or failed, and the one before's error is not this one's.
+func TestALogFollowedIsReadAfterTheOneBeforeFails(t *testing.T) {
+	m, asked, open := followConsole(t, []ports.ServiceState{
+		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
+		{Name: "xray", Container: "demo-xray-1", State: "running"},
+	}, func(service string) (string, error) {
+		if service == "killswitch" {
+			return "", errors.New("journal unreadable")
+		}
+		return lineOfLog(service)
+	})
+	m.key("down") // killswitch's read is still out
+	pump(m, open)
+	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
+	assert.Contains(t, previewText(m), "xray says hello")
+	assert.NotContains(t, previewText(m), "journal unreadable")
+}
+
+// Filtering the list moves the log with the cursor, as moving it does.
+func TestALogFollowsTheCursorAFilterMoves(t *testing.T) {
+	m, asked, open := followConsole(t, []ports.ServiceState{
+		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
+		{Name: "xray", Container: "demo-xray-1", State: "running"},
+	}, lineOfLog)
+	pump(m, open)
+	for _, k := range []string{"/", "x", "r", "enter"} {
+		pump(m, m.key(k))
+	}
+	assert.Contains(t, previewText(m), "xray says hello")
+	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
+	assert.Contains(t, lineOf(t, shown(m), "esc back"), "xray")
+}
+
+// From a one-off run's row, the service of the same name has its log read;
+// on the one-off's row nothing reads a log the preview would not show.
+func TestALogFollowedPastAOneOffRunIsRead(t *testing.T) {
+	m, asked, open := followConsole(t, []ports.ServiceState{
+		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
+		{Name: "app", Container: "demo-app-run-0a1b2c3d", State: "running", OneOff: true},
+		{Name: "app", Container: "demo-app-1", State: "running"},
+	}, lineOfLog)
+	pump(m, open)
+	pump(m, m.key("down"))
+	m.key("r")
+	m.key("l")
+	assert.False(t, m.observation(panelKey{"demo", panelLogs}).pending, "no log is read on a one-off's row")
+	assert.Equal(t, []string{"killswitch"}, *asked)
+
+	pump(m, m.key("down"))
+	assert.Equal(t, []string{"killswitch", "app"}, *asked)
+	assert.Contains(t, previewText(m), "app says hello")
+}
+
 // A log open follows the cursor onto a one-off run, which says it has none.
 func TestALogFollowedOntoAOneOffRunSaysItHasNone(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)

@@ -45,3 +45,7 @@ entries:
     close the log when the cursor moves: every move costs an enter to read the next log
   - the log follows the cursor
   lean: the log follows the cursor
+- n: 4
+  at: "2026-12-14T12:37:03Z"
+  note: |-
+    p0#3's proposal also covers a filter that moves the Services list's cursor, and Esc out of it: the log follows there too. A log landing for a service other than the one shown, read or failed, is dropped and the one shown read. On a one-off run's row no log is read, by r, l or a landing, and from there the service's own row reads its log (the log follows the row, not the name).
