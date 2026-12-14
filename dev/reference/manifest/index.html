@@ -4271,10 +4271,11 @@ architecture the release runs launchd on.</p>
   The copies are root's, readable by no one else, and <code>morzer logs</code> reads
   the live log alone.</li>
 <li><strong><code>morzer stop</code> disables each label and boots it out</strong>, so neither
-  <code>KeepAlive</code> nor a reboot starts it; <code>start</code> enables and loads it again. A
-  label you disable yourself is left as you left it, and so is every
-  service that depends on it, which would otherwise run without it;
-  <code>doctor</code> warns for the label.</li>
+  <code>KeepAlive</code> nor a reboot starts it; <code>start</code> enables and loads again the
+  labels the stop disabled, even one you disabled again after the stop. A
+  label you disable yourself before a stop is left as you left it, and so
+  is every service that depends on it, which would otherwise run without
+  it; <code>doctor</code> warns for the label.</li>
 <li><strong>A task runs as a job of its own</strong>, <code>&lt;label&gt;.run</code>, never kept alive, and
   removed once it ends. What its service depends on is started first and
   waited for, as <code>apply</code> starts it, and one that <code>morzer stop</code> or you
