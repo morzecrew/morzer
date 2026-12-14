@@ -1830,6 +1830,15 @@ docker compose -p demo down --remove-orphans >/dev/null 2>&1 || true
 native_label() { printf 'dev.morzer.%s.%s' "${NATIVE_PRODUCT}" "$1"; }
 # native_loaded says launchd holds the service's job.
 native_loaded() { launchctl print "system/$(native_label "$1")" >/dev/null 2>&1; }
+# native_running waits up to 10 seconds for launchd to report the service's
+# job running: a loaded job whose program cannot start is not.
+native_running() {
+	local deadline=$(($(date +%s) + 10))
+	until launchctl print "system/$(native_label "$1")" 2>/dev/null | grep -q "state = running"; do
+		[ "$(date +%s)" -lt "${deadline}" ] || return 1
+		sleep 1
+	done
+}
 # native_disabled says launchd's database disables the label: `=> true` before
 # macOS 13 and `=> disabled` from it.
 native_disabled() {
@@ -1901,6 +1910,15 @@ EOF
 	printf '#!/bin/sh\n# Runs until launchd stops it.\nexec /bin/sleep 86400\n' >"${NATIVE_BUNDLE}/bin/serve"
 	chmod 0755 "${NATIVE_BUNDLE}/bin/serve"
 	"${MORZER}" release verify "${NATIVE_BUNDLE}" >/dev/null
+	# Its labels are host-wide whatever --root says, and the cleanup takes
+	# away what holds them: a job or a plist already there is someone else's.
+	for service in app worker; do
+		label=$(native_label "${service}")
+		! native_loaded "${service}" || fail "launchd already holds ${label}: remove it before this run"
+		[ ! -e "/Library/LaunchDaemons/${label}.plist" ] ||
+			fail "/Library/LaunchDaemons/${label}.plist is already there: remove it before this run"
+		! native_disabled "${service}" || fail "${label} is already disabled: enable it before this run"
+	done
 	NATIVE_INSTALLED=1
 	"${MORZER}" --root "${NATIVE_ROOT}" init \
 		--release "${NATIVE_BUNDLE}" \
@@ -1909,10 +1927,10 @@ EOF
 		--install-units=false >/dev/null
 	"${MORZER}" --root "${NATIVE_ROOT}" apply >/dev/null
 	for service in app worker; do
-		native_loaded "${service}" || fail "launchd holds no job for ${service} after apply"
+		native_running "${service}" || fail "launchd runs no job for ${service} after apply"
 		! native_disabled "${service}" || fail "${service}'s label is disabled after apply"
 	done
-	info "app and worker are loaded, their labels enabled"
+	info "app and worker are running, their labels enabled"
 
 	step "morzer stop disables each label and boots its job out"
 	"${MORZER}" --root "${NATIVE_ROOT}" stop >/dev/null
@@ -1926,17 +1944,17 @@ EOF
 	"${MORZER}" --root "${NATIVE_ROOT}" start >"${WORK}/native-start.txt" 2>&1 ||
 		fail "start failed after stop: $(cat "${WORK}/native-start.txt")"
 	for service in app worker; do
-		native_loaded "${service}" || fail "launchd holds no job for ${service} after start"
+		native_running "${service}" || fail "launchd runs no job for ${service} after start"
 		! native_disabled "${service}" || fail "${service}'s label is still disabled after start"
 	done
-	info "both jobs are back, both labels enabled"
+	info "both jobs are running again, both labels enabled"
 
 	step "a label disabled before a stop stays held through the start"
 	launchctl disable "system/$(native_label worker)"
 	"${MORZER}" --root "${NATIVE_ROOT}" stop >/dev/null
 	"${MORZER}" --root "${NATIVE_ROOT}" start >"${WORK}/native-start.txt" 2>&1 ||
 		fail "start failed with worker held: $(cat "${WORK}/native-start.txt")"
-	native_loaded app || fail "launchd holds no job for app after start"
+	native_running app || fail "launchd runs no job for app after start"
 	! native_disabled app || fail "app's label is still disabled after start"
 	! native_loaded worker || fail "the start loaded worker, whose label the operator disabled"
 	native_disabled worker || fail "the start enabled worker's label, which the operator disabled"
