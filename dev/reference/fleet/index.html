@@ -3264,7 +3264,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>sync</code></td>
-<td>whether sync is enabled, the authority's key id, the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), <code>pending</code>, the parameters a document left for the staged release, by name and never by value, <code>release</code>, what became of the release the applied document <a href="../desired-state/#naming-the-release">named</a>: <code>version</code> or <code>hold</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text, <code>hint_interval</code>, how often the hint is read, while one is set, and <code>intervals</code>, what became of the applied document's <a href="../desired-state/#setting-the-intervals"><code>sync</code> and <code>fleet</code> sections</a>: <code>state</code>, <code>class</code> when refused, <code>names</code>, the fields it set, <code>clamped</code>, each field held to a bound with <code>name</code> and <code>bound</code>, and <code>at</code>, never a value the authority sent; <code>interval</code> and <code>hint_interval</code> are the ones in force, a document's included; absent when no sync target or authority is configured</td>
+<td>whether sync is enabled, the authority's key id, <code>authority_keys</code>, each suite <a href="../desired-state/"><code>sync.authority</code></a> pins with its <code>suite</code> and <code>key_id</code>, never the key (schema 9), the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), <code>pending</code>, the parameters a document left for the staged release, by name and never by value, <code>release</code>, what became of the release the applied document <a href="../desired-state/#naming-the-release">named</a>: <code>version</code> or <code>hold</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text, <code>hint_interval</code>, how often the hint is read, while one is set, and <code>intervals</code>, what became of the applied document's <a href="../desired-state/#setting-the-intervals"><code>sync</code> and <code>fleet</code> sections</a>: <code>state</code>, <code>class</code> when refused, <code>names</code>, the fields it set, <code>clamped</code>, each field held to a bound with <code>name</code> and <code>bound</code>, and <code>at</code>, never a value the authority sent; <code>interval</code> and <code>hint_interval</code> are the ones in force, a document's included; absent when no sync target or authority is configured</td>
 </tr>
 <tr>
 <td><code>facts_digest</code></td>
@@ -3300,7 +3300,7 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 9, which added <code>signing_keys</code>, written only for an authority
+<p>Rows are schema 9, which added <code>signing_keys</code> and the <code>sync</code> block's <code>authority_keys</code>, written only for an authority
 that <a href="#the-authoritys-schema">states it</a>. This manager also reads schema 10,
 which adds <code>identity_digest</code> and <code>heartbeat</code>; a later release writes it. Schema 8 added the <code>backup</code> block's
 <code>attestations</code> and widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid
@@ -3344,7 +3344,7 @@ as a machine whose authority says nothing always does, and <code>sync status</co
 <tr>
 <td>9</td>
 <td>nothing; written only for an authority that states 9</td>
-<td><code>signing_keys</code></td>
+<td><code>signing_keys</code>, <code>sync.authority_keys</code></td>
 </tr>
 </tbody>
 </table>
