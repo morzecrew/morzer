@@ -334,8 +334,10 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			}
 		}
 		m.closeAct()
+		m.handing.Store(true)
 		return tea.Exec(msg.cmd, func(err error) tea.Msg { return handedBackMsg{label: label, err: err} })
 	case handedBackMsg:
+		m.handing.Store(false)
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
 		var again tea.Cmd
 		if s := m.settingUp; s != nil && s.handed {
