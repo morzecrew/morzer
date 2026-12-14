@@ -856,6 +856,27 @@
             },
             "type": "object"
           },
+          "requirements": {
+            "additionalProperties": false,
+            "properties": {
+              "tools": {
+                "additionalProperties": {
+                  "description": "A semantic version constraint, e.g. \"\u003e=1.0.0 \u003c2.0.0\".",
+                  "examples": [
+                    "\u003e=1.0.0 \u003c2.0.0"
+                  ],
+                  "type": "string"
+                },
+                "description": "Tools this runtime's installations need, beside requirements.tools: an entry of the same name replaces the release's constraint for this runtime. Needs compatibility.min_manager_version 0.26.0.",
+                "minProperties": 1,
+                "type": "object"
+              }
+            },
+            "required": [
+              "tools"
+            ],
+            "type": "object"
+          },
           "runs_on": {
             "items": {
               "enum": [

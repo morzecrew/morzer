@@ -139,6 +139,12 @@
         "retain_backups": {
           "type": "integer"
         },
+        "retain_operations": {
+          "type": "integer"
+        },
+        "retain_operations_archive": {
+          "type": "integer"
+        },
         "retain_pre_update_backups": {
           "type": "integer"
         },
@@ -268,6 +274,9 @@
           "type": "boolean"
         },
         "manager_check": {
+          "type": "boolean"
+        },
+        "prune_releases": {
           "type": "boolean"
         },
         "randomized_delay": {
