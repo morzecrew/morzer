@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-14
+
+Bare `morzer` at a terminal opens a redesigned console: six views of the
+machine's installations, a `Ctrl+P` palette whose commands it reviews with
+their own `--dry-run` before handing the terminal over, and a setup screen
+for a machine with no installation yet. A machine mints an ML-DSA key beside
+its minisign key, signs attestations, support archives and fleet rows with
+both, and rotates both. The operation journal is bounded and archived, fleet
+publishes and attestation prunes cost a fraction of what they did, and
+`fleet forget` takes a gone machine's row off a target. A launchd
+installation starts again after `morzer stop`.
+
+Installation state moves to schema 31, so a 0.25 manager refuses a machine
+0.26.0 has run on. Machines write fleet rows of schema 9 for an authority
+that states it, and read schema 10, which a later release writes.
+Attestations are predicate v5. Operators may notice:
+
+- `morzer` with no command at an interactive terminal opens the console;
+  `morzer --help` prints the help there. Pipes, units, CI and `--json` see
+  no change.
+
+- Where a signature is required and an ML-DSA release key is trusted, `init`
+  and `update` refuse a release with no ML-DSA signature. A vendor's releases
+  signed only with minisign install again once its ML-DSA key is removed with
+  `release trust remove`.
+
 ### Added
 
 - `init` mints an ML-DSA-65 signing key beside the machine's minisign key, at
@@ -3522,7 +3548,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.25.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/morzecrew/morzer/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/morzecrew/morzer/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/morzecrew/morzer/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/morzecrew/morzer/compare/v0.22.0...v0.23.0

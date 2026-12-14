@@ -15,6 +15,9 @@
 #        → (restore killed writing a volume, then --resume)
 #        → (update killed mid-flight, refused, then --resume) → rollback → doctor
 #
+# and on a Mac, a release launchd runs natively: stop → start, then the same
+# with a label disabled by hand before the stop.
+#
 # Everything the manager touches is real: real Compose, real containers, a real
 # health check over a real port, real sops-encrypted secrets. Only the product
 # is trivial, because the manager is what is under test.
@@ -149,6 +152,10 @@ cleanup() {
 	docker compose -p web down -v --remove-orphans >/dev/null 2>&1 || true
 	docker compose -p owner down --remove-orphans >/dev/null 2>&1 || true
 	docker rm -f "${PROBE_NAME}-tcp" "${PROBE_NAME}-udp" "${PROBE_NAME}-second" >/dev/null 2>&1 || true
+	# A run that failed in the launchd stage leaves no daemons loaded.
+	if [ "${NATIVE_INSTALLED:-}" = 1 ]; then
+		native_remove || true
+	fi
 	# A first phase that failed after it installed the restart's
 	# installation leaves no jobs for the next boot to run.
 	if [ $status -ne 0 ] && [ "${REBOOT_INSTALLED:-}" = 1 ]; then
@@ -1806,6 +1813,162 @@ info "images.bundled is ok"
 
 step "tearing the air-gapped deployment down"
 docker compose -p demo down --remove-orphans >/dev/null 2>&1 || true
+
+# ----------------------------------------------------------------------------
+# A stop and a start on launchd, on a Mac (#775)
+#
+# `morzer stop` disables each service's label and boots it out, so neither
+# KeepAlive nor a reboot starts it, and `morzer start` enables again what the
+# stop disabled, and only that: a label disabled before the stop is the
+# operator's, and stays held. The fakes check the adapter, and
+# `just test-launchd` checks it against launchd; this checks the commands an
+# operator types, on a release launchd runs natively. Its two services run a
+# script of the release as daemon, so the run creates no user, and the
+# installation is removed at the end of the stage.
+
+# native_label is the launchd label of one of the stage's services.
+native_label() { printf 'dev.morzer.%s.%s' "${NATIVE_PRODUCT}" "$1"; }
+# native_loaded says launchd holds the service's job.
+native_loaded() { launchctl print "system/$(native_label "$1")" >/dev/null 2>&1; }
+# native_running waits up to 10 seconds for launchd to report the service's
+# job running: a loaded job whose program cannot start is not.
+native_running() {
+	local deadline=$(($(date +%s) + 10))
+	until launchctl print "system/$(native_label "$1")" 2>/dev/null | grep -q "state = running"; do
+		[ "$(date +%s)" -lt "${deadline}" ] || return 1
+		sleep 1
+	done
+}
+# native_disabled says launchd's database disables the label: `=> true` before
+# macOS 13 and `=> disabled` from it.
+native_disabled() {
+	local disabled label
+	disabled=$(launchctl print-disabled system)
+	label=$(native_label "$1")
+	grep -Fq "\"${label}\" => true" <<<"${disabled}" || grep -Fq "\"${label}\" => disabled" <<<"${disabled}"
+}
+# native_remove takes the stage's installation away, and by hand whatever the
+# removal left, so a failed run leaves no daemon loaded or held.
+native_remove() {
+	local id="" service label
+	id=$("${MORZER}" --root "${NATIVE_ROOT}" --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true)
+	if [ -n "${id}" ]; then
+		"${MORZER}" --root "${NATIVE_ROOT}" installation remove --force --confirm "${id}" >/dev/null 2>&1 ||
+			info "installation remove failed; the daemons are removed by hand"
+	fi
+	for service in app worker; do
+		label=$(native_label "${service}")
+		launchctl bootout "system/${label}" >/dev/null 2>&1 || true
+		launchctl enable "system/${label}" >/dev/null 2>&1 || true
+		rm -f -- "/Library/LaunchDaemons/${label}.plist"
+	done
+	NATIVE_INSTALLED=
+}
+
+if [ "${OS}" = Darwin ]; then
+	NATIVE_PRODUCT=mzstop
+	NATIVE_ROOT="${WORK}/native-root"
+	NATIVE_BUNDLE="${WORK}/bundle-native"
+
+	step "a release launchd runs natively: init and apply"
+	native_floor="$(sed -n 's/^const NativeRuntimesMinManagerVersion = "\(.*\)"$/\1/p' "${ROOT_DIR}/internal/domain/manifest.go")"
+	[ -n "${native_floor}" ] || fail "cannot read NativeRuntimesMinManagerVersion from the source"
+	mkdir -p "${NATIVE_BUNDLE}/bin" "${NATIVE_BUNDLE}/launchd"
+	# A manifest declares an image; this one no service runs, so nothing
+	# pulls it.
+	cat >"${NATIVE_BUNDLE}/manifest.yaml" <<EOF
+api_version: selfhost/v1alpha1
+kind: application-release
+metadata:
+  name: ${NATIVE_PRODUCT}
+  version: 1.0.0
+  description: Two services launchd runs natively, for a stop and a start
+  vendor: example
+runtimes:
+  launchd:
+    files: [launchd/services.yaml]
+requirements:
+  platforms: [darwin]
+  architectures: [arm64, amd64]
+images:
+  unused: registry.example/${NATIVE_PRODUCT}/unused@sha256:0000000000000000000000000000000000000000000000000000000000000001
+backup:
+  data: none
+compatibility:
+  min_manager_version: "${native_floor}"
+EOF
+	cat >"${NATIVE_BUNDLE}/launchd/services.yaml" <<'EOF'
+services:
+  app:
+    program: {release: bin/serve}
+    user: daemon
+  worker:
+    program: {release: bin/serve}
+    user: daemon
+    depends_on: [app]
+EOF
+	printf '#!/bin/sh\n# Runs until launchd stops it.\nexec /bin/sleep 86400\n' >"${NATIVE_BUNDLE}/bin/serve"
+	chmod 0755 "${NATIVE_BUNDLE}/bin/serve"
+	"${MORZER}" release verify "${NATIVE_BUNDLE}" >/dev/null
+	# Its labels are host-wide whatever --root says, and the cleanup takes
+	# away what holds them: a job or a plist already there is someone else's.
+	for service in app worker; do
+		label=$(native_label "${service}")
+		! native_loaded "${service}" || fail "launchd already holds ${label}: remove it before this run"
+		[ ! -e "/Library/LaunchDaemons/${label}.plist" ] ||
+			fail "/Library/LaunchDaemons/${label}.plist is already there: remove it before this run"
+		! native_disabled "${service}" || fail "${label} is already disabled: enable it before this run"
+	done
+	NATIVE_INSTALLED=1
+	"${MORZER}" --root "${NATIVE_ROOT}" init \
+		--release "${NATIVE_BUNDLE}" \
+		--runtime launchd \
+		--no-recovery-recipient \
+		--install-units=false >/dev/null
+	"${MORZER}" --root "${NATIVE_ROOT}" apply >/dev/null
+	for service in app worker; do
+		native_running "${service}" || fail "launchd runs no job for ${service} after apply"
+		! native_disabled "${service}" || fail "${service}'s label is disabled after apply"
+	done
+	info "app and worker are running, their labels enabled"
+
+	step "morzer stop disables each label and boots its job out"
+	"${MORZER}" --root "${NATIVE_ROOT}" stop >/dev/null
+	for service in app worker; do
+		! native_loaded "${service}" || fail "launchd still holds ${service}'s job after stop"
+		native_disabled "${service}" || fail "${service}'s label is not disabled after stop"
+	done
+	info "both jobs are out, both labels disabled"
+
+	step "morzer start enables and loads what the stop disabled (#775)"
+	"${MORZER}" --root "${NATIVE_ROOT}" start >"${WORK}/native-start.txt" 2>&1 ||
+		fail "start failed after stop: $(cat "${WORK}/native-start.txt")"
+	for service in app worker; do
+		native_running "${service}" || fail "launchd runs no job for ${service} after start"
+		! native_disabled "${service}" || fail "${service}'s label is still disabled after start"
+	done
+	info "both jobs are running again, both labels enabled"
+
+	step "a label disabled before a stop stays held through the start"
+	launchctl disable "system/$(native_label worker)"
+	"${MORZER}" --root "${NATIVE_ROOT}" stop >/dev/null
+	"${MORZER}" --root "${NATIVE_ROOT}" start >"${WORK}/native-start.txt" 2>&1 ||
+		fail "start failed with worker held: $(cat "${WORK}/native-start.txt")"
+	native_running app || fail "launchd runs no job for app after start"
+	! native_disabled app || fail "app's label is still disabled after start"
+	! native_loaded worker || fail "the start loaded worker, whose label the operator disabled"
+	native_disabled worker || fail "the start enabled worker's label, which the operator disabled"
+	info "app is back; worker, disabled by hand before the stop, is still held"
+
+	step "removing the launchd release"
+	native_remove
+	for service in app worker; do
+		! native_loaded "${service}" || fail "launchd still holds ${service}'s job after removal"
+		[ ! -e "/Library/LaunchDaemons/$(native_label "${service}").plist" ] ||
+			fail "${service}'s plist is left in /Library/LaunchDaemons"
+	done
+	info "nothing of it is left in launchd"
+fi
 
 # ----------------------------------------------------------------------------
 # The restart, on a Mac (RFC 0055 decision 9, .telltale/logs/macos-host.md)
