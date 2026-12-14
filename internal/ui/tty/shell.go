@@ -229,7 +229,7 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 			footer = "j/k scroll " + m.g().dot + " " + footer
 		}
 	}
-	return m.overlayBox(screen, rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, m.box(rect{0, 0, w, h}, title, true, lines, footer))
+	return m.overlayBox(screen, rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, m.box(rect{0, 0, w, h}, title, true, lines, m.palette.Secondary(footer)))
 }
 
 func (m *consoleModel) drawBody(lay layout, bodyH int) []string {
@@ -481,19 +481,25 @@ func (m *consoleModel) statusBar() string {
 	p, g := m.palette, m.g()
 	keys := m.hints()
 	var right string
+	// On schedule the bar says no time, so nothing in it ticks; a read
+	// late past twice its interval says as of when.
+	mark := p.OK(m.palette.Symbols.Up)
+	if o := m.lastRead(); o != nil && m.late(o) {
+		mark = p.Warn("as of " + o.ok.Format("15:04:05"))
+	}
 	if m.acting != nil {
 		// r does nothing while an action is open, so nothing names it.
-		if at := m.lastRead(); !at.IsZero() {
-			right = p.Secondary("read " + ago(m.now().Sub(at)))
+		if m.lastRead() != nil {
+			right = mark
 		}
 	} else if o, _ := m.failedRead(); o != nil {
 		right = p.Fail(m.palette.Symbols.Fail + " read failed " + ago(m.now().Sub(o.tried)))
 		if o.value != nil {
 			right += p.Secondary(" " + g.dot + " last good " + o.ok.Format("15:04:05"))
 		}
-		right += "  " + p.Accent("r") + p.Secondary(" retry")
-	} else if at := m.lastRead(); !at.IsZero() {
-		right = p.OK(m.palette.Symbols.Up) + p.Secondary(" read "+ago(m.now().Sub(at))+"  ") + p.Accent("r") + p.Secondary(" refresh")
+		right += "  " + m.keyHint("r", "retry")
+	} else if m.lastRead() != nil {
+		right = mark + "  " + m.keyHint("r", "refresh")
 	}
 	gap := m.width - ui.Width(keys) - ui.Width(right)
 	if gap < 2 {
@@ -502,14 +508,48 @@ func (m *consoleModel) statusBar() string {
 	return keys + strings.Repeat(" ", gap) + right
 }
 
-// lastRead is when what the status bar speaks for was last read.
-func (m *consoleModel) lastRead() time.Time {
+// lastRead is the read the status bar speaks for, once it has read
+// something: the selected installation's status, else the inventory.
+func (m *consoleModel) lastRead() *observation {
 	if m.selected != "" {
 		if o := m.peek(panelKey{m.selected, panelStatus}); !o.ok.IsZero() {
-			return o.ok
+			return o
 		}
 	}
-	return m.inventory.ok
+	if m.inventory.ok.IsZero() {
+		return nil
+	}
+	return &m.inventory
+}
+
+// cadence is how often a read is made on its own: the selected status every
+// tick, one made only on request never (0), and the rest every slow interval.
+func (m *consoleModel) cadence(o *observation) time.Duration {
+	for k, p := range m.panels {
+		if p != o {
+			continue
+		}
+		switch {
+		case onRequest(k.panel):
+			return 0
+		case k.panel == panelStatus:
+			return consoleTick
+		}
+	}
+	return consoleSlow
+}
+
+// late says a polled read is older than twice its interval with none out
+// for it: what it shows is no longer what the console keeps up to date.
+func (m *consoleModel) late(o *observation) bool {
+	every := m.cadence(o)
+	return every > 0 && !o.pending && !o.ok.IsZero() && m.now().Sub(o.ok) > 2*every
+}
+
+// keyHint is a key and what it does, dimmed: the key in the secondary role,
+// what it does in faint, since ? lists every key at full contrast.
+func (m *consoleModel) keyHint(keys, what string) string {
+	return m.palette.Secondary(keys) + " " + m.palette.Faint(what)
 }
 
 // hints are the bindings of the pane with focus, from the same bindings the
@@ -568,7 +608,7 @@ func (m *consoleModel) hints() string {
 	bind(km.help, "all keys")
 	var b strings.Builder
 	for _, s := range shown {
-		b.WriteString(" " + p.Accent(s.keys) + " " + p.Secondary(s.what) + " ")
+		b.WriteString(" " + m.keyHint(s.keys, s.what) + " ")
 	}
 	return b.String()
 }
@@ -590,7 +630,7 @@ func (m *consoleModel) box(r rect, title string, focused bool, body []string, fo
 	footer = ansi.Truncate(footer, max(0, inner-4), g.more)
 	foot := edge(g.bl)
 	if footer != "" {
-		foot += edge(strings.Repeat(g.h, max(0, inner-ui.Width(footer)-3))) + " " + p.Secondary(footer) + " " + edge(g.h)
+		foot += edge(strings.Repeat(g.h, max(0, inner-ui.Width(footer)-3))) + " " + footer + " " + edge(g.h)
 	} else {
 		foot += edge(strings.Repeat(g.h, inner))
 	}
@@ -631,31 +671,41 @@ func paint(line string, bg color.Color) string {
 	return seq + line + "\x1b[m"
 }
 
-// freshness is a pane's footer: when its content was read, or that what it
-// shows is not current (§5.3).
+// freshness is a pane's footer, styled, then its keys: nothing of when a
+// polled read on schedule was read, as of when one late or failed was, and
+// when a read made only on request was (§5.3).
 func (m *consoleModel) freshness(o *observation, keys string) string {
-	g := m.g()
+	p, g := m.palette, m.g()
 	var s string
 	switch {
 	case o.value == nil && o.err != nil:
-		s = "not read: " + clean(oneLine(o.err.Error()))
+		s = p.Warn("not read: " + clean(oneLine(o.err.Error())))
 	case o.value == nil && o.pending:
-		s = "reading" + g.more
+		s = p.Secondary("reading" + g.more)
 	case o.value == nil:
-		s = "not read"
+		s = p.Secondary("not read")
 	case o.err != nil:
-		s = "as of " + o.ok.Format("15:04:05") + " " + g.dot + " not current"
-	default:
-		s = "read " + ago(m.now().Sub(o.ok))
+		s = p.Warn("as of " + o.ok.Format("15:04:05") + " " + g.dot + " not current")
+	case m.cadence(o) == 0:
+		s = p.Secondary("read at " + o.ok.Format("15:04:05"))
+	case m.late(o):
+		s = p.Warn("as of " + o.ok.Format("15:04:05"))
+	}
+	if o.value != nil && o.err == nil {
 		if read, ok := o.value.(interface{ failures() map[string]error }); ok && len(read.failures()) > 0 {
 			// The rest are kept from before, or missing: named above.
-			s += fmt.Sprintf(" %s %d not current", g.dot, len(read.failures()))
+			s = join(s, p.Warn(fmt.Sprintf("%d not current", len(read.failures()))), p.Faint(g.dot))
 		}
 	}
-	if keys != "" {
-		s += " " + g.dot + " " + keys
+	return join(s, keys, p.Faint(g.dot))
+}
+
+// join puts dot between two parts of a footer, either of which may be empty.
+func join(a, b, dot string) string {
+	if a == "" || b == "" {
+		return a + b
 	}
-	return s
+	return a + " " + dot + " " + b
 }
 
 // state says what a read that has no value to show is doing, or why not,

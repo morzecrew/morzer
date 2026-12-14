@@ -90,7 +90,7 @@ func TestAFailedStatusReadKeepsTheLastOneAndSaysItIsNotCurrent(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	s = shown(m)
 	assert.Contains(t, s, "inst_demo")
-	assert.Contains(t, s, "read just now · J/K scroll")
+	assert.Contains(t, s, "─ J/K scroll ─", "a read on schedule says no time")
 	assert.NotContains(t, s, "not current")
 
 	answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))

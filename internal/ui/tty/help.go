@@ -205,7 +205,7 @@ func (m *consoleModel) overlay(screen []string, r rect) []string {
 	if len(lines)-1 > rows {
 		footer = "j/k scroll " + m.g().dot + " " + footer
 	}
-	return m.overlayBox(screen, r, m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), footer))
+	return m.overlayBox(screen, r, m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), m.palette.Secondary(footer)))
 }
 
 // overlayBox draws box over the console at r, the console dimmed beneath it.

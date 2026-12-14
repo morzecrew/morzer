@@ -2,6 +2,8 @@ package tty
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/ports"
@@ -29,15 +31,33 @@ func (m *consoleModel) serviceRows() []row {
 		return nil
 	}
 	p := m.palette
+	images := anyImage(s.Services)
 	rows := make([]row, 0, len(s.Services))
 	for _, svc := range s.Services {
 		lvl := conditionLevel(ui.ServiceCondition(svc, s.Stopped != nil))
+		cells := []string{p.Text(clean(svc.Name)), m.tone(lvl)(clean(ui.ServiceStateText(svc)))}
+		if images {
+			// Its name and tag: the preview keeps the digest.
+			name, _, _ := strings.Cut(svc.Image, "@")
+			cells = append(cells, p.Secondary(clean(name)))
+		}
 		rows = append(rows, row{
 			key: serviceKey(svc), product: s.Product, label: svc.Name, level: lvl,
-			cells: []string{p.Text(clean(svc.Name)), m.tone(lvl)(clean(ui.ServiceStateText(svc))), p.Secondary(clean(svc.Image)), p.Secondary(clean(svc.Status))},
+			cells: append(cells, p.Secondary(clean(svc.Status))),
 		})
 	}
 	return rows
+}
+
+// anyImage says a service has an image: a native runtime's have none, and
+// then the table draws no IMAGE column.
+func anyImage(services []ports.ServiceState) bool {
+	for _, svc := range services {
+		if svc.Image != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // serviceKey is a service's row: its container, since two replicas of one
@@ -51,6 +71,9 @@ func serviceKey(svc ports.ServiceState) string {
 
 func (m *consoleModel) servicesTable() ([]column, string, *observation) {
 	cols := []column{{title: "SERVICE"}, {title: "STATE"}, {title: "IMAGE", flex: true}, {title: "STATUS", flex: true}}
+	if s, _ := m.status(); !anyImage(s.Services) {
+		cols = slices.Delete(cols, 2, 3)
+	}
 	if m.selected == "" {
 		return cols, "select an installation", nil
 	}
@@ -71,6 +94,10 @@ func (m *consoleModel) serviceLines(width int) []string {
 		for _, svc := range s.Services {
 			if svc.Name == m.nav.service && (key == "" || serviceKey(svc) == key) {
 				lines = m.serviceFacts(svc, s.Stopped != nil)
+				if svc.OneOff {
+					// The cursor followed to it with a log open.
+					return append(lines, "", p.Secondary("a one-off run's output is not in its service's log"))
+				}
 				break
 			}
 		}
@@ -108,11 +135,55 @@ func (m *consoleModel) serviceLines(width int) []string {
 		return append(lines, p.Secondary("no lines in the log"))
 	}
 	if o.value != nil {
-		for _, l := range strings.Split(strings.TrimRight(clean(tail.text), "\n"), "\n") {
+		for _, l := range unprefixed(m.nav.service, containersOf(s.Services, m.nav.service), strings.Split(strings.TrimRight(clean(tail.text), "\n"), "\n")) {
 			lines = append(lines, p.Text(l))
 		}
 	}
 	return lines
+}
+
+// unprefixed drops the prefix the runtime puts on each line of one service's
+// log (compose's `name-1  | `, launchd's `name | `, Quadlet's container name,
+// `systemd-demo-web | `) when every line carries the same one. Replicas keep
+// theirs, which tell them apart, even when the lines read are one replica's,
+// and so does every service's log (service "").
+func unprefixed(service string, containers, lines []string) []string {
+	if service == "" || len(containers) > 1 {
+		return lines
+	}
+	names := []string{regexp.QuoteMeta(service)}
+	if len(containers) == 0 {
+		// No container to say which replica is the service's: any one.
+		names[0] += `(?:-[0-9]+)?`
+	}
+	for _, c := range containers {
+		names = append(names, regexp.QuoteMeta(c))
+		// Compose's prefix is the container's name less the project's:
+		// app-1 of demo-app-1. Another replica's, app-2, is not this one's.
+		if i := strings.LastIndex(c, "-"+service+"-"); i >= 0 {
+			names = append(names, regexp.QuoteMeta(c[i+1:]))
+		}
+	}
+	re := regexp.MustCompile(`^(?:` + strings.Join(names, "|") + `) *\|`)
+	prefix := ""
+	for _, l := range lines {
+		if l == "" {
+			continue
+		}
+		p := re.FindString(l)
+		if p == "" || (prefix != "" && p != prefix) {
+			return lines
+		}
+		prefix = p
+	}
+	if prefix == "" {
+		return lines
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = strings.TrimPrefix(strings.TrimPrefix(l, prefix), " ")
+	}
+	return out
 }
 
 // cursorService is the service under the Services list's cursor.
@@ -149,4 +220,16 @@ func (m *consoleModel) serviceFacts(svc ports.ServiceState, stopped bool) []stri
 		add("kind", "one-off run")
 	}
 	return lines
+}
+
+// containersOf are the containers of the service named, whose names a
+// runtime may put before its log's lines.
+func containersOf(services []ports.ServiceState, name string) []string {
+	var out []string
+	for _, svc := range services {
+		if svc.Name == name && svc.Container != "" {
+			out = append(out, svc.Container)
+		}
+	}
+	return out
 }

@@ -440,18 +440,43 @@ decisions:
 - id: 77
   grade: ASSUMED
   text: |-
-    Amends decision 10's 'no theme configuration' and supersedes row 31: MORZER_CONSOLE_GROUND is removed. The console has one setting, its theme: system, the default, under which row 28 holds; dark, §5.7's dark palette with its ground #171728 painted as the terminal's background while the console runs; or light, the light palette with its ground #F7F7FB painted, whatever background the terminal reports. The palettes' values stay fixed: the theme chooses between them and edits neither. The ctrl+p palette lists 'theme: system', 'theme: dark' and 'theme: light' after the commands, the one in use marked 'in use'. Enter applies one at once and leaves the palette open on a note saying whether it was kept. Dark and light need 256 colours: on a 16-colour terminal or with colour off the console draws as system (row 43) and says so, in the palette's note when chosen there, and at start in the strip under the header until the operator's next key or click.
-  from: p0#3
+    Refines decision 10 and §5.7's use of faint. A key hint, in the status bar or a pane's footer, draws the key in the secondary role and what it does in faint. Faint carries the hints because they repeat the ? overlay, which lists every key at full contrast; a hint is never the only place a key is named. Overlay footers (the palette, the review, ?) keep the secondary role.
+  from: p0#5
 - id: 78
   grade: ASSUMED
   text: |-
-    The theme is kept in <root>/etc/morzer-console.yaml as one line, 'theme: <name>', mode 0644, written atomically: /etc/morzer-console.yaml as root, $XDG_DATA_HOME/morzer/etc/morzer-console.yaml for a user's own layout, the same under --root. Discovery lists directories only, and a name with a dot is no product's, so the file is never taken for an installation nor in one's way. Missing, or with no theme in it, the theme is system; unreadable, not YAML, or naming none of the three, it is system and the strip under the header says why. A write this user may not make holds the theme for the session, and the palette says this user cannot write the file.
-  from: p0#4
+    Refines §5.3's freshness and RFC 0073 decision 7. A polled read on schedule says no time: its pane's footer shows only its keys, and the status bar shows a steady ● and r refresh. A polled read older than twice its interval (the selected status's 2 s, every other read's 10 s) with no read out for it is late: its footer says as of 15:04:05, and the status bar, for the reads decision 38 has it speak for, says as of 15:04:05, both in the warn role. A failed read keeps its wording (as of 15:04:05 · not current; ✗ read failed). A read made only on request (logs, doctor, fleet) says read at 15:04:05 and never grows late.
+  from: p0#6
 - id: 79
   grade: ASSUMED
   text: |-
+    A pane's footer names only keys the status bar does not show for it: the preview's J/K scroll (j/k with focus), and the operations pane's 5 every installation. The installations list's footer keeps how many installations need the operator. enter opens, enter its log and the fleet's r reads are not shown there; the fleet's unread body still says r reads it.
+  from: p0#7
+- id: 80
+  grade: ASSUMED
+  text: |-
+    The services table draws a service's image as its reference up to @ (name and tag), and no IMAGE column when no service in the table has an image. The service's preview keeps the full reference, digest included.
+  from: p0#8
+- id: 81
+  grade: ASSUMED
+  text: |-
+    A single service's log drops the prefix the runtime puts on its lines when every non-empty line carries the same one: the service's name with an optional -N (compose's killswitch-1  | , launchd's killswitch | ), or the name of the service's one container (Quadlet's systemd-demo-web | ), then spaces and |. A service that status lists with more than one container keeps its prefixes, even when the lines read are one replica's, and so does every service's log.
+  from: p0#9
+- id: 82
+  grade: ASSUMED
+  text: |-
+    Amends decision 10's 'no theme configuration' and supersedes row 31: MORZER_CONSOLE_GROUND is removed. The console has one setting, its theme: system, the default, under which row 28 holds; dark, §5.7's dark palette with its ground #171728 painted as the terminal's background while the console runs; or light, the light palette with its ground #F7F7FB painted, whatever background the terminal reports. The palettes' values stay fixed: the theme chooses between them and edits neither. The ctrl+p palette lists 'theme: system', 'theme: dark' and 'theme: light' after the commands, the one in use marked 'in use'. Enter applies one at once and leaves the palette open on a note saying whether it was kept. Dark and light need 256 colours: on a 16-colour terminal or with colour off the console draws as system (row 43) and says so, in the palette's note when chosen there, and at start in the strip under the header until the operator's next key or click.
+  from: p0#11
+- id: 83
+  grade: ASSUMED
+  text: |-
+    The theme is kept in <root>/etc/morzer-console.yaml as one line, 'theme: <name>', mode 0644, written atomically: /etc/morzer-console.yaml as root, $XDG_DATA_HOME/morzer/etc/morzer-console.yaml for a user's own layout, the same under --root. Discovery lists directories only, and a name with a dot is no product's, so the file is never taken for an installation nor in one's way. Missing, or with no theme in it, the theme is system; unreadable, not YAML, or naming none of the three, it is system and the strip under the header says why. A write this user may not make holds the theme for the session, and the palette says this user cannot write the file.
+  from: p0#12
+- id: 84
+  grade: ASSUMED
+  text: |-
     When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, in the nearest of 256.
-  from: p0#5
+  from: p0#13
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"

@@ -373,28 +373,22 @@ func (m *consoleModel) unread(p paneKind) []string {
 	return lines
 }
 
-// tableKeys is the end of a list's footer: what needs the operator, and what
-// Enter does.
+// tableKeys is the end of a list's footer: what needs the operator. The
+// keys the status bar shows are not said again here.
 func (m *consoleModel) tableKeys() string {
-	g := m.g()
-	switch m.nav.view {
-	case viewInstallations:
-		need := 0
-		for _, r := range m.installationRows() {
-			if r.level <= levelWarn {
-				need++
-			}
-		}
-		if need > 0 {
-			return pluralise(need, "needs", "need") + " you " + g.dot + " enter opens"
-		}
-		return "enter opens"
-	case viewServices:
-		return "enter its log"
-	case viewFleet:
-		return "r reads"
+	if m.nav.view != viewInstallations {
+		return ""
 	}
-	return ""
+	need := 0
+	for _, r := range m.installationRows() {
+		if r.level <= levelWarn {
+			need++
+		}
+	}
+	if need == 0 {
+		return ""
+	}
+	return m.palette.Secondary(pluralise(need, "needs", "need") + " you")
 }
 
 func pluralise(n int, one, many string) string {
