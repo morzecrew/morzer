@@ -7,10 +7,17 @@ decisions:
 - id: 1
   grade: LOCKED
   text: |-
-    The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (see the row on the child's argv), and the terminal is handed over only to sudo -v.
+    The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
   paths:
   - internal/cli/tui_act.go
   - internal/ui/tty/console_act.go
+  history:
+  - at: "2026-12-14T20:28:43Z"
+    field: text
+    was: |-
+      The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (see the row on the child's argv), and the terminal is handed over only to sudo -v.
+    why: |-
+      review of #791: init asks its trust question only on a terminal (internal/cli/init_wizard.go:307), so setup keeps the hand-over; approved by the owner 2026-12-14
 - id: 2
   grade: LOCKED
   text: |-
@@ -361,7 +368,13 @@ decisions:
 - id: 42
   grade: ASSUMED
   text: |-
-    Narrows row 1's 'handed over only to sudo -v', pending the owner's amendment of that LOCKED row: init and installation import keep spec 0083's hand-over of the terminal and do not run in place. init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
+    init and installation import keep spec 0083's hand-over of the terminal and do not run in place (row 1). init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
   paths:
   - internal/cli/tui_act.go
   - internal/ui/tty/setup.go
+  history:
+  - at: "2026-12-14T20:28:50Z"
+    field: text
+    was: |-
+      Narrows row 1's 'handed over only to sudo -v', pending the owner's amendment of that LOCKED row: init and installation import keep spec 0083's hand-over of the terminal and do not run in place. init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
+    why: row 1 now names the setup commands itself
