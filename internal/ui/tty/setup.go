@@ -248,11 +248,12 @@ func (m *consoleModel) startForm() tea.Cmd {
 	return tea.Batch(s.form.Init(), m.setupChanged())
 }
 
+// formWidth is the form's, in the main area beside the rail (row 22).
 func (m *consoleModel) formWidth() int {
-	if m.width >= consoleWide {
-		return max(40, m.width*11/20-4)
+	if w := m.mainWidth(); w >= consoleWide {
+		return max(40, w*11/20-4)
 	}
-	return max(30, m.width-4)
+	return max(30, m.mainWidth()-4)
 }
 
 func required(what string) func(string) error {
@@ -420,9 +421,7 @@ func (m *consoleModel) setupKey(k string) tea.Cmd {
 		return tea.Quit
 	case "esc":
 		// Where there is nothing else to show, setup is the screen.
-		if len(m.entries) > 0 {
-			m.setupKept, m.settingUp = s, nil
-		}
+		m.leaveSetup()
 	case "left", "h", "shift+tab":
 		s.kind = (s.kind + setupKinds - 1) % setupKinds
 	case "right", "l", "tab":
@@ -443,6 +442,9 @@ func (m *consoleModel) setupFormKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "ctrl+c":
 		return tea.Quit
+	case "ctrl+p":
+		// The palette over the form, as on its tabs (#790); ? is typed.
+		return m.key("ctrl+p")
 	case "esc":
 		m.settingUp.inForm = false
 		return nil
@@ -608,7 +610,7 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	m.settingUp, m.setupKept = nil, nil
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
-	rows := slices.DeleteFunc(m.allRows(int(viewInstallations)), func(r row) bool { return s.before[r.product] })
+	rows := slices.DeleteFunc(m.allRows(int(viewOverview)), func(r row) bool { return s.before[r.product] })
 	if s.kind == SetupNew || s.kind == SetupJoin {
 		if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(s.fields.product) }); i > 0 {
 			rows[0] = rows[i]
@@ -621,18 +623,69 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	for _, r := range rows {
 		cmds = append(cmds, m.selectProduct(r.product))
 		// Shown, whatever the list was filtered to.
-		delete(m.nav.filter, int(viewInstallations))
-		m.setView(viewInstallations)
-		l := m.nav.list(int(viewInstallations))
+		delete(m.nav.filter, int(viewOverview))
+		m.setView(viewOverview)
+		l := m.nav.list(int(viewOverview))
 		l.key, l.follow = r.key, true
 		break
 	}
 	m.outcome, m.outcomeOK = outcome, ok
-	if m.selected != "" && m.selectionShown() {
+	if m.selected != "" {
 		cmds = append(cmds, m.openAct())
 		m.acting.onActions = true
 	}
 	return tea.Batch(cmds...)
+}
+
+// leaveSetup closes the setup, its answers kept, where there is an
+// installation to show instead, and says whether it did.
+func (m *consoleModel) leaveSetup() bool {
+	if s := m.settingUp; s != nil {
+		if len(m.entries) == 0 {
+			return false
+		}
+		m.setupKept, m.settingUp = s, nil
+	}
+	return true
+}
+
+// setupTabs are the setup's tabs and the columns each takes from the main
+// area's left, for a click.
+func (m *consoleModel) setupTabs() (string, [][2]int) {
+	s := m.settingUp
+	p := m.palette
+	line, x := "  ", 2
+	var spans [][2]int
+	for k := range setupKinds {
+		name := fmt.Sprintf("%d %s", k+1, setupNames[k])
+		if k > 0 {
+			line, x = line+p.Border("   "), x+3
+		}
+		if k == s.kind {
+			line += p.Accent(p.Bold(name))
+		} else {
+			line += p.Secondary(name)
+		}
+		spans = append(spans, [2]int{x, x + ui.Width(name)})
+		x += ui.Width(name)
+	}
+	return line, spans
+}
+
+// setupClick is a click at x, y from the main area's corner: a tab chosen,
+// its form left (row 22).
+func (m *consoleModel) setupClick(x, y int) tea.Cmd {
+	s := m.settingUp
+	if y != 1 || m.acting != nil {
+		return nil
+	}
+	_, spans := m.setupTabs()
+	for k, span := range spans {
+		if x >= span[0] && x < span[1] {
+			s.kind, s.inForm = SetupKind(k), false
+		}
+	}
+	return nil
 }
 
 // setupLines are the setup screen: the tabs, the step rail, and the form
@@ -640,16 +693,11 @@ func (m *consoleModel) setupMade() tea.Cmd {
 func (m *consoleModel) setupLines(width int) []string {
 	s := m.settingUp
 	p, g := m.palette, m.g()
-	var tabs []string
-	for k := range setupKinds {
-		name := fmt.Sprintf("%d %s", k+1, setupNames[k])
-		if k == s.kind {
-			tabs = append(tabs, p.Accent(p.Bold(name)))
-		} else {
-			tabs = append(tabs, p.Secondary(name))
-		}
+	tabs, _ := m.setupTabs()
+	out := []string{"", tabs, "  " + m.rail(s), ""}
+	if len(m.entries) == 0 {
+		out[0] = "  " + p.Secondary("no installation on this machine yet")
 	}
-	out := []string{"", "  " + strings.Join(tabs, p.Border("   ")), "  " + m.rail(s), ""}
 
 	var left []string
 	if s.inForm {
@@ -714,9 +762,9 @@ func (m *consoleModel) rail(s *setupState) string {
 // setupSide is the command the answers make and init's checks, by id.
 func (m *consoleModel) setupSide(s *setupState) []string {
 	p := m.palette
-	w := max(20, m.width-m.formWidth()-8)
-	if m.width < consoleWide {
-		w = max(20, m.width-4)
+	w := max(20, m.mainWidth()-m.formWidth()-8)
+	if m.mainWidth() < consoleWide {
+		w = max(20, m.mainWidth()-4)
 	}
 	var out []string
 	if s.failed != "" {

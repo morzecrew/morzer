@@ -558,7 +558,7 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	}
 	machine(panelSummaries)
 	switch m.nav.view {
-	case viewInstallations, viewOperations:
+	case viewOverview, viewActivity:
 		machine(panelAllHistory)
 	case viewReleases:
 		machine(panelAllReleases)
@@ -609,15 +609,10 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseClickMsg:
 		defer m.heard()
-		if m.settingUp != nil {
-			return m, nil
-		}
 		return m, m.click(msg.Mouse())
 
 	case tea.MouseWheelMsg:
-		if m.settingUp == nil {
-			m.wheel(msg.Mouse())
-		}
+		m.wheel(msg.Mouse())
 		return m, nil
 
 	case setupRuntimesMsg, setupReleaseMsg, setupChecksMsg:
@@ -670,14 +665,14 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// No installation: the setup screen is the console.
 			cmds = append(cmds, m.openSetup())
 		}
-		if !m.chosen && len(m.entries) > 0 {
-			rows := m.allRows(int(viewInstallations))
-			cmds = append(cmds, m.selectProduct(rows[0].product))
+		if !m.chosen && len(m.entries) == 1 {
+			// The only one is the scope; of several, every one is (p1#4).
+			cmds = append(cmds, m.selectProduct(m.entries[0].Product))
 		}
-		if l := m.nav.list(int(viewInstallations)); l.key == "" {
+		if l := m.nav.list(int(viewOverview)); l.key == "" {
 			// A list not yet moved starts on the installation previewed,
 			// opened with --product or --config as it may be on any row.
-			for _, r := range m.allRows(int(viewInstallations)) {
+			for _, r := range m.allRows(int(viewOverview)) {
 				if r.product == m.selected {
 					l.key, l.follow = r.key, true
 				}

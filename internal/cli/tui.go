@@ -24,22 +24,21 @@ func newTUICommand(app *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Observe this machine's installations in an interactive console",
-		Long: "Open a console that lists the installations on this machine, their services,\n" +
-			"releases, backups, operations and fleet rows, and previews the one selected:\n" +
-			"its status, services, releases, backups, history, configuration and sync, each\n" +
-			"read again on its own and marked with when it was read. Its logs (l), doctor\n" +
-			"(d) and the fleet's rows on its targets (r on the fleet view) are read only\n" +
-			"when asked for, the rows verified against the roster --expect names. `morzer`\n" +
-			"with no command opens the same console at a terminal.\n\n" +
-			"Its reads change nothing. With a it runs a backup, a restart, an update or a\n" +
-			"rollback for you: it shows the command's own --dry-run first, then hands the\n" +
-			"terminal to the command as you would type it, which takes the lock and\n" +
-			"journals.\n\n" +
+		Long: "Open a console that lists the installations on this machine and shows the one\n" +
+			"chosen, or all of them: its status, services, releases, backups, activity,\n" +
+			"configuration and sync, each read again on its own. Its logs (l), doctor (d)\n" +
+			"and the fleet's rows on its targets (r on the Fleet tab) are read only when\n" +
+			"asked for, the rows verified against the roster --expect names. `morzer` with\n" +
+			"no command opens the same console at a terminal.\n\n" +
+			"Its reads change nothing. Its buttons and Ctrl+P run a backup, a restart, an\n" +
+			"update or a rollback for you: it shows the command's own --dry-run first, then\n" +
+			"hands the terminal to the command as you would type it, which takes the lock\n" +
+			"and journals.\n\n" +
 			"On a machine with no installation it opens on setting one up: init, or\n" +
 			"installation import from an export or a backup, reviewed and run the same\n" +
 			"way. Ctrl+P offers it on any other machine.\n\n" +
 			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
-			"and TERM=dumb. --product or --config selects an installation first.",
+			"and TERM=dumb. --product or --config chooses an installation first.",
 		Example: "  morzer tui\n" +
 			"  morzer --product example tui\n" +
 			"  morzer tui --expect ./roster.yaml",
@@ -132,7 +131,8 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 }
 
 // consoleHost is the console's host strip: the machine's name, its OS and
-// morzer's version, read once (RFC 0083 §5.3).
+// morzer's version, read once (RFC 0083 §5.3). A released version is `v` and
+// its number, as the brand already names morzer (spec 0085 row 23).
 func consoleHost(version string) []string {
 	var out []string
 	if h, err := os.Hostname(); err == nil && h != "" {
@@ -140,6 +140,9 @@ func consoleHost(version string) []string {
 	}
 	if osName := hostOSName(); osName != "" {
 		out = append(out, osName)
+	}
+	if version != "" && version[0] >= '0' && version[0] <= '9' {
+		version = "v" + version
 	}
 	if version != "" {
 		out = append(out, version)

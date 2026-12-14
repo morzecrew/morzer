@@ -2,6 +2,7 @@ package theme
 
 import (
 	"image/color"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -25,8 +26,11 @@ type Console struct {
 	Painted bool
 
 	text, bold, secondary, faint, accent, brand lipgloss.Style
-	ok, warn, fail, border, rule                lipgloss.Style
+	ok, warn, fail, border, rule, shade         lipgloss.Style
+	button, buttonMain                          lipgloss.Style
 	ground, selected, textColor                 color.Color
+	// shaded says shade has a colour to draw in: not on 16 colours or none.
+	shaded bool
 }
 
 // ConsoleSymbols are the console's state markers: the step list's, and the
@@ -65,6 +69,10 @@ const (
 	RoleOK        ConsoleRole = "ok"
 	RoleWarn      ConsoleRole = "warn"
 	RoleFail      ConsoleRole = "fail"
+	// RoleShade draws the screen behind an overlay, its own colours
+	// stripped (spec 0085 row 20); RoleButton is a button's ground (p1#6).
+	RoleShade  ConsoleRole = "shade"
+	RoleButton ConsoleRole = "button"
 )
 
 // ConsoleDark and ConsoleLight are §5.7's values, decision 19's for light.
@@ -73,11 +81,13 @@ var (
 		RoleGround: "#171728", RoleText: "#E2E1ED", RoleSecondary: "#8A8FC9", RoleFaint: "#5D6190",
 		RoleBorder: "#383B5B", RoleRule: "#2A2C48", RoleSelected: "#39386B", RoleAccent: "#A6A3FF",
 		RoleOK: "#3DF294", RoleWarn: "#F2C94C", RoleFail: "#F23D5C",
+		RoleShade: "#34354F", RoleButton: "#2C2D4A",
 	}
 	ConsoleLight = map[ConsoleRole]string{
 		RoleGround: "#F7F7FB", RoleText: "#1E1D33", RoleSecondary: "#54588F", RoleFaint: "#767AA3",
 		RoleBorder: "#CFD0E3", RoleRule: "#E1E2EE", RoleSelected: "#E3E2F8", RoleAccent: "#5B57D6",
 		RoleOK: "#0A7A45", RoleWarn: "#8A5D00", RoleFail: "#C01D39",
+		RoleShade: "#D0D1E0", RoleButton: "#E4E4F0",
 	}
 )
 
@@ -87,7 +97,7 @@ var (
 var consoleSixteen = map[ConsoleRole][2]string{
 	RoleSecondary: {"7", "8"}, RoleFaint: {"8", "7"}, RoleBorder: {"8", "7"}, RoleRule: {"8", "7"},
 	RoleSelected: {"8", "7"}, RoleAccent: {"12", "4"}, RoleOK: {"10", "2"}, RoleWarn: {"11", "3"},
-	RoleFail: {"9", "1"},
+	RoleFail: {"9", "1"}, RoleButton: {"8", "7"},
 }
 
 // ConsoleTheme is the console's theme, as the operator chose it: the
@@ -177,10 +187,17 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	}
 	c.text, c.secondary, c.faint, c.accent = fg(RoleText), fg(RoleSecondary), fg(RoleFaint), fg(RoleAccent)
 	c.ok, c.warn, c.fail = fg(RoleOK), fg(RoleWarn), fg(RoleFail)
-	c.border, c.rule = fg(RoleBorder), fg(RoleRule)
+	c.border, c.rule, c.shade = fg(RoleBorder), fg(RoleRule), fg(RoleShade)
+	c.shaded = profile > colorprofile.ANSI
 	c.bold = c.text.Bold(true)
 	c.brand = c.accent.Bold(true)
 	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
+	c.button = c.text
+	if bg := pick(RoleButton); bg != nil {
+		c.button = c.text.Background(bg)
+	}
+	// Reversed: the accent is the ground, the terminal's ground the text.
+	c.buttonMain = c.accent.Bold(true).Reverse(true)
 	return c
 }
 
@@ -197,10 +214,31 @@ func (c *Console) Fail(s string) string      { return c.fail.Render(s) }
 func (c *Console) Border(s string) string    { return c.border.Render(s) }
 func (c *Console) Rule(s string) string      { return c.rule.Render(s) }
 
+// Shade is s as the screen behind an overlay draws it: in the shade role, or
+// blank where there is no colour to draw it in (spec 0085 row 20).
+func (c *Console) Shade(s string) string {
+	if !c.shaded {
+		return strings.Repeat(" ", lipgloss.Width(s))
+	}
+	return c.shade.Render(s)
+}
+
 // Ground and Selected are the backgrounds: the console's own, and a selected
 // row's. Nil when colour is off, or the ground on a 16-colour terminal.
 func (c *Console) Ground() color.Color   { return c.ground }
 func (c *Console) Selected() color.Color { return c.selected }
+
+// Press draws s as a button: on the button ground, or the accent's where
+// main, the tab's own action (row 6); bracketed with colour off.
+func (c *Console) Press(s string, main bool) string {
+	switch {
+	case !c.Colour:
+		return "[" + s + "]"
+	case main:
+		return c.buttonMain.Render(" " + s + " ")
+	}
+	return c.button.Render(" " + s + " ")
+}
 
 // TextColor is the text role's colour, the foreground a painted ground is
 // drawn with. Nil when colour is off.

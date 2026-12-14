@@ -1,0 +1,167 @@
+package tty
+
+import (
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui"
+)
+
+// The button row under the tabs (spec 0085 §5.2, rows 6 and 7): what the
+// tab and its chosen row can do, each with its key. A command is reviewed
+// as the palette reviews it; a button with nothing to act on is not drawn.
+
+// button is one button: what it says, its key and the verb the status bar
+// gives that key, and what pressing it does. want is the command a button
+// reviews, so the palette can name the key beside it. main is the tab's own
+// action, drawn on the accent.
+type button struct {
+	label, key, verb string
+	main             bool
+	press            func() tea.Cmd
+	want             func(ConsoleAction) bool
+}
+
+// argsAre is the allowlisted command whose arguments are args.
+func argsAre(args ...string) func(ConsoleAction) bool {
+	return func(a ConsoleAction) bool { return !a.CopyOnly && slices.Equal(a.Args, args) }
+}
+
+// buttons are the shown tab's buttons, ctrl+p's last.
+func (m *consoleModel) buttons() []button {
+	if m.settingUp != nil {
+		return nil
+	}
+	var out []button
+	sym := m.palette.Symbols
+	st, ok := m.status()
+	installed := ok && st.CurrentRelease != nil && m.selected != ""
+	// review is a button that reviews the one command want names.
+	review := func(label, key, verb, filter string, want func(ConsoleAction) bool) {
+		if installed && m.act.Offer != nil {
+			out = append(out, button{label: label, key: key, verb: verb, want: want,
+				press: func() tea.Cmd { return m.reviewOf(filter, want) }})
+		}
+	}
+	other := func(label, key, verb string, press func() tea.Cmd) {
+		out = append(out, button{label: label, key: key, verb: verb, press: press})
+	}
+	copyOf := func(label, line string) {
+		other(label, "y", "copy", func() tea.Cmd { return m.copyLine(line) })
+	}
+	switch m.nav.view {
+	case viewOverview:
+		if !installed {
+			break
+		}
+		if s := st.StagedRelease; s != nil {
+			v := s.Version.String()
+			review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
+		}
+		review("Back up now", "b", "back up", "backup", argsAre("backup"))
+		if r := st.PreviousRelease; r != nil {
+			v := r.Version.String()
+			review("Roll back to "+v, "z", "roll back", "rollback to "+v, argsAre("rollback", "--to="+v))
+		}
+		if svc := onlyService(st); svc != "" {
+			review("Restart "+svc, "R", "restart", "restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
+		}
+	case viewServices:
+		svc, ok := m.cursorService()
+		if !ok || svc.OneOff {
+			break
+		}
+		name := svc.Name
+		review("Restart "+name, "R", "restart", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
+		other("Full log", "l", "log", m.openServiceLog)
+		if svc.Image != "" {
+			copyOf("Copy image", svc.Image)
+		}
+	case viewReleases:
+		if e, ok := m.chosenRelease(); ok && installed {
+			switch v, current := e.Version.String(), st.CurrentRelease.Version; {
+			case current.LessThan(e.Version):
+				review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
+			case e.Version.LessThan(current):
+				review("Roll back to "+v, "u", "roll back", "rollback to "+v, argsAre("rollback", "--to="+v))
+			}
+		}
+	case viewBackups:
+		review("Back up now", "b", "back up", "backup", argsAre("backup"))
+		if row, ok := m.currentRow(int(viewBackups)); ok {
+			copyOf("Copy id", row.key)
+		}
+	case viewActivity:
+		if row, ok := m.currentRow(int(viewActivity)); ok {
+			_, id, _ := strings.Cut(row.key, "/")
+			copyOf("Copy id", id)
+		}
+	case viewFleet:
+		if m.selected != "" {
+			other("Read the rows again", "f", "read", func() tea.Cmd { return m.request(panelFleet) })
+		}
+		if row, ok := m.currentRow(int(viewFleet)); ok {
+			copyOf("Copy row", stripped(strings.Join(row.cells, "  ")))
+		}
+	}
+	// The tab's own action is its first, but a copy.
+	if len(out) > 0 && out[0].key != "y" {
+		out[0].main = true
+	}
+	more := "⋯ More"
+	if !m.palette.Unicode {
+		more = "... More"
+	}
+	return append(out, button{label: more, key: "ctrl+p", verb: "commands", press: m.openAct})
+}
+
+// onlyService is an installation's one service, where it has only one.
+func onlyService(st ops.Status) string {
+	var names []string
+	for _, svc := range st.Services {
+		if !svc.OneOff && !slices.Contains(names, svc.Name) {
+			names = append(names, svc.Name)
+		}
+	}
+	if len(names) == 1 {
+		return names[0]
+	}
+	return ""
+}
+
+// chosenRelease is the scope's release under the Releases list's cursor.
+func (m *consoleModel) chosenRelease() (ops.ReleaseEntry, bool) {
+	row, ok := m.currentRow(int(viewReleases))
+	if !ok || row.product != m.selected {
+		return ops.ReleaseEntry{}, false
+	}
+	for _, r := range m.machineReleases() {
+		if r.product == row.product && row.key == r.product+"/"+r.entry.Version.String() {
+			return r.entry, true
+		}
+	}
+	return ops.ReleaseEntry{}, false
+}
+
+// buttonLine is the buttons, a cell apart, and the columns each takes from
+// the line's start, for a click.
+func (m *consoleModel) buttonLine() (string, [][2]int) {
+	var b strings.Builder
+	var spans [][2]int
+	x := 0
+	for i, bt := range m.buttons() {
+		if i > 0 {
+			b.WriteString(" ")
+			x++
+		}
+		s := m.palette.Press(clean(bt.label)+"  "+bt.key, bt.main)
+		w := ui.Width(s)
+		spans = append(spans, [2]int{x, x + w})
+		x += w
+		b.WriteString(s)
+	}
+	return b.String(), spans
+}

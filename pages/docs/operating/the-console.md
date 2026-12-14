@@ -7,8 +7,8 @@ summary: morzer, or morzer tui — every installation on the machine, its servic
 # Watching a machine from one screen
 
 `morzer` on its own, typed at a terminal, opens a console that lists the
-installations on this machine and shows the one selected: its status, its
-services, the releases it holds, its local backups, its history, its
+installations on this machine and shows the one you choose: its status, its
+services, the releases it holds, its local backups, its activity, its
 configuration and its sync, and, when you ask, its logs, `doctor` and the
 fleet's rows on its targets. It is the same reports the commands print, drawn
 side by side and read again on their own. From it you can also run a backup, a
@@ -17,7 +17,7 @@ restart, an update or a rollback, which it hands to the command itself.
 ```sh
 morzer
 morzer --product wiki       # start on wiki
-morzer tui --expect ./roster.yaml   # verify the fleet view's rows
+morzer tui --expect ./roster.yaml   # verify the Fleet tab's rows
 ```
 
 `morzer tui` opens the same console. The two differ only where the console
@@ -45,7 +45,7 @@ read the console shows no log at all and says so; `morzer logs` shows it with a
 warning.
 
 Nothing it reads reaches off the machine through the release source or the
-manager feed, and only the fleet view, when you press `r` on it, reads a backup
+manager feed, and only the Fleet tab, when you press `r` on it, reads a backup
 target or the git sync repository. Its `doctor` therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
@@ -54,51 +54,68 @@ directory. `morzer doctor` runs all of them.
 
 ## Reading the screen
 
-The header names the views, with a count on those that have one, and the
-machine: its host name, its system and this `morzer`'s version. The digits
-`1` to `6` choose a view:
+The header names the machine: its host name, its system and this `morzer`'s
+version. On the left, the Installations rail lists `All installations`, with
+a line of what needs you across them, then each installation in two lines: its
+symbol and name, then its release and what needs it, if anything. `↑` `↓` with
+the rail focused, or a click, choose one; `Esc` goes back to all of them. A
+machine with one installation opens on it, and one with several on all of them,
+unless you named one with `--product`. From 110 columns the rail is drawn
+beside everything else; below that, only while it has the focus.
 
-| Key | View | Lists | The same as |
-| --- | --- | --- | --- |
-| `1` | Installations | every installation on the machine, and the selected one's preview | `morzer ls` |
-| `2` | Services | the selected installation's services | `morzer ps` |
-| `3` | Releases | every release each installation holds: current, staged or kept | `morzer release list` |
-| `4` | Backups | the selected installation's local backups | `morzer backup list` |
-| `5` | Operations | the journal of every installation, newest first | `morzer history` |
-| `6` | Fleet | the rows on the selected installation's targets, when you press `r` | `morzer fleet ls`, with `tui`'s `--expect` |
+What you chose is the scope, named above its tabs. The digits choose a tab:
 
-The installations list is read from the installations' state files alone, so
-it answers while Docker is down. Each row has a symbol, and its last column
-says in a few words what needs you, if anything: a held operation, a failed
-service or operation, a problem, a running operation or an update ready. An
-installation whose state will not load says `unreadable` there, and a
-directory that could not be opened says `skipped`. The health of the
-services is read for the selected installation only, so other rows show `—`
-in its place. `s` sorts the list by what needs you first, by name or by the
-newest operation. Opened with `--config`, the list holds that installation
-alone. Below it, the operations pane is the machine's journal, with what is
-running now and its steps at the top. Whatever view is shown, a line above the
-keys names each operation running on the machine, the step it is on and how
-long it has run, or the lock on the selected installation when one is held
-with nothing running. It says a step, never a percentage: no step records how
-far along it is.
+| Key | Tab | One installation | All installations | The same as |
+| --- | --- | --- | --- | --- |
+| `1` | Overview | its status, configuration, doctor and sync | every installation, over the machine's journal | `morzer status`, `morzer ls` |
+| `2` | Services | its services | | `morzer ps` |
+| `3`, all: `2` | Releases | the releases it holds | every release each installation holds | `morzer release list` |
+| `4` | Backups | its local backups | | `morzer backup list` |
+| `5`, all: `3` | Activity | its journal, newest first | the journal of every installation | `morzer history` |
+| `6` | Fleet | the rows on its targets, when you press `r` | | `morzer fleet ls`, with `tui`'s `--expect` |
 
-On the right, the preview is the selected installation, in tabs that `[` and
-`]` move between:
+The list of every installation is read from the installations' state files
+alone, so it answers while Docker is down. Each row has a symbol, and its last
+column says in a few words what needs you, if anything: a held operation, a
+failed service or operation, a problem, a running operation or an update ready.
+An installation whose state will not load says `unreadable` there, and a
+directory that could not be opened says `skipped`. The health of the services
+is read for the installation chosen only, and is on its Overview, not here.
+`s` sorts the list by what needs you first, by name or by the newest operation;
+`Enter` chooses the row's installation. Opened with `--config`, the list holds
+that installation alone. Below it, the Activity pane is the machine's journal,
+with what is running now and its steps at the top. Whatever tab is shown, a
+line above the keys names each operation running on the machine, the step it
+is on and how long it has run, or the lock on the installation chosen when one
+is held with nothing running. It says a step, never a percentage: no step
+records how far along it is.
+
+One installation's Overview has tabs of its own, which `[` and `]` move
+between:
 
 | Tab | The same as |
 | --- | --- |
-| Overview | `morzer status` |
-| Services | `morzer ps` |
-| Releases | `morzer release list` |
-| Backups | `morzer backup list` |
-| History | `morzer history` |
+| Status | `morzer status` |
 | Config | `morzer config diff`, `config list` and `config settings` |
 | Doctor | `morzer doctor`, less what reaches off the machine, when you press `d` |
 | Sync | `morzer sync status` |
 
-`l` opens the selected installation's logs, `morzer logs --tail 100`, or, in
-the services view, those of the service under the cursor, `morzer logs <service>
+Under the tabs, a row of buttons does what the tab is for, each with its key;
+a click or the key presses it. The first is the tab's own, and
+`⋯ More ctrl+p`, the palette, is always last. A button with nothing to act on
+is not drawn:
+
+| Tab | Buttons |
+| --- | --- |
+| Overview | `↑ Update to <staged> u` when a release is staged, `Back up now b`, `Roll back to <previous> z`, and `Restart <service> R` when there is one service |
+| Services | `Restart <service> R`, `Full log l` and `Copy image y`, for the service under the cursor |
+| Releases | `↑ Update to <v> u` on a newer release the installation holds, `Roll back to <v> u` on an older one it kept |
+| Backups | `Back up now b`, `Copy id y` |
+| Activity | `Copy id y` |
+| Fleet | `Read the rows again f`, `Copy row y` |
+
+`l` opens the logs of the installation chosen, `morzer logs --tail 100`, or, in
+the Services tab, those of the service under the cursor, `morzer logs <service>
 --tail 100`: the last hundred lines of that service, each replica's under its
 own prefix; a service with one replica shows its lines without one. Both are
 read when you press it. With a service's log open, moving to another service
@@ -106,10 +123,10 @@ in the list shows that service's log instead. A one-off run's output is not in
 its service's log, so its row offers none.
 
 The status is read every two seconds; the lists and the other tabs every ten,
-and only those on screen. While those reads keep up, the status bar shows `●`
+and only those on screen. While those reads keep up, the header shows `●`
 and no pane says a time. A read older than twice its interval says
 `as of 14:55:02`, in its pane's footer and, for the status and the list of
-installations, in the status bar. The logs, `doctor` and the fleet are read
+installations, in the header. The logs, `doctor` and the fleet are read
 only when you ask: `l`, `d`, or `r` with the fleet on screen. Opening them,
 the clock and choosing another installation never run them, and each says
 `read at` the time of the run you asked for. `doctor` is
@@ -119,10 +136,10 @@ one on screen, with the error and when it was read, so a daemon that stops
 answering never looks like a deployment that is fine. A list that has never
 been read says `reading…`, never that it is empty.
 
-## The fleet view
+## The Fleet tab
 
-The fleet view is [`morzer fleet ls`](../reference/fleet.md#reading) with no
-target: the rows on the selected installation's own backup targets, each read
+The Fleet tab is [`morzer fleet ls`](../reference/fleet.md#reading) with no
+target: the rows on the chosen installation's own backup targets, each read
 with the credentials stored for it, or, when it has a git
 [`sync.target`](../reference/desired-state.md#in-a-git-repository), which takes
 the rows in place of the backup targets, the rows in that repository. A row is
@@ -134,7 +151,7 @@ would give it to `fleet ls`:
 morzer tui --expect ./roster.yaml
 ```
 
-Without a roster the view says on every read that it can authenticate no row
+Without a roster the tab says on every read that it can authenticate no row
 and cannot show an installation that never published. With one, a row that is
 unsigned, signed by another key, unreadable or older than a day says so, and an
 installation the roster names that published nothing is a row saying it is
@@ -143,23 +160,27 @@ answers now: an old row is marked stale, not offline.
 
 ## Running a command from it
 
-`Ctrl+P` opens the palette: the views, the reads the console runs when you ask
-(`doctor`, the logs, the fleet), the commands for the installation shown, and
-the console's [theme](#its-theme).
-Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
+`Ctrl+P` opens the palette, in three groups: the installation chosen, with its
+commands and the reads the console runs when you ask (`doctor`, the logs, the
+fleet); "Go to", with all installations, each of the others and the tabs; and
+"Everything", with setting up another installation and the console's
+[theme](#its-theme). Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
 shows the command as it runs, starting with the console's own `--root` and
 `--config` or `--product`, what it costs where the journal says (a restart's
 downtime from its last run, a restore's data age from the newest backup), and
-its key if it has one. The row under the cursor is spelled out below the list:
+its key if it has one: the key of the button that does it. A click on a row
+does it too, the wheel moves along the rows, and a click outside the palette
+closes it. The row under the cursor is spelled out below the list:
 the whole command, and what it does. `Tab` copies the command, through the
 terminal's clipboard where it allows that.
 
 The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, and a rollback to an older one it kept.
-`a` opens the palette on those. `R` reviews the restart of the service under the
-cursor in the services view; the preview and the help show it with that
-service's downtime in its last restart (`restart web · ~8 s down`). Nothing
-that stops more than one service has a key. The palette also lists restoring
+Their buttons review them: `u` an update or a rollback, `b` a backup, `z` a
+rollback to the release before, and `R` the restart of the service under the
+cursor in the Services tab, which the palette shows with that service's
+downtime in its last restart (`restart web · ~8 s down`). Nothing that stops
+more than one service has a key. The palette also lists restoring
 the newest backup, restarting every service, `stop` and `start`, but only as
 their command, to copy and type: the console does not run them, and the restore
 it offers needs `--force --confirm` and the installation id added by you.
@@ -193,22 +214,25 @@ shows again. The console's own exit is about the console, never the command's.
 Just before the hand-over the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
 staged release, the lock taken or released, or stopped or started) nothing
-runs, the console says what changed, and `a` opens the palette to review it
-again. `a` does the same after a review that could not be made: the
+runs, the console says what changed, and `Ctrl+P` opens the palette to review
+it again. `Ctrl+P` does the same after a review that could not be made: the
 installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.
 
-`:` jumps to a view by name or by alias (`:inst`, `:svc`, `:rel`, `:bak`,
-`:ops`, `:fleet`), to the Doctor and Config tabs with `:doc` and `:cfg`, or to
-an installation by its name. `Tab` completes the name. A name typed whole wins;
-otherwise what you typed must begin only one of them. An installation with the
-name of a view or an alias is reached as `:installation <name>`.
+`:` jumps to a tab by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
+`:act`, `:fleet`), to the Doctor and Config tabs with `:doc` and `:cfg`, to
+every installation with `:all`, or to an installation by its name. `Tab`
+completes the name. A name typed whole wins; otherwise what you typed must
+begin only one of them. An installation with the name of a tab or an alias is
+reached as `:installation <name>`.
 
 ## Setting up an installation
 
 On a machine with no installation, the console opens on its setup screen;
-elsewhere the palette's "set up another installation" opens it. Four tabs,
+elsewhere `+ set up another`, the rail's last row, or the palette's "set up
+another installation" opens it beside the rail. `Esc` or choosing an
+installation leaves it. Four tabs,
 chosen with `←` `→` or `1` to `4`, are the four ways to start:
 
 | Tab | Runs |
@@ -255,30 +279,31 @@ setup.
 | `PgDn` `PgUp`, `Ctrl+D` `Ctrl+U` | Move a page, or half of one |
 | `g` `G` | Go to the top or the bottom |
 | `Tab`, `Shift+Tab` | Move focus to the next or previous pane; the focused one's border is drawn brighter and its title marked `▸` |
-| `Enter` | Open what is under the cursor: an installation's services, a service's logs, an operation in the operations view |
-| `Esc` | Go back along the breadcrumb on the second row |
-| `J` `K` | Scroll the preview while the list keeps the focus |
-| `[` `]`, `←` `→` | The preview's tabs |
-| `/` | Filter the focused list, or search the preview; `n` `N` go to the next and previous match |
-| `:` | Go to a view or an installation by name |
-| `Ctrl+P` | The palette: every view, read and command, each with what it runs, and the [theme](#its-theme) |
+| `Enter` | Open what is under the cursor: an installation, a service's logs, an operation in the Activity tab |
+| `Esc` | Go back along the breadcrumb above the tabs, then to all installations |
+| `J` `K` | Scroll the detail while the list keeps the focus |
+| `[` `]`, `←` `→` | The Overview's tabs |
+| `/` | Filter the focused list, or search the detail; `n` `N` go to the next and previous match |
+| `:` | Go to a tab or an installation by name |
+| `Ctrl+P` | The palette: every tab, read and command, each with what it runs, and the [theme](#its-theme) |
 | `s` | Sort by what needs you, by name or by age |
-| `1`–`6` | The six views |
+| `1`–`6` | The tabs: six for one installation, three for all of them |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
 | `l` | Logs |
 | `d` | Run `doctor` |
-| `a` | The palette, on the commands for the installation shown |
-| `R` | Review a restart of the service under the cursor, in the services view |
+| `u` `b` `z` `R` | Review an update or a rollback, a backup, a rollback to the release before, a restart: the buttons' keys |
+| `y` | Copy the row's id, image or line |
+| `f` | Read the fleet's rows again |
 | `?` | Every key, with `/` to find one by what it does, and what each symbol means |
 | `q`, `Ctrl+C` | Quit |
 
-A click picks a pane and a row, or a view or a tab by its name; the wheel
-scrolls what is under it. The mouse is the console's while it runs, so select
+A click chooses an installation, a tab or a row, and presses a button; the
+wheel scrolls what is under it. The mouse is the console's while it runs, so select
 text with `Shift` held, as in other full-screen programs.
 
-From 110 columns the list and the preview sit side by side; below that the
-console shows one pane at a time, `Enter` opens the preview and `Esc` comes
-back. It needs at least 60 by 16.
+From 144 columns a list and its detail sit side by side beside the rail;
+below that the console shows one pane at a time, `Enter` opens the detail and
+`Esc` comes back. It needs at least 60 by 16.
 
 ## Its theme
 

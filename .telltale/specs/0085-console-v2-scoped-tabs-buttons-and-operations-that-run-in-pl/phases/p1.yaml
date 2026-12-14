@@ -1,0 +1,433 @@
+# telltale: the log of phase 1 of spec 0085: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 85
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-14T20:54:42Z"
+  plan: |-
+    P1: the rail, scoped tabs and buttons. Files: internal/ui/theme/console.go gains the Shade role (row 20) and a Button role (U5); internal/ui/tty/rail.go (new) draws the rail and chooses the scope (rows 3, 5); internal/ui/tty/toolbar.go (new) draws the buttons per tab and presses them through the existing reviewOf/Offer flow, so the allowlist is unchanged (rows 6, 7; LOCKED rows 1 and 2 untouched: P1 still hands over); focus.go: tabs per scope on 1-6, u b z y f bound, a removed, the rail in the focus ring, clicks on the rail, tabs, buttons and palette rows, the wheel in the palette (rows 4, 7, 8, 21); shell.go: layout with the rail, header brand | host · os · v<version>, the tab and button rows in the main area, Shade behind overlays (rows 4, 20, 23); help.go: six key groups (row 25), Shade; table.go, view_releases.go, view_operations.go: Releases and Activity filtered to the installation in scope (row 4); preview.go: one installation's Overview (U1); palette.go: three groups (row 8); jump.go: aliases for the new tabs; setup.go, console.go: setup in the right pane with the rail, ctrl+p, ? and the mouse (row 22); internal/cli/tui.go: v before the version (row 23); tests in internal/ui/tty and test/clitest. Writes still hand over in P1; download, check, restore and verify buttons wait for P4's allowlist (row 32). Not settled by the spec: U1 where Doctor, Config, Sync and History go with no tab of their own; U2 the rail on a narrow terminal; U3 the scope the console opens on; U4 P1's All tabs before P3; U5 the button ground's value; U7 All installations' Overview before P3's matrix. U1 and U2 are load-bearing; each gets an entry before code.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T20:54:58Z"
+  attempt: 1
+  claim: |-
+    row 4 gives one installation six tabs, none of them Doctor, Config or Sync, which today are tabs of the installation's preview, and History duplicates Activity
+  evidence: internal/ui/tty/focus.go:54
+  action: decided
+  proposal: |-
+    ASSUMED: one installation's Overview keeps its own row of sub-tabs, Status, Config, Doctor and Sync, moved by [ and ] and a click; History is the Activity tab; Services, Releases and Backups are their tabs only.
+  options:
+  - |-
+    Overview with Status, Config, Doctor, Sync sub-tabs: keeps every read, one more row of tabs
+  - |-
+    Doctor as a drill opened by d, Config and Sync as Overview sections: no sub-tabs, a longer Overview
+  - |-
+    drop Config and Sync from the console: less to draw, the CLI still has them
+  lean: |-
+    Overview with Status, Config, Doctor, Sync sub-tabs: keeps every read, one more row of tabs
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T20:54:58Z"
+  attempt: 1
+  claim: |-
+    the rail's 34 columns and a list beside a detail do not both fit under about 144 columns, and the console runs from 60
+  evidence: internal/ui/tty/console.go:97-99
+  action: decided
+  proposal: |-
+    ASSUMED: the rail is drawn from 110 columns; below that it is a pane of the focus ring drawn alone at full width while it has focus. The list and its detail sit side by side when the main area is 110 columns or more; otherwise Enter opens the detail at the main area's width, as today.
+  options:
+  - |-
+    rail in the focus ring, drawn alone below 110 columns: every width keeps the rail one tab away
+  - |-
+    a one-line scope picker above the tabs below 110 columns: always visible, a second way to choose
+  - "require 110 columns for the console: simplest, refuses small terminals"
+  lean: |-
+    rail in the focus ring, drawn alone below 110 columns: every width keeps the rail one tab away
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T20:54:58Z"
+  attempt: 1
+  claim: |-
+    the spec does not say which scope the console opens on; today it opens on the Installations view with the first row selected
+  evidence: internal/ui/tty/console.go:673-676
+  action: decided
+  proposal: |-
+    ASSUMED: the console opens on the installation --product or --config named, or on the only one there is; otherwise on All installations.
+  options:
+  - |-
+    named or only installation, else All: one step fewer for the common single-installation machine
+  - |-
+    always All installations: one rule, an extra step on a single installation
+  lean: |-
+    named or only installation, else All: one step fewer for the common single-installation machine
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T20:54:58Z"
+  attempt: 1
+  claim: |-
+    row 4 gives All installations five tabs, but Services and Backups across installations are P3's (§10)
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/design.md:461-470
+  action: decided
+  proposal: |-
+    ASSUMED: until P3, All installations has Overview, Releases and Activity on keys 1 to 3; P3 adds Services and Backups in row 4's order.
+  options:
+  - "three tabs until P3: nothing drawn that does not work yet"
+  - |-
+    five tabs with Services and Backups saying 'choose an installation': row 4's shape now, two tabs that do nothing
+  lean: "three tabs until P3: nothing drawn that does not work yet"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T20:54:58Z"
+  attempt: 1
+  claim: |-
+    row 6 puts a button on 'the button ground' but gives that ground no value, and no console role has one
+  evidence: internal/ui/theme/console.go:72-81
+  action: decided
+  proposal: |-
+    ASSUMED: a Button role, dark #2C2D4A and light #E4E4F0, slot 8 or 7 on a 16-colour terminal; with colour off a button is drawn [label key].
+  options:
+  - |-
+    a Button role at the canvas's values: buttons read apart from a selected row
+  - |-
+    the Selected role's ground: no new role, a button looks like a selected row
+  lean: |-
+    a Button role at the canvas's values: buttons read apart from a selected row
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T20:54:58Z"
+  attempt: 1
+  claim: |-
+    All installations' Overview is P3's matrix (row 26); P1 has to draw something there
+  evidence: internal/ui/tty/shell.go:79-91
+  action: decided
+  proposal: |-
+    ASSUMED: until P3, All installations' Overview is today's installations table over the journal pane, at the main area's width with no detail; Enter on a row chooses that installation in the rail.
+  options:
+  - "today's table and journal: works now, P3 replaces it"
+  - "build row 26's matrix in P1: P3's work pulled forward"
+  lean: "today's table and journal: works now, P3 replaces it"
+- n: 8
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T21:13:20Z"
+  attempt: 1
+  claim: |-
+    row 5 sends esc straight to All installations, which leaves a log or a detail opened at the main area's width with no key back to its list
+  evidence: internal/ui/tty/focus.go:654-672
+  action: departed
+  proposal: |-
+    ASSUMED: esc with no overlay open first closes what Enter opened (a drill, a detail opened in the list's place), and then chooses All installations.
+  options:
+  - |-
+    esc always chooses All: one rule, an opened log has no way back but a tab key
+  - "esc closes the drill first, then chooses All: one more esc from a log"
+  lean: "esc closes the drill first, then chooses All: one more esc from a log"
+- n: 9
+  decision: 25
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T21:13:21Z"
+  attempt: 1
+  claim: |-
+    the While it runs group has no key in P1: runs are still handed the terminal, and h and o come with P2's run panel
+  evidence: internal/ui/tty/help.go:128-139
+  action: departed
+  proposal: |-
+    ASSUMED: ? lists Move, Act on the row, Read, Find and Anywhere until P2; P2 adds While it runs, between Find and Anywhere, with h and o.
+  options:
+  - "five groups until P2: no empty heading"
+  - |-
+    six groups now, While it runs empty: row 25's shape, a heading with nothing under it
+  lean: "five groups until P2: no empty heading"
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-14T21:13:21Z"
+  attempt: 1
+  claim: |-
+    §5.2's Activity button 'Read its log l' has nothing to read: the journal keeps an operation's steps, not its output
+  evidence: internal/ui/tty/view_operations.go:181-220
+  action: decided
+  proposal: |-
+    ASSUMED: Activity's buttons are 'Copy id y', and 'Open the run o' on a running entry from P2; no button reads an operation's log until one is kept.
+  options:
+  - |-
+    drop the button until an operation's output is kept: nothing drawn that does nothing
+  - |-
+    make l show the installation's service logs: a button that names the wrong log
+  lean: |-
+    drop the button until an operation's output is kept: nothing drawn that does nothing
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T21:13:21Z"
+  attempt: 1
+  claim: |-
+    §5.2 puts 'Restart <service> R (one service)' on the Overview but does not say which service when there are several
+  evidence: internal/ui/tty/toolbar.go:72-74
+  action: decided
+  proposal: |-
+    ASSUMED: the Overview draws 'Restart <service> R' only for an installation with exactly one service; with several, R is the Services tab's, on the service under its cursor.
+  options:
+  - "only with one service: no guess at which"
+  - "the first failed service: helpful when one is down, absent otherwise"
+  lean: "only with one service: no guess at which"
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T21:13:21Z"
+  attempt: 1
+  claim: |-
+    the spec does not say in what order the rail lists the installations; the table sorts what needs attention first, which would move rows under the pointer as states change
+  evidence: internal/ui/tty/rail.go:31-39
+  action: decided
+  proposal: |-
+    ASSUMED: the rail lists the installations in the inventory's order, which does not change as their states do.
+  options:
+  - "inventory order: rows stay put under the pointer and the keys"
+  - "attention first, as the table: what needs you on top, rows move"
+  lean: "inventory order: rows stay put under the pointer and the keys"
+- n: 13
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T21:13:21Z"
+  attempt: 1
+  claim: |-
+    the rail's arrows choose as they move (row 3), but the spec does not say what reaching '+ set up another' does
+  evidence: internal/ui/tty/rail.go:55-73
+  action: decided
+  proposal: |-
+    ASSUMED: moving onto '+ set up another' opens the setup in the main area, as any choice shows its own; moving off it closes the setup with its answers kept.
+  options:
+  - "it opens the setup: one rule for every rail row"
+  - "only enter or a click opens it: a rail row that, alone, chooses nothing"
+  lean: "it opens the setup: one rule for every rail row"
+- n: 14
+  at: "2026-12-14T21:13:21Z"
+  note: |-
+    P1 draws only the buttons whose command is already allowlisted (backup, restart, update --to, rollback --to) or a read or a copy. Download, Check for updates, Restore and Verify wait for P4's allowlist (row 32); the review's buttons and their clicks (row 21's second half) wait for P2's review. In All installations' Releases the row's u button waits for P3: a command is offered for the installation in scope, and there is none there.
+- n: 15
+  at: "2026-12-14T21:13:21Z"
+  note: |-
+    Deliberately kept: the copy outcome ('copied: …') is said atop the detail pane when no palette is open, as the hand-over's outcome is; the palette's wheel moves its cursor a row a notch, the rows scrolling around it as the keys do. A version that is not a release number (a dev build) is shown as it is, with no v.
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-14T21:23:09Z"
+  attempt: 1
+  claim: |-
+    the All installations table's HEALTH column can show nothing: services are read for the installation chosen alone (0083 p2#2), and that table is drawn only when none is chosen
+  evidence: internal/ui/tty/view_installations.go:131-136
+  action: decided
+  proposal: |-
+    ASSUMED: until P3 reads every installation's runtime, the All installations table has no HEALTH column; one installation's health is on its Overview.
+  options:
+  - "drop the column until P3: no column that is always a dash"
+  - "keep it, a dash on every row: the column P3 fills, empty until then"
+  - |-
+    read every installation's status now: P3's work, and a runtime read per installation every two seconds
+  lean: "drop the column until P3: no column that is always a dash"
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-14T21:23:09Z"
+  attempt: 1
+  claim: |-
+    the hand-over's outcome is drawn atop the detail pane, which the Shade (row 20) blanks with colour off; after a setup the palette opens at once, so 'set up demo finished' was on no visible cell
+  evidence: internal/ui/tty/palette.go:203-214
+  action: decided
+  proposal: |-
+    ASSUMED: while the palette is open, the last hand-over's or copy's outcome is said at the top of the palette, above its filter, as it is atop the detail when the palette is closed.
+  options:
+  - "say it atop the palette too: the line is where the eye is"
+  - "leave it to the detail: unseen under NO_COLOR until the palette closes"
+  lean: "say it atop the palette too: the line is where the eye is"
+- n: 18
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-14T21:27:23Z"
+  attempt: 1
+  claim: |-
+    console_act.go changed only in how a review is reached (ctrl+p in place of a, the selection guard gone with the preview); every button and palette row still reaches a write through reviewOf, the allowlisted command's own --dry-run, and y; P1 still hands the run the terminal, as §10 phases it
+  evidence: |-
+    `go test -count=1 -run "TestTheConsoleHandsAnActionToItsCommandAndComesBack|TestTheConsolesCommandStillRefusesWhatItWouldTyped|TestSetupHandsInitTheTerminal" ./test/clitest/` ok github.com/morzecrew/morzer/test/clitest 6.440s
+  action: decided
+- n: 19
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-14T21:27:23Z"
+  attempt: 1
+  claim: |-
+    nothing in P1 reads a password, a secret or a trust answer: the buttons and the palette only open the existing review, and sudo and init's trust question still ask on the terminal handed over
+  evidence: |-
+    `go test -count=1 -run "TestTheConsoleHandsAnActionToItsCommandAndComesBack|TestTheConsolesCommandStillRefusesWhatItWouldTyped|TestSetupHandsInitTheTerminal" ./test/clitest/` ok github.com/morzecrew/morzer/test/clitest 6.440s
+  action: decided
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T21:38:25Z"
+  attempt: 1
+  claim: |-
+    §6 asks golden screens for every board at 180x44 and 100x30, dark and light, but P2 to P4 redraw the boards P1 draws: the review gains buttons, runs a panel, All installations a matrix
+  evidence: internal/ui/tty/console_scope_internal_test.go:1-30
+  action: decided
+  proposal: |-
+    ASSUMED: golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
+  options:
+  - "golden screens in P4: one set, of what ships"
+  - "golden screens per phase: each rewritten by the next phase"
+  lean: "golden screens in P4: one set, of what ships"
+- n: 21
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T21:38:25Z"
+  attempt: 1
+  claim: |-
+    row 7 lists b, z, u, y and f as keys, but not whether they act on a tab whose button row does not draw them: z on Services would roll back an installation whose row the reader is not looking at
+  evidence: internal/ui/tty/focus.go:376-392
+  action: departed
+  proposal: |-
+    ASSUMED: a button's key acts only while its button is drawn; l, d, r and R keep their own meanings where no button names them.
+  options:
+  - |-
+    a key acts only where its button is drawn: the screen says what a key will do
+  - |-
+    b, z, u act on any tab of one installation: fewer tab changes, an act on what is not shown
+  lean: |-
+    a key acts only where its button is drawn: the screen says what a key will do
+- n: 22
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T21:38:25Z"
+  attempt: 1
+  claim: |-
+    row 7 has u update to a staged release, but after a rollback the newer release is kept, not staged, and update --to=<it> is already allowlisted
+  evidence: internal/ui/tty/toolbar.go:83-92
+  action: departed
+  proposal: |-
+    ASSUMED: on one installation's Releases, u on a release newer than the current one is 'Update to <v>', whether it is staged or kept; on an older one, 'Roll back to <v>'.
+  options:
+  - "any newer release held: the way back after a rollback has a key"
+  - "the staged release only: a kept newer release is reached through ctrl+p"
+  lean: "any newer release held: the way back after a rollback has a key"
+- n: 23
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T21:38:25Z"
+  attempt: 1
+  claim: |-
+    row 6 puts 'the tab's main action' on the accent but does not name it per tab; Fleet's and Overview's are not obvious
+  evidence: internal/ui/tty/toolbar.go:108-116
+  action: departed
+  proposal: |-
+    ASSUMED: the main button is the first one drawn that is not a copy: on Overview, Update when a release is staged, else Back up now; on Fleet, Read the rows again.
+  options:
+  - "first drawn, not a copy: one rule, the order is the priority"
+  - "a main button named per tab in a table: exact, one more table to keep"
+  lean: "first drawn, not a copy: one rule, the order is the priority"
+- n: 24
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T21:38:25Z"
+  attempt: 1
+  claim: |-
+    row 8 groups ctrl+p by 'the installation in scope', but with All installations chosen there is none: the commands are offered per installation
+  evidence: internal/ui/tty/palette.go:60-90
+  action: departed
+  proposal: |-
+    ASSUMED: with All installations chosen, ctrl+p lists Go to and Everything only (Everything: set up another, the themes); P3's every-installation actions add their commands.
+  options:
+  - |-
+    no commands with All chosen until P3: none is acted on without choosing it
+  - |-
+    every installation's commands, grouped by installation: a long list, a write a row away from the wrong one
+  lean: |-
+    no commands with All chosen until P3: none is acted on without choosing it
+- n: 25
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T21:38:36Z"
+  attempt: 1
+  claim: |-
+    §5.1's scope title is '▸ name  path · layout', which leaves out the profile the old second row named and two installations of one release can differ by
+  evidence: internal/ui/tty/shell.go:395-405
+  action: decided
+  proposal: |-
+    ASSUMED: one installation's title is '▸ <name>  <profile> · <path> · <layout>'.
+  options:
+  - "profile first: what the installation runs, where it was"
+  - "path and layout only, as §5.1 draws it: the profile is on the Overview"
+  lean: "profile first: what the installation runs, where it was"
+- n: 26
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T21:38:36Z"
+  attempt: 1
+  claim: |-
+    §5.1 marks a tab 'Backups !1' but does not say what the mark counts, and nothing P1 reads tells an old backup from a recent one per backup
+  evidence: internal/ui/tty/help.go:97-102
+  action: decided
+  proposal: |-
+    ASSUMED: the Backups tab carries its count of local backups until a backup's age is judged; P3's every-installation reads add the warning mark.
+  options:
+  - "the count until P3: what is read now"
+  - |-
+    a mark when the newest backup is older than a day: a threshold nobody set
+  lean: "the count until P3: what is read now"
+- n: 27
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T21:38:36Z"
+  attempt: 1
+  claim: |-
+    §5.10's status bar example names only the main button among the list's keys, but enter and / are how a list is opened and narrowed, and the hints were the only place either is named outside ?
+  evidence: internal/ui/tty/shell.go:641-650
+  action: departed
+  proposal: |-
+    ASSUMED: the status bar is the focused pane's keys (for a list: row, the main button, enter open, tab next pane, / filter), then 1–N tabs, esc all, ctrl+p commands, ? all keys.
+  options:
+  - |-
+    keep enter and / in the bar: two keys a list needs, named where the eye goes
+  - "the example's set only: shorter, enter and / found through ?"
+  lean: |-
+    keep enter and / in the bar: two keys a list needs, named where the eye goes
+- n: 28
+  at: "2026-12-14T21:38:37Z"
+  note: |-
+    The : bar's aliases follow the new tabs (over svc rel bak act fleet, was inst svc rel bak ops fleet), and :all goes to every installation, as esc does: 0083 row 52 keeps the bar and its names follow the tabs it names. The review still says 'The command checks everything again in its own run; a review is not authorization.' (review.go), a line row 24 would drop: the review is §5.3's and is redrawn with its buttons in P2, so the line goes there.
+- n: 29
+  at: "2026-12-14T21:42:04Z"
+  review: |-
+    28 findings: 4 fixed (rail's All click, ctrl+p in the setup form, tui --help, docs health line), 2 fixed in part and logged (§6 teatest added, golden screens p1#20; status bar order, p1#27), 8 logged (p1#21-26, p1#28), 14 already logged

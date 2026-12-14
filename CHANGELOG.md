@@ -17,6 +17,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The console lists the installations in a rail on its left: choosing one, or
+  All installations, sets what every tab shows. One installation has six tabs,
+  History renamed Activity; all of them have Overview, Releases and Activity.
+  A machine with several installations opens on all of them.
+
+- Under the console's tabs, a row of buttons does what the tab is for, each
+  with its key: `u` updates or rolls back, `b` backs up, `z` rolls back to the
+  release before, `R` restarts a service, `y` copies and `f` reads the fleet
+  again. A click presses one.
+
+- `Ctrl+P` lists the console's commands grouped under the installation chosen,
+  "Go to" and "Everything", each with its key; a click on a row runs it and a
+  click outside closes it.
+
+- Behind the palette, the keys or a review, the console's screen is drawn in
+  one shade; without colour it is blank.
+
+- The console's header names this `morzer`'s version as `v0.26.0`.
+
 - The console's key hints are dimmed: each key in the secondary colour and
   what it does in faint, where they were as bright as the panes; `?` still
   lists every key at full contrast.
@@ -37,10 +56,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The console's `a` key. `Ctrl+P` lists the same commands, and the buttons'
+  keys review them.
+
 - `MORZER_CONSOLE_GROUND`, the trial of a painted console background. The
   `dark` and `light` themes replace it.
 
 ### Fixed
+
+- `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
+  opens beside the installations (#790).
 
 - In the console, with a service's log open, moving to another service in the
   Services list shows that service's log, where it went on showing the first.

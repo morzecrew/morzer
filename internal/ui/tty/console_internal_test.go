@@ -28,7 +28,8 @@ import (
 // is the table, the operations pane and the preview.
 
 func TestTheTableTellsEveryKindOfInstallationApart(t *testing.T) {
-	m := newTestConsole(t, 140, 30, nil)
+	// Narrower than the rail needs, so each name on screen is the table's.
+	m := newTestConsole(t, 100, 30, nil)
 	assert.Contains(t, shown(m), "reading…")
 
 	listed(m, []ops.InstallationEntry{
@@ -47,7 +48,11 @@ func TestTheTableTellsEveryKindOfInstallationApart(t *testing.T) {
 	assert.Contains(t, lineOf(t, s, "✓ demo"), "✓ demo")
 	assert.Less(t, strings.Index(s, "✗ wiki"), strings.Index(s, "✓ demo"), "attention sorts first")
 	assert.Less(t, strings.Index(s, "✓ demo"), strings.Index(s, "· parked"), "a stopped installation sorts last")
-	assert.Equal(t, "wiki", m.selected, "the first row is shown when none was named")
+	assert.Empty(t, m.selected, "of several, every installation is the scope")
+	first, _ := m.currentRow(int(viewOverview))
+	assert.Equal(t, "wiki", first.product, "the cursor starts on the first row when none was named")
+	assertFits(t, m)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 	assertFits(t, m)
 
 	broken := newTestConsole(t, 140, 30, nil)
@@ -64,10 +69,9 @@ func TestAMachineWithNoInstallationNamesInit(t *testing.T) {
 	m.host = []string{"new-host", "ubuntu 24.04", "0.26.0"}
 	listed(m, nil, nil)
 	s := shown(m)
-	assert.Contains(t, s, "▬ ▬ morzer │ no installation on this machine yet")
-	assert.Contains(t, s, "new-host · ubuntu 24.04 · 0.26.0")
+	assert.Contains(t, s, "▬ ▬ morzer  │  new-host · ubuntu 24.04 · 0.26.0", "the header is the brand and the host")
 	assert.Contains(t, s, "`morzer init` sets one up")
-	assert.NotContains(t, s, "Installations", "no view tabs before there is anything to view")
+	assert.NotContains(t, s, "Overview", "no view tabs before there is anything to view")
 	assert.NotContains(t, s, "✗")
 	assertFits(t, m)
 
@@ -90,7 +94,7 @@ func TestAFailedStatusReadKeepsTheLastOneAndSaysItIsNotCurrent(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	s = shown(m)
 	assert.Contains(t, s, "inst_demo")
-	assert.Contains(t, s, "─ J/K scroll ─", "a read on schedule says no time")
+	assert.Contains(t, s, "─ j/k scroll ─", "a read on schedule says no time")
 	assert.NotContains(t, s, "not current")
 
 	answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
@@ -118,15 +122,16 @@ func TestAFailedReadSaysWhyWhereItIsShown(t *testing.T) {
 func TestALateReadForTheLastInstallationNeverReplacesTheCurrentOne(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("alpha", "beta"), nil)
+	m.railChoose(railItem{product: "alpha"})
 	require.Equal(t, "alpha", m.selected)
 
-	// alpha's read was started by the selection; the cursor moves to beta
-	// before it returns, and beta's own read answers first.
+	// alpha's read was started by the choice; beta is chosen before it
+	// returns, and beta's own read answers first.
 	alphaRead := m.observation(panelKey{"alpha", panelStatus})
 	require.True(t, alphaRead.pending)
 	lateGen := m.gen
-	m.key("j")
-	require.Equal(t, "beta", m.selected, "the preview follows the cursor")
+	m.railChoose(railItem{product: "beta"})
+	require.Equal(t, "beta", m.selected, "the scope is the rail's choice")
 	answer(m, panelStatus, ops.Status{Product: "beta", InstallationID: "inst_beta"}, nil)
 
 	m.Update(panelMsg{slot: alphaRead.slot, key: panelKey{"alpha", panelStatus}, gen: lateGen,
@@ -146,20 +151,16 @@ func TestAnotherInstallationUnderTheSameNameDropsWhatWasRead(t *testing.T) {
 	m.key("]")
 	m.key("]")
 	m.key("]")
-	m.key("]")
-	require.Equal(t, tabHistory, m.nav.tab)
-	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{{ID: "op_old", Type: domain.OpTypeApply}}}, nil)
-	require.Contains(t, shown(m), "apply")
+	require.Equal(t, tabSync, m.nav.tab)
+	answer(m, panelSync, ops.SyncStatusReport{Enabled: true, Target: "old-target"}, nil)
+	require.Contains(t, shown(m), "old-target")
 
 	// The status is read on every tick whichever tab is shown.
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
-	assert.NotContains(t, shown(m), "apply", "the journal read belonged to the installation that was removed")
-	_, kept := m.panels[panelKey{"demo", panelHistory}]
+	assert.NotContains(t, shown(m), "old-target", "the sync read belonged to the installation that was removed")
+	_, kept := m.panels[panelKey{"demo", panelSync}]
 	assert.False(t, kept, "drawing the screen stored nothing")
-	m.key("[")
-	m.key("[")
-	m.key("[")
-	m.key("[")
+	m.key("]")
 	assert.Contains(t, shown(m), "inst_new")
 }
 
@@ -179,10 +180,9 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	assert.Len(t, m.slots, before+1, "r reads the inventory again, and nothing still out")
 
 	m.key("]")
-	m.key("]")
-	assert.Equal(t, tabReleases, m.nav.tab)
+	assert.Equal(t, tabConfig, m.nav.tab)
 	assert.Len(t, m.slots, 4, "a fifth read waits")
-	assert.False(t, m.observation(panelKey{"demo", panelReleases}).pending)
+	assert.False(t, m.observation(panelKey{"demo", panelConfig}).pending)
 
 	// The status read never returns. Past its deadline and the grace it
 	// gives back its place, and nothing asks the runtime a second time.
@@ -192,7 +192,7 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	assert.True(t, status.pending, "the preview still waits for its own read")
 	m.Update(consoleTickMsg(consoleClock))
 	assert.Len(t, m.slots, 4, "the freed place serves the tab on screen")
-	assert.True(t, m.observation(panelKey{"demo", panelReleases}).pending)
+	assert.True(t, m.observation(panelKey{"demo", panelConfig}).pending)
 	assert.Equal(t, stuck, status.slot, "and the status is not asked again")
 
 	// When the abandoned read does return, it is recorded and counted once.
@@ -260,41 +260,52 @@ func TestAReportThatCameBackAfterItsDeadlineIsAFailedRead(t *testing.T) {
 }
 
 func TestTheKeysMoveFocusAndViewsAndTheLayoutFitsTheTerminal(t *testing.T) {
-	m := newTestConsole(t, 140, 30, nil)
+	releases := map[string][]ops.ReleaseEntry{
+		"demo": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
+		"wiki": {{Version: domain.MustParseVersion("2.0.0"), Current: true}},
+	}
+	cursor := func(m *consoleModel, v viewKind) string { r, _ := m.currentRow(int(v)); return r.product }
+
+	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo", "wiki"), nil)
-	m.key("3")
+	m.key("2")
 	assert.Equal(t, viewReleases, m.nav.view)
+	machine(m, panelAllReleases, releases, nil)
 	m.key("tab")
 	assert.Equal(t, panePreview, m.focused())
 	m.key("j")
-	assert.Equal(t, "demo", m.selected, "with the preview focused, j scrolls rather than moves")
+	assert.Equal(t, "demo", cursor(m, viewReleases), "with the preview focused, j scrolls rather than moves")
 	m.key("esc")
 	assert.Equal(t, paneTable, m.focused())
 	m.key("1")
 	m.key("tab")
-	assert.Equal(t, paneOps, m.focused(), "the installations view has the operations pane between")
+	assert.Equal(t, paneOps, m.focused(), "the overview has the activity pane under its table")
 	m.key("tab")
 	m.key("tab")
 	assert.Equal(t, paneTable, m.focused())
 	m.key("j")
-	assert.Equal(t, "wiki", m.selected)
+	assert.Empty(t, m.selected, "the cursor moves without choosing")
+	m.key("enter")
+	assert.Equal(t, "wiki", m.selected, "enter chooses the row's installation")
 	m.key("?")
 	assert.Contains(t, shown(m), "Keys")
-	assert.Contains(t, shown(m), "the six views")
+	assert.Contains(t, shown(m), "the tabs")
 	m.key("esc")
-	assert.NotContains(t, shown(m), "the six views")
+	assert.NotContains(t, shown(m), "the tabs")
 	assertFits(t, m)
 
-	// Narrow: the list alone, Enter opens the preview at full width and
-	// Esc comes back.
+	// Narrow: the list alone, Enter opens the detail at full width in its
+	// place and Esc comes back.
 	n := newTestConsole(t, 80, 24, nil)
 	listed(n, entries("demo", "wiki"), nil)
+	n.key("2")
+	machine(n, panelAllReleases, releases, nil)
 	n.key("j")
-	assert.Equal(t, "wiki", n.selected)
+	assert.Equal(t, "wiki", cursor(n, viewReleases))
 	assert.NotContains(t, shown(n), "J/K scroll", "no preview beside the list")
 	n.key("enter")
 	assert.True(t, n.nav.opened)
-	assert.Contains(t, shown(n), "Installations › wiki   esc back")
+	assert.Contains(t, shown(n), "Releases › wiki 2.0.0   esc back")
 	assert.Contains(t, shown(n), "j/k scroll", "the opened preview takes the keys")
 	n.key("esc")
 	assert.False(t, n.nav.opened)
@@ -306,40 +317,44 @@ func TestTheKeysMoveFocusAndViewsAndTheLayoutFitsTheTerminal(t *testing.T) {
 	// A wide rune in a report.
 	a := newTestConsole(t, 100, 20, theme.New(false, false))
 	listed(a, []ops.InstallationEntry{{Product: "demo"}, {Product: "wiki", Problem: "x"}}, nil)
+	a.railChoose(railItem{product: "demo"})
 	answer(a, panelStatus, nil, errors.New("状態を読めません: "+strings.Repeat("長い", 60)))
 	assertFits(t, a)
 }
 
 // Decision 6's drill: Enter goes one level down, Esc one level back up.
 func TestEnterDrillsAndEscComesBack(t *testing.T) {
-	m := newTestConsole(t, 140, 30, nil)
-	listed(m, entries("demo"), nil)
+	m := newTestConsole(t, 160, 30, nil)
+	listed(m, entries("demo", "wiki"), nil)
+	m.key("enter")
+	require.Equal(t, "demo", m.selected, "enter on a row chooses its installation")
+	assert.Equal(t, viewOverview, m.nav.view)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "web", State: "running", Health: ports.HealthHealthy},
 	}}, nil)
-	m.key("enter")
+	m.key("2")
 	assert.Equal(t, viewServices, m.nav.view)
-	assert.Contains(t, shown(m), "Installations › demo   esc back")
 	m.key("enter")
 	assert.True(t, m.nav.logs)
 	assert.Equal(t, "web", m.nav.service)
 	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending, "the log is read when asked for")
-	assert.Contains(t, shown(m), "Installations › demo › web")
+	assert.Contains(t, shown(m), "Services › web   esc back")
 	m.key("esc")
 	assert.False(t, m.nav.logs)
 	assert.Equal(t, viewServices, m.nav.view)
 	m.key("esc")
-	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Empty(t, m.selected, "then every installation")
+	assert.Equal(t, viewOverview, m.nav.view)
 	assert.NotContains(t, shown(m), "esc back")
 
-	// A journal entry opens the Operations view on it.
+	// A journal entry opens the Activity tab on it.
 	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
 		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)},
 	}}}, nil)
 	m.key("tab")
 	require.Equal(t, paneOps, m.focused())
 	m.key("enter")
-	assert.Equal(t, viewOperations, m.nav.view)
+	assert.Equal(t, viewActivity, m.nav.view)
 	assert.Contains(t, shown(m), "id       op_1")
 }
 
@@ -352,7 +367,7 @@ func TestAReportCannotDriveTheTerminal(t *testing.T) {
 	assert.Equal(t, "amb", clean("a\x1b[3\x1b[2Jmb"))
 	assert.Equal(t, "ab", clean("a\x1b[>4;2mb"))
 
-	m := newTestConsole(t, 140, 30, theme.New(true, true))
+	m := newTestConsole(t, 160, 30, theme.New(true, true))
 	listed(m, entries("demo"), nil)
 	m.key("5")
 	machine(m, panelAllHistory, map[string]ops.History{"demo": {Total: 1, Operations: []domain.OperationRecord{
@@ -365,28 +380,12 @@ func TestAReportCannotDriveTheTerminal(t *testing.T) {
 	assert.Contains(t, ansi.Strip(v), "op_x")
 }
 
-func TestALongHistoryIsCutAndSaysHowLong(t *testing.T) {
-	m := newTestConsole(t, 140, 40, nil)
-	listed(m, entries("demo"), nil)
-	m.nav.tab = tabHistory
-	ops20 := make([]domain.OperationRecord, 20)
-	for i := range ops20 {
-		ops20[i] = domain.OperationRecord{ID: fmt.Sprintf("op_%02d", i), Type: domain.OpTypeApply, Status: domain.StatusSucceeded}
-	}
-	answer(m, panelHistory, ops.History{Total: 143, Operations: ops20}, nil)
-	for range 40 {
-		m.key("J")
-	}
-	assert.Contains(t, shown(m), "the last 20 of 143; `morzer history` lists them all")
-	assertFits(t, m)
-}
-
 // TestTheConsoleRunsAsAProgram is the model under Bubble Tea itself: Init
-// reads the inventory, the first installation is selected and read, and q
-// ends the program.
+// reads the inventory, the only installation is chosen and read, and q ends
+// the program.
 func TestTheConsoleRunsAsAProgram(t *testing.T) {
 	reads := fakeReads()
-	reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) { return entries("demo", "wiki"), nil }
+	reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) { return entries("demo"), nil }
 	m := newConsoleModel(context.Background(), ConsoleOptions{Theme: theme.New(false, true), Reads: reads})
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(140, 40))
 
@@ -406,11 +405,15 @@ func TestAReadForTheReplacedInstallationIsDiscarded(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
 	settle(m)
-	m.nav.tab = tabHistory
+	m.nav.tab = tabConfig
 	m.readVisible(false)
-	answer(m, panelHistory, ops.History{Total: 30, Operations: make([]domain.OperationRecord, 30)}, nil)
+	params := make([]ops.ConfigEntry, 30)
+	for i := range params {
+		params[i] = ops.ConfigEntry{Name: fmt.Sprintf("p%02d", i)}
+	}
+	answer(m, panelConfig, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: params}}, nil)
 	m.key("r")
-	history := m.observation(panelKey{"demo", panelHistory})
+	history := m.observation(panelKey{"demo", panelConfig})
 	require.True(t, history.pending)
 	oldGen, oldSlot := m.gen, history.slot
 	m.key("J")
@@ -419,41 +422,49 @@ func TestAReadForTheReplacedInstallationIsDiscarded(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
 	assert.Equal(t, 0, m.nav.preview, "the new installation's preview opens at its top")
 	m.Update(consoleTickMsg(consoleClock))
-	assert.Equal(t, oldSlot, m.observation(panelKey{"demo", panelHistory}).slot,
-		"the history is asked again while the old read is out")
+	assert.Equal(t, oldSlot, m.observation(panelKey{"demo", panelConfig}).slot,
+		"the config is not asked again while the old read is out")
 
-	m.Update(panelMsg{slot: oldSlot, key: panelKey{"demo", panelHistory}, gen: oldGen,
-		value: ops.History{Total: 1, Operations: []domain.OperationRecord{{ID: "op_late", Type: domain.OpTypeRestore}}}, at: consoleClock})
-	assert.NotContains(t, shown(m), "restore")
+	m.Update(panelMsg{slot: oldSlot, key: panelKey{"demo", panelConfig}, gen: oldGen,
+		value: ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{{Name: "late_param"}}}}, at: consoleClock})
+	assert.NotContains(t, shown(m), "late_param")
 }
 
 // The pane the keys move is marked, and not by colour alone (§5.3).
 func TestTheFocusedPaneIsMarked(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
-	listed(m, entries("demo"), nil)
-	assert.Contains(t, shown(m), "▸ Installations")
-	assert.NotContains(t, shown(m), "▸ Operations")
+	listed(m, entries("demo", "wiki"), nil)
+	assert.Contains(t, shown(m), "▸ Overview")
+	assert.NotContains(t, shown(m), "▸ Activity")
 	m.key("tab")
-	assert.NotContains(t, shown(m), "▸ Installations")
-	assert.Contains(t, shown(m), "▸ Operations")
+	assert.NotContains(t, shown(m), "▸ Overview")
+	assert.Contains(t, shown(m), "▸ Activity")
+	m.key("tab")
+	assert.NotContains(t, shown(m), "▸ Activity")
+	assert.Contains(t, shown(m), "▸ Installations")
 
 	ascii := newTestConsole(t, 140, 30, theme.New(false, false))
-	listed(ascii, entries("demo"), nil)
-	assert.Contains(t, shown(ascii), "> Installations")
+	listed(ascii, entries("demo", "wiki"), nil)
+	assert.Contains(t, shown(ascii), "> Overview")
 }
 
 // A narrow terminal shows the pane the keys move, whichever width focus was
 // given at.
 func TestAResizeShowsThePaneTheKeysMove(t *testing.T) {
-	m := newTestConsole(t, 140, 30, nil)
+	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo", "wiki"), nil)
-	m.key("tab")
+	m.key("2")
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
+		"demo": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
+		"wiki": {{Version: domain.MustParseVersion("2.0.0"), Current: true}},
+	}, nil)
 	m.key("tab")
 	require.Equal(t, panePreview, m.focused())
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	assert.Equal(t, paneTable, m.focused(), "no preview beside a narrow list")
 	m.key("j")
-	assert.Equal(t, "wiki", m.selected)
+	r, _ := m.currentRow(int(viewReleases))
+	assert.Equal(t, "wiki", r.product)
 }
 
 // A refresh of the list keeps the cursor on its installation, and keeps it in
@@ -462,7 +473,7 @@ func TestARefreshKeepsTheCursorWhereItWas(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("alpha", "beta", "gamma"), nil)
 	m.key("j")
-	cursor := func() string { r, _ := m.currentRow(int(viewInstallations)); return r.key }
+	cursor := func() string { r, _ := m.currentRow(int(viewOverview)); return r.key }
 	listed(m, entries("alpha", "beta", "gamma"), nil)
 	assert.Equal(t, "beta", cursor())
 	listed(m, entries("zeta", "alpha", "beta"), nil)
@@ -533,18 +544,18 @@ func TestAnErrorOverSeveralLinesStaysOnItsRow(t *testing.T) {
 // tests render (uitest). Unknown health is never drawn as healthy.
 func TestUnknownHealthIsNeverDrawnHealthy(t *testing.T) {
 	services := report[[]ports.ServiceState](t, uitest.InspectReports(), "services")
-	m := newTestConsole(t, 140, 30, nil)
+	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: services}, nil)
 
 	// app, its starting replica, db with no healthcheck, cache unhealthy,
 	// worker exited.
-	assert.Contains(t, lineOf(t, shown(m), "demo  "), "●?●✗✗")
+	assert.Contains(t, lineOf(t, shown(m), "Services  "), "●?●✗✗")
 	m.key("2")
 	s := shown(m)
 	assert.Contains(t, s, "? app", "the starting replica is not known to be healthy")
-	assert.Contains(t, lineOf(t, s, "cache "), "✗ cache")
-	assert.Contains(t, lineOf(t, s, "worker "), "✗ worker")
+	assert.Contains(t, tableLine(t, s, "cache "), "✗ cache")
+	assert.Contains(t, tableLine(t, s, "worker "), "✗ worker")
 	// Two replicas of one service are two rows, and the preview is the one
 	// under the cursor.
 	assert.Contains(t, previewText(m), "demo-app-1")
@@ -606,13 +617,14 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 		says  string
 		value any
 	}{
-		{"doctor", func(m *consoleModel) { m.nav.tab = tabDoctor }, panelDoctor, "not run: d or r runs doctor here", ops.DoctorReport{}},
+		{"doctor", func(m *consoleModel) { m.nav.tab = tabDoctor }, panelDoctor, "not run: d runs it", ops.DoctorReport{}},
 		{"logs", func(m *consoleModel) { m.key("2"); m.nav.logs = true }, panelLogs, "not read: l reads the end of the log", logTail{text: "app | ready"}},
 		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "not read: r reads the fleet's rows off this installation's targets", ops.FleetReport{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m := newTestConsole(t, 140, 40, nil)
+			m := newTestConsole(t, 160, 40, nil)
 			listed(m, entries("demo", "wiki"), nil)
+			m.railChoose(railItem{product: "demo"})
 			tc.show(m)
 			o := func() *observation { return m.peek(panelKey{m.selected, tc.kind}) }
 			for range 3 {
@@ -651,7 +663,7 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 	m.key("3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{}, nil)
 	m.key("d")
-	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Equal(t, viewOverview, m.nav.view)
 	assert.Equal(t, tabDoctor, m.nav.tab)
 	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
 	m.key("esc")
@@ -666,9 +678,9 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 func TestEveryViewIsOnScreenAtTheNarrowestWidth(t *testing.T) {
 	m := newTestConsole(t, consoleMinW, consoleMinH, nil)
 	listed(m, entries("demo"), nil)
-	header := strings.Split(shown(m), "\n")[0]
-	for _, name := range []string{"Installs", "Services", "Releases", "Backups", "Ops", "Fleet"} {
-		assert.Contains(t, header, name)
+	tabs := lineOf(t, shown(m), "Overview")
+	for _, name := range viewNames {
+		assert.Contains(t, tabs, name)
 	}
 	assertFits(t, m)
 }
@@ -758,12 +770,12 @@ func TestTheTabShownIsMarkedWithoutColour(t *testing.T) {
 	m := newTestConsole(t, 140, 30, theme.New(false, false))
 	listed(m, entries("demo"), nil)
 	s := m.View().Content
-	assert.Contains(t, s, "[Installations")
 	assert.Contains(t, s, "[Overview]")
+	assert.Contains(t, s, "[Status]")
 	m.nav.tab = tabDoctor
 	s = m.View().Content
 	assert.Contains(t, s, "[Doctor]")
-	assert.NotContains(t, s, "[Overview]")
+	assert.NotContains(t, s, "[Status]")
 }
 
 func TestDoctorIsGivenTheTimeABundlesChecksMayTake(t *testing.T) {
@@ -789,12 +801,15 @@ func TestDoctorIsGivenTheTimeABundlesChecksMayTake(t *testing.T) {
 func TestRRunsDoctorOnlyWithItsTabShown(t *testing.T) {
 	doctor := func(m *consoleModel) *observation { return m.peek(panelKey{"demo", panelDoctor}) }
 
+	// Narrow, the rail with focus is drawn in the tab's place.
 	narrow := newTestConsole(t, 80, 24, nil)
 	listed(narrow, entries("demo"), nil)
 	narrow.nav.tab = tabDoctor
-	require.NotContains(t, shown(narrow), "not run: d or r runs doctor here")
+	narrow.key("tab")
+	require.Equal(t, paneRail, narrow.focused())
+	require.NotContains(t, shown(narrow), "not run: d runs it")
 	narrow.key("r")
-	assert.False(t, doctor(narrow).pending, "r ran doctor with the list shown")
+	assert.False(t, doctor(narrow).pending, "r ran doctor with the rail shown")
 
 	wide := newTestConsole(t, 140, 30, nil)
 	listed(wide, entries("demo"), nil)
@@ -842,15 +857,16 @@ func TestACancelledRequestLeavesTheTabUnread(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("demo", "wiki"), nil)
 	settle(m)
+	m.railChoose(railItem{product: "demo"})
 	m.key("d")
 	o := m.peek(panelKey{"demo", panelDoctor})
 	slot, gen := o.slot, m.gen
-	m.key("j")
+	m.railChoose(railItem{product: "wiki"})
 	m.Update(panelMsg{slot: slot, key: panelKey{"demo", panelDoctor}, gen: gen, err: context.Canceled, at: consoleClock})
-	m.key("k")
+	m.railChoose(railItem{product: "demo"})
 	require.Equal(t, "demo", m.selected)
 	s := shown(m)
-	assert.Contains(t, s, "not run: d or r runs doctor here")
+	assert.Contains(t, s, "not run: d runs it")
 	assert.NotContains(t, s, "reading…")
 }
 
@@ -880,7 +896,7 @@ func TestAReplacedInstallationsRequestShowsItsReadAndItsExpiry(t *testing.T) {
 
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
 	assert.Contains(t, shown(m), "reading…")
-	assert.NotContains(t, shown(m), "not run: d or r runs doctor here")
+	assert.NotContains(t, shown(m), "not run: d runs it")
 	m.Update(slotExpiredMsg(slot))
 	assert.Contains(t, shown(m), fmt.Sprintf("no answer in %s", consoleDoctor+consoleGrace))
 }

@@ -52,10 +52,14 @@ func (m *consoleModel) operationColumns() []column {
 	return []column{{title: "OPERATION"}, {title: "RESULT", flex: true}, {title: "WHEN"}}
 }
 
+// operationRows are the journal's, the scope's own (row 4).
 func (m *consoleModel) operationRows() []row {
 	entries := m.journal()
 	rows := make([]row, 0, len(entries))
 	for _, e := range entries {
+		if m.selected != "" && e.product != m.selected {
+			continue
+		}
 		lvl := opLevel(e.rec)
 		what := string(e.rec.Type) + " " + clean(e.product)
 		rows = append(rows, row{
@@ -152,7 +156,7 @@ func (m *consoleModel) stepStrip(rec domain.OperationRecord) string {
 	return strings.Join(parts, " "+m.palette.Border(m.g().h)+" ")
 }
 
-// opsPane is the operations pane under the installations table.
+// opsPane is the journal under the installations table.
 func (m *consoleModel) opsPane(r rect) []string {
 	o := m.peek(panelKey{"", panelAllHistory})
 	head := m.listHead(paneOps)
@@ -170,7 +174,7 @@ func (m *consoleModel) opsPane(r rect) []string {
 	default:
 		body = append(body, m.palette.Secondary("nothing in the journal"))
 	}
-	return m.box(r, "Operations", m.focused() == paneOps, body, m.freshness(o, m.keyHint("5", "every installation")))
+	return m.box(r, "Activity", m.focused() == paneOps, body, m.freshness(o, m.keyHint("3", "all of it")))
 }
 
 func (m *consoleModel) operationsTable() ([]column, string, *observation) {

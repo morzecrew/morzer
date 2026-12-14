@@ -129,7 +129,9 @@ func serviceVerb(state string) string {
 }
 
 func (m *consoleModel) installationColumns() []column {
-	return []column{{title: "NAME"}, {title: "PROFILE", flex: true}, {title: "RELEASE"}, {title: "HEALTH"},
+	// No HEALTH: the runtime is read for the installation chosen alone, and
+	// this table is every installation's, with none chosen (p1#16).
+	return []column{{title: "NAME"}, {title: "PROFILE", flex: true}, {title: "RELEASE"},
 		{title: "BACKUP", flex: true}, {title: "NEEDS", flex: true}}
 }
 
@@ -144,11 +146,7 @@ func (m *consoleModel) installationRows() []row {
 		if s := in.summary; s != nil && s.LastOperation != nil {
 			r.when = s.LastOperation.StartedAt.Time
 		}
-		name := clean(in.entry.Product)
-		if in.entry.Product == m.selected {
-			name = m.palette.Bold(name)
-		}
-		r.cells = []string{name, m.profileCell(in), m.releaseCell(in), m.healthCell(in), m.backupCell(in), m.tone(lvl)(clean(oneLine(needs)))}
+		r.cells = []string{clean(in.entry.Product), m.profileCell(in), m.releaseCell(in), m.backupCell(in), m.tone(lvl)(clean(oneLine(needs)))}
 		rows = append(rows, r)
 	}
 	return rows
@@ -181,15 +179,6 @@ func (m *consoleModel) releaseCell(in installation) string {
 		out += " " + p.Accent(g.arrow+" "+clean(s.Staged.Version.String()))
 	}
 	return strings.TrimSpace(out)
-}
-
-// healthCell is one pip per service, for the selected installation, whose
-// runtime alone is read; every other row is a faint dash (decision p2#2).
-func (m *consoleModel) healthCell(in installation) string {
-	if in.status == nil || len(in.status.Services) == 0 {
-		return m.none()
-	}
-	return m.pips(in.status)
 }
 
 func (m *consoleModel) pips(s *ops.Status) string {
@@ -260,7 +249,7 @@ func (m *consoleModel) installationsTable() ([]column, string, *observation) {
 // init` (§5.1, T2a), where the console offers no setup. Where it does, the
 // setup screen opens instead (T2b).
 func (m *consoleModel) empty() bool {
-	return m.inventory.value != nil && m.inventory.err == nil && len(m.entries) == 0 && m.nav.view == viewInstallations
+	return m.inventory.value != nil && m.inventory.err == nil && len(m.entries) == 0 && m.nav.view == viewOverview
 }
 
 func (m *consoleModel) emptyLines() []string {

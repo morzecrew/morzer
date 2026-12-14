@@ -11,6 +11,9 @@ import (
 // state (decision 7).
 
 func (m *consoleModel) releaseColumns() []column {
+	if m.selected != "" {
+		return []column{{title: "VERSION"}, {title: "STATE"}, {title: "ROOT", flex: true}}
+	}
 	return []column{{title: "INSTALLATION"}, {title: "VERSION"}, {title: "STATE"}, {title: "ROOT", flex: true}}
 }
 
@@ -52,18 +55,27 @@ func (m *consoleModel) releaseRows() []row {
 	p := m.palette
 	var rows []row
 	for _, r := range m.machineReleases() {
+		if m.selected != "" && r.product != m.selected {
+			// The scope's own (row 4).
+			continue
+		}
 		lvl, state := releaseState(r.entry)
 		v := r.entry.Version.String()
-		rows = append(rows, row{
-			key: r.product + "/" + v, product: r.product, label: r.product + " " + v, level: lvl,
-			cells: []string{p.Text(clean(r.product)), p.Text(clean(v)), m.tone(lvl)(state), p.Secondary(clean(r.entry.Root))},
-		})
+		cells := []string{p.Text(clean(v)), m.tone(lvl)(state), p.Secondary(clean(r.entry.Root))}
+		if m.selected == "" {
+			cells = append([]string{p.Text(clean(r.product))}, cells...)
+		}
+		rows = append(rows, row{key: r.product + "/" + v, product: r.product, label: r.product + " " + v, level: lvl, cells: cells})
 	}
 	return rows
 }
 
 func (m *consoleModel) releasesTable() ([]column, string, *observation) {
-	return m.releaseColumns(), "no release on any installation", m.peek(panelKey{"", panelAllReleases})
+	empty := "no release on any installation"
+	if m.selected != "" {
+		empty = "no release installed"
+	}
+	return m.releaseColumns(), empty, m.peek(panelKey{"", panelAllReleases})
 }
 
 func (m *consoleModel) releaseLines() []string {

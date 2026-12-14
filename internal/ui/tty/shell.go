@@ -39,11 +39,16 @@ type rect struct{ x, y, w, h int }
 func (r rect) contains(x, y int) bool { return x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h }
 
 // layout is where each pane is, for drawing and for the mouse: one function,
-// so a click lands where the pane was drawn.
+// so a click lands where the pane was drawn. main is the area right of the
+// rail: its title, tabs and buttons, then its panes.
 type layout struct {
-	top              int
-	table, ops, prev rect
+	top                    int
+	rail, main             rect
+	table, ops, prev, body rect
 }
+
+// mainChrome is the rows atop the main area: its title, tabs and buttons.
+const mainChrome = 3
 
 func (l layout) rect(p paneKind) rect {
 	switch p {
@@ -51,44 +56,62 @@ func (l layout) rect(p paneKind) rect {
 		return l.ops
 	case panePreview:
 		return l.prev
+	case paneRail:
+		return l.rail
 	}
 	return l.table
 }
 
-func (m *consoleModel) wide() bool { return m.width >= consoleWide }
+// wide says a list and its detail fit side by side right of the rail (p1#3).
+func (m *consoleModel) wide() bool { return m.mainWidth() >= consoleWide }
+
+// mainWidth is the width right of the rail, where the rail fits.
+func (m *consoleModel) mainWidth() int {
+	if m.railFits() {
+		return m.width - railW
+	}
+	return m.width
+}
 
 func (m *consoleModel) fits() bool { return m.width >= consoleMinW && m.height >= consoleMinH }
 
-// previewShown says the preview is on screen: beside the list, or in its place
-// on a narrow terminal, and not under the help or an action.
+// previewShown says the preview is on screen, and not under the help or an
+// action.
 func (m *consoleModel) previewShown() bool {
-	return m.fits() && !m.nav.help && m.acting == nil && (m.wide() || m.nav.opened)
+	return m.fits() && !m.nav.help && m.acting == nil && slices.Contains(m.shown(), panePreview)
 }
 
 func (m *consoleModel) layout() layout {
-	top := 2
+	top := 1
 	if m.headStrip() != "" {
-		top = 3
+		top = 2
 	}
 	l := layout{top: top}
 	bodyH := max(0, m.height-top-m.bottom())
-	full := rect{0, top, m.width, bodyH}
+	shown := m.shown()
 	switch {
-	case !m.wide() && m.nav.opened:
-		l.prev = full
-	case !m.wide() && m.nav.view == viewInstallations:
+	case m.railFits():
+		l.rail = rect{0, top, railW, bodyH}
+		l.main = rect{railW, top, m.width - railW, bodyH}
+	case slices.Contains(shown, paneRail):
+		l.rail = rect{0, top, m.width, bodyH}
+		return l
+	default:
+		l.main = rect{0, top, m.width, bodyH}
+	}
+	full := rect{l.main.x, top + mainChrome, l.main.w, max(0, bodyH-mainChrome)}
+	l.body = full
+	switch {
+	case slices.Contains(shown, paneOps):
 		l.table, l.ops = m.splitList(full)
-	case !m.wide():
+	case !slices.Contains(shown, paneTable):
+		l.prev = full
+	case !slices.Contains(shown, panePreview):
 		l.table = full
 	default:
-		pw := max(46, m.width*2/5)
-		left := rect{0, top, m.width - pw, bodyH}
-		l.prev = rect{m.width - pw, top, pw, bodyH}
-		if m.nav.view == viewInstallations {
-			l.table, l.ops = m.splitList(left)
-		} else {
-			l.table = left
-		}
+		pw := max(46, full.w*2/5)
+		l.table = rect{full.x, full.y, full.w - pw, full.h}
+		l.prev = rect{full.x + full.w - pw, full.y, pw, full.h}
 	}
 	return l
 }
@@ -96,7 +119,7 @@ func (m *consoleModel) layout() layout {
 // splitList puts the installations table over the operations pane, the table
 // as tall as its rows and no taller than leaves the pane six rows.
 func (m *consoleModel) splitList(r rect) (rect, rect) {
-	th := max(5, min(len(m.listRows(int(viewInstallations)))+3, r.h-6, r.h*3/5))
+	th := max(5, min(len(m.listRows(int(viewOverview)))+3, r.h-6, r.h*3/5))
 	th = min(th, r.h)
 	return rect{r.x, r.y, r.w, th}, rect{r.x, r.y + th, r.w, r.h - th}
 }
@@ -119,8 +142,8 @@ func (m *consoleModel) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
-	if !m.wide() && len(m.host) > 0 {
-		// The host strip has no room in the header (§5.3).
+	if !m.railFits() && len(m.host) > 0 {
+		// The host strip may have no room in the header (§5.3).
 		v.WindowTitle = clean(m.hostStrip())
 	}
 	if m.palette.Painted {
@@ -140,23 +163,14 @@ func (m *consoleModel) content() string {
 			"the console needs %dx%d; this terminal is %dx%d", consoleMinW, consoleMinH, m.width, m.height)))
 	}
 	lay := m.layout()
-	screen := []string{m.headerRow(), m.secondRow()}
-	switch {
-	case m.settingUp != nil && len(m.entries) > 0:
-		screen = []string{m.withHost(p.Brand() + " " + p.Border(m.g().sep) + " " + p.Secondary("set up another installation")), ""}
-	case m.empty() || m.settingUp != nil:
-		// Nothing to switch between or filter yet (§5.6).
-		screen = []string{m.withHost(p.Brand() + " " + p.Border(m.g().sep) + " " + p.Secondary("no installation on this machine yet")), ""}
-	}
+	screen := []string{m.headerRow()}
 	if s := m.headStrip(); s != "" {
 		screen = append(screen, s)
 	}
 	bodyH := m.height - lay.top - m.bottom()
 	var body []string
 	switch {
-	case m.settingUp != nil:
-		body = m.fit(m.setupLines(m.width), m.width, bodyH)
-	case m.empty():
+	case m.empty() && m.settingUp == nil:
 		body = m.fit(m.emptyLines(), m.width, bodyH)
 	default:
 		body = m.drawBody(lay, bodyH)
@@ -186,21 +200,23 @@ func (m *consoleModel) bottom() int {
 	return 1
 }
 
-// actOverlay draws the palette or the review over the dimmed console.
+// actOverlay draws the palette or the review over the shaded console.
 func (m *consoleModel) actOverlay(screen []string) []string {
 	a := m.acting
 	w := min(m.width-4, 100)
 	inner := w - 2
 	var lines []string
 	dot := " " + m.g().dot + " "
-	title, footer := "Commands", "type to filter"+dot+"enter"+dot+"tab copies"+dot+"esc closes"
+	title, footer := "Commands", "type to filter"+dot+"enter runs"+dot+"tab copies"+dot+"esc closes"
 	if a.product != "" {
 		title += " for " + clean(a.product)
 	}
-	var head, tail []string
 	if a.stage == actMenu {
-		head, lines, tail = m.paletteLines(inner, m.height-4)
-	} else {
+		r, body, _ := m.paletteDrawn()
+		return m.overlayBox(screen, r, m.box(rect{0, 0, r.w, r.h}, title, true, body, m.palette.Secondary(footer)))
+	}
+	var head, tail []string
+	{
 		title = "Review: " + clean(a.product)
 		if a.setup {
 			title = "Review: " + clean(a.review.Action.Label)
@@ -213,21 +229,11 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 	}
 	h := min(m.height-2, len(head)+len(lines)+len(tail)+2)
 	rows := max(1, h-2)
-	if a.stage == actMenu {
-		// The rows scroll around the cursor; the filter line and the
-		// selected command's details stay in view.
-		if room := max(1, rows-len(head)-len(tail)); len(lines) > room {
-			first := max(0, min(a.cursor+1-room, len(lines)-room))
-			lines = lines[first : first+room]
-		}
-		lines = append(append(head, lines...), tail...)
-	} else {
-		// The review scrolls, never past its end.
-		a.scroll = max(0, min(a.scroll, len(lines)-rows))
-		lines = lines[a.scroll:]
-		if len(lines) > rows {
-			footer = "j/k scroll " + m.g().dot + " " + footer
-		}
+	// The review scrolls, never past its end.
+	a.scroll = max(0, min(a.scroll, len(lines)-rows))
+	lines = lines[a.scroll:]
+	if len(lines) > rows {
+		footer = "j/k scroll " + m.g().dot + " " + footer
 	}
 	return m.overlayBox(screen, rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, m.box(rect{0, 0, w, h}, title, true, lines, m.palette.Secondary(footer)))
 }
@@ -247,9 +253,20 @@ func (m *consoleModel) drawBody(lay layout, bodyH int) []string {
 			}
 		}
 	}
-	for _, p := range m.panes() {
+	// The rail first: what is drawn at column 0 takes the whole line.
+	if r := lay.rail; r.w > 0 {
+		draw(r, m.railPane(r))
+	}
+	if r := lay.main; r.w > 0 && m.settingUp != nil {
+		draw(r, m.fit(m.setupLines(r.w), r.w, r.h))
+	} else if r.w > 0 {
+		tabs, _ := m.tabLine(r)
+		buttons, _ := m.buttonLine()
+		draw(r, m.fit([]string{m.mainTitle(r.w), tabs, buttons}, r.w, mainChrome))
+	}
+	for _, p := range m.shown() {
 		r := lay.rect(p)
-		if r.w == 0 || r.h == 0 {
+		if r.w == 0 || r.h == 0 || p == paneRail || m.settingUp != nil {
 			continue
 		}
 		switch p {
@@ -277,24 +294,17 @@ func (m *consoleModel) hostStrip() string {
 	return strings.Join(m.host, " "+m.g().dot+" ")
 }
 
-// headerRow is the brand, the view tabs and the host strip (§5.3).
+// headerRow is the brand and the host strip, and at its right how current
+// the reads are (row 23, §5.1).
 func (m *consoleModel) headerRow() string {
 	p, g := m.palette, m.g()
-	line := p.Brand() + " " + p.Border(g.sep)
-	for _, tab := range m.tabLabels() {
-		line += " " + tab
+	line := p.Brand()
+	if len(m.host) > 0 {
+		line += "  " + p.Border(g.sep) + "  " + p.Secondary(clean(m.hostStrip()))
 	}
-	return m.withHost(line)
-}
-
-// withHost puts the host strip at the right of a header row that has room
-// for it.
-func (m *consoleModel) withHost(line string) string {
-	if m.wide() && len(m.host) > 0 {
-		host := m.palette.Secondary(clean(m.hostStrip()))
-		if gap := m.width - ui.Width(line) - ui.Width(host) - 1; gap >= 2 {
-			line += strings.Repeat(" ", gap) + host
-		}
+	right := m.readState()
+	if gap := m.width - ui.Width(line) - ui.Width(right) - 1; gap >= 2 {
+		return line + strings.Repeat(" ", gap) + right
 	}
 	return line
 }
@@ -316,73 +326,100 @@ func (m *consoleModel) tabLabel(v viewKind, label string, tight bool) string {
 	return pad + p.Accent(p.Bold(label)) + pad
 }
 
-// tabLabels are the view tabs, each with a count where a count is cheap and a
-// badge for what needs a look in it. A narrow terminal drops the counts.
-//
-// They are drawn as the first of four that fits: the names padded, the short
-// names padded, the short names alone, then without their badges, before
-// anything is cut off the right: every view stays named.
-func (m *consoleModel) tabLabels() [viewCount]string {
-	brand := ui.Width(m.palette.Brand() + " " + m.g().sep)
-	var out [viewCount]string
-	fits := [][3]bool{{false, false, true}, {true, false, true}, {true, true, true}, {true, true, false}}
-	for i, mode := range fits {
-		width := brand
-		for v, label := range m.labels(mode[0], mode[2]) {
-			out[v] = m.tabLabel(viewKind(v), label, mode[1])
-			width += 1 + ui.Width(out[v])
+// tabLine is the scope's tabs, each with a count where a count is cheap and
+// a badge for what needs a look in it, and the columns each takes on screen.
+// It is the first of three that fits in r: padded, tight, then without the
+// counts and badges, before anything is cut off its right.
+func (m *consoleModel) tabLine(r rect) (string, [][2]int) {
+	tabs := m.scopeTabs()
+	var (
+		line  string
+		spans [][2]int
+	)
+	for _, mode := range [][2]bool{{false, true}, {true, true}, {true, false}} {
+		var b strings.Builder
+		spans = spans[:0]
+		x := r.x
+		for i, v := range tabs {
+			if i > 0 {
+				b.WriteString(" ")
+				x++
+			}
+			label := m.tabLabel(v, m.tabName(v, mode[1]), mode[0])
+			w := ui.Width(label)
+			spans = append(spans, [2]int{x, x + w})
+			x += w
+			b.WriteString(label)
 		}
-		if width <= m.width || i == len(fits)-1 {
+		if line = b.String(); x-r.x <= r.w {
 			break
 		}
 	}
-	return out
+	return line, spans
 }
 
-// shortNames are the views' names where the header has no room for them.
-var shortNames = [viewCount]string{"Installs", "Services", "Releases", "Backups", "Ops", "Fleet"}
+// tabSpans are the columns each of the scope's tabs takes, in its order.
+func (m *consoleModel) tabSpans(r rect) [][2]int {
+	_, spans := m.tabLine(r)
+	return spans
+}
 
-func (m *consoleModel) labels(short, badged bool) [viewCount]string {
+// tabName is a tab's name and, counted, its count and badges.
+func (m *consoleModel) tabName(v viewKind, counted bool) string {
 	p, sym := m.palette, m.palette.Symbols
-	var out [viewCount]string
-	wide := m.wide()
-	for v := range viewCount {
-		name := viewNames[v]
-		if short {
-			name = shortNames[v]
-		} else if !wide && v == viewOperations {
-			name = "Ops"
+	name := viewNames[v]
+	if !counted {
+		return name
+	}
+	count, badges := m.tabCounts(v)
+	if count >= 0 {
+		name += fmt.Sprintf(" %d", count)
+	}
+	for _, b := range badges {
+		name += " " + b.style(p)(b.symbol(sym)+fmt.Sprint(b.n))
+	}
+	return name
+}
+
+// scopeTitle is what the main area shows for: the installation, with its
+// profile, path and layout, or every installation (§5.1).
+func (m *consoleModel) scopeTitle() string {
+	p, g := m.palette, m.g()
+	mark := p.Accent(p.Symbols.Active) + " "
+	if m.selected == "" {
+		count := fmt.Sprint(len(m.entries))
+		if len(m.host) > 0 {
+			count += " on " + clean(m.host[0])
 		}
-		count, badges := m.tabCounts(v)
-		if wide && count >= 0 {
-			name += fmt.Sprintf(" %d", count)
+		return mark + p.Bold("All installations") + "  " + p.Secondary(count)
+	}
+	var facts []string
+	if sums := m.summaries(); sums.values != nil {
+		if s, ok := sums.values[m.selected]; ok && s.Profile != "" {
+			facts = append(facts, clean(s.Profile))
 		}
-		for _, b := range badges {
-			if badged {
-				name += " " + b.style(p)(b.symbol(sym)+fmt.Sprint(b.n))
+	}
+	for _, e := range m.entries {
+		if e.Product == m.selected {
+			if e.Path != "" {
+				facts = append(facts, clean(e.Path))
+			}
+			if e.Layout != "" {
+				facts = append(facts, clean(e.Layout))
 			}
 		}
-		out[v] = name
 	}
-	return out
+	title := mark + p.Bold(clean(m.selected))
+	if len(facts) > 0 {
+		title += "  " + p.Secondary(strings.Join(facts, " "+g.dot+" "))
+	}
+	return title
 }
 
-// tabSpans are the columns each view tab takes on the header row.
-func (m *consoleModel) tabSpans() [viewCount][2]int {
-	p, g := m.palette, m.g()
-	x := ui.Width(p.Brand() + " " + g.sep)
-	var out [viewCount][2]int
-	for i, tab := range m.tabLabels() {
-		w := ui.Width(tab)
-		out[i] = [2]int{x + 1, x + 1 + w}
-		x += 1 + w
-	}
-	return out
-}
-
-// secondRow is the filter, or the breadcrumb, on the left, and the sort and
+// mainTitle is the main area's first row: the filter, the breadcrumb or the
+// : bar where one is open, else the scope, on the left; the list's sort and
 // count on the right.
-func (m *consoleModel) secondRow() string {
+func (m *consoleModel) mainTitle(width int) string {
 	p, g, n := m.palette, m.g(), &m.nav
 	var left string
 	switch {
@@ -395,7 +432,7 @@ func (m *consoleModel) secondRow() string {
 		if n.jumpMiss != "" {
 			left += p.Warn("  " + clean(n.jumpMiss))
 		}
-		left += p.Secondary("  " + strings.Join(jumpAliases[:], " ") + " doc cfg " + g.dot + " tab completes")
+		left += p.Secondary("  " + strings.Join(jumpAliases[:], " ") + " all doc cfg " + g.dot + " tab completes")
 	case len(n.crumbs) > 0 || n.opened:
 		parts := []string{viewNames[n.view]}
 		if len(n.crumbs) > 0 {
@@ -408,7 +445,7 @@ func (m *consoleModel) secondRow() string {
 	case n.filter[m.focusedList()] != "":
 		left = p.Accent("/ ") + p.Text(clean(n.filter[m.focusedList()])) + p.Secondary("   / changes it")
 	default:
-		left = p.Secondary("/ filter " + strings.ToLower(m.listName(m.focusedList())))
+		left = m.scopeTitle()
 	}
 	if n.search != "" && n.input == inputNone && m.previewShown() {
 		hits := m.searchHits()
@@ -423,12 +460,15 @@ func (m *consoleModel) secondRow() string {
 		}
 		left += p.Secondary("   /" + clean(n.search) + "  " + where)
 	}
+	if !slices.Contains(m.shown(), paneTable) {
+		return left
+	}
 	shown, total := m.listCounts()
 	right := p.Secondary(fmt.Sprintf("%d of %d", shown, total))
 	if k := m.sortOf(m.focusedList()); k != sortAsRead {
 		right = p.Secondary("sort "+sortNames[k]+" "+g.dot+" ") + right
 	}
-	gap := m.width - ui.Width(left) - ui.Width(right) - 1
+	gap := width - ui.Width(left) - ui.Width(right) - 1
 	if gap < 2 {
 		return left
 	}
@@ -476,10 +516,13 @@ func (m *consoleModel) failedRead() (*observation, string) {
 	return nil, ""
 }
 
-// statusBar is the focused pane's keys, and when the console last read.
-func (m *consoleModel) statusBar() string {
+// statusBar is the focused pane's keys and their verbs (row 24).
+func (m *consoleModel) statusBar() string { return m.hints() }
+
+// readState is when the console last read, or that a read failed: the
+// header's right (§5.1).
+func (m *consoleModel) readState() string {
 	p, g := m.palette, m.g()
-	keys := m.hints()
 	var right string
 	// On schedule the bar says no time, so nothing in it ticks; a read
 	// late past twice its interval says as of when.
@@ -501,11 +544,7 @@ func (m *consoleModel) statusBar() string {
 	} else if m.lastRead() != nil {
 		right = mark + "  " + m.keyHint("r", "refresh")
 	}
-	gap := m.width - ui.Width(keys) - ui.Width(right)
-	if gap < 2 {
-		return right
-	}
-	return keys + strings.Repeat(" ", gap) + right
+	return right
 }
 
 // lastRead is the read the status bar speaks for, once it has read
@@ -572,7 +611,7 @@ func (m *consoleModel) hints() string {
 	if s := m.settingUp; s != nil {
 		dot := " " + m.g().dot + " "
 		if s.inForm {
-			return p.Secondary(" enter next" + dot + "shift+tab back" + dot + "esc tabs" + dot + "ctrl+c quit")
+			return p.Secondary(" enter next" + dot + "shift+tab back" + dot + "esc tabs" + dot + "ctrl+p commands" + dot + "ctrl+c quit")
 		}
 		out := " ←→ choose" + dot + "enter start"
 		if !p.Unicode {
@@ -581,29 +620,44 @@ func (m *consoleModel) hints() string {
 		if len(m.entries) > 0 {
 			out += dot + "esc close"
 		}
-		return p.Secondary(out + dot + "q quit")
+		return p.Secondary(out + dot + "ctrl+p commands" + dot + "? all keys" + dot + "q quit")
 	}
 	shown := []struct{ keys, what string }{}
 	bind := func(b binding, what string) { shown = append(shown, struct{ keys, what string }{b.hint(), what}) }
 	switch {
 	case m.empty():
 		bind(km.quit, "quit")
+	case m.focused() == paneRail:
+		bind(km.move, "installation")
+		bind(km.open, "open")
+		bind(km.focus, "next pane")
 	case m.focused() == panePreview:
-		bind(km.scroll, "scroll")
-		if m.nav.view == viewInstallations {
+		bind(km.move, "scroll")
+		if m.nav.view == viewOverview && m.selected != "" {
 			bind(km.tabs, "tab")
 		}
 		bind(km.filter, "search")
-		bind(km.back, "back")
+		bind(km.focus, "next pane")
 	default:
-		bind(km.move, "move")
+		bind(km.move, "row")
 		bind(km.open, "open")
 		bind(km.focus, "next pane")
 		bind(km.filter, "filter")
 	}
 	if !m.empty() {
-		bind(km.jump, "go to")
-		bind(km.palette, "actions")
+		if bs := m.buttons(); bs[0].main {
+			// Second, after the move keys, as §5.10 has it.
+			shown = slices.Insert(shown, min(1, len(shown)), struct{ keys, what string }{bs[0].key, bs[0].verb})
+		}
+		tabs := fmt.Sprintf("1%s%d", "–", len(m.scopeTabs()))
+		if !p.Unicode {
+			tabs = fmt.Sprintf("1-%d", len(m.scopeTabs()))
+		}
+		shown = append(shown, struct{ keys, what string }{tabs, "tabs"})
+		if m.selected != "" {
+			shown = append(shown, struct{ keys, what string }{"esc", "all"})
+		}
+		bind(km.palette, "commands")
 	}
 	bind(km.help, "all keys")
 	var b strings.Builder

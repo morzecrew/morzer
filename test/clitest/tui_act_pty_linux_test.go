@@ -31,10 +31,13 @@ func TestTheConsoleHandsAnActionToItsCommandAndComesBack(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	t.Setenv(asMorzer, "1")
 	c := openConsole(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p actions")
+	c.waitFor(t, "ctrl+p commands")
 
-	c.press(t, "a")
-	c.waitForNew(t, "▌ backup", "takes a backup of the installation")
+	c.press(t, "\x10") // ctrl+p
+	// The cursor's row spelled out below the list: the renderer redraws
+	// only the cells that change as the commands land above the reads, so
+	// the row itself is never written whole.
+	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
 	c.waitForNew(t, "y runs it, with the terminal")
 
@@ -64,9 +67,9 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	t.Setenv(asMorzer, "1")
 	c := openConsole(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p actions")
+	c.waitFor(t, "ctrl+p commands")
 
-	c.press(t, "a")
+	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
 	c.waitForNew(t, "y runs it, with the terminal")
@@ -77,7 +80,7 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "y")
 	c.waitForNew(t, "not run: its lock changed since the review")
 
-	c.press(t, "a")
+	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
 	c.waitForNew(t, "y runs it, with the terminal")
@@ -130,8 +133,8 @@ func backupRecords(t *testing.T, r *clitest.Runner) (first, rest []map[string]an
 func TestCtrlCDuringAHandOverEndsTheCommandAndNotTheConsole(t *testing.T) {
 	r, hook := installedWithAWaitingBackup(t)
 	c := startConsoleProcess(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p actions")
-	c.press(t, "a")
+	c.waitFor(t, "ctrl+p commands")
+	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
 	c.waitForNew(t, "y runs it, with the terminal")
@@ -146,7 +149,7 @@ func TestCtrlCDuringAHandOverEndsTheCommandAndNotTheConsole(t *testing.T) {
 	// Still running: the help is drawn by the update loop, which a console
 	// ended by the interrupt no longer has.
 	c.press(t, "?")
-	c.waitForNew(t, "the six views")
+	c.waitForNew(t, "the tabs")
 	c.press(t, "q")
 	assert.Equal(t, 0, c.exit(t), "the console's exit is its session's, not the command's")
 	_, typed := backupRecords(t, r)
@@ -162,8 +165,8 @@ func TestCtrlCDuringAHandOverEndsTheCommandAndNotTheConsole(t *testing.T) {
 func TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole(t *testing.T) {
 	r, _ := installedWithAWaitingBackup(t)
 	c := startConsoleProcess(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p actions")
-	c.press(t, "a")
+	c.waitFor(t, "ctrl+p commands")
+	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
 	c.waitForNew(t, "y runs it, with the terminal")
@@ -175,7 +178,7 @@ func TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole(t *testing.T) {
 	c.press(t, "\r")
 	c.waitForNew(t, "backup exited with status 130")
 	c.press(t, "?")
-	c.waitForNew(t, "the six views")
+	c.waitForNew(t, "the tabs")
 	c.press(t, "q")
 	assert.Equal(t, 0, c.exit(t))
 }
@@ -185,8 +188,8 @@ func TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole(t *testing.T) {
 func TestALostTerminalDuringAHandOverLeavesNoConsoleOrCommand(t *testing.T) {
 	r, _ := installedWithAWaitingBackup(t)
 	c := startConsoleProcess(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p actions")
-	c.press(t, "a")
+	c.waitFor(t, "ctrl+p commands")
+	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
 	c.waitForNew(t, "y runs it, with the terminal")

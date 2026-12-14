@@ -173,7 +173,7 @@ func HandOverOutcome(what string, err error) (string, bool) {
 // the console observing only, or nothing selected, the palette holds the views
 // and the reads alone.
 func (m *consoleModel) openAct() tea.Cmd {
-	if m.act.Offer == nil || m.selected == "" || !m.selectionShown() {
+	if m.act.Offer == nil || m.selected == "" {
 		m.closeAct()
 		m.acting = &acting{product: m.selected, read: true, stop: func() {}}
 		return nil
@@ -233,7 +233,7 @@ func (m *consoleModel) confirm() tea.Cmd {
 // reviewOf is R: the review of the one command offered that want names, or
 // the palette filtered to them where there are several, or none.
 func (m *consoleModel) reviewOf(filter string, want func(ConsoleAction) bool) tea.Cmd {
-	if m.act.Offer == nil || m.selected == "" || !m.selectionShown() {
+	if m.act.Offer == nil || m.selected == "" {
 		return nil
 	}
 	cmd := m.openAct()
@@ -277,9 +277,9 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 		return m.confirm()
 	case "c", "tab":
 		return m.copyLine(a.review.Action.Line)
-	case "a":
-		// Only where the lines name it, after a review that failed: anywhere
-		// else a stray a would throw away the review.
+	case "ctrl+p":
+		// The palette again, after a review that failed: anywhere else a
+		// stray key would throw away the review.
 		if a.stage == actReview && a.err != nil && !a.setup {
 			cmd := m.openAct()
 			m.acting.onActions = true

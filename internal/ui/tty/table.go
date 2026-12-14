@@ -105,7 +105,7 @@ func (m *consoleModel) listRows(id int) []row {
 func (m *consoleModel) allRows(id int) []row {
 	var rows []row
 	switch id {
-	case int(viewInstallations):
+	case int(viewOverview):
 		rows = m.installationRows()
 	case int(viewServices):
 		rows = m.serviceRows()
@@ -113,7 +113,7 @@ func (m *consoleModel) allRows(id int) []row {
 		rows = m.releaseRows()
 	case int(viewBackups):
 		rows = m.backupRows()
-	case int(viewOperations), opsList:
+	case int(viewActivity), opsList:
 		rows = m.operationRows()
 	case int(viewFleet):
 		rows = m.fleetRows()
@@ -149,19 +149,12 @@ func (m *consoleModel) sortOf(id int) sortKind {
 		return k
 	}
 	switch id {
-	case int(viewInstallations):
+	case int(viewOverview):
 		return sortAttention
-	case int(viewOperations), opsList, int(viewBackups):
+	case int(viewActivity), opsList, int(viewBackups):
 		return sortAge
 	}
 	return sortAsRead
-}
-
-func (m *consoleModel) listName(id int) string {
-	if id == opsList {
-		return "operations"
-	}
-	return viewNames[id]
 }
 
 // listCounts are how many rows the focused list shows, of how many it has.
@@ -292,10 +285,8 @@ func (m *consoleModel) tablePane(r rect) []string {
 	default:
 		body = []string{m.palette.Secondary(empty)}
 	}
+	// The scope is the main area's title.
 	title := viewNames[m.nav.view]
-	if m.nav.view != viewInstallations && m.nav.view != viewReleases && m.nav.view != viewOperations && m.selected != "" {
-		title += " " + m.g().dot + " " + clean(m.selected)
-	}
 	footer := ""
 	if o != nil {
 		footer = m.freshness(o, m.tableKeys())
@@ -319,7 +310,7 @@ func (m *consoleModel) listHead(p paneKind) []string {
 			head = m.fleetHead()
 		}
 		_, _, o = m.viewColumns()
-		if s := m.peek(panelKey{"", panelSummaries}); m.nav.view == viewInstallations && s.value != nil && s.err != nil {
+		if s := m.peek(panelKey{"", panelSummaries}); m.nav.view == viewOverview && s.value != nil && s.err != nil {
 			head = append(head, m.palette.Warn(m.palette.Symbols.Warn+" rows not current: "+clean(oneLine(s.err.Error()))))
 		}
 	}
@@ -342,7 +333,7 @@ func (p perInstallation[T]) failures() map[string]error { return p.errs }
 func (m *consoleModel) unread(p paneKind) []string {
 	kind := panelKind(-1)
 	switch {
-	case p == paneOps, m.nav.view == viewOperations:
+	case p == paneOps, m.nav.view == viewActivity:
 		kind = panelAllHistory
 	case m.nav.view == viewReleases:
 		kind = panelAllReleases
@@ -376,7 +367,7 @@ func (m *consoleModel) unread(p paneKind) []string {
 // tableKeys is the end of a list's footer: what needs the operator. The
 // keys the status bar shows are not said again here.
 func (m *consoleModel) tableKeys() string {
-	if m.nav.view != viewInstallations {
+	if m.nav.view != viewOverview {
 		return ""
 	}
 	need := 0
@@ -408,7 +399,7 @@ func (m *consoleModel) viewColumns() ([]column, string, *observation) {
 		return m.releasesTable()
 	case viewBackups:
 		return m.backupsTable()
-	case viewOperations:
+	case viewActivity:
 		return m.operationsTable()
 	case viewFleet:
 		return m.fleetTable()

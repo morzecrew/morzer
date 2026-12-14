@@ -72,3 +72,12 @@ func TestNoReadSwapsTheDependenciesOnceTheConsoleIsClosed(t *testing.T) {
 	_, err = c.backupEngine(t.Context(), &consoleScope{deps: deps})
 	assert.ErrorIs(t, err, context.Canceled)
 }
+
+// Spec 0085 row 23: the header says a release as v and its number, since the
+// brand already names morzer; a dev build as it is.
+func TestTheConsoleHostSaysAReleaseAsVAndItsNumber(t *testing.T) {
+	host := consoleHost("0.26.0")
+	assert.Equal(t, "v0.26.0", host[len(host)-1])
+	host = consoleHost("dev")
+	assert.Equal(t, "dev", host[len(host)-1])
+}

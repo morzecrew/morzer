@@ -42,7 +42,8 @@ func (b badge) style(p *theme.Console) func(string) string {
 	return p.Accent
 }
 
-// tabCounts is a view's count, -1 where none is cheap, and its badges.
+// tabCounts is a tab's count, -1 where none is cheap, and its badges, for
+// the rail's scope.
 func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 	var badges []badge
 	add := func(kind level, n int) {
@@ -51,9 +52,17 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 		}
 	}
 	sums := m.summaries()
+	if m.selected != "" {
+		// The scope's own row only.
+		one, ok := sums.values[m.selected]
+		sums.values = map[string]ops.Summary{}
+		if ok {
+			sums.values[m.selected] = one
+		}
+	}
 	switch v {
-	case viewInstallations:
-		if m.inventory.value == nil {
+	case viewOverview:
+		if m.inventory.value == nil || m.selected != "" {
 			return -1, nil
 		}
 		levels := map[level]int{}
@@ -91,7 +100,7 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 			return -1, nil
 		}
 		return len(refs), nil
-	case viewOperations:
+	case viewActivity:
 		running, held := 0, 0
 		for _, s := range sums.values {
 			if s.Running != nil {
@@ -125,12 +134,16 @@ type helpGroup struct {
 	bindings []binding
 }
 
+// helpGroups are the keys in row 25's groups. While it runs is P2's: a run
+// in place, with its keys, comes with it.
 func (m *consoleModel) helpGroups() []helpGroup {
 	km := m.keys()
 	return []helpGroup{
-		{"Move", []binding{km.move, km.page, km.half, km.ends, km.focus, km.open, km.back, km.scroll, km.tabs}},
-		{"Find", []binding{km.filter, km.next, km.jump, km.sort, km.palette, km.views, km.help, km.quit}},
-		{"Act on the selection", []binding{km.refresh, km.restart, km.logs, km.doctor, km.act}},
+		{"Move", []binding{km.move, km.page, km.half, km.ends, km.focus, km.views, km.tabs, km.open, km.back, km.scroll}},
+		{"Act on the row", []binding{km.update, km.backup, km.rollback, km.restart, km.copy}},
+		{"Read", []binding{km.refresh, km.logs, km.doctor, km.fleet}},
+		{"Find", []binding{km.filter, km.next, km.jump, km.sort}},
+		{"Anywhere", []binding{km.palette, km.help, km.quit}},
 	}
 }
 
@@ -182,10 +195,9 @@ func (m *consoleModel) helpLines() []string {
 		}
 	}
 	return append(lines, "", p.Bold("Mouse"),
-		"  "+p.Text("a click picks a pane and a row; the wheel scrolls what is under it"),
-		"  "+p.Text("shift+drag selects text, as the mouse is the console's"),
-		"", p.Secondary("Every read changes nothing. a hands a command the terminal, after"),
-		p.Secondary("its own --dry-run; the command takes the lock and journals."))
+		"  "+p.Text("a click chooses an installation, a tab or a row, and presses a button"),
+		"  "+p.Text("the wheel scrolls what is under it"),
+		"  "+p.Text("shift+drag selects text"))
 }
 
 // helpBox is the overlay's pane.
@@ -195,7 +207,7 @@ func (m *consoleModel) helpBox() rect {
 	return rect{(m.width - w) / 2, (m.height - h) / 2, w, h}
 }
 
-// overlay draws the help over the console, dimmed beneath it.
+// overlay draws the help over the console, shaded beneath it.
 func (m *consoleModel) overlay(screen []string, r rect) []string {
 	lines := m.helpLines()
 	// The search line stays; the rest scrolls, never past its end.
@@ -208,19 +220,21 @@ func (m *consoleModel) overlay(screen []string, r rect) []string {
 	return m.overlayBox(screen, r, m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), m.palette.Secondary(footer)))
 }
 
-// overlayBox draws box over the console at r, the console dimmed beneath it.
+// overlayBox draws box over the console at r, the console beneath it in the
+// shade role, its own colours stripped, or blank where there is no shade
+// (row 20).
 func (m *consoleModel) overlayBox(screen []string, r rect, box []string) []string {
 	p := m.palette
 	out := make([]string, len(screen))
 	for i, line := range screen {
 		plain := ansi.Strip(line)
 		if i < r.y || i >= r.y+r.h {
-			out[i] = p.Faint(plain)
+			out[i] = p.Shade(plain)
 			continue
 		}
 		left := ansi.Cut(plain, 0, r.x)
 		right := ansi.Cut(plain, r.x+r.w, m.width)
-		out[i] = p.Faint(left) + box[i-r.y] + p.Faint(right)
+		out[i] = p.Shade(left) + box[i-r.y] + p.Shade(right)
 	}
 	return out
 }
