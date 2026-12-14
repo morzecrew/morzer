@@ -114,33 +114,65 @@ decisions:
   paths:
   - "internal/ui/tty/**"
 - id: 18
-  grade: OPEN
-  text: How the child outlives the console and its terminal.
+  grade: ASSUMED
+  text: |-
+    The child runs in its own process group (Setpgid), keeping the console's controlling terminal, so sudo -n finds the credentials sudo -v cached for this terminal and the console's signals do not reach it. Not setsid: sudo keys cached credentials by terminal, so a child with no terminal would fail every root command. P2 spikes a terminal hang-up on Linux and macOS before relying on it.
   paths:
   - internal/cli/tui_act.go
   - internal/ui/tty/console_act.go
-  options:
-  - |-
-    Setpgid: its own process group with the controlling terminal kept, so sudo -n finds the credentials sudo -v cached for this terminal; a hang-up reaches only the terminal's foreground group
-  - |-
-    Setsid: its own session with no terminal; survives a hang-up, but sudo keys cached credentials by terminal, so sudo -n fails for every root command
-  - |-
-    a helper process between the console and the child that ignores SIGHUP and SIGPIPE: survives both, one more process to ship and test
-  lean: |-
-    Setpgid: its own process group with the controlling terminal kept, so sudo -n finds the credentials sudo -v cached for this terminal; a hang-up reaches only the terminal's foreground group
+  history:
+  - at: "2026-12-14T20:07:00Z"
+    field: grade
+    was: OPEN
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: options
+    was:
+    - |-
+      Setpgid: its own process group with the controlling terminal kept, so sudo -n finds the credentials sudo -v cached for this terminal; a hang-up reaches only the terminal's foreground group
+    - |-
+      Setsid: its own session with no terminal; survives a hang-up, but sudo keys cached credentials by terminal, so sudo -n fails for every root command
+    - |-
+      a helper process between the console and the child that ignores SIGHUP and SIGPIPE: survives both, one more process to ship and test
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: lean
+    was: |-
+      Setpgid: its own process group with the controlling terminal kept, so sudo -n finds the credentials sudo -v cached for this terminal; a hang-up reaches only the terminal's foreground group
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: text
+    was: How the child outlives the console and its terminal.
+    why: states the value the lean chose
 - id: 19
-  grade: OPEN
-  text: What q does while a run goes.
+  grade: ASSUMED
+  text: |-
+    q while a run goes asks, with the buttons 'Wait enter' and 'Leave it running q'. Wait keeps the console open until the run ends; Leave it running exits the console and the child goes on.
   paths:
   - "internal/ui/tty/**"
-  options:
-  - |-
-    ask, with 'Wait enter' and 'Leave it running q'; leaving exits and the child goes on
-  - refuse to quit until the run ends
-  - |-
-    quit at once, leaving the child running, and print one line on the terminal naming it
-  lean: |-
-    ask, with 'Wait enter' and 'Leave it running q'; leaving exits and the child goes on
+  history:
+  - at: "2026-12-14T20:07:00Z"
+    field: grade
+    was: OPEN
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: options
+    was:
+    - |-
+      ask, with 'Wait enter' and 'Leave it running q'; leaving exits and the child goes on
+    - refuse to quit until the run ends
+    - |-
+      quit at once, leaving the child running, and print one line on the terminal naming it
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: lean
+    was: |-
+      ask, with 'Wait enter' and 'Leave it running q'; leaving exits and the child goes on
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: text
+    was: What q does while a run goes.
+    why: states the value the lean chose
 - id: 20
   grade: ASSUMED
   text: |-
@@ -237,20 +269,36 @@ decisions:
   - internal/cli/tui.go
   - internal/ui/tty/shell.go
 - id: 35
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    How the console restarts into the binary a self-update put in place, when the reader presses 'Restart into <version>'.
+    'Restart into <version>' re-executes the console with syscall.Exec of os.Executable(), the same argv, and MORZER_CONSOLE_RESUME=<scope>/<tab>, which the new console reads once, unsets, and opens on. The variable is undocumented and internal to the console.
   paths:
   - internal/cli/tui.go
   - internal/ui/tty/run.go
-  options:
-  - |-
-    syscall.Exec of os.Executable() with the same argv and MORZER_CONSOLE_RESUME=<scope>/<tab>, read once and unset: it comes back on the same screen; an undocumented variable to keep working
-  - |-
-    syscall.Exec with the same argv only: it opens on All installations, Overview; no new surface
-  - "quit and print 'morzer <version> is in place: run morzer'"
-  lean: |-
-    syscall.Exec of os.Executable() with the same argv and MORZER_CONSOLE_RESUME=<scope>/<tab>, read once and unset: it comes back on the same screen; an undocumented variable to keep working
+  history:
+  - at: "2026-12-14T20:07:00Z"
+    field: grade
+    was: OPEN
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: options
+    was:
+    - |-
+      syscall.Exec of os.Executable() with the same argv and MORZER_CONSOLE_RESUME=<scope>/<tab>, read once and unset: it comes back on the same screen; an undocumented variable to keep working
+    - |-
+      syscall.Exec with the same argv only: it opens on All installations, Overview; no new surface
+    - "quit and print 'morzer <version> is in place: run morzer'"
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: lean
+    was: |-
+      syscall.Exec of os.Executable() with the same argv and MORZER_CONSOLE_RESUME=<scope>/<tab>, read once and unset: it comes back on the same screen; an undocumented variable to keep working
+    why: the author agreed with the lean on 2026-12-14
+  - at: "2026-12-14T20:07:00Z"
+    field: text
+    was: |-
+      How the console restarts into the binary a self-update put in place, when the reader presses 'Restart into <version>'.
+    why: states the value the lean chose
 - id: 36
   grade: ASSUMED
   text: |-

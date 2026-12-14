@@ -3,7 +3,9 @@
 - **Status:** 📝 Draft. Proposed by the author 2026-12-14, after using the
   0.26.0 console to update an installation. The direction and the drawn
   screens were agreed the same day: the layout, the stronger dim, short
-  text, and progress in the console rather than a hand-over.
+  text, and progress in the console rather than a hand-over. The rest of
+  the boards were approved and the three `OPEN` rows (18, 19, 35) settled
+  on their leans the same day.
 - **Scope:** Rebuilds the console's layout and its write path. A rail on
   the left picks the scope: every installation, or one. Every tab shows that
   scope. Under the tabs, a row of buttons acts on the tab and the chosen
@@ -430,7 +432,7 @@ and refine 46 and 70 (restore of a chosen backup becomes runnable).
   The run is still a hand-over. Settles the layout rows.
 - **P2 — Runs in place.** §5.3, §5.4, §5.5, the review's buttons, the
   child and its panel, `h`/`o`, quitting. Starts with the SIGHUP and
-  `sudo` spike. Settles rows 18 and 19.
+  `sudo` spike that row 18 relies on.
 - **P3 — Every installation at once.** §5.6.
 - **P4 — Downloads, checks and morzer's own update.** §5.7, §5.8, the
-  allowlist additions, re-exec. Settles row 35.
+  allowlist additions, re-exec.
