@@ -63,6 +63,12 @@ At a terminal with something missing, `init` asks instead of refusing, and
 prints the equivalent command line when it is done — so the interactive run
 produces the script for next time.
 
+Or start from `morzer --root ./demo` on its own. On a machine with no
+installation it opens the console on
+[setting one up](../operating/the-console.md#setting-up-an-installation): the
+same questions, with this command line growing beside them, reviewed with its
+`--dry-run` before it runs. The flag form above stays, for scripts.
+
 The example bundle is not signed, so `init` warns that this installation trusts
 no signing key. A signed release that ships its key is trusted on first use;
 [the key a release ships](../reference/commands.md#the-key-a-release-ships) says

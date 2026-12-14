@@ -3,6 +3,10 @@ package suite
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -141,6 +145,32 @@ func (r readOnlyBackup) Prune(context.Context, ports.RetentionPolicy) ([]ports.B
 	return nil, r.w.refuse("Backup.Prune")
 }
 
+// valuesWithheld is a secret store that refuses to decrypt the values.
+type valuesWithheld struct{ ports.SecretStore }
+
+func (valuesWithheld) Load(context.Context) (domain.SecretSet, error) {
+	return domain.SecretSet{}, errors.New("Secrets.Load hands the console every value")
+}
+
+type readOnlySecrets struct {
+	w *writes
+	ports.SecretStore
+}
+
+func (r readOnlySecrets) Set(context.Context, string, domain.Secret) error {
+	return r.w.refuse("Secrets.Set")
+}
+func (r readOnlySecrets) Generate(context.Context, string, ports.GenSpec) error {
+	return r.w.refuse("Secrets.Generate")
+}
+func (r readOnlySecrets) Restore(context.Context, string, domain.Secret, time.Time) error {
+	return r.w.refuse("Secrets.Restore")
+}
+func (r readOnlySecrets) Remove(context.Context, string) error { return r.w.refuse("Secrets.Remove") }
+func (r readOnlySecrets) Render(context.Context, string, domain.SecretSchema) ([]ports.RenderedFile, error) {
+	return nil, r.w.refuse("Secrets.Render")
+}
+
 // readOnlyFor is the host's dependencies scoped to product, with every port the
 // console's reads touch refusing writes.
 func (m *host) readOnlyFor(product string, w *writes) *ops.Deps {
@@ -155,6 +185,7 @@ func (m *host) readOnlyFor(product string, w *writes) *ops.Deps {
 	// runtime.file-sharing, the check that writes a probe.
 	d.EngineUser = func() (int, int, error) { return 501, 20, nil }
 	d.Backup = readOnlyBackup{w, fakes.NewBackup()}
+	d.Secrets = readOnlySecrets{w, d.Secrets}
 	d.Health = fakes.NewHealth()
 	d.Redactor = logging.NewRedactor()
 	d.Renderer = gotemplate.New()
@@ -195,6 +226,8 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 	m.Runtime.Total = map[string]int{"demo": 2, "wiki": 1}
 	ctx := context.Background()
 	w := &writes{}
+	// What no port sees: a read that writes a file of its own.
+	before := filesUnder(t, m.Root)
 
 	entries, err := ops.ListInstallations(ctx, m.readOnlyFor("demo", w), ops.ListOptions{})
 	require.NoError(t, err)
@@ -250,6 +283,12 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 		check(err)
 		_, err = ops.SyncStatus(ctx, d)
 		require.NoError(t, err, product)
+		// Spec 0083 P4: the secrets init left to set, by name, from a
+		// store that will not hand the console a value (decision 3).
+		sealed := *d
+		sealed.Secrets = valuesWithheld{d.Secrets}
+		_, err = ops.UnsetSecrets(ctx, &sealed)
+		require.NoError(t, err, product)
 		report, err := ops.LocalDoctor(ctx, d)
 		require.NoError(t, err, product)
 		if product == "demo" {
@@ -271,7 +310,39 @@ func TestTheConsolesReadsWriteNothing(t *testing.T) {
 			}
 		}
 	}
+
+	// The setup screen's reads, for an installation not made yet (spec 0083
+	// T8): the runtimes, and init's tool checks as the answers change.
+	next := m.readOnlyFor("next", w)
+	found := ops.RuntimesFound(ctx, next)
+	require.NotEmpty(t, found)
+	assert.NotEmpty(t, ops.InitToolChecks(ctx, next, ops.InitOptions{Product: "next", Runtime: found[0].Name}))
+	assert.NotEmpty(t, ops.InitToolChecks(ctx, next, ops.InitOptions{Product: "next", ReleasePath: "./bundle"}))
+	_, err = os.Stat(domain.PathsUnder(m.Root, "next").EtcDir)
+	assert.ErrorIs(t, err, os.ErrNotExist, "setup's reads made the installation's directory")
+
 	assert.Empty(t, w.seen(), "a read attempted a write")
+	assert.Equal(t, before, filesUnder(t, m.Root), "a read wrote a file")
+}
+
+// filesUnder is every file under root, with its size and when it changed.
+func filesUnder(t *testing.T, root string) []string {
+	t.Helper()
+	var out []string
+	require.NoError(t, filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		if !e.IsDir() {
+			out = append(out, fmt.Sprintf("%s %d %s", path, info.Size(), info.ModTime()))
+		}
+		return nil
+	}))
+	return out
 }
 
 // The console's logs panel shows only what is scrubbed (RFC 0073 decision 10,

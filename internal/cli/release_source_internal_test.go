@@ -83,7 +83,7 @@ func TestTheEquivalentCommandNamesTheCredentialsFileNotItsValue(t *testing.T) {
 		"vendor_login", "customer:hunter2", "/root/vendor-login")
 	require.NoError(t, err)
 	got := EquivalentCommand(ops.InitOptions{Product: "demo", ReleasePath: "https://downloads.vendor.example/b.tar.zst", Source: src})
-	for _, want := range []string{"--source-secret-file /root/vendor-login", "--source-auth basic", "--source-secret vendor_login"} {
+	for _, want := range []string{"--source-secret-file=/root/vendor-login", "--source-auth=basic", "--source-secret=vendor_login"} {
 		assert.Contains(t, got, want)
 	}
 	assert.NotContains(t, got, "hunter2")
@@ -92,7 +92,7 @@ func TestTheEquivalentCommandNamesTheCredentialsFileNotItsValue(t *testing.T) {
 	require.NoError(t, err)
 	got = EquivalentCommand(ops.InitOptions{Product: "demo", Source: src})
 	assert.NotContains(t, got, "--source-auth", "the default scheme is spelled out")
-	assert.NotContains(t, got, "--source-secret ", "the default secret name is spelled out")
+	assert.NotContains(t, got, "--source-secret=", "the default secret name is spelled out")
 }
 
 // A credential is a token or a login, read from a regular file and bounded as

@@ -34,7 +34,8 @@ import (
 // no --yes, --force, --skip-backup or --wait, and answers no prompt.
 //
 // The allowlist is §5.8's: an update to a release already in the store, a
-// rollback to a retained one, a backup, and a restart of one service.
+// rollback to a retained one, a backup, and a restart of one service; and
+// setup's init and installation import (spec 0083 row 11, tui_setup.go).
 // Restore, removal, secrets, self-update and sync are not on it.
 
 // consolePlanLimit bounds the dry run's output the console keeps.
@@ -57,6 +58,9 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			return actions, err
 		},
 		Review: func(ctx context.Context, product string, action tty.ConsoleAction) (tty.ConsoleReview, error) {
+			if action.Setup {
+				return c.reviewSetup(ctx, exe, action)
+			}
 			status, offered, err := c.offered(ctx, product, scope(product), action)
 			if err != nil {
 				return tty.ConsoleReview{}, err
@@ -71,6 +75,9 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			return review, nil
 		},
 		HandOver: func(ctx context.Context, product string, review tty.ConsoleReview) (tty.HandOverCommand, error) {
+			if review.Action.Setup {
+				return c.handOverSetup(ctx, exe, review)
+			}
 			status, offered, err := c.offered(ctx, product, scope(product), review.Action)
 			if err != nil {
 				return nil, err
@@ -117,6 +124,15 @@ func (c *consoleScopes) offer(ctx context.Context, product string, scope []strin
 	// do not need it.
 	services, _ := ops.ListServices(ctx, s.deps)
 	actions := append(actionsFor(status, services, releases, scope), copyOnly(status, services, scope)...)
+	// What init left to set, to copy: a value is typed into the command,
+	// never into the console (decision 3). One that cannot be read offers
+	// none; the preview says what it could read.
+	unset, _ := ops.UnsetSecrets(ctx, s.deps)
+	for _, name := range unset {
+		args := []string{"secret", "set", "--", name}
+		actions = append(actions, tty.ConsoleAction{Label: "set the secret " + name, Args: args,
+			Line: commandLine(scope, args), Does: "asks for its value; apply refuses until it is set", CopyOnly: true})
+	}
 	if needsSudo(s.deps.Paths) {
 		for i := range actions {
 			actions[i].Sudo, actions[i].Line = true, "sudo "+actions[i].Line
@@ -220,12 +236,22 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 // row 11 keeps them off the allowlist. Restoring the newest backup, every
 // service re-created, a stop and a start.
 func copyOnly(status ops.Status, services []ports.ServiceState, scope []string) []tty.ConsoleAction {
-	if status.CurrentRelease == nil {
-		return nil
-	}
 	var out []tty.ConsoleAction
 	add := func(label, does string, args ...string) {
 		out = append(out, tty.ConsoleAction{Label: label, Args: args, Line: commandLine(scope, args), Does: does, CopyOnly: true})
+	}
+	if status.CurrentRelease == nil {
+		// As after an import: a release to install, then the data
+		// (printImportNextSteps). The bundle is the operator's to name.
+		out = append(out, tty.ConsoleAction{Label: "install a release", Line: commandLine(scope, []string{"update"}) + " <bundle>",
+			Does: "installs the release from its bundle; replace <bundle> with its path or reference", CopyOnly: true})
+		restore := []string{"restore"}
+		if b := status.LastBackup; b != nil {
+			restore = append(restore, "--backup="+b.ID)
+		}
+		add("restore the data", "restores the newest backup into the installation. "+
+			"It runs once you add --force --confirm and the installation id", restore...)
+		return out
 	}
 	// Without --force and --confirm: the installation id is the operator's
 	// to type (RFC 0073 decision 43), and restore asks for both.

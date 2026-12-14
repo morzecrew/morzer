@@ -34,6 +34,9 @@ func newTUICommand(app *App) *cobra.Command {
 			"rollback for you: it shows the command's own --dry-run first, then hands the\n" +
 			"terminal to the command as you would type it, which takes the lock and\n" +
 			"journals.\n\n" +
+			"On a machine with no installation it opens on setting one up: init, or\n" +
+			"installation import from an export or a backup, reviewed and run the same\n" +
+			"way. Ctrl+P offers it on any other machine.\n\n" +
 			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
 			"and TERM=dumb. --product or --config selects an installation first.",
 		Example: "  morzer tui\n" +
@@ -116,6 +119,7 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 		Theme:  a.theme(),
 		Reads:  scopes.reads(),
 		Act:    scopes.act(),
+		Setup:  scopes.setup(),
 		Select: selected,
 		Host:   consoleHost(a.Build.Version),
 		// A trial while the console is new: whether painting the
@@ -340,6 +344,13 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 				return ops.SyncStatusReport{}, err
 			}
 			return ops.SyncStatus(ctx, s.deps)
+		},
+		Unset: func(ctx context.Context, product string) ([]string, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return nil, err
+			}
+			return ops.UnsetSecrets(ctx, s.deps)
 		},
 		// `fleet ls` with no target: the rows on this installation's own
 		// targets, or its git sync repository when it has one, read with

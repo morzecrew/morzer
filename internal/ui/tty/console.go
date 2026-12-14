@@ -41,6 +41,9 @@ type ConsoleReads struct {
 	// Fleet reads the rows on the installation's own targets, verified
 	// against the roster the console was given (RFC 0073 decision 15).
 	Fleet func(context.Context, string) (ops.FleetReport, error)
+	// Unset names the secrets the installation's release requires that
+	// have no value: names only (spec 0083 p4#4).
+	Unset func(context.Context, string) ([]string, error)
 }
 
 // ConsoleConfig is the configuration tab: `config diff`, `config list` and
@@ -61,6 +64,9 @@ type ConsoleOptions struct {
 	Reads ConsoleReads
 	// Act hands an action to its command; zero, the console only observes.
 	Act ConsoleAct
+	// Setup is the setup screen's reads and its command; zero, the console
+	// offers no setup (§5.6).
+	Setup ConsoleSetup
 	// Select is the installation shown first, when the operator named one.
 	Select string
 	// Host is the header's host strip, one fact a part: what the machine
@@ -100,6 +106,7 @@ const (
 	panelConfig
 	panelSync
 	panelFleet
+	panelUnset
 	// The machine's reads, of every installation, keyed by no product.
 	panelSummaries
 	panelAllReleases
@@ -233,6 +240,13 @@ type consoleModel struct {
 	actGen    int
 	outcome   string
 	outcomeOK bool
+
+	// settingUp is the setup screen while it is shown (§5.6).
+	setup     ConsoleSetup
+	settingUp *setupState
+	// setupKept is the setup last left with esc, its answers kept.
+	setupKept *setupState
+	setupGen  int
 }
 
 type consoleTickMsg time.Time
@@ -269,6 +283,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		palette: theme.NewConsole(th.Colour, th.Symbols == theme.UnicodeSymbols),
 		reads:   opts.Reads,
 		act:     opts.Act,
+		setup:   opts.Setup,
 		now:     time.Now,
 		host:    opts.Host,
 		paint:   opts.PaintGround,
@@ -374,6 +389,8 @@ func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
 			v, err = reads.Sync(c, k.product)
 		case panelFleet:
 			v, err = reads.Fleet(c, k.product)
+		case panelUnset:
+			v, err = reads.Unset(c, k.product)
 		}
 		if err == nil {
 			// A timeout is a failed read, even when a report came
@@ -461,6 +478,10 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	// before the machine's rows when the four places are short.
 	if m.selected != "" {
 		cmds = append(cmds, m.readPanel(panelStatus))
+		if m.reads.Unset != nil && m.due(panelKey{m.selected, panelUnset}, force) {
+			// What the preview keeps as attention until it is set.
+			cmds = append(cmds, m.readPanel(panelUnset))
+		}
 		for _, kind := range m.shownReads() {
 			if kind != panelStatus && !onRequest(kind) && m.due(panelKey{m.selected, kind}, force) {
 				cmds = append(cmds, m.readPanel(kind))
@@ -499,17 +520,32 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if s := m.settingUp; s != nil && s.form != nil {
+			s.form.WithWidth(m.formWidth())
+			s.fit()
+		}
 		return m, nil
 
 	case tea.KeyPressMsg:
+		if s := m.settingUp; s != nil && s.inForm && m.acting == nil {
+			return m, m.setupFormKey(msg)
+		}
 		return m, m.key(msg.String())
 
 	case tea.MouseClickMsg:
+		if m.settingUp != nil {
+			return m, nil
+		}
 		return m, m.click(msg.Mouse())
 
 	case tea.MouseWheelMsg:
-		m.wheel(msg.Mouse())
+		if m.settingUp == nil {
+			m.wheel(msg.Mouse())
+		}
 		return m, nil
+
+	case setupRuntimesMsg, setupReleaseMsg, setupChecksMsg:
+		return m, m.setupUpdate(msg)
 
 	case offerMsg, reviewMsg, handOverMsg, handedBackMsg:
 		return m, m.actUpdate(msg)
@@ -551,6 +587,13 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.inventory.err, m.inventory.ok, m.inventory.value = nil, msg.at, true
 		m.entries = msg.entries
 		var cmds []tea.Cmd
+		switch s := m.settingUp; {
+		case s != nil && s.waiting:
+			cmds = append(cmds, m.setupMade())
+		case s == nil && len(m.entries) == 0:
+			// No installation: the setup screen is the console.
+			cmds = append(cmds, m.openSetup())
+		}
 		if !m.chosen && len(m.entries) > 0 {
 			rows := m.allRows(int(viewInstallations))
 			cmds = append(cmds, m.selectProduct(rows[0].product))
@@ -602,6 +645,12 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.request(panelLogs)
 		}
 		return m, nil
+
+	default:
+		// The form's own messages: a field moving on, a cursor's blink.
+		if s := m.settingUp; s != nil && s.inForm {
+			return m, m.formUpdate(msg)
+		}
 	}
 	return m, nil
 }

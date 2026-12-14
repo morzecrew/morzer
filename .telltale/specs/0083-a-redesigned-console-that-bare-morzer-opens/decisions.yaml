@@ -315,6 +315,96 @@ decisions:
   text: |-
     The review's own lines say only what the console reads for itself: the plan's backup-first step, the release an update can roll back to, the lock, and failed services. Disk, data, the signature and the release notes are the dry run's to print, and show in its printed output when it prints them.
   from: p3#17
+- id: 54
+  grade: ASSUMED
+  text: |-
+    One initArgs(InitOptions) token list in --flag=value form is both what setup runs, after the console's --root, and what the wizard prints after 'morzer init', each token shell-quoted. The printed line changes form from --flag value to --flag=value, not meaning.
+  from: p4#2
+- id: 55
+  grade: ASSUMED
+  text: |-
+    As the answers change the setup screen re-runs init's tool checks for the chosen runtime (its tools and sops), by the ids init gives them, through an ops read. The sops hybrid probe, the disk-encryption refusal and anything that writes run only in the reviewed init.
+  from: p4#3
+- id: 56
+  grade: ASSUMED
+  text: |-
+    The console reads, for the selected installation, the names of the secrets its release requires that have no value, through the secret store it already reads to scrub logs, never a value. Setup lists them after init, each with morzer secret set <name> to copy, and the preview keeps them as attention until set. morzer status is unchanged.
+  from: p4#4
+- id: 57
+  grade: ASSUMED
+  text: |-
+    The rebuild-from-backup tab asks for the recovery identity's path, an optional backup id, and optional --target and --credentials-file paths. Proxies are the CLI's: their line is offered to copy.
+  from: p4#5
+- id: 58
+  grade: ASSUMED
+  text: |-
+    The release step takes a path or URL, as init --release does. Profiles and runtimes are listed from a local bundle only; for a URL they are typed, and init checks them.
+  from: p4#6
+- id: 59
+  grade: ASSUMED
+  text: |-
+    After a setup command's hand-back the console lists the installations again and selects the one that was not listed before it, whichever command made it; with none new, the selection stays.
+  from: p4#7
+- id: 60
+  grade: ASSUMED
+  text: |-
+    Refines decision 12 for a setup. A setup command starts with sudo when the console is not root, on Linux only under --root and on a Mac always, and the console's user cannot write the nearest existing ancestor of the new installation's var directory. On Linux without --root it never does, and the review names the user's own tree.
+  from: p4#8
+- id: 61
+  grade: ASSUMED
+  text: |-
+    Every command line the console shows or copies quotes each word as the wizard's printed line does (domain.ShellQuote: single quotes where a word needs any), so pasting it into a POSIX shell gives the argv the console would run.
+  from: p4#9
+- id: 62
+  grade: ASSUMED
+  text: |-
+    The setup form's runtime step marks each runtime '(found)', or '(not found: <problem>)' with the problem init's tool checks for that runtime report. It shows no engine version or rootful mode.
+  from: p4#13
+- id: 63
+  grade: ASSUMED
+  text: |-
+    The Join a fleet tab passes --sync-target and --sync-recipient only. The authority's signing keys are set after, typed: morzer config set sync.authority <keys>, which the tab names. Sync stays off until sync.enabled is set.
+  from: p4#15
+- id: 64
+  grade: ASSUMED
+  text: |-
+    For a local bundle the runtime step offers the bundle's runtimes only, a found one chosen first, and the argv carries --runtime. For a release the console cannot read it offers 'as the release names it' first, which passes no --runtime, beside every runtime the manager drives.
+  from: p4#16
+- id: 65
+  grade: ASSUMED
+  text: |-
+    After a setup, the palette that opens on the new installation lists secret set -- <name> to copy for each unset secret, and its overview keeps them as not set yet. The setup screen does not list them.
+  from: p4#17
+- id: 66
+  grade: ASSUMED
+  text: |-
+    The setup screen is a form, not a pane: it does not scroll, and is fitted to the terminal with the command and checks below it when narrow, where they may be cut. Its hints are its own keys, and ?, ctrl+p and : go to the form's fields as typed. T3 does not cover it.
+  from: p4#18
+- id: 67
+  grade: ASSUMED
+  text: |-
+    The step rail names the steps, the current one marked; the answers show in the command line beside the form.
+  from: p4#19
+- id: 68
+  grade: ASSUMED
+  text: |-
+    A setup review is voided when the machine's installations (product and path) changed since it, when its command is no longer one setup offers, or when its sudo need changed. Nothing runs, and the console says which.
+  from: p4#20
+- id: 69
+  grade: ASSUMED
+  text: |-
+    T9b runs in the plain lane against the stand-in docker, as the console's other hand-over tests do; sudo is proven by unit tests of the line built, not by a run under sudo.
+  from: p4#21
+- id: 70
+  grade: ASSUMED
+  text: |-
+    Widens decision 46 by decision 11's copies. The palette offers as commands to copy, never run: restore of the newest backup, restart of every service, stop and start; secret set -- <name> for each secret the release requires and the installation has no value for; and, for an installation with no current release, update <bundle> and restore. Every other command stays the CLI's.
+  from: p4#22
+- id: 71
+  grade: ASSUMED
+  text: |-
+    Narrows decision 13 on the setup screen. The setup screen takes no mouse input; its tabs and fields are moved with keys. The mouse works again when it closes.
+  from: p4#23
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"

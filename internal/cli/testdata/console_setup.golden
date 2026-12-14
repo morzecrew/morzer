@@ -1,0 +1,6 @@
+morzer --root=/srv/m init --product=demo --release=./bundle --profile=embedded --runtime=quadlet --domain=demo.example --domain=www.demo.example --recovery-recipient=age1vm6ncva
+morzer --root=/srv/m init --product=wiki --release=registry.example/wiki:1.2 --runtime=docker --no-recovery-recipient
+morzer --root=/srv/m init --product=odd '--release=/srv/bundles/it'\''s here' --domain=-dash.example --no-recovery-recipient
+morzer --root=/srv/m init --product=edge --release=./bundle --runtime=quadlet --no-recovery-recipient --sync-target=git+ssh://git@git.example/fleet.git --sync-recipient=age1authority
+morzer --root=/srv/m installation import --identity=/root/recovery.key -- /srv/wiki.export
+morzer --root=/srv/m installation import --from-backup --identity=/root/recovery.key --target=s3://backups.example/wiki --credentials-file=/root/s3.env -- -01K2

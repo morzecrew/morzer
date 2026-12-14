@@ -94,15 +94,15 @@ func TestBareMorzerOpensTheConsoleOnlyWhereItCanDraw(t *testing.T) {
 	})
 }
 
-// RFC 0083 T2a: on a machine with no installation bare `morzer` opens a
-// screen naming `morzer init`, with no error and no write to the state
-// directory.
-func TestBareMorzerOnAMachineWithNoInstallationNamesInit(t *testing.T) {
+// Spec 0083 T2b: on a machine with no installation bare `morzer` opens the
+// setup screen, with no error and no write to the state directory.
+func TestBareMorzerOnAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	r := clitest.New(t)
 	before := treeOf(t, r.Root)
 
 	c := onTerminal(t, terminalRun{}, "--root", r.Root)
-	c.waitFor(t, "no installation on this machine yet", "morzer init")
+	c.waitFor(t, "no installation on this machine yet", "1 New", "2 Rebuild from an export",
+		"3 Rebuild from a backup", "4 Join a fleet", "enter start")
 	out := c.quit(t)
 	assert.NotContains(t, out, "Error")
 	require.Equal(t, before, treeOf(t, r.Root), "opening the console wrote to the machine")

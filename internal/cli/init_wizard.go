@@ -198,33 +198,12 @@ func runInitWizard(ctx context.Context, app *App, opts ops.InitOptions) (ops.Ini
 			Value(&recovery))
 	}
 
-	trustKey := true
-	shipped, firstUse, local, err := app.shippedKeyQuestion(ctx, opts)
+	trust, err := app.trustQuestion(ctx, opts)
 	if err != nil {
 		return opts, err
 	}
-	// Asked where there is something to approve: a key a local bundle
-	// ships, or a remote one's, which is not fetched to show.
-	asksTrust := firstUse && (!local || shipped.Key != "")
-	if asksTrust {
-		// The id is in the title, for the renderer that prints titles
-		// only. A remote bundle is not fetched to show its key.
-		title := "Trust the signing key this release ships, if it ships one? " +
-			"Every later release must be signed by it"
-		description := "The key is printed when the release is fetched. " +
-			"Answering no installs this release, and checks the ones after it, " +
-			"with checksums only."
-		if shipped.Key != "" {
-			title = fmt.Sprintf("Trust the signing key this release ships, %s? "+
-				"Every later release must be signed by it", shipped.ID)
-			description = fmt.Sprintf("The key is %s. Compare it with the key the vendor "+
-				"publishes. Answering no installs this release, and checks the ones after "+
-				"it, with checksums only.", shipped.Key)
-		}
-		fields = append(fields, huh.NewConfirm().
-			Title(title).
-			Description(description).
-			Value(&trustKey))
+	if trust.field != nil {
+		fields = append(fields, trust.field)
 	}
 
 	if len(fields) == 0 {
@@ -241,22 +220,8 @@ func runInitWizard(ctx context.Context, app *App, opts ops.InitOptions) (ops.Ini
 	// Before the recovery choice is acted on, as the product check below
 	// is: a refusal after it would leave a recovery key on disk for an
 	// installation that was never made.
-	//
-	// A local bundle holds the stage step to what was read here, a key or
-	// none, so one that changes or appears before staging is refused.
-	if firstUse {
-		switch {
-		case trustKey && local:
-			opts.ApprovedKey = &shipped
-		case trustKey:
-			// A remote bundle: nothing was read to hold it to.
-		case opts.RequireSignature:
-			return opts, domain.Usage(
-				"--require-signature was given, and the only key there is was turned down").
-				WithHint("pass --signing-key with the vendor's minisign public key")
-		default:
-			opts.SignatureNotRequired = true
-		}
+	if err := trust.apply(&opts); err != nil {
+		return opts, err
 	}
 
 	opts.Domains = splitDomains(domainsInput)
@@ -274,6 +239,92 @@ func runInitWizard(ctx context.Context, app *App, opts ops.InitOptions) (ops.Ini
 		return opts, err
 	}
 	return filled, nil
+}
+
+// trust is init's question about the key a release ships, where it would
+// trust one with no --signing-key: the field that asks it, nil where there is
+// nothing to ask, and what the answer does.
+type trust struct {
+	field huh.Field
+	apply func(*ops.InitOptions) error
+}
+
+func (a *App) trustQuestion(ctx context.Context, opts ops.InitOptions) (trust, error) {
+	shipped, firstUse, local, err := a.shippedKeyQuestion(ctx, opts)
+	if err != nil {
+		return trust{apply: func(*ops.InitOptions) error { return nil }}, err
+	}
+	trustKey := true
+	t := trust{apply: func(opts *ops.InitOptions) error {
+		// A local bundle holds the stage step to what was read here, a
+		// key or none, so one that changes or appears before staging is
+		// refused.
+		if !firstUse {
+			return nil
+		}
+		switch {
+		case trustKey && local:
+			opts.ApprovedKey = &shipped
+		case trustKey:
+			// A remote bundle: nothing was read to hold it to.
+		case opts.RequireSignature:
+			return domain.Usage(
+				"--require-signature was given, and the only key there is was turned down").
+				WithHint("pass --signing-key with the vendor's minisign public key")
+		default:
+			opts.SignatureNotRequired = true
+		}
+		return nil
+	}}
+	// Asked where there is something to approve: a key a local bundle
+	// ships, or a remote one's, which is not fetched to show.
+	if !firstUse || (local && shipped.Key == "") {
+		return t, nil
+	}
+	// The id is in the title, for the renderer that prints titles only. A
+	// remote bundle is not fetched to show its key.
+	title := "Trust the signing key this release ships, if it ships one? " +
+		"Every later release must be signed by it"
+	description := "The key is printed when the release is fetched. " +
+		"Answering no installs this release, and checks the ones after it, " +
+		"with checksums only."
+	if shipped.Key != "" {
+		title = fmt.Sprintf("Trust the signing key this release ships, %s? "+
+			"Every later release must be signed by it", shipped.ID)
+		description = fmt.Sprintf("The key is %s. Compare it with the key the vendor "+
+			"publishes. Answering no installs this release, and checks the ones after "+
+			"it, with checksums only.", shipped.Key)
+	}
+	t.field = huh.NewConfirm().Title(title).Description(description).Value(&trustKey)
+	return t, nil
+}
+
+// askTrust is the trust question alone, for an init whose command line
+// answers everything else, as the console's setup hands over (spec 0083
+// decision 17): asked wherever the wizard could ask, so trusting a shipped key
+// stays the operator's act in init's own process.
+func askTrust(ctx context.Context, app *App, opts ops.InitOptions) (ops.InitOptions, error) {
+	if app.Flags.yes || app.Flags.json || app.Flags.quiet || !app.interactive() {
+		// Where nobody can be asked, trusted on first use, as before.
+		return opts, nil
+	}
+	return askTrustNow(ctx, app, opts)
+}
+
+func askTrustNow(ctx context.Context, app *App, opts ops.InitOptions) (ops.InitOptions, error) {
+	t, err := app.trustQuestion(ctx, opts)
+	if err != nil {
+		return opts, err
+	}
+	// With no question, the answer still binds: a bundle on this machine
+	// that ships no key holds the stage step to none.
+	if t.field != nil {
+		if err := app.form(t.field).RunWithContext(ctx); err != nil {
+			return opts, formError(err)
+		}
+	}
+	err = t.apply(&opts)
+	return opts, err
 }
 
 const (
@@ -426,21 +477,44 @@ func splitDomains(input string) []string {
 //
 // Printed after every wizard run, and the reason the wizard does not erode the
 // scriptability the rest of the tool depends on: an operator who ran it once
-// can put the result in a provisioning script and never run it again.
+// can put the result in a provisioning script and never run it again. It is
+// initArgs, the argv the console's setup runs, quoted for the shell, so the
+// two cannot disagree (spec 0083 T7).
 func EquivalentCommand(opts ops.InitOptions) string {
 	args := []string{"morzer init"}
+	for _, a := range initArgs(opts) {
+		args = append(args, domain.ShellQuote(a))
+	}
+	return strings.Join(args, " \\\n    ")
+}
 
+// csvField is one value of a flag that reads a list as CSV, --profile's, so
+// a name holding a comma or a quote is read back as the one name it is.
+func csvField(v string) string {
+	if !strings.ContainsAny(v, ",\"\r\n") {
+		return v
+	}
+	return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+}
+
+// initArgs are init's arguments for these options, each value in its flag's
+// --flag=value word, so one that starts with a dash stays a value (RFC 0073
+// decision 43).
+func initArgs(opts ops.InitOptions) []string {
+	var args []string
 	add := func(flag, value string) {
 		if value != "" {
-			args = append(args, fmt.Sprintf("--%s %s", flag, domain.ShellQuote(value)))
+			args = append(args, "--"+flag+"="+value)
 		}
 	}
 
 	add("product", opts.Product)
 	add("release", opts.ReleasePath)
 	for _, p := range opts.Profiles {
-		add("profile", p)
+		add("profile", csvField(p))
 	}
+	// A release with several runtimes refuses an init that names none.
+	add("runtime", opts.Runtime)
 	for _, d := range opts.Domains {
 		add("domain", d)
 	}
@@ -504,6 +578,5 @@ func EquivalentCommand(opts ops.InitOptions) string {
 	if opts.DryRun {
 		args = append(args, "--dry-run")
 	}
-
-	return strings.Join(args, " \\\n    ")
+	return args
 }

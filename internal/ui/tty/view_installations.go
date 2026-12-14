@@ -257,7 +257,8 @@ func (m *consoleModel) installationsTable() ([]column, string, *observation) {
 }
 
 // empty is the machine with no installation: the screen that names `morzer
-// init`, until the setup screen replaces it (§5.1, T2a).
+// init` (§5.1, T2a), where the console offers no setup. Where it does, the
+// setup screen opens instead (T2b).
 func (m *consoleModel) empty() bool {
 	return m.inventory.value != nil && m.inventory.err == nil && len(m.entries) == 0 && m.nav.view == viewInstallations
 }

@@ -244,6 +244,8 @@ func newInitCommand(app *App) *cobra.Command {
 						return err
 					}
 				}
+			} else if opts, err = askTrust(cmd.Context(), app, opts); err != nil {
+				return err
 			}
 
 			var result ops.Result
