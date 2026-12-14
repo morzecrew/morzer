@@ -212,6 +212,30 @@ func TestALateSaveLeavesNewerFeedbackAlone(t *testing.T) {
 	assert.Empty(t, m.acting.note, "a palette opened since was not asked")
 }
 
+// Bubble Tea does not wait for a command when it ends: the last choice is
+// kept on the way out if its save had not run, and once if it had.
+func TestTheLastChoiceIsKeptWhenTheConsoleEndsBeforeItsSave(t *testing.T) {
+	var kept []theme.ConsoleTheme
+	m := themedConsole(t, colorprofile.TrueColor, nil, func(th theme.ConsoleTheme) error {
+		kept = append(kept, th)
+		return nil
+	})
+	m.flushTheme()
+	assert.Empty(t, kept, "nothing chosen, nothing written")
+
+	m.key("ctrl+p")
+	m.acting.typed, m.acting.cursor = "", 0
+	for _, r := range "theme: dark" {
+		m.key(string(r))
+	}
+	save := m.key("enter")
+	m.flushTheme()
+	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark}, kept, "kept on the way out")
+	assert.Nil(t, save(), "and not again by the command, if it runs")
+	m.flushTheme()
+	assert.Len(t, kept, 1)
+}
+
 // The palette's note says what the theme draws now: a truecolor reply that
 // lifts the sixteen-colour fallback lifts it from the note too.
 func TestATruecolorReplyLiftsTheFallbackFromThePalettesNote(t *testing.T) {

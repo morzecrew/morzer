@@ -158,7 +158,9 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	// Send, not Quit: Quit is dropped before Run starts, and the root may be
 	// cancelled before then. A Send waits for Run, or for it to end.
 	go endOnSignal(ctx, done, model.commandOwnsSignal, func() { program.Send(tea.Quit()) })
-	if _, err := program.Run(); err != nil && ctx.Err() == nil {
+	_, err := program.Run()
+	model.flushTheme()
+	if err != nil && ctx.Err() == nil {
 		return err
 	}
 	return nil
@@ -246,14 +248,16 @@ type consoleModel struct {
 	// dark and profile are the terminal as last reported, choice the theme
 	// drawn on it, and saveTheme where a choice is kept. notice is said
 	// under the header until the operator's next key or click. A save runs
-	// off the update loop: saving holds one at a time, and choices counts
-	// them, so a save a later choice overtook writes nothing.
+	// off the update loop: saving holds one at a time, choices counts them,
+	// and savedN, under saving, is the one last written, so a save a later
+	// choice overtook writes nothing, and none writes twice.
 	dark      bool
 	profile   colorprofile.Profile
 	choice    theme.ConsoleTheme
 	saveTheme func(theme.ConsoleTheme) error
 	saving    sync.Mutex
 	choices   atomic.Int64
+	savedN    int64
 	notice    string
 
 	width, height int

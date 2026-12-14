@@ -73,10 +73,23 @@ func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	return func() tea.Msg {
 		m.saving.Lock()
 		defer m.saving.Unlock()
-		if m.choices.Load() != n {
-			return nil // a later choice keeps its own
+		if m.choices.Load() != n || m.savedN == n {
+			return nil // a later choice keeps its own, or the way out kept this
 		}
+		m.savedN = n
 		return themeSavedMsg{theme: t, n: n, err: save(t)}
+	}
+}
+
+// flushTheme keeps the last choice when the console has ended before its
+// save ran: Bubble Tea does not wait for a command on its way out. Called
+// once the program has returned, so the choice is no longer changing.
+func (m *consoleModel) flushTheme() {
+	m.saving.Lock()
+	defer m.saving.Unlock()
+	if n := m.choices.Load(); m.saveTheme != nil && n != m.savedN {
+		m.savedN = n
+		_ = m.saveTheme(m.choice) // nobody is left to tell
 	}
 }
 
