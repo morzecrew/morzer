@@ -116,7 +116,7 @@ func (p Plan) Converge(ctx context.Context, m Manager, health ports.HealthWaiter
 			slices.ContainsFunc(p.Services[name].DependsOn, func(d string) bool { return held[d] })
 	}
 
-	scope := p.scope(opts.Services)
+	scope := p.Scope(opts.Services)
 	ready := map[string]bool{}
 	for _, name := range p.start {
 		if !scope[name] {
@@ -242,10 +242,10 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
-// scope is the services an `Up` limited to names converges: those, and what
+// Scope is the services an `Up` limited to names converges: those, and what
 // they depend on, as Compose starts a service's dependencies. No names is
 // every service.
-func (p Plan) scope(names []string) map[string]bool {
+func (p Plan) Scope(names []string) map[string]bool {
 	in := map[string]bool{}
 	if len(names) == 0 {
 		for _, s := range p.start {
@@ -309,7 +309,7 @@ func (p Plan) Prepare(ctx context.Context, m Manager, health ports.HealthWaiter,
 	if err != nil {
 		return err
 	}
-	scope := p.scope(deps)
+	scope := p.Scope(deps)
 	for _, i := range installed {
 		if i.Held && scope[i.Service] {
 			return domain.ValidationError(nil, "service %q, which %q depends on, is stopped, so it was not run",

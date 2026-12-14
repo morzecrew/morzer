@@ -215,7 +215,7 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	}
 	// `morzer start` is an apply: what its stop disabled is brought back.
 	m := r.manager(cfg)
-	if err := m.enableStopped(ctx); err != nil {
+	if err := m.enableStopped(ctx, p.Scope(opts.Services)); err != nil {
 		return err
 	}
 	return p.Converge(ctx, m, r.health, cfg, r.locate(cfg), opts)

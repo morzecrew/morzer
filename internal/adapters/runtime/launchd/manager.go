@@ -155,16 +155,17 @@ func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error)
 	return out, nil
 }
 
-// enableStopped enables each label morzer's stop disabled, then clears the
-// mark, so a crash between the two costs an enable of an enabled label.
-func (m *manager) enableStopped(ctx context.Context) error {
+// enableStopped enables each label morzer's stop disabled among the services
+// in scope, then clears the mark, so a crash between the two costs an enable
+// of an enabled label. One out of scope keeps its mark for a later Up.
+func (m *manager) enableStopped(ctx context.Context, scope map[string]bool) error {
 	services, err := m.services()
 	if err != nil {
 		return err
 	}
 	for _, service := range slices.Sorted(maps.Keys(services)) {
 		r := m.read(service)
-		if !r.StopDisabled {
+		if !r.StopDisabled || !scope[service] {
 			continue
 		}
 		if err := m.ctl.Enable(ctx, m.label(service)); err != nil {

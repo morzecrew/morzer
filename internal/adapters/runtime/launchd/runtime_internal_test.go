@@ -190,6 +190,25 @@ func TestAnUpAfterAStopKeepsTheOperatorsHold(t *testing.T) {
 	assert.True(t, h.f.disabled[Label("demo", "app")])
 }
 
+// An Up for some services enables only those and what they depend on: a
+// service the call does not name stays as the stop left it (#775).
+func TestAnUpForOneServiceEnablesOnlyWhatItStarts(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	require.NoError(t, h.r.Up(ctx, h.cfg, ports.UpOptions{Services: []string{"killswitch"}}))
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.killswitch",
+		"bootstrap system " + filepath.Join(h.r.daemonDir, "dev.morzer.demo.killswitch.plist"),
+	}, h.f.took())
+	assert.True(t, h.f.disabled[Label("demo", "app")])
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.app",
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", "dev.morzer.demo.app.plist"),
+	}, h.up(t), "the next Up for every service still enables what the stop disabled")
+}
+
 // The stop records a label before it disables it, so one whose disable never
 // happened is enabled by the next Up, which is already so, and nothing is
 // left held that no one disabled (#775).

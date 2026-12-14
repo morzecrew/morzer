@@ -355,5 +355,12 @@ decisions:
 - id: 88
   grade: ASSUMED
   text: |-
-    Refines decisions 27 and 70. Before it disables a label, the launchd runtime's Stop records it in the service's record beside its plist (stop_disabled), only where the label was not already disabled. An Up first enables each label so recorded, then clears the record, so a morzer start, or an apply after a boot that stopped the services, starts what morzer's stop disabled. A label disabled without the record is the operator's and stays held.
+    Refines decisions 27 and 70. Before it disables a label, the launchd runtime's Stop records it in the service's record beside its plist (stop_disabled), only where the label was not already disabled. An Up first enables each label so recorded among the services it converges (those it names and what they depend on, or every service when it names none), then clears that record, so a morzer start, or an apply after a boot that stopped the services, starts what morzer's stop disabled. A label outside the Up keeps its record for a later one. A label disabled without the record is the operator's and stays held.
   from: p0#2
+  history:
+  - at: "2026-12-14T02:21:05Z"
+    field: text
+    was: |-
+      Refines decisions 27 and 70. Before it disables a label, the launchd runtime's Stop records it in the service's record beside its plist (stop_disabled), only where the label was not already disabled. An Up first enables each label so recorded, then clears the record, so a morzer start, or an apply after a boot that stopped the services, starts what morzer's stop disabled. A label disabled without the record is the operator's and stays held.
+    why: |-
+      An Up limited to some services, as a restart's recreate is (internal/lifecycle/ops/ops.go:548), enabled the labels a stop disabled on services it does not start, so a reboot could start them.
