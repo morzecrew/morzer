@@ -49,7 +49,8 @@ const (
 	// MaxAgeRecipient rather than cut to MaxAttestedText (RFC 0077 P1).
 	// 9 added `signing_keys`, the machine's key of each suite (RFC 0078
 	// decision 48), written only for an authority that states 9
-	// (FleetSetsSchema).
+	// (FleetSetsSchema), and `sync.authority_keys`, the suites
+	// sync.authority pins, by key id (#774).
 	//
 	// From 7 on, each bump also adds its fields to fleetSchemaFields,
 	// saying which need it, so a machine writes the schema before it for
@@ -212,6 +213,11 @@ type FleetSync struct {
 	Refused        *FleetSyncDocument `json:"refused,omitempty"`
 	LastFetch      *SyncFetch         `json:"last_fetch,omitempty"`
 
+	// AuthorityKeys is each suite sync.authority pins, by key id and never
+	// the key, so an authority that signs with several can tell which
+	// machines check each (#774). Schema 9.
+	AuthorityKeys []FleetAuthorityKey `json:"authority_keys,omitempty"`
+
 	// Interval is how often the machine fetches a document, as a Go
 	// duration: the effective `sync.interval`, the default included
 	// (#470). Schema 5.
@@ -243,6 +249,38 @@ type FleetSync struct {
 	// HintInterval and the row's FleetInterval, which are in force.
 	// Schema 7.
 	Intervals *FleetSyncIntervals `json:"intervals,omitempty"`
+}
+
+// FleetAuthorityKey is one key sync.authority pins: its suite and its id.
+type FleetAuthorityKey struct {
+	Suite string `json:"suite"`
+	KeyID string `json:"key_id"`
+}
+
+// fleetAuthorityKeys names each key that parses by its suite and id.
+func fleetAuthorityKeys(keys AuthorityKeys) []FleetAuthorityKey {
+	var out []FleetAuthorityKey
+	for _, line := range keys {
+		if k, err := ParsePublicKey(line); err == nil && k.ID() != "" {
+			out = append(out, FleetAuthorityKey{Suite: string(k.Suite), KeyID: k.ID()})
+		}
+	}
+	return out
+}
+
+// boundedAuthorityKeys keeps the first key of each suite this manager knows,
+// its id bounded, so a row read back lists no more than there are suites.
+func boundedAuthorityKeys(keys []FleetAuthorityKey) []FleetAuthorityKey {
+	var out []FleetAuthorityKey
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if _, known := publicKeySize[SignatureSuite(k.Suite)]; !known || seen[k.Suite] {
+			continue
+		}
+		seen[k.Suite] = true
+		out = append(out, FleetAuthorityKey{Suite: k.Suite, KeyID: boundedText(k.KeyID)})
+	}
+	return out
 }
 
 // FleetSyncIntervals is a document's intervals as the row reports them:
@@ -330,7 +368,7 @@ func fleetSync(inst Installation) *FleetSync {
 		}
 	}
 	out := &FleetSync{
-		Enabled: c.Enabled, AuthorityKeyID: c.Authority.KeyID(),
+		Enabled: c.Enabled, AuthorityKeyID: c.Authority.KeyID(), AuthorityKeys: fleetAuthorityKeys(c.Authority),
 		Applied: doc(c.Applied), Refused: doc(c.Refused),
 		// As the timer runs it: both back ends render whole seconds (#473).
 		Interval:  c.SyncInterval().Truncate(time.Second).String(),
@@ -367,6 +405,7 @@ func (s *FleetSync) bounded() *FleetSync {
 	}
 	out := *s
 	out.AuthorityKeyID = boundedText(out.AuthorityKeyID)
+	out.AuthorityKeys = boundedAuthorityKeys(out.AuthorityKeys)
 	out.Interval = boundedText(out.Interval)
 	out.HintState = boundedText(out.HintState)
 	out.HintInterval = boundedText(out.HintInterval)
@@ -695,6 +734,14 @@ var fleetSchemaFields = map[int][]fleetSchemaField{
 			had := len(r.SigningKeys) > 0
 			r.SigningKeys = nil
 			return had
+		}},
+		// Display only: authority_key_id still names the minisign key.
+		{name: "sync.authority_keys", clear: func(r *FleetRow) bool {
+			if r.Sync == nil || len(r.Sync.AuthorityKeys) == 0 {
+				return false
+			}
+			r.Sync.AuthorityKeys = nil
+			return true
 		}},
 	},
 }

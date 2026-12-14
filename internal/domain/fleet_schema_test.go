@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -182,4 +183,34 @@ func TestSchema9IsWrittenOnlyForAnAuthorityThatReadsIt(t *testing.T) {
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
 	assert.Equal(t, 8, row.Schema)
 	assert.Empty(t, row.SigningKeys)
+}
+
+// A schema 9 row names the suites sync.authority pins, each by its key id and
+// never by the key, so an authority signing with both suites can find the
+// machines that still check minisign alone (#774). An older row leaves them
+// out, as the manager that wrote it did.
+func TestARowNamesTheSuitesItsAuthorityIsPinnedBy(t *testing.T) {
+	minisign := statedInstallation(9).Sync.Authority[0]
+	pq := testPQKey(1)
+	pqKey, err := domain.ParsePublicKey(pq)
+	require.NoError(t, err)
+	for stated, want := range map[int][]domain.FleetAuthorityKey{
+		9: {{Suite: "minisign-ed25519", KeyID: domain.MinisignKeyID(minisign)}, {Suite: "mldsa65", KeyID: pqKey.ID()}},
+		8: nil,
+	} {
+		inst := statedInstallation(stated)
+		inst.Sync.Authority = domain.AuthorityKeys{minisign, pq}
+		row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+		require.NotNil(t, row.Sync)
+		assert.Equal(t, want, row.Sync.AuthorityKeys, "stated %d", stated)
+		assert.Equal(t, domain.MinisignKeyID(minisign), row.Sync.AuthorityKeyID, "stated %d", stated)
+		body, err := json.Marshal(row)
+		require.NoError(t, err)
+		assert.NotContains(t, string(body), strings.TrimPrefix(pq, "mldsa65:"), "a row carried the authority's key")
+	}
+
+	// One pinned key is one suite.
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: statedInstallation(9)})
+	assert.Equal(t, []domain.FleetAuthorityKey{{Suite: "minisign-ed25519", KeyID: domain.MinisignKeyID(minisign)}},
+		row.Sync.AuthorityKeys)
 }
