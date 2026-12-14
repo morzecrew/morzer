@@ -183,6 +183,15 @@ func (c *consoleScopes) reviewSetup(ctx context.Context, exe string, action tty.
 	if err != nil {
 		return tty.ConsoleReview{}, err
 	}
+	// An import's answers do not name its product, and its dry run does:
+	// the line it reviews needs sudo where that product's tree needs root
+	// (#777), and the hand-over asks again of the same product.
+	if sudo := setupNeedsSudo(c.machine.Paths.For(setupProduct(action.Args, review.Product))); sudo != action.Sudo {
+		action.Sudo, action.Line = sudo, commandLine(c.rootArgs(), action.Args)
+		if sudo {
+			action.Line = "sudo " + action.Line
+		}
+	}
 	review.Action, review.Identity = action, identity
 	return review, nil
 }
@@ -201,7 +210,7 @@ func (c *consoleScopes) handOverSetup(ctx context.Context, exe string, review tt
 	if identity != review.Identity {
 		return nil, errors.New("not run: the installations on this machine changed since the review")
 	}
-	sudo := setupNeedsSudo(c.machine.Paths.For(productOf(action.Args)))
+	sudo := setupNeedsSudo(c.machine.Paths.For(setupProduct(action.Args, review.Product)))
 	line := commandLine(c.rootArgs(), action.Args)
 	if sudo {
 		line = "sudo " + line
@@ -210,6 +219,19 @@ func (c *consoleScopes) handOverSetup(ctx context.Context, exe string, review tt
 		return nil, fmt.Errorf("not run: the command is now `%s`, not the one reviewed", line)
 	}
 	return &handOver{cmd: delegated(exe, c.rootArgs(), action.Args, sudo), line: line}, nil
+}
+
+// setupProduct is the product a setup makes: the one init names, or the one
+// an import's dry run named, where it is a name init would take; else "",
+// which holds the sudo check to the var directory every product shares.
+func setupProduct(args []string, reviewed string) string {
+	if p := productOf(args); p != "" {
+		return p
+	}
+	if domain.ValidateProductName(reviewed) != nil {
+		return ""
+	}
+	return reviewed
 }
 
 // productOf is the product an init names, "" for an import, whose product is
