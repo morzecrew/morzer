@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -244,11 +245,15 @@ type consoleModel struct {
 
 	// dark and profile are the terminal as last reported, choice the theme
 	// drawn on it, and saveTheme where a choice is kept. notice is said
-	// under the header until the operator's next key or click.
+	// under the header until the operator's next key or click. A save runs
+	// off the update loop: saving holds one at a time, and choices counts
+	// them, so a save a later choice overtook writes nothing.
 	dark      bool
 	profile   colorprofile.Profile
 	choice    theme.ConsoleTheme
 	saveTheme func(theme.ConsoleTheme) error
+	saving    sync.Mutex
+	choices   atomic.Int64
 	notice    string
 
 	width, height int
@@ -582,6 +587,10 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.ColorProfileMsg:
 		m.colourProfile(msg.Profile)
+		return m, nil
+
+	case themeSavedMsg:
+		m.themeSaved(msg)
 		return m, nil
 
 	case tea.CapabilityMsg:

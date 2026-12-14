@@ -71,7 +71,7 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	// The settings last: they are not about the selection.
 	for _, t := range theme.ConsoleThemes {
 		r := paletteRow{kind: paletteSet, label: "theme: " + string(t), does: themeDoes[t] + ", and kept for the next run",
-			run: func() tea.Cmd { m.useTheme(t); return nil }}
+			run: func() tea.Cmd { return m.useTheme(t) }}
 		if t == m.choice {
 			r.cost = "in use"
 		}
@@ -166,7 +166,7 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 // takes it, and says so.
 func (m *consoleModel) copyLine(line string) tea.Cmd {
 	if m.acting != nil {
-		m.acting.note, m.acting.noteWarn = "copied: "+line, false
+		m.acting.note, m.acting.noteWarn, m.acting.themeNote = "copied: "+line, false, false
 	}
 	return tea.SetClipboard(line)
 }
@@ -254,12 +254,16 @@ func (m *consoleModel) paletteNote(width int) []string {
 	if a.note == "" {
 		return nil
 	}
+	note, warn := a.note, a.noteWarn
+	if held := m.themeHeld(); a.themeNote && held != "" {
+		note, warn = note+"; "+held, true
+	}
 	style, sym := p.OK, p.Symbols.OK
-	if a.noteWarn {
+	if warn {
 		style, sym = p.Warn, p.Symbols.Warn
 	}
 	var out []string
-	for _, l := range ui.Wrap(sym+" "+clean(a.note), width) {
+	for _, l := range ui.Wrap(sym+" "+clean(note), width) {
 		out = append(out, style(l))
 	}
 	return out

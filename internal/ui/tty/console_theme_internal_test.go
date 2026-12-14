@@ -40,7 +40,11 @@ func pickTheme(m *consoleModel, th theme.ConsoleTheme) {
 	for _, r := range "theme: " + string(th) {
 		m.key(string(r))
 	}
-	m.key("enter")
+	if cmd := m.key("enter"); cmd != nil {
+		if msg := cmd(); msg != nil {
+			m.Update(msg)
+		}
+	}
 }
 
 // flat is the screen as one line, so a note the palette wraps still reads
@@ -154,6 +158,45 @@ func TestAThemeTheTerminalCannotPaintIsKeptAndSaidSo(t *testing.T) {
 	assert.Nil(t, m.View().BackgroundColor)
 	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark}, kept, "kept for a terminal that can")
 	assert.Contains(t, flat(m), "theme: dark, kept for the next run; the dark theme needs 256 colours; this terminal has 16")
+}
+
+// A theme is drawn at once and saved off the update loop; of saves run out
+// of turn, the last choice is the one kept.
+func TestAThemeIsSavedOffTheUpdateLoopAndTheLastChoiceKept(t *testing.T) {
+	var kept []theme.ConsoleTheme
+	m := themedConsole(t, colorprofile.TrueColor, nil, func(th theme.ConsoleTheme) error {
+		kept = append(kept, th)
+		return nil
+	})
+	m.key("ctrl+p")
+	choose := func(th theme.ConsoleTheme) tea.Cmd {
+		m.acting.typed, m.acting.cursor = "", 0
+		for _, r := range "theme: " + string(th) {
+			m.key(string(r))
+		}
+		return m.key("enter")
+	}
+	dark := choose(theme.ThemeDark)
+	require.NotNil(t, dark, "the save is a command")
+	assert.Empty(t, kept, "nothing written in Update")
+	assert.True(t, m.palette.Painted, "drawn at once")
+	light := choose(theme.ThemeLight)
+	m.Update(light())
+	assert.Nil(t, dark(), "a choice made since keeps its own")
+	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeLight}, kept)
+	assert.Contains(t, flat(m), "theme: light, kept for the next run")
+}
+
+// The palette's note says what the theme draws now: a truecolor reply that
+// lifts the sixteen-colour fallback lifts it from the note too.
+func TestATruecolorReplyLiftsTheFallbackFromThePalettesNote(t *testing.T) {
+	m := themedConsole(t, colorprofile.ANSI, nil, func(theme.ConsoleTheme) error { return nil })
+	pickTheme(m, theme.ThemeDark)
+	require.Contains(t, flat(m), "needs 256 colours")
+	m.Update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	assert.NotContains(t, flat(m), "needs 256 colours")
+	assert.Contains(t, flat(m), "theme: dark, kept for the next run")
+	assert.False(t, m.acting.noteWarn)
 }
 
 func TestATruecolorReplyRepaintsTheConsole(t *testing.T) {

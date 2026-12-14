@@ -50,22 +50,52 @@ func (m *consoleModel) themeHeld() string {
 	return fmt.Sprintf("the %s theme needs 256 colours; %s, so the console draws on the terminal's own background", m.choice, why)
 }
 
-// useTheme draws the console in t at once and keeps it for the next run,
-// saying in the palette what came of it.
-func (m *consoleModel) useTheme(t theme.ConsoleTheme) {
+// themeSavedMsg is what came of keeping the theme chosen n-th.
+type themeSavedMsg struct {
+	theme theme.ConsoleTheme
+	n     int64
+	err   error
+}
+
+// useTheme draws the console in t at once and keeps it for the next run, off
+// the update loop: the write waits on the disk. The palette says what came
+// of it once it is done.
+func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	m.choice, m.notice = t, ""
 	m.repaint()
-	note, warn := fmt.Sprintf("theme: %s, kept for the next run", t), false
+	n := m.choices.Add(1)
 	if m.saveTheme == nil {
-		note, warn = fmt.Sprintf("theme: %s for this session only", t), true
-	} else if err := m.saveTheme(t); err != nil {
-		note, warn = fmt.Sprintf("theme: %s for this session only: %s", t, oneLine(err.Error())), true
+		m.themeNoted(fmt.Sprintf("theme: %s for this session only", t), true)
+		return nil
 	}
-	if held := m.themeHeld(); held != "" {
-		note, warn = note+"; "+held, true
+	m.themeNoted("theme: "+string(t), false)
+	save := m.saveTheme
+	return func() tea.Msg {
+		m.saving.Lock()
+		defer m.saving.Unlock()
+		if m.choices.Load() != n {
+			return nil // a later choice keeps its own
+		}
+		return themeSavedMsg{theme: t, n: n, err: save(t)}
 	}
+}
+
+// themeSaved says in the palette whether the theme chosen last was kept.
+func (m *consoleModel) themeSaved(msg themeSavedMsg) {
+	if msg.n != m.choices.Load() {
+		return
+	}
+	if msg.err != nil {
+		m.themeNoted(fmt.Sprintf("theme: %s for this session only: %s", msg.theme, oneLine(msg.err.Error())), true)
+		return
+	}
+	m.themeNoted(fmt.Sprintf("theme: %s, kept for the next run", msg.theme), false)
+}
+
+// themeNoted puts a theme's note in the palette, if it is open.
+func (m *consoleModel) themeNoted(note string, warn bool) {
 	if a := m.acting; a != nil {
-		a.note, a.noteWarn = note, warn
+		a.note, a.noteWarn, a.themeNote = note, warn, true
 	}
 }
 
