@@ -26,3 +26,26 @@ entries:
   - "sudo for every import in the system tree: asks root where none is needed"
   - the product the import dry run names
   lean: the product the import dry run names
+- n: 3
+  decision: 33
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-14T12:02:55Z"
+  attempt: 1
+  claim: |-
+    with a service's log open, moving the Services list's cursor, by key or click, left the preview on the service the log was opened from, where §5.4 has moving down the table change the preview
+  evidence: internal/ui/tty/focus.go:602-622
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 33. With a service's log open, moving the Services list's cursor to another service, by key or by click, shows that service's facts and its log, read then, and the breadcrumb names it. Every service's log (opened with l outside the list) stays as it is. On a one-off run's row the preview shows its facts and says its output is not in its service's log. Esc pops to where the log was opened from.
+  options:
+  - |-
+    keep the log on the service it was opened from, and hold the cursor there: the list cannot be browsed with a log open
+  - |-
+    close the log when the cursor moves: every move costs an enter to read the next log
+  - the log follows the cursor
+  lean: the log follows the cursor
+- n: 4
+  at: "2026-12-14T12:37:03Z"
+  note: |-
+    p0#3's proposal also covers a filter that moves the Services list's cursor, and Esc out of it: the log follows there too. A log landing for a service other than the one shown, read or failed, is dropped and the one shown read. On a one-off run's row no log is read, by r, l or a landing, and from there the service's own row reads its log (the log follows the row, not the name).

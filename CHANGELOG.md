@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In the console, with a service's log open, moving to another service in the
+  Services list shows that service's log, where it went on showing the first.
+
 ## [0.26.0] - 2026-12-14
 
 Bare `morzer` at a terminal opens a redesigned console: six views of the
