@@ -20,6 +20,9 @@ type Console struct {
 	// Spinner is the running symbol's frames: braille, or `| / - \` under
 	// ASCII (decision 20).
 	Spinner []string
+	// Painted says the console paints Ground as the terminal's background:
+	// the dark or light theme, on 256 colours or more.
+	Painted bool
 
 	text, bold, secondary, faint, accent, brand lipgloss.Style
 	ok, warn, fail, border, rule                lipgloss.Style
@@ -87,15 +90,55 @@ var consoleSixteen = map[ConsoleRole][2]string{
 	RoleFail: {"9", "1"},
 }
 
-// NewConsole resolves the console's palette as New resolves the theme: colour
-// from ui.UseColor, Unicode from the locale, and light or dark from the
-// terminal's report of its background.
-func NewConsole(colour, unicode bool) *Console {
-	if !colour {
-		return newConsole(false, unicode, true, colorprofile.NoTTY)
+// ConsoleTheme is the console's theme, as the operator chose it: the
+// terminal's own background, or a dark or light one the console paints. Only
+// the choice of ground is the operator's; the palettes on it are not.
+type ConsoleTheme string
+
+const (
+	// ThemeSystem draws on the terminal's own background, in the variant its
+	// report of that background asks for (row 28).
+	ThemeSystem ConsoleTheme = "system"
+	// ThemeDark and ThemeLight paint their palette's ground.
+	ThemeDark  ConsoleTheme = "dark"
+	ThemeLight ConsoleTheme = "light"
+)
+
+// ConsoleThemes are the themes, in the order they are offered.
+var ConsoleThemes = []ConsoleTheme{ThemeSystem, ThemeDark, ThemeLight}
+
+// ParseConsoleTheme is the theme a name names.
+func ParseConsoleTheme(s string) (ConsoleTheme, bool) {
+	for _, t := range ConsoleThemes {
+		if string(t) == s {
+			return t, true
+		}
 	}
-	isDark, profile := terminal()
-	return newConsole(true, unicode, isDark, profile)
+	return "", false
+}
+
+// ConsoleTerminal is the terminal the console draws on, asked as New asks it:
+// whether its background is dark, and its colour profile; NoTTY with colour
+// off, as ui.UseColor decides it.
+func ConsoleTerminal(colour bool) (dark bool, profile colorprofile.Profile) {
+	if !colour {
+		return true, colorprofile.NoTTY
+	}
+	return terminal()
+}
+
+// NewConsole is the console's palette in theme t, on a terminal whose
+// background and profile ConsoleTerminal read. Dark and light paint their own
+// ground, so they need 256 colours: on fewer, and with colour off, the palette
+// is system's, and Painted says which it is.
+func NewConsole(t ConsoleTheme, unicode, dark bool, profile colorprofile.Profile) *Console {
+	paint := t != ThemeSystem && profile >= colorprofile.ANSI256
+	if paint {
+		dark = t == ThemeDark
+	}
+	c := newConsole(profile > colorprofile.NoTTY, unicode, dark, profile)
+	c.Painted = paint
+	return c
 }
 
 // NewConsoleOn is the coloured palette for a terminal whose background and

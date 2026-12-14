@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
@@ -73,9 +75,12 @@ type ConsoleOptions struct {
 	// Host is the header's host strip, one fact a part: what the machine
 	// is, as the CLI read it (RFC 0083 §5.3).
 	Host []string
-	// PaintGround sets the terminal's background to the palette's ground
-	// while the console runs: a trial, from MORZER_CONSOLE_GROUND=paint.
-	PaintGround bool
+	// LoadTheme reads the theme kept for the console; nil, and it starts on
+	// system.
+	LoadTheme func() (theme.ConsoleTheme, error)
+	// SaveTheme keeps a theme chosen in the palette for the next run; nil, or
+	// failing, and the choice holds for this session only, which is said.
+	SaveTheme func(theme.ConsoleTheme) error
 }
 
 // The refresh cadence of RFC 0073 §5.4. Defaults, not settings.
@@ -153,7 +158,9 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	// Send, not Quit: Quit is dropped before Run starts, and the root may be
 	// cancelled before then. A Send waits for Run, or for it to end.
 	go endOnSignal(ctx, done, model.commandOwnsSignal, func() { program.Send(tea.Quit()) })
-	if _, err := program.Run(); err != nil && ctx.Err() == nil {
+	_, err := program.Run()
+	model.flushTheme()
+	if err != nil && ctx.Err() == nil {
 		return err
 	}
 	return nil
@@ -237,7 +244,21 @@ type consoleModel struct {
 	act     ConsoleAct
 	now     func() time.Time
 	host    []string
-	paint   bool
+
+	// dark and profile are the terminal as last reported, choice the theme
+	// drawn on it, and saveTheme where a choice is kept. notice is said
+	// under the header until the operator's next key or click. A save runs
+	// off the update loop: saving holds one at a time, choices counts them,
+	// and savedN, under saving, is the one last written, so a save a later
+	// choice overtook writes nothing, and none writes twice.
+	dark      bool
+	profile   colorprofile.Profile
+	choice    theme.ConsoleTheme
+	saveTheme func(theme.ConsoleTheme) error
+	saving    sync.Mutex
+	choices   atomic.Int64
+	savedN    int64
+	notice    string
 
 	width, height int
 
@@ -314,22 +335,26 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 	if th == nil {
 		th = theme.New(false, false)
 	}
+	dark, profile := theme.ConsoleTerminal(th.Colour)
 	m := &consoleModel{
-		ctx:     ctx,
-		cancel:  cancel,
-		theme:   th,
-		palette: theme.NewConsole(th.Colour, th.Symbols == theme.UnicodeSymbols),
-		reads:   opts.Reads,
-		act:     opts.Act,
-		setup:   opts.Setup,
-		now:     time.Now,
-		host:    opts.Host,
-		paint:   opts.PaintGround,
-		panels:  map[panelKey]*observation{},
-		slots:   map[int]bool{},
-		ids:     map[string]string{},
-		nav:     newNavigation(),
+		ctx:       ctx,
+		cancel:    cancel,
+		theme:     th,
+		palette:   theme.NewConsole(theme.ThemeSystem, th.Symbols == theme.UnicodeSymbols, dark, profile),
+		reads:     opts.Reads,
+		act:       opts.Act,
+		setup:     opts.Setup,
+		now:       time.Now,
+		host:      opts.Host,
+		dark:      dark,
+		profile:   profile,
+		saveTheme: opts.SaveTheme,
+		panels:    map[panelKey]*observation{},
+		slots:     map[int]bool{},
+		ids:       map[string]string{},
+		nav:       newNavigation(),
 	}
+	m.startTheme(opts.LoadTheme)
 	if opts.Select != "" {
 		m.selected, m.chosen = opts.Select, true
 	}
@@ -338,7 +363,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 }
 
 func (m *consoleModel) Init() tea.Cmd {
-	return tea.Batch(m.readInventory(), m.readVisible(true), m.tick())
+	return tea.Batch(m.readInventory(), m.readVisible(true), m.tick(), m.askTruecolor())
 }
 
 func (m *consoleModel) tick() tea.Cmd {
@@ -564,13 +589,26 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case tea.ColorProfileMsg:
+		m.colourProfile(msg.Profile)
+		return m, nil
+
+	case themeSavedMsg:
+		m.themeSaved(msg)
+		return m, nil
+
+	case tea.CapabilityMsg:
+		return m, m.capability(msg.Content)
+
 	case tea.KeyPressMsg:
+		defer m.heard()
 		if s := m.settingUp; s != nil && s.inForm && m.acting == nil {
 			return m, m.setupFormKey(msg)
 		}
 		return m, m.key(msg.String())
 
 	case tea.MouseClickMsg:
+		defer m.heard()
 		if m.settingUp != nil {
 			return m, nil
 		}

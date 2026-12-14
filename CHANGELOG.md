@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The console has a theme: `system`, the default, draws on the terminal's
+  background; `dark` and `light` paint the console's own, given 256 colours.
+  Type `theme` in `Ctrl+P` to choose: it applies at once and is kept in
+  `/etc/morzer-console.yaml`, or in `$XDG_DATA_HOME/morzer/etc` for a user's
+  own installations.
+
 ### Changed
 
 - The console's key hints are dimmed: each key in the secondary colour and
@@ -27,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One service's log in the console drops the `name | ` prefix every line of it
   carried; a service with several replicas keeps theirs.
 
+### Removed
+
+- `MORZER_CONSOLE_GROUND`, the trial of a painted console background. The
+  `dark` and `light` themes replace it.
+
 ### Fixed
 
 - In the console, with a service's log open, moving to another service in the
@@ -35,9 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `morzer logs` on Quadlet names the container on every line of a message
   that spans several, where the lines after the first had no prefix and read
   as nobody's.
-  
+
 - The console ends on a SIGTERM or SIGINT sent while it starts. One that
   arrived in its first moments was lost, and the console ran on until killed.
+
+- Under `sudo`, the console drew in the nearest of 256 colours on a terminal
+  that takes 24-bit colour, because `sudo` drops `COLORTERM`. It now asks the
+  terminal, and draws in the palette's own colours when the terminal says it
+  takes them.
 
 ## [0.26.0] - 2026-12-14
 

@@ -462,6 +462,28 @@ decisions:
   text: |-
     A single service's log drops the prefix the runtime puts on its lines when every non-empty line carries the same one: the service's name with an optional -N (compose's killswitch-1  | , launchd's killswitch | ), or the name of the service's one container (Quadlet's systemd-demo-web | ), then spaces and |. A service that status lists with more than one container keeps its prefixes, even when the lines read are one replica's, and so does every service's log.
   from: p0#9
+- id: 82
+  grade: ASSUMED
+  text: |-
+    Amends decision 10's 'no theme configuration' and supersedes row 31: MORZER_CONSOLE_GROUND is removed. The console has one setting, its theme: system, the default, under which row 28 holds; dark, §5.7's dark palette with its ground #171728 painted as the terminal's background while the console runs; or light, the light palette with its ground #F7F7FB painted, whatever background the terminal reports. The palettes' values stay fixed: the theme chooses between them and edits neither. The ctrl+p palette lists 'theme: system', 'theme: dark' and 'theme: light' after the commands, the one in use marked 'in use'. Enter applies one at once and leaves the palette open on a note saying whether it was kept. Dark and light need 256 colours: on a 16-colour terminal or with colour off the console draws as system (row 43) and says so, in the palette's note when chosen there, and at start in the strip under the header until the operator's next key or click.
+  from: p0#11
+- id: 83
+  grade: ASSUMED
+  text: |-
+    The theme is kept in <root>/etc/morzer-console.yaml as one line, 'theme: <name>', mode 0644, written atomically: /etc/morzer-console.yaml as root, $XDG_DATA_HOME/morzer/etc/morzer-console.yaml for a user's own layout, the same under --root. Discovery lists directories only, and a name with a dot is no product's, so the file is never taken for an installation nor in one's way. Missing, or with no theme in it, the theme is system; unreadable, not YAML, or naming none of the three, it is system and the strip under the header says why. A write this user may not make holds the theme for the session, and the palette says this user cannot write the file.
+  from: p0#12
+- id: 84
+  grade: ASSUMED
+  text: |-
+    When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, at the profile its environment gives: the nearest of 256 colours on ANSI256, of 16 on ANSI.
+  from: p0#13
+  history:
+  - at: "2026-12-14T16:28:02Z"
+    field: text
+    was: |-
+      When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, in the nearest of 256.
+    why: |-
+      The row said a terminal that does not answer is drawn in the nearest of 256; one whose environment gives 16 colours stays at 16 (theme.NewConsole maps to the profile it is given).
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"

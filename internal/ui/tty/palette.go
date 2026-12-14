@@ -9,6 +9,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
 // The ctrl+p palette (§5.5, decision 8): every view, the reads the console runs
@@ -22,6 +23,8 @@ const (
 	paletteRead
 	paletteRun
 	paletteCopy
+	// paletteSet is a setting: applied in place, the palette left open on it.
+	paletteSet
 )
 
 // paletteRow is one thing the palette offers.
@@ -62,10 +65,24 @@ func (m *consoleModel) paletteRows() []paletteRow {
 			does: "opens the setup screen: init, or rebuilding one from an export or a backup",
 			run:  m.openSetup})
 	}
-	a := m.acting
-	if a == nil {
-		return rows
+	if a := m.acting; a != nil {
+		rows = append(rows, m.actionRows(a)...)
 	}
+	// The settings last: they are not about the selection.
+	for _, t := range theme.ConsoleThemes {
+		r := paletteRow{kind: paletteSet, label: "theme: " + string(t), does: themeDoes[t] + ", and kept for the next run",
+			run: func() tea.Cmd { return m.useTheme(t) }}
+		if t == m.choice {
+			r.cost = "in use"
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
+
+// actionRows are the commands the palette offers for the selection.
+func (m *consoleModel) actionRows(a *acting) []paletteRow {
+	var rows []paletteRow
 	for i, action := range a.actions {
 		r := paletteRow{kind: paletteRun, label: clean(action.Label), line: clean(action.Line), does: clean(action.Does), action: i}
 		if action.CopyOnly {
@@ -128,6 +145,8 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		case paletteView, paletteRead:
 			m.closeAct()
 			return r.run()
+		case paletteSet:
+			return r.run()
 		case paletteCopy:
 			return m.copyLine(r.line)
 		default:
@@ -147,7 +166,7 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 // takes it, and says so.
 func (m *consoleModel) copyLine(line string) tea.Cmd {
 	if m.acting != nil {
-		m.acting.note = "copied: " + line
+		m.acting.note, m.acting.noteWarn, m.acting.themeNote = "copied: "+line, false, false
 	}
 	return tea.SetClipboard(line)
 }
@@ -211,9 +230,7 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 		if r.kind == paletteCopy {
 			after = append(after, p.Warn(p.Symbols.Warn+" not run from the console: enter or tab copies it"))
 		}
-		if a.note != "" {
-			after = append(after, p.OK(p.Symbols.OK+" "+clean(a.note)))
-		}
+		after = append(after, m.paletteNote(width)...)
 		// The description gives way, marked, to one row, the command and
 		// what is said of it: the review shows it whole.
 		if room := max(0, high-len(head)-1-len(tail)-len(after)); len(does) > room {
@@ -227,10 +244,36 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 		}
 		return head, lines, append(tail, after...)
 	}
-	if a.note != "" {
-		tail = append(tail, p.OK(p.Symbols.OK+" "+clean(a.note)))
+	return head, lines, append(tail, m.paletteNote(width)...)
+}
+
+// paletteNote is what the palette last did, wrapped to its width: a warning
+// when it did less than was asked.
+func (m *consoleModel) paletteNote(width int) []string {
+	p, a := m.palette, m.acting
+	if a.note == "" {
+		return nil
 	}
-	return head, lines, tail
+	note, warn := a.note, a.noteWarn
+	if held := m.themeHeld(); a.themeNote && held != "" {
+		note, warn = note+"; "+held, true
+	}
+	style, sym := p.OK, p.Symbols.OK
+	if warn {
+		style, sym = p.Warn, p.Symbols.Warn
+	}
+	var out []string
+	for _, l := range ui.Wrap(sym+" "+clean(note), width) {
+		out = append(out, style(l))
+	}
+	return out
+}
+
+// themeDoes is what each theme draws, as the palette spells it out.
+var themeDoes = map[theme.ConsoleTheme]string{
+	theme.ThemeSystem: "draws on the terminal's own background",
+	theme.ThemeDark:   "paints a dark background, on 256 colours or more",
+	theme.ThemeLight:  "paints a light background, on 256 colours or more",
 }
 
 // actionCost is what an action costs, where the journal says: a restart's

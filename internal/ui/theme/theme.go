@@ -9,9 +9,12 @@
 // reader can only tell "failed" from "done" by hue, the view is broken for more
 // people than you think.
 //
-// **Nothing here is configurable.** One theme, adapting to a light or dark
+// **The colours are not configurable.** One theme, adapting to a light or dark
 // background. Configurable colour is a maintenance surface, a support burden and
-// a source of unreadable combinations, and no operator has asked for it.
+// a source of unreadable combinations. The console's one setting is its ground
+// (ConsoleTheme): the terminal's own, or the dark or light palette's, each
+// checked for contrast here. It chooses between those palettes and edits
+// neither.
 package theme
 
 import (

@@ -139,3 +139,65 @@ entries:
   at: "2026-12-14T15:01:48Z"
   note: |-
     Row 81 (p0#9), as built since review: with one container listed, the -N prefix dropped is that container's own (app-1 of demo-app-1); a log whose lines name another replica, one status no longer lists, keeps its prefixes. With no container listed, any one -N is dropped when every line carries it.
+- n: 11
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T15:55:34Z"
+  attempt: 1
+  claim: |-
+    row 31's trial settled it: the operator, having seen the painted ground on a Mac, asked for a choice of system, dark or light, kept between runs; decision 10 says no theme configuration
+  evidence: internal/ui/tty/console_theme.go:1-110
+  action: departed
+  proposal: |-
+    ASSUMED: Amends decision 10's 'no theme configuration' and supersedes row 31: MORZER_CONSOLE_GROUND is removed. The console has one setting, its theme: system, the default, under which row 28 holds; dark, §5.7's dark palette with its ground #171728 painted as the terminal's background while the console runs; or light, the light palette with its ground #F7F7FB painted, whatever background the terminal reports. The palettes' values stay fixed: the theme chooses between them and edits neither. The ctrl+p palette lists 'theme: system', 'theme: dark' and 'theme: light' after the commands, the one in use marked 'in use'. Enter applies one at once and leaves the palette open on a note saying whether it was kept. Dark and light need 256 colours: on a 16-colour terminal or with colour off the console draws as system (row 43) and says so, in the palette's note when chosen there, and at start in the strip under the header until the operator's next key or click.
+  options:
+  - |-
+    keep MORZER_CONSOLE_GROUND, set per run: nothing is kept, and an operator finds nothing of it in the console
+  - "a settings screen: a view and its keys for one setting"
+  - |-
+    a key that cycles the themes: one more key to learn, and three presses to see all three
+  - |-
+    rows in the ctrl+p palette, applied at once with the palette left open to try another
+  lean: |-
+    rows in the ctrl+p palette, applied at once with the palette left open to try another
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T15:55:34Z"
+  attempt: 1
+  claim: |-
+    the theme needs a place every console on the machine reads; domain.Paths is per product, and discovery takes every directory in <root>/etc with a product's name as a candidate installation
+  evidence: internal/cli/tui_theme.go:16-61
+  action: decided
+  proposal: |-
+    ASSUMED: The theme is kept in <root>/etc/morzer-console.yaml as one line, 'theme: <name>', mode 0644, written atomically: /etc/morzer-console.yaml as root, $XDG_DATA_HOME/morzer/etc/morzer-console.yaml for a user's own layout, the same under --root. Discovery lists directories only, and a name with a dot is no product's, so the file is never taken for an installation nor in one's way. Missing, or with no theme in it, the theme is system; unreadable, not YAML, or naming none of the three, it is system and the strip under the header says why. A write this user may not make holds the theme for the session, and the palette says this user cannot write the file.
+  options:
+  - |-
+    /etc/morzer/console.yaml: a directory discovery would weigh, and a product named morzer would own
+  - |-
+    /etc/morzer-console-theme holding one word: a valid product name, so a product of that name would collide with it
+  - |-
+    the invoking user's ~/.config: not one machine's choice, and under sudo HOME is root's or the user's by sudoers
+  - "<root>/etc/morzer-console.yaml"
+  lean: "<root>/etc/morzer-console.yaml"
+- n: 13
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-14T15:55:34Z"
+  attempt: 1
+  claim: |-
+    under sudo the console drew in 256 colours on a truecolor terminal: sudo drops COLORTERM, and colorprofile reads TERM=xterm-256color as ANSI256; Bubble Tea upgrades on an XTGETTCAP answer of a bare RGB or Tc only, and xterm answers RGB=8/8/8
+  evidence: internal/ui/tty/console_theme.go:72-106
+  action: decided
+  proposal: |-
+    ASSUMED: When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, in the nearest of 256.
+  options:
+  - |-
+    document sudo --preserve-env=COLORTERM or env_keep in sudoers: each operator's own fix, on each machine
+  - |-
+    assume truecolor on xterm-256color: wrong on a terminal that has 256 colours only
+  - ask the terminal with XTGETTCAP, taking RGB with its value too
+  lean: ask the terminal with XTGETTCAP, taking RGB with its value too

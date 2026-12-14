@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
@@ -97,4 +98,67 @@ func TestASixteenColourTerminalGetsEachRoleBySlot(t *testing.T) {
 
 	light := newConsole(true, true, false, colorprofile.ANSI)
 	assert.Equal(t, "\x1b[31mx\x1b[m", light.Fail("x"))
+}
+
+// hexOf is a colour as #rrggbb.
+func hexOf(t *testing.T, c interface{ RGBA() (r, g, b, a uint32) }) string {
+	t.Helper()
+	require.NotNil(t, c)
+	r, g, b, _ := c.RGBA()
+	return "#" + strconv.FormatInt(int64(r>>8)<<16|int64(g>>8)<<8|int64(b>>8)|1<<24, 16)[1:]
+}
+
+// Dark and light paint their own ground whatever the terminal's is; system
+// draws on the terminal's, in the variant its background asks for.
+func TestEachThemeTakesItsPaletteAndPaintsItsGround(t *testing.T) {
+	dark := NewConsole(ThemeDark, true, false, colorprofile.TrueColor)
+	assert.True(t, dark.Painted)
+	assert.True(t, dark.Dark, "dark on a light terminal")
+	assert.Equal(t, "#171728", hexOf(t, dark.Ground()))
+	assert.Equal(t, "#e2e1ed", hexOf(t, dark.TextColor()))
+
+	light := NewConsole(ThemeLight, true, true, colorprofile.TrueColor)
+	assert.True(t, light.Painted)
+	assert.False(t, light.Dark, "light on a dark terminal")
+	assert.Equal(t, "#f7f7fb", hexOf(t, light.Ground()))
+	assert.Equal(t, "#1e1d33", hexOf(t, light.TextColor()))
+	assert.Equal(t, "#e3e2f8", hexOf(t, light.Selected()), "the selection is the light palette's")
+
+	for _, onDark := range []bool{true, false} {
+		system := NewConsole(ThemeSystem, true, onDark, colorprofile.TrueColor)
+		assert.False(t, system.Painted)
+		assert.Equal(t, onDark, system.Dark)
+	}
+
+	on256 := NewConsole(ThemeDark, true, false, colorprofile.ANSI256)
+	assert.True(t, on256.Painted, "256 colours are enough")
+	assert.Equal(t, hexOf(t, colorprofile.ANSI256.Convert(lipgloss.Color("#171728"))), hexOf(t, on256.Ground()))
+}
+
+// Fewer than 256 colours have no ground to paint (row 43), and no colour
+// paints nothing: either way the palette is system's.
+func TestDarkAndLightNeed256Colours(t *testing.T) {
+	for _, profile := range []colorprofile.Profile{colorprofile.ANSI, colorprofile.ASCII, colorprofile.NoTTY} {
+		for _, th := range []ConsoleTheme{ThemeDark, ThemeLight} {
+			c := NewConsole(th, true, false, profile)
+			assert.False(t, c.Painted, "%s on %s", th, profile)
+			assert.False(t, c.Dark, "%s on %s keeps the terminal's variant", th, profile)
+			assert.Nil(t, c.Ground())
+		}
+	}
+	assert.False(t, NewConsole(ThemeDark, true, true, colorprofile.NoTTY).Colour)
+	assert.True(t, NewConsole(ThemeDark, true, true, colorprofile.ANSI).Colour)
+}
+
+func TestAConsoleThemeIsReadByItsName(t *testing.T) {
+	for _, th := range ConsoleThemes {
+		got, ok := ParseConsoleTheme(string(th))
+		assert.True(t, ok)
+		assert.Equal(t, th, got)
+	}
+	for _, s := range []string{"", "Dark", "paint", "auto"} {
+		_, ok := ParseConsoleTheme(s)
+		assert.False(t, ok, s)
+	}
+	assert.Equal(t, []ConsoleTheme{ThemeSystem, ThemeDark, ThemeLight}, ConsoleThemes)
 }

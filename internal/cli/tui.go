@@ -14,6 +14,7 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 	"github.com/morzecrew/morzer/internal/ui/tty"
 )
 
@@ -107,6 +108,7 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 	a.log = slog.New(slog.DiscardHandler)
 	defer func() { a.log = logger }()
 
+	themeFile := consoleThemeFile(a.Deps.Paths.Root())
 	scopes := newConsoleScopes(a)
 	scopes.roster = roster
 	// Bubble Tea returns without waiting for the reads still out, and the
@@ -122,17 +124,12 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 		Setup:  scopes.setup(),
 		Select: selected,
 		Host:   consoleHost(a.Build.Version),
-		// A trial while the console is new: whether painting the
-		// palette's ground reads better than the terminal's own, in the
-		// terminals operators use (RFC 0083 p2#10).
-		PaintGround: os.Getenv(ConsoleGroundEnv) == "paint",
+		LoadTheme: func() (theme.ConsoleTheme, error) {
+			return loadConsoleTheme(themeFile)
+		},
+		SaveTheme: func(t theme.ConsoleTheme) error { return saveConsoleTheme(themeFile, t) },
 	})
 }
-
-// ConsoleGroundEnv set to `paint` has the console paint its own background
-// while it runs, instead of drawing on the terminal's. Experimental: it is
-// removed, or its paint made the default, once operators have tried both.
-const ConsoleGroundEnv = "MORZER_CONSOLE_GROUND"
 
 // consoleHost is the console's host strip: the machine's name, its OS and
 // morzer's version, read once (RFC 0083 §5.3).
