@@ -102,6 +102,10 @@ func TestTheServicesTableShowsAnImageByNameAndTag(t *testing.T) {
 	require.Len(t, rows, 1)
 	row := stripped(strings.Join(rows[0].cells, "  "))
 	assert.Contains(t, row, "ghcr.io/morzecrew/xray:26.11.9")
+	cols, _, _ := m.viewColumns()
+	drawn := stripped(strings.Join(m.drawTable(cols, rows, int(viewServices), 120, 10), "\n"))
+	assert.Contains(t, drawn, "ghcr.io/morzecrew/xray:26.11.9", "the table draws it")
+	assert.NotContains(t, drawn, "@sha256")
 	assert.NotContains(t, row, "@sha256")
 	assert.Contains(t, previewText(m), "xray:26.11.9@sha256:6c6c", "the preview keeps the reference")
 
@@ -118,13 +122,16 @@ func TestTheServicesTableShowsAnImageByNameAndTag(t *testing.T) {
 // One service's log drops the prefix every line of it carries; replicas
 // keep theirs, which tell them apart, and so does every service's log.
 func TestOneServicesLogDropsItsOwnPrefix(t *testing.T) {
-	assert.Equal(t, []string{"on", "", "off"}, unprefixed("killswitch", []string{"killswitch-1  | on", "", "killswitch-1  | off"}))
-	assert.Equal(t, []string{"on", ""}, unprefixed("killswitch", []string{"killswitch | on", "killswitch |"}), "launchd's reader, and an empty line")
+	assert.Equal(t, []string{"on", "", "off"}, unprefixed("killswitch", nil, []string{"killswitch-1  | on", "", "killswitch-1  | off"}))
+	assert.Equal(t, []string{"on", ""}, unprefixed("killswitch", nil, []string{"killswitch | on", "killswitch |"}), "launchd's reader, and an empty line")
 	replicas := []string{"app-1  | up", "app-2  | up"}
-	assert.Equal(t, replicas, unprefixed("app", replicas))
+	assert.Equal(t, replicas, unprefixed("app", nil, replicas))
 	other := []string{"db-1  | up"}
-	assert.Equal(t, other, unprefixed("app", other), "another service's prefix")
-	assert.Equal(t, []string{"plain line"}, unprefixed("app", []string{"plain line"}))
+	assert.Equal(t, other, unprefixed("app", nil, other), "another service's prefix")
+	assert.Equal(t, []string{"plain line"}, unprefixed("app", nil, []string{"plain line"}))
+	assert.Equal(t, []string{"up"}, unprefixed("web", []string{"systemd-demo-web"}, []string{"systemd-demo-web | up"}), "Quadlet's, by its container")
+	two := []string{"systemd-demo-web | up", "systemd-demo-web-2 | up"}
+	assert.Equal(t, two, unprefixed("web", []string{"systemd-demo-web", "systemd-demo-web-2"}, two), "two containers of one service")
 
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("demo"), nil)

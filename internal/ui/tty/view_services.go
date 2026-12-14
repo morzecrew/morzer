@@ -131,7 +131,7 @@ func (m *consoleModel) serviceLines(width int) []string {
 		return append(lines, p.Secondary("no lines in the log"))
 	}
 	if o.value != nil {
-		for _, l := range unprefixed(m.nav.service, strings.Split(strings.TrimRight(clean(tail.text), "\n"), "\n")) {
+		for _, l := range unprefixed(m.nav.service, containersOf(s.Services, m.nav.service), strings.Split(strings.TrimRight(clean(tail.text), "\n"), "\n")) {
 			lines = append(lines, p.Text(l))
 		}
 	}
@@ -139,14 +139,18 @@ func (m *consoleModel) serviceLines(width int) []string {
 }
 
 // unprefixed drops the prefix the runtime puts on each line of one service's
-// log (compose's `name-1  | `, launchd's `name | `) when every line carries
-// the same one. Replicas keep theirs, which tell them apart, and so does
-// every service's log (service "").
-func unprefixed(service string, lines []string) []string {
+// log (compose's `name-1  | `, launchd's `name | `, Quadlet's container name,
+// `systemd-demo-web | `) when every line carries the same one. Replicas keep
+// theirs, which tell them apart, and so does every service's log (service "").
+func unprefixed(service string, containers, lines []string) []string {
 	if service == "" {
 		return lines
 	}
-	re := regexp.MustCompile(`^` + regexp.QuoteMeta(service) + `(-[0-9]+)? *\|`)
+	names := []string{regexp.QuoteMeta(service) + `(?:-[0-9]+)?`}
+	for _, c := range containers {
+		names = append(names, regexp.QuoteMeta(c))
+	}
+	re := regexp.MustCompile(`^(?:` + strings.Join(names, "|") + `) *\|`)
 	prefix := ""
 	for _, l := range lines {
 		if l == "" {
@@ -202,4 +206,16 @@ func (m *consoleModel) serviceFacts(svc ports.ServiceState, stopped bool) []stri
 		add("kind", "one-off run")
 	}
 	return lines
+}
+
+// containersOf are the containers of the service named, whose names a
+// runtime may put before its log's lines.
+func containersOf(services []ports.ServiceState, name string) []string {
+	var out []string
+	for _, svc := range services {
+		if svc.Name == name && svc.Container != "" {
+			out = append(out, svc.Container)
+		}
+	}
+	return out
 }
