@@ -438,8 +438,9 @@ What the manager does with them:
   The copies are root's, readable by no one else, and `morzer logs` reads
   the live log alone.
 - **`morzer stop` disables each label and boots it out**, so neither
-  `KeepAlive` nor a reboot starts it; `start` enables and loads it again. A
-  label you disable yourself is left as you left it, and so is every
+  `KeepAlive` nor a reboot starts it; `start` enables and loads again the
+  labels the stop disabled. A label you disable yourself, before a stop or
+  after it, is left as you left it, and so is every
   service that depends on it, which would otherwise run without it;
   `doctor` warns for the label.
 - **A task runs as a job of its own**, `<label>.run`, never kept alive, and

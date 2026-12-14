@@ -50,6 +50,9 @@ type record struct {
 	// Plist is the digest of the plist Write wrote. One on disk that is not
 	// it was edited, and the next Up writes it again (decision 26).
 	Plist string `json:"plist,omitempty"`
+	// StopDisabled says morzer's stop disabled the label, which the next Up
+	// enables again; a label disabled without it is the operator's (#775).
+	StopDisabled bool `json:"stop_disabled,omitempty"`
 }
 
 // manager is one installation's services under launchd (nativeplan.Manager).
@@ -137,9 +140,9 @@ func (m *manager) write(service string, r record) error {
 }
 
 // Installed reads each service's plist and record, and asks launchd whether
-// it runs. A label disabled is held: apply is refused while morzer's stop
-// record says stopped, so every disabled label an Up meets is the operator's
-// (decision 27).
+// it runs. A label disabled is held: an Up enables the labels morzer's stop
+// disabled before it converges, so every disabled label it meets is the
+// operator's (decision 27, #775).
 func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error) {
 	jobs, err := m.jobs(ctx)
 	if err != nil || len(jobs) == 0 {
@@ -150,6 +153,29 @@ func (m *manager) Installed(ctx context.Context) ([]nativeplan.Installed, error)
 		out[i] = j.Installed
 	}
 	return out, nil
+}
+
+// enableStopped enables each label morzer's stop disabled, then clears the
+// mark, so a crash between the two costs an enable of an enabled label.
+func (m *manager) enableStopped(ctx context.Context) error {
+	services, err := m.services()
+	if err != nil {
+		return err
+	}
+	for _, service := range slices.Sorted(maps.Keys(services)) {
+		r := m.read(service)
+		if !r.StopDisabled {
+			continue
+		}
+		if err := m.ctl.Enable(ctx, m.label(service)); err != nil {
+			return err
+		}
+		r.StopDisabled = false
+		if err := m.write(service, r); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // job is an installed service with what launchd's `print` said of it.

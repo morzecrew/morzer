@@ -213,7 +213,12 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err := r.identities(ctx, cfg.Product, p, true); err != nil {
 		return err
 	}
-	return p.Converge(ctx, r.manager(cfg), r.health, cfg, r.locate(cfg), opts)
+	// `morzer start` is an apply: what its stop disabled is brought back.
+	m := r.manager(cfg)
+	if err := m.enableStopped(ctx); err != nil {
+		return err
+	}
+	return p.Converge(ctx, m, r.health, cfg, r.locate(cfg), opts)
 }
 
 // Down removes every service the installation has, dependants first.
@@ -279,17 +284,30 @@ func (r *Runtime) services(ctx context.Context, m *manager, named []string) ([]s
 // Stop disables each service, then boots it out, so neither KeepAlive nor a
 // reboot starts it again (decision 20). A timeout above zero bounds the wait
 // for each bootout in place of its stop timeout.
+//
+// A label it disables is marked in the service's record first, for the next
+// Up to enable; one already disabled is the operator's, and is not (#775).
 func (r *Runtime) Stop(ctx context.Context, cfg ports.RuntimeConfig, services []string, timeout time.Duration) error {
 	m := r.manager(cfg)
 	names, _, err := r.services(ctx, m, services)
 	if err != nil {
 		return err
 	}
+	disabled, err := m.ctl.Disabled(ctx)
+	if err != nil {
+		return err
+	}
 	for _, name := range names {
+		rec := m.read(name)
+		if !disabled[m.label(name)] && !rec.StopDisabled {
+			rec.StopDisabled = true
+			if err := m.write(name, rec); err != nil {
+				return err
+			}
+		}
 		if err := m.ctl.Disable(ctx, m.label(name)); err != nil {
 			return err
 		}
-		rec := m.read(name)
 		if timeout > 0 {
 			rec.StopTimeout = timeout
 		}
