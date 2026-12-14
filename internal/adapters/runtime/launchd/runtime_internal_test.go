@@ -137,8 +137,7 @@ func TestAnUpdateRestartsOnlyWhatChanged(t *testing.T) {
 }
 
 // Stop disables, then boots out, so neither KeepAlive nor a reboot starts a
-// stopped service; an Up meanwhile leaves it held; Start enables and loads it
-// from the plist on disk.
+// stopped service; Start enables and loads it from the plist on disk.
 func TestStopHoldsAndStartReleases(t *testing.T) {
 	h := newHost(t)
 	h.up(t)
@@ -147,8 +146,6 @@ func TestStopHoldsAndStartReleases(t *testing.T) {
 		"disable system/dev.morzer.demo.app", "bootout system/dev.morzer.demo.app",
 		"disable system/dev.morzer.demo.killswitch", "bootout system/dev.morzer.demo.killswitch",
 	}, h.f.took())
-
-	assert.Empty(t, h.up(t), "a held service is left as it is")
 
 	require.NoError(t, h.r.Start(ctx, h.cfg, nil))
 	assert.Equal(t, []string{
@@ -161,6 +158,83 @@ func TestStopHoldsAndStartReleases(t *testing.T) {
 	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
 	assert.Equal(t, []string{"disable system/dev.morzer.demo.app", "bootout system/dev.morzer.demo.app"}, h.f.took())
 	require.ErrorContains(t, h.r.Stop(ctx, h.cfg, []string{"nope"}, 0), `no launchd service "nope"`)
+}
+
+// `morzer start` is an apply, whose Up enables the labels morzer's stop
+// disabled and loads them, dependencies first (#775).
+func TestAnUpAfterAStopEnablesWhatTheStopDisabled(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.app", "enable system/dev.morzer.demo.killswitch",
+		"bootstrap system " + filepath.Join(h.r.daemonDir, "dev.morzer.demo.killswitch.plist"),
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", "dev.morzer.demo.app.plist"),
+	}, h.up(t))
+	assert.Empty(t, h.up(t), "an Up with nothing stopped enables nothing")
+}
+
+// A label the operator disabled before the stop stays disabled after it, and
+// its service down: the stop records only the labels it disabled (#775).
+func TestAnUpAfterAStopKeepsTheOperatorsHold(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	h.f.disabled[Label("demo", "app")] = true
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.killswitch",
+		"bootstrap system " + filepath.Join(h.r.daemonDir, "dev.morzer.demo.killswitch.plist"),
+	}, h.up(t))
+	assert.True(t, h.f.disabled[Label("demo", "app")])
+}
+
+// An Up for some services enables only those and what they depend on: a
+// service the call does not name stays as the stop left it (#775).
+func TestAnUpForOneServiceEnablesOnlyWhatItStarts(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	require.NoError(t, h.r.Up(ctx, h.cfg, ports.UpOptions{Services: []string{"killswitch"}}))
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.killswitch",
+		"bootstrap system " + filepath.Join(h.r.daemonDir, "dev.morzer.demo.killswitch.plist"),
+	}, h.f.took())
+	assert.True(t, h.f.disabled[Label("demo", "app")])
+	assert.Equal(t, []string{
+		"enable system/dev.morzer.demo.app",
+		"bootstrap system " + filepath.Join(h.paths.VarDir, "launchd", "dev.morzer.demo.app.plist"),
+	}, h.up(t), "the next Up for every service still enables what the stop disabled")
+}
+
+// An Up that names a service the release does not define is refused before
+// it enables anything the stop disabled (#775).
+func TestARefusedUpKeepsWhatTheStopDisabled(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	require.ErrorContains(t, h.r.Up(ctx, h.cfg, ports.UpOptions{Services: []string{"killswitch", "typo"}}),
+		`no service "typo"`)
+	assert.Empty(t, h.f.took())
+	assert.True(t, h.f.disabled[Label("demo", "killswitch")])
+	assert.Contains(t, h.up(t), "enable system/dev.morzer.demo.killswitch", "the stop's record is kept")
+}
+
+// The stop records a label before it disables it, so one whose disable never
+// happened is enabled by the next Up, which is already so, and nothing is
+// left held that no one disabled (#775).
+func TestAStopCutShortLeavesNothingHeld(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	h.f.refuse["disable"] = 1
+	require.Error(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	delete(h.f.refuse, "disable")
+	h.f.took()
+	assert.Equal(t, []string{"enable system/dev.morzer.demo.app"}, h.up(t))
+	assert.Empty(t, h.up(t))
 }
 
 // The port's Restart keeps the definition launchd holds (U12).

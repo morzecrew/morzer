@@ -324,6 +324,26 @@ func TestLaunchdStopSurvivesABootstrapAsAtBoot(t *testing.T) {
 		"Start did not start the stopped service from the same plist")
 }
 
+// `morzer start` is an apply: an Up after Stop enables the labels the stop
+// disabled and starts them, and leaves a label the operator disabled before
+// the stop as it is (#775).
+func TestLaunchdAnUpAfterStopStartsWhatTheStopDisabled(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	ctx := context.Background()
+	_, err := launchctl("disable", "system/"+l.label("worker"))
+	require.NoError(t, err)
+	require.NoError(t, l.rt.Stop(ctx, l.cfg, nil, 30*time.Second))
+
+	require.NoError(t, l.rt.Up(ctx, l.cfg, ports.UpOptions{Wait: true, WaitTimeout: 2 * time.Minute}))
+	assert.NotZero(t, l.pid(t, "app"), "Up did not start what the stop disabled")
+	assert.Zero(t, l.pid(t, "worker"), "Up started a service the operator disabled")
+	overrides, err := launchctl("print-disabled", "system")
+	require.NoError(t, err)
+	assert.Contains(t, overrides, `"`+l.label("worker")+`" => disabled`)
+	assert.NotContains(t, overrides, `"`+l.label("app")+`" => disabled`)
+}
+
 // An update that changes one service leaves the other running, on the same
 // pid (#529).
 func TestLaunchdUpdateRestartsOnlyWhatChanged(t *testing.T) {

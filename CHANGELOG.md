@@ -210,6 +210,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `morzer start` on a launchd installation starts its services again. Before,
+  it read the labels `morzer stop` had disabled as held by the operator,
+  started nothing, and rolled back once its health checks timed out. A label
+  you disabled yourself before the stop stays disabled (#775).
+
 - A launchd or Quadlet installation whose release declared runtime options
   when it was created can be updated again. Neither runtime reads options, so
   the next `apply`, `update` or `rollback` clears the recorded ones, with a

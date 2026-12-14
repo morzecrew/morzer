@@ -74,9 +74,10 @@ rendered secret and is not a task. Ask launchd about any of them with
 
 - **`sudo morzer stop` disables each service, then stops it**, dependants
   first, so neither launchd nor a reboot starts it again. `sudo morzer start`
-  enables and loads them, dependencies first. A release whose service guards
-  the Mac's traffic, a kill switch, says what a stop does to it; on the
-  example release, a stop opens the Mac.
+  enables the ones the stop disabled and loads them, dependencies first. A
+  service you had disabled before the stop stays disabled. A release whose
+  service guards the Mac's traffic, a kill switch, says what a stop does to
+  it; on the example release, a stop opens the Mac.
 - **A service you disable yourself stays as you left it.** After
   `sudo launchctl disable system/<label>`, `apply` leaves that service down,
   and every service that depends on it. `doctor` warns `launchd.held`. To
