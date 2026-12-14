@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The console's key hints are dimmed: each key in the secondary colour and
+  what it does in faint, where they were as bright as the panes; `?` still
+  lists every key at full contrast.
+
+- The console says when it read something only when that matters: a read
+  that keeps up shows no time, so nothing at the screen's edges ticks, and a
+  read older than twice its interval says `as of` its time. The logs, `doctor`
+  and the fleet, read only when asked, say `read at` theirs.
+
+- A pane's footer in the console no longer repeats keys the status bar shows,
+  and the operations pane's says `5 every installation`.
+
+- The console's services table shows an image by its name and tag, and draws
+  no image column for services that have none, as on launchd.
+
+- One service's log in the console drops the `name | ` prefix every line of it
+  carried; a service with several replicas keeps theirs.
+
 ## [0.26.0] - 2026-12-14
 
 Bare `morzer` at a terminal opens a redesigned console: six views of the

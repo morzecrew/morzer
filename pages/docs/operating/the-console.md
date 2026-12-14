@@ -100,14 +100,18 @@ On the right, the preview is the selected installation, in tabs that `[` and
 `l` opens the selected installation's logs, `morzer logs --tail 100`, or, in
 the services view, those of the service under the cursor, `morzer logs <service>
 --tail 100`: the last hundred lines of that service, each replica's under its
-own prefix. Both are read when you press it. A one-off run's output is not in
+own prefix; a service with one replica shows its lines without one. Both are
+read when you press it. A one-off run's output is not in
 its service's log, so its row offers none.
 
-Every pane says when it was read. The status is read every two seconds; the
-lists and the other tabs every ten, and only those on screen. The logs,
-`doctor` and the fleet are read only when you ask: `l`, `d`, or `r` with the
-fleet on screen. Opening them, the clock and choosing another installation
-never run them, and each keeps the time of the run you asked for. `doctor` is
+The status is read every two seconds; the lists and the other tabs every ten,
+and only those on screen. While those reads keep up, the status bar shows `●`
+and no pane says a time. A read older than twice its interval says
+`as of 14:55:02`, in its pane's footer and, for the status and the list of
+installations, in the status bar. The logs, `doctor` and the fleet are read
+only when you ask: `l`, `d`, or `r` with the fleet on screen. Opening them,
+the clock and choosing another installation never run them, and each says
+`read at` the time of the run you asked for. `doctor` is
 given seven minutes, since a release's own checks may take five, the fleet
 two, and the other reads ten seconds. A read that fails leaves the previous
 one on screen, with the error and when it was read, so a daemon that stops

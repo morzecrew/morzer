@@ -437,6 +437,31 @@ decisions:
   text: |-
     Supersedes row 75 (#778), refining decision 60 for an import. The review reads the product from the import dry run's result (data.product, from the export or the backup) and holds the sudo check to that product's var directory; the review's line starts with sudo where it needs root, even where the form's did not, and the hand-over asks again of the same product, so a changed need voids the review (decision 68). With no product in the result, or one init would refuse, the check stays on the shared var directory.
   from: p0#2
+- id: 77
+  grade: ASSUMED
+  text: |-
+    Refines decision 10 and §5.7's use of faint. A key hint, in the status bar or a pane's footer, draws the key in the secondary role and what it does in faint. Faint carries the hints because they repeat the ? overlay, which lists every key at full contrast; a hint is never the only place a key is named. Overlay footers (the palette, the review, ?) keep the secondary role.
+  from: p0#3
+- id: 78
+  grade: ASSUMED
+  text: |-
+    Refines §5.3's freshness and RFC 0073 decision 7. A polled read on schedule says no time: its pane's footer shows only its keys, and the status bar shows a steady ● and r refresh. A polled read older than twice its interval (the selected status's 2 s, every other read's 10 s) with no read out for it is late: its footer says as of 15:04:05, and the status bar, for the reads decision 38 has it speak for, says as of 15:04:05, both in the warn role. A failed read keeps its wording (as of 15:04:05 · not current; ✗ read failed). A read made only on request (logs, doctor, fleet) says read at 15:04:05 and never grows late.
+  from: p0#4
+- id: 79
+  grade: ASSUMED
+  text: |-
+    A pane's footer names only keys the status bar does not show for it: the preview's J/K scroll (j/k with focus), and the operations pane's 5 every installation. The installations list's footer keeps how many installations need the operator. enter opens, enter its log and the fleet's r reads are not shown there; the fleet's unread body still says r reads it.
+  from: p0#5
+- id: 80
+  grade: ASSUMED
+  text: |-
+    The services table draws a service's image as its reference up to @ (name and tag), and no IMAGE column when no service in the table has an image. The service's preview keeps the full reference, digest included.
+  from: p0#6
+- id: 81
+  grade: ASSUMED
+  text: |-
+    A single service's log drops the prefix the runtime puts on its lines (the service's name, an optional -N, spaces, |) when every non-empty line carries the same one. A service with several replicas keeps its prefixes, which tell the replicas apart, and so does every service's log.
+  from: p0#7
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"

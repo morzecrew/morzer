@@ -26,3 +26,89 @@ entries:
   - "sudo for every import in the system tree: asks root where none is needed"
   - the product the import dry run names
   lean: the product the import dry run names
+- n: 3
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-14T12:30:33Z"
+  attempt: 1
+  claim: |-
+    the status bar drew each key in the accent and what it does in the secondary role, as bright as the panes, and pane footers carried keys in the secondary role: operators read the footer as visual noise
+  evidence: internal/ui/tty/shell.go:539-543
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 10 and §5.7's use of faint. A key hint, in the status bar or a pane's footer, draws the key in the secondary role and what it does in faint. Faint carries the hints because they repeat the ? overlay, which lists every key at full contrast; a hint is never the only place a key is named. Overlay footers (the palette, the review, ?) keep the secondary role.
+  options:
+  - "keys in the accent, as built: the footer competes with the panes"
+  - |-
+    the whole footer in faint: a key under 4.5:1 is then the only place it is shown while ? is closed
+  - key secondary, what it does faint
+  lean: key secondary, what it does faint
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T12:30:33Z"
+  attempt: 1
+  claim: |-
+    §5.3 has the status bar and every pane's footer say read N s ago; on the 2 s status read the bar alternated between read just now and read 1 s ago, and the same age showed in up to four places
+  evidence: internal/ui/tty/shell.go:503-538
+  action: decided
+  proposal: |-
+    ASSUMED: Refines §5.3's freshness and RFC 0073 decision 7. A polled read on schedule says no time: its pane's footer shows only its keys, and the status bar shows a steady ● and r refresh. A polled read older than twice its interval (the selected status's 2 s, every other read's 10 s) with no read out for it is late: its footer says as of 15:04:05, and the status bar, for the reads decision 38 has it speak for, says as of 15:04:05, both in the warn role. A failed read keeps its wording (as of 15:04:05 · not current; ✗ read failed). A read made only on request (logs, doctor, fleet) says read at 15:04:05 and never grows late.
+  options:
+  - |-
+    keep the ticking age, as built: it changes every second and repeats in every pane
+  - "an age only in the status bar: still ticks"
+  - say a time only when late, failed or asked for
+  lean: say a time only when late, failed or asked for
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-14T12:30:33Z"
+  attempt: 1
+  claim: |-
+    pane footers repeated keys the status bar shows (enter opens, enter its log, r reads), and the operations pane said journal · 5 for all, which operators could not read
+  evidence: internal/ui/tty/table.go:376-392
+  action: decided
+  proposal: |-
+    ASSUMED: A pane's footer names only keys the status bar does not show for it: the preview's J/K scroll (j/k with focus), and the operations pane's 5 every installation. The installations list's footer keeps how many installations need the operator. enter opens, enter its log and the fleet's r reads are not shown there; the fleet's unread body still says r reads it.
+  options:
+  - "keep both, as built: the same key named twice on one screen"
+  - "only keys of its own in a pane's footer"
+  lean: "only keys of its own in a pane's footer"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-14T12:30:33Z"
+  attempt: 1
+  claim: |-
+    a launchd installation's services have no image, so the services table drew an empty IMAGE column, and a compose service's image filled its cell with an @sha256 digest truncated mid-way
+  evidence: internal/ui/tty/view_services.go:28-63
+  action: decided
+  proposal: |-
+    ASSUMED: The services table draws a service's image as its reference up to @ (name and tag), and no IMAGE column when no service in the table has an image. The service's preview keeps the full reference, digest included.
+  options:
+  - |-
+    truncate the full reference, as built: the tag is often cut, the digest never readable
+  - name and tag in the table, the reference in the preview
+  lean: name and tag in the table, the reference in the preview
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-14T12:30:33Z"
+  attempt: 1
+  claim: |-
+    one service's log repeated the runtime's prefix (compose's killswitch-1  | , launchd's killswitch | ) on every line, so long lines wrapped and the name the pane title already gives took a third of the width
+  evidence: internal/ui/tty/view_services.go:141-169
+  action: decided
+  proposal: |-
+    ASSUMED: A single service's log drops the prefix the runtime puts on its lines (the service's name, an optional -N, spaces, |) when every non-empty line carries the same one. A service with several replicas keeps its prefixes, which tell the replicas apart, and so does every service's log.
+  options:
+  - keep every prefix, as built
+  - "drop any prefix: replicas would no longer be told apart"
+  - drop it when every line carries the same one
+  lean: drop it when every line carries the same one
