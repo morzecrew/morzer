@@ -24,9 +24,9 @@ func (m *consoleModel) previewPane(r rect) []string {
 	from := max(0, min(m.nav.preview, len(lines)-rows))
 	body := append(append([]string{}, head...), lines[min(from, len(lines)):]...)
 	title, o := m.previewTitle()
-	keys := "J/K scroll"
+	keys := m.keyHint("J/K", "scroll")
 	if m.focused() == panePreview {
-		keys = "j/k scroll"
+		keys = m.keyHint("j/k", "scroll")
 	}
 	return m.box(r, title, m.focused() == panePreview, body, m.freshness(o, keys))
 }

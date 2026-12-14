@@ -7,11 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The console's key hints are dimmed: each key in the secondary colour and
+  what it does in faint, where they were as bright as the panes; `?` still
+  lists every key at full contrast.
+
+- The console says when it read something only when that matters: a read
+  that keeps up shows no time, so nothing at the screen's edges ticks, and a
+  read older than twice its interval says `as of` its time. The logs, `doctor`
+  and the fleet, read only when asked, say `read at` theirs.
+
+- A pane's footer in the console no longer repeats keys the status bar shows,
+  and the operations pane's says `5 every installation`.
+
+- The console's services table shows an image by its name and tag, and draws
+  no image column for services that have none, as on launchd.
+
+- One service's log in the console drops the `name | ` prefix every line of it
+  carried; a service with several replicas keeps theirs.
+
 ### Fixed
 
 - In the console, with a service's log open, moving to another service in the
   Services list shows that service's log, where it went on showing the first.
 
+- `morzer logs` on Quadlet names the container on every line of a message
+  that spans several, where the lines after the first had no prefix and read
+  as nobody's.
+  
 - The console ends on a SIGTERM or SIGINT sent while it starts. One that
   arrived in its first moments was lost, and the console ran on until killed.
 

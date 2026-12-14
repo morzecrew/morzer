@@ -170,7 +170,7 @@ func (m *consoleModel) opsPane(r rect) []string {
 	default:
 		body = append(body, m.palette.Secondary("nothing in the journal"))
 	}
-	return m.box(r, "Operations", m.focused() == paneOps, body, m.freshness(o, "journal "+m.g().dot+" 5 for all"))
+	return m.box(r, "Operations", m.focused() == paneOps, body, m.freshness(o, m.keyHint("5", "every installation")))
 }
 
 func (m *consoleModel) operationsTable() ([]column, string, *observation) {
