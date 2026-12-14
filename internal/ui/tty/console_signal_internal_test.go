@@ -2,12 +2,13 @@ package tty
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -82,14 +83,57 @@ func TestASignalWhileTheConsoleRunsEndsIt(t *testing.T) {
 // operator's Ctrl+C, which the command owns: the console stays.
 func TestASignalWhileACommandHasTheTerminalLeavesTheConsole(t *testing.T) {
 	for _, handing := range []bool{false, true} {
+		m := newTestConsole(t, 140, 30, nil)
 		ctx, cancel := context.WithCancel(context.Background())
-		var h atomic.Bool
-		h.Store(handing)
+		m.root = ctx
+		m.handing.Store(handing)
 		quit := make(chan struct{}, 1)
 		done := make(chan struct{})
 		cancel()
-		endOnSignal(ctx, done, &h, func() { quit <- struct{}{} })
+		endOnSignal(ctx, done, m.commandOwnsSignal, func() { quit <- struct{}{} })
 		close(done)
 		require.Len(t, quit, map[bool]int{false: 1, true: 0}[handing], "handing over: %v", handing)
 	}
+}
+
+// A Ctrl+C during a hand-over is the command's even when the console has
+// the terminal back before the watcher looks.
+func TestACommandsCtrlCLeavesTheConsoleWhenTheWatcherIsLate(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	m.root = ctx
+	m.handing.Store(true)
+	cancel()
+	m.Update(handedBackMsg{label: "update", err: errors.New("interrupted")})
+	quit := make(chan struct{}, 1)
+	endOnSignal(ctx, make(chan struct{}), m.commandOwnsSignal, func() { quit <- struct{}{} })
+	assert.Empty(t, quit)
+}
+
+// The watcher may fire before Bubble Tea runs, and Console's quit must still
+// end it then: a Quit sent is waited for, where program.Quit is dropped.
+func TestAQuitSentBeforeBubbleTeaRunsEndsIt(t *testing.T) {
+	m := newTestConsole(t, 140, 30, nil)
+	in, keys := io.Pipe()
+	t.Cleanup(func() { _ = keys.Close() })
+	program := tea.NewProgram(m, tea.WithOutput(&lockedWriter{}), tea.WithInput(in))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	fired := make(chan struct{})
+	go func() {
+		endOnSignal(ctx, make(chan struct{}), m.commandOwnsSignal, func() { program.Send(tea.Quit()) })
+		close(fired)
+	}()
+	time.Sleep(50 * time.Millisecond) // the watcher has fired, the program not yet run
+	ended := make(chan struct{})
+	go func() {
+		_, _ = program.Run()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the program ran on past a Quit sent before it started")
+	}
+	<-fired
 }
