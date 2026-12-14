@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `morzer logs` on Quadlet names the container on every line of a message
   that spans several, where the lines after the first had no prefix and read
   as nobody's.
+  
+- The console ends on a SIGTERM or SIGINT sent while it starts. One that
+  arrived in its first moments was lost, and the console ran on until killed.
 
 ## [0.26.0] - 2026-12-14
 

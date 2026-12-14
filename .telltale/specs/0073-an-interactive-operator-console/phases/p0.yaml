@@ -7,3 +7,20 @@ entries:
 - n: 1
   at: "2026-12-13T01:02:38Z"
   audit: "3 LOCKED rows: 3 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: 40
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T12:43:46Z"
+  attempt: 1
+  claim: |-
+    a SIGINT or SIGTERM caught by the root before Bubble Tea listens for its own (while the console starts) cancelled only the root, which the console is cut from, so the console never ended; one sent 0.3 s after start was ignored until SIGKILL
+  evidence: internal/ui/tty/console.go:133-170
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 40. The console also ends when the root's context is cancelled, by a SIGINT or SIGTERM it caught, outside a hand-over: at once when that happened before the console started, and otherwise through a watcher that asks Bubble Tea to quit. While a command has the terminal the root's cancellation is the operator's Ctrl+C, the command's to answer, and the console stays.
+  options:
+  - |-
+    register the console's own SIGTERM handler before the CLI's start-up: misses nothing, but a second handler beside main's and Bubble Tea's
+  - "end on the root's cancellation outside a hand-over"
+  lean: "end on the root's cancellation outside a hand-over"
