@@ -363,3 +363,68 @@ entries:
   at: "2026-12-13T22:51:18Z"
   note: |-
     Correction to p4#24: the review's logged findings are p4#15-23, nine, not eight as its tally says.
+- n: 26
+  decision: 64
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T01:16:45Z"
+  attempt: 1
+  claim: |-
+    a local bundle can declare runtimes its runs_on refuses on this platform; offering them sends the operator to a review init will refuse
+  evidence: internal/cli/tui_setup.go:228-239
+  action: departed
+  proposal: |-
+    ASSUMED: Narrows decision 64. For a local bundle the runtime step offers the runtimes whose runs_on admits this machine's platform (Manifest.RuntimeRefusal is nil); where it admits none, every runtime the bundle declares, so the review shows init's refusal.
+  options:
+  - "every declared runtime: offers runtimes init refuses here"
+  - "only those runs_on admits: the bundle's own word"
+  lean: "only those runs_on admits: the bundle's own word"
+- n: 27
+  decision: 59
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T01:16:45Z"
+  attempt: 1
+  claim: |-
+    of several new installations after a setup, the first listed is not always the one the setup made; an import's answers do not name its product
+  evidence: internal/ui/tty/setup.go:600-630
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none and the selection stays. Either way the Installations filter is cleared so the selection shows.
+  options:
+  - "first new row: may open on something else made meanwhile"
+  - the answered product, none for an ambiguous import
+  lean: the answered product, none for an ambiguous import
+- n: 28
+  decision: 62
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T01:16:45Z"
+  attempt: 1
+  claim: |-
+    a runtime read cut short by its deadline returned fewer results than checks, and the runtime read as found
+  evidence: internal/lifecycle/ops/setup_reads.go:40-46
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 62. A runtime whose tool checks the read did not reach before its deadline or cancellation is marked '(not found: not checked: <cause>)', never '(found)'.
+  options:
+  - "found unless a check failed: reports what was never checked"
+  - "not found, not checked: says what happened"
+  lean: "not found, not checked: says what happened"
+- n: 29
+  decision: 60
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-14T01:16:45Z"
+  attempt: 1
+  claim: |-
+    an import's product is read only when the import decrypts its export or backup, so the setup screen cannot hold the sudo check to that product's var directory
+  evidence: internal/cli/tui_setup.go:85-118
+  action: departed
+  proposal: |-
+    ASSUMED: Refines decision 60 for an import. The setup screen holds an import's sudo check to the shared var directory (machine.For("")), since the product is unknown before the import runs; a root-owned var/lib/<product> left behind is missed. Issue #777 tracks holding it to the product's own directory.
+  options:
+  - "read the product before the import: not built"
+  - "always sudo for imports in the system tree: asks root where not needed"
+  - "the shared var directory, tracked as #777"
+  lean: "the shared var directory, tracked as #777"

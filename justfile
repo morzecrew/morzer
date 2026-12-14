@@ -84,10 +84,14 @@ contract-strict:
 
 # The engine publishes events from step goroutines while presenters consume
 # them, so this is the recipe that actually exercises the bus.
+#
+# test/suite runs its tests one after another and takes 450-600s under -race
+# on a pull request's runner, near go test's default 10m for a package, so the
+# limit is 20m.
 
 # Run under the race detector.
 test-race:
-    CGO_ENABLED=1 go test -race ./...
+    CGO_ENABLED=1 go test -race -timeout 20m ./...
 
 # The suites behind the `docker` build tag start real containers: Compose
 # projects, Caddy, Redis, Postgres and a registry. They answer the question a
