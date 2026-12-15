@@ -352,7 +352,7 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 		// The palette again, after a review that failed: anywhere else a
 		// stray key would throw away the review.
 		if a.stage == actReview && a.err != nil && !a.setup {
-			cmd := m.openAct()
+			cmd := m.openActOf(a.product)
 			m.acting.onActions = true
 			return cmd
 		}

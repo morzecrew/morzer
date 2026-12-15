@@ -354,7 +354,7 @@ func (m *consoleModel) reviewSafety(r ConsoleReview) []string {
 	}
 	// A setup acts on no installation yet: the selected one's lock and
 	// services are not its own (row 53).
-	st, ok := m.status()
+	st, ok := m.statusOf(m.acting.product)
 	ok = ok && !r.Action.Setup
 	if ok && st.CurrentRelease != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
 		// Kept to return to, not a promise: rollback refuses past a

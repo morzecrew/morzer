@@ -47,10 +47,12 @@ type paletteRow struct {
 // groups.
 func (m *consoleModel) paletteRows() []paletteRow {
 	var rows []paletteRow
+	if a := m.acting; a != nil && a.product != "" {
+		// The scope's commands, or a row's of every installation's after
+		// its review failed.
+		rows = append(rows, m.actionRows(a, clean(a.product))...)
+	}
 	if scope := clean(m.selected); m.selected != "" {
-		if a := m.acting; a != nil {
-			rows = append(rows, m.actionRows(a, scope)...)
-		}
 		rows = append(rows,
 			// A read leaves the setup, answers kept, to show what it reads.
 			paletteRow{group: scope, kind: paletteRead, label: "run doctor", key: "d", does: "runs doctor's checks, read only",
@@ -106,7 +108,7 @@ func (m *consoleModel) actionRows(a *acting, group string) []paletteRow {
 		if action.CopyOnly {
 			r.kind = paletteCopy
 		}
-		r.cost = m.actionCost(action)
+		r.cost = m.actionCost(a.product, action)
 		for _, b := range buttons {
 			if b.want != nil && b.want(action) {
 				r.key = b.key
@@ -352,10 +354,10 @@ var themeDoes = map[theme.ConsoleTheme]string{
 
 // actionCost is what an action costs, where the journal says: a restart's
 // downtime from its last run, a restore's data age from the newest backup.
-func (m *consoleModel) actionCost(a ConsoleAction) string {
+func (m *consoleModel) actionCost(product string, a ConsoleAction) string {
 	switch {
 	case a.Service != "":
-		if d, ok := m.lastRestart(m.selected, a.Service); ok {
+		if d, ok := m.lastRestart(product, a.Service); ok {
 			return about(d) + " down"
 		}
 	case len(a.Args) > 0 && a.Args[0] == "restore":
