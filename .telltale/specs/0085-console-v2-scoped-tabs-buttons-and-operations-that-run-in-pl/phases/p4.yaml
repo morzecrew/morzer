@@ -160,3 +160,76 @@ entries:
   - |-
     the newest backup only: an older backup is restored by typing the command
   lean: every listed backup
+- n: 11
+  decision: 1
+  grade: LOCKED
+  class: spec-gap
+  kind: contradicted
+  at: "2026-12-15T20:45:33Z"
+  attempt: 1
+  claim: |-
+    row 1 (LOCKED) lets the console act only after a passed review of the command's own --dry-run, but row 32 (ASSUMED) runs update --check and backup verify with no review; the build follows row 32, so p4#2's close-out was wrong to call row 1 held
+  evidence: internal/ui/tty/console_act.go:261
+  action: halted
+  proposal: |-
+    LOCKED: The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
+  options:
+  - |-
+    amend row 1 as proposed: the carve-out row 32 already makes, said where the lock is
+  - |-
+    review check and verify too: a dry run of a command that changes nothing, one more screen for a read
+  - |-
+    take check and verify off the allowlist: copy only, losing NEWEST FOUND and the Download it leads to
+  lean: amend row 1
+- n: 12
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T21:10:07Z"
+  attempt: 1
+  claim: |-
+    row 14 says the envelope gives the panel only ok, the error and its hint, but row 33 ends a check with what it found and a download with what it staged, which only the envelope's data says
+  evidence: internal/ui/tty/found.go
+  action: departed
+  proposal: |-
+    ASSUMED: for a check, a download and a verify the run panel also reads the envelope's data, and its ending says it first: a check's 'newest found: <v>', 'up to date' or 'cannot check: <error>'; a download's 'staged <v>', 'up to date' or 'refused: <reason>'; a verify's 'verified <backup id>'. No other command's data is read (row 14)
+  options:
+  - |-
+    no data: a download that refused its candidate would end on a bare success
+  lean: read it for these three
+- n: 13
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T21:10:07Z"
+  attempt: 1
+  claim: |-
+    row 32 makes restore runnable, but actionsFor offers nothing runnable for an installation with no current release, as installation import leaves one, so its restore stays copy-only
+  evidence: internal/cli/tui_act.go:291
+  action: departed
+  proposal: |-
+    ASSUMED: an installation with no current release is offered restore only to copy, as before P4; the allowlist offers nothing runnable without a release
+  options:
+  - |-
+    offer restore runnable there: the one command an imported installation needs, but untested on a machine with no release
+  lean: copy only
+- n: 14
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T21:10:07Z"
+  attempt: 1
+  claim: |-
+    p4#4 records a check that ran and failed, but not one that never started: the installation changed since it was offered, or sudo -v was refused
+  evidence: internal/ui/tty/runpanel.go
+  action: departed
+  proposal: |-
+    ASSUMED: a check of every installation's that does not start is recorded as 'cannot check: <reason>' on its row, and the round ends there; the rest wait for the next c
+  options:
+  - |-
+    go on to the next installation: a refused sudo -v would be asked again for each
+  lean: end the round
+- n: 15
+  at: "2026-12-15T21:10:08Z"
+  note: |-
+    Deliberately not applied: §5.7's 'without a review step's plan to show' for update --stage. Row 32 gives the stage a review and outranks the prose; only the check and the verify run without one (row 1, amended from p4#11). The allowlist's re-read now lists backups only for a restore or a verify, so a review of anything else asks no remote backup engine; no test drives offer() end to end, which was so before P4.
