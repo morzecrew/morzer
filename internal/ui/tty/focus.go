@@ -8,8 +8,6 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/morzecrew/morzer/internal/ui"
 )
 
 // The views are the tabs of the rail's scope (spec 0085 row 4): one
@@ -320,6 +318,9 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		switch {
 		case m.focused() == paneRail && (matches(k, km.up) || matches(k, km.down) || matches(k, km.open) || matches(k, km.focus)):
 		case matches(k, km.help), matches(k, km.palette):
+		case matches(k, km.openRun) && m.run != nil:
+			// A run hidden under the setup (row 16); in a field, o is
+			// typed, and esc leaves the field.
 		default:
 			return m.setupKey(k)
 		}
@@ -595,7 +596,7 @@ func (m *consoleModel) scrollPreview(step int) {
 func (m *consoleModel) enter() tea.Cmd {
 	n := &m.nav
 	focus := m.focused()
-	if row, ok := m.currentRow(m.focusedList()); ok && row.key == runRowKey && focus != panePreview {
+	if row, ok := m.currentRow(int(viewActivity)); ok && row.key == runRowKey && n.view == viewActivity && focus == paneTable {
 		return m.openRun()
 	}
 	switch {
@@ -930,8 +931,8 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 	if m.nav.help {
 		return nil
 	}
-	if r := m.run; r != nil && r.hidden && at.Y == 0 && at.X >= m.width-1-ui.Width(m.runChip()) {
-		// The chip (row 16).
+	if x, ok := m.chipAt(); ok && at.Y == 0 && at.X >= x && at.X < m.width-1 {
+		// The chip (row 16), where it is drawn.
 		return m.openRun()
 	}
 	lay := m.layout()
@@ -1015,6 +1016,10 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		step = -3
 	case tea.MouseWheelDown:
 	default:
+		return
+	}
+	if r := m.run; r != nil && r.asking {
+		// Nothing under the question moves.
 		return
 	}
 	if r := m.run; r != nil && m.acting == nil && m.runShown() {

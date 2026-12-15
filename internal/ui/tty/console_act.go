@@ -309,6 +309,11 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	case "q", "ctrl+c":
 		return m.quit()
 	case "esc":
+		if m.launching() {
+			// Starting: a child that may be running already cannot be
+			// called back, so there is nothing left to cancel.
+			return nil
+		}
 		m.closeAct()
 		if a.setup {
 			return m.reopenForm()

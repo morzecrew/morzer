@@ -380,6 +380,7 @@ func TestATimedPlanLineWrapsWhole(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, StartedAt: at(time.Hour),
+			Flags: map[string]string{"services": "web"},
 			Steps: []domain.StepRecord{{ID: "render-secrets", Status: domain.StepSucceeded, DurationMS: 3000}}},
 	}}, nil)
 	press(m, "ctrl+p")

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -65,6 +66,9 @@ type running struct {
 	// log is the run as plain mode prints it, the last runLogLines lines.
 	log   logLines
 	print *plain.Presenter
+	// warned are the stream's warnings and errors not tied to a step, the
+	// last runSaid of them: plain mode prints them, so the panel shows them.
+	warned []string
 
 	exited  bool
 	exitErr error
@@ -156,7 +160,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		switch {
 		case !ours(msg.gen):
 		case msg.err != nil:
-			a.stage, a.err, a.review.Passed = actReview, msg.err, false
+			return m.notStarted(msg.err)
 		case msg.cmd == nil:
 			return m.proceed(m.checking())
 		default:
@@ -173,7 +177,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		case !ours(msg.gen):
 		case msg.err != nil:
 			// Row 12: sudo's own message, and nothing runs.
-			a.stage, a.err, a.review.Passed = actReview, msg.err, false
+			return m.notStarted(msg.err)
 		default:
 			return m.proceed(m.checking())
 		}
@@ -181,7 +185,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		if msg.err != nil {
 			if ours(msg.gen) {
 				// Void: what was reviewed is not what would run.
-				a.stage, a.err, a.review.Passed = actReview, msg.err, false
+				return m.notStarted(msg.err)
 			}
 			return nil
 		}
@@ -193,6 +197,10 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 			steps: New(m.theme, nil), started: m.now(), files: msg.run}
 		r.print = plain.New(&r.log, true)
 		m.run = r
+		if m.quitting {
+			// q was pressed while it started: asked now.
+			m.quitting, r.asking = false, true
+		}
 		wait := msg.run.Wait
 		return tea.Batch(m.tail(r), func() tea.Msg { return runExitedMsg{run: r, err: wait()} })
 	case runExitedMsg:
@@ -286,6 +294,9 @@ func (msg *runTailMsg) line(b []byte) {
 func (r *running) apply(e events.Event) {
 	r.steps.apply(e)
 	r.print.Handle(e)
+	if e.Kind == events.KindMessage && (e.Level == events.LevelWarn || e.Level == events.LevelError) {
+		r.warned = lastOf(append(r.warned, e.Message), runSaid)
+	}
 	if e.Kind == events.KindStepStarted {
 		if i := slices.IndexFunc(r.plan, func(s ReviewStep) bool { return s.ID == e.StepID }); i >= 0 {
 			r.at = i + 1
@@ -335,6 +346,10 @@ func resultOf(path string, exit error, said []string, label string) (bool, *doma
 	if len(said) > 0 {
 		return false, &domain.Error{Message: said[len(said)-1]}
 	}
+	if exit == nil {
+		// Exited 0, its envelope not ok, and nothing said why.
+		return false, &domain.Error{Message: label + " failed"}
+	}
 	text, _ := HandOverOutcome(label, exit)
 	return false, &domain.Error{Message: text}
 }
@@ -370,25 +385,76 @@ func (m *consoleModel) readAgain(product string) tea.Cmd {
 			o.tried = time.Time{}
 		}
 	}
-	return tea.Batch(m.readInventory(), m.readVisible(true))
+	// The run's own installation first: its panel waits on it when the
+	// four places are short.
+	held := m.readHeld()
+	return tea.Batch(held, m.readInventory(), m.readVisible(true))
 }
 
-// going is the label of the run that goes, if one does: one runs at a time
-// (row 17).
+// readHeld reads the ended run's installation where it is not the one
+// selected, whose status every tick reads already: what now holds is its own
+// (row 14), wherever the rail has moved since.
+func (m *consoleModel) readHeld() tea.Cmd {
+	r := m.run
+	if r == nil || !r.ended || r.product == m.selected {
+		return nil
+	}
+	if _, ok := m.heldNow(); ok {
+		return nil
+	}
+	return m.readPanelOf(r.product, panelStatus, m.ctx)
+}
+
+// heldRead says k is the read readHeld asks for, which no selection owns.
+func (m *consoleModel) heldRead(k panelKey) bool {
+	r := m.run
+	return r != nil && r.ended && k.panel == panelStatus && k.product == r.product
+}
+
+// going is the label of the run that goes, or is starting, if one is: one
+// runs at a time (row 17).
 func (m *consoleModel) going() (string, bool) {
 	if r := m.run; r != nil && !r.ended {
 		return r.action.Label, true
 	}
+	if m.launching() {
+		return m.acting.review.Action.Label, true
+	}
 	return "", false
 }
 
-// quit is q: at once, unless a run goes, when it asks first (row 19).
+// launching says a reviewed command is being started in place: checked again,
+// sudo asked, its child started, until the console has it or it was refused.
+func (m *consoleModel) launching() bool {
+	a := m.acting
+	return a != nil && a.stage == actChecking && !a.setup
+}
+
+// quit is q: at once, unless a run goes, when it asks first (row 19). While
+// one starts, the question waits for it: asked once it runs, or the console
+// quits if it does not start.
 func (m *consoleModel) quit() tea.Cmd {
 	if r := m.run; r != nil && !r.ended {
 		r.asking = true
 		return nil
 	}
+	if m.launching() {
+		m.quitting = true
+		return nil
+	}
 	return tea.Quit
+}
+
+// notStarted is a launch that ended without a child: the review says why, or
+// the console quits, where q was pressed while it started.
+func (m *consoleModel) notStarted(err error) tea.Cmd {
+	a := m.acting
+	a.stage, a.err, a.review.Passed = actReview, err, false
+	if m.quitting {
+		m.quitting = false
+		return tea.Quit
+	}
+	return nil
 }
 
 // runShown says the run's panel, or its question, is over the console.
@@ -413,8 +479,12 @@ func (m *consoleModel) runKey(k string) tea.Cmd {
 		switch k {
 		case "enter":
 			// Wait: the console stays, the run shown, until it ends; q
-			// then quits at once (p2#11).
+			// then quits at once (row 59). The palette it was asked over
+			// is closed, so the run is what is shown.
 			r.asking, r.hidden = false, false
+			if m.acting != nil {
+				m.closeAct()
+			}
 		case "q", "ctrl+c":
 			return tea.Quit
 		case "esc":
@@ -460,7 +530,8 @@ func (m *consoleModel) runButtons() []button {
 	r := m.run
 	hide := button{label: "Hide", key: "h", press: func() tea.Cmd { r.hidden = true; return nil }}
 	read := button{label: "Read the log", key: "l", press: func() tea.Cmd {
-		r.reading, r.scroll = true, len(r.log.all())
+		// At its end: runBox holds the scroll to the rows drawn.
+		r.reading, r.scroll = true, math.MaxInt/2
 		return nil
 	}}
 	copyLog := button{label: "Copy log", key: "y", press: m.copyLog}
@@ -499,14 +570,25 @@ func (m *consoleModel) runError() string {
 // runRollback is z on an ended run's panel: the review of rolling back to the
 // release the run kept, as the button row's z.
 func (m *consoleModel) runRollback() tea.Cmd {
+	v, ok := m.rollbackTo()
+	if !ok {
+		return nil
+	}
+	// The run stays, under the review, until another starts: a review
+	// cancelled or refused leaves it as it was.
+	return m.reviewOf("rollback to "+v, argsAre("rollback", "--to="+v))
+}
+
+// rollbackTo is the release z rolls back to, where it does: after a run that
+// did what it was asked, its installation read since and still selected, the
+// release before it kept.
+func (m *consoleModel) rollbackTo() (string, bool) {
 	r := m.run
 	st, ok := m.heldNow()
 	if !r.ended || !r.ok || r.reading || !ok || st.PreviousRelease == nil || m.selected != r.product {
-		return nil
+		return "", false
 	}
-	v := st.PreviousRelease.Version.String()
-	m.run = nil
-	return m.reviewOf("rollback to "+v, argsAre("rollback", "--to="+v))
+	return st.PreviousRelease.Version.String(), true
 }
 
 // runWords are a run's title by state, and what its rail row says it is
@@ -594,7 +676,7 @@ func (m *consoleModel) runRow() (row, bool) {
 }
 
 // runRowKey is Activity's row of the run in place: no operation id is one.
-const runRowKey = "run"
+const runRowKey = "(run)"
 
 // runOp is the run's operation id, once its stream has named it: the
 // journal's row of it is the run's own.
@@ -619,31 +701,61 @@ type drawnBox struct {
 	at      rect
 	lines   []string
 	buttons []button
-	y       int
-	spans   [][2]int
+	// spans are each button's row, and its first column and the one after
+	// its last.
+	spans [][3]int
 }
 
 // pressAt presses the button drawn at x, y, if one is.
 func (d drawnBox) pressAt(x, y int) tea.Cmd {
 	for i, s := range d.spans {
-		if y == d.y && x >= s[0] && x < s[1] {
+		if y == s[0] && x >= s[1] && x < s[2] {
 			return d.buttons[i].press()
 		}
 	}
 	return nil
 }
 
-// boxed is lines in a box w wide, centred, its buttons on its last row.
+// boxed is lines in a box w wide, centred, its buttons on its last rows: as
+// many as they take, so none is cut where the box is narrow. The last of
+// lines is the place of the buttons' first row.
 func (m *consoleModel) boxed(w int, title string, focused bool, lines []string, bs []button, footer string) drawnBox {
-	line, spans := m.pressLine(bs)
-	h := min(m.height-2, len(lines)+2)
+	rows, spans := m.pressRows(bs, w-2)
+	h := min(m.height-2, len(lines)+len(rows)+1)
 	at := rect{(m.width - w) / 2, (m.height - h) / 2, w, h}
+	top := at.y + h - 1 - len(rows)
 	for i := range spans {
-		spans[i][0] += at.x + 1
+		spans[i][0] += top
 		spans[i][1] += at.x + 1
+		spans[i][2] += at.x + 1
 	}
-	body := append(m.fit(lines[:len(lines)-1], w-2, h-3), line)
-	return drawnBox{at: at, lines: m.box(rect{0, 0, w, h}, title, focused, body, footer), buttons: bs, y: at.y + h - 2, spans: spans}
+	body := append(m.fit(lines[:len(lines)-1], w-2, h-2-len(rows)), rows...)
+	return drawnBox{at: at, lines: m.box(rect{0, 0, w, h}, title, focused, body, footer), buttons: bs, spans: spans}
+}
+
+// pressRows is buttons a cell apart, wrapped to width: each row, and for each
+// button its row and the columns it takes.
+func (m *consoleModel) pressRows(bs []button, width int) ([]string, [][3]int) {
+	var rows []string
+	var spans [][3]int
+	var b strings.Builder
+	x := 0
+	for _, bt := range bs {
+		s := m.press(bt)
+		w := ui.Width(s)
+		if x > 0 && x+1+w > width {
+			rows, x = append(rows, b.String()), 0
+			b.Reset()
+		}
+		if x > 0 {
+			b.WriteString(" ")
+			x++
+		}
+		spans = append(spans, [3]int{len(rows), x, x + w})
+		b.WriteString(s)
+		x += w
+	}
+	return append(rows, b.String()), spans
 }
 
 // runBox is the panel, or the question q asks while it runs.
@@ -688,25 +800,21 @@ func (m *consoleModel) runBox() drawnBox {
 	}
 	h := min(m.height-2, len(head)+len(body)+2+2)
 	rows := max(0, h-2-len(head)-2)
+	footer := ""
 	switch {
 	case r.reading:
 		r.scroll = max(0, min(r.scroll, len(body)-rows))
+		if len(body) > rows {
+			footer = p.Secondary("j/k scroll")
+		}
 		body = body[r.scroll:]
 	case len(body) > rows:
-		// The steps around the one running, or the end of the list.
-		at := min(len(body), max(rows, m.runAt()+3))
+		// The lines that must show, the step running and what it
+		// says, kept in sight; once ended, the top, where the result is.
+		at := min(len(body), max(rows, m.runFocus))
 		body = body[at-rows : at]
 	}
-	footer := ""
-	if r.reading && len(r.log.all()) > rows {
-		footer = p.Secondary("j/k scroll")
-	}
 	return m.boxed(w, title, false, append(append(head, m.fit(body, inner, rows)...), "", ""), bs, footer)
-}
-
-// runAt is the line of the step running, in the panel's step list.
-func (m *consoleModel) runAt() int {
-	return max(0, m.run.steps.active)
 }
 
 // pressLine is buttons a cell apart, and the columns each takes.
@@ -773,7 +881,7 @@ func (m *consoleModel) runLeft() (time.Duration, bool) {
 		if v := r.steps.step(s.ID); !s.WillRun || v != nil && v.state != stateActive && v.state != statePending {
 			continue
 		}
-		took, ok := m.stepTook(opTypeOf(r.action.Args), s.ID)
+		took, ok := m.stepTook(opTypeOf(r.action.Args), r.action.Service, s.ID)
 		if !ok {
 			return 0, false
 		}
@@ -835,18 +943,39 @@ func (m *consoleModel) runBar(width int) string {
 
 // runBody is the steps, and beside them what the run's state gives: its
 // output while it goes, what now holds once done, its error once failed.
+// Where they do not fit side by side, the output is under the step running
+// and the result above the steps. It sets runFocus, the line a panel too
+// short for all of it shows down to.
 func (m *consoleModel) runBody(width int) []string {
+	r := m.run
 	steps := m.runSteps()
 	beside := m.runBeside()
+	active := max(0, min(len(steps)-1, r.steps.active))
 	if width < 80 || len(beside) == 0 {
-		if len(beside) > 0 {
-			steps = append(append(steps, ""), beside...)
+		var lines []string
+		switch {
+		case len(beside) == 0:
+			lines = steps
+		case r.ended:
+			lines = append(append(beside, ""), steps...)
+		default:
+			lines = append(append(slices.Clip(steps[:active+1]), beside...), steps[active+1:]...)
 		}
 		var out []string
-		for _, l := range steps {
+		for i, l := range lines {
 			out = append(out, ui.Wrap(l, width)...)
+			if !r.ended && i == active+len(beside) {
+				m.runFocus = len(out) + 2
+			}
+		}
+		if r.ended {
+			m.runFocus = 0
 		}
 		return out
+	}
+	m.runFocus = active + 3
+	if r.ended {
+		m.runFocus = 0
 	}
 	left := width * 3 / 5
 	right := width - left - 2
@@ -919,18 +1048,23 @@ func (m *consoleModel) runSteps() []string {
 	return out
 }
 
-// runBeside is what is drawn beside the steps (row 14, p2#4).
+// runBeside is what is drawn beside the steps (row 14): the stream's warnings
+// first, as plain mode prints them, then what the run's state gives.
 func (m *consoleModel) runBeside() []string {
 	r, p, g := m.run, m.palette, m.g()
+	var warned []string
+	for _, w := range r.warned {
+		warned = append(warned, p.Warn(p.Symbols.Warn)+" "+p.Text(clean(oneLine(w))))
+	}
 	switch {
 	case !r.ended:
-		var out []string
+		out := warned
 		for _, l := range r.steps.output.all() {
 			out = append(out, p.Secondary(clean(oneLine(l))))
 		}
 		return out
 	case !r.ok:
-		var out []string
+		out := warned
 		if r.failure != nil {
 			out = append(out, p.Fail(clean(oneLine(r.failure.Message))))
 			if r.failure.Hint != "" {
@@ -941,23 +1075,28 @@ func (m *consoleModel) runBeside() []string {
 	}
 	st, ok := m.heldNow()
 	if !ok {
-		return []string{p.Secondary("reading what now holds" + g.more)}
+		if o := m.peek(panelKey{r.product, panelStatus}); o.err != nil && !o.tried.Before(r.endedAt) {
+			// Read since it ended, and failed: said, until a read works.
+			return append(warned, p.Fail("cannot read what now holds: "+clean(oneLine(o.err.Error()))))
+		}
+		return append(warned, p.Secondary("reading what now holds"+g.more))
 	}
-	out := []string{p.Bold("What now holds")}
+	out := append(warned, p.Bold("What now holds"))
 	if c := st.CurrentRelease; c != nil {
 		out = append(out, p.Text("release "+c.Version.String()))
 	}
+	if b := st.LastBackup; b != nil {
+		out = append(out, p.Text("backup "+ago(m.now().Sub(b.At.Time))))
+	}
+	if v, ok := m.rollbackTo(); ok {
+		out = append(out, m.keyHint("z", "roll back to "+v))
+	}
+	// The services last: a long list is what a short panel cuts.
 	for _, svc := range st.Services {
 		if svc.OneOff {
 			continue
 		}
 		out = append(out, m.pip(ui.ServiceCondition(svc, st.Stopped != nil))+" "+p.Text(clean(svc.Name))+" "+p.Secondary(clean(ui.ServiceStateText(svc))))
-	}
-	if b := st.LastBackup; b != nil {
-		out = append(out, p.Text("backup "+ago(m.now().Sub(b.At.Time))))
-	}
-	if prev := st.PreviousRelease; prev != nil && m.selected == r.product {
-		out = append(out, m.keyHint("z", "roll back to "+prev.Version.String()))
 	}
 	return out
 }

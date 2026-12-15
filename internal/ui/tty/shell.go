@@ -302,14 +302,34 @@ func (m *consoleModel) hostStrip() string {
 	return strings.Join(m.host, " "+m.g().dot+" ")
 }
 
-// headerRow is the brand and the host strip, and at its right how current
-// the reads are (row 23, §5.1).
-func (m *consoleModel) headerRow() string {
+// headerLeft is the brand and the host strip.
+func (m *consoleModel) headerLeft() string {
 	p, g := m.palette, m.g()
 	line := p.Brand()
 	if len(m.host) > 0 {
 		line += "  " + p.Border(g.sep) + "  " + p.Secondary(clean(m.hostStrip()))
 	}
+	return line
+}
+
+// chipAt is the column the hidden run's chip starts at, where the header has
+// room to draw it.
+func (m *consoleModel) chipAt() (int, bool) {
+	r := m.run
+	if r == nil || !r.hidden {
+		return 0, false
+	}
+	chip := m.runChip()
+	if m.width-ui.Width(m.headerLeft())-ui.Width(chip)-1 < 2 {
+		return 0, false
+	}
+	return m.width - 1 - ui.Width(chip), true
+}
+
+// headerRow is the brand and the host strip, and at its right how current
+// the reads are (row 23, §5.1).
+func (m *consoleModel) headerRow() string {
+	line := m.headerLeft()
 	right := m.readState()
 	if r := m.run; r != nil && r.hidden {
 		// The hidden run, where the reads' state was (row 16).
@@ -608,10 +628,14 @@ func (m *consoleModel) keyHint(keys, what string) string {
 func (m *consoleModel) hints() string {
 	p, km := m.palette, m.keys()
 	if r := m.run; r != nil && (r.asking || m.acting == nil && m.runShown()) {
-		// The panel's buttons, which its keys press.
+		// The panel's buttons, which its keys press, and z where it
+		// rolls back, which a short panel may cut.
 		var b strings.Builder
 		for _, bt := range m.runBox().buttons {
 			b.WriteString(" " + m.keyHint(bt.key, strings.ToLower(bt.label)) + " ")
+		}
+		if v, ok := m.rollbackTo(); ok && !r.asking {
+			b.WriteString(" " + m.keyHint("z", "roll back to "+v) + " ")
 		}
 		return b.String()
 	}
@@ -625,6 +649,9 @@ func (m *consoleModel) hints() string {
 				arrows = "up/down"
 			}
 			return p.Secondary(" " + arrows + " move" + dot + "esc close")
+		}
+		if m.launching() {
+			return p.Secondary(" starting" + m.g().more)
 		}
 		return p.Secondary(" tab move" + dot + "enter press" + dot + "j/k scroll" + dot + "esc close")
 	}

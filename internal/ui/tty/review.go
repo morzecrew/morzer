@@ -36,10 +36,11 @@ func (m *consoleModel) lastRestart(service string) (time.Duration, bool) {
 }
 
 // stepTook is how long step id took in the last run of the same operation type
-// that ran it to success, from the journal.
-func (m *consoleModel) stepTook(opType domain.OperationType, id string) (time.Duration, bool) {
+// that ran it to success, from the journal; of a restart, the last of the same
+// service's, as lastRestart reads it.
+func (m *consoleModel) stepTook(opType domain.OperationType, service, id string) (time.Duration, bool) {
 	for _, rec := range m.selectedHistory() {
-		if rec.Type != opType || rec.DryRun {
+		if rec.Type != opType || rec.DryRun || opType == domain.OpTypeRestart && rec.Flags["services"] != service {
 			continue
 		}
 		for _, s := range rec.Steps {
@@ -109,11 +110,19 @@ func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
 	if a.stage == actReview && a.review.Passed && a.err == nil {
-		out = append(out, button{label: "▸ " + actionTitle(a.review.Action.Label), key: "enter", main: true, press: m.confirm})
+		mark := m.palette.Symbols.Active + " "
+		if !m.palette.Unicode {
+			// The ASCII '>' is the mark of the button tab is on (row 61).
+			mark = ""
+		}
+		out = append(out, button{label: mark + actionTitle(a.review.Action.Label), key: "enter", main: true, press: m.confirm})
 	}
-	return append(out,
-		button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }},
-		button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
+	out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
+	if m.launching() {
+		// Starting, it can no longer be cancelled.
+		return out
+	}
+	return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
 }
 
 // reviewButton is the button tab is on: the first, until it moves.
@@ -203,7 +212,7 @@ func (m *consoleModel) reviewLines(width int) []string {
 	took := make([]time.Duration, len(r.Steps))
 	known := make([]bool, len(r.Steps))
 	for i, s := range r.Steps {
-		took[i], known[i] = m.stepTook(opType, s.ID)
+		took[i], known[i] = m.stepTook(opType, r.Action.Service, s.ID)
 	}
 	if cost := m.reviewCost(r, took, known); cost != "" && !r.Action.Setup {
 		lines = append([]string{p.Secondary(cost), ""}, lines...)

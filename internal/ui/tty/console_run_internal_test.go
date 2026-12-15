@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -340,8 +341,21 @@ func TestTheReviewsButtons(t *testing.T) {
 	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
 	d := m.reviewBox()
 	cancel := d.spans[len(d.spans)-1]
-	pressAt(m, cancel[0], d.y)
+	pressAt(m, cancel[1], cancel[0])
 	assert.Nil(t, m.acting, "a click presses Cancel")
+
+	// Where the row is too narrow for them, the buttons take two, every one
+	// drawn whole and pressed where it is drawn.
+	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	m.acting.review.Action.Label = "backup into the offsite bucket"
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+	screen = shown(m)
+	assert.Contains(t, screen, "▸ Back up into the offsite bucket  enter")
+	assert.Contains(t, screen, "Cancel  esc", "Cancel is not cut")
+	d = m.reviewBox()
+	assert.Greater(t, d.spans[2][0], d.spans[0][0], "Cancel on the row below")
+	pressAt(m, d.spans[2][1], d.spans[2][0])
+	assert.Nil(t, m.acting, "a click on the second row presses Cancel")
 
 	m, _ = reviewed(t, ConsoleReview{Plan: "error: the lock is held"})
 	assert.NotContains(t, shown(m), "▸ Back up  enter", "a review that did not pass has no command")
@@ -354,7 +368,16 @@ func TestTheReviewsButtons(t *testing.T) {
 // Row 12: a command that needs root has sudo's credentials first; a failed
 // sudo -v ends the action with sudo's words and runs nothing.
 func TestARootCommandHasSudosCredentialsFirst(t *testing.T) {
-	for _, cached := range []bool{false, true} {
+	for _, tc := range []struct {
+		name   string
+		cached bool
+	}{{"uncached", false}, {"cached", true}} {
+		t.Run(tc.name, func(t *testing.T) { sudoFirst(t, tc.cached) })
+	}
+}
+
+func sudoFirst(t *testing.T, cached bool) {
+	{
 		m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
 		m.acting.review.Action.Sudo = true
 		asked := 0
@@ -371,7 +394,7 @@ func TestARootCommandHasSudosCredentialsFirst(t *testing.T) {
 			require.NotNil(t, next)
 			m.Update(next())
 			assert.Len(t, f.handed, 1, "sudo -n has them: the run starts")
-			continue
+			return
 		}
 		require.NotNil(t, next, "sudo -v is given the terminal")
 		assert.True(t, m.handing.Load())
@@ -431,7 +454,13 @@ func TestAStandInDrivesThePanel(t *testing.T) {
 	}
 	press(m, "y")
 	require.NotNil(t, m.run)
-	t.Cleanup(func() { _ = child.Process.Kill() })
+	t.Cleanup(func() {
+		// Killed and reaped, where the test ended before it did.
+		if child.Process.Signal(syscall.Signal(0)) == nil {
+			_ = child.Process.Kill()
+			_ = child.Wait()
+		}
+	})
 	require.Eventually(t, func() bool { tailed(m); return strings.Contains(shown(m), "41 of 64 MB") }, 5*time.Second, 20*time.Millisecond)
 	screen := shown(m)
 	assert.Contains(t, screen, "step 1 of 2")
@@ -446,7 +475,9 @@ func TestAStandInDrivesThePanel(t *testing.T) {
 	quit := press(m, "q")
 	require.NotNil(t, quit)
 	assert.IsType(t, tea.QuitMsg{}, quit())
-	assert.NoError(t, child.Process.Signal(syscall.Signal(0)), "the stand-in runs on once the console quits")
+	// The console signals no child: the process outliving the console's
+	// own exit is TestARunOutlivesItsConsole's, and test/clitest's.
+	assert.NoError(t, child.Process.Signal(syscall.Signal(0)), "quitting signalled nothing to the stand-in")
 
 	require.NoError(t, os.WriteFile(gate, nil, 0o600))
 	m.Update(runExitedMsg{run: m.run, err: m.run.files.Wait()})
@@ -492,7 +523,234 @@ func TestADoneRunSaysWhatNowHolds(t *testing.T) {
 	assert.Contains(t, screen, "z roll back to 1.1.0")
 	f.actions = append(f.actions, ConsoleAction{Label: "rollback to 1.1.0", Args: []string{"rollback", "--to=1.1.0"}, Line: "morzer rollback --to=1.1.0"})
 	drain(m, m.key("z"))
-	assert.Nil(t, m.run, "z closes the run")
 	require.NotEmpty(t, f.reviewed)
 	assert.Equal(t, []string{"rollback", "--to=1.1.0"}, f.reviewed[len(f.reviewed)-1].Args)
+	require.NotNil(t, m.acting, "z reviews the rollback")
+	assert.NotNil(t, m.run, "over the run, which stays until another starts")
+	assert.Contains(t, shown(m), "Roll back to 1.1.0", "the review is what is drawn")
+	press(m, "esc")
+	assert.Contains(t, shown(m), "Backed up · demo", "a rollback not run leaves the run as it was")
+}
+
+// A command starting cannot be cancelled: its child may run already, which
+// nothing calls back. q while it starts asks once it runs, and quits where it
+// did not start.
+func TestAStartingRunIsNotCancelledAndQuitWaitsForIt(t *testing.T) {
+	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	start := m.key("y")
+	require.NotNil(t, start)
+	require.True(t, m.launching())
+	assert.Nil(t, m.key("esc"))
+	require.NotNil(t, m.acting, "esc does not cancel a command starting")
+	for _, b := range m.reviewButtons() {
+		assert.NotEqual(t, "Cancel", b.label, "nor is Cancel offered")
+	}
+	label, going := m.going()
+	assert.True(t, going, "one at a time holds while it starts")
+	assert.Equal(t, "backup", label)
+	assert.Nil(t, m.key("q"), "q waits for the start")
+	m.Update(start())
+	require.NotNil(t, m.run)
+	assert.True(t, m.run.asking, "once it runs, q's question")
+	assert.Len(t, f.handed, 1)
+
+	m, f = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	f.voided = errors.New("not run: its lock changed since the review")
+	start = m.key("y")
+	assert.Nil(t, m.key("q"))
+	_, quit := m.Update(start())
+	require.NotNil(t, quit, "nothing started: q quits")
+	assert.IsType(t, tea.QuitMsg{}, quit())
+	assert.Nil(t, m.run)
+}
+
+// What now holds is the run's own installation, read once it ended, though
+// the rail has moved to another; a selection changed while that read is out
+// does not drop it.
+func TestAnEndedRunIsReadForItsOwnInstallation(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	press(m, "h")
+	m.selectProduct("beta")
+	// What beta's choice asked for has landed.
+	clear(m.slots)
+	m.now = func() time.Time { return consoleClock.Add(time.Second) }
+	ended(t, m, `{"ok":true}`, nil)
+	k := panelKey{"demo", panelStatus}
+	o := m.observation(k)
+	require.True(t, o.pending, "demo's status is asked for")
+	slot, gen := o.slot, m.gen
+	m.selectProduct("gamma")
+	m.Update(panelMsg{slot: slot, key: k, gen: gen, value: demoStatus(), at: m.now()})
+	press(m, "o")
+	assert.Contains(t, shown(m), "What now holds")
+	assert.Contains(t, shown(m), "release 1.2.0")
+}
+
+// A read asked for that a run's end made stale is asked again when it lands:
+// no tick reads it.
+func TestAReadAskedForIsAskedAgainOnceARunMadeItStale(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	press(m, "h")
+	require.NotNil(t, m.request(panelDoctor))
+	k := panelKey{"demo", panelDoctor}
+	slot := m.observation(k).slot
+	ended(t, m, `{"ok":true}`, nil)
+	_, again := m.Update(panelMsg{slot: slot, key: k, gen: m.gen, value: "a report", at: m.now()})
+	assert.NotNil(t, again, "asked again")
+	o := m.observation(k)
+	assert.True(t, o.pending)
+	assert.Equal(t, m.handovers, o.asked, "after the run")
+}
+
+// The stream's warnings are on the panel, as plain mode prints them, while it
+// runs and with its result.
+func TestARunsWarningsAreShown(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	emit(t, m, opStarted, event(events.Event{Kind: events.KindMessage, Level: events.LevelWarn,
+		Message: "the backup could not be copied off the machine\x1b[2J"}))
+	screen := shown(m)
+	assert.Contains(t, screen, "! the backup could not be copied off")
+	assert.NotContains(t, m.View().Content, "\x1b[2J", "cleaned")
+	ended(t, m, `{"ok":true}`, nil)
+	assert.Contains(t, shown(m), "! the backup could not be copied off", "kept with the result")
+}
+
+// A command that exited 0 with an envelope not ok, and nothing said, failed:
+// the panel does not say it finished.
+func TestAnEnvelopeNotOKIsAFailure(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	ended(t, m, `{"ok":false}`, nil)
+	screen := shown(m)
+	assert.Contains(t, screen, "Backup failed")
+	assert.Contains(t, screen, "backup failed")
+	assert.NotContains(t, screen, "finished")
+}
+
+// Wait over the palette closes it: the run is what is shown.
+func TestWaitShowsTheRunOverThePalette(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	press(m, "h")
+	drain(m, m.key("ctrl+p"))
+	require.NotNil(t, m.acting)
+	press(m, "ctrl+c")
+	require.True(t, m.run.asking)
+	before := m.acting.cursor
+	m.wheel(tea.Mouse{Button: tea.MouseWheelDown})
+	assert.Equal(t, before, m.acting.cursor, "nothing under the question moves")
+	press(m, "enter")
+	assert.Nil(t, m.acting, "the palette is closed")
+	assert.Contains(t, shown(m), "Backing up · demo")
+}
+
+// The log opens at its end, counted in rows as drawn: one long line wraps
+// into many.
+func TestTheLogOpensAtItsEnd(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	for i := range 3 {
+		_, _ = fmt.Fprintln(&m.run.log, fmt.Sprintf("line-%d ", i)+strings.Repeat("word ", 150)+fmt.Sprintf("end-%d", i))
+	}
+	ended(t, m, `{"ok":true}`, nil)
+	press(m, "l")
+	screen := shown(m)
+	assert.Contains(t, screen, "end-2", "the last row")
+	assert.NotContains(t, screen, "line-0", "not the first")
+	assert.Contains(t, screen, "j/k scroll", "three lines that scroll")
+}
+
+// Activity's run row is no installation's: an installation named run is
+// chosen by Enter, and Enter on the rail moves focus.
+func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	press(m, "h")
+	listed(m, entries("demo", "run"), nil)
+	drain(m, m.choose(""))
+	m.nav.view, m.nav.focus = viewOverview, paneTable
+	m.nav.list(int(viewOverview)).key = "run"
+	drain(m, m.enter())
+	assert.Equal(t, "run", m.selected, "the installation is chosen")
+	assert.True(t, m.run.hidden, "the run stays hidden")
+}
+
+// The header's chip opens the run where it is drawn, and nothing where the
+// header had no room for it.
+func TestTheChipOpensTheRunOnlyWhereDrawn(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	press(m, "h")
+	m.host = []string{strings.Repeat("a-very-long-host-name ", 8)}
+	_, ok := m.chipAt()
+	require.False(t, ok)
+	assert.NotContains(t, strings.Split(shown(m), "\n")[0], "o open")
+	pressAt(m, m.width-3, 0)
+	assert.True(t, m.run.hidden, "a click where no chip is drawn opens nothing")
+	m.host = nil
+	x, ok := m.chipAt()
+	require.True(t, ok)
+	pressAt(m, x, 0)
+	assert.False(t, m.run.hidden)
+}
+
+// o reaches a run hidden under the setup's tabs.
+func TestOOpensARunHiddenUnderTheSetup(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	press(m, "h")
+	m.setup = (&fakeSetup{}).setup()
+	m.openSetup()
+	require.NotNil(t, m.settingUp)
+	press(m, "o")
+	assert.False(t, m.run.hidden)
+}
+
+// A read of what now holds that failed says so, not that it is reading.
+func TestAFailedReadOfWhatNowHoldsSaysSo(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	m.now = func() time.Time { return consoleClock.Add(time.Second) }
+	ended(t, m, `{"ok":true}`, nil)
+	k := panelKey{"demo", panelStatus}
+	o := m.observation(k)
+	m.Update(panelMsg{slot: o.slot, key: k, gen: m.gen, err: errors.New("docker is not answering"), at: m.now()})
+	screen := shown(m)
+	assert.Contains(t, screen, "cannot read what now holds: docker is")
+	assert.NotContains(t, screen, "reading what now holds")
+}
+
+// Where steps and output do not fit side by side, the output is under the
+// step running; once done, the result is above the steps, where a short panel
+// keeps it.
+func TestANarrowPanelKeepsWhatMatters(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 40})
+	emit(t, m, opStarted, started("take", 0),
+		event(events.Event{Kind: events.KindStepOutput, OpID: "op_1", StepID: "take", Message: "dumping the database"}))
+	screen := shown(m)
+	out, pending := strings.Index(screen, "dumping the database"), strings.Index(screen, "Verify it")
+	require.GreaterOrEqual(t, out, 0)
+	assert.Less(t, out, pending, "the output under the step running, before the next")
+
+	emit(t, m, finished("take", time.Second, nil), started("verify", 1), finished("verify", time.Second, nil))
+	m.now = func() time.Time { return consoleClock.Add(time.Second) }
+	ended(t, m, `{"ok":true}`, nil)
+	m.Update(panelMsg{slot: m.observation(panelKey{"demo", panelStatus}).slot, key: panelKey{"demo", panelStatus}, gen: m.gen, value: demoStatus(), at: m.now()})
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 16})
+	screen = shown(m)
+	assert.Contains(t, screen, "What now holds", "the result in a short panel")
+	assert.Contains(t, screen, "z roll back to 1.1.0")
+}
+
+// A restart's time left is from the same service's last restart, not
+// another's.
+func TestARestartsTimeLeftIsItsServicesOwn(t *testing.T) {
+	m, _ := runningConsole(t, []ReviewStep{{ID: "recreate-services", Description: "Re-create web", WillRun: true}})
+	m.run.action.Service = "web"
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
+		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "db"},
+			Steps: []domain.StepRecord{{ID: "recreate-services", Status: domain.StepSucceeded, DurationMS: 9000}}},
+	}}, nil)
+	m.run.action.Args = []string{"restart", "--", "web"}
+	_, ok := m.runLeft()
+	assert.False(t, ok, "db's restart says nothing of web's")
+	m.run.action.Service = "db"
+	left, ok := m.runLeft()
+	require.True(t, ok)
+	assert.Equal(t, 9*time.Second, left)
 }
