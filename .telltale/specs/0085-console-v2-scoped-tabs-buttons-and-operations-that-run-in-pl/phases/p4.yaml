@@ -233,3 +233,7 @@ entries:
   at: "2026-12-15T21:10:08Z"
   note: |-
     Deliberately not applied: §5.7's 'without a review step's plan to show' for update --stage. Row 32 gives the stage a review and outranks the prose; only the check and the verify run without one (row 1, amended from p4#11). The allowlist's re-read now lists backups only for a restore or a verify, so a review of anything else asks no remote backup engine; no test drives offer() end to end, which was so before P4.
+- n: 16
+  at: "2026-12-15T21:16:27Z"
+  review: |-
+    21 findings: 10 fixed, 1 halt on LOCKED row 1 answered by the owner (p4#11), 4 logged (p4#12-15), 6 already logged (p4#4-7, p4#9)
