@@ -105,6 +105,15 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 	for _, a := range actionsFor(status, nil, nil, nil, scope) {
 		assert.NotEqual(t, []string{"update", "--stage"}, a.Args, "no channel followed, nothing to download")
 	}
+
+	// No installation id to ask for, no restore: restore would refuse
+	// whatever was typed.
+	status.InstallationID = ""
+	var labels []string
+	for _, a := range actionsFor(status, nil, nil, backups[:1], scope) {
+		labels = append(labels, a.Label)
+	}
+	assert.Equal(t, []string{"backup", "check for updates", "verify bkp_old"}, labels)
 }
 
 // A check and a verify had no review to read the installation, so a change

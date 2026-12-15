@@ -63,6 +63,10 @@ func TestACheckRunsWithNoReviewAndItsFindIsListed(t *testing.T) {
 	m := demoReleases(t, f)
 	assert.Contains(t, shown(m), "Check for updates  c")
 	assert.Contains(t, shown(m), "not checked for updates", "the footer, before a check")
+	assert.NotContains(t, shown(m), "Download", "row 38: the download is the newest found row's")
+	m.checks = map[string]checked{"other": {at: m.now()}}
+	assert.Contains(t, shown(m), "not checked for updates", "another installation's check is not this one's")
+	m.checks = nil
 
 	landRun(m, m.key("c"))
 	assert.Empty(t, f.reviewed, "a check changes nothing: no review (row 32)")
@@ -101,10 +105,15 @@ func TestACheckThatFoundNothingOrFailedListsNoNewestFound(t *testing.T) {
 		{"failed", `{"ok":false,"error":{"message":"no release source recorded"}}`, "no release source recorded",
 			"cannot check: no release source recorded", errors.New("exit status 1")},
 		{"unreadable", `{"ok":true,"data":"not an object"}`, "", "cannot check: its result could not be read", nil},
+		{"newer, kept here", `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, "Newest found: 1.3.0",
+			"newest found: 1.3.0", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeAct{actions: []ConsoleAction{checkAct}}
 			m := demoReleases(t, f)
+			// 1.3.0 is kept after a rollback: it is listed already.
+			machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": {
+				{Version: domain.MustParseVersion("1.3.0")}, {Version: domain.MustParseVersion("1.2.0"), Current: true}}}, nil)
 			landRun(m, m.key("c"))
 			require.NotNil(t, m.run)
 			ended(t, m, tc.envelope, tc.exit)
