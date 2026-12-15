@@ -1,0 +1,29 @@
+# telltale: the log of spec 0085 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 85
+phase: 0
+entries:
+- n: 1
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T18:27:32Z"
+  attempt: 1
+  claim: |-
+    PR 795's review: ctrl+p after a failed review from every installation reopens the palette for that row's installation; its commands still run only through a passed review of their own dry run
+  evidence: |-
+    `go test -count=1 -run 'TestAReviewFromEveryInstallationIsOfItsInstallation|TestARootCommandHasSudosCredentialsFirst' ./internal/ui/tty/` ok  	github.com/morzecrew/morzer/internal/ui/tty	0.006s
+  action: decided
+- n: 2
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T18:27:32Z"
+  attempt: 1
+  claim: |-
+    PR 795's review changed console_act.go only to reopen the palette for the reviewed installation; nothing is typed into the console, and sudo still asks on the terminal handed to sudo -v
+  evidence: |-
+    `go test -count=1 -run 'TestAReviewFromEveryInstallationIsOfItsInstallation|TestARootCommandHasSudosCredentialsFirst' ./internal/ui/tty/` ok  	github.com/morzecrew/morzer/internal/ui/tty	0.006s
+  action: decided
