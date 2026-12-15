@@ -349,11 +349,12 @@ setup.
 | `:` | Go to a tab or an installation by name |
 | `Ctrl+P` | The palette: every tab, read and command, each with what it runs, and the [theme](#its-theme) |
 | `s` | Sort by what needs you, by name or by age |
-| `1`–`6` | The tabs: six for one installation, three for all of them |
+| `1`–`6` | The tabs: six for one installation, five for all of them |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
 | `l` | Logs |
 | `d` | Run `doctor` |
-| `u` `b` `z` `R` | Review an update or a rollback, a backup, a rollback to the release before, a restart: the buttons' keys |
+| `u` `b` `z` `R` `e` | Review an update, a rollback or a download, a backup, a rollback to the release before, a restart, a restore: the buttons' keys |
+| `c`, `v` | Check for updates; verify the backup under the cursor: they change nothing, so they run with no review |
 | `y` | Copy the row's id, image or line |
 | `f` | Read the fleet's rows again |
 | `h`, `o` | Hide the running command's panel; open it again |
