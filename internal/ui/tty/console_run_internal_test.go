@@ -169,7 +169,7 @@ func TestARunIsDrawnFromItsStream(t *testing.T) {
 // Rows 14 and 15: a failed run says where, what the envelope's error says and
 // its hint; its log is its primary button, and y copies the error.
 func TestAFailedRunSaysWhy(t *testing.T) {
-	m, _ := runningConsole(t, backupPlan)
+	m, f := runningConsole(t, backupPlan)
 	emit(t, m, opStarted, started("take", 0), finished("take", time.Second, nil), started("verify", 1),
 		finished("verify", time.Second, &domain.Error{Message: "checksum mismatch"}))
 	ended(t, m, `{"ok":false,"error":{"code":"backup_failed","category":"internal","message":"the backup did not verify",`+
@@ -184,6 +184,16 @@ func TestAFailedRunSaysWhy(t *testing.T) {
 	}
 	press(m, "y")
 	assert.Equal(t, "copied: the backup did not verify\ntake another with morzer backup", m.outcome)
+
+	// z rolls back only from a run that did what it was asked: a failed one
+	// neither draws the hint nor takes the key, its release read again or not.
+	answer(m, panelStatus, demoStatus(), nil)
+	f.actions = append(f.actions, ConsoleAction{Label: "rollback to 1.1.0", Args: []string{"rollback", "--to=1.1.0"}, Line: "morzer rollback --to=1.1.0"})
+	assert.NotContains(t, shown(m), "z roll back")
+	reviews := len(f.reviewed)
+	drain(m, m.key("z"))
+	require.NotNil(t, m.run, "z does nothing on a failed run")
+	assert.Len(t, f.reviewed, reviews)
 	press(m, "enter")
 	require.True(t, m.run.reading, "enter is its primary: the log")
 	assert.Contains(t, shown(m), "[2/2] Verify it", "the log is the run as plain mode prints it (p2#5)")
@@ -227,9 +237,14 @@ func TestAHiddenRunIsChippedAndOpenedAgain(t *testing.T) {
 	assert.Contains(t, shown(m), "backing up · 1 of 2", "the rail row")
 
 	m.jumpTo(viewActivity)
+	answer(m, panelHistory, ops.History{Total: 2, Operations: []domain.OperationRecord{
+		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusRunning},
+		{ID: "op_0", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded},
+	}}, nil)
 	rows := m.listRows(int(viewActivity))
-	require.NotEmpty(t, rows)
+	require.Len(t, rows, 2, "the run's own journal row is not drawn twice (p2#13)")
 	assert.Equal(t, runRowKey, rows[0].key, "the run is Activity's first row")
+	assert.Equal(t, "demo/op_0", rows[1].key)
 	assert.Contains(t, shown(m), "Open the run  o")
 	press(m, "o")
 	assert.False(t, m.run.hidden)
