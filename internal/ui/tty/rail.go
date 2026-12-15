@@ -73,7 +73,9 @@ func (m *consoleModel) railChoose(it railItem) tea.Cmd {
 func (m *consoleModel) choose(product string) tea.Cmd {
 	if product == m.selected {
 		// The rail held at its end, or the row chosen clicked again: what
-		// is open stays.
+		// is open stays, and the choice is the operator's, so a later
+		// inventory of one installation does not take it back.
+		m.chosen = true
 		return nil
 	}
 	n := &m.nav

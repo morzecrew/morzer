@@ -470,6 +470,23 @@ func TestCtrlPOpensThePaletteInTheSetupForm(t *testing.T) {
 	assert.True(t, m.settingUp.inForm, "the form is where it was")
 }
 
+// Setup chosen on a narrow rail is reached with enter or tab: the rail lets
+// go before the setup takes its keys.
+func TestANarrowRailHandsTheSetupItsKeysOnlyOnceItLetsGo(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	press(m, "shift+tab")
+	require.Equal(t, paneRail, m.focused())
+	press(m, "down")
+	press(m, "down")
+	require.NotNil(t, m.settingUp)
+	assert.NotContains(t, shown(m), "1 New", "the rail alone is drawn")
+	press(m, "enter")
+	assert.NotEqual(t, paneRail, m.focused())
+	assert.False(t, m.settingUp.inForm, "enter left the rail and started no form")
+	assert.Contains(t, shown(m), "1 New")
+}
+
 // Keys typed while the rail alone is drawn press no hidden button.
 func TestAHiddenButtonRowPressesNothing(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}}
@@ -517,6 +534,51 @@ func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
 	assert.True(t, m.observation(panelKey{"alpha", panelHistory}).pending, "alpha's journal is read on its own")
 	answer(m, panelHistory, ops.History{}, nil)
 	assert.Contains(t, shown(m), "nothing in this installation's journal")
+}
+
+// Under the setup the wheel scrolls nothing it hides; below its least size
+// the console takes no click.
+func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
+	var names []string
+	for _, e := range manyEntries(40) {
+		names = append(names, e.Product)
+	}
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, names...)
+	m.railChoose(railItem{setup: true})
+	require.NotNil(t, m.settingUp)
+	main := m.layout().main
+	wheel(m, main.x+5, main.y+10, tea.MouseWheelDown)
+	assert.Zero(t, m.nav.list(int(viewOverview)).offset)
+
+	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
+	press(m, "ctrl+p")
+	assert.NotPanics(t, func() { click(m, 0, 0); click(m, 1, 0) })
+}
+
+// A read from the palette leaves the setup, its answers kept, to show what
+// it reads.
+func TestAPaletteReadLeavesTheSetup(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
+	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
+	m.railChoose(railItem{product: "alpha"})
+	m.railChoose(railItem{setup: true})
+	require.NotNil(t, m.settingUp)
+	press(m, "ctrl+p")
+	typed(m, "run doctor")
+	press(m, "enter")
+	assert.Nil(t, m.settingUp)
+	assert.NotNil(t, m.setupKept)
+	assert.Equal(t, tabDoctor, m.nav.tab)
+}
+
+// All chosen again is still the operator's choice: an inventory of one does
+// not take it back.
+func TestChoosingAllAgainIsKept(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.railChoose(railItem{})
+	listed(m, entries("alpha"), nil)
+	assert.Empty(t, m.selected)
 }
 
 // With no colour to draw a button's ground, as under NO_COLOR, it is

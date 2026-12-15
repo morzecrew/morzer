@@ -304,9 +304,10 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	}
 	if m.settingUp != nil {
 		// The setup's own keys, but for the rail and what works anywhere
-		// (row 22).
+		// (row 22). From the rail, enter and tab reach the setup, which a
+		// narrow screen draws only once the rail has let go.
 		switch {
-		case m.focused() == paneRail && (matches(k, km.up) || matches(k, km.down)):
+		case m.focused() == paneRail && (matches(k, km.up) || matches(k, km.down) || matches(k, km.open) || matches(k, km.focus)):
 		case matches(k, km.help), matches(k, km.palette):
 		default:
 			return m.setupKey(k)
@@ -882,7 +883,8 @@ func (m *consoleModel) searchHits() []int {
 // chooses in the rail, opens a tab, or presses a button (decision 13, row 6).
 // In the palette it runs the row under it, and outside it closes it (row 21).
 func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
-	if at.Button != tea.MouseLeft {
+	if at.Button != tea.MouseLeft || !m.fits() {
+		// Below its least size the console draws only that it needs more.
 		return nil
 	}
 	if a := m.acting; a != nil {
@@ -974,6 +976,9 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 // wheel scrolls the pane under the pointer, without moving focus; in the
 // palette it moves along the rows, which scroll around it (row 21).
 func (m *consoleModel) wheel(at tea.Mouse) {
+	if !m.fits() {
+		return
+	}
 	step := 3
 	switch at.Button {
 	case tea.MouseWheelUp:
@@ -988,7 +993,8 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		}
 		return
 	}
-	if m.nav.help {
+	if m.nav.help || m.settingUp != nil {
+		// Nothing under the setup scrolls: its panes are not drawn.
 		return
 	}
 	lay := m.layout()

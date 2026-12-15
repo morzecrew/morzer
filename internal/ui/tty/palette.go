@@ -52,10 +52,11 @@ func (m *consoleModel) paletteRows() []paletteRow {
 			rows = append(rows, m.actionRows(a, scope)...)
 		}
 		rows = append(rows,
+			// A read leaves the setup, answers kept, to show what it reads.
 			paletteRow{group: scope, kind: paletteRead, label: "run doctor", key: "d", does: "runs doctor's checks, read only",
-				run: m.openDoctor},
+				run: func() tea.Cmd { m.leaveSetup(); return m.openDoctor() }},
 			paletteRow{group: scope, kind: paletteRead, label: "read the logs", key: "l", does: "reads the end of every service's log, scrubbed",
-				run: func() tea.Cmd { return m.showLogs("", "logs") }},
+				run: func() tea.Cmd { m.leaveSetup(); return m.showLogs("", "logs") }},
 			paletteRow{group: scope, kind: paletteRead, label: "read the fleet's rows", does: "reads the rows on this installation's own targets",
 				run: func() tea.Cmd { m.jumpTo(viewFleet); return m.request(panelFleet) }},
 		)
